@@ -40,7 +40,10 @@ BEGIN
   PERFORM public.zz05_perfil('{"compras":["read","write","delete"]}');
   PERFORM public.zz05_espera('só Compras: exclui fornecedor sem histórico', format('SELECT public.rpc_excluir_parceiro(%L, %L)', t, '00000000-0000-4000-8000-000000001299'), true);
 
-  -- o número de cada módulo é o mesmo com e sem Pecuária
+  -- o número de cada módulo é o mesmo com e sem Pecuária (um frete de compra de R$ 250 e um de venda de R$ 90 para haver o que comparar)
+  PERFORM public.zz05_adm(format($q$UPDATE animais SET lote_id = %3$L WHERE id = %4$L;
+    INSERT INTO frota_fretes (tenant_id, fazenda_id, tipo, data, lote_id, valor_terceiro) VALUES (%1$L, %2$L, 'INTERNO', current_date, %3$L, 250), (%1$L, %2$L, 'VENDA', current_date, NULL, 90)$q$,
+    t, a, public.zz05_v('lotea'), public.zz05_v('ana')));
   SELECT id::text INTO v_rom FROM romaneios WHERE tenant_id = t::uuid LIMIT 1;
   FOR r IN SELECT * FROM (VALUES
       ('financeiro', 'DRE', format('SELECT md5(string_agg(d::text, %L ORDER BY d::text)) FROM public.financeiro_dre(date_trunc(%L, current_date)::date, current_date, NULL) d', '|', 'year')),
@@ -52,6 +55,11 @@ BEGIN
       ('frota', 'CPV do frete', format('SELECT md5(coalesce(string_agg(c::text, %L ORDER BY c::text), %L)) FROM vw_frota_cpv_vendidos c', '|', 'vazio')),
       ('comercial+financeiro', 'margem do romaneio', format('SELECT public.margem_romaneio(%L)::text', v_rom)),
       ('mercado', 'lotes do ponto de equilíbrio', format('SELECT md5(coalesce(string_agg(c::text, %L ORDER BY c::text), %L)) FROM public.mercado_lotes_equilibrio(%L, %L) c', '|', 'vazio', t, a)),
+      ('mercado+financeiro', 'ponto de equilíbrio do rebanho', format('SELECT public.mercado_ponto_equilibrio(%L, %L)::text', t, a)),
+      ('mercado+financeiro', 'ponto de equilíbrio de um lote', format('SELECT public.mercado_ponto_equilibrio(%L, %L, %L)::text', t, a, public.zz05_v('lotea'))),
+      ('frota', 'total de frete rateado nos animais', format('SELECT round(sum(custo_rateado), 2)::text FROM vw_frota_frete_animal WHERE tenant_id = %L', t)),
+      ('frota+financeiro', 'frete por animal', format('SELECT md5(coalesce(string_agg(c::text, %L ORDER BY c::text), %L)) FROM vw_frota_frete_animal c', '|', 'vazio')),
+      ('financeiro', 'custo da @ produzida em 90 dias', format('SELECT public.get_dashboard_custo_arroba_produzida(%L, %L)::text', t, a)),
       ('logistica', 'busca de animal na saída de insumo', format('SELECT count(*)::text FROM animais WHERE tenant_id = %L AND brinco ILIKE %L', t, '%ZZ05%')),
       ('admin', 'animais na Assinatura', format('SELECT count(*)::text FROM animais WHERE tenant_id = %L AND deleted_at IS NULL AND (status IS NULL OR status NOT IN (%L,%L,%L))', t, 'VENDIDO', 'ABATIDO', 'MORTO'))
     ) x(modulo, nome, sql)
@@ -60,7 +68,7 @@ BEGIN
     v_tudo := public.zz05_texto(r.sql);
     PERFORM public.zz05_perfil((SELECT jsonb_object_agg(x, '["read"]'::jsonb) FROM unnest(string_to_array(r.modulo, '+')) x));
     v_so := public.zz05_texto(r.sql);
-    PERFORM public.zz05_log('só ' || r.modulo || ': ' || r.nome || ' igual ao de quem tem Pecuária', v_tudo = v_so AND v_tudo NOT LIKE 'ERRO:%' AND v_tudo NOT LIKE '%sem_permissao%',
+    PERFORM public.zz05_log('só ' || r.modulo || ': ' || r.nome || ' igual ao de quem tem Pecuária', v_tudo = v_so AND v_tudo <> md5('vazio') AND v_tudo NOT LIKE 'ERRO:%' AND v_tudo NOT LIKE '%sem_permissao%',
       left('com: ' || coalesce(v_tudo, 'nulo') || ' | sem: ' || coalesce(v_so, 'nulo'), 260));
   END LOOP;
 END $caso$;
