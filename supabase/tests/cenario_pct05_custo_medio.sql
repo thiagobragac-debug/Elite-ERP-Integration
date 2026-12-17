@@ -1,5 +1,5 @@
 -- Cenário PCT-05 (4ª rodada): fn_custo_medio_em_info / fn_custo_medio_em não podem revelar o custo de outra fazenda.
--- Rodar depois de _pct05_preambulo.sql (ensaio: migration 20270405100000 antes do preâmbulo).
+-- Rodar depois de _pct05_preambulo.sql (ensaio: migration 20270405110000 antes do preâmbulo).
 -- Fixtures do preâmbulo: produto ZZ05, depósito A (10 un a 2,00) e depósito B (10 un a 2,00). Aqui entra mais 10 un a 8,00 na B
 -- (custo médio da B = 5,00; média ponderada A+B = (10*2 + 20*5)/30 = 4,00).
 DO $cenario$

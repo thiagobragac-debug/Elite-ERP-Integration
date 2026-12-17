@@ -1,5 +1,5 @@
 -- Cenário PCT-05 (4ª rodada): tabelas-filhas que ficaram sem restrição por fazenda (movimentos_bancarios; as demais filhas entram só na checagem de cobertura).
--- Rodar depois de _pct05_preambulo.sql (ensaio: migration 20270405110000 antes do preâmbulo).
+-- Rodar depois de _pct05_preambulo.sql (ensaio: migration 20270405120000 antes do preâmbulo).
 DO $cenario$
 DECLARE
   t   text := public.zz05_v('t');
