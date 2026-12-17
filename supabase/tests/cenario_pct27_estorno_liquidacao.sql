@@ -1,6 +1,6 @@
 -- Cenário PCT-27 — estornar a baixa da liquidação antecipada reabre o contrato. Termina em RAISE (rollback).
 -- Rodar concatenado às migrations se ainda não aplicadas:
---   cat supabase/migrations/20270322100000_pct27_credito_rural_fin11.sql supabase/migrations/20270416100000_pct27_estorno_da_liquidacao_reabre_contrato.sql supabase/tests/cenario_pct27_estorno_liquidacao.sql > /tmp/t.sql
+--   cat supabase/migrations/20270322100000_pct27_credito_rural_fin11.sql supabase/migrations/20270416110000_pct27_estorno_da_liquidacao_reabre_contrato.sql supabase/tests/cenario_pct27_estorno_liquidacao.sql > /tmp/t.sql
 --   npx supabase db query --linked -f /tmp/t.sql
 DO $cenario$
 DECLARE
