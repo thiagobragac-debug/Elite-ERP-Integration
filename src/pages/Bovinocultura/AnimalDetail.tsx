@@ -40,6 +40,7 @@ import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeMod
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { DesfazerBaixaModal } from './components/DesfazerBaixaModal';
+import { BrincoComLink, FichaReprodutiva } from './components/FichaReprodutiva';
 import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -1813,14 +1814,20 @@ export const AnimalDetail: React.FC = () => {
               </div>
               <div className="info-item">
                 <label>Pai (Brinco)</label>
-                <span>{animal.pai_brinco || '-'}</span>
+                <span>
+                  <BrincoComLink brinco={animal.pai_brinco} />
+                </span>
               </div>
               <div className="info-item">
                 <label>Mãe (Brinco)</label>
-                <span>{animal.mae_brinco || '-'}</span>
+                <span>
+                  <BrincoComLink brinco={animal.mae_brinco} />
+                </span>
               </div>
             </div>
           </section>
+
+          <FichaReprodutiva animalId={animal.id} />
 
           <section
             className="timeline-panel"
