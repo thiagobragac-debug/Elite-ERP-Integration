@@ -11293,10 +11293,6 @@ export type Database = {
         Returns: Json;
       };
       get_auth_tenant: { Args: Record<PropertyKey, never>; Returns: string };
-      get_average_weight_latest: {
-        Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
-        Returns: number;
-      };
       get_banking_consolidated_balance: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11315,10 +11311,6 @@ export type Database = {
           titular: string;
           updated_at: string;
         }[];
-      };
-      get_company_global_metrics: {
-        Args: { p_tenant_id: string };
-        Returns: Json;
       };
       get_dashboard_carencia_animais: {
         Args: { p_fazenda_id?: string; p_limite?: number; p_tenant_id: string };
@@ -11385,10 +11377,6 @@ export type Database = {
         Args: { p_days?: number; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_ia_monte_carlo_projection: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_inventory_dashboard_stats: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11421,10 +11409,6 @@ export type Database = {
           validade: string;
         }[];
       };
-      get_manutencao_stats: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string };
       get_nutricao_indicadores: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
@@ -11434,15 +11418,7 @@ export type Database = {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_paddock_support_capacity: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_purchase_summary: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
-      get_reproductive_stats: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
@@ -11471,10 +11447,6 @@ export type Database = {
       get_sanitary_coverage: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
-      };
-      get_silo_autonomy: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: number;
       };
       get_stock_coverage: {
         Args: { p_tenant_id: string; p_warehouse_id?: string };

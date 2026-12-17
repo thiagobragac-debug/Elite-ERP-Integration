@@ -16,22 +16,16 @@ BEGIN
       ('get_animais_em_carencia', 'SELECT count(*) FROM public.get_animais_em_carencia(%1$L, %2$L)', 'bovinocultura'),
       ('get_animal_stats', 'SELECT public.get_animal_stats(%1$L, %2$L)', 'bovinocultura'),
       ('get_animal_timeline', 'SELECT public.get_animal_timeline(public.zz05_v(''ana'')::uuid)', 'bovinocultura'),
-      ('get_average_weight_latest', 'SELECT public.get_average_weight_latest(%1$L, %2$L)', 'bovinocultura'),
       ('get_herd_total_weight', 'SELECT public.get_herd_total_weight(%1$L, %2$L)', 'bovinocultura'),
       ('get_herd_weekly_performance', 'SELECT public.get_herd_weekly_performance(%1$L, %2$L)', 'bovinocultura'),
       ('get_lot_weight_performance', 'SELECT public.get_lot_weight_performance(%1$L, NULL, %2$L)', 'bovinocultura'),
       ('calculate_herd_gmd', 'SELECT public.calculate_herd_gmd(%1$L, %2$L)', 'bovinocultura'),
       ('calculate_lotes_gmd', 'SELECT count(*) FROM public.calculate_lotes_gmd(%1$L, ARRAY[public.zz05_v(''lotea'')::uuid])', 'bovinocultura'),
       ('get_paddock_lotation_summary', 'SELECT public.get_paddock_lotation_summary(%1$L, %2$L)', 'bovinocultura'),
-      ('get_paddock_support_capacity', 'SELECT public.get_paddock_support_capacity(%1$L, %2$L)', 'bovinocultura'),
-      ('get_reproductive_stats', 'SELECT public.get_reproductive_stats(%1$L, %2$L)', 'bovinocultura'),
       ('get_sanitary_coverage', 'SELECT public.get_sanitary_coverage(%1$L, %2$L)', 'bovinocultura'),
-      ('get_silo_autonomy', 'SELECT public.get_silo_autonomy(%1$L, %2$L)', 'bovinocultura'),
       ('get_nutricao_indicadores', 'SELECT public.get_nutricao_indicadores(%1$L, %2$L)', 'bovinocultura_nutricao'),
-      ('get_manutencao_stats', 'SELECT public.get_manutencao_stats(%1$L, %2$L)', 'frota'),
       ('calculate_fleet_kpis', 'SELECT public.calculate_fleet_kpis(%1$L, %2$L)', 'frota'),
-      ('get_fleet_fuel_kpis', 'SELECT count(*) FROM public.get_fleet_fuel_kpis(%1$L, %2$L)', 'frota'),
-      ('get_company_global_metrics', 'SELECT public.get_company_global_metrics(%1$L)', 'admin')
+      ('get_fleet_fuel_kpis', 'SELECT count(*) FROM public.get_fleet_fuel_kpis(%1$L, %2$L)', 'frota')
     ) x(nome, sql, modulo)
   LOOP
     PERFORM public.zz05_perfil(jsonb_build_object(f.modulo, '["read"]'::jsonb));
@@ -57,16 +51,28 @@ BEGIN
   PERFORM public.zz05_perfil('{"bovinocultura":["read"]}');
   PERFORM public.zz05_espera('outro cliente continua recusado', format('SELECT public.get_dashboard_resumo(%L)', '8c897dc1-8b07-479d-a3ee-29fd26c2ae7c'), false, 'tenant');
   PERFORM public.zz05_espera('outro cliente recusado na conversão alimentar', format('SELECT public.get_nutricao_indicadores(%L)', '8c897dc1-8b07-479d-a3ee-29fd26c2ae7c'), false, 'tenant');
-  PERFORM public.zz05_log('removidas: get_livestock_metrics e get_average_ecc_latest',
-    to_regproc('public.get_livestock_metrics') IS NULL AND to_regproc('public.get_average_ecc_latest') IS NULL);
+  PERFORM public.zz05_log('removidas: 9 RPCs de indicador sem uso', NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+    AND p.proname IN ('get_livestock_metrics','get_average_ecc_latest','get_silo_autonomy','get_reproductive_stats','get_average_weight_latest','get_manutencao_stats','get_company_global_metrics','get_paddock_support_capacity','get_ia_monte_carlo_projection')));
+
+  -- armazenamento: soma os arquivos do cliente e só para quem lê Administração
+  PERFORM public.zz05_perfil('{"admin":["read"]}');
+  PERFORM public.zz05_adm(format('INSERT INTO storage.objects (bucket_id, name, metadata) VALUES (''frota-documentos'', %L, %L), (''financeiro-anexos'', %L, %L), (''financeiro-anexos'', %L, %L)',
+    t || '/zz12-a.pdf', '{"size": 1000000}', t || '/PAGAR/zz12-b.pdf', '{"size": 2345}', '8c897dc1-8b07-479d-a3ee-29fd26c2ae7c/zz12-c.pdf', '{"size": 777}'));
+  PERFORM public.zz05_espera_n('armazenamento: soma dos arquivos do cliente, igual ao SELECT direto', format('SELECT public.get_tenant_storage_usage(%L)', t),
+    public.zz05_admn(format('SELECT sum((metadata->>''size'')::bigint) FROM storage.objects WHERE name LIKE %L', t || '/%')));
+  PERFORM public.zz05_log('armazenamento: os 2 arquivos de teste entraram e o do outro cliente não', public.zz05_conta(format('SELECT public.get_tenant_storage_usage(%L)', t)) >= 1002345);
+  PERFORM public.zz05_espera('armazenamento: outro cliente é recusado', format('SELECT public.get_tenant_storage_usage(%L)', '8c897dc1-8b07-479d-a3ee-29fd26c2ae7c'), false, 'tenant');
+  PERFORM public.zz05_perfil('{"financeiro":["read"]}');
+  PERFORM public.zz05_espera('armazenamento: sem Administração é recusado', format('SELECT public.get_tenant_storage_usage(%L)', t), false, 'perfil não pode ver');
 
   ------------------------------------------------------------------ fazenda
+  PERFORM public.zz05_perfil('{"bovinocultura":["read"]}');
   PERFORM public.zz05_adm(format($q$
-    UPDATE animais SET lote_id = %L, peso_inicial = 300, peso_atual = 300, created_at = now() - interval '60 days' WHERE id = %L;
-    UPDATE animais SET lote_id = %L, peso_inicial = 300, peso_atual = 300, created_at = now() - interval '60 days' WHERE id = %L;
+    UPDATE animais SET lote_id = %L, peso_inicial = 300, peso_atual = 300, created_at = now() - interval '60 days', data_entrada = current_date - 60 WHERE id = %L;
+    UPDATE animais SET lote_id = %L, peso_inicial = 300, peso_atual = 300, created_at = now() - interval '60 days', data_entrada = current_date - 60 WHERE id = %L;
     INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES
-      (%L, %L, %L, 300, current_date - 20), (%L, %L, %L, 320, current_date - 1),
-      (%L, %L, %L, 300, current_date - 20), (%L, %L, %L, 320, current_date - 1)$q$,
+      (%L, %L, %L, 300, current_date - 30), (%L, %L, %L, 320, current_date - 1),
+      (%L, %L, %L, 300, current_date - 30), (%L, %L, %L, 320, current_date - 1)$q$,
     public.zz05_v('lotea'), public.zz05_v('ana'), public.zz05_v('lotb'), public.zz05_v('anb'),
     t, a, public.zz05_v('ana'), t, a, public.zz05_v('ana'), t, b, public.zz05_v('anb'), t, b, public.zz05_v('anb')));
   v := format('SELECT count(*) FROM public.calculate_lotes_gmd(%L, ARRAY[%L, %L]::uuid[])', t, public.zz05_v('lotea'), public.zz05_v('lotb'));
@@ -76,9 +82,6 @@ BEGIN
   PERFORM public.zz05_espera('restrito à A: linha do tempo do animal da A', format('SELECT public.get_animal_timeline(%L)', public.zz05_v('ana')), true);
   PERFORM public.zz05_espera('restrito à A: linha do tempo do animal da B é recusada', format('SELECT public.get_animal_timeline(%L)', public.zz05_v('anb')), false, 'FAZENDA_NAO_PERMITIDA');
   PERFORM public.zz05_espera('restrito à A: conversão alimentar da B é recusada', format('SELECT public.get_nutricao_indicadores(%L, %L)', t, b), false, 'FAZENDA_NAO_PERMITIDA');
-  PERFORM public.zz05_perfil('{"admin":["read"]}');
-  PERFORM public.zz05_log('restrito à A: métricas da empresa contam só a fazenda dele',
-    (public.zz05_texto(format('SELECT public.get_company_global_metrics(%L)', t))::json->>'totalFarms') = '1');
   PERFORM public.zz05_fazendas(NULL);
 
   ------------------------------------------------------------------ conversão alimentar (fazenda B, sem outro trato)
@@ -88,9 +91,9 @@ BEGIN
     INSERT INTO dietas (id, tenant_id, fazenda_id, nome, tipo, percentual_ms, status, consumo_esperado) VALUES
       ('00000000-0000-4000-8000-000000001201', %1$L, %3$L, 'ZZ12 Total Mix', 'Total Mix', 50, 'active', 2.5),
       ('00000000-0000-4000-8000-000000001202', %1$L, %3$L, 'ZZ12 Sal', 'Sal Mineral', 99, 'active', 80);
-    INSERT INTO animais (id, tenant_id, fazenda_id, brinco, lote_id, peso_inicial, peso_atual, created_at) VALUES
-      ('00000000-0000-4000-8000-000000001211', %1$L, %3$L, 'ZZ12-SAL', %4$L, 300, 300, now() - interval '60 days'),
-      ('00000000-0000-4000-8000-000000001212', %1$L, %3$L, 'ZZ12-CURTO', %4$L, 300, 300, now() - interval '60 days');
+    INSERT INTO animais (id, tenant_id, fazenda_id, brinco, lote_id, peso_inicial, peso_atual, created_at, data_entrada) VALUES
+      ('00000000-0000-4000-8000-000000001211', %1$L, %3$L, 'ZZ12-SAL', %4$L, 300, 300, now() - interval '60 days', current_date - 60),
+      ('00000000-0000-4000-8000-000000001212', %1$L, %3$L, 'ZZ12-CURTO', %4$L, 300, 300, now() - interval '60 days', current_date - 60);
     INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES
       (%1$L, %3$L, %2$L, 300, current_date - 30), (%1$L, %3$L, %2$L, 336, current_date);
     INSERT INTO nutricao_animais (tenant_id, fazenda_id, animal_id, lote_id, dieta_id, quantidade_kg, data_consumo, fase) VALUES
