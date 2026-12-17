@@ -47,7 +47,7 @@ Refeita no código e no banco de 17/12, não copiada do que foi visto antes. Tel
 
 - Auditoria não separa por fazenda: usuário restrito a uma fazenda, com Pecuária, vê registros das outras. Já era assim. Precisa de pacote próprio.
 - Tabelas fora do rebanho ainda abertas a qualquer login da empresa (Frota, notas fiscais, períodos contábeis, configuração fiscal): pacote próprio.
-- Conferência na tela com um usuário limitado de verdade: feita no perfil Financeiro e compras (abaixo). Faltam Rebanho, Comercial e a busca de animal na saída de estoque.
+- Conferência na tela com um usuário limitado de verdade: rotas feitas nos perfis Financeiro e compras e Comercial (abaixo). Faltam o perfil Rebanho, a busca de animal na saída de estoque e a lista de Notas Fiscais com a fazenda Santa Clara selecionada.
 
 ## Achado na conferência, de outro pacote
 
@@ -71,3 +71,8 @@ Leitura com o usuário e o perfil de cada um, dentro de transação desfeita ao 
 - A tela estava na fazenda "(teste removido - ignorar) ZZO", por isso títulos zerados e DRE de −R$ 1.441. Confere com o banco dessa fazenda. Na Santa Clara, o banco entrega a esse perfil os 7 títulos a pagar e 2 a receber pendentes.
 - O erro 400 no console do painel é, pelo que foi reproduzido no banco, a recusa de `get_certificados_digitais` a quem não pode ver certificados. O menu trata como zero; não afeta a tela.
 - Não conferido na tela: conteúdo do sino, "Resultado por Lote Vendido" e "Log de Auditoria" abertos com esse perfil.
+
+**ZZ Comercial e mercado leitura:** as rotas deram o esperado, sem tela quebrada. Painel sem rebanho e sem caixa; Pedidos de Venda, Notas Fiscais (sem o erro 300) e Mercado abrem; Relatórios mostra só 4 de Vendas & CRM; Animais, Contas a Pagar, Painel de Estoque e Auditoria dão "Acesso Restrito".
+
+- A API lê 3 notas e a tela mostrou nenhuma. As 3 são da Santa Clara; a explicação provável é a tela estar ainda na fazenda ZZO, como no perfil anterior. **A fazenda selecionada não foi confirmada**, então a lista de notas fica pendente.
+- Não conferido: "Vendas de Gado por Comprador" aberto com esse perfil.
