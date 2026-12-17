@@ -57,7 +57,10 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
   const podeCriar = can('mercado', 'write');
   const podeExcluir = can('mercado', 'delete');
 
-  const [indicator, setIndicator] = useState(defaultIndicator);
+  // o indicador aberto na tela pode ser digitado/interno (sem alerta): nesse caso começa pelo boi gordo
+  const [indicator, setIndicator] = useState(
+    indicadores.some((i) => i.id === defaultIndicator) ? defaultIndicator : 'boi_gordo_cepea'
+  );
   const [valorTxt, setValorTxt] = useState('');
   const [tipo, setTipo] = useState<'PRECO' | 'RELACAO_TROCA' | 'BASE' | 'MARGEM_LOTE'>('PRECO');
   const troca = tipo === 'RELACAO_TROCA';
