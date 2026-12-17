@@ -46,6 +46,7 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
     conta: '',
     tipo: 'CORRENTE',
     saldo_inicial: '0',
+    saldo_inicial_data: '',
     limite_credito: '0',
     benchmark_rendimento: '',
     taxa_juros: '',
@@ -75,6 +76,7 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
       conta: initialData.conta || '',
       tipo: initialData.tipo || 'CORRENTE',
       saldo_inicial: initialData.saldo_atual?.toString() || '0',
+      saldo_inicial_data: '',
       limite_credito: initialData.limite_credito?.toString() || '0',
       benchmark_rendimento: initialData.benchmark_rendimento || '',
       taxa_juros: initialData.taxa_juros || '',
@@ -363,6 +365,24 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
                 O saldo se move sozinho com pagamentos e recebimentos. Se você alterar este valor, o
                 ajuste fica registrado no extrato.
               </span>
+            )}
+            {!initialData && (
+              <>
+                <label className="tauze-label" style={{ marginTop: 8 }}>
+                  Saldo valendo desde (opcional)
+                </label>
+                <input
+                  type="date"
+                  className="tauze-input"
+                  max={new Date().toLocaleDateString('en-CA')}
+                  value={formData.saldo_inicial_data}
+                  onChange={(e) => setFormData({ ...formData, saldo_inicial_data: e.target.value })}
+                />
+                <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                  Para uma conta antiga, informe a data do saldo (ex.: 1º de janeiro) e o extrato
+                  dos meses anteriores sai certo. Em branco, vale a data de hoje.
+                </span>
+              </>
             )}
           </div>
 

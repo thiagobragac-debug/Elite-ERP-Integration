@@ -385,9 +385,13 @@ export const BankAccounts: React.FC = () => {
         return null;
       }
 
-      const { error } = await supabase
-        .from('contas_bancarias')
-        .insert([{ ...payload, saldo_atual: saldoDigitado }]);
+      const { error } = await supabase.from('contas_bancarias').insert([
+        {
+          ...payload,
+          saldo_atual: saldoDigitado,
+          saldo_inicial_data: formData.saldo_inicial_data || null,
+        },
+      ]);
       if (error) {
         throw error;
       }
@@ -1201,6 +1205,7 @@ export const BankAccounts: React.FC = () => {
                         }}
                       >
                         <span className="card-role-badge">{acc.tipo || 'CONTA CORRENTE'}</span>
+                        {acc.ativa === false && <span className="card-role-badge">INATIVA</span>}
                         <span
                           className="card-role-badge"
                           style={{
