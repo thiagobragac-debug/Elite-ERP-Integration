@@ -117,3 +117,8 @@ export function agruparCotacoes(mapas: any[]): any[] {
   }
   return saida;
 }
+
+/** KPI "Mapas em análise": um grupo (solicitação com vários itens) é um processo só, como na lista. */
+export function contarProcessosEmAnalise(linhas: { status?: string }[]): number {
+  return linhas.filter((l) => l.status !== 'closed').length;
+}
