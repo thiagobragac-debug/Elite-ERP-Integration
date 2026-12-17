@@ -1311,6 +1311,39 @@ export const ConfinementManagement: React.FC = () => {
             )}
           </div>
         )}
+        {viewMode !== 'list' && totalPaginas > 1 && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '16px 0',
+              fontSize: '12px',
+              color: 'hsl(var(--text-muted))',
+            }}
+          >
+            <button
+              className="action-icon-btn"
+              disabled={paginaAtual <= 1}
+              onClick={() => setPage(paginaAtual - 1)}
+              aria-label="Página anterior"
+            >
+              ‹
+            </button>
+            <span data-testid="paginacao-currais">
+              Página {paginaAtual} de {totalPaginas} · {filteredConfinements.length} currais
+            </span>
+            <button
+              className="action-icon-btn"
+              disabled={paginaAtual >= totalPaginas}
+              onClick={() => setPage(paginaAtual + 1)}
+              aria-label="Próxima página"
+            >
+              ›
+            </button>
+          </div>
+        )}
       </div>
 
       <style>{`
