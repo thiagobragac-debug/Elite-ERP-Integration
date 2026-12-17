@@ -4,6 +4,10 @@ import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RomaneioChegadaModal } from './RomaneioChegadaModal';
 
+vi.mock('../../../hooks/useParametrosPecuaria', () => ({
+  useParametrosPecuaria: () => ({ quebraEmbarquePct: 3 }),
+}));
+
 vi.mock('../../../lib/supabase', () => {
   const q: any = {};
   ['select', 'eq', 'in', 'order', 'is', 'limit', 'range'].forEach((m) => (q[m] = () => q));
