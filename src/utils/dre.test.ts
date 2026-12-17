@@ -53,6 +53,23 @@ describe('montarDre — competência', () => {
     expect(semCompra.resultado).toBe(dre.resultado);
   });
 
+  it('mostra o resultado após a reposição de animais (INT-09), sem mudar o operacional', () => {
+    // resultado operacional 28.560; compra de gado de 50.000 em fevereiro → após reposição −21.440
+    expect(dre.resultadoAposReposicao).toBe(dre.resultado - 50000);
+    const apos = linha('(=) Resultado após a reposição de animais');
+    expect(apos?.nivel).toBe('total');
+    expect(apos?.porMes[1]).toBe((linha('(=) Resultado do período')?.porMes[1] ?? 0) - 50000);
+    const semCompra = montarDre(
+      SERVIDOR.filter((x) => x.grupo !== 'INFO'),
+      '2025-01-01',
+      '2025-04-30'
+    );
+    expect(semCompra.resultadoAposReposicao).toBeNull();
+    expect(
+      montarDre(SERVIDOR, '2025-01-01', '2025-04-30', 'CAIXA').resultadoAposReposicao
+    ).toBeNull();
+  });
+
   it('separa por mês e a soma dos meses fecha com o total', () => {
     expect(dre.meses).toEqual(['2025-01-01', '2025-02-01', '2025-03-01', '2025-04-01']);
     const total = linha('(=) Resultado do período');

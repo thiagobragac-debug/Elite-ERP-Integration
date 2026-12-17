@@ -247,6 +247,33 @@ export const LCDPRPage: React.FC = () => {
       return [...nomes].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
     },
   });
+  // FIN-08 (item 6): contas do ano sem categoria saem sem natureza e sem linha certa no DRE
+  const { data: titulosSemCategoria = 0 } = useQuery({
+    queryKey: ['lcdpr_titulos_sem_categoria', tenant?.id, anoCalendario],
+    enabled: !!tenant?.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      let total = 0;
+      for (const tabela of ['contas_pagar', 'contas_receber'] as const) {
+        const { count, error } = await (supabase.from(tabela) as any)
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenant?.id)
+          .is('categoria_id', null)
+          .gte('data_vencimento', `${anoCalendario}-01-01`)
+          .lte('data_vencimento', `${anoCalendario}-12-31`)
+          .neq('status', 'CANCELADO');
+        if (error) {
+          return 0;
+        }
+        total += count || 0;
+      }
+      return total;
+    },
+  });
+  const avisoSemCategoria =
+    titulosSemCategoria === 0
+      ? ''
+      : `${titulosSemCategoria} conta(s) de ${anoCalendario} sem categoria: saem no livro sem natureza. Classifique em Financeiro > Resultado (DRE) > Classificar antes de importar.`;
   const avisoSemNatureza =
     categoriasSemNatureza.length === 0
       ? ''
@@ -820,13 +847,16 @@ export const LCDPRPage: React.FC = () => {
       ...(avisoSemNatureza
         ? [{ nivel: 'aviso' as const, registro: 'Plano de contas', mensagem: avisoSemNatureza }]
         : []),
+      ...(avisoSemCategoria
+        ? [{ nivel: 'aviso' as const, registro: 'Categorias', mensagem: avisoSemCategoria }]
+        : []),
       ...mapeamento.avisos.map((mensagem) => ({
         nivel: 'aviso' as const,
         registro: 'Cadastro',
         mensagem,
       })),
     ],
-    [mapeamento, avisoSemNatureza]
+    [mapeamento, avisoSemNatureza, avisoSemCategoria]
   );
   const erros = pendencias.filter((p) => p.nivel === 'erro');
   const avisos = pendencias.filter((p) => p.nivel === 'aviso');
@@ -1021,6 +1051,27 @@ export const LCDPRPage: React.FC = () => {
           )}
         </div>
       </header>
+
+      {avisoSemCategoria && (
+        <div
+          role="alert"
+          data-testid="lcdpr-aviso-sem-categoria"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 16px',
+            marginBottom: 16,
+            borderRadius: 12,
+            border: '1px solid #f59e0b55',
+            background: '#f59e0b14',
+            fontSize: 13,
+          }}
+        >
+          <AlertCircle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+          <span>{avisoSemCategoria}</span>
+        </div>
+      )}
 
       {avisoSemNatureza && (
         <div
