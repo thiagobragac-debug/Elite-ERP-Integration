@@ -18,7 +18,11 @@ BEGIN
   -- Abastecimento interno: 100 L de diesel saem do tanque; excluir o abastecimento devolve
   INSERT INTO produtos (tenant_id, nome, unidade, is_storable, custo_medio) VALUES (v_t, 'ZZ09 Diesel', 'L', true, 0) RETURNING id INTO v_p;
   INSERT INTO depositos (tenant_id, fazenda_id, nome) VALUES (v_t, v_f, 'ZZ09 Tanque') RETURNING id INTO v_dep;
+  -- o tenant pode não ter máquina (registrar_abastecimento exige maquina_id): cria a do cenário (some no rollback)
   SELECT id INTO v_maq FROM maquinas WHERE tenant_id = v_t LIMIT 1;
+  IF v_maq IS NULL THEN
+    INSERT INTO maquinas (tenant_id, fazenda_id, nome) VALUES (v_t, v_f, 'ZZ09 Trator') RETURNING id INTO v_maq;
+  END IF;
   r := registrar_movimentacao_estoque(jsonb_build_object('tenant_id', v_t, 'fazenda_id', v_f, 'produto_id', v_p, 'deposito_id', v_dep,
         'tipo', 'ENTRADA', 'quantidade', 500, 'custo_unitario', 6, 'origem_destino', 'Compra sem NF', 'data_movimentacao', v_hoje));
   r := registrar_abastecimento(jsonb_build_object('tenant_id', v_t, 'fazenda_id', v_f, 'maquina_id', v_maq, 'is_interno', true, 'data', v_hoje,
