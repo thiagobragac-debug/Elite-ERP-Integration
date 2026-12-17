@@ -161,7 +161,7 @@ export const Invoices: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('notas_saida')
-        .select('*, parceiros(nome)')
+        .select('*, parceiros:parceiros!notas_saida_cliente_id_fkey(nome)')
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(500);

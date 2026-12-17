@@ -41,7 +41,7 @@ export const pedidosVenda: ReportHandler = async (
       withTimeout(
         supabase
           .from('pedidos_venda')
-          .select('*, clientes:parceiros(nome)', { count: 'exact' })
+          .select('*, clientes:parceiros!pedidos_venda_cliente_id_fkey(nome)', { count: 'exact' })
           .match(scope)
           .gte('created_at', filters.dateStart ? String(filters.dateStart) : '1900-01-01')
           .lte(
