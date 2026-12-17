@@ -11,7 +11,11 @@ import { useTenant } from '../../../contexts/TenantContext';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { traduzErroVendas } from '../../../lib/vendasErros';
 import { formatDateBR, getTodayStr, parseLocalDate } from '../../../utils/date';
-import { converterParaContrato, situacaoDaEntrega } from '../../../lib/contratoEntrega';
+import {
+  converterParaContrato,
+  minimoDeEntrega,
+  situacaoDaEntrega,
+} from '../../../lib/contratoEntrega';
 import { useFonteMercado } from '../../../hooks/useMercado';
 
 interface Props {
@@ -20,6 +24,8 @@ interface Props {
   contrato: any | null;
   podeEscrever: boolean;
   podeExcluir: boolean;
+  /** Chamado depois de encerrar/reabrir, para a lista de contratos recarregar. */
+  onAlterado?: () => void;
 }
 
 // kg como base: t = 1000 kg; @ = 15 kg (arroba de carcaça). Outras unidades não convertem.
@@ -45,6 +51,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
   contrato,
   podeEscrever,
   podeExcluir,
+  onAlterado,
 }) => {
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
@@ -54,6 +61,14 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const [hedges, setHedges] = useState<any[]>([]);
   const [cepea, setCepea] = useState<number | null>(null);
   const [volumeEntregue, setVolumeEntregue] = useState<number | null>(null);
+  const [encerr, setEncerr] = useState<{
+    status: string;
+    motivo: string | null;
+    em: string | null;
+    obs: string | null;
+  } | null>(null);
+  const [encerrando, setEncerrando] = useState(false);
+  const [motivoEncerra, setMotivoEncerra] = useState('');
   const fonte = useFonteMercado();
   const [novoHedge, setNovoHedge] = useState({
     instrumento: 'FUTURO_B3',
@@ -145,12 +160,22 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .limit(1),
       supabase
         .from('contratos')
-        .select('volume_entregue')
+        .select('volume_entregue, status, encerramento_motivo, encerrado_em, encerramento_obs')
         .eq('tenant_id', activeTenantId)
         .eq('id', contratoId)
         .maybeSingle(),
     ]);
     setVolumeEntregue(ve.data ? Number(ve.data.volume_entregue) : null);
+    setEncerr(
+      ve.data
+        ? {
+            status: String(ve.data.status || 'active'),
+            motivo: ve.data.encerramento_motivo ?? null,
+            em: ve.data.encerrado_em ?? null,
+            obs: ve.data.encerramento_obs ?? null,
+          }
+        : null
+    );
     setHedges(hd.data || []);
     setCepea(cq.data?.[0] ? Number(cq.data[0].value) : null);
     setCron(cr.data || []);
@@ -211,6 +236,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       ? fixacoes.reduce((a, f) => a + Number(f.quantidade) * Number(f.preco_unitario), 0) / fixado
       : 0;
   const aFixar = Math.max(0, contratado - fixado);
+  const minimoEntrega = minimoDeEntrega(contratado, Number(contrato.tolerancia_pct) || 0);
   const { saldo } = situacao;
   const pct = contratado > 0 ? Math.min(100, (entregue / contratado) * 100) : 0;
   const mecanismo = contrato.objeto?.mecanismo || contrato.mecanismo_preco || '';
@@ -530,6 +556,64 @@ export const ContractExecutionModal: React.FC<Props> = ({
     toast.success('Fixação registrada.');
     setNova({ data: getTodayStr(), quantidade: '', preco: '', obs: '' });
     void carregar();
+    onAlterado?.();
+  };
+
+  const encerrarContrato = async () => {
+    const motivo = motivoEncerra.trim();
+    if (motivo.length < 5) {
+      toast.error('Informe o motivo do encerramento (mínimo 5 caracteres).');
+      return;
+    }
+    if (
+      !(await confirm({
+        title: 'Encerrar o contrato?',
+        description:
+          saldo > 0
+            ? `Ficam ${num(saldo, 0)} ${unidade} sem entrega e o contrato deixa de receber notas até ser reaberto.`
+            : 'O contrato deixa de receber notas até ser reaberto.',
+        confirmText: 'Encerrar',
+        cancelText: 'Manter vigente',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
+    const { error } = await supabase.rpc('contrato_encerrar', {
+      p_contrato_id: contrato.id,
+      p_motivo: motivo,
+    });
+    if (error) {
+      toast.error(`Não foi possível encerrar: ${traduzErroVendas(error)}`);
+      return;
+    }
+    toast.success('Contrato encerrado.');
+    setEncerrando(false);
+    setMotivoEncerra('');
+    void carregar();
+    onAlterado?.();
+  };
+
+  const reabrirContrato = async () => {
+    if (
+      !(await confirm({
+        title: 'Reabrir o contrato?',
+        description: 'O contrato volta a ficar vigente e pode receber novas notas.',
+        confirmText: 'Reabrir',
+        cancelText: 'Manter encerrado',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
+    const { error } = await supabase.rpc('contrato_reabrir', { p_contrato_id: contrato.id });
+    if (error) {
+      toast.error(`Não foi possível reabrir: ${traduzErroVendas(error)}`);
+      return;
+    }
+    toast.success('Contrato reaberto.');
+    void carregar();
+    onAlterado?.();
   };
 
   const removerFixacao = async (id: string) => {
@@ -558,6 +642,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       return;
     }
     void carregar();
+    onAlterado?.();
   };
 
   return (
@@ -575,6 +660,96 @@ export const ContractExecutionModal: React.FC<Props> = ({
       submitLabel="Fechar"
       loading={loading}
     >
+      <section className="tauze-form-section">
+        <div className="tauze-section-header">
+          <h4 className="tauze-section-title">Situação do contrato</h4>
+        </div>
+        {encerr?.status === 'completed' ? (
+          <>
+            <p style={{ fontSize: 13, fontWeight: 700 }}>
+              Encerrado{' '}
+              {encerr.motivo === 'ENTREGA'
+                ? 'por entrega'
+                : encerr.motivo === 'MANUAL'
+                  ? 'manualmente'
+                  : ''}
+              {encerr.em ? ` em ${formatDateBR(encerr.em.slice(0, 10))}` : ''}.
+            </p>
+            {encerr.obs && (
+              <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>Motivo: {encerr.obs}</p>
+            )}
+            {encerr.motivo === 'ENTREGA' && (
+              <small style={{ color: 'hsl(var(--text-muted))' }}>
+                Fechou sozinho porque a entrega atingiu o mínimo do contrato. Se uma nota for
+                cancelada e o entregue cair abaixo do mínimo, ele volta a ficar vigente.
+              </small>
+            )}
+            {podeEscrever && (
+              <div>
+                <button
+                  type="button"
+                  className="tauze-btn tauze-btn-secondary"
+                  onClick={reabrirContrato}
+                >
+                  Reabrir contrato
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <p style={{ fontSize: 13, fontWeight: 700 }}>Vigente.</p>
+            {contratado > 0 && (
+              <small style={{ color: 'hsl(var(--text-muted))' }}>
+                Fecha sozinho quando o entregue chega a {num(minimoEntrega, 0)} {unidade}
+                {Number(contrato.tolerancia_pct) > 0
+                  ? ` (contratado menos ${num(Number(contrato.tolerancia_pct), 0)}% de tolerância)`
+                  : ' (o contratado inteiro)'}
+                {permiteFixar ? ', com todo o volume entregue já fixado' : ''}.
+              </small>
+            )}
+            {podeEscrever && aprovado && !encerrando && (
+              <div>
+                <button
+                  type="button"
+                  className="tauze-btn tauze-btn-secondary"
+                  onClick={() => setEncerrando(true)}
+                >
+                  Encerrar contrato
+                </button>
+              </div>
+            )}
+            {podeEscrever && aprovado && encerrando && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  className="tauze-input"
+                  style={{ flex: 1, minWidth: 220 }}
+                  placeholder="Motivo do encerramento (mínimo 5 caracteres)"
+                  value={motivoEncerra}
+                  onChange={(e) => setMotivoEncerra(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="tauze-btn tauze-btn-primary"
+                  onClick={encerrarContrato}
+                >
+                  Confirmar encerramento
+                </button>
+                <button
+                  type="button"
+                  className="tauze-btn tauze-btn-secondary"
+                  onClick={() => {
+                    setEncerrando(false);
+                    setMotivoEncerra('');
+                  }}
+                >
+                  Voltar
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
       <section className="tauze-form-section">
         <div className="tauze-section-header">
           <h4 className="tauze-section-title">Entregas</h4>
