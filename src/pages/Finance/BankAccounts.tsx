@@ -1204,6 +1204,7 @@ export const BankAccounts: React.FC = () => {
                         }}
                       >
                         <span className="card-role-badge">{acc.tipo || 'CONTA CORRENTE'}</span>
+                        {acc.ativa === false && <span className="card-role-badge">INATIVA</span>}
                         <span
                           className="card-role-badge"
                           style={{
