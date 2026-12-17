@@ -254,7 +254,15 @@ export const ConfinementManagement: React.FC = () => {
   };
 
   const addPenMutation = useMutation({
-    mutationFn: async (payload: any) => gravarCurral(payload),
+    // CONF-06: ciclo, saída do pasto (com histórico) e zerar o pasto na mesma transação do servidor.
+    mutationFn: async ({ payload, removerDoPasto }: { payload: any; removerDoPasto: boolean }) => {
+      const { error } = await supabase.rpc('iniciar_ciclo_confinamento', {
+        p_tenant_id: activeTenantId,
+        p_dados: payload,
+        p_remover_do_pasto: removerDoPasto,
+      });
+      if (error) throw new Error(error.message);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       fecharFormulario();
@@ -381,29 +389,7 @@ export const ConfinementManagement: React.FC = () => {
       refresh();
       toast.success('✅ Curral atualizado com sucesso!');
     } else {
-      await addPenMutation.mutateAsync(payload);
-      if (idsEmPasto.length > 0) {
-        let falhou = false;
-        for (let i = 0; i < idsEmPasto.length; i += 200) {
-          const { error: errPasto } = await supabase
-            .from('animais')
-            .update({ pasto_id: null })
-            .eq('tenant_id', activeTenantId)
-            .in('id', idsEmPasto.slice(i, i + 200));
-          if (errPasto) {
-            console.error('Check-in: remoção do pasto falhou', errPasto);
-            falhou = true;
-            break;
-          }
-        }
-        if (falhou) {
-          toast.error(
-            'O curral foi criado, mas os animais NÃO saíram do pasto. Remaneje-os pela tela de Pastagens.'
-          );
-        } else {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
-        }
-      }
+      await addPenMutation.mutateAsync({ payload, removerDoPasto: idsEmPasto.length > 0 });
     }
   };
 
