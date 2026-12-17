@@ -50,6 +50,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { fichaParaItens, type FichaCiclo } from './utils/fichaCiclo';
 
 // Datas 'YYYY-MM-DD' como dia local: new Date('YYYY-MM-DD') é UTC e exibia 1 dia a menos em GMT-3.
 const fmtData = (value?: string | null) =>
@@ -466,41 +467,18 @@ export const ConfinementManagement: React.FC = () => {
   const handleViewDetails = async (pen: any) => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
-
-    setTimeout(() => {
-      const items = [
-        {
-          id: '1',
-          date: pen.data_inicio,
-          title: 'Início do Ciclo',
-          subtitle: 'Entrada de lote no curral',
-          value: `${cabecasDe(pen)} cab.`,
-          status: 'success',
-        },
-        {
-          id: '2',
-          date: pen.data_inicio,
-          title: 'Lote Vinculado',
-          subtitle: pen.lotes?.nome || 'N/A',
-          value: pen.peso_entrada ? `${pen.peso_entrada} kg (Entrada)` : 'N/A',
-          status: 'info',
-        },
-      ];
-
-      if (pen.status === 'archived') {
-        items.push({
-          id: '3',
-          date: pen.data_fim || pen.data_inicio,
-          title: 'Fechamento do lote (ciclo finalizado)',
-          subtitle: `GMD: ${pen.gmd_realizado?.toFixed(2) || 0} kg/dia`,
-          value: `${pen.peso_final} kg (Saída)`,
-          status: 'warning',
-        });
-      }
-
-      setHistoryItems(items);
+    setHistoryItems([]);
+    try {
+      const { data, error } = await supabase.rpc('get_confinamento_ficha', { p_id: pen.id });
+      if (error) throw error;
+      setHistoryItems(fichaParaItens(data as FichaCiclo, pen));
+    } catch (err) {
+      console.error('Ficha do ciclo', err);
+      toast.error('Não foi possível carregar a ficha do ciclo.');
+      setIsHistoryModalOpen(false);
+    } finally {
       setHistoryLoading(false);
-    }, 300);
+    }
   };
 
   const handleOpenEdit = (item: any) => {
@@ -1716,8 +1694,8 @@ export const ConfinementManagement: React.FC = () => {
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
-        title="Dossiê do Confinamento"
-        subtitle="Rastreabilidade de ciclo e performance nutricional"
+        title="Ficha do ciclo"
+        subtitle="Entrada, tratos, pesagens, mortes e movimentações do curral, por data"
         items={historyItems}
         loading={historyLoading}
       />
