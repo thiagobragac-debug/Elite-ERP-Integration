@@ -19,9 +19,6 @@ import { LimiteAnimaisBanner } from '../Bovinocultura/components/LimiteAnimaisBa
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import './ExecutiveDashboard.css';
 
-/** Meta padrão de GMD quando a empresa não definiu uma no Studio (kg/dia). */
-const GMD_META_PADRAO = 0.8;
-
 type MetricaGrafico = 'gmd' | 'peso' | 'arroba';
 
 const horaCurta = (ms: number) =>
@@ -70,7 +67,8 @@ export const ExecutiveDashboard: React.FC = () => {
     return lista;
   }, [locais, userProfile, tenant]);
 
-  // Meta de GMD: uma só fonte para a seta, o desvio e o texto de meta
+  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A definida no Studio vale primeiro; senão, a dos
+  // lotes; sem nenhuma, a tela pede para definir (antes supunha 0,80 kg/dia para qualquer fazenda).
   const gmdMeta = useMemo(() => {
     const alvos = (userProfile?.settings?.metric_targets || tenant?.settings?.metric_targets) as
       | Record<string, { mode?: string; manualValue?: number }>
@@ -78,8 +76,8 @@ export const ExecutiveDashboard: React.FC = () => {
     const cfg = alvos?.gmd;
     return cfg?.mode === 'manual' && Number(cfg.manualValue) > 0
       ? Number(cfg.manualValue)
-      : GMD_META_PADRAO;
-  }, [userProfile, tenant]);
+      : d.gmdMetaLotes;
+  }, [userProfile, tenant, d.gmdMetaLotes]);
 
   // Indicadores liberados para este usuário/plano
   const visiveis = useMemo(() => {

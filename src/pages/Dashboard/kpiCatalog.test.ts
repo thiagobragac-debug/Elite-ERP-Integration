@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { metaGmdDosLotes } from './homeCalc';
 import { KPI_CATALOGO } from './kpiCatalog';
 import type { HomeData } from './hooks/useExecutiveData';
 
@@ -20,6 +21,28 @@ describe('indicadores do painel', () => {
     const v = custo({ custo_arroba: 280, custo_arroba_produzida: null });
     expect(v?.value).toBe('---');
     expect(v?.vazio).toBe(true);
+  });
+  it('GMD sem meta definida pede a meta, não supõe 0,80', () => {
+    const gmd = (gmdMeta: number | null) =>
+      kpi('gmd')?.build({
+        d: { serie: [], gmd: { gmd: 0.7, animais: 4 } } as unknown as HomeData,
+        gmdMeta,
+      });
+    expect(gmd(null)?.change).toContain('Defina a meta');
+    expect(gmd(null)?.subtitle).not.toContain('Meta');
+    expect(gmd(0.9)?.change).toBe('Abaixo da meta');
+    expect(gmd(0.6)?.change).toBe('Dentro da meta');
+  });
+  it('meta do rebanho é a dos lotes, pesada pelas cabeças', () => {
+    expect(
+      metaGmdDosLotes([
+        { gmd_alvo: 1.2, cabecas: 30 },
+        { gmd_alvo: 0.6, cabecas: 10 },
+        { gmd_alvo: 5, cabecas: 0 },
+        { gmd_alvo: null, cabecas: 100 },
+      ])
+    ).toBeCloseTo(1.05);
+    expect(metaGmdDosLotes([{ gmd_alvo: 0, cabecas: 9 }])).toBeNull();
   });
   it('cartões do rebanho exigem leitura de Pecuária e o de diesel, de Frota', () => {
     expect(KPI_CATALOGO.filter((k) => k.permissao === 'bovinocultura').map((k) => k.id)).toEqual([

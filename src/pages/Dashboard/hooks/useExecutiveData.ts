@@ -23,6 +23,7 @@ import {
   serieSemanal,
   projecaoPorLote,
   sparkSaldo,
+  metaGmdDosLotes,
   taxaMortalidade,
   type PesagemHome,
   type PontoSerie,
@@ -99,6 +100,8 @@ export interface HomeData {
   sanidade: { atrasados: number; hoje: number; proximos7: number } | null;
   atividades: Atividade[];
   ecc: { avaliados: number; baixo: number } | null;
+  /** meta de GMD cadastrada nos lotes (kg/dia); null = nenhum lote com animais tem meta */
+  gmdMetaLotes: number | null;
 }
 
 // ── Escopo (tenant / fazenda / visão global) ─────────────────────────────────
@@ -701,6 +704,34 @@ export function useExecutiveData() {
     },
   });
 
+  // Meta de GMD: a que está no cadastro dos lotes com animais (REL-03)
+  const metaGmd = useQuery({
+    ...basePecuaria,
+    staleTime: 10 * 60_000,
+    queryKey: key('meta_gmd'),
+    queryFn: async () => {
+      const { data, error } = await applyFarmFilter(
+        supabase
+          .from('lotes')
+          .select('gmd_alvo, animais(count)')
+          .is('deleted_at', null)
+          .gt('gmd_alvo', 0)
+          .is('animais.deleted_at', null)
+          .in('animais.status', ['ATIVO', 'QUARENTENA'])
+          .limit(1000)
+      );
+      if (error) {
+        throw new Error(error.message);
+      }
+      return metaGmdDosLotes(
+        ((data as any[]) || []).map((l) => ({
+          gmd_alvo: l.gmd_alvo,
+          cabecas: l.animais?.[0]?.count,
+        }))
+      );
+    },
+  });
+
   const consultas = [
     resumo,
     gmd,
@@ -717,6 +748,7 @@ export function useExecutiveData() {
     sanidade,
     atividades,
     ecc,
+    metaGmd,
   ];
 
   const data: HomeData = {
@@ -741,6 +773,7 @@ export function useExecutiveData() {
     sanidade: sanidade.data ?? null,
     atividades: atividades.data ?? [],
     ecc: ecc.data ?? null,
+    gmdMetaLotes: metaGmd.data ?? null,
   };
 
   return {
