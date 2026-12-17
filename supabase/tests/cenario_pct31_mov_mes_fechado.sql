@@ -1,5 +1,5 @@
 -- PCT-31 (REB-30) — movimentação de lote em mês fechado do rebanho. Termina em RAISE EXCEPTION (desfaz tudo sozinho, sem BEGIN).
--- Roda depois da migration 20270404100000 (para ensaio: (echo BEGIN; cat migration; cat cenario)). Prefixo ZZ31MF.
+-- Roda depois da migration 20270408130000 (para ensaio: (echo BEGIN; cat migration; cat cenario)). Prefixo ZZ31MF.
 CREATE TEMP TABLE _r (n serial, ok boolean, teste text, detalhe text) ON COMMIT DROP;
 DO $t$
 DECLARE
@@ -24,6 +24,15 @@ BEGIN
   INSERT INTO historico_movimentacao_animal (tenant_id, fazenda_id, animal_id, lote_destino_id, data_movimentacao, motivo)
     VALUES (T, F, a, l, h::timestamptz, 'teste');
   INSERT INTO _r(ok,teste) VALUES (true, 'mês reaberto aceita a movimentação');
+  -- fuso: a tolerância (fn_hoje) está na função e data futura de 2 dias segue recusada
+  ok1 := false; msg := NULL;
+  BEGIN
+    INSERT INTO historico_movimentacao_animal (tenant_id, fazenda_id, animal_id, lote_destino_id, data_movimentacao, motivo)
+      VALUES (T, F, a, l, (h + 2)::timestamptz, 'teste');
+  EXCEPTION WHEN OTHERS THEN msg := SQLERRM; ok1 := (msg LIKE '%no futuro%');
+  END;
+  INSERT INTO _r(ok,teste,detalhe) VALUES (ok1, 'data futura (+2 dias) recusada', coalesce(msg,'não recusou'));
+  INSERT INTO _r(ok,teste) VALUES (position('fn_hoje' in pg_get_functiondef('public.trg_historico_mov_data_valida'::regproc)) > 0, 'tolerância de fuso (fn_hoje) preservada');
 END $t$;
 
 DO $t$

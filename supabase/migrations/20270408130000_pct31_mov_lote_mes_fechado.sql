@@ -1,6 +1,6 @@
 -- PCT-31 / REB-30 (restante): movimentação de lote em mês já fechado do rebanho é recusada no servidor
--- (a exclusão já tinha essa trava; a movimentação alterava a evolução de um mês fechado).
--- Parte da definição aplicada de trg_historico_mov_data_valida (20270323120000), acrescentando só a trava.
+-- (a exclusão já tinha essa trava). Parte do prosrc VIVO de trg_historico_mov_data_valida (preserva a tolerância
+-- de fuso com fn_hoje()) e acrescenta só a trava de mês fechado.
 CREATE OR REPLACE FUNCTION public.trg_historico_mov_data_valida()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -22,7 +22,7 @@ BEGIN
     INTO v_brinco, v_entrada
     FROM public.animais a WHERE a.id = NEW.animal_id;
 
-  -- tolerância de fuso: rotinas do servidor que usam CURRENT_DATE (UTC) gravam o dia seguinte depois das 21h em Brasília
+  -- tolerância de fuso: rotinas do servidor que usam public.fn_hoje() (UTC) gravam o dia seguinte depois das 21h em Brasília
   IF v_data > GREATEST(v_hoje, (now() AT TIME ZONE 'UTC')::date) THEN
     RAISE EXCEPTION 'Data da movimentação (%) está no futuro. Informe hoje ou uma data passada.',
       to_char(v_data, 'DD/MM/YYYY') USING ERRCODE = 'P0001';
