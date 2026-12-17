@@ -447,15 +447,24 @@ export default function RomaneioManagement() {
             maximumFractionDigits: d,
           });
         const linhas: string[][] = [];
-        if (row.peso_chegada_kg)
+        if (row.peso_chegada_kg) {
           linhas.push(['Peso de chegada', `${nf(row.peso_chegada_kg, 1)} kg`]);
-        if (row.mortos_qtd) linhas.push(['Mortos no transporte', `${row.mortos_qtd} cbç`]);
-        if (row.peso_carcaca_kg)
+        }
+        if (row.mortos_qtd) {
+          linhas.push(['Mortos no transporte', `${row.mortos_qtd} cbç`]);
+        }
+        if (row.peso_carcaca_kg) {
           linhas.push(['Peso de carcaça', `${nf(row.peso_carcaca_kg, 1)} kg`]);
-        if (row.rendimento_real_pct)
+        }
+        if (row.rendimento_real_pct) {
           linhas.push(['Rendimento de carcaça', `${nf(row.rendimento_real_pct, 1)} %`]);
-        if (row.valor_bruto) linhas.push(['Valor bruto', `R$ ${nf(row.valor_bruto)}`]);
-        if (row.valor_liquido) linhas.push(['Valor líquido', `R$ ${nf(row.valor_liquido)}`]);
+        }
+        if (row.valor_bruto) {
+          linhas.push(['Valor bruto', `R$ ${nf(row.valor_bruto)}`]);
+        }
+        if (row.valor_liquido) {
+          linhas.push(['Valor líquido', `R$ ${nf(row.valor_liquido)}`]);
+        }
         if (linhas.length > 0) {
           autoTable(doc, {
             head: [['Chegada e acerto', '']],

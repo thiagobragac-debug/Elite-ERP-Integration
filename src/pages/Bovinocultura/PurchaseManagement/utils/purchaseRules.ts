@@ -778,7 +778,9 @@ export const ratearCustoPorAnimal = (
   forma: FormaNegociacao | string
 ): number[] => {
   const n = pesos.length;
-  if (n === 0 || !(custoTotal > 0)) return pesos.map(() => 0);
+  if (n === 0 || !(custoTotal > 0)) {
+    return pesos.map(() => 0);
+  }
   const p = pesos.map((w) => (Number.isFinite(Number(w)) ? Number(w) : 0));
   const somaPesos = p.reduce((s, w) => s + w, 0);
   const porPeso = (forma === 'ARROBA' || forma === 'KG') && p.every((w) => w > 0) && somaPesos > 0;
@@ -788,7 +790,9 @@ export const ratearCustoPorAnimal = (
   if (dif !== 0) {
     let iMax = 0;
     arred.forEach((v, i) => {
-      if (v > arred[iMax]) iMax = i;
+      if (v > arred[iMax]) {
+        iMax = i;
+      }
     });
     arred[iMax] = round2(arred[iMax] + dif);
   }
