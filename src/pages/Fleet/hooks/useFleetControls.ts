@@ -289,6 +289,13 @@ export const useDocuments = () => {
 
   const excluir = useMutation({
     mutationFn: async (id: string) => {
+      // o arquivo anexado também sai do armazenamento (antes ficava órfão, ocupando espaço do cliente)
+      const { data: doc } = await supabase
+        .from('frota_documentos')
+        .select('arquivo_path')
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
       const { error } = await supabase
         .from('frota_documentos')
         .delete()
@@ -296,6 +303,9 @@ export const useDocuments = () => {
         .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
+      }
+      if (doc?.arquivo_path) {
+        await supabase.storage.from('frota-documentos').remove([doc.arquivo_path]);
       }
     },
     onSuccess: () => {
