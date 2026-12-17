@@ -1,4 +1,4 @@
--- Cenário PCT-33l: ficha do ciclo do confinamento (CONF-08). Rodar DEPOIS da migration 20270407130000 + preâmbulo.
+-- Cenário PCT-33l: ficha do ciclo do confinamento (CONF-08). Rodar DEPOIS da migration 20270407150000 + preâmbulo.
 RESET ROLE;
 DO $c$
 DECLARE

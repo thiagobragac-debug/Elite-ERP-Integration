@@ -1,4 +1,4 @@
--- Cenário PCT-33m: entrada atômica no confinamento (CONF-06). Rodar DEPOIS da migration 20270407140000 + preâmbulo.
+-- Cenário PCT-33m: entrada atômica no confinamento (CONF-06). Rodar DEPOIS da migration 20270407160000 + preâmbulo.
 RESET ROLE;
 DO $c$
 DECLARE
