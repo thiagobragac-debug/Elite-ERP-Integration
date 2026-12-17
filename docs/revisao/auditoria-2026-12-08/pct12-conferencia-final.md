@@ -47,7 +47,7 @@ Refeita no código e no banco de 17/12, não copiada do que foi visto antes. Tel
 
 - Auditoria não separa por fazenda: usuário restrito a uma fazenda, com Pecuária, vê registros das outras. Já era assim. Precisa de pacote próprio.
 - Tabelas fora do rebanho ainda abertas a qualquer login da empresa (Frota, notas fiscais, períodos contábeis, configuração fiscal): pacote próprio.
-- Conferência na tela com um usuário limitado de verdade: falta, a aba estava sem login. No servidor foi feita (abaixo).
+- Conferência na tela com um usuário limitado de verdade: feita no perfil Financeiro e compras (abaixo). Faltam Rebanho, Comercial e a busca de animal na saída de estoque.
 
 ## Achado na conferência, de outro pacote
 
@@ -63,3 +63,11 @@ Leitura com o usuário e o perfil de cada um, dentro de transação desfeita ao 
 | Financeiro e compras                    | Só animais, lotes, compras de gado, embarques e histórico de movimentação. Pesagens 0 de 20, tratos 0 de 3, sanidade 0 de 12, dietas 0 de 6 | Só financeiro, compras e fiscal                                 |
 | Comercial e mercado                     | Só animais, lotes, compras de gado e embarques                                                                                              | Só vendas, contratos, hedge e mercado. **Sem contas bancárias** |
 | Frota sem logística                     | Só animais, lotes, pastos, compras de gado, embarques (sem os animais do embarque) e histórico                                              | Só frota                                                        |
+
+## Usuário restrito real, na tela (17/12/2026, varredura rodada pela sessão do PCT-04)
+
+**ZZ Financeiro e compras:** as 11 rotas deram o esperado, sem tela quebrada. Painel com Saldo em Caixa e sem rebanho; Contas a Pagar, Contas a Receber, DRE, Pedidos e Fornecedores abrem; Relatórios mostra 14 (Financeiro 11, Suprimentos 2, Governança 1); Bovinocultura (3 telas) e Auditoria dão "Acesso Restrito".
+
+- A tela estava na fazenda "(teste removido - ignorar) ZZO", por isso títulos zerados e DRE de −R$ 1.441. Confere com o banco dessa fazenda. Na Santa Clara, o banco entrega a esse perfil os 7 títulos a pagar e 2 a receber pendentes.
+- O erro 400 no console do painel é, pelo que foi reproduzido no banco, a recusa de `get_certificados_digitais` a quem não pode ver certificados. O menu trata como zero; não afeta a tela.
+- Não conferido na tela: conteúdo do sino, "Resultado por Lote Vendido" e "Log de Auditoria" abertos com esse perfil.
