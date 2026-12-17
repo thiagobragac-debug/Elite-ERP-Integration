@@ -884,10 +884,14 @@ export const ProtocolManagement: React.FC<{
                 title="Nenhum template cadastrado"
                 description="Crie templates de protocolo para padronizar suas etapas reprodutivas."
                 actionLabel="Novo Template"
-                onAction={() => {
-                  setEditingTemplate(null);
-                  setTemplateFormOpen(true);
-                }}
+                onAction={
+                  can('bovinocultura_reproducao', 'write')
+                    ? () => {
+                        setEditingTemplate(null);
+                        setTemplateFormOpen(true);
+                      }
+                    : undefined
+                }
                 icon={LayoutTemplate}
               />
             }
@@ -969,7 +973,7 @@ export const ProtocolManagement: React.FC<{
                 title="Nenhum protocolo encontrado"
                 description="Inicie um protocolo de IATF, Monta Natural ou personalizado para gerenciar as etapas reprodutivas do seu rebanho."
                 actionLabel="Novo Protocolo"
-                onAction={onOpenCreate}
+                onAction={can('bovinocultura_reproducao', 'write') ? onOpenCreate : undefined}
                 icon={FlaskConical}
               />
             }
