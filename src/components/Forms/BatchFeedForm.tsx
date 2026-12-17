@@ -15,6 +15,7 @@ import {
   type PrevistoDia,
 } from '../../utils/cocho';
 import { rotuloConsumo, unidadeConsumo } from '../../utils/dietaComposicao';
+import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -426,7 +427,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase
             .from('dietas')
             .select(
-              'id, nome, tipo, consumo_esperado, consumo_unidade, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante'
+              'id, nome, tipo, consumo_esperado, consumo_unidade, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante, versao'
             )
             .eq('tenant_id', activeTenantId)
             .eq('status', 'active')
@@ -465,7 +466,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
       setLotes(enrichedLotes);
       setAnimais(animaisData);
-      setDietas(dietasRes.data || []);
+      setDietas((await aplicarCustoAtual(supabase, dietasRes.data || [])) as any);
       setDepositos(depRes.data || []);
       // O cadastro de produto grava a unidade em `unidade`; `unidade_medida` é a coluna antiga
       // (vazia na maioria dos itens). Vale a que estiver preenchida, com `unidade` na frente.

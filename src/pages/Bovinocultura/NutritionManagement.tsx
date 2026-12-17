@@ -918,6 +918,20 @@ export const NutritionManagement: React.FC = () => {
           <span style={{ fontSize: '10px', fontWeight: 600, color: '#94a3b8' }}>
             R$ {Number(item.custo_por_kg || 0).toFixed(2)}/kg MN
           </span>
+          {item.custo_cadastro_kg != null &&
+            Math.abs(Number(item.custo_cadastro_kg) - Number(item.custo_por_kg || 0)) >= 0.005 && (
+              <span
+                style={{ fontSize: '10px', color: '#94a3b8' }}
+                title="Custo médio de hoje dos insumos; o do cadastro da dieta fica como referência"
+              >
+                no cadastro: R$ {Number(item.custo_cadastro_kg).toFixed(2)}/kg
+              </span>
+            )}
+          {Number(item.versao) > 1 && (
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#6366f1' }}>
+              fórmula v{item.versao}
+            </span>
+          )}
         </div>
       ),
       align: 'center' as const,
