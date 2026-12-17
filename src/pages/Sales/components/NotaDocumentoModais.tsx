@@ -212,18 +212,12 @@ export const AnotarDocumentoModal: React.FC<{
   onClose: () => void;
   onDone: () => void;
 }> = ({ nota, onClose, onDone }) => {
-  const [chave, setChave] = useState('');
-  const [cfop, setCfop] = useState('');
-  const [data, setData] = useState('');
+  const [chave, setChave] = useState(nota?.chave_acesso || '');
+  const [cfop, setCfop] = useState(nota?.cfop || '');
+  const [data, setData] = useState(
+    nota?.data_autorizacao ? String(nota.data_autorizacao).slice(0, 10) : ''
+  );
   const [salvando, setSalvando] = useState(false);
-
-  useEffect(() => {
-    if (nota) {
-      setChave(nota.chave_acesso || '');
-      setCfop(nota.cfop || '');
-      setData(nota.data_autorizacao ? String(nota.data_autorizacao).slice(0, 10) : '');
-    }
-  }, [nota]);
 
   if (!nota) {
     return null;

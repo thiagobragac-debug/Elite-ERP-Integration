@@ -1354,6 +1354,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
         }}
       />
       <AnotarDocumentoModal
+        key={documentoTarget?.id ?? 'sem-nota'}
         nota={documentoTarget}
         onClose={() => setDocumentoTarget(null)}
         onDone={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}
