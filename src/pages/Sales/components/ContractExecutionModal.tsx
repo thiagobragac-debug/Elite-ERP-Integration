@@ -673,7 +673,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 : encerr.motivo === 'MANUAL'
                   ? 'manualmente'
                   : ''}
-              {encerr.em ? ` em ${formatDateBR(encerr.em.slice(0, 10))}` : ''}.
+              {encerr.em ? ` em ${formatDateBR(encerr.em)}` : ''}.
             </p>
             {encerr.obs && (
               <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>Motivo: {encerr.obs}</p>
@@ -801,7 +801,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 {formatDateBR(contrato.entrega_fim || contrato.data_fim)} com saldo de{' '}
                 {num(saldo, 0)} {unidade}.
                 {situacao.multaEstimada !== null &&
-                  ` Multa estimada: R$ ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
+                  ` Faltam ${num(situacao.faltaForaDaFaixa, 0)} ${unidade} além da tolerância; multa estimada sobre esse excedente: R$ ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
               </p>
             )}
           </>

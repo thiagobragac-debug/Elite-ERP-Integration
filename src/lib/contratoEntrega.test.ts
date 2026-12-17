@@ -39,11 +39,24 @@ describe('situacaoDaEntrega', () => {
     expect(s.janelaVencida).toBe(false);
     expect(s.multaEstimada).toBeNull();
   });
-  it('com 200 entregues: alerta e multa estimada (100 × 300 × 2%)', () => {
+  it('com 200 entregues: multa só sobre o que passou da faixa ((285 − 200) × 300 × 2%)', () => {
     const s = situacaoDaEntrega({ ...base, entregue: 200 });
     expect(s.dentroDaTolerancia).toBe(false);
     expect(s.janelaVencida).toBe(true);
-    expect(s.multaEstimada).toBe(600);
+    expect(s.faltaForaDaFaixa).toBe(85);
+    expect(s.multaEstimada).toBe(510);
+  });
+  it('280 entregues: 5 @ fora da faixa (285), multa sobre 5 @ e não sobre o saldo de 20 @', () => {
+    const s = situacaoDaEntrega({ ...base, entregue: 280 });
+    expect(s.saldo).toBe(20);
+    expect(s.faltaForaDaFaixa).toBe(5);
+    expect(s.multaEstimada).toBe(30);
+  });
+  it('285 entregues (limite da faixa): cumprido, sem multa', () => {
+    const s = situacaoDaEntrega({ ...base, entregue: 285 });
+    expect(s.dentroDaTolerancia).toBe(true);
+    expect(s.faltaForaDaFaixa).toBe(0);
+    expect(s.multaEstimada).toBeNull();
   });
   it('janela ainda aberta não alerta', () => {
     expect(situacaoDaEntrega({ ...base, hoje: '2027-02-01', entregue: 200 }).janelaVencida).toBe(
