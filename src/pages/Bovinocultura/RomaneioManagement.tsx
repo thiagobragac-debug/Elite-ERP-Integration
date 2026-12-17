@@ -70,7 +70,11 @@ const getStatusColor = (status: string) => {
 export default function RomaneioManagement() {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter } = useFarmFilter();
+  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, isGlobalMode, farms } =
+    useFarmFilter();
+  // ROM-11: no modo "todas as fazendas" a lista é consolidada, com a coluna Fazenda.
+  const nomeDaFazenda = (id: string | null | undefined): string =>
+    String((farms as Array<{ id: string; name?: string }>).find((f) => f.id === id)?.name || '-');
   const navigate = useNavigate();
   const [rendimentoAberto, setRendimentoAberto] = useState(false);
   const queryClient = useQueryClient();
@@ -123,21 +127,20 @@ export default function RomaneioManagement() {
 
   // Fetch romaneios from database
   const { data: romaneiosList = [], isLoading: loading } = useQuery({
-    queryKey: ['romaneios_list', activeFarmId, activeTenantId],
+    queryKey: ['romaneios_list', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      if (!activeFarmId || !activeTenantId) {
+      if (!activeTenantId || (!activeFarmId && !isGlobalMode)) {
         return [];
       }
-      let query = supabase.from('romaneios').select('*').order('data', { ascending: false });
-
-      query = applyFarmFilter(query);
-      const { data, error } = await query;
-      if (error) {
-        throw error;
-      }
-      return data || [];
+      // Todas as páginas (o servidor corta em 1.000 linhas); ordem estável para não repetir/pular.
+      return await fetchAllRows<any>((from, to) =>
+        applyFarmFilter(supabase.from('romaneios').select('*'))
+          .order('data', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      );
     },
-    enabled: !!activeFarmId && !!activeTenantId,
+    enabled: !!activeTenantId && (!!activeFarmId || isGlobalMode),
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -809,6 +812,14 @@ export default function RomaneioManagement() {
   };
 
   const columns = [
+    ...(isGlobalMode
+      ? [
+          {
+            header: 'Fazenda',
+            accessor: (row: any) => <span>{nomeDaFazenda(row.fazenda_id)}</span>,
+          },
+        ]
+      : []),
     {
       header: 'Romaneio',
       accessor: (row: any) => (
@@ -1128,6 +1139,12 @@ export default function RomaneioManagement() {
           {can('bovinocultura_romaneios', 'write') && (
             <button
               className="primary-btn"
+              disabled={!activeFarmId}
+              title={
+                activeFarmId
+                  ? undefined
+                  : 'Escolha uma fazenda para criar o embarque (modo todas as fazendas)'
+              }
               onClick={() => {
                 setEditingRomaneio(null);
                 setIsModalOpen(true);

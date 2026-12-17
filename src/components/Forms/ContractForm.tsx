@@ -455,7 +455,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
         </div>
         <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: '0 0 12px' }}>
           Termos que se discutem com o comprador. Alimentam o saldo, o alerta de janela vencida e a
-          multa estimada na execução do contrato. Mudar qualquer um deles pede nova aprovação.
+          multa estimada na execução do contrato. A multa só incide fora da faixa de tolerância,
+          sobre o que passou dela. Mudar qualquer um deles pede nova aprovação.
         </p>
         <div className="tauze-input-grid grid-col-4">
           <div className="tauze-field-group">

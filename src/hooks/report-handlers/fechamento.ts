@@ -199,3 +199,95 @@ export const inadimplencia: ReportHandler = criar({
     { label: 'Clientes em atraso', value: String(l.filter((r) => Number(r.r_vencido) > 0).length) },
   ],
 });
+
+export const fluxoPrevistoRealizado: ReportHandler = criar({
+  fn: 'relatorio_fluxo_previsto_realizado',
+  comPeriodo: true,
+  colunas: [
+    { header: 'Mês', accessor: (r) => String(r.r_mes).slice(0, 7).split('-').reverse().join('/') },
+    { header: 'Entradas previstas', accessor: (r) => brl(r.r_prev_entradas) },
+    { header: 'Saídas previstas', accessor: (r) => brl(r.r_prev_saidas) },
+    { header: 'Entradas realizadas', accessor: (r) => brl(r.r_real_entradas) },
+    { header: 'Saídas realizadas', accessor: (r) => brl(r.r_real_saidas) },
+    { header: 'Saldo previsto', accessor: (r) => brl(r.r_saldo_previsto) },
+    { header: 'Saldo realizado', accessor: (r) => brl(r.r_saldo_realizado) },
+    { header: 'Acumulado previsto', accessor: (r) => brl(r.r_acum_previsto) },
+    { header: 'Acumulado realizado', accessor: (r) => brl(r.r_acum_realizado) },
+  ],
+  stats: (l) => [
+    { label: 'Saldo previsto', value: fmt(soma(l, 'r_saldo_previsto')) },
+    { label: 'Saldo realizado', value: fmt(soma(l, 'r_saldo_realizado')) },
+  ],
+});
+
+export const resultadoLoteVendido: ReportHandler = criar({
+  fn: 'relatorio_resultado_lote_vendido',
+  comPeriodo: false,
+  colunas: [
+    { header: 'Lote', accessor: (r) => r.r_lote },
+    { header: 'Situação', accessor: (r) => r.r_situacao },
+    { header: 'Cabeças vendidas', accessor: (r) => qtd(r.r_vendidas, 0) },
+    { header: '@ vendidas', accessor: (r) => qtd(r.r_arrobas_vendidas) },
+    { header: 'Receita', accessor: (r) => brl(r.r_receita) },
+    { header: 'Custo dos vendidos', accessor: (r) => brl(r.r_custo_vendidos) },
+    { header: 'Margem', accessor: (r) => brl(r.r_margem) },
+    { header: 'Margem %', accessor: (r) => pct(r.r_margem_pct) },
+    { header: 'Custo R$/@', accessor: (r) => brl(r.r_custo_arroba) },
+    { header: 'Margem R$/@', accessor: (r) => brl(r.r_margem_arroba) },
+  ],
+  stats: (l) => [
+    { label: 'Receita dos lotes vendidos', value: fmt(soma(l, 'r_receita')) },
+    { label: 'Custo dos vendidos', value: fmt(soma(l, 'r_custo_vendidos')) },
+    { label: 'Margem', value: fmt(soma(l, 'r_margem')) },
+  ],
+});
+
+export const posicaoContratos: ReportHandler = criar({
+  fn: 'relatorio_posicao_contratos',
+  comPeriodo: false,
+  colunas: [
+    { header: 'Contrato', accessor: (r) => r.r_contrato },
+    { header: 'Contraparte', accessor: (r) => r.r_contraparte },
+    { header: 'Produto', accessor: (r) => r.r_produto || '' },
+    { header: 'Unidade', accessor: (r) => r.r_unidade || '' },
+    { header: 'Contratado', accessor: (r) => qtd(r.r_contratado) },
+    { header: 'Entregue', accessor: (r) => qtd(r.r_entregue) },
+    { header: 'A entregar', accessor: (r) => qtd(r.r_a_entregar) },
+    { header: 'Fixado', accessor: (r) => qtd(r.r_fixado) },
+    { header: 'A fixar', accessor: (r) => qtd(r.r_a_fixar) },
+    { header: 'Valor fixado', accessor: (r) => brl(r.r_valor_fixado) },
+    { header: 'Fim', accessor: (r) => dataBR(r.r_fim) },
+  ],
+  stats: (l) => [
+    { label: 'Contratos vigentes', value: String(l.length) },
+    { label: 'Valor já fixado', value: fmt(soma(l, 'r_valor_fixado')) },
+  ],
+});
+
+export const posicaoFinanciamentos: ReportHandler = criar({
+  fn: 'relatorio_posicao_financiamentos',
+  comPeriodo: false,
+  colunas: [
+    { header: 'Financiamento', accessor: (r) => r.r_financiamento },
+    { header: 'Instituição', accessor: (r) => r.r_instituicao || '' },
+    { header: 'Cédula', accessor: (r) => r.r_cedula || '' },
+    { header: 'Contratado', accessor: (r) => brl(r.r_valor_contratado) },
+    {
+      header: 'Parcelas pagas',
+      accessor: (r) => `${qtd(r.r_parcelas_pagas, 0)}/${qtd(r.r_parcelas_total, 0)}`,
+    },
+    {
+      header: 'Saldo devedor',
+      accessor: (r) => brl(r.r_saldo_devedor) + (r.r_estimado ? ' (estimado)' : ''),
+    },
+    { header: 'Total em aberto', accessor: (r) => brl(r.r_total_em_aberto) },
+    { header: 'Próxima parcela', accessor: (r) => dataBR(r.r_proxima_data) },
+    { header: 'Valor da próxima', accessor: (r) => brl(r.r_proxima_valor) },
+    { header: 'Juros no ano', accessor: (r) => brl(r.r_juros_ano) },
+  ],
+  stats: (l) => [
+    { label: 'Saldo devedor', value: fmt(soma(l, 'r_saldo_devedor')) },
+    { label: 'Total em aberto', value: fmt(soma(l, 'r_total_em_aberto')) },
+    { label: 'Juros no ano', value: fmt(soma(l, 'r_juros_ano')) },
+  ],
+});
