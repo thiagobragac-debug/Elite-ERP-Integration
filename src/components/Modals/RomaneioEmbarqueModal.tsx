@@ -1107,6 +1107,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
             animaisQtd: animaisSelecionados.length,
             valorTotal: valor_estimado,
             preco_por_arroba: Math.round(preco * 100) / 100,
+            // ROM-13: forma combinada e valor digitado, para o acerto e a conferência partirem do que foi negociado.
+            forma_preco: carga.transferencia || carga.usaCategoria ? undefined : carga.forma,
+            preco_negociado:
+              carga.transferencia || carga.usaCategoria
+                ? undefined
+                : parseFloat(formData.preco_por_arroba) || undefined,
             composicaoCarga: animaisSelecionados.map((a) => ({
               animal_id: a.id,
               brinco: a.brinco,
@@ -1209,21 +1215,15 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           motorista: formData.motorista.trim() || null,
           observacoes: formData.observacoes.trim() || null,
           tipo_destino: initialData.tipo_destino ? undefined : formData.tipo_destino,
+          // ROM-14: o destino da transferência vai na mesma chamada (sem UPDATE direto na tabela).
+          fazenda_destino_id:
+            (initialData.tipo_destino || formData.tipo_destino) === 'TRANSFERENCIA'
+              ? fazendaDestinoId
+              : undefined,
         },
       });
       if (error) {
         throw error;
-      }
-
-      if ((initialData.tipo_destino || formData.tipo_destino) === 'TRANSFERENCIA') {
-        const { error: destErr } = await supabase
-          .from('romaneios')
-          .update({ fazenda_destino_id: fazendaDestinoId })
-          .eq('id', initialData.id)
-          .eq('tenant_id', activeTenantId);
-        if (destErr) {
-          throw destErr;
-        }
       }
 
       toast.success('Romaneio atualizado.');

@@ -642,9 +642,14 @@ export default function RomaneioManagement() {
         VENDA: 'Vendidos',
         TRANSFERENCIA: 'Transferidos',
       };
+      // Transferência para fazenda própria: os animais chegam ativos na fazenda de destino.
+      const textoFinal =
+        row.tipo_destino === 'TRANSFERENCIA' && row.fazenda_destino_id
+          ? 'ativos na fazenda de destino'
+          : `registrados como ${finais[row.tipo_destino] || 'concluídos'}`;
       const mortos = chegada.animais_mortos.length;
       toast.success(
-        `Romaneio concluído! Animais registrados como ${finais[row.tipo_destino] || 'concluídos'}${
+        `Romaneio concluído! Animais ${textoFinal}${
           mortos > 0 ? ` (${mortos} morto${mortos > 1 ? 's' : ''} no transporte)` : ''
         }.`
       );
