@@ -137,7 +137,7 @@ export const Freights: React.FC = () => {
   };
 
   if (relatorio) {
-    return <FreightReport fretes={fretes} onVoltar={() => setRelatorio(false)} />;
+    return <FreightReport onVoltar={() => setRelatorio(false)} />;
   }
 
   return (

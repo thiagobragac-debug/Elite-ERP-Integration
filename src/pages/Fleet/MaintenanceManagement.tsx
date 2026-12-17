@@ -65,6 +65,7 @@ export const MaintenanceManagement: React.FC = () => {
 
   const {
     orders,
+    buscarTodasOrdens,
     loading,
     page,
     pageSize,
@@ -155,8 +156,26 @@ export const MaintenanceManagement: React.FC = () => {
   };
   const handleViewDetails = (order: any) => handleOpenEdit(order);
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = orders.map((item: any) => ({
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // exporta todas as OS do filtro, não só a página da tela
+    let todas: any[];
+    try {
+      const r = await buscarTodasOrdens();
+      todas = r.linhas;
+      if (r.truncado) {
+        toast(
+          'Exportação limitada às primeiras 50.000 ordens. Filtre por período para ver o resto.'
+        );
+      }
+    } catch (e: any) {
+      toast.error(e?.message || 'Não foi possível buscar as ordens para exportar.');
+      return;
+    }
+    if (todas.length === 0) {
+      toast.error('Nenhuma ordem de serviço para exportar com este filtro.');
+      return;
+    }
+    const exportData = todas.map((item: any) => ({
       Data: item.data_inicio ? formatDateBR(item.data_inicio) : 'N/A',
       Maquina: (item.maquinas as any)?.nome || 'Ativo',
       Tipo: rotuloTipoOS(item.tipo),
