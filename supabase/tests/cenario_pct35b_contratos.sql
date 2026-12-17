@@ -1,6 +1,6 @@
 -- Cenário PCT-35b — VEN-05 (valor fixado), VEN-11 (proteção de exclusão), VEN-08 (CPF/CNPJ único), FIN-19 (ativa).
 -- Termina em RAISE (rollback). Rodar concatenado à migration enquanto não aplicada:
---   cat supabase/migrations/20270403150000_pct35b_*.sql supabase/tests/cenario_pct35b_contratos.sql > t.sql && npx supabase db query --linked -f t.sql
+--   cat supabase/migrations/20270403160000_pct35b_*.sql supabase/tests/cenario_pct35b_contratos.sql > t.sql && npx supabase db query --linked -f t.sql
 DO $cenario$
 DECLARE
   v_t uuid := '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
