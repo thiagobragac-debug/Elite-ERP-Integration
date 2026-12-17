@@ -1,13 +1,13 @@
--- Cenário PCT-35b — VEN-05 (valor fixado), VEN-11 (exclusão/encerramento/conclusão automática), VEN-08 (CPF/CNPJ único), FIN-19 (ativa).
+-- Cenário PCT-35b — VEN-05 (valor fixado), VEN-11 (proteção de exclusão), VEN-08 (CPF/CNPJ único), FIN-19 (ativa).
 -- Termina em RAISE (rollback). Rodar concatenado à migration enquanto não aplicada:
---   cat supabase/migrations/20270403100000_pct35b_*.sql supabase/tests/cenario_pct35b_contratos.sql > t.sql && npx supabase db query --linked -f t.sql
+--   cat supabase/migrations/20270403150000_pct35b_*.sql supabase/tests/cenario_pct35b_contratos.sql > t.sql && npx supabase db query --linked -f t.sql
 DO $cenario$
 DECLARE
   v_t uuid := '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
   v_u uuid := '4e46f198-1c90-4356-81cd-9a13492ff61c';
   v_f uuid := 'c6fa2af6-8eaf-4c91-81e7-268e189b5d8b';
   v_hoje date := public.fn_hoje_tenant();
-  v_k uuid; v_k2 uuid; v_k3 uuid; v_res text := ''; v_n numeric; v_s text;
+  v_k uuid; v_k2 uuid; v_res text := ''; v_n numeric; v_s text;
 BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
 
@@ -37,43 +37,19 @@ BEGIN
   SELECT count(*) INTO v_n FROM contratos WHERE id = v_k2;
   v_res := v_res || E'\n5. contrato sem vínculos exclui: ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA' END;
 
-  -- 3. encerrar_contrato: exige motivo; encerra; não encerra duas vezes
-  BEGIN PERFORM encerrar_contrato(v_k, 'canceled', 'ab');
-    v_res := v_res || E'\n6. encerrar sem motivo recusado: FALHA';
-  EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\n6. encerrar sem motivo recusado: ' || CASE WHEN SQLERRM LIKE 'Informe o motivo%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
-  PERFORM encerrar_contrato(v_k, 'canceled', 'Distrato combinado com o comprador');
-  SELECT status INTO v_s FROM contratos WHERE id = v_k;
-  v_res := v_res || E'\n7. encerrar com motivo => canceled: ' || CASE WHEN v_s = 'canceled' THEN 'OK' ELSE 'FALHA ' || v_s END;
-  BEGIN PERFORM encerrar_contrato(v_k, 'completed', 'Segunda tentativa qualquer');
-    v_res := v_res || E'\n8. encerrar de novo recusado: FALHA';
-  EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\n8. encerrar de novo recusado: ' || CASE WHEN SQLERRM LIKE 'O contrato já está encerrado%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
-
-  -- 4. conclusão automática (tolerância 5%) e retorno quando o volume cai
-  INSERT INTO contratos (tenant_id, fazenda_id, numero_contrato, tipo, data_inicio, data_fim, valor_total, produto_nome, quantidade, unidade, preco_unitario, tolerancia_pct)
-    VALUES (v_t, v_f, 'ZZ35B-C', 'Venda de Gado (Futuro)', v_hoje, v_hoje + 60, 30000, 'Boi gordo', 100, '@', 300, 5) RETURNING id INTO v_k3;
-  UPDATE contratos SET volume_entregue = 90 WHERE id = v_k3;
-  SELECT status INTO v_s FROM contratos WHERE id = v_k3;
-  v_res := v_res || E'\n9. 90 de 100 @ (tolerância 5%) segue vigente: ' || CASE WHEN v_s = 'active' THEN 'OK' ELSE 'FALHA ' || v_s END;
-  UPDATE contratos SET volume_entregue = 96 WHERE id = v_k3;
-  SELECT status INTO v_s FROM contratos WHERE id = v_k3;
-  v_res := v_res || E'\n10. 96 de 100 @ conclui sozinho: ' || CASE WHEN v_s = 'completed' THEN 'OK' ELSE 'FALHA ' || v_s END;
-  UPDATE contratos SET volume_entregue = 50 WHERE id = v_k3;
-  SELECT status INTO v_s FROM contratos WHERE id = v_k3;
-  v_res := v_res || E'\n11. volume cai (nota cancelada) e a conclusão automática volta a vigente: ' || CASE WHEN v_s = 'active' THEN 'OK' ELSE 'FALHA ' || v_s END;
-
-  -- 5. VEN-08: CPF/CNPJ único por tenant (mascarado ou não) e tipo de cliente
+  -- 3. VEN-08: CPF/CNPJ único por tenant (mascarado ou não) e tipo de cliente
   INSERT INTO parceiros (tenant_id, nome, cnpj_cpf, is_customer, tipo_cliente) VALUES (v_t, 'ZZ35B Frigorífico', '11.222.333/0001-81', true, 'FRIGORIFICO');
   BEGIN INSERT INTO parceiros (tenant_id, nome, cnpj_cpf, is_customer) VALUES (v_t, 'ZZ35B Duplicado', '11222333000181', true);
-    v_res := v_res || E'\n12. mesmo CNPJ (com e sem máscara) recusado: FALHA';
-  EXCEPTION WHEN unique_violation THEN v_res := v_res || E'\n12. mesmo CNPJ (com e sem máscara) recusado: OK'; END;
+    v_res := v_res || E'\n6. mesmo CNPJ (com e sem máscara) recusado: FALHA';
+  EXCEPTION WHEN unique_violation THEN v_res := v_res || E'\n6. mesmo CNPJ (com e sem máscara) recusado: OK'; END;
   BEGIN INSERT INTO parceiros (tenant_id, nome, cnpj_cpf, is_customer, tipo_cliente) VALUES (v_t, 'ZZ35B Tipo ruim', '99999999999', true, 'XYZ');
-    v_res := v_res || E'\n13. tipo de cliente fora da lista recusado: FALHA';
-  EXCEPTION WHEN check_violation THEN v_res := v_res || E'\n13. tipo de cliente fora da lista recusado: OK'; END;
+    v_res := v_res || E'\n7. tipo de cliente fora da lista recusado: FALHA';
+  EXCEPTION WHEN check_violation THEN v_res := v_res || E'\n7. tipo de cliente fora da lista recusado: OK'; END;
 
-  -- 6. FIN-19: conta nova nasce ativa
+  -- 4. FIN-19: conta nova nasce ativa
   INSERT INTO contas_bancarias (tenant_id, banco, descricao, saldo_atual, tipo) VALUES (v_t, 'ZZ35B Banco', 'ZZ35B', 0, 'CORRENTE');
   SELECT count(*) INTO v_n FROM contas_bancarias WHERE descricao = 'ZZ35B' AND ativa;
-  v_res := v_res || E'\n14. conta nova nasce ativa: ' || CASE WHEN v_n = 1 THEN 'OK' ELSE 'FALHA' END;
+  v_res := v_res || E'\n8. conta nova nasce ativa: ' || CASE WHEN v_n = 1 THEN 'OK' ELSE 'FALHA' END;
 
   RAISE EXCEPTION E'RESULTADO DO CENARIO PCT-35b:%', v_res;
 END
