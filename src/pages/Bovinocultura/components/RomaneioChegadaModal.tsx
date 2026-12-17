@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { TIPO_DESTINO_LABEL, normalizarComposicao, quebraPesoPct } from '../../../utils/romaneio';
 
 export interface DadosChegada {
@@ -82,6 +83,9 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
   const pesoNum = peso.trim() === '' ? null : Number(peso.replace(',', '.'));
   const pesoValido = pesoNum === null || (Number.isFinite(pesoNum) && pesoNum > 0);
   const quebra = pesoNum && pesoNum > 0 ? quebraPesoPct(pesoEmbarque, pesoNum) : null;
+  // ROM-15: o alerta acompanha a quebra configurada na fazenda (margem de 1 ponto), não um 4% fixo.
+  const { quebraEmbarquePct } = useParametrosPecuaria();
+  const limiteQuebra = quebraEmbarquePct + 1;
 
   const dataEmbarque = String(romaneio.data || '').slice(0, 10);
   const dataValida = !!data && data <= hojeISO() && (!dataEmbarque || data >= dataEmbarque);
@@ -202,11 +206,13 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
             placeholder={pesoEmbarque > 0 ? `Embarcado: ${fmtKg(pesoEmbarque)}` : 'Ex.: 9700'}
           />
           {quebra !== null && (
-            <span style={{ ...ajuda, color: quebra > 4 ? 'hsl(38 92% 40%)' : undefined }}>
+            <span
+              style={{ ...ajuda, color: quebra > limiteQuebra ? 'hsl(38 92% 40%)' : undefined }}
+            >
               {quebra >= 0 ? 'Quebra de peso' : 'Ganho de peso'}:{' '}
               {Math.abs(quebra).toFixed(1).replace('.', ',')}%
               {pesoNum ? ` (${fmtKg(pesoEmbarque)} → ${fmtKg(pesoNum)})` : ''}
-              {quebra > 4 ? ' — acima do usual no transporte' : ''}
+              {quebra > limiteQuebra ? ' — acima do usual no transporte' : ''}
             </span>
           )}
           {!pesoValido && (
