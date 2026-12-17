@@ -17,7 +17,7 @@ BEGIN
   v_res := v_res || E'\n2. a receber vencidos = contagem direta: ' || CASE WHEN (a->>'a_receber_vencidos')::int = v_n THEN 'OK' ELSE 'FALHA' END;
 
   -- 2. três títulos conhecidos mudam os totais exatamente
-  INSERT INTO parceiros (id, tenant_id, nome, cnpj_cpf) VALUES (v_for, v_t, 'ZZ35I Fornecedor', '33333333333');
+  INSERT INTO parceiros (id, tenant_id, nome, cnpj_cpf) VALUES (v_for, v_t, 'ZZ35I Fornecedor', lpad((floor(random()*1e11))::bigint::text, 11, '9'));
   INSERT INTO contas_pagar (tenant_id, fornecedor_id, descricao, valor_total, data_vencimento, data_emissao, status)
     VALUES (v_t, v_for, 'ZZ35I aberto vencido', 1000, v_hoje - 5, v_hoje - 20, 'PENDENTE'),
            (v_t, v_for, 'ZZ35I aberto futuro', 500, v_hoje + 5, v_hoje, 'PENDENTE'),

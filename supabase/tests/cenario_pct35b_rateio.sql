@@ -43,7 +43,7 @@ BEGIN
   v_res := v_res || E'\n6. cabeça-dia com período executa: OK (' || v_n || ' lotes)';
 
   -- 7. ratear grava o critério; 8. sem critério vira MANUAL
-  INSERT INTO parceiros (id, tenant_id, nome, cnpj_cpf) VALUES (v_for, v_t, 'ZZ35R Fornecedor', '44444444444');
+  INSERT INTO parceiros (id, tenant_id, nome, cnpj_cpf) VALUES (v_for, v_t, 'ZZ35R Fornecedor', lpad((floor(random()*1e11))::bigint::text, 11, '8'));
   INSERT INTO contas_pagar (id, tenant_id, fornecedor_id, descricao, valor_total, data_vencimento, data_emissao, status)
     VALUES (v_ti, v_t, v_for, 'ZZ35R título', 1000, v_hoje + 10, v_hoje, 'PENDENTE');
   PERFORM financeiro_ratear_titulo('PAGAR', v_ti, jsonb_build_array(jsonb_build_object('lote_id', v_l1, 'percentual', 75), jsonb_build_object('lote_id', v_l2, 'percentual', 25)), 'CABECAS');
