@@ -321,28 +321,27 @@ export const Contracts: React.FC = () => {
       prazo_pagamento_dias: p.get('prazo') || '',
       praca: p.get('praca') || '',
     };
+    // permissões e fazenda ativa chegam depois do primeiro desenho: espera, em vez de recusar à toa
+    if (!podeEscrever || !canCreate) {
+      if (isGlobalMode) {
+        toast.error(
+          'Selecione uma unidade específica (fazenda) para registrar o contrato. No modo Visão Global não há fazenda contratante.'
+        );
+      }
+      return;
+    }
     const limpo = new URLSearchParams(searchParams);
     ['novo', 'produto', 'preco', 'unidade', 'prazo', 'cliente', 'praca'].forEach((c) =>
       limpo.delete(c)
     );
     setSearchParams(limpo, { replace: true });
-    if (!podeEscrever) {
-      toast.error('Seu perfil não tem permissão para criar contratos em Vendas.');
-      return;
-    }
-    if (!canCreate) {
-      toast.error(
-        'Selecione uma unidade específica (fazenda) para registrar o contrato. No modo Visão Global não há fazenda contratante.'
-      );
-      return;
-    }
     queueMicrotask(() => {
       setSelectedContract(rascunho);
       setFormActionId(newActionId());
       setIsModalOpen(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId, searchParams]);
+  }, [activeTenantId, searchParams, podeEscrever, canCreate]);
 
   // MER-04: a calculadora da B3 não abre mais contrato de venda; a posição de hedge é registrada em Mercado › Hedge na B3.
 
