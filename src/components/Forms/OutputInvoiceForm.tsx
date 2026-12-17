@@ -27,6 +27,8 @@ import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
+import { useConfigFiscal } from '../../hooks/useConfigFiscal';
+import { chaveAcessoValida, formatarChave, somenteDigitos } from '../../lib/chaveAcesso';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { hojeBrasilia } from '../../utils/date';
@@ -72,6 +74,15 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       freight_type: 'CIF',
       vehicle_plate: '',
       gross_weight: '',
+      freight_value: '',
+      transportadora_id: '',
+
+      // Documento fiscal emitido fora do sistema (VEN-12) e Funrural retido pelo comprador (VEN-09)
+      chave_acesso: '',
+      cfop: '',
+      data_autorizacao: '',
+      funrural_retem: false,
+      funrural_valor: '',
 
       // Financeiro
       payment_condition: 'vista',
@@ -93,6 +104,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 
   const [clients, setClients] = useState<any[]>([]);
+  const [transportadoras, setTransportadoras] = useState<any[]>([]);
+  const { config: cfgFiscalVenda } = useConfigFiscal();
   const [pedidosCliente, setPedidosCliente] = useState<any[]>([]);
   const [contratosCliente, setContratosCliente] = useState<any[]>([]);
   const [romaneios, setRomaneios] = useState<any[]>([]);
@@ -110,6 +123,15 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       .order('nome');
     if (data) {
       setClients(data);
+    }
+    const { data: todos } = await supabase
+      .from('parceiros')
+      .select('id, nome')
+      .eq('tenant_id', activeFarm?.tenantId || '')
+      .order('nome')
+      .limit(1000);
+    if (todos) {
+      setTransportadoras(todos);
     }
   };
 
@@ -358,10 +380,24 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     (parseFloat(formData.inss_retido) || 0);
 
   const valorLiquido = Math.max(0, (parseFloat(formData.total_value) || 0) - totalWithholdings);
+  // VEN-09: o comprador retém o Funrural da venda de produção; o valor é SUGESTÃO (percentual da Configuração fiscal) e editável.
+  const funruralVenda = formData.funrural_retem ? parseFloat(formData.funrural_valor) || 0 : 0;
+  const aliquotaFunruralVenda = cfgFiscalVenda?.funrural_aliquota_venda ?? null;
+  const baseTitulos =
+    (isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0) - funruralVenda;
+  const chaveDigitada = somenteDigitos(formData.chave_acesso);
+  const chaveStatus: 'vazia' | 'incompleta' | 'ok' | 'erro' =
+    chaveDigitada.length === 0
+      ? 'vazia'
+      : chaveDigitada.length < 44
+        ? 'incompleta'
+        : chaveAcessoValida(chaveDigitada)
+          ? 'ok'
+          : 'erro';
 
   const generateInstallments = () => {
     const count = formData.installments;
-    const baseValue = isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0;
+    const baseValue = baseTitulos;
     const valuePerInstallment = parseFloat((baseValue / count).toFixed(2));
     const newList = [];
 
@@ -452,8 +488,20 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       toast.error('O acerto deste romaneio não tem valor bruto.');
       return;
     }
+    if (chaveStatus === 'incompleta' || chaveStatus === 'erro') {
+      toast.error(
+        chaveStatus === 'erro'
+          ? 'A chave de acesso não confere (dígito verificador). Confira os 44 dígitos.'
+          : 'A chave de acesso precisa ter 44 dígitos (ou deixe em branco).'
+      );
+      return;
+    }
+    if (formData.cfop && !/^\d{4}$/.test(formData.cfop.trim())) {
+      toast.error('O CFOP deve ter 4 dígitos.');
+      return;
+    }
     if (formData.generate_financial && formData.payment_condition === 'prazo') {
-      const alvo = isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0;
+      const alvo = baseTitulos;
       const soma = installmentsList.reduce((acc, i) => acc + (Number(i.value) || 0), 0);
       if (installmentsList.length === 0 || soma.toFixed(2) !== alvo.toFixed(2)) {
         toast.error('A soma das parcelas precisa ser igual ao valor da nota.');
@@ -472,7 +520,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         pis_retido: isServiceInvoice ? parseFloat(formData.pis_retido) || 0 : 0,
         cofins_retido: isServiceInvoice ? parseFloat(formData.cofins_retido) || 0 : 0,
         inss_retido: isServiceInvoice ? parseFloat(formData.inss_retido) || 0 : 0,
-        valor_liquido: isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0,
+        valor_liquido: baseTitulos,
+        funrural_retido: funruralVenda,
+        chave_acesso: chaveDigitada || null,
       });
       if (ok === false) {
         return; // a gravação falhou: mantém o formulário aberto com o que foi digitado
@@ -848,6 +898,46 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
             <div className="tauze-field-group">
               <label className="tauze-label">
+                <Truck size={14} /> Transportadora (cadastro)
+              </label>
+              <SearchableSelect
+                value={formData.transportadora_id}
+                onChange={(val: any) => setFormData({ ...formData, transportadora_id: val })}
+                options={[
+                  { value: '', label: 'Sem cadastro' },
+                  ...(transportadoras || []).map((c) => ({
+                    value: String(c.id),
+                    label: String(c.nome),
+                  })),
+                ]}
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Package size={14} /> Valor do Frete (R$)
+              </label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0,00"
+                value={formData.freight_value}
+                onChange={(e) => setFormData({ ...formData, freight_value: e.target.value })}
+              />
+              {formData.freight_type === 'CIF' &&
+                (parseFloat(formData.freight_value) || 0) > 0 &&
+                !formData.transportadora_id && (
+                  <span style={{ fontSize: 11, color: 'hsl(var(--warning))' }}>
+                    Frete CIF (por sua conta): escolha a transportadora do cadastro para gerar a
+                    conta a pagar.
+                  </span>
+                )}
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
                 <Package size={14} /> Frete por Conta
               </label>
               <SearchableSelect
@@ -885,6 +975,104 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 placeholder="Ex: 15000"
                 value={formData.gross_weight}
                 onChange={(e) => setFormData({ ...formData, gross_weight: e.target.value })}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="tauze-form-section">
+          <div className="tauze-section-header">
+            <h4 className="tauze-section-title">Funrural e documento fiscal (opcional)</h4>
+          </div>
+          <div className="tauze-input-grid grid-col-2">
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={formData.funrural_retem}
+                  onChange={(e) => {
+                    const marcado = e.target.checked;
+                    const sugestao =
+                      marcado && aliquotaFunruralVenda
+                        ? (
+                            ((parseFloat(formData.total_value) || 0) * aliquotaFunruralVenda) /
+                            100
+                          ).toFixed(2)
+                        : formData.funrural_valor;
+                    setFormData({ ...formData, funrural_retem: marcado, funrural_valor: sugestao });
+                  }}
+                />{' '}
+                Comprador retém Funrural
+              </label>
+              {formData.funrural_retem && (
+                <>
+                  <input
+                    className="tauze-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Valor retido (R$)"
+                    value={formData.funrural_valor}
+                    onChange={(e) => setFormData({ ...formData, funrural_valor: e.target.value })}
+                  />
+                  <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                    {aliquotaFunruralVenda
+                      ? `Sugestão: ${aliquotaFunruralVenda}% da Configuração fiscal sobre o total da nota. Edite se o comprador reteve outro valor.`
+                      : 'Informe o valor retido: a alíquota de venda não está na Configuração fiscal (Administração). Confirme o enquadramento com o contador.'}{' '}
+                    Os títulos saem pelo valor líquido.
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Chave de acesso (documento emitido no emissor)</label>
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="numeric"
+                placeholder="44 dígitos"
+                value={formatarChave(formData.chave_acesso)}
+                onChange={(e) =>
+                  setFormData({ ...formData, chave_acesso: somenteDigitos(e.target.value) })
+                }
+              />
+              <span
+                style={{
+                  fontSize: 11,
+                  color:
+                    chaveStatus === 'ok'
+                      ? 'hsl(var(--success))'
+                      : chaveStatus === 'erro'
+                        ? 'hsl(var(--danger))'
+                        : 'hsl(var(--text-muted))',
+                }}
+              >
+                {chaveStatus === 'ok' && '✓ Chave válida'}
+                {chaveStatus === 'erro' && 'Dígito verificador não confere'}
+                {chaveStatus === 'incompleta' && `${chaveDigitada.length}/44 dígitos`}
+                {chaveStatus === 'vazia' &&
+                  'Opcional: o sistema não emite a nota na SEFAZ; aqui só se anota o documento emitido fora.'}
+              </span>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">CFOP (4 dígitos)</label>
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="Ex: 5102"
+                value={formData.cfop}
+                onChange={(e) => setFormData({ ...formData, cfop: somenteDigitos(e.target.value) })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Data de autorização</label>
+              <input
+                className="tauze-input"
+                type="date"
+                value={formData.data_autorizacao}
+                onChange={(e) => setFormData({ ...formData, data_autorizacao: e.target.value })}
               />
             </div>
           </div>
