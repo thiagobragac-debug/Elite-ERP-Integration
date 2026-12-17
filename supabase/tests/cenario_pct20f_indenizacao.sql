@@ -1,4 +1,4 @@
--- PCT-20f: indenização na baixa (opção B). Rodar DEPOIS da migration 20270407100000.
+-- PCT-20f: indenização na baixa (opção B). Rodar DEPOIS da migration 20270407140000.
 -- Tudo é desfeito no ROLLBACK final; o bloco termina com ENSAIO_OK (exceção) quando tudo passa.
 BEGIN;
 CREATE FUNCTION pg_temp.recusa(p_teste text, p_sql text, p_msg text) RETURNS void LANGUAGE plpgsql AS $$
