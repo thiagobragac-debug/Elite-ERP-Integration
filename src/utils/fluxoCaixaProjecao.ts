@@ -116,10 +116,8 @@ export function resumirPorPeriodo(
     });
 }
 
-/** Hoje (AAAA-MM-DD) no fuso de Brasília. */
-export function hojeBrasilia(agora: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(agora);
-}
+// "Hoje" em Brasília vive em utils/date (PCT-38/INT-18); reexportado aqui para quem já importava daqui.
+export { hojeBrasilia } from './date';
 
 /** Soma `dias` a uma data AAAA-MM-DD sem depender do fuso da máquina. */
 export function somarDias(dataIso: string, dias: number): string {

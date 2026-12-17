@@ -39,7 +39,9 @@ import {
   type NFeImpostos,
 } from '../../utils/parseNFeXML';
 import { fetchCNPJData } from '../../utils/cnpj';
+import { textoDivergenciasPedido } from '../../pages/Purchasing/utils/divergenciaPedido';
 import { DateInput } from '../../components/Form/DateInput';
+import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 
 interface EntryInvoiceFormProps {
   isOpen: boolean;
@@ -50,8 +52,7 @@ interface EntryInvoiceFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   isOpen,
@@ -293,11 +294,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     const newList = [];
 
     for (let i = 1; i <= count; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() + 30 * i);
       newList.push({
         id: i,
-        dueDate: date.toISOString().split('T')[0],
+        dueDate: hojeMaisDiasBrasilia(30 * i),
         value:
           i === count
             ? parseFloat((baseValue - valuePerInstallment * (count - 1)).toFixed(2))
@@ -549,6 +548,34 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const isFinancialDisabledByOrder = false;
 
   // Pedidos liberados (e ainda não recebidos) para vincular à nota.
+  // COM-05: conferência da nota contra o pedido vinculado, ao vivo (a trava definitiva está no servidor)
+  const [divergenciasPedido, setDivergenciasPedido] = useState<string[]>([]);
+  useEffect(() => {
+    const pedidoId = formData.purchase_order_id;
+    const tenantId = activeFarm?.tenantId || activeTenantId;
+    if (!pedidoId || !tenantId || items.length === 0) {
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const { data, error } = await supabase.rpc('rpc_conferir_nota_pedido', {
+        p_tenant_id: tenantId,
+        p_pedido_id: pedidoId,
+        p_itens: items.map((i) => ({
+          produto_id: i.produto_id,
+          quantidade: i.quantidade,
+          embalagem_fator: i.embalagem_fator ?? 1,
+          preco_unitario: i.preco_unitario,
+        })),
+        p_frete: parseFloat(formData.freight) || 0,
+      });
+      if (error || !Array.isArray(data)) {
+        setDivergenciasPedido([]);
+        return;
+      }
+      setDivergenciasPedido(textoDivergenciasPedido(data));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [formData.purchase_order_id, formData.freight, items, activeFarm?.tenantId, activeTenantId]);
   const [pedidosAbertos, setPedidosAbertos] = useState<any[]>([]);
   useEffect(() => {
     if (!isOpen || !activeTenantId || initialData) {
@@ -1603,6 +1630,19 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             </div>
 
             <div className="tauze-input-grid grid-col-1">
+              {formData.purchase_order_id && items.length > 0 && divergenciasPedido.length > 0 && (
+                <div role="alert" className="tauze-alert warning" style={{ marginBottom: 12 }}>
+                  <strong>A nota diverge do pedido:</strong>
+                  <ul style={{ margin: '6px 0 0 18px' }}>
+                    {divergenciasPedido.map((d) => (
+                      <li key={d}>{d}</li>
+                    ))}
+                  </ul>
+                  <small>
+                    Quem tem a ação aprovar em compras pode lançar mesmo assim; fica registrado.
+                  </small>
+                </div>
+              )}
               <InsumoEntryTable
                 key={`entry-table-${formData.is_xml_imported ? 'xml' : 'manual'}-${items.length}`}
                 items={items}

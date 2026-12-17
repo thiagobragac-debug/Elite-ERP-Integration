@@ -7,15 +7,15 @@ import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { getTodayStr } from '../../../utils/date';
-import { dataBR, lerNumeroBR } from '../../../lib/marketIndicators';
+import { useMarketIndicadores } from '../../../hooks/useMarketIndicadores';
+import {
+  custoMedioEstoque,
+  dataBR,
+  indicadorPorId,
+  lerNumeroBR,
+  precoMedioDiesel,
+} from '../../../lib/marketIndicators';
 import './RelacaoTrocaPanel.css';
-
-export const PRODUTOS_MANUAIS = [
-  { id: 'vaca_gorda', nome: 'Vaca gorda', unidade: 'R$/@' },
-  { id: 'boi_magro', nome: 'Boi magro', unidade: 'R$/@' },
-  { id: 'farelo_soja', nome: 'Farelo de soja', unidade: 'R$/saca' },
-  { id: 'dolar', nome: 'Dólar', unidade: 'R$' },
-] as const;
 
 interface PrecoManual {
   id: string;
@@ -35,6 +35,46 @@ export const ultimoPorProduto = (linhas: PrecoManual[]): Map<string, PrecoManual
   return m;
 };
 
+/** Preços calculados dos dados do cliente (indicadores INTERNO): diesel dos abastecimentos e custo médio do estoque. */
+function useIndicadoresInternos(tenantId: string | null | undefined) {
+  return useQuery({
+    queryKey: ['mercado_indicadores_internos', tenantId],
+    enabled: !!tenantId,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const desde = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+      const [ab, est] = await Promise.all([
+        supabase
+          .from('abastecimentos')
+          .select('litros, valor_total, tipo_combustivel')
+          .eq('tenant_id', tenantId as string)
+          .gte('data', desde)
+          .limit(1000),
+        supabase
+          .from('produtos')
+          .select('nome, unidade_medida, custo_medio, estoque_atual')
+          .eq('tenant_id', tenantId as string)
+          .is('deleted_at', null)
+          .gt('estoque_atual', 0)
+          .limit(2000),
+      ]);
+      if (ab.error) {
+        throw ab.error;
+      }
+      if (est.error) {
+        throw est.error;
+      }
+      const itens = (est.data ?? []) as Parameters<typeof custoMedioEstoque>[0];
+      const diesel = precoMedioDiesel(ab.data ?? []);
+      return {
+        diesel_cliente: diesel === null ? null : { valor: diesel, unidade: 'R$/L' },
+        milho_cliente: custoMedioEstoque(itens, /milho/i),
+        racao_cliente: custoMedioEstoque(itens, /ra[cç][aã]o/i),
+      } as Record<string, { valor: number; unidade: string } | null>;
+    },
+  });
+}
+
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /**
@@ -48,7 +88,12 @@ export const OutrosPrecosPanel: React.FC = () => {
   const qc = useQueryClient();
   const podeEscrever = can('mercado', 'write');
   const podeExcluir = can('mercado', 'delete');
-  const [produto, setProduto] = useState<string>(PRODUTOS_MANUAIS[0].id);
+  const catalogo = useMarketIndicadores();
+  const manuais = catalogo.filter((i) => i.ativo && i.origem === 'MANUAL');
+  const internos = catalogo.filter((i) => i.ativo && i.origem === 'INTERNO');
+  const { data: valoresInternos } = useIndicadoresInternos(activeTenantId);
+  const [produtoEscolhido, setProdutoEscolhido] = useState('');
+  const produto = produtoEscolhido || manuais[0]?.id || '';
   const [dia, setDia] = useState(getTodayStr());
   const [valorTxt, setValorTxt] = useState('');
 
@@ -127,13 +172,13 @@ export const OutrosPrecosPanel: React.FC = () => {
             <h3>Outros preços (você digita)</h3>
             <p>
               Vaca gorda, boi magro, farelo de soja e dólar: sem coleta automática, ficam só com
-              você
+              você. Abaixo, o que o sistema calcula dos seus dados (diesel, milho e ração).
             </p>
           </div>
         </div>
       </div>
       <div className="rtp-grid">
-        {PRODUTOS_MANUAIS.map((p) => {
+        {manuais.map((p) => {
           const u = ultimos.get(p.id);
           return (
             <div className="rtp-card" key={p.id}>
@@ -158,6 +203,26 @@ export const OutrosPrecosPanel: React.FC = () => {
           );
         })}
       </div>
+      {internos.length > 0 && (
+        <div className="rtp-grid" data-testid="indicadores-internos" style={{ marginTop: 12 }}>
+          {internos.map((i) => {
+            const v = valoresInternos?.[i.id] ?? null;
+            return (
+              <div className="rtp-card" key={i.id}>
+                <div className="rtp-nome">{i.nome}</div>
+                <div className="rtp-valor">
+                  {v ? brl(v.valor) : '—'} <span>{v ? v.unidade : i.unidade}</span>
+                </div>
+                <div className="rtp-fonte">
+                  {v
+                    ? `origem: ${indicadorPorId(i.id)?.fonte ?? i.fonte}`
+                    : 'Sem dados nos seus lançamentos'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       {podeEscrever && (
         <form
           style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12, alignItems: 'end' }}
@@ -171,10 +236,10 @@ export const OutrosPrecosPanel: React.FC = () => {
           <select
             className="tauze-input"
             value={produto}
-            onChange={(e) => setProduto(e.target.value)}
+            onChange={(e) => setProdutoEscolhido(e.target.value)}
             aria-label="Produto"
           >
-            {PRODUTOS_MANUAIS.map((p) => (
+            {manuais.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nome} ({p.unidade})
               </option>

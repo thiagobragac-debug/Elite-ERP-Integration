@@ -70,6 +70,7 @@ import {
   uaFromPeso,
 } from '../../constants/livestock';
 import './AnimalPicker.css';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -100,7 +101,7 @@ function getUa(pesoAtual: number | null | undefined): number {
 }
 
 function todayIso() {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+  return hojeBrasilia();
 }
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────

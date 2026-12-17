@@ -124,11 +124,11 @@ export const DevolucaoVendaModal: React.FC<{
     }
     const r = data as any;
     toast.success(
-      `Devolução registrada: ${formatCurrency(Number(r.valor_devolvido))} — abatido em títulos ${formatCurrency(Number(r.abatido_em_titulos))}` +
-        (Number(r.credito_do_cliente) > 0
+      `Devolução registrada: ${formatCurrency(Number(r.valor_devolvido))} — abatido em títulos ${formatCurrency(Number(r.abatido_em_titulos))}${
+        Number(r.credito_do_cliente) > 0
           ? `; crédito do cliente ${formatCurrency(Number(r.credito_do_cliente))}`
-          : '') +
-        '.',
+          : ''
+      }.`,
       { duration: 8000 }
     );
     onDone();

@@ -1,7 +1,9 @@
 /**
- * Indicadores de mercado (CEPEA) usados no módulo Mercado, nos alertas e nas notificações.
- * A lista precisa bater com o CHECK `market_alerts_indicador_valido` do banco.
+ * Catálogo de indicadores de mercado (tabela `market_indicadores`, MER-08). A tela lê do banco pelo hook
+ * `useMarketIndicadores`, que alimenta este registro para as buscas síncronas (`indicadorPorId`).
  */
+export type OrigemIndicador = 'COLETA' | 'MANUAL' | 'INTERNO';
+
 export interface MarketIndicator {
   id: string;
   /** Nome curto, para listas e notificações. */
@@ -10,32 +12,49 @@ export interface MarketIndicator {
   rotulo: string;
   /** Unidade de cotação (R$/@, R$/cabeça, R$/saca). */
   unidade: string;
+  /** De onde vem o número (texto para mostrar ao usuário). */
+  fonte: string;
+  ativo: boolean;
+  /** COLETA = série coletada/importada; MANUAL = o cliente digita; INTERNO = calculado dos dados do cliente. */
+  origem: OrigemIndicador;
+  ordem: number;
 }
 
-export const MARKET_INDICATORS: MarketIndicator[] = [
-  { id: 'boi_gordo_cepea', nome: 'Boi gordo', rotulo: 'Boi Gordo (CEPEA) - R$/@', unidade: 'R$/@' },
-  {
-    id: 'bezerro_ms_cepea',
-    nome: 'Bezerro MS',
-    rotulo: 'Bezerro MS (CEPEA) - R$/cabeça',
-    unidade: 'R$/cab.',
-  },
-  {
-    id: 'bezerro_sp_cepea',
-    nome: 'Bezerro SP',
-    rotulo: 'Bezerro SP (CEPEA) - R$/cabeça',
-    unidade: 'R$/cab.',
-  },
-  {
-    id: 'milho_cepea',
-    nome: 'Milho',
-    rotulo: 'Milho (CEPEA) - R$/saca 60kg',
-    unidade: 'R$/saca',
-  },
-];
+/** Só até o catálogo do banco chegar (ou se a leitura falhar): os quatro de coleta que existem desde a origem. */
+const CATALOGO_INICIAL: MarketIndicator[] = [
+  ['boi_gordo_cepea', 'Boi gordo', 'Boi Gordo (CEPEA) - R$/@', 'R$/@'],
+  ['bezerro_ms_cepea', 'Bezerro MS', 'Bezerro MS (CEPEA) - R$/cabeça', 'R$/cab.'],
+  ['bezerro_sp_cepea', 'Bezerro SP', 'Bezerro SP (CEPEA) - R$/cabeça', 'R$/cab.'],
+  ['milho_cepea', 'Milho', 'Milho (CEPEA) - R$/saca 60kg', 'R$/saca'],
+].map(([id, nome, rotulo, unidade], i) => ({
+  id,
+  nome,
+  rotulo,
+  unidade,
+  fonte: 'CEPEA/ESALQ',
+  ativo: true,
+  origem: 'COLETA' as const,
+  ordem: (i + 1) * 10,
+}));
+
+let catalogo: MarketIndicator[] = CATALOGO_INICIAL;
+
+export const definirCatalogoIndicadores = (lista: MarketIndicator[]): void => {
+  catalogo = lista.length ? [...lista].sort((a, b) => a.ordem - b.ordem) : CATALOGO_INICIAL;
+};
+
+export const catalogoIndicadores = (): MarketIndicator[] => catalogo;
 
 export const indicadorPorId = (id: string): MarketIndicator | undefined =>
-  MARKET_INDICATORS.find((i) => i.id === id);
+  catalogo.find((i) => i.id === id);
+
+/** Indicadores com série de preços ao longo do tempo (coletada, importada ou digitada) e em uso. */
+export const comSerie = (lista: MarketIndicator[]): MarketIndicator[] =>
+  lista.filter((i) => i.ativo && (i.origem === 'COLETA' || i.origem === 'MANUAL'));
+
+/** Os que aceitam alerta de preço e cotação do cliente. */
+export const deColeta = (lista: MarketIndicator[]): MarketIndicator[] =>
+  lista.filter((i) => i.ativo && i.origem === 'COLETA');
 
 /** Rótulo dos seletores; com a coleta desligada a série é do cliente e não leva o nome do CEPEA. */
 export const rotuloIndicador = (i: MarketIndicator, coletaAtiva: boolean): string =>
@@ -341,4 +360,45 @@ export function margemDeEquilibrio(e: Record<string, any> | null | undefined): n
   const desp = e.despesa_venda_pct != null ? Number(e.despesa_venda_pct) : 1.5;
   const frete = e.frete_venda_arroba != null ? Number(e.frete_venda_arroba) : 0;
   return Math.round((preco * (1 - desp / 100) - frete - custo / arrobas) * 100) / 100;
+}
+
+export interface ItemEstoquePreco {
+  nome: string | null;
+  unidade_medida: string | null;
+  custo_medio: number | null;
+  estoque_atual: number | null;
+}
+
+/**
+ * Custo médio ponderado pelo saldo (R$ por unidade de estoque) dos itens cujo nome casa com `padrao` (milho, ração).
+ * Itens sem saldo ou sem custo ficam de fora. Se houver mais de uma unidade (saca e kg), vale a de maior saldo —
+ * misturar unidades daria um número sem sentido.
+ */
+export function custoMedioEstoque(
+  itens: ItemEstoquePreco[],
+  padrao: RegExp
+): { valor: number; unidade: string; itens: number } | null {
+  const porUnidade = new Map<string, { custo: number; saldo: number; n: number }>();
+  for (const it of itens) {
+    const saldo = Number(it.estoque_atual);
+    const custo = Number(it.custo_medio);
+    if (!it.nome || !padrao.test(it.nome) || !(saldo > 0) || !(custo > 0)) {
+      continue;
+    }
+    const un = (it.unidade_medida ?? '').trim() || 'un.';
+    const acc = porUnidade.get(un) ?? { custo: 0, saldo: 0, n: 0 };
+    acc.custo += custo * saldo;
+    acc.saldo += saldo;
+    acc.n += 1;
+    porUnidade.set(un, acc);
+  }
+  let melhor: [string, { custo: number; saldo: number; n: number }] | null = null;
+  for (const e of porUnidade) {
+    if (!melhor || e[1].saldo > melhor[1].saldo) {
+      melhor = e;
+    }
+  }
+  return melhor
+    ? { valor: melhor[1].custo / melhor[1].saldo, unidade: melhor[0], itens: melhor[1].n }
+    : null;
 }

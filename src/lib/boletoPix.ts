@@ -128,6 +128,6 @@ export function gerarPixCopiaECola(p: {
     tlv('59', (semAcento(p.nome) || 'FAVORECIDO').slice(0, 25)) +
     tlv('60', (semAcento(p.cidade || '') || 'BRASIL').slice(0, 15)) +
     tlv('62', tlv('05', (p.txid || '***').replace(/[^A-Za-z0-9]/g, '').slice(0, 25) || '***'));
-  const semCrc = corpo + '6304';
+  const semCrc = `${corpo}6304`;
   return semCrc + crc16(semCrc);
 }

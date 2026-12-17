@@ -21,6 +21,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { extrairObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
+import { hojeBrasilia } from '../../utils/date';
 
 interface ContractFormProps {
   isOpen: boolean;
@@ -33,8 +34,7 @@ interface ContractFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 const arredonda = (n: number) => Math.round(n * 100) / 100;
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -455,7 +455,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
         </div>
         <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: '0 0 12px' }}>
           Termos que se discutem com o comprador. Alimentam o saldo, o alerta de janela vencida e a
-          multa estimada na execução do contrato. Mudar qualquer um deles pede nova aprovação.
+          multa estimada na execução do contrato. A multa só incide fora da faixa de tolerância,
+          sobre o que passou dela. Mudar qualquer um deles pede nova aprovação.
         </p>
         <div className="tauze-input-grid grid-col-4">
           <div className="tauze-field-group">

@@ -1,11 +1,13 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Layers, Beef, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Layers, Beef, CheckCircle2, ArrowRight, FileDown } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { formatDateBR } from '../../../utils/date';
+import { exportToPDF } from '../../../utils/export';
 import {
   formatarReais,
+  linhasResultadoLote,
   numeroOuNulo,
   rotuloArrobaProduzida,
   type ResultadoLote,
@@ -207,6 +209,21 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
       <button type="button" className="glass-btn secondary" onClick={() => onVerAnimais(lote)}>
         <Beef size={16} /> Ver animais
       </button>
+      {podeVerFinanceiro && resultado && (
+        <button
+          type="button"
+          className="glass-btn secondary"
+          onClick={() =>
+            exportToPDF(
+              linhasResultadoLote(resultado),
+              `resultado-lote-${String(resultado.lote_nome || lote.nome || 'lote').replace(/\s+/g, '-')}`,
+              `Resultado do lote ${resultado.lote_nome || lote.nome || ''}`.trim()
+            )
+          }
+        >
+          <FileDown size={16} /> Exportar PDF
+        </button>
+      )}
       {podeFinalizar && (
         <button type="button" className="glass-btn secondary" onClick={() => onFinalizar?.(lote)}>
           <CheckCircle2 size={16} /> Encerrar lote

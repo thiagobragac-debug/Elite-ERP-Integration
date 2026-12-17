@@ -32,6 +32,7 @@ import { SidePanel } from '../../components/Layout/SidePanel';
 import { TemplateForm } from './TemplateForm';
 import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
+import { hojeBrasilia, somarDiasData } from '../../utils/date';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 interface Template {
@@ -104,16 +105,9 @@ const STEPS = [
 ];
 
 // Data local (toISOString usa UTC e vira o dia seguinte depois das 21h no Brasil).
-const hojeLocal = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const hojeLocal = hojeBrasilia;
 
-const addDays = (base: string, days: number) => {
-  const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
-};
+const addDays = (base: string, days: number) => somarDiasData(base, days);
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('pt-BR') : '---');
 
 const TIPO_COLOR: Record<string, string> = {

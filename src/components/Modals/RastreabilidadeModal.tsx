@@ -15,6 +15,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from '../../utils/date';
 
 interface RastreabilidadeModalProps {
   isOpen: boolean;
@@ -174,7 +175,7 @@ const formatWeight = (value?: number) => {
 
 /** Data local de hoje (YYYY-MM-DD), isolada do render. */
 function todayLocalISO(): string {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+  return hojeBrasilia();
 }
 
 export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({

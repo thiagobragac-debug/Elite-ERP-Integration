@@ -234,3 +234,23 @@ export const taxaMortalidade = (
   const medio = rebanhoInicio > 0 ? (rebanhoInicio + rebanhoFim) / 2 : rebanhoFim;
   return medio > 0 ? (mortes12m / medio) * 100 : null;
 };
+
+/**
+ * Meta de GMD do rebanho = média das metas cadastradas nos lotes, pesada pelas cabeças vivas de cada um.
+ * Sem lote com meta e animal, não há meta (a tela pede para definir, em vez de supor um número).
+ */
+export const metaGmdDosLotes = (
+  lotes: { gmd_alvo: unknown; cabecas: unknown }[]
+): number | null => {
+  let soma = 0;
+  let cabecas = 0;
+  for (const l of lotes) {
+    const meta = Number(l.gmd_alvo);
+    const n = Number(l.cabecas);
+    if (meta > 0 && n > 0) {
+      soma += meta * n;
+      cabecas += n;
+    }
+  }
+  return cabecas > 0 ? soma / cabecas : null;
+};

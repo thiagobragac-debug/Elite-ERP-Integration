@@ -34,7 +34,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
 import { useFonteMercado } from '../../hooks/useMercado';
-import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { useMarketIndicadores } from '../../hooks/useMarketIndicadores';
+import { comSerie, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
 import { preencherVaosCurtos } from '../../lib/serieCotacoes';
 
 interface QuoteData {
@@ -47,6 +48,7 @@ export const MarketSeasonality: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
+  const indicadores = useMarketIndicadores();
 
   // Available years based on data
   const [datasSerie, setDatasSerie] = useState<string[]>([]);
@@ -410,7 +412,7 @@ export const MarketSeasonality: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              {MARKET_INDICATORS.map((i) => (
+              {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
                   {rotuloIndicador(i, fonte.coletaAtiva)}
                 </option>
@@ -497,7 +499,7 @@ export const MarketSeasonality: React.FC = () => {
                   justifyContent: 'center',
                 }}
               >
-                <span className="loading-text">Processando milhares de dados...</span>
+                <span className="loading-text">Carregando a série...</span>
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={450}>
@@ -611,6 +613,28 @@ export const MarketSeasonality: React.FC = () => {
               <button className="btn-secondary" style={{ marginTop: 12 }} onClick={exportarIndice}>
                 Exportar índice (CSV)
               </button>
+              <label
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  marginTop: 12,
+                  fontSize: 13,
+                  opacity: 0.7,
+                }}
+                title="Precisa de uma série mensal de índice de preços (IPCA ou IGP-DI) cadastrada como indicador manual."
+              >
+                <input type="checkbox" disabled aria-describedby="ajuste-inflacao-motivo" />
+                Valores corrigidos pela inflação
+              </label>
+              <p
+                id="ajuste-inflacao-motivo"
+                style={{ fontSize: 12, margin: '4px 0 0', opacity: 0.7 }}
+              >
+                Indisponível: não há série mensal de IPCA ou IGP-DI cadastrada. O índice acima usa
+                valores nominais; ele compara cada mês com a média do próprio ano, o que reduz o
+                efeito da inflação entre anos.
+              </p>
             </>
           ) : (
             <p style={{ fontSize: 13, margin: 0 }}>

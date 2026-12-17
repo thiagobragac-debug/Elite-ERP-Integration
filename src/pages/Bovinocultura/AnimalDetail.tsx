@@ -18,6 +18,7 @@ import {
   Info,
   DollarSign,
   Undo2,
+  HandCoins,
 } from 'lucide-react';
 import { formatDateBR } from '../../utils/date';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
@@ -40,6 +41,8 @@ import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeMod
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { DesfazerBaixaModal } from './components/DesfazerBaixaModal';
+import { IndenizacaoModal, temIndenizacaoEsperada } from './components/IndenizacaoModal';
+import { BrincoComLink, FichaReprodutiva } from './components/FichaReprodutiva';
 import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -123,6 +126,7 @@ export const AnimalDetail: React.FC = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isManejoModalOpen, setIsManejoModalOpen] = useState(false);
   const [isDesfazerBaixaOpen, setIsDesfazerBaixaOpen] = useState(false);
+  const [isIndenizacaoOpen, setIsIndenizacaoOpen] = useState(false);
   const [isExtratoModalOpen, setIsExtratoModalOpen] = useState(false);
 
   // Fetch animal info
@@ -440,6 +444,9 @@ export const AnimalDetail: React.FC = () => {
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
+
+  // REB-28: filtro da linha do tempo por tipo de evento
+  const [filtroTimeline, setFiltroTimeline] = React.useState<string>('');
 
   const events = React.useMemo(() => {
     // REB-28: a entrada, as movimentações e a baixa agora vêm da própria linha do tempo do servidor
@@ -1195,6 +1202,11 @@ export const AnimalDetail: React.FC = () => {
                   ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
                   : ''}
                 {animal.baixa_documento ? ` · doc. ${animal.baixa_documento}` : ''}
+                {temIndenizacaoEsperada(animal)
+                  ? animal.baixa_indenizacao_recebida_em
+                    ? ` · indenização recebida ${formatCurrency(Number(animal.baixa_indenizacao_recebida_valor))}`
+                    : ' · indenização a receber'
+                  : ''}
                 {animal.data_nascimento
                   ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
                   : ''}
@@ -1242,6 +1254,14 @@ export const AnimalDetail: React.FC = () => {
             >
               <FileText size={18} />
             </button>
+            {can('financeiro', 'write') && temIndenizacaoEsperada(animal) && (
+              <button className="glass-btn secondary" onClick={() => setIsIndenizacaoOpen(true)}>
+                <HandCoins size={18} />{' '}
+                {animal.baixa_indenizacao_recebida_em
+                  ? 'DESFAZER INDENIZAÇÃO'
+                  : 'REGISTRAR INDENIZAÇÃO'}
+              </button>
+            )}
             {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
               <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
                 <Undo2 size={18} /> DESFAZER BAIXA
@@ -1813,14 +1833,20 @@ export const AnimalDetail: React.FC = () => {
               </div>
               <div className="info-item">
                 <label>Pai (Brinco)</label>
-                <span>{animal.pai_brinco || '-'}</span>
+                <span>
+                  <BrincoComLink brinco={animal.pai_brinco} />
+                </span>
               </div>
               <div className="info-item">
                 <label>Mãe (Brinco)</label>
-                <span>{animal.mae_brinco || '-'}</span>
+                <span>
+                  <BrincoComLink brinco={animal.mae_brinco} />
+                </span>
               </div>
             </div>
           </section>
+
+          <FichaReprodutiva animalId={animal.id} />
 
           <section
             className="timeline-panel"
@@ -1841,6 +1867,24 @@ export const AnimalDetail: React.FC = () => {
                 maxHeight: 'none',
               }}
             >
+              <div style={{ marginBottom: '8px' }}>
+                <select
+                  aria-label="Filtrar linha do tempo por tipo"
+                  value={filtroTimeline}
+                  onChange={(e) => setFiltroTimeline(e.target.value)}
+                  className="tauze-input"
+                  style={{ fontSize: '12px', padding: '4px 8px' }}
+                >
+                  <option value="">Todos os eventos</option>
+                  {Array.from(new Set<string>(events.map((ev: any) => String(ev.type)))).map(
+                    (t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
               {events.length === 0 && (
                 <div
                   style={{
@@ -1853,68 +1897,70 @@ export const AnimalDetail: React.FC = () => {
                   Nenhum evento registrado.
                 </div>
               )}
-              {events.map((event: any, i: number) => {
-                const categoryColors: Record<string, string> = {
-                  entrada: '#10b981',
-                  weight: '#3b82f6',
-                  sanidade: '#8b5cf6',
-                  nutricao: '#f59e0b',
-                  reproducao: '#ec4899',
-                  lote: '#64748b',
-                };
-                const color = categoryColors[event.category || 'entrada'] || '#64748b';
-                return (
-                  <div key={i} className="timeline-event">
-                    <div
-                      className="event-dot"
-                      style={{ background: color, boxShadow: `0 0 8px ${color}60` }}
-                    />
-                    <div className="event-content">
-                      <div className="event-header">
-                        <span
-                          className="event-type"
-                          style={{
-                            background: `${color}20`,
-                            color,
-                            border: `1px solid ${color}40`,
-                            borderRadius: '6px',
-                            padding: '2px 8px',
-                            fontSize: '10px',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {event.type}
-                        </span>
-                        <span className="event-date">
-                          {event.date
-                            ? (
-                                parseLocalDate(event.date) ?? new Date(event.date)
-                              ).toLocaleDateString('pt-BR')
-                            : '—'}
-                        </span>
+              {events
+                .filter((ev: any) => !filtroTimeline || ev.type === filtroTimeline)
+                .map((event: any, i: number) => {
+                  const categoryColors: Record<string, string> = {
+                    entrada: '#10b981',
+                    weight: '#3b82f6',
+                    sanidade: '#8b5cf6',
+                    nutricao: '#f59e0b',
+                    reproducao: '#ec4899',
+                    lote: '#64748b',
+                  };
+                  const color = categoryColors[event.category || 'entrada'] || '#64748b';
+                  return (
+                    <div key={i} className="timeline-event">
+                      <div
+                        className="event-dot"
+                        style={{ background: color, boxShadow: `0 0 8px ${color}60` }}
+                      />
+                      <div className="event-content">
+                        <div className="event-header">
+                          <span
+                            className="event-type"
+                            style={{
+                              background: `${color}20`,
+                              color,
+                              border: `1px solid ${color}40`,
+                              borderRadius: '6px',
+                              padding: '2px 8px',
+                              fontSize: '10px',
+                              fontWeight: 800,
+                            }}
+                          >
+                            {event.type}
+                          </span>
+                          <span className="event-date">
+                            {event.date
+                              ? (
+                                  parseLocalDate(event.date) ?? new Date(event.date)
+                                ).toLocaleDateString('pt-BR')
+                              : '—'}
+                          </span>
+                        </div>
+                        <p className="event-desc">{event.desc}</p>
+                        {event.custo > 0 && (
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              color,
+                              fontWeight: 700,
+                              marginTop: '2px',
+                              display: 'inline-block',
+                            }}
+                          >
+                            Custo:{' '}
+                            {new Intl.NumberFormat('pt-BR', {
+                              style: 'currency',
+                              currency: 'BRL',
+                            }).format(event.custo)}
+                          </span>
+                        )}
                       </div>
-                      <p className="event-desc">{event.desc}</p>
-                      {event.custo > 0 && (
-                        <span
-                          style={{
-                            fontSize: '10px',
-                            color,
-                            fontWeight: 700,
-                            marginTop: '2px',
-                            display: 'inline-block',
-                          }}
-                        >
-                          Custo:{' '}
-                          {new Intl.NumberFormat('pt-BR', {
-                            style: 'currency',
-                            currency: 'BRL',
-                          }).format(event.custo)}
-                        </span>
-                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           </section>
         </div>
@@ -1949,6 +1995,21 @@ export const AnimalDetail: React.FC = () => {
         onSubmit={handleEditSubmit}
         initialData={animal}
         loading={isSubmitting}
+      />
+      <IndenizacaoModal
+        isOpen={isIndenizacaoOpen}
+        onClose={() => setIsIndenizacaoOpen(false)}
+        animal={animal ?? null}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(acao) => {
+          setIsIndenizacaoOpen(false);
+          queryClient.invalidateQueries({ queryKey: ['animal', id] });
+          toast.success(
+            acao === 'registrada'
+              ? '✅ Indenização registrada como recebida.'
+              : '✅ Recebimento da indenização desfeito.'
+          );
+        }}
       />
       <DesfazerBaixaModal
         isOpen={isDesfazerBaixaOpen}

@@ -21,6 +21,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import type { SalesOrderItemInput } from '../../pages/Sales/SalesOrders/types';
+import { hojeBrasilia } from '../../utils/date';
 
 interface SalesOrderFormProps {
   isOpen: boolean;
@@ -32,8 +33,7 @@ interface SalesOrderFormProps {
 }
 
 // Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
-const getLocalDateISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const getLocalDateISO = () => hojeBrasilia();
 
 const itemVazio = (): SalesOrderItemInput => ({
   produto_id: '',

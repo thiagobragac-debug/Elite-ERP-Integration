@@ -50,6 +50,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { fichaParaItens, type FichaCiclo } from './utils/fichaCiclo';
 
 // Datas 'YYYY-MM-DD' como dia local: new Date('YYYY-MM-DD') é UTC e exibia 1 dia a menos em GMT-3.
 const fmtData = (value?: string | null) =>
@@ -122,6 +123,11 @@ interface ConfinementLot {
   diasAtraso?: number;
   gmd_realizado?: number | null;
   arrobas_produzidas?: number | null;
+  /** CONF-03: entradas, mortes e saídas do ciclo (gravadas no check-in e no encerramento). */
+  cabecas_entrada?: number | null;
+  cabecas_saida?: number | null;
+  mortes?: number | null;
+  mortalidade_pct?: number | null;
   lotes?: { nome: string };
   tenant_id?: string;
   fazenda_id?: string;
@@ -131,6 +137,25 @@ interface ConfinementLot {
 // Cabeças exibidas: animais vivos reais do lote; a capacidade do check-in é só o plano.
 const cabecasDe = (p: { animais_base?: number | null; capacidade_animais?: number | null }) =>
   p.animais_base ?? p.capacidade_animais ?? 0;
+
+// CONF-03: texto de cabeças com entradas e mortes quando o ciclo guarda a contagem de entrada.
+const cabecasTexto = (p: ConfinementLot): string => {
+  const entrada = p.cabecas_entrada;
+  if (entrada === null || entrada === undefined) {
+    return `${cabecasDe(p)} cab.`;
+  }
+  const mortes = Number(p.mortes ?? 0);
+  const pct =
+    p.mortalidade_pct !== null && p.mortalidade_pct !== undefined
+      ? ` (${Number(p.mortalidade_pct).toFixed(1).replace('.', ',')}%)`
+      : '';
+  const mortesTxt = `${mortes} ${mortes === 1 ? 'morte' : 'mortes'}${pct}`;
+  const arquivado = p.animais_base === null || p.animais_base === undefined;
+  if (arquivado && p.cabecas_saida !== null && p.cabecas_saida !== undefined) {
+    return `${entrada} entraram · ${mortesTxt} · ${p.cabecas_saida} saíram`;
+  }
+  return `${cabecasDe(p)} cab. (${entrada} entraram · ${mortesTxt})`;
+};
 
 export const ConfinementManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -185,7 +210,9 @@ export const ConfinementManagement: React.FC = () => {
     onlyActive: true,
   });
   const [page, setPage] = useState(1);
+  // CONF-07: página de exibição (12 por vez); a busca, a fase e as faixas valem para TODOS os currais da aba.
   const pageSize = 12;
+  const LIMITE_CURRAIS_CARGA = 500;
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -206,9 +233,12 @@ export const ConfinementManagement: React.FC = () => {
     stats,
     loading,
     error,
-    totalCount,
     refresh,
-  } = useReportData('confinamento', { page, pageSize, filters: { tab: activeTab } });
+  } = useReportData('confinamento', {
+    page: 1,
+    pageSize: LIMITE_CURRAIS_CARGA,
+    filters: { tab: activeTab },
+  });
 
   const confinements = (rawConfinements || []) as unknown as ConfinementLot[];
 
@@ -248,11 +278,21 @@ export const ConfinementManagement: React.FC = () => {
   };
 
   const addPenMutation = useMutation({
-    mutationFn: async (payload: any) => gravarCurral(payload),
+    // CONF-06: ciclo, saída do pasto (com histórico) e zerar o pasto na mesma transação do servidor.
+    mutationFn: async ({ payload, removerDoPasto }: { payload: any; removerDoPasto: boolean }) => {
+      const { error } = await supabase.rpc('iniciar_ciclo_confinamento', {
+        p_tenant_id: activeTenantId,
+        p_dados: payload,
+        p_remover_do_pasto: removerDoPasto,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       fecharFormulario();
-      toast.success('✅ Check-in realizado com sucesso!');
+      toast.success('✅ Entrada no confinamento registrada!');
     },
     // Sem onError: o formulário já exibe o erro (antes saíam dois toasts, um deles cru).
   });
@@ -375,29 +415,7 @@ export const ConfinementManagement: React.FC = () => {
       refresh();
       toast.success('✅ Curral atualizado com sucesso!');
     } else {
-      await addPenMutation.mutateAsync(payload);
-      if (idsEmPasto.length > 0) {
-        let falhou = false;
-        for (let i = 0; i < idsEmPasto.length; i += 200) {
-          const { error: errPasto } = await supabase
-            .from('animais')
-            .update({ pasto_id: null })
-            .eq('tenant_id', activeTenantId)
-            .in('id', idsEmPasto.slice(i, i + 200));
-          if (errPasto) {
-            console.error('Check-in: remoção do pasto falhou', errPasto);
-            falhou = true;
-            break;
-          }
-        }
-        if (falhou) {
-          toast.error(
-            'O curral foi criado, mas os animais NÃO saíram do pasto. Remaneje-os pela tela de Pastagens.'
-          );
-        } else {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
-        }
-      }
+      await addPenMutation.mutateAsync({ payload, removerDoPasto: idsEmPasto.length > 0 });
     }
   };
 
@@ -445,8 +463,8 @@ export const ConfinementManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       toast.success(
         r?.liberados
-          ? `✅ Check-out realizado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
-          : '✅ Check-out realizado com sucesso!'
+          ? `✅ Lote fechado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
+          : '✅ Lote fechado com sucesso!'
       );
     },
     onError: (err: any) => {
@@ -461,70 +479,26 @@ export const ConfinementManagement: React.FC = () => {
   const handleViewDetails = async (pen: any) => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
-
-    setTimeout(() => {
-      const items = [
-        {
-          id: '1',
-          date: pen.data_inicio,
-          title: 'Início do Ciclo',
-          subtitle: 'Check-in de lote no curral',
-          value: `${cabecasDe(pen)} cab.`,
-          status: 'success',
-        },
-        {
-          id: '2',
-          date: pen.data_inicio,
-          title: 'Lote Vinculado',
-          subtitle: pen.lotes?.nome || 'N/A',
-          value: pen.peso_entrada ? `${pen.peso_entrada} kg (Entrada)` : 'N/A',
-          status: 'info',
-        },
-      ];
-
-      if (pen.status === 'archived') {
-        items.push({
-          id: '3',
-          date: pen.data_fim || pen.data_inicio,
-          title: 'Check-out (Ciclo Finalizado)',
-          subtitle: `GMD: ${pen.gmd_realizado?.toFixed(2) || 0} kg/dia`,
-          value: `${pen.peso_final} kg (Saída)`,
-          status: 'warning',
-        });
+    setHistoryItems([]);
+    try {
+      const { data, error } = await supabase.rpc('get_confinamento_ficha', { p_id: pen.id });
+      if (error) {
+        throw error;
       }
-
-      setHistoryItems(items);
+      setHistoryItems(fichaParaItens(data as FichaCiclo, pen));
+    } catch (err) {
+      console.error('Ficha do ciclo', err);
+      toast.error('Não foi possível carregar a ficha do ciclo.');
+      setIsHistoryModalOpen(false);
+    } finally {
       setHistoryLoading(false);
-    }, 300);
+    }
   };
 
   const handleOpenEdit = (item: any) => {
     setSelectedPen(item);
     setIsEditMode(true);
     setIsModalOpen(true);
-  };
-
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = confinements.map((item) => ({
-      Curral: item.nome_curral,
-      Lote: item.lotes?.nome || 'N/A',
-      Data_Inicio: fmtData(item.data_inicio),
-      Animais: cabecasDe(item),
-      DOF_Atual: item.dof || 0,
-      DOF_Alvo: item.dof_alvo || 0,
-      Progresso: `${Math.round(item.progress || 0)}%`,
-      Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
-      CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
-      Status: faseDoCurral(item).label,
-    }));
-
-    if (format === 'csv') {
-      exportToCSV(exportData, 'confinamento_pecuaria');
-    } else if (format === 'excel') {
-      exportToExcel(exportData, 'confinamento_pecuaria');
-    } else if (format === 'pdf') {
-      exportToPDF(exportData, 'confinamento_pecuaria', 'Relatório de Performance - Confinamento');
-    }
   };
 
   const filteredConfinements = useMemo(() => {
@@ -574,6 +548,37 @@ export const ConfinementManagement: React.FC = () => {
       );
     });
   }, [confinements, debouncedSearchTerm, activeTab, filterValues]);
+
+  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+    // Exporta todos os currais que passam pela busca e pelos filtros, não só a página exibida.
+    const exportData = filteredConfinements.map((item) => ({
+      Curral: item.nome_curral,
+      Lote: item.lotes?.nome || 'N/A',
+      Data_Inicio: fmtData(item.data_inicio),
+      Animais: cabecasDe(item),
+      DOF_Atual: item.dof || 0,
+      DOF_Alvo: item.dof_alvo || 0,
+      Progresso: `${Math.round(item.progress || 0)}%`,
+      Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
+      CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
+      Status: faseDoCurral(item).label,
+    }));
+
+    if (format === 'csv') {
+      exportToCSV(exportData, 'confinamento_pecuaria');
+    } else if (format === 'excel') {
+      exportToExcel(exportData, 'confinamento_pecuaria');
+    } else if (format === 'pdf') {
+      exportToPDF(exportData, 'confinamento_pecuaria', 'Relatório de Performance - Confinamento');
+    }
+  };
+
+  const totalPaginas = Math.max(1, Math.ceil(filteredConfinements.length / pageSize));
+  const paginaAtual = Math.min(page, totalPaginas);
+  const confinementsDaPagina = useMemo(
+    () => filteredConfinements.slice((paginaAtual - 1) * pageSize, paginaAtual * pageSize),
+    [filteredConfinements, paginaAtual]
+  );
 
   const tableColumns = useMemo(
     () => [
@@ -650,13 +655,13 @@ export const ConfinementManagement: React.FC = () => {
             }}
           >
             <Beef size={14} color="#10b981" />
-            <span>{cabecasDe(item)} cab</span>
+            <span>{cabecasTexto(item as ConfinementLot)}</span>
           </div>
         ),
         align: 'center' as const,
       },
       {
-        header: 'Performance DOF',
+        header: 'Dias de cocho',
         accessor: (item: any) => (
           <div
             style={{
@@ -678,7 +683,7 @@ export const ConfinementManagement: React.FC = () => {
               }}
             >
               <span>
-                DOF {item.dof} / {item.dof_alvo}
+                {item.dof} / {item.dof_alvo} dias
                 {item.diasAtraso > 0 && (
                   <span style={{ color: '#ef4444' }}> · +{item.diasAtraso}d acima da meta</span>
                 )}
@@ -796,7 +801,8 @@ export const ConfinementManagement: React.FC = () => {
           />
           <h1 className="page-title">Confinamento</h1>
           <p className="page-subtitle">
-            Terminação intensiva, controle de DOF e projeção de performance em tempo real.
+            Terminação intensiva, controle dos dias de cocho e projeção de performance em tempo
+            real.
           </p>
         </div>
         <div className="page-actions">
@@ -807,7 +813,7 @@ export const ConfinementManagement: React.FC = () => {
                 onClick={() => setCheckOutPens(confinements.filter((p) => p.status !== 'archived'))}
               >
                 <Scale size={18} />
-                Check-out Lote
+                Fechar lote
               </button>
               <button className="primary-btn" onClick={handleOpenNew}>
                 <Plus size={18} />
@@ -958,7 +964,7 @@ export const ConfinementManagement: React.FC = () => {
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
                   actionLabel={
-                    can('bovinocultura_confinamento', 'write') ? 'Novo Check-in' : undefined
+                    can('bovinocultura_confinamento', 'write') ? 'Nova entrada' : undefined
                   }
                   onAction={can('bovinocultura_confinamento', 'write') ? handleOpenNew : undefined}
                   icon={Building2}
@@ -971,17 +977,13 @@ export const ConfinementManagement: React.FC = () => {
                 />
               )
             }
-            data={filteredConfinements}
+            data={confinementsDaPagina}
             columns={tableColumns}
             loading={loading}
             hideHeader={true}
             // Com aba/busca/filtro ativos o total do servidor não vale para as linhas exibidas.
-            totalCount={
-              filteredConfinements.length === confinements.length
-                ? totalCount
-                : filteredConfinements.length
-            }
-            currentPage={page}
+            totalCount={filteredConfinements.length}
+            currentPage={paginaAtual}
             onPageChange={setPage}
             itemsPerPage={pageSize}
             searchPlaceholder="Filtrar base de currais..."
@@ -1007,7 +1009,7 @@ export const ConfinementManagement: React.FC = () => {
                   <button
                     className="action-dot warning"
                     onClick={() => setCheckOutPens([item])}
-                    title="Realizar Check-out"
+                    title="Fechar lote"
                     style={{ backgroundColor: 'hsl(38 92% 50% / 0.1)', color: 'hsl(38 92% 50%)' }}
                   >
                     <LogOut size={18} />
@@ -1095,12 +1097,12 @@ export const ConfinementManagement: React.FC = () => {
                       minHeight: 'auto',
                     }}
                   >
-                    <Plus size={14} /> NOVO CHECK-IN
+                    <Plus size={14} /> NOVA ENTRADA
                   </button>
                 )}
               </div>
             ) : (
-              filteredConfinements.map((p) => {
+              confinementsDaPagina.map((p) => {
                 const progress = p.progress || 0;
                 const fase = faseDoCurral(p);
                 const badgeClass = fase.pill;
@@ -1134,7 +1136,7 @@ export const ConfinementManagement: React.FC = () => {
                           <button
                             className="action-icon-btn warning"
                             onClick={() => setCheckOutPens([p])}
-                            title="Realizar Check-out"
+                            title="Fechar lote"
                             style={{ color: 'hsl(38 92% 50%)' }}
                           >
                             <LogOut size={14} />
@@ -1180,7 +1182,7 @@ export const ConfinementManagement: React.FC = () => {
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>DOF / PROCESSO</span>
+                          <span>DIAS DE COCHO</span>
                           <span className={progress > 90 ? 'critical' : ''}>
                             {Math.round(progress)}%
                           </span>
@@ -1195,7 +1197,7 @@ export const ConfinementManagement: React.FC = () => {
                           className="occ-footer"
                           style={(p.diasAtraso ?? 0) > 0 ? { color: '#ef4444' } : undefined}
                         >
-                          {p.dof}d / {p.dof_alvo}d DOF
+                          {p.dof}d / {p.dof_alvo}d de cocho
                           {(p.diasAtraso ?? 0) > 0 && ` · +${p.diasAtraso}d acima da meta`}
                         </div>
                       </div>
@@ -1213,7 +1215,7 @@ export const ConfinementManagement: React.FC = () => {
                         >
                           <div className="meta-item">
                             <Activity size={12} />
-                            <span>{cabecasDe(p)} cab.</span>
+                            <span>{cabecasTexto(p as ConfinementLot)}</span>
                           </div>
                           <div className="meta-item">
                             <TrendingUp size={12} />
@@ -1281,7 +1283,9 @@ export const ConfinementManagement: React.FC = () => {
                                 textAlign: 'right',
                               }}
                             >
-                              <span style={{ color: 'hsl(var(--text-muted))' }}>Custo Diária</span>
+                              <span style={{ color: 'hsl(var(--text-muted))' }}>
+                                Diária (R$/cab)
+                              </span>
                               <span style={{ fontWeight: 800, color: 'hsl(var(--warning))' }}>
                                 {p.cpd ? `R$ ${p.cpd.toFixed(2)}` : '---'}
                               </span>
@@ -1297,9 +1301,42 @@ export const ConfinementManagement: React.FC = () => {
             {can('bovinocultura_confinamento', 'write') && (
               <button className="add-confinement-card-premium" onClick={handleOpenNew}>
                 <Plus size={32} />
-                <span>NOVO CHECK-IN</span>
+                <span>NOVA ENTRADA</span>
               </button>
             )}
+          </div>
+        )}
+        {viewMode !== 'list' && totalPaginas > 1 && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '16px 0',
+              fontSize: '12px',
+              color: 'hsl(var(--text-muted))',
+            }}
+          >
+            <button
+              className="action-icon-btn"
+              disabled={paginaAtual <= 1}
+              onClick={() => setPage(paginaAtual - 1)}
+              aria-label="Página anterior"
+            >
+              ‹
+            </button>
+            <span data-testid="paginacao-currais">
+              Página {paginaAtual} de {totalPaginas} · {filteredConfinements.length} currais
+            </span>
+            <button
+              className="action-icon-btn"
+              disabled={paginaAtual >= totalPaginas}
+              onClick={() => setPage(paginaAtual + 1)}
+              aria-label="Próxima página"
+            >
+              ›
+            </button>
           </div>
         )}
       </div>
@@ -1671,8 +1708,8 @@ export const ConfinementManagement: React.FC = () => {
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
-        title="Dossiê do Confinamento"
-        subtitle="Rastreabilidade de ciclo e performance nutricional"
+        title="Ficha do ciclo"
+        subtitle="Entrada, tratos, pesagens, mortes e movimentações do curral, por data"
         items={historyItems}
         loading={historyLoading}
       />

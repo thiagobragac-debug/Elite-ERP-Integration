@@ -8,8 +8,9 @@ import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useLatestMarketQuote } from '../../../hooks/useMarketData';
+import { useMarketIndicadores } from '../../../hooks/useMarketIndicadores';
 import {
-  MARKET_INDICATORS,
+  deColeta,
   dataBR,
   formatarCotacao,
   indicadorPorId,
@@ -18,6 +19,7 @@ import {
 } from '../../../lib/marketIndicators';
 import { ativarPush, desativarPush, estadoPush } from '../../../lib/pushNotifications';
 import './PriceAlertModal.css';
+import { hojeMaisDiasBrasilia } from '../../../utils/date';
 
 interface PriceAlertModalProps {
   isOpen: boolean;
@@ -48,13 +50,17 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
   defaultIndicator = 'boi_gordo_cepea',
   onSuccess,
 }) => {
+  const indicadores = deColeta(useMarketIndicadores());
   const { activeTenantId } = useTenant();
   const { can } = usePermissions();
   const qc = useQueryClient();
   const podeCriar = can('mercado', 'write');
   const podeExcluir = can('mercado', 'delete');
 
-  const [indicator, setIndicator] = useState(defaultIndicator);
+  // o indicador aberto na tela pode ser digitado/interno (sem alerta): nesse caso começa pelo boi gordo
+  const [indicator, setIndicator] = useState(
+    indicadores.some((i) => i.id === defaultIndicator) ? defaultIndicator : 'boi_gordo_cepea'
+  );
   const [valorTxt, setValorTxt] = useState('');
   const [tipo, setTipo] = useState<'PRECO' | 'RELACAO_TROCA' | 'BASE' | 'MARGEM_LOTE'>('PRECO');
   const troca = tipo === 'RELACAO_TROCA';
@@ -78,7 +84,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
     queryKey: ['market_praca_5d', activeTenantId],
     enabled: !!activeTenantId && base,
     queryFn: async () => {
-      const desde = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+      const desde = hojeMaisDiasBrasilia(-5);
       const { data } = await supabase
         .from('mercado_cotacoes_cliente')
         .select('value, date')
@@ -393,15 +399,17 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                   value={indicator}
                   onChange={(e) => setIndicator(e.target.value)}
                 >
-                  {MARKET_INDICATORS.filter(
-                    (i) =>
-                      (!troca && !base && !margem) ||
-                      (troca ? i.id.startsWith('bezerro') : i.id === 'boi_gordo_cepea')
-                  ).map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.rotulo}
-                    </option>
-                  ))}
+                  {indicadores
+                    .filter(
+                      (i) =>
+                        (!troca && !base && !margem) ||
+                        (troca ? i.id.startsWith('bezerro') : i.id === 'boi_gordo_cepea')
+                    )
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.rotulo}
+                      </option>
+                    ))}
                 </select>
               </div>
 

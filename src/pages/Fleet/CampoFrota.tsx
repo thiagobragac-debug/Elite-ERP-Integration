@@ -9,6 +9,8 @@ import { getTodayStr } from '../../utils/date';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { useMaquinasOpcoes } from './hooks/useFleetControls';
 import { useUsageLog } from './hooks/useUsageLog';
+import { LeitorCodigoBarras } from '../../components/Forms/LeitorCodigoBarras';
+import { maquinaPeloCodigo } from './utils/maquinaPorCodigo';
 import { criarFilaOffline, deveGuardarNaFila, novoId } from './utils/filaOffline';
 
 /** Mesma fila e mesma chave do abastecimento da escritório: o que sair daqui aparece nas pendências de lá. */
@@ -232,23 +234,42 @@ export const CampoFrota: React.FC = () => {
     );
   };
 
+  const lerQr = (codigo: string) => {
+    const achada = maquinaPeloCodigo(motorizadas, codigo);
+    if (achada) {
+      setMaquina(achada.id);
+      toast.success(`Máquina: ${achada.nome}`);
+    } else {
+      toast.error('Esse código não é de uma máquina motorizada desta conta.');
+    }
+  };
+
   const campoMaquina = (
-    <label style={{ display: 'block', marginBottom: 12 }}>
-      <span className="tauze-label">Máquina</span>
-      <select
-        className="tauze-input"
-        style={{ minHeight: 52, fontSize: 18 }}
-        value={maquina}
-        onChange={(e) => setMaquina(e.target.value)}
-      >
-        <option value="">Escolha...</option>
-        {opcoesMaquina.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.rotulo}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div style={{ marginBottom: 12 }}>
+      <label style={{ display: 'block' }}>
+        <span className="tauze-label">Máquina</span>
+        <select
+          className="tauze-input"
+          style={{ minHeight: 52, fontSize: 18 }}
+          value={maquina}
+          onChange={(e) => setMaquina(e.target.value)}
+        >
+          <option value="">Escolha...</option>
+          {opcoesMaquina.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.rotulo}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span style={{ display: 'block', marginTop: 8 }}>
+        <LeitorCodigoBarras
+          onCodigo={lerQr}
+          label="Ler QR da máquina"
+          title="Aponte a câmera para a etiqueta QR da máquina"
+        />
+      </span>
+    </div>
   );
 
   return (

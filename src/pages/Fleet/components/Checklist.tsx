@@ -16,7 +16,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { formatDateBR } from '../../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { useOperators } from '../hooks/useOperators';
 import { PendenciasAparelho } from './PendenciasAparelho';
 import {
@@ -67,7 +67,7 @@ export const Checklist: React.FC = () => {
         (c.operador || '').toLowerCase().includes(t)
     );
   }, [checklists, busca]);
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasilia();
   const bloqueiosHoje = checklists.filter((c) => c.data === hoje && c.status === 'BLOQUEIO').length;
 
   const abrir = () => {
@@ -329,7 +329,7 @@ const ChecklistForm: React.FC<{
   onClose,
   onSubmit,
 }) => {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasilia();
   const [maquina, setMaquina] = useState(inicial?.maquina_id || '');
   const [data, setData] = useState(inicial?.data || hoje);
   const [operador, setOperador] = useState(inicial?.operador || '');

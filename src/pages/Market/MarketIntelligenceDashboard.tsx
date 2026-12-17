@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
-import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { comSerie, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
 import { faixasSemColeta, quebrarNasLacunas, rotuloDoTs } from '../../lib/serieCotacoes';
 import { useFonteMercado } from '../../hooks/useMercado';
+import { useMarketIndicadores } from '../../hooks/useMarketIndicadores';
 import {
   AreaChart,
   Area,
@@ -64,6 +65,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
   const [period, setPeriod] = useState<Periodo>('1Y');
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
+  const indicadores = useMarketIndicadores();
   const [verMeus, setVerMeus] = useState(false);
   const [versao, setVersao] = useState(0); // sobe quando o cliente lança ou exclui um preço
   const serieDoCliente = verMeus || !fonte.coletaAtiva;
@@ -251,7 +253,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             className="market-select-tauze"
             style={{ minWidth: '220px', maxWidth: '300px' }}
           >
-            {MARKET_INDICATORS.map((i) => (
+            {comSerie(indicadores).map((i) => (
               <option key={i.id} value={i.id}>
                 {rotuloIndicador(i, !serieDoCliente)}
               </option>

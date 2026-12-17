@@ -12,8 +12,8 @@ import {
   buildSparkline,
   fmtBRL as fmt,
 } from '../../utils/report-utils';
-import { formatDateBR } from '../../utils/date';
-import { hojeBrasilia, somarDias } from '../../utils/fluxoCaixaProjecao';
+import { formatDateBR, hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
+import { somarDias } from '../../utils/fluxoCaixaProjecao';
 
 /**
  * Financeiro: Fluxo de Caixa
@@ -336,7 +336,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
 
   try {
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const today = new Date().toISOString().split('T')[0];
+    const today = hojeBrasilia();
 
     const [bankRes, payableRes, receivableRes, indRes] = await Promise.all([
       withTimeout(
@@ -409,9 +409,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           : 0;
 
     // Valores REALIZADOS nos últimos 90 dias (data de pagamento/recebimento efetiva).
-    const limite90 = new Date();
-    limite90.setDate(limite90.getDate() - 90);
-    const desde90 = limite90.toISOString().split('T')[0];
+    const desde90 = hojeMaisDiasBrasilia(-90);
     const pagos90Local = payables
       .filter(
         (p: any) =>

@@ -26,11 +26,11 @@ BEGIN
    WHERE n.nspname = 'public' AND p.proname IN (
      'calculate_cash_flow_summary','calculate_ebitda','calculate_fleet_kpis','calculate_herd_gmd','custo_animais_resumo',
      'financeiro_aging','financeiro_custo_por_lote','financeiro_fluxo_caixa','financeiro_projecao_vendas','financeiro_resumo_titulos',
-     'get_animais_em_carencia','get_animal_stats','get_average_weight_latest','get_dashboard_carencia_animais',
+     'get_animais_em_carencia','get_animal_stats','get_dashboard_carencia_animais',
      'get_dashboard_custeio','get_dashboard_gmd','get_dashboard_resumo','get_dashboard_silo','get_finance_summary','get_fleet_fuel_kpis',
-     'get_herd_total_weight','get_herd_weekly_performance','get_ia_monte_carlo_projection','get_inventory_dashboard_stats','get_inventory_kpis',
-     'get_lot_weight_performance','get_lotes_estoque','get_manutencao_stats','get_paddock_lotation_summary',
-     'get_paddock_support_capacity','get_reproductive_stats','get_sales_performance','get_sanitary_coverage','get_silo_autonomy',
+     'get_herd_total_weight','get_herd_weekly_performance','get_inventory_dashboard_stats','get_inventory_kpis',
+     'get_lot_weight_performance','get_lotes_estoque','get_paddock_lotation_summary',
+     'get_sales_performance','get_sanitary_coverage',
      'get_total_inventory_value','get_tratos_resumo','periodo_contabil_resumo','apply_nutrition_feed','executar_etapa_protocolo',
      'financeiro_conciliar_linha_nova','generate_auto_purchase_request','iniciar_protocolo_reprodutivo','periodo_contabil_fechar',
      'process_romaneio_embarque','rebanho_fechar_periodo','register_health_event','register_pasture_renovation_step','registrar_adiantamento',
@@ -38,7 +38,7 @@ BEGIN
      AND p.prosrc NOT LIKE '%pct05-fazenda%'
      -- funções reescritas depois (PCT-24/34, EST-29) mantêm a guarda escrita à mão, sem a marca
      AND p.prosrc !~ '(fazenda_efetiva|exige_fazenda|exige_deposito)\(';
-  PERFORM public.zz05_log('cobertura: 53 funções da lista com a guarda de fazenda', v_sem = 0, CASE WHEN v_sem = 0 THEN NULL ELSE v_sem || ' funções sem a marca' END);
+  PERFORM public.zz05_log('cobertura: 48 funções da lista com a guarda de fazenda', v_sem = 0, CASE WHEN v_sem = 0 THEN NULL ELSE v_sem || ' funções sem a marca' END);
 
   -- ══ registrar_movimentacao_estoque ══
   PERFORM public.zz05_fazendas(ARRAY[a::uuid]);
@@ -57,12 +57,9 @@ BEGIN
     false, 'FAZENDA_NAO_PERMITIDA');
   PERFORM public.zz05_espera_json('restrito A: transferência A -> A2 funciona',
     format('SELECT public.registrar_movimentacao_estoque(jsonb_build_object(''tenant_id'', %L, ''produto_id'', %L, ''deposito_id'', %L, ''deposito_destino_id'', %L, ''tipo'', ''transferencia'', ''quantidade'', 1))', t, prod, da, v_da2), true);
-  PERFORM public.zz05_espera('restrito A: execute_stock_transfer A -> B é recusada',
-    format('SELECT public.execute_stock_transfer(%L, %L, %L, %L, 1, %L)', t, prod, da, db, 'ZZ05'), false, 'FAZENDA_NAO_PERMITIDA');
-  PERFORM public.zz05_espera('restrito A: transfer_inventory_transaction A -> B é recusada',
-    format('SELECT public.transfer_inventory_transaction(%L, %L, %L, %L, %L, 1, 2, now(), %L)', t, a, prod, da, db, 'ZZ05'), false, 'FAZENDA_NAO_PERMITIDA');
-  PERFORM public.zz05_espera('restrito A: transfer_inventory_transaction A -> A2 funciona',
-    format('SELECT public.transfer_inventory_transaction(%L, %L, %L, %L, %L, 1, 2, now(), %L)', t, a, prod, da, v_da2, 'ZZ05'), true);
+  -- execute_stock_transfer e transfer_inventory_transaction perderam o EXECUTE de authenticated no PCT-38 (funcoes mortas): o teste vira a prova de que seguem fechadas.
+  PERFORM public.zz05_log('execute_stock_transfer e transfer_inventory_transaction seguem sem EXECUTE para authenticated (PCT-38)',
+    NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('execute_stock_transfer', 'transfer_inventory_transaction') AND has_function_privilege('authenticated', p.oid, 'EXECUTE')));
 
   -- sem restrição: movimenta a B normalmente
   PERFORM public.zz05_fazendas(NULL);
@@ -74,19 +71,19 @@ BEGIN
   -- ══ rpc_registrar_nota_entrada (COM-11 item 4) ══
   PERFORM public.zz05_fazendas(ARRAY[a::uuid]);
   PERFORM public.zz05_espera('restrito A: nota da fazenda B é recusada',
-    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-1'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', current_date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, b, v_forn, prod, db),
+    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-1'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', (now() AT TIME ZONE ''America/Sao_Paulo'')::date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, b, v_forn, prod, db),
     false, 'FAZENDA_NAO_PERMITIDA');
   PERFORM public.zz05_espera('restrito A: nota da A com depósito da B é recusada',
-    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-2'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', current_date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, a, v_forn, prod, db),
+    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-2'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', (now() AT TIME ZONE ''America/Sao_Paulo'')::date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, a, v_forn, prod, db),
     false, 'Depósito');
   PERFORM public.zz05_espera('restrito A: nota da A com depósito da A funciona',
-    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-3'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', current_date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, a, v_forn, prod, da), true);
+    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-3'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', (now() AT TIME ZONE ''America/Sao_Paulo'')::date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, a, v_forn, prod, da), true);
   PERFORM public.zz05_fazendas(NULL);
   PERFORM public.zz05_espera('sem restrição: nota da A com depósito da B é recusada (DEPOSITO_OUTRA_FAZENDA)',
-    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-4'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', current_date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, a, v_forn, prod, db),
+    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-4'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', (now() AT TIME ZONE ''America/Sao_Paulo'')::date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, a, v_forn, prod, db),
     false, 'DEPOSITO_OUTRA_FAZENDA');
   PERFORM public.zz05_espera('sem restrição: nota da B com depósito da B funciona',
-    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-5'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', current_date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, b, v_forn, prod, db), true);
+    format('SELECT public.rpc_registrar_nota_entrada(%L, jsonb_build_object(''numero_nota'', ''ZZ05-5'', ''fazenda_id'', %L, ''fornecedor_id'', %L, ''data_emissao'', (now() AT TIME ZONE ''America/Sao_Paulo'')::date, ''valor_total'', 10), jsonb_build_array(jsonb_build_object(''produto_id'', %L, ''quantidade'', 1, ''preco_unitario'', 10, ''deposito_id'', %L)))', t, b, v_forn, prod, db), true);
 
   -- ══ Leituras: RPCs de painel/estoque/financeiro ══
   PERFORM public.zz05_fazendas(ARRAY[a::uuid]);

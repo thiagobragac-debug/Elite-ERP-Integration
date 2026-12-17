@@ -31,9 +31,9 @@ import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 import { chaveAcessoValida, formatarChave, somenteDigitos } from '../../lib/chaveAcesso';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
+import { hojeBrasilia } from '../../utils/date';
 
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 interface OutputInvoiceFormProps {
   isOpen: boolean;

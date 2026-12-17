@@ -6,8 +6,13 @@
  */
 import { supabase } from './supabase';
 import { fetchAllRows } from '../utils/supabasePaging';
-import { cacheSet } from './offlineCache';
+import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import {
+  buscarHistoricoAbastecimento,
+  chaveHistoricoAbastecimento,
+  guardarSaldosDosDepositos,
+} from './saldoCampo';
 import { buscarDepositosDoCarrinho, buscarProdutosDoCarrinho } from './carrinhoCampo';
 import {
   buscarAnimaisPesaveis,
@@ -40,6 +45,15 @@ export interface ItemPreparado {
   ok: boolean;
   quantidade: number;
   erro?: string;
+}
+
+/** Lista baixada nesta mesma preparação; se aquele passo falhou, este não tem de onde partir. */
+async function cacheGetLista(chave: string): Promise<any[]> {
+  const guardada = await cacheGet<any[]>(chave);
+  if (!guardada) {
+    throw new Error('a lista anterior não foi baixada');
+  }
+  return guardada.data;
 }
 
 type Fonte = () => PromiseLike<{ data: any[] | null; error?: unknown }>;
@@ -146,6 +160,39 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     );
   }
 
+  // 2b) Saldo de cada produto do carrinho em cada depósito (o "antes/depois" da baixa)
+  try {
+    const deps = (await cacheGetLista(chaveListaCampo('carrinho_depositos', t, farmId))).map(
+      (d: any) => d.id as string
+    );
+    const prodIds = new Set<string>();
+    for (const modulo of [
+      'bovinocultura_sanidade',
+      'bovinocultura_nutricao',
+      'frota_abastecimento',
+    ]) {
+      // eslint-disable-next-line no-await-in-loop
+      (await cacheGetLista(chaveListaCampo('carrinho_produtos', t, modulo, 'consumption'))).forEach(
+        (p: any) => prodIds.add(p.id)
+      );
+    }
+    const r = await guardarSaldosDosDepositos(t, deps, [...prodIds]);
+    out.push({
+      tarefa: 'Sanidade, trato e abastecimento',
+      lista: 'Saldos por depósito',
+      ok: true,
+      quantidade: r.linhas,
+    });
+  } catch (e) {
+    out.push({
+      tarefa: 'Sanidade, trato e abastecimento',
+      lista: 'Saldos por depósito',
+      ok: false,
+      quantidade: 0,
+      erro: String((e as Error)?.message ?? e),
+    });
+  }
+
   // 3) Abastecimento: mesmas listas e chaves do formulário (FuelForm)
   const ab = 'Abastecimento';
   out.push(
@@ -177,6 +224,36 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         .eq('is_supplier', true)
     )
   );
+
+  // 3b) Última leitura do medidor e histórico de consumo de cada máquina
+  try {
+    const maquinas = await cacheGetLista(chaveListaCampo('abastecimento_maquinas', t));
+    let linhas = 0;
+    for (const m of maquinas as any[]) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data, error } = await buscarHistoricoAbastecimento(m.id);
+      if (error || !data) {
+        throw error ?? new Error('sem resposta do servidor');
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await cacheSet(chaveHistoricoAbastecimento(t, m.id), data);
+      linhas += data.length;
+    }
+    out.push({
+      tarefa: ab,
+      lista: 'Medidor e histórico das máquinas',
+      ok: true,
+      quantidade: linhas,
+    });
+  } catch (e) {
+    out.push({
+      tarefa: ab,
+      lista: 'Medidor e histórico das máquinas',
+      ok: false,
+      quantidade: 0,
+      erro: String((e as Error)?.message ?? e),
+    });
+  }
 
   // 4) Baixa (morte), troca de pasto e associação (REB-45): lotes, pastos e animais vivos
   //    (cada animal traz lote_id e pasto_id: dá para filtrar por lote ou pasto sem sinal).

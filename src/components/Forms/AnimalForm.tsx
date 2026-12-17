@@ -67,7 +67,11 @@ const formatRFID = (value: string) => {
 const animalSchema = z.object({
   brinco: z.string().min(1, 'A Identificação (Brinco) é obrigatória.'),
   sexo: z.enum(['M', 'F'], { error: 'O Sexo é obrigatório.' }),
-  peso_inicial: z.coerce.number().min(0, 'O Peso de Entrada não pode ser negativo.').optional(),
+  peso_inicial: z.coerce
+    .number()
+    .min(0, 'O Peso de Entrada não pode ser negativo.')
+    .max(1500, 'Peso de Entrada acima de 1.500 kg: confira o valor.')
+    .optional(),
   raca: z.string().min(1, 'A Raça é obrigatória.'),
   fazenda_id: z.string().min(1, 'A Fazenda de Destino é obrigatória.'),
   data_nascimento: z
@@ -467,7 +471,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         .eq('tenant_id', activeTenantId)
         .eq('fazenda_id', fazendaId)
         .is('deleted_at', null)
-        .in('status', ['ATIVO', 'Ativo', 'PENDENTE'])
+        .in('status', ['ATIVO', 'Ativo'])
         .order('nome');
       setLotes(data || []);
     } catch {
@@ -992,6 +996,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           categorias={categorias}
           categoriaEditadaManualmente={categoriaEditadaManualmente}
           handleCategoriaChange={handleCategoriaChange}
+          onVoltarAutomatico={() => setCategoriaEditadaManualmente(false)}
         />
       </section>
     </SidePanel>

@@ -24,6 +24,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { toLocalISODate } from '../../utils/zootecnia';
+import { rotuloConsumo } from '../../utils/dietaComposicao';
 import { linhasExportacaoTratos, periodoPadraoTratos } from '../../utils/tratosHistorico';
 import { DateInput } from '../../components/Form/DateInput';
 import {
@@ -373,6 +374,7 @@ export const NutritionManagement: React.FC = () => {
       pb: data.pb ? parseFloat(data.pb) : null,
       ndt: data.ndt ? parseFloat(data.ndt) : null,
       consumo_esperado: data.consumo_esperado ? parseFloat(data.consumo_esperado) : null,
+      consumo_unidade: data.consumo_unidade || 'PCT_PV',
     };
     saveDietMutation.mutate(payload);
   };
@@ -496,7 +498,7 @@ export const NutritionManagement: React.FC = () => {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- volta à 1ª página quando o filtro muda
     setTratosPage(1);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- idem para a lista de insumos
+
     setInsumosPage(1);
   }, [tratosFiltroKey]);
 
@@ -916,6 +918,20 @@ export const NutritionManagement: React.FC = () => {
           <span style={{ fontSize: '10px', fontWeight: 600, color: '#94a3b8' }}>
             R$ {Number(item.custo_por_kg || 0).toFixed(2)}/kg MN
           </span>
+          {item.custo_cadastro_kg != null &&
+            Math.abs(Number(item.custo_cadastro_kg) - Number(item.custo_por_kg || 0)) >= 0.005 && (
+              <span
+                style={{ fontSize: '10px', color: '#94a3b8' }}
+                title="Custo médio de hoje dos insumos; o do cadastro da dieta fica como referência"
+              >
+                no cadastro: R$ {Number(item.custo_cadastro_kg).toFixed(2)}/kg
+              </span>
+            )}
+          {Number(item.versao) > 1 && (
+            <span style={{ fontSize: '10px', fontWeight: 700, color: '#6366f1' }}>
+              fórmula v{item.versao}
+            </span>
+          )}
         </div>
       ),
       align: 'center' as const,
@@ -938,7 +954,7 @@ export const NutritionManagement: React.FC = () => {
                   border: '1px solid hsl(217 91% 50% / 0.2)',
                 }}
               >
-                {ce}% PV
+                {ce} {rotuloConsumo(item)}
               </span>
             ) : (
               <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
@@ -1332,7 +1348,7 @@ export const NutritionManagement: React.FC = () => {
                 <button
                   className="action-dot info"
                   onClick={() => handleViewHistory(item.id)}
-                  title="Logs"
+                  title="Histórico"
                 >
                   <History size={18} />
                 </button>

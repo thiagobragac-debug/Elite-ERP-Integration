@@ -117,7 +117,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       ...f,
       value: b.valor !== null ? String(b.valor) : f.value,
       dueDate: b.vencimento || f.dueDate,
-      documentNumber: f.documentNumber || 'Boleto ' + b.codigoBarras.slice(-14, -10),
+      documentNumber: f.documentNumber || `Boleto ${b.codigoBarras.slice(-14, -10)}`,
       paymentMethod: 'Boleto',
     }));
     toast.success(

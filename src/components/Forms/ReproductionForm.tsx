@@ -39,6 +39,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
+import { hojeBrasilia } from '../../utils/date';
 
 interface ReproductionFormProps {
   isOpen: boolean;
@@ -49,8 +50,7 @@ interface ReproductionFormProps {
   actionId?: number;
 }
 
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   isOpen,

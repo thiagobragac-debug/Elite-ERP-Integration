@@ -2100,7 +2100,7 @@ export const AnimalManagement: React.FC = () => {
                               <div
                                 className="occ-bar-fill"
                                 style={{
-                                  width: `${Math.min((currentWeight / 700) * 100, 100)}%`,
+                                  width: `${Math.min((currentWeight / metaCard) * 100, 100)}%`,
                                   background: progressGradient,
                                 }}
                               />

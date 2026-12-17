@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Calendar } from 'lucide-react';
+import { somarDiasData, hojeBrasilia } from '../../utils/date';
 
 interface DateInputProps extends Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
@@ -41,9 +42,7 @@ const parseSAPDate = (input: string, baseIsoDate?: string): string => {
   // Se for apenas incrementos/decrementos (+, -, +1, -5) a partir da data atual do campo
   if (text.startsWith('+') || text.startsWith('-')) {
     const diff = parseInt(text) || (text === '+' ? 1 : text === '-' ? -1 : 0);
-    const baseDate = baseIsoDate ? new Date(`${baseIsoDate}T12:00:00`) : new Date();
-    baseDate.setDate(baseDate.getDate() + diff);
-    return baseDate.toISOString().split('T')[0];
+    return somarDiasData(baseIsoDate || hojeBrasilia(), diff);
   }
 
   // Remover tudo que não for número se for uma tentativa de digitação rápida

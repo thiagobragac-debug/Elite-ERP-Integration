@@ -5,7 +5,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { formatDateBR } from '../../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 
 interface Opcao {
   id: string;
@@ -35,8 +35,7 @@ interface Receita {
   produto: { nome: string; unidade: string | null } | null;
 }
 
-const hojeISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeISO = () => hojeBrasilia();
 const fmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const ORIGENS: Record<string, string> = {
   PROTOCOLO: 'Protocolo',

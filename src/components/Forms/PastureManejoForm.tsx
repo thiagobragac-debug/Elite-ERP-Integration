@@ -26,6 +26,7 @@ import {
   PASTURE_STATUS,
   CARENCIA_PRODUTO_MAX_DIAS,
 } from '../../constants/livestock';
+import { hojeBrasilia } from '../../utils/date';
 
 /** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
 const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
@@ -122,8 +123,7 @@ const STATUS_LABEL: Record<string, string> = {
   degraded: 'Degradado',
 };
 
-const todayIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayIso = () => hojeBrasilia();
 
 const emptyForm = (pastoId = '') => ({
   pasto_id: pastoId,
