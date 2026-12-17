@@ -73,6 +73,35 @@ export const AuditForm: React.FC<AuditFormProps> = ({
 
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  // Contagem cíclica: curva ABC do depósito escolhido (A todo mês, B a cada 3 meses, C a cada 6).
+  const [abc, setAbc] = useState<{ nome: string; classification: string }[]>([]);
+
+  useEffect(() => {
+    if (
+      !isOpen ||
+      !activeTenantId ||
+      !formData.deposito_id ||
+      formData.motivo !== 'Rotina Mensal'
+    ) {
+      queueMicrotask(() => setAbc([]));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .rpc('get_abc_curve', {
+        p_tenant_id: activeTenantId,
+        p_warehouse_id: formData.deposito_id,
+        p_fazenda_id: null,
+      })
+      .then(({ data, error }) => {
+        if (ativo) {
+          setAbc(error ? [] : ((data || []) as { nome: string; classification: string }[]));
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, activeTenantId, formData.deposito_id, formData.motivo]);
 
   const fetchWarehouses = async () => {
     let query = supabase
@@ -232,6 +261,43 @@ export const AuditForm: React.FC<AuditFormProps> = ({
             </select>
           </div>
         </div>
+        {abc.length > 0 && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: '10px 14px',
+              borderRadius: 12,
+              border: '1px solid hsl(var(--border))',
+              fontSize: 12,
+            }}
+          >
+            <b>Contagem cíclica sugerida (curva ABC deste depósito)</b>
+            <div style={{ margin: '6px 0' }}>
+              {(['A', 'B', 'C'] as const)
+                .map((c, i) => {
+                  const q = abc.filter((x) => x.classification === c).length;
+                  const quando = ['contar todo mês', 'a cada 3 meses', 'a cada 6 meses'][i];
+                  return `Classe ${c}: ${q} ${q === 1 ? 'item' : 'itens'} (${quando})`;
+                })
+                .join(' · ')}
+            </div>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              onClick={() =>
+                setFormData({
+                  ...formData,
+                  description: `Ciclo classe A: ${abc
+                    .filter((i) => i.classification === 'A')
+                    .map((i) => i.nome)
+                    .join(', ')}`,
+                })
+              }
+            >
+              Listar a classe A na descrição
+            </button>
+          </div>
+        )}
         <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">

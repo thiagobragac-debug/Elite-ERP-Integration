@@ -1012,7 +1012,9 @@ export const MovementManagement: React.FC = () => {
           anexoMov
             ? {
                 id: anexoMov.id,
-                descricao: `${anexoMov.produtos?.nome || 'Item'} · ${rotuloMotivo(anexoMov.motivo) || ''}`,
+                descricao: [anexoMov.produtos?.nome || 'Item', rotuloMotivo(anexoMov.motivo)]
+                  .filter(Boolean)
+                  .join(' · '),
               }
             : null
         }
