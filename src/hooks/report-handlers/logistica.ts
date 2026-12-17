@@ -10,7 +10,7 @@ import {
   withTimeout,
   buildSparkline,
 } from '../../utils/report-utils';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, hojeMaisDiasBrasilia } from '../../utils/date';
 import {
   descreveIntervalo,
   descreveProxima,
@@ -846,7 +846,7 @@ export const eficienciaDiesel: ReportHandler = async (
   ];
   try {
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const desde = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const desde = hojeMaisDiasBrasilia(-365);
     const res: any = await withTimeout(
       supabase
         .from('abastecimentos')

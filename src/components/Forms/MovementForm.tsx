@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
+import { LeitorCodigoBarras } from './LeitorCodigoBarras';
+import { acharPorCodigo } from '../../lib/leitorCodigo';
 import { AsyncSearchableSelect } from './AsyncSearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { remessaTerceirosFaltando, sugestaoRemessaTerceiros } from '../../lib/estoqueConsultas';
@@ -38,6 +40,7 @@ import {
   motivoExigeJustificativa,
   motivoPadraoDoTipo,
 } from '../../lib/estoqueDeposito';
+import { hojeBrasilia, dataBrasilia } from '../../utils/date';
 
 interface MovementFormProps {
   isOpen: boolean;
@@ -49,8 +52,7 @@ interface MovementFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const MovementForm: React.FC<MovementFormProps> = ({
   isOpen,
@@ -116,7 +118,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         destino_deposito_id: initialData.destino_deposito_id || '',
         tipo: initialData.tipo || defaultType,
         data_movimentacao: initialData.data_movimentacao
-          ? new Date(initialData.data_movimentacao).toISOString().split('T')[0]
+          ? dataBrasilia(new Date(initialData.data_movimentacao))
           : todayLocalISO(),
         origem_destino: initialData.origem_destino || '',
         responsavel: initialData.responsavel || '',
@@ -152,7 +154,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const fetchProducts = async () => {
     let query = supabase.from('produtos').select(`
-        id, nome, unidade, custo_medio, categoria_id, ncm, controla_lote,
+        id, nome, unidade, ean, codigo, custo_medio, categoria_id, ncm, controla_lote,
         categorias_sistema!produtos_categoria_id_fkey (
           nome
         )
@@ -274,7 +276,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       .from('lotes')
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
-      .eq('status', 'ativo')
+      .eq('status', 'ATIVO')
+      .is('deleted_at', null)
       .ilike('nome', `%${term}%`);
     queryLotes = applyFarmFilter(queryLotes);
 
@@ -283,8 +286,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       .from('animais')
       .select('id, brinco, nome, raca')
       .eq('tenant_id', activeTenantId)
-      .neq('status', 'vendido')
-      .neq('status', 'morto');
+      // o banco grava em maiúsculas: com 'vendido'/'morto' o filtro não tirava ninguém
+      .in('status', ['ATIVO', 'QUARENTENA'])
+      .is('deleted_at', null);
     queryAnimais = applyFarmFilter(queryAnimais);
 
     if (isNumeric) {
@@ -955,6 +959,21 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                       : 'Selecione um item...'
                   }
                 />
+                <div style={{ marginTop: '6px' }}>
+                  <LeitorCodigoBarras
+                    onCodigo={(codigo) => {
+                      const produto = acharPorCodigo(products, codigo);
+                      if (!produto) {
+                        toast.error(`Código ${codigo} não está cadastrado.`);
+                        return;
+                      }
+                      const newItems = [...items];
+                      newItems[0].produto_id = produto.id;
+                      setItems(newItems);
+                      toast.success(produto.nome);
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="tauze-field-group">

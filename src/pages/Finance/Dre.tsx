@@ -16,8 +16,10 @@ import {
   type PeriodoDre,
   type RegimeDre,
 } from '../../utils/dre';
-import { CENTROS_CUSTO, traduzirErroFinanceiro } from './titulos';
+import { traduzirErroFinanceiro } from './titulos';
+import { useCentrosCusto } from './centrosCusto';
 import { SemCategoriaPanel } from './components/SemCategoriaPanel';
+import { ResultadoPorCentro } from './components/ResultadoPorCentro';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (v: number) =>
@@ -40,6 +42,7 @@ export const Dre: React.FC = () => {
   const [datas, setDatas] = useState(() => intervaloDre('ano', getTodayStr()));
   const [regime, setRegime] = useState<RegimeDre>('COMPETENCIA');
   const [centro, setCentro] = useState('');
+  const { opcoes: opcoesCentro } = useCentrosCusto();
   const [classificar, setClassificar] = useState(false);
 
   const { inicio, fim } = datas;
@@ -63,9 +66,27 @@ export const Dre: React.FC = () => {
     },
   });
 
+  // Segunda fase: depreciação das máquinas e variação do valor do rebanho. Se falhar, o DRE segue sem elas.
+  const { data: economico } = useQuery({
+    queryKey: ['financeiro_dre_economico', activeTenantId, activeFarmId, inicio, fim, centro],
+    enabled: !!activeTenantId && periodoValido && regime === 'COMPETENCIA',
+    queryFn: async () => {
+      const { data: linhas, error: erro } = await supabase.rpc('financeiro_dre_economico', {
+        p_inicio: inicio,
+        p_fim: fim,
+        p_fazenda: activeFarmId || null,
+        p_centro_custo: centro || null,
+      });
+      if (erro) {
+        return [] as LinhaServidorDre[];
+      }
+      return (linhas || []) as LinhaServidorDre[];
+    },
+  });
+
   const dre = useMemo(
-    () => (periodoValido ? montarDre(data || [], inicio, fim, regime) : null),
-    [data, inicio, fim, regime, periodoValido]
+    () => (periodoValido ? montarDre(data || [], inicio, fim, regime, economico || []) : null),
+    [data, economico, inicio, fim, regime, periodoValido]
   );
   const caixa = regime === 'CAIXA';
   const vazio = !isLoading && !error && (data || []).length === 0;
@@ -197,7 +218,7 @@ export const Dre: React.FC = () => {
           <SearchableSelect
             value={centro}
             onChange={(v: string) => setCentro(v)}
-            options={[{ value: '', label: 'Todos' }, ...CENTROS_CUSTO]}
+            options={[{ value: '', label: 'Todos' }, ...opcoesCentro]}
           />
         </div>
       </div>
@@ -356,8 +377,9 @@ export const Dre: React.FC = () => {
           <p style={{ margin: '12px 4px 0', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
             {caixa
               ? 'Compras de gado e de insumo aparecem inteiras no mês em que foram pagas.'
-              : 'Não entram aqui a depreciação de máquinas e a valorização do rebanho que continua na fazenda. Os juros de financiamento são estimados pela média do contrato. Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
+              : 'A depreciação das máquinas (pelo uso medido) e a variação do valor do rebanho que continua na fazenda (peso × rendimento de carcaça da fazenda — 52% se não configurado — ÷ 15 × @ do boi gordo, pela sua cotação ou, sem ela, a CEPEA) ficam abaixo do resultado, como estimativa: não entram no resultado do período nem são lucro realizado. Os juros de financiamento são os gravados em cada parcela do contrato (contrato antigo, sem essa separação, aparece como "estimado" pela média). Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
           </p>
+          <ResultadoPorCentro inicio={inicio} fim={fim} />
         </>
       )}
 

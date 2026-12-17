@@ -26,6 +26,7 @@ import {
   PASTURE_STATUS,
   CARENCIA_PRODUTO_MAX_DIAS,
 } from '../../constants/livestock';
+import { hojeBrasilia } from '../../utils/date';
 
 /** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
 const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
@@ -64,6 +65,7 @@ export function montarPayloadManejo(
     data_manejo: string;
     novo_status: string;
     carencia_dias: string;
+    adubacao_dias: string;
     observacoes: string;
     produto_id: string;
     deposito_id: string;
@@ -94,7 +96,9 @@ export function montarPayloadManejo(
     horas_maquina: !medicao && f.maquina_id ? numeroDoCampo(f.horas_maquina) : undefined,
     carencia_dias: TIPOS_COM_CARENCIA_PRODUTO.includes(f.tipo_manejo)
       ? numeroDoCampo(f.carencia_dias)
-      : undefined,
+      : f.tipo_manejo === 'Adubação'
+        ? numeroDoCampo(f.adubacao_dias)
+        : undefined,
     altura_cm: medicao ? numeroDoCampo(f.altura_cm) : undefined,
     novo_status: f.novo_status || undefined,
     observacoes: f.observacoes.trim() || undefined,
@@ -119,8 +123,7 @@ const STATUS_LABEL: Record<string, string> = {
   degraded: 'Degradado',
 };
 
-const todayIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayIso = () => hojeBrasilia();
 
 const emptyForm = (pastoId = '') => ({
   pasto_id: pastoId,
@@ -128,6 +131,7 @@ const emptyForm = (pastoId = '') => ({
   data_manejo: todayIso(),
   novo_status: '' as NovoStatus,
   carencia_dias: '',
+  adubacao_dias: '',
   observacoes: '',
   produto_id: '',
   deposito_id: '',
@@ -414,6 +418,27 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
               <p style={{ margin: '6px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
                 O pasto fica bloqueado para entrada de animais até o fim da carência (data da
                 aplicação + dias).
+              </p>
+            </div>
+          )}
+
+          {formData.tipo_manejo === 'Adubação' && (
+            <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+              <label className="tauze-label">
+                <Lock size={14} /> Aguardar quantos dias para o gado entrar (opcional)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={180}
+                className="tauze-input"
+                placeholder="Vazio = padrão da empresa (Configurações > Bovinocultura)"
+                value={formData.adubacao_dias}
+                onChange={(e) => setFormData({ ...formData, adubacao_dias: e.target.value })}
+              />
+              <p style={{ margin: '6px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                Vale para esta adubação: o pasto só recebe animais depois desse prazo. Em
+                rotacionado, 0 a 3 dias costuma bastar.
               </p>
             </div>
           )}

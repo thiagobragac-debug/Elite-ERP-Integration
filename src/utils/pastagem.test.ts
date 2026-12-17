@@ -13,6 +13,7 @@ import {
   estacaoDoAno,
   ocupacaoReal,
   parseKmlPoligono,
+  sugerirPiquetes,
   situacaoOperacional,
   statusInconsistente,
 } from './pastagem';
@@ -244,5 +245,23 @@ describe('alturaManejoSugerida e custo realizado (PCT-19)', () => {
     const c = custoDoPasto({ area: 20, manutencao_realizada_12m: 4000 });
     expect(c.manutencaoRealizada12m).toBe(4000);
     expect(c.manutencaoRealizadaHa12m).toBe(200);
+  });
+});
+
+describe('sugerirPiquetes (PCT-19b)', () => {
+  it('descanso 30 e ocupação 3 pedem 11 piquetes', () => {
+    const s = sugerirPiquetes({ areaHa: 55, diasOcupacao: 3, diasDescanso: 30 });
+    expect(s?.piquetes).toBe(11);
+    expect(s?.descansoReal).toBe(30);
+    expect(s?.areaPorPiqueteHa).toBe(5);
+  });
+  it('arredonda para cima e informa o descanso real', () => {
+    const s = sugerirPiquetes({ areaHa: 20, diasOcupacao: 4, diasDescanso: 30 });
+    expect(s?.piquetes).toBe(9);
+    expect(s?.descansoReal).toBe(32);
+  });
+  it('sem os dois prazos não sugere nada', () => {
+    expect(sugerirPiquetes({ areaHa: 10, diasOcupacao: 3 })).toBeNull();
+    expect(sugerirPiquetes({ areaHa: 10, diasOcupacao: 0, diasDescanso: 20 })).toBeNull();
   });
 });

@@ -10910,6 +10910,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      financeiro_conciliar_linha_varios: {
+        Args: { p_linha_id: string; p_titulos: string[] };
+        Returns: Json;
+      };
       financeiro_conciliar_linha_movimento: {
         Args: { p_linha_id: string; p_movimento_id: string };
         Returns: Json;
@@ -10925,6 +10929,16 @@ export type Database = {
       };
       financeiro_contratar_financiamento: {
         Args: { p_dados: Json };
+        Returns: Json;
+      };
+      financeiro_criar_parcelado_idem: {
+        Args: {
+          p_chave: string;
+          p_dados: Json;
+          p_modo?: string;
+          p_parcelas: number;
+          p_tipo: string;
+        };
         Returns: Json;
       };
       financeiro_criar_parcelado: {
@@ -10980,12 +10994,14 @@ export type Database = {
           data_prevista: string;
           fazenda_id: string;
           gmd_do_lote: boolean;
+          gmd_fonte: string;
           gmd_usado: number;
           lote_id: string;
           lote_nome: string;
           peso_atual_medio: number;
           peso_projetado: number;
           preco_arroba: number;
+          preco_fonte: string;
           valor_previsto: number;
         }[];
       };
@@ -11209,6 +11225,11 @@ export type Database = {
         }[];
       };
       frota_frete_excluir: { Args: { p_id: string }; Returns: undefined };
+      frota_frete_salvar_idem: { Args: { p: Json; p_chave: string }; Returns: string };
+      registrar_nota_saida_idem: {
+        Args: { p_chave: string; p_itens?: Json; p_nota: Json; p_titulos?: Json };
+        Returns: Json;
+      };
       frota_frete_salvar: { Args: { p: Json }; Returns: string };
       generate_auto_purchase_request: {
         Args: {
@@ -11272,10 +11293,6 @@ export type Database = {
         Returns: Json;
       };
       get_auth_tenant: { Args: Record<PropertyKey, never>; Returns: string };
-      get_average_weight_latest: {
-        Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
-        Returns: number;
-      };
       get_banking_consolidated_balance: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11294,10 +11311,6 @@ export type Database = {
           titular: string;
           updated_at: string;
         }[];
-      };
-      get_company_global_metrics: {
-        Args: { p_tenant_id: string };
-        Returns: Json;
       };
       get_dashboard_carencia_animais: {
         Args: { p_fazenda_id?: string; p_limite?: number; p_tenant_id: string };
@@ -11364,10 +11377,6 @@ export type Database = {
         Args: { p_days?: number; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_ia_monte_carlo_projection: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_inventory_dashboard_stats: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11400,10 +11409,6 @@ export type Database = {
           validade: string;
         }[];
       };
-      get_manutencao_stats: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string };
       get_nutricao_indicadores: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
@@ -11413,15 +11418,7 @@ export type Database = {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_paddock_support_capacity: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_purchase_summary: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
-      get_reproductive_stats: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
@@ -11450,10 +11447,6 @@ export type Database = {
       get_sanitary_coverage: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
-      };
-      get_silo_autonomy: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: number;
       };
       get_stock_coverage: {
         Args: { p_tenant_id: string; p_warehouse_id?: string };
@@ -11660,6 +11653,20 @@ export type Database = {
       };
       registrar_acerto_romaneio: {
         Args: { p_acerto: Json; p_id: string; p_tenant_id: string };
+        Returns: Json;
+      };
+      registrar_adiantamento_idem: {
+        Args: {
+          p_chave: string;
+          p_conta: string;
+          p_contrato?: string;
+          p_data: string;
+          p_descricao?: string;
+          p_fazenda?: string;
+          p_parceiro: string;
+          p_tipo: string;
+          p_valor: number;
+        };
         Returns: Json;
       };
       registrar_adiantamento: {

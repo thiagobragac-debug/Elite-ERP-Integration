@@ -19,6 +19,9 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
+import { LeitorCodigoBarras } from './LeitorCodigoBarras';
+import { resultadoDaLeitura } from '../../lib/leitorCodigo';
+import toast from 'react-hot-toast';
 import { resolverUnidadeXml } from '../../utils/xmlUnidade';
 import {
   findBestMatches,
@@ -433,6 +436,47 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
     onChange([...items, newItem]);
   };
 
+  // Leitor de código: soma 1 se o produto já está na lista, preenche a primeira linha vazia ou
+  // cria uma linha nova com o produto.
+  const aoLerCodigo = (codigo: string) => {
+    const { item: produto, mensagem } = resultadoDaLeitura(availableProducts, codigo);
+    if (!produto) {
+      toast.error(`Código ${mensagem.codigo} não está cadastrado.`);
+      return;
+    }
+    const existente = items.find((i) => i.produto_id === produto.id);
+    if (existente) {
+      handleUpdateItem(existente.id, { quantidade: Number(existente.quantidade || 0) + 1 });
+      toast.success(`${produto.nome}: +1`);
+      return;
+    }
+    const vazio = items.find((i) => !i.produto_id && !i.xml_product_name);
+    if (vazio) {
+      handleSelectProduct(vazio.id, produto);
+    } else {
+      const preco = Number(produto.preco_custo) || 0;
+      onChange([
+        ...items,
+        {
+          id: crypto.randomUUID(),
+          produto_id: produto.id,
+          nome: produto.nome,
+          quantidade: 1,
+          unidade: produto.unidade_medida || 'UN',
+          preco_unitario: preco,
+          despesa_adicional: 0,
+          desconto: 0,
+          deposito_id: depositos[0]?.id || '',
+          total: preco,
+          match_status: 'manual',
+          tipo: produto.tipo,
+          is_storable: produto.is_storable,
+        },
+      ]);
+    }
+    toast.success(`${produto.nome} adicionado`);
+  };
+
   const handleRemoveItem = (id: string) => {
     onChange(items.filter((item) => item.id !== id));
   };
@@ -570,6 +614,8 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
               )}
             </div>
           )}
+
+          {!isReadOnly && <LeitorCodigoBarras onCodigo={aoLerCodigo} />}
 
           {!isReadOnly && (
             <button type="button" className="add-insumo-btn" onClick={handleAddItem}>
@@ -950,7 +996,11 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       }
                       style={{ padding: '0 8px' }}
                     >
-                      <option value="">Unid. Base ({item.unidade})</option>
+                      <option value="">
+                        {item.embalagem_nova && !item.embalagem_id
+                          ? `${item.embalagem_nome} (x${item.embalagem_fator}) - nova`
+                          : `Unid. Base (${item.unidade})`}
+                      </option>
                       {availableEmbalagens
                         .filter((e) => e.produto_id === item.produto_id)
                         .map((e) => (
@@ -959,6 +1009,12 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                           </option>
                         ))}
                     </select>
+                    {Number(item.embalagem_fator) > 1 && (
+                      <div style={{ fontSize: '10px', color: '#64748b', marginTop: 2 }}>
+                        = {Number(item.quantidade || 0) * Number(item.embalagem_fator)}{' '}
+                        {item.unidade} no estoque
+                      </div>
+                    )}
                   </td>
 
                   {/* UNIDADE */}

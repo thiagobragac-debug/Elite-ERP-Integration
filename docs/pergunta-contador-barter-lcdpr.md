@@ -17,3 +17,31 @@ Perguntas:
 **Situação atual do sistema:** por padrão o barter **não é lançado**. Existe uma opção, em Administração › Configuração fiscal, para lançá-lo como receita na data do recebimento. Ajustamos conforme a sua resposta.
 
 Obrigado.
+
+---
+
+# Pergunta ao contador: crédito rural (financiamento) no LCDPR
+
+Olá,
+
+Como o Tauze trata um financiamento rural (custeio, investimento, CPR), em 5 linhas:
+
+1. **Liberação:** o dinheiro que o banco deposita é registrado como entrada na conta bancária (movimento de origem "Financiamento"). Hoje ela **não** vai para o LCDPR.
+2. **Parcelas:** o contrato gera as parcelas em Contas a Pagar (SAC ou Price, mensal, trimestral, semestral ou anual), com carência opcional.
+3. **Amortização x juros:** cada parcela guarda separados o **principal** (amortização) e o **juro**. Na carência, o juro é pago ou capitalizado, conforme o contrato.
+4. **Resultado (DRE):** só o juro é despesa. A amortização não é despesa, porque o dinheiro já entrou na liberação.
+5. **LCDPR:** ao pagar a parcela, o padrão provisório lança **só o juro**. A opção "parcela inteira" lança principal mais juro, e "não lançar" deixa a parcela fora do livro. A escolha fica em Administração › Configuração fiscal.
+
+**Pergunta objetiva:** no LCDPR, a parcela paga de um financiamento rural entra **só pelo juro**, **pela parcela inteira (principal + juro)**, ou o principal entra de outra forma (por exemplo, a liberação como receita e a amortização como despesa)? Em qualquer caso, informe a natureza (código de 2 dígitos) e o tipo de documento (contrato/cédula).
+
+Perguntas complementares:
+
+1. A **liberação do crédito** deve ser lançada? Se sim, como receita, em qual natureza e documento?
+2. Se não for lançada, o saldo bancário do arquivo (registro 0050/Q100) ainda fecha com o do banco?
+3. Os **juros da carência** (pagos ou capitalizados) entram quando pagos ou quando apropriados?
+4. Na **liquidação antecipada**, o valor pago acima do saldo devedor é despesa na data do pagamento?
+5. **Adiantamentos** (de clientes e a fornecedores): confirmar natureza e data, como no barter acima.
+
+**Situação atual do sistema:** liberação não lançada; só o juro da parcela entra no livro, com aviso de que está pendente do contador. Ajustamos conforme a sua resposta.
+
+Obrigado.

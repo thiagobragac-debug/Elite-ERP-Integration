@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { vi, describe, it, expect } from 'vitest';
+
+// o 1º import dinâmico do exceljs (945 KB) é lento sob carga: dá folga aos testes de planilha
+vi.setConfig({ testTimeout: 30000 });
 import {
   IMPORT_COLUMNS,
   gerarCsv,
@@ -347,11 +350,11 @@ describe('gerarCsv / relatorioErrosCsv', () => {
 
 describe('lerPlanilha (XLSX real)', () => {
   const montarXlsx = async (linhas: unknown[][], nome = 'rebanho.xlsx') => {
-    const XLSX = await import('xlsx');
-    const ws = XLSX.utils.aoa_to_sheet(linhas, { cellDates: false });
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Animais');
-    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Animais');
+    linhas.forEach((l) => ws.addRow(l.map((c) => (c === '' ? null : c))));
+    const bytes = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
     return new File([bytes], nome, {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });

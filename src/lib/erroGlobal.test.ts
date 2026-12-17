@@ -7,7 +7,9 @@ describe('traduzMensagemTecnica', () => {
       traduzMensagemTecnica(
         '❌ Erro ao salvar: new row violates row-level security policy for table "x"'
       )
-    ).toBe('❌ Erro ao salvar: seu perfil não tem permissão para esta ação.');
+    ).toBe(
+      '❌ Erro ao salvar: seu perfil não tem permissão para esta ação, ou sua assinatura está em modo consulta.'
+    );
     expect(traduzMensagemTecnica('duplicate key value violates unique constraint "a_key"')).toBe(
       'já existe um registro igual a este.'
     );

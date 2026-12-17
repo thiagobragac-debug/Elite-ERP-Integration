@@ -28,6 +28,8 @@ interface HistoryModalProps {
   subtitle?: string;
   items: HistoryItem[];
   loading?: boolean;
+  /** Conteúdo depois da lista (ex.: botão "Ver todos"). */
+  rodape?: React.ReactNode;
 }
 
 export const HistoryModal: React.FC<HistoryModalProps> = ({
@@ -37,6 +39,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   subtitle,
   items,
   loading,
+  rodape,
 }) => {
   return (
     <SidePanel
@@ -299,6 +302,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
             ))}
           </div>
         )}
+        {rodape}
       </div>
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }

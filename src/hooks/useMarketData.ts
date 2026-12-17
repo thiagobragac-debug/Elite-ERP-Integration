@@ -24,7 +24,7 @@ export function useLatestMarketQuote(indicator: string, enabled = true) {
         .eq('principal', true)
         .order('date', { ascending: false })
         .limit(1)
-        .single();
+        .maybeSingle();
 
       if (error && error.code !== 'PGRST116') {
         throw error;

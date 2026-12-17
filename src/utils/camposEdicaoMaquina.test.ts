@@ -2,19 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { camposEdicaoMaquina } from './manutencaoFrota';
 
 describe('camposEdicaoMaquina', () => {
-  it('grava propriedade e telemetria e nunca o medidor', () => {
+  it('grava propriedade e classe e nunca o medidor', () => {
     const c = camposEdicaoMaquina({
       nome: 'T1',
       categoria: 'Trator',
       ano_fabricacao: '2020',
       propriedade: 'Alugado',
-      telemetry_provider: 'JDLink',
-      telemetry_id: 'abc',
+      classe: 'TRATOR',
       horimetro_inicial: '999',
     });
     expect(c.propriedade).toBe('Alugado');
-    expect(c.telemetry_provider).toBe('JDLink');
-    expect(c.telemetry_id).toBe('abc');
+    expect(c.classe).toBe('TRATOR');
+    expect('telemetry_id' in c).toBe(false);
     expect(c.tipo).toBe('Trator');
     expect(c.ano).toBe(2020);
     expect('horimetro_atual' in c).toBe(false);
@@ -24,8 +23,7 @@ describe('camposEdicaoMaquina', () => {
   it('usa padrões quando vazio', () => {
     const c = camposEdicaoMaquina({ nome: 'T2' });
     expect(c.propriedade).toBe('Próprio');
-    expect(c.telemetry_provider).toBe('Nenhum');
-    expect(c.telemetry_id).toBeNull();
+    expect(c.classe).toBe('OUTRO');
   });
   it('faixas do alerta de consumo: só gravam quando o formulário traz o campo; vazio volta ao padrão', () => {
     expect('consumo_alerta_alto_pct' in camposEdicaoMaquina({ nome: 'T3' })).toBe(false);

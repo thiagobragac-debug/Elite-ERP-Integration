@@ -314,6 +314,7 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     nome: f.nome,
     patrimonio: f.patrimonio,
     tipo: f.categoria,
+    classe: f.classe || 'OUTRO',
     marca: f.marca,
     modelo: f.modelo,
     ano: int(f.ano_fabricacao ?? f.ano),
@@ -326,12 +327,9 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     potencia: int(f.potencia),
     peso_operacional: num(f.peso_operacional),
     consumo_estimado: num(f.consumo_estimado),
-    data_proxima_revisao: f.data_proxima_revisao || null,
     status: f.status || 'active',
     observacoes: f.observacoes,
     propriedade: f.propriedade || 'Próprio',
-    telemetry_provider: f.telemetry_provider || 'Nenhum',
-    telemetry_id: f.telemetry_id || null,
   };
   // Depreciação por uso (PCT-28 · FRO-03): só quando o formulário traz os campos (o editor da
   // Auditoria não traz); vazio = padrão do tipo.
@@ -344,6 +342,18 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     campos.vida_util_uso = num(f.vida_util_uso);
     const r = parseFloat(String(f.valor_residual_pct ?? '').replace(',', '.'));
     campos.valor_residual_pct = Number.isFinite(r) ? Math.min(Math.max(r, 0), 90) : null;
+  }
+  // FRO-16: aluguel (máquina alugada) e juros do capital; só quando o formulário traz os campos
+  if (f.garantia_ate !== undefined) {
+    campos.garantia_ate = String(f.garantia_ate || '') || null;
+    campos.garantia_obs = String(f.garantia_obs || '').trim() || null;
+  }
+  if (f.aluguel_mensal !== undefined) {
+    campos.aluguel_mensal = num(f.aluguel_mensal);
+  }
+  if (f.taxa_juros_aa !== undefined && String(f.taxa_juros_aa) !== '') {
+    const j = parseFloat(String(f.taxa_juros_aa).replace(',', '.'));
+    campos.taxa_juros_aa = Number.isFinite(j) ? Math.min(Math.max(j, 0), 100) : 6;
   }
   const intervalo = int(f.intervalo_revisao);
   if (intervalo) {

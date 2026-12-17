@@ -27,7 +27,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { fetchReportDataById } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
-import { ScheduleModal } from './components/ScheduleModal';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
 import { ReportFilterModal } from './components/ReportFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -36,7 +36,12 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
-import { relatoriosDisponiveis } from './catalogo';
+import {
+  relatoriosDisponiveis,
+  RELATORIOS_COM_PERIODO,
+  RELATORIOS_PERIODO_OBRIGATORIO,
+} from './catalogo';
+import { periodoEfetivo, resolverPeriodo } from './periodo';
 
 export const Reports: React.FC = () => {
   const { tenant, userProfile, refreshProfile } = useTenant();
@@ -51,16 +56,11 @@ export const Reports: React.FC = () => {
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [viewMode, setViewMode] = useViewMode('reports-overview', 'grid');
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = usePersistentState(
-    'Reports_isScheduleModalOpen',
-    false
-  );
-  const [reportToSchedule, setReportToSchedule] = useState<any>(null);
   const [isPeriodModalOpen, setIsPeriodModalOpen] = usePersistentState(
     'Reports_isPeriodModalOpen',
     false
   );
-  const [selectedPeriod, setSelectedPeriod] = useState('safra_atual');
+  const [selectedPeriod, setSelectedPeriod] = useState('todos');
   const [isFilterModalOpen, setIsFilterModalOpen] = usePersistentState(
     'Reports_isFilterModalOpen',
     false
@@ -129,10 +129,18 @@ export const Reports: React.FC = () => {
       // Feedback visual: mudar cursor para 'wait'
       document.body.style.cursor = 'wait';
 
+      const periodoRel = RELATORIOS_COM_PERIODO.has(report.id)
+        ? resolverPeriodo(
+            periodoEfetivo(selectedPeriod, RELATORIOS_PERIODO_OBRIGATORIO.has(report.id))
+          )
+        : {};
       const { data, columns } = await fetchReportDataById(
         report.id,
         activeTenantId || '',
-        activeFarmId || undefined
+        activeFarmId || undefined,
+        1,
+        10000,
+        { dateStart: (periodoRel as any).dateStart, dateEnd: (periodoRel as any).dateEnd }
       );
 
       if (data && data.length > 0) {
@@ -169,12 +177,6 @@ export const Reports: React.FC = () => {
     }
   };
 
-  const handleOpenSchedule = (e: React.MouseEvent, report: any) => {
-    e.stopPropagation();
-    setReportToSchedule(report);
-    setIsScheduleModalOpen(true);
-  };
-
   const getGenerationTime = (reportId: string) => {
     const timestamp = (userProfile?.settings?.generationHistory as Record<string, unknown>)?.[
       reportId
@@ -197,7 +199,7 @@ export const Reports: React.FC = () => {
   };
 
   const accessibleReports = React.useMemo(() => {
-    const semRestricao = !tenant || tenant.plano === 'BETA_FREE';
+    const semRestricao = planoSemRestricao(tenant);
     return relatoriosDisponiveis(
       can,
       semRestricao ? null : (tenant?.plan_details?.modules ?? null)
@@ -241,17 +243,6 @@ export const Reports: React.FC = () => {
             <PieChart size={18} />
             CENTRAL DE BI
           </button>
-          <button
-            className="primary-btn"
-            onClick={() =>
-              toast.error(
-                'Dossier Mode: Selecione múltiplos relatórios para compilar um dossiê executivo.'
-              )
-            }
-          >
-            <Layers size={18} />
-            GERAR DOSSIÊ
-          </button>
         </div>
       </header>
 
@@ -287,7 +278,7 @@ export const Reports: React.FC = () => {
 
           <div className="tauze-filter-group">
             <button
-              className={`icon-btn-secondary ${selectedPeriod !== 'safra_atual' ? 'active' : ''}`}
+              className={`icon-btn-secondary ${selectedPeriod !== 'todos' ? 'active' : ''}`}
               title="Filtrar por Período"
               onClick={() => setIsPeriodModalOpen(true)}
             >
@@ -498,14 +489,6 @@ export const Reports: React.FC = () => {
                     <div className="doc-actions">
                       <button
                         className="action-btn-doc"
-                        title="Agendar Relatório Automático"
-                        onClick={(e) => handleOpenSchedule(e, report)}
-                      >
-                        <Clock size={16} />
-                      </button>
-
-                      <button
-                        className="action-btn-doc"
                         title="Download Direto Excel"
                         onClick={(e) => handleDirectDownload(e, report)}
                       >
@@ -521,11 +504,11 @@ export const Reports: React.FC = () => {
       </motion.div>
 
       {isViewerOpen && selectedReport && (
-        <ReportViewer report={selectedReport} onClose={() => setIsViewerOpen(false)} />
-      )}
-
-      {isScheduleModalOpen && reportToSchedule && (
-        <ScheduleModal report={reportToSchedule} onClose={() => setIsScheduleModalOpen(false)} />
+        <ReportViewer
+          report={selectedReport}
+          periodo={selectedPeriod}
+          onClose={() => setIsViewerOpen(false)}
+        />
       )}
 
       {isPeriodModalOpen && (

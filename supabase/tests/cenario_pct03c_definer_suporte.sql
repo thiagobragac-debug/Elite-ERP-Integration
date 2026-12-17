@@ -19,7 +19,6 @@ DECLARE
   v_cmds text[] := ARRAY[
     'SELECT public.get_finance_summary(%1$L)',
     'SELECT public.get_total_bank_balance(%1$L)',
-    'SELECT public.get_company_global_metrics(%1$L)',
     'SELECT public.get_inventory_kpis(%1$L)',
     'SELECT public.get_inventory_dashboard_stats(%1$L)',
     'SELECT public.get_total_inventory_value(%1$L)',
@@ -29,11 +28,7 @@ DECLARE
     'SELECT public.calculate_ebitda(%1$L)',
     'SELECT public.calculate_cash_flow_summary(%1$L)',
     'SELECT public.calculate_fleet_kpis(%1$L)',
-    'SELECT public.get_manutencao_stats(%1$L)',
     'SELECT public.get_fleet_fuel_kpis(%1$L)',
-    'SELECT public.get_average_weight_latest(%1$L)',
-    'SELECT public.get_paddock_support_capacity(%1$L)',
-    'SELECT public.get_ia_monte_carlo_projection(%1$L)',
     'SELECT * FROM public.get_certificados_digitais(%1$L)',
     'SELECT * FROM public.get_lotes_estoque(%1$L)',
     'SELECT public.proximo_numero_documento(%1$L, ''pedido_venda'')',
@@ -77,10 +72,8 @@ DECLARE
     'SELECT public.get_herd_weekly_performance(%1$L, NULL, 30)',
     'SELECT public.get_lot_weight_performance(%1$L, NULL, NULL)',
     'SELECT public.get_paddock_lotation_summary(%1$L, NULL)',
-    'SELECT public.get_reproductive_stats(%1$L, NULL)',
     'SELECT public.get_saldo_insumos_deposito(%1$L, gen_random_uuid(), ARRAY[gen_random_uuid()])',
     'SELECT public.get_sanitary_coverage(%1$L, NULL)',
-    'SELECT public.get_silo_autonomy(%1$L, NULL)',
     'SELECT public.get_tratos_resumo(%1$L, NULL, NULL, 5, NULL)',
     'SELECT public.get_finance_summary(''contas_pagar'', %1$L, NULL)',
     'SELECT public.fn_animais_vagas(%1$L)',
@@ -168,9 +161,9 @@ BEGIN
   v_txt := public.zz03_rodar(v_cmds, v_own, false);
   v_res := v_res || E'\n[sem sessão] o próprio cliente passa a guarda em todas: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
 
-  -- retorno de dado: o cliente A não vaza por get_company_global_metrics / lotes / certificados
-  v_r := public.zz03_tenta(format('SELECT public.get_company_global_metrics(%L)', v_own));
-  v_res := v_res || E'\n[sem sessão] get_company_global_metrics do próprio cliente roda: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  -- retorno de dado: o cliente A não vaza por get_dashboard_resumo / lotes / certificados
+  v_r := public.zz03_tenta(format('SELECT public.get_dashboard_resumo(%L)', v_own));
+  v_res := v_res || E'\n[sem sessão] get_dashboard_resumo do próprio cliente roda: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
 
   -- usuários: fn_usuario_* e profiles_view
   SELECT count(*) INTO v_n FROM fn_usuario_auth_info(v_adm);
@@ -225,8 +218,8 @@ BEGIN
   v_txt := public.zz03_rodar(v_cmds, v_own, false);
   v_res := v_res || E'\n[sessão A] o próprio cliente segue acessível: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
 
-  v_r := public.zz03_tenta(format('SELECT public.get_company_global_metrics(%L)', v_a));
-  v_res := v_res || E'\n[sessão A] get_company_global_metrics(A) devolve dado: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  v_r := public.zz03_tenta(format('SELECT public.get_dashboard_resumo(%L)', v_a));
+  v_res := v_res || E'\n[sessão A] get_dashboard_resumo(A) devolve dado: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
   SELECT count(*) INTO v_n FROM fn_usuario_auth_info(v_adm);
   v_res := v_res || E'\n[sessão A] fn_usuario_auth_info do usuário do cliente A (' || LEAST(v_memb, 1) || '): ' || CASE WHEN v_n = LEAST(v_memb, 1) THEN 'OK' ELSE 'FALHA ' || v_n END;
   SELECT count(*) INTO v_n FROM fn_usuario_acesso_info(v_adm);
@@ -287,7 +280,8 @@ BEGIN
   -- posições 1..22 = leituras e a numeração de documentos (sem fn_pode_modulo): o trial do cliente 123 já venceu e
   -- fn_pode_modulo barra as escritas de qualquer usuário dele (posições 23+). Ao inserir comando, manter essa ordem.
   -- proximo_numero_documento fica de fora: desde o PCT-04e a numeração exige o módulo Vendas, que o ADMIN do cliente 123 não tem
-  v_txt := public.zz03_rodar(ARRAY(SELECT c FROM unnest(v_cmds[1:22]) c WHERE c NOT LIKE '%proximo_numero_documento%') || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
+  -- rebuild_kardex_fn tambem fica de fora: a reconstrucao do saldo de estoque exige perfil de Estoque, que o ADMIN do cliente 123 nao tem (PCT-24/34); nao e brecha de suporte
+  v_txt := public.zz03_rodar(ARRAY(SELECT c FROM unnest(v_cmds[1:22]) c WHERE c NOT LIKE '%proximo_numero_documento%' AND c NOT LIKE '%rebuild_kardex_fn%') || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
   v_res := v_res || E'\n[ADMIN do cliente A] o próprio cliente segue funcionando (leituras): ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   SELECT count(*) INTO v_n FROM profiles_view WHERE tenant_id = v_b;
   v_res := v_res || E'\n[ADMIN do cliente A] profiles_view não lista o cliente B (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
@@ -367,7 +361,8 @@ BEGIN
        'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global',                       -- painel do dono (PCT-03, lista de usuarios)
        'fn_alcada_audita',                                                                   -- so prefixa '[suporte]' na descricao da auditoria (como process_audit_log); o tenant vem do chamador
        'mercado_fonte_salvar', 'mercado_saude_coleta',                                       -- PCT-29: fonte e saude da coleta de cotacoes sao da plataforma (nao tem cliente)
-       'get_tenant_efetivo');                                                                -- helper do PCT-03e: testa is_saas_admin() de proposito
+       'get_tenant_efetivo',                                                                 -- helper do PCT-03e: testa is_saas_admin() de proposito
+       'suporte_registrar_acao');                                                            -- trilha das acoes do suporte: so age para super admin em outro tenant, exige sessao vigente
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 
   -- 2a parte: nenhuma função compara p_tenant/p_tenant_id com o tenant do usuário (get_auth_tenant) para NEGAR sem olhar a sessão

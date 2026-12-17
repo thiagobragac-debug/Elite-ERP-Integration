@@ -11,6 +11,8 @@ import {
   History,
   Users,
   HardDrive,
+  Activity,
+  MapPin,
   Clock,
   Search,
   Filter,
@@ -19,10 +21,13 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { bytesParaGb, formatarBytes } from '../../utils/armazenamento';
+import { CartaoDeUso } from './components/CartaoDeUso';
 import { useTenant } from '../../contexts/TenantContext';
 import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
 import { UsoDoEstoqueCard } from './components/UsoDoEstoqueCard';
+import { UsoDaFrotaCard } from './components/UsoDaFrotaCard';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { isValidUUID } from '../../utils/validation';
@@ -52,10 +57,17 @@ import {
   type AcaoAddon,
   type SimulacaoAddon,
 } from '../../utils/addons';
+import { nomeExibidoDoPlano } from '../../utils/nomePlano';
 import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/trocaDePlano';
 import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
+import { mensagemAmigavel } from '../../utils/erros';
+import { situacaoDaAssinatura } from '../../utils/situacaoAssinatura';
+import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
+
+const corDoTom = (tom: 'ok' | 'aviso' | 'erro') =>
+  tom === 'ok' ? '#10b981' : tom === 'aviso' ? '#f59e0b' : '#ef4444';
 
 export const TenantBilling: React.FC = () => {
   const { tenant } = useTenant();
@@ -85,6 +97,9 @@ export const TenantBilling: React.FC = () => {
   const [simulacao, setSimulacao] = useState<SimulacaoTroca | null>(null);
   const [erroSimulacao, setErroSimulacao] = useState<string | null>(null);
   const [confirmandoTroca, setConfirmandoTroca] = useState(false);
+  // Cupom de desconto (início de ciclo): o que está digitado e o que valeu na última simulação
+  const [cupom, setCupom] = useState('');
+  const [cupomAplicado, setCupomAplicado] = useState('');
   // SAAS-08: módulo extra em confirmação (contratar ou cancelar) e a fatura em aberto de cada contratação pendente
   const [addonAlvo, setAddonAlvo] = useState<{ addon: any; acao: AcaoAddon } | null>(null);
   const [simAddon, setSimAddon] = useState<SimulacaoAddon | null>(null);
@@ -143,13 +158,28 @@ export const TenantBilling: React.FC = () => {
   // só vale a resposta da última simulação pedida (cliques seguidos em planos diferentes)
   const simulacaoSeq = useRef(0);
 
+  const atrasoDias = useAtrasoDaAssinatura(tenant?.id as string | undefined, !!tenant?.id);
+  const situacao = situacaoDaAssinatura({
+    plano: (cicloTenant?.plano ?? tenant?.plano) as string | null,
+    status: tenant?.status,
+    trialEndsAt: (tenant?.trial_ends_at as string | null | undefined) ?? null,
+    validoAte: (tenant?.settings?.current_period_end ?? null) as string | null,
+    diasEmAtraso: atrasoDias,
+  });
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [billingStats, setBillingStats] = useState({
     usersCount: 0,
-    usersLimit: 15,
-    storageGb: 0.5,
-    storageLimit: 10,
-    daysLeft: 30,
-    activeModules: '5/8',
+    usersLimit: 0,
+    /** null = não foi possível medir */
+    storageBytes: 0 as number | null,
+    storageLimit: 0,
+    daysLeft: null as number | null,
+    activeModules: '0/8',
+    /** null = não foi possível contar */
+    animalsCount: 0 as number | null,
+    animalsLimit: 0,
+    farmsCount: 0,
+    farmsLimit: 0,
   });
 
   // SAAS-07: reabre o pagamento da MESMA fatura (não cria outra). Fatura lançada à mão, sem cobrança no gateway,
@@ -185,7 +215,7 @@ export const TenantBilling: React.FC = () => {
       setCheckoutAmount(Number(item.amount));
       setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
-      toast.error(err.message || 'Não foi possível abrir o pagamento.');
+      toast.error(mensagemAmigavel(err, 'Não foi possível abrir o pagamento.'));
     } finally {
       setGerandoCobranca(false);
     }
@@ -199,6 +229,8 @@ export const TenantBilling: React.FC = () => {
     setPlanoAlvo(plan);
     setSimulacao(null);
     setErroSimulacao(null);
+    setCupom('');
+    setCupomAplicado('');
     setConfirmandoTroca(true);
     const minha = ++simulacaoSeq.current;
     try {
@@ -208,13 +240,38 @@ export const TenantBilling: React.FC = () => {
       }
     } catch (err: any) {
       if (minha === simulacaoSeq.current) {
-        setErroSimulacao(err.message || 'Não foi possível calcular a troca de plano.');
+        setErroSimulacao(mensagemAmigavel(err, 'Não foi possível calcular a troca de plano.'));
       }
+    }
+  };
+
+  // Refaz a simulação com o cupom digitado (o banco diz se vale, quanto desconta ou por que não vale).
+  const aplicarCupom = async () => {
+    if (!tenant?.id || !planoAlvo) {
+      return;
+    }
+    const codigo = cupom.trim();
+    const minha = ++simulacaoSeq.current;
+    setIsChangingPlan(true);
+    try {
+      const s = await simularTrocaDePlano(tenant.id, planoAlvo.id, codigo);
+      if (minha === simulacaoSeq.current) {
+        setSimulacao(s);
+        setCupomAplicado(codigo);
+      }
+    } catch (err: any) {
+      if (minha === simulacaoSeq.current) {
+        setErroSimulacao(mensagemAmigavel(err, 'Não foi possível aplicar o cupom.'));
+      }
+    } finally {
+      setIsChangingPlan(false);
     }
   };
 
   const fecharTroca = () => {
     simulacaoSeq.current++;
+    setCupom('');
+    setCupomAplicado('');
     setConfirmandoTroca(false);
     setPlanoAlvo(null);
     setSimulacao(null);
@@ -237,7 +294,7 @@ export const TenantBilling: React.FC = () => {
     }
     setIsChangingPlan(true);
     try {
-      const r = await confirmarTrocaDePlano(tenant.id, planoAlvo.id);
+      const r = await confirmarTrocaDePlano(tenant.id, planoAlvo.id, undefined, cupomAplicado);
       toast.success(r.mensagem || 'Pronto.');
       fecharTroca();
       setRecarregar((n) => n + 1);
@@ -246,7 +303,7 @@ export const TenantBilling: React.FC = () => {
         // o uso mudou entre a simulação e a confirmação: mostra a lista de novo
         setSimulacao({ ...simulacao, excedentes: err.excedentes });
       } else {
-        setErroSimulacao(err.message || 'Não foi possível concluir a troca.');
+        setErroSimulacao(mensagemAmigavel(err, 'Não foi possível concluir a troca.'));
         setSimulacao(null);
       }
     } finally {
@@ -272,7 +329,7 @@ export const TenantBilling: React.FC = () => {
       }
     } catch (err: any) {
       if (minha === simAddonSeq.current) {
-        setErroAddon(err.message || 'Não foi possível calcular agora.');
+        setErroAddon(mensagemAmigavel(err, 'Não foi possível calcular agora.'));
       }
     }
   };
@@ -306,7 +363,7 @@ export const TenantBilling: React.FC = () => {
       fecharAddon();
       setRecarregar((n) => n + 1);
     } catch (err: any) {
-      setErroAddon(err.message || 'Não foi possível concluir agora.');
+      setErroAddon(mensagemAmigavel(err, 'Não foi possível concluir agora.'));
       setSimAddon(null);
     } finally {
       setOcupadoAddon(false);
@@ -341,7 +398,7 @@ export const TenantBilling: React.FC = () => {
         ({ dados } = await pagarFaturaExistente(alvoFatura.id, forma));
         faturaId = alvoFatura.id;
       } else {
-        const r = await confirmarTrocaDePlano(tenant.id, alvoPlano.id, forma);
+        const r = await confirmarTrocaDePlano(tenant.id, alvoPlano.id, forma, cupomAplicado);
         if (!r.dados) {
           throw new Error('A cobrança não foi gerada. Tente de novo.');
         }
@@ -360,7 +417,7 @@ export const TenantBilling: React.FC = () => {
       setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Não foi possível gerar a cobrança.');
+      toast.error(mensagemAmigavel(err, 'Não foi possível gerar a cobrança.'));
     } finally {
       setGerandoCobranca(false);
       setIsChangingPlan(false);
@@ -379,7 +436,7 @@ export const TenantBilling: React.FC = () => {
       setInvoicesLoading(true);
 
       try {
-        const fetchPromise = (async () => {
+        const result: any = await (async () => {
           const from = (page - 1) * pageSize;
           const to = from + pageSize - 1;
 
@@ -436,13 +493,8 @@ export const TenantBilling: React.FC = () => {
           }
           return { plansData, invoicesData, count };
         })();
-
-        const timeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error('Timeout')), 3000);
-        });
-
-        const result: any = await Promise.race([fetchPromise, timeoutPromise]);
         const { plansData, invoicesData, count } = result;
+        setErroCarga(null);
 
         if (plansData) {
           setPlans(plansData);
@@ -483,7 +535,7 @@ export const TenantBilling: React.FC = () => {
         const { data: faturasAddonData } = await supabase
           .from('saas_invoices')
           .select(
-            'id, amount, plan_name, forma, gateway, gateway_payment_ids, status, due_date, kind, target_addon_id'
+            'id, amount, plan_name, forma, gateway, gateway_payment_ids, status, due_date, paid_at, invoice_number, payment_link, discount_amount, kind, target_addon_id'
           )
           .eq('tenant_id', tenant.id)
           .eq('kind', 'addon')
@@ -500,24 +552,40 @@ export const TenantBilling: React.FC = () => {
         const currentPlanObj = plansData?.find((p: any) => p.name === tenant.plano);
 
         // Use os limites consolidados que já incluem Add-ons calculados no TenantContext
-        const uLimit = tenant?.plan_details?.users_limit || currentPlanObj?.users_limit || 15;
-        const sLimit = tenant?.plan_details?.storage_limit || currentPlanObj?.storage_limit || 10;
-
-        // Get actual storage from RPC
-        let actualStorageGb = 0;
-        try {
-          const { data: storageBytes } = await supabase.rpc('get_tenant_storage_usage', {
-            p_tenant_id: tenant.id,
-          });
-          actualStorageGb = storageBytes
-            ? Number((storageBytes / (1024 * 1024 * 1024)).toFixed(2))
-            : 0;
-        } catch (e) {
-          console.error('Error fetching storage:', e);
+        const uLimit = tenant?.plan_details?.users_limit || currentPlanObj?.users_limit || 0;
+        const sLimit = tenant?.plan_details?.storage_limit || currentPlanObj?.storage_gb || 0;
+        const aLimit = tenant?.plan_details?.animals_limit || currentPlanObj?.animals_limit || 0;
+        const fLimit = currentPlanObj?.farms_limit || 0;
+        // Mesma regra do limite no servidor (fn_animais_no_rebanho), que o usuário logado não pode chamar:
+        // pela RPC o cartão mostrava sempre 0 e o aviso de 90% nunca aparecia.
+        const { count: animaisUsados, error: erroAnimais } = await supabase
+          .from('animais')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenant.id)
+          .is('deleted_at', null)
+          .or(
+            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO)'
+          );
+        if (erroAnimais) {
+          console.error('TenantBilling: animais não contados:', erroAnimais);
         }
+        const { count: fazendasUsadas } = await supabase
+          .from('fazendas')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenant.id);
+
+        // Arquivos do cliente no Storage (anexos, documentos da frota, exportações), medidos no servidor
+        const { data: bytesMedidos, error: erroStorage } = await supabase.rpc(
+          'get_tenant_storage_usage',
+          { p_tenant_id: tenant.id }
+        );
+        if (erroStorage) {
+          console.error('TenantBilling: armazenamento não medido:', erroStorage);
+        }
+        const storageBytes = erroStorage ? null : Number(bytesMedidos) || 0;
 
         // Calculate days left from settings
-        let days = 30;
+        let days: number | null = null;
         const periodEnd =
           tenant.settings?.current_period_end || tenant.settings?.stripe_current_period_end;
         if (periodEnd) {
@@ -541,23 +609,32 @@ export const TenantBilling: React.FC = () => {
         setBillingStats({
           usersCount: uCount,
           usersLimit: uLimit,
-          storageGb: actualStorageGb,
+          storageBytes,
           storageLimit: sLimit,
           daysLeft: days,
           activeModules: `${mainModulesCount}/${totalModules}`,
+          animalsCount: erroAnimais ? null : (animaisUsados ?? 0),
+          animalsLimit: aLimit,
+          farmsCount: fazendasUsadas || 0,
+          farmsLimit: fLimit,
         });
       } catch (err) {
         console.error('TenantBilling: Error fetching billing data from database:', err);
+        setErroCarga(mensagemAmigavel(err, 'Não foi possível carregar planos e faturas.'));
         setPlans([]);
         setInvoices([]);
         setTotalCount(0);
         setBillingStats({
           usersCount: 0,
-          usersLimit: 15,
-          storageGb: 0,
-          storageLimit: 10,
-          daysLeft: 0,
+          usersLimit: 0,
+          storageBytes: null,
+          storageLimit: 0,
+          daysLeft: null,
           activeModules: '0/8',
+          animalsCount: null,
+          animalsLimit: 0,
+          farmsCount: 0,
+          farmsLimit: 0,
         });
       } finally {
         setLoading(false);
@@ -745,72 +822,94 @@ export const TenantBilling: React.FC = () => {
         </div>
       </header>
 
+      {erroCarga && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            margin: '0 0 24px 0',
+            padding: '12px 16px',
+            borderRadius: 12,
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            background: 'rgba(239, 68, 68, 0.08)',
+            color: '#ef4444',
+            fontWeight: 600,
+          }}
+        >
+          <span>{erroCarga}</span>
+          <button className="glass-btn secondary" onClick={() => setRecarregar((n) => n + 1)}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
+
       <div className="next-gen-kpi-grid" style={{ marginBottom: '32px' }}>
-        <TauzeStatCard
-          label="Usuários Ativos"
-          value={`${billingStats.usersCount}/${billingStats.usersLimit}`}
-          change={`${Math.round((billingStats.usersCount / billingStats.usersLimit) * 100)}% do Limite`}
-          trend="up"
+        <CartaoDeUso
+          label="Usuários ativos"
+          usado={billingStats.usersCount}
+          limite={billingStats.usersLimit}
           icon={Users}
-          color={billingStats.usersCount > billingStats.usersLimit * 0.9 ? '#ef4444' : '#f59e0b'}
-          periodLabel="Limite Atual"
-          progress={Math.min(
-            100,
-            Math.round((billingStats.usersCount / billingStats.usersLimit) * 100)
-          )}
-          sparkline={[
-            { value: Math.max(0, billingStats.usersCount - 2), label: '' },
-            { value: billingStats.usersCount, label: '' },
-          ]}
+          unidade=""
         />
-        <TauzeStatCard
+        <CartaoDeUso
+          label="Animais"
+          usado={billingStats.animalsCount ?? 0}
+          indisponivel={billingStats.animalsCount === null}
+          limite={billingStats.animalsLimit}
+          icon={Activity}
+          unidade=""
+        />
+        <CartaoDeUso
+          label="Fazendas"
+          usado={billingStats.farmsCount}
+          limite={billingStats.farmsLimit}
+          icon={MapPin}
+          unidade=""
+        />
+        <CartaoDeUso
           label="Armazenamento"
-          value={`${billingStats.storageGb} GB`}
-          change={`${Math.round((billingStats.storageGb / billingStats.storageLimit) * 100)}% do Limite`}
-          trend="up"
+          usado={bytesParaGb(billingStats.storageBytes ?? 0)}
+          textoUsado={formatarBytes(billingStats.storageBytes ?? 0)}
+          indisponivel={billingStats.storageBytes === null}
+          limite={billingStats.storageLimit}
           icon={HardDrive}
-          color={billingStats.storageGb > billingStats.storageLimit * 0.9 ? '#ef4444' : '#10b981'}
-          periodLabel="Limite Atual"
-          progress={Math.min(
-            100,
-            Math.round((billingStats.storageGb / billingStats.storageLimit) * 100)
-          )}
-          sparkline={[
-            { value: Math.max(0.1, billingStats.storageGb - 0.2), label: '' },
-            { value: billingStats.storageGb, label: '' },
-          ]}
+          unidade=" GB"
         />
         <TauzeStatCard
-          label="Vigência do Plano"
-          value={`${billingStats.daysLeft} Dias`}
-          change="Ciclo Mensal"
+          label="Vigência do plano"
+          value={billingStats.daysLeft === null ? '—' : `${billingStats.daysLeft} dias`}
+          change={billingStats.daysLeft === null ? 'Sem data de renovação' : 'Até a renovação'}
           trend="down"
           icon={Clock}
-          color={billingStats.daysLeft < 5 ? '#ef4444' : '#10b981'}
+          color={
+            billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? '#ef4444' : '#10b981'
+          }
           periodLabel="Renovação"
-          progress={Math.min(100, Math.round((billingStats.daysLeft / 30) * 100))}
-          sparkline={[
-            { value: 30, label: '' },
-            { value: billingStats.daysLeft, label: '' },
-          ]}
+          progress={Math.min(100, Math.round(((billingStats.daysLeft ?? 0) / 30) * 100))}
+          sparkline={[]}
         />
         <TauzeStatCard
-          label="Módulos Ativos"
-          value={billingStats.activeModules}
-          change={billingStats.activeModules === '8/8' ? 'Acesso Completo' : '3 Restringidos'}
+          label="Módulos ativos"
+          value={billingStats.activeModules.replace('/', ' de ')}
+          change={`${billingStats.activeModules.replace('/', ' de ')} módulos no plano`}
           trend="up"
           icon={LayoutGrid}
-          color={billingStats.activeModules === '8/8' ? '#10b981' : '#3b82f6'}
-          periodLabel={billingStats.activeModules === '8/8' ? 'Diamond Precision' : 'Plano Básico'}
-          progress={billingStats.activeModules === '8/8' ? 100 : 62}
-          sparkline={[
-            { value: 5, label: '' },
-            { value: billingStats.activeModules === '8/8' ? 8 : 5, label: '' },
-          ]}
+          color="#3b82f6"
+          periodLabel="No seu plano"
+          progress={Math.round(
+            (Number(billingStats.activeModules.split('/')[0]) /
+              Math.max(1, Number(billingStats.activeModules.split('/')[1]))) *
+              100
+          )}
+          sparkline={[]}
         />
       </div>
 
       {tenant?.id && isValidUUID(tenant.id) && <UsoDoEstoqueCard tenantId={tenant.id} />}
+      {tenant?.id && isValidUUID(tenant.id) && <UsoDaFrotaCard tenantId={tenant.id} />}
 
       {tenant?.id && isValidUUID(tenant.id) && (
         <DadosDeCobrancaCard
@@ -863,7 +962,7 @@ export const TenantBilling: React.FC = () => {
                 style={{
                   background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
                   borderRadius: '24px',
-                  padding: '40px',
+                  padding: 'clamp(20px, 5vw, 40px)',
                   color: 'white',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -928,15 +1027,16 @@ export const TenantBilling: React.FC = () => {
                           letterSpacing: '-0.5px',
                         }}
                       >
-                        {tenant?.plano ||
-                          (tenant?.settings?.plan as { name?: string } | undefined)?.name ||
-                          'Plano Free (Licença Concedida)'}
+                        {nomeExibidoDoPlano(
+                          tenant?.plano ||
+                            (tenant?.settings?.plan as { name?: string } | undefined)?.name
+                        )}
                       </h2>
                       <span
                         style={{
                           padding: '6px 14px',
-                          background: 'rgba(16, 185, 129, 0.2)',
-                          color: '#10b981',
+                          background: 'rgba(148, 163, 184, 0.15)',
+                          color: corDoTom(situacao.tom),
                           borderRadius: '20px',
                           fontSize: '11px',
                           fontWeight: 900,
@@ -945,13 +1045,13 @@ export const TenantBilling: React.FC = () => {
                           border: '1px solid rgba(16, 185, 129, 0.3)',
                         }}
                       >
-                        ATIVA EM DIA
+                        {situacao.selo}
                       </span>
                     </div>
                     <p style={{ margin: 0, fontSize: '15px', color: '#94a3b8', fontWeight: 500 }}>
                       Faturamento Mensal •{' '}
-                      <span style={{ color: '#10b981', fontWeight: 700 }}>
-                        Licença Vitalícia Administrativa
+                      <span style={{ color: corDoTom(situacao.tom), fontWeight: 700 }}>
+                        {situacao.subtitulo}
                       </span>
                     </p>
                   </div>
@@ -982,7 +1082,9 @@ export const TenantBilling: React.FC = () => {
                     </div>
                     <div style={{ textAlign: 'center' }}>
                       <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 900 }}>
-                        {billingStats.storageGb}GB
+                        {billingStats.storageBytes === null
+                          ? '—'
+                          : formatarBytes(billingStats.storageBytes)}
                       </h4>
                       <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: 700 }}>
                         Storage
@@ -998,7 +1100,7 @@ export const TenantBilling: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
                     gap: '24px',
                   }}
                 >
@@ -1010,7 +1112,7 @@ export const TenantBilling: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
                     gap: '32px',
                   }}
                 >
@@ -1237,7 +1339,7 @@ export const TenantBilling: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
                     gap: '24px',
                   }}
                 >
@@ -1509,6 +1611,12 @@ export const TenantBilling: React.FC = () => {
         isOpen={confirmandoTroca}
         simulacao={simulacao}
         erro={erroSimulacao}
+        cupom={{
+          valor: cupom,
+          aoMudar: setCupom,
+          aoAplicar: aplicarCupom,
+          aplicado: cupomAplicado,
+        }}
         carregando={isChangingPlan}
         onConfirmar={aoConfirmarTroca}
         onClose={fecharTroca}

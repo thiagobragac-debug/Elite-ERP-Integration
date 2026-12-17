@@ -1,46 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import {
+  calcularIndiceSazonal,
+  csvIndiceSazonal,
+  nomeMes,
+  MINIMO_ANOS_COMPLETOS,
+} from '../../lib/indiceSazonal';
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
 import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import {
@@ -69,7 +34,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
 import { useFonteMercado } from '../../hooks/useMercado';
-import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { useMarketIndicadores } from '../../hooks/useMarketIndicadores';
+import { comSerie, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
 import { preencherVaosCurtos } from '../../lib/serieCotacoes';
 
 interface QuoteData {
@@ -82,6 +48,7 @@ export const MarketSeasonality: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
+  const indicadores = useMarketIndicadores();
 
   // Available years based on data
   const [datasSerie, setDatasSerie] = useState<string[]>([]);
@@ -311,12 +278,30 @@ export const MarketSeasonality: React.FC = () => {
             : `Abaixo de ${prevYear} até ${chaveFim.split('-').reverse().join('/')}`
           : 'Selecione 2+ anos',
       trend: yoyChange !== null ? (yoyChange >= 0 ? 'up' : 'down') : undefined,
-      sparkline: buildSparkline(data || [], 'data', 'preco'),
       periodLabel: latestYear && prevYear ? `${prevYear} → ${latestYear}` : 'Ano a Ano',
     },
   ];
 
   // Só o desenho usa a série preenchida; os cartões acima contam apenas cotação de verdade.
+  const indiceSazonal = useMemo(
+    () => calcularIndiceSazonal(data, availableYears),
+    [data, availableYears]
+  );
+  const exportarIndice = () => {
+    if (!indiceSazonal) {
+      return;
+    }
+    const blob = new Blob([`\ufeff${csvIndiceSazonal(indiceSazonal)}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `indice-sazonal-${indicator}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const dadosGrafico = useMemo(() => {
     const porAno = selectedYears.map((ano) => ({
       ano,
@@ -336,12 +321,9 @@ export const MarketSeasonality: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Mercado', href: '/mercado/indicadores' },
-              { label: 'Comparativo Ano a Ano' },
-            ]}
+            paths={[{ label: 'Mercado', href: '/mercado/indicadores' }, { label: 'Sazonalidade' }]}
           />
-          <h1 className="page-title">Comparativo Ano a Ano</h1>
+          <h1 className="page-title">Sazonalidade</h1>
           <p className="page-subtitle">
             Sobreposição de curvas históricas para identificar ciclos de safra e entressafra
           </p>
@@ -430,7 +412,7 @@ export const MarketSeasonality: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              {MARKET_INDICATORS.map((i) => (
+              {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
                   {rotuloIndicador(i, fonte.coletaAtiva)}
                 </option>
@@ -517,7 +499,7 @@ export const MarketSeasonality: React.FC = () => {
                   justifyContent: 'center',
                 }}
               >
-                <span className="loading-text">Processando milhares de dados...</span>
+                <span className="loading-text">Carregando a série...</span>
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={450}>
@@ -588,6 +570,80 @@ export const MarketSeasonality: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {!loading && (
+        <section
+          className="glass-card"
+          style={{ padding: 20, marginTop: 24 }}
+          data-testid="indice-sazonal"
+        >
+          <h3 style={{ marginTop: 0 }}>Índice sazonal</h3>
+          {indiceSazonal ? (
+            <>
+              <p style={{ fontSize: 13 }}>
+                Média de cada mês ÷ média do ano × 100, nos anos completos (
+                {indiceSazonal.anosUsados.join(', ')}). Acima de 100 o mês costuma ser mais caro que
+                a média do ano; abaixo de 100, mais barato.
+              </p>
+              <table style={{ width: '100%', fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left' }}>Mês</th>
+                    <th>Índice médio</th>
+                    <th>Mínimo</th>
+                    <th>Máximo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {indiceSazonal.meses.map((m) => (
+                    <tr
+                      key={m.mes}
+                      style={m.mes === new Date().getMonth() + 1 ? { fontWeight: 800 } : undefined}
+                    >
+                      <td>{nomeMes(m.mes)}</td>
+                      <td style={{ textAlign: 'center' }}>
+                        {m.media.toFixed(1).replace('.', ',')}
+                      </td>
+                      <td style={{ textAlign: 'center' }}>{m.min.toFixed(1).replace('.', ',')}</td>
+                      <td style={{ textAlign: 'center' }}>{m.max.toFixed(1).replace('.', ',')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button className="btn-secondary" style={{ marginTop: 12 }} onClick={exportarIndice}>
+                Exportar índice (CSV)
+              </button>
+              <label
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  marginTop: 12,
+                  fontSize: 13,
+                  opacity: 0.7,
+                }}
+                title="Precisa de uma série mensal de índice de preços (IPCA ou IGP-DI) cadastrada como indicador manual."
+              >
+                <input type="checkbox" disabled aria-describedby="ajuste-inflacao-motivo" />
+                Valores corrigidos pela inflação
+              </label>
+              <p
+                id="ajuste-inflacao-motivo"
+                style={{ fontSize: 12, margin: '4px 0 0', opacity: 0.7 }}
+              >
+                Indisponível: não há série mensal de IPCA ou IGP-DI cadastrada. O índice acima usa
+                valores nominais; ele compara cada mês com a média do próprio ano, o que reduz o
+                efeito da inflação entre anos.
+              </p>
+            </>
+          ) : (
+            <p style={{ fontSize: 13, margin: 0 }}>
+              O índice sazonal precisa de pelo menos {MINIMO_ANOS_COMPLETOS} anos completos (com
+              cotação em todos os meses) deste indicador.
+            </p>
+          )}
+        </section>
+      )}
 
       <FonteRodape data={datasSerie[datasSerie.length - 1]} />
     </div>

@@ -73,7 +73,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { QuotationForm } from '../../components/Forms/QuotationForm';
 import { QuotationMatrixModal } from './components/QuotationMatrixModal';
 import { QuotationGroupModal } from './components/QuotationGroupModal';
-import { agruparCotacoes } from './utils/cotacaoGrupo';
+import { agruparCotacoes, contarProcessosEmAnalise } from './utils/cotacaoGrupo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -213,7 +213,8 @@ export const QuotationMap: React.FC = () => {
   const grupoSelecionado = linhas.find((l: any) => l.grupo && l.grupo_id === grupoAberto) || null;
 
   // Calculate real saving metrics dynamically
-  const abertas = quotations.filter((q) => q.status === 'analyzing').length;
+  // Um grupo (solicitação com vários itens) é um processo só, como na lista: conta linhas, não mapas.
+  const abertas = contarProcessosEmAnalise(linhas);
   // Diferença de custo total (preço × quantidade + frete) entre a proposta mais cara e a mais
   // barata de cada mapa — é a economia de escolher a melhor, não um preço unitário.
   let totalSaving = 0;
@@ -230,7 +231,7 @@ export const QuotationMap: React.FC = () => {
       value: abertas > 0 ? abertas : '---',
       icon: BarChart2,
       color: '#10b981',
-      progress: quotations.length > 0 ? (abertas / quotations.length) * 100 : 0,
+      progress: linhas.length > 0 ? (abertas / linhas.length) * 100 : 0,
       change: abertas > 0 ? 'Processos Ativos' : 'Nenhum ativo',
       sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
     },
@@ -673,6 +674,13 @@ export const QuotationMap: React.FC = () => {
       header: 'Fornecedor contratado',
       accessor: (item: any) => {
         const { vencedor } = item.resumo;
+        if (item.grupo && item.vencedoresTexto) {
+          return (
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>
+              <CheckCircle2 size={12} color="#059669" /> {item.vencedoresTexto}
+            </span>
+          );
+        }
         return vencedor ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
@@ -948,7 +956,11 @@ export const QuotationMap: React.FC = () => {
               {item.status === 'closed' && !item.pedido && (
                 <button
                   className="action-dot info"
-                  onClick={() => navigate(`/compras/pedido?cotacao=${item.id}`)}
+                  onClick={() =>
+                    item.grupo
+                      ? setGrupoAberto(item.grupo_id)
+                      : navigate(`/compras/pedido?cotacao=${item.id}`)
+                  }
                   title="Gerar pedido de compra com o fornecedor contratado"
                 >
                   <ShoppingCart size={18} />

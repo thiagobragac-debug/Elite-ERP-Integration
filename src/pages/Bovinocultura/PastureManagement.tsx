@@ -15,6 +15,7 @@ import {
   Trash2,
   Activity,
   History,
+  Undo2,
   AlertCircle,
   Sprout,
   UserPlus,
@@ -38,12 +39,12 @@ import { PastureFilterModal } from './components/PastureFilterModal';
 import { PastureForm } from '../../components/Forms/PastureForm';
 import { PastureManejoForm } from '../../components/Forms/PastureManejoForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
+import { EstornarManejoModal } from './components/EstornarManejoModal';
 import { supabase } from '../../lib/supabase';
 import { PastureRenovationForm } from '../../components/Forms/PastureRenovationForm';
 import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
 import { AssignToPastoForm } from '../../components/Forms/AssignToPastoForm';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import {
@@ -60,6 +61,7 @@ import {
 } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
 import { parseLocalDate } from '../../utils/zootecnia';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
 const PASTURES_PAGE_SIZE = 12;
@@ -152,10 +154,7 @@ const PastureManagement: React.FC = () => {
       { replace: true }
     );
   };
-  const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
-    'PastureManagement_showAdvancedFilters',
-    false
-  );
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     capins: [] as string[],
@@ -168,17 +167,14 @@ const PastureManagement: React.FC = () => {
 
   const [isManejoOpen, setIsManejoOpen] = useState(false);
   const [manejoPastureId, setManejoPastureId] = useState<string | undefined>(undefined);
+  const [pastoParaEstorno, setPastoParaEstorno] = useState<{ id: string; nome: string } | null>(
+    null
+  );
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [selectedPastureId, setSelectedPastureId] = useState<string | null>(null);
   const [selectedPastureName, setSelectedPastureName] = useState('');
-  const [isRelocateOpen, setIsRelocateOpen] = usePersistentState(
-    'PastureManagement_isRelocateOpen',
-    false
-  );
-  const [isAssignOpen, setIsAssignOpen] = usePersistentState(
-    'PastureManagement_isAssignOpen',
-    false
-  );
+  const [isRelocateOpen, setIsRelocateOpen] = useState(false);
+  const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [isRenovationOpen, setIsRenovationOpen] = useState(false);
   const [selectedRenovationPastureId, setSelectedRenovationPastureId] = useState<string | null>(
     null
@@ -555,14 +551,20 @@ const PastureManagement: React.FC = () => {
         if (fazendaFinal) {
           updatePayload.fazenda_id = fazendaFinal;
         }
-        const { error } = await supabase
+        const lidoEm = (selectedPasture as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('pastos')
           .update(updatePayload)
           .eq('id', selectedPasture.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizadas, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizadas, lidoEm);
       } else {
         if (!payload.fazenda_id) {
           throw new Error('Selecione a fazenda do pasto.');
@@ -623,6 +625,9 @@ const PastureManagement: React.FC = () => {
       ...(data.altura_saida_cm ? { altura_saida_cm: parseFloat(data.altura_saida_cm) } : {}),
       ...(data.dias_ocupacao_alvo ? { dias_ocupacao_alvo: parseInt(data.dias_ocupacao_alvo) } : {}),
       ...(data.dias_descanso_alvo ? { dias_descanso_alvo: parseInt(data.dias_descanso_alvo) } : {}),
+      intervalo_adubacao_dias: data.intervalo_adubacao_dias
+        ? parseInt(data.intervalo_adubacao_dias)
+        : null,
       fazenda_id: data.fazenda_id || selectedPasture?.fazenda_id || activeFarmId || null,
       tenant_id: activeTenantId,
     };
@@ -1185,6 +1190,13 @@ const PastureManagement: React.FC = () => {
                       <Maximize2 size={18} />
                     </button>
                     <button
+                      className="action-dot"
+                      title="Estornar manejo"
+                      onClick={() => setPastoParaEstorno({ id: item.id, nome: item.nome })}
+                    >
+                      <Undo2 size={18} />
+                    </button>
+                    <button
                       className="action-dot warning"
                       title="Reforma Agronômica"
                       onClick={() => handleOpenRenovation(item)}
@@ -1338,6 +1350,13 @@ const PastureManagement: React.FC = () => {
                               <Maximize2 size={14} />
                             </button>
                             <button
+                              className="action-icon-btn"
+                              title="Estornar manejo"
+                              onClick={() => setPastoParaEstorno({ id: p.id, nome: p.nome })}
+                            >
+                              <Undo2 size={14} />
+                            </button>
+                            <button
                               className="action-icon-btn warning"
                               title="Reforma Agronômica"
                               onClick={() => handleOpenRenovation(p)}
@@ -1426,6 +1445,17 @@ const PastureManagement: React.FC = () => {
                         >
                           <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
                           <div className="card-type-meta">{p.tipo_capim || 'Não informado'}</div>
+                          {Number(p.custo_formacao_ha) > 0 && p.data_formacao && (
+                            <div className="card-type-meta">
+                              Formação:{' '}
+                              {Number(p.custo_formacao_ha).toLocaleString('pt-BR', {
+                                style: 'currency',
+                                currency: 'BRL',
+                              })}
+                              /ha em {String(p.data_formacao).slice(5, 7)}/
+                              {String(p.data_formacao).slice(0, 4)}
+                            </div>
+                          )}
                         </div>
                         {(() => {
                           // Parâmetros de manejo informados no cadastro passam a aparecer no card.
@@ -1559,6 +1589,17 @@ const PastureManagement: React.FC = () => {
         onClose={() => setIsFormOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedPasture}
+      />
+
+      <EstornarManejoModal
+        isOpen={!!pastoParaEstorno}
+        onClose={() => setPastoParaEstorno(null)}
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          refresh();
+        }}
+        pasto={pastoParaEstorno}
+        tenantId={activeTenantId}
       />
 
       <PastureManejoForm

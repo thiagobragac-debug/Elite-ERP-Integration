@@ -28,10 +28,14 @@ import {
 import { DateInput } from '../../../components/Form/DateInput';
 import toast from 'react-hot-toast';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
-import { getTodayStr, formatDateBR } from '../../../utils/date';
+import { getTodayStr, formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
+import { eccValido } from '../../../utils/curral';
+
+const LOTE_ALERTA = '__alerta__';
 
 interface BatchReproModalProps {
   isOpen: boolean;
@@ -39,10 +43,9 @@ interface BatchReproModalProps {
   onBatchSubmit: (data: any) => void;
   activeFarmId: string;
   tenantId: string;
+  /** REP-17: matrizes vindas de um grupo de alerta (pula a escolha do lote). */
+  animaisAlerta?: { ids: string[]; tipo: string; rotulo: string } | null;
 }
-
-/** Período de espera pós-parto antes de cobrir/inseminar de novo (dias). */
-const ESPERA_POS_PARTO_DIAS = 45;
 
 /** sexo_permitido vem como FEMEA/MACHO/MISTO (às vezes com acento); sem valor = aceita. */
 function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
@@ -59,15 +62,15 @@ function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
  * período de espera. "Lactação" por si só NÃO impede — em corte, a vaca com
  * bezerro ao pé é exatamente a que se insemina na estação seguinte.
  */
-function motivoInelegivel(animal: any, tipo: string): string | null {
+function motivoInelegivel(animal: any, tipo: string, esperaPosPartoDias: number): string | null {
   if (tipo !== 'IATF' && tipo !== 'Monta') {
     return null;
   }
   if (animal.fase_atual === 'Prenha') {
     return 'Prenha';
   }
-  if (animal.diasPosParto != null && animal.diasPosParto < ESPERA_POS_PARTO_DIAS) {
-    return `Parto há ${animal.diasPosParto} d (< ${ESPERA_POS_PARTO_DIAS})`;
+  if (animal.diasPosParto != null && animal.diasPosParto < esperaPosPartoDias) {
+    return `Parto há ${animal.diasPosParto} d (< ${esperaPosPartoDias})`;
   }
   return null;
 }
@@ -78,14 +81,15 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   onBatchSubmit,
   activeFarmId,
   tenantId,
+  animaisAlerta,
 }) => {
   const { applyFarmFilter } = useFarmFilter();
+  // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
+  const { diasMinimosPosParto } = useParametrosPecuaria();
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLotId, setSelectedLotId] = useState('');
   const [eventType, setEventType] = useState('IATF');
-  const [eventDate, setEventDate] = useState(
-    () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [eventDate, setEventDate] = useState(() => hojeBrasilia());
 
   // Mutantes
   const [protocolo, setProtocolo] = useState(''); // sem padrão fixo: 'Ovsynch' é protocolo de leite e pode nem existir
@@ -95,6 +99,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const [inseminador, setInseminador] = useState('');
   const [metodo, setMetodo] = useState('Ultrassonografia');
   const [cadastrarCrias, setCadastrarCrias] = useState(true);
+
+  // REP-22: leitura de brinco no tronco (acha a matriz, marca e leva o cursor ao resultado).
+  const [leitura, setLeitura] = useState('');
+  const [lidos, setLidos] = useState<Set<string>>(() => new Set());
+  const [leituraMsg, setLeituraMsg] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
@@ -119,16 +128,6 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
   const [lotAnimals, setLotAnimals] = useState<any[]>([]);
 
-  useEffect(() => {
-    if (isOpen) {
-      queueMicrotask(() => {
-        fetchLots();
-        setStep(1);
-        setSelectedLotId('');
-      });
-    }
-  }, [isOpen]);
-
   const loadProtocolos = async (inputValue: string): Promise<Option[]> => {
     if (!tenantId) {
       return [];
@@ -147,31 +146,49 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     return (data || []).map((p) => ({ value: p.nome, label: p.nome }));
   };
 
-  const handleLotSelect = async (lotId: string) => {
+  const handleLotSelect = async (lotId: string, ids?: string[], tipoInicial?: string) => {
     setSelectedLotId(lotId);
     setLotAnimals([]);
     // Só fêmeas vivas e não excluídas; sem .limit() o PostgREST cortaria em 1000 linhas.
     let data: any[];
     try {
-      data = await fetchAllRows<any>(
-        (from, to) =>
-          supabase
-            .from('animais')
-            .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
-            .eq('lote_id', lotId)
-            .ilike('status', 'ativo')
-            .eq('sexo', 'F')
-            .eq('tenant_id', tenantId)
-            .is('deleted_at', null)
-            .order('brinco')
-            .order('id')
-            .range(from, to) as any
-      );
+      data = ids
+        ? (
+            await Promise.all(
+              chunk(ids, 150).map(
+                (parte) =>
+                  supabase
+                    .from('animais')
+                    .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
+                    .in('id', parte)
+                    .eq('sexo', 'F')
+                    .eq('tenant_id', tenantId)
+                    .is('deleted_at', null)
+                    .ilike('status', 'ativo') as any
+              )
+            )
+          ).flatMap((r: any) => r.data || [])
+        : await fetchAllRows<any>(
+            (from, to) =>
+              supabase
+                .from('animais')
+                .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
+                .eq('lote_id', lotId)
+                .ilike('status', 'ativo')
+                .eq('sexo', 'F')
+                .eq('tenant_id', tenantId)
+                .is('deleted_at', null)
+                .order('brinco')
+                .order('id')
+                .range(from, to) as any
+          );
     } catch (err: any) {
       toast.error(`Erro ao carregar as matrizes do lote: ${err.message}`);
       return;
     }
     setLotAnimalCount(data.length);
+    setLidos(new Set());
+    setLeituraMsg('');
     {
       // Último parto de cada matriz: define o período de espera pós-parto.
       const ultimoParto = new Map<string, string>();
@@ -216,9 +233,31 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           cria: novaCria(),
         };
       });
-      setLotAnimals(base.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) })));
+      setLotAnimals(
+        base.map((a) => ({
+          ...a,
+          selected: !motivoInelegivel(a, tipoInicial ?? eventType, diasMinimosPosParto),
+        }))
+      );
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchLots();
+        if (animaisAlerta && animaisAlerta.ids.length > 0) {
+          setEventType(animaisAlerta.tipo);
+          setSelectedLotId(LOTE_ALERTA);
+          void handleLotSelect(LOTE_ALERTA, animaisAlerta.ids, animaisAlerta.tipo);
+          setStep(2);
+        } else {
+          setStep(1);
+          setSelectedLotId('');
+        }
+      });
+    }
+  }, [isOpen]);
 
   // Elegibilidade depende do TIPO de manejo, que o usuário escolhe na etapa 2 —
   // por isso é recalculada quando o tipo muda (antes ficava fixa pelo valor
@@ -229,9 +268,45 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     setLotAnimals((prev) =>
       prev.length === 0
         ? prev
-        : prev.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
+        : prev.map((a) => ({
+            ...a,
+            selected: !motivoInelegivel(a, eventType, diasMinimosPosParto),
+          }))
     );
   }
+
+  const lerBrinco = () => {
+    const codigo = leitura.trim().toLowerCase();
+    if (!codigo) {
+      return;
+    }
+    const achada = lotAnimals.find((a) => String(a.brinco ?? '').toLowerCase() === codigo);
+    setLeitura('');
+    if (!achada) {
+      setLeituraMsg(`Brinco ${leitura.trim()} não está nesta lista.`);
+      return;
+    }
+    setLeituraMsg('');
+    setLidos((prev) => new Set(prev).add(achada.id));
+    setLotAnimals((prev) => prev.map((a) => (a.id === achada.id ? { ...a, selected: true } : a)));
+    setTimeout(() => {
+      const alvo = document.querySelector<HTMLElement>(`[data-repro-foco="${achada.id}"]`);
+      alvo?.scrollIntoView({ block: 'nearest' });
+      alvo?.focus();
+    }, 50);
+  };
+
+  const proximoCampo = (e: React.KeyboardEvent, animalId: string, destino: 'ecc' | 'leitura') => {
+    if (e.key !== 'Enter') {
+      return;
+    }
+    e.preventDefault();
+    const alvo =
+      destino === 'ecc'
+        ? document.querySelector<HTMLElement>(`[data-repro-ecc="${animalId}"]`)
+        : document.querySelector<HTMLElement>('[data-repro-leitura]');
+    alvo?.focus();
+  };
 
   const handleSubmit = async () => {
     if (!selectedLotId) {
@@ -246,6 +321,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
     if (eventDate > getTodayStr()) {
       toast.error('Não é possível lançar em lote um evento com data futura.');
+      return;
+    }
+    const eccInvalida = selectedAnimals.find(
+      (a) => (eventType === 'Palpação' || eventType === 'IATF') && a.ecc && !eccValido(a.ecc)
+    );
+    if (eccInvalida) {
+      toast.error(`ECC inválido para o brinco ${eccInvalida.brinco} (use 1 a 5).`);
       return;
     }
     if (eventType === 'Palpação') {
@@ -284,6 +366,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           resultado_diagnostico: animal.diagnostico,
           dias_gestacao: animal.dias_gestacao,
           metodo_diagnostico: metodo,
+          ecc: animal.ecc ? Number(animal.ecc) : undefined,
           tecnico: inseminador,
           status: 'completed',
           fazenda_id: activeFarmId,
@@ -312,6 +395,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           data_evento: eventDate,
           resultado: eventType === 'IATF' ? protocolo : '',
           touro: eventType === 'IATF' || eventType === 'Monta' ? touro : '',
+          ecc: eventType === 'IATF' && animal.ecc ? Number(animal.ecc) : undefined,
           periodo_secagem: eventType === 'Secagem' ? periodoSecagem : undefined,
           tecnico: inseminador,
           status: 'completed',
@@ -337,7 +421,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const batchStats = useMemo(() => {
     let summary: string;
     let predictedDate = '';
-    const lotName = lots.find((l) => l.id === selectedLotId)?.nome || 'Lote';
+    const lotName =
+      selectedLotId === LOTE_ALERTA
+        ? animaisAlerta?.rotulo || 'alerta'
+        : lots.find((l) => l.id === selectedLotId)?.nome || 'Lote';
 
     const selectedCount = lotAnimals.filter((a) => a.selected).length;
 
@@ -518,7 +605,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     LOTE SELECIONADO
                   </div>
                   <div style={{ fontSize: '13px', fontWeight: 800 }}>
-                    {lots.find((l) => l.id === selectedLotId)?.nome} • {lotAnimalCount} Matrizes
+                    {selectedLotId === LOTE_ALERTA
+                      ? animaisAlerta?.rotulo
+                      : lots.find((l) => l.id === selectedLotId)?.nome}{' '}
+                    • {lotAnimalCount} Matrizes
                   </div>
                 </div>
               </div>
@@ -722,6 +812,32 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                       </button>
                     </div>
 
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                      <input
+                        className="tauze-input"
+                        data-repro-leitura=""
+                        aria-label="Ler brinco"
+                        placeholder="Ler brinco e Enter: marca a matriz e vai ao resultado"
+                        value={leitura}
+                        onChange={(e) => setLeitura(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            lerBrinco();
+                          }
+                        }}
+                        style={{ flex: 1 }}
+                      />
+                      <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        Lidas {lidos.size} de {lotAnimals.filter((a) => a.selected).length}
+                      </span>
+                    </div>
+                    {leituraMsg && (
+                      <div role="alert" style={{ fontSize: 12, color: '#b91c1c', marginBottom: 8 }}>
+                        {leituraMsg}
+                      </div>
+                    )}
+
                     <div
                       style={{
                         maxHeight: '300px',
@@ -761,7 +877,22 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                 <span style={{ fontWeight: 400, color: 'hsl(var(--text-muted))' }}>
                                   ({item.categoria || '-'})
                                 </span>
-                                {motivoInelegivel(item, eventType) && (
+                                {lidos.size > 0 && item.selected && !lidos.has(item.id) && (
+                                  <span
+                                    style={{
+                                      marginLeft: 8,
+                                      fontSize: 10,
+                                      fontWeight: 800,
+                                      color: '#1d4ed8',
+                                      background: '#dbeafe',
+                                      borderRadius: 6,
+                                      padding: '2px 6px',
+                                    }}
+                                  >
+                                    não lida
+                                  </span>
+                                )}
+                                {motivoInelegivel(item, eventType, diasMinimosPosParto) && (
                                   <span
                                     style={{
                                       marginLeft: 8,
@@ -773,7 +904,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       padding: '2px 6px',
                                     }}
                                   >
-                                    {motivoInelegivel(item, eventType)}
+                                    {motivoInelegivel(item, eventType, diasMinimosPosParto)}
                                   </span>
                                 )}
                               </span>
@@ -790,6 +921,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       <select
                                         className="tauze-input"
                                         style={{ padding: '4px', height: '30px', fontSize: '12px' }}
+                                        data-repro-foco={item.id}
                                         value={item.diagnostico}
                                         disabled={!item.selected}
                                         onChange={(e) => {
@@ -816,6 +948,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                         className="tauze-input"
                                         style={{ padding: '4px', height: '30px', fontSize: '12px' }}
                                         placeholder="Dias"
+                                        onKeyDown={(e) => proximoCampo(e, item.id, 'ecc')}
                                         disabled={item.diagnostico !== 'Prenha' || !item.selected}
                                         value={
                                           item.diagnostico === 'Prenha' ? item.dias_gestacao : ''
@@ -831,6 +964,44 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                 },
                               ]
                             : []),
+                          ...(eventType === 'Palpação' || eventType === 'IATF'
+                            ? [
+                                {
+                                  header: 'ECC',
+                                  width: '80px',
+                                  accessor: (item: any) => (
+                                    <input
+                                      type="text"
+                                      inputMode="numeric"
+                                      className="tauze-input"
+                                      style={{
+                                        padding: '4px',
+                                        height: '30px',
+                                        fontSize: '12px',
+                                        borderColor:
+                                          item.ecc && !eccValido(item.ecc) ? '#ef4444' : undefined,
+                                      }}
+                                      placeholder="1 a 5"
+                                      aria-label={`ECC da matriz ${item.brinco}`}
+                                      data-repro-ecc={item.id}
+                                      {...(eventType === 'IATF'
+                                        ? { 'data-repro-foco': item.id }
+                                        : {})}
+                                      disabled={!item.selected}
+                                      value={item.ecc ?? ''}
+                                      onKeyDown={(e) => proximoCampo(e, item.id, 'leitura')}
+                                      onChange={(e) =>
+                                        setLotAnimals((prev) =>
+                                          prev.map((a) =>
+                                            a.id === item.id ? { ...a, ecc: e.target.value } : a
+                                          )
+                                        )
+                                      }
+                                    />
+                                  ),
+                                },
+                              ]
+                            : []),
                           ...(eventType === 'Parto'
                             ? [
                                 {
@@ -842,6 +1013,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       <select
                                         className="tauze-input"
                                         style={{ padding: '4px', height: '30px', fontSize: '12px' }}
+                                        data-repro-foco={item.id}
                                         value={item.condicao_parto}
                                         disabled={!item.selected}
                                         onChange={(e) => {

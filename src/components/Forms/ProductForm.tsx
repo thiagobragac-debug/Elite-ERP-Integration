@@ -77,6 +77,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       subcategoria_id: '',
       unidade: 'un',
       peso_unitario_kg: '',
+      ms_pct: '',
+      pb_pct_ms: '',
+      ndt_pct_ms: '',
       estoque_minimo: '0',
       estoque_maximo: '',
       ponto_pedido: '',
@@ -94,6 +97,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       custo_padrao: '0',
       carencia_abate_dias: '0',
       carencia_leite_dias: '0',
+      exige_veterinario: false,
+      exige_receituario: false,
+      conteudo_embalagem: '',
+      unidade_conteudo: '',
+      concentracao: '',
+      unidade_concentracao: '',
       descricao: '',
       ean: '',
       ncm: '',
@@ -310,6 +319,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         subcategoria_id: initialData.subcategoria_id || '',
         unidade: initialData.unidade || 'un',
         peso_unitario_kg: initialData.peso_unitario_kg?.toString() || '',
+        ms_pct: initialData.ms_pct?.toString() || '',
+        pb_pct_ms: initialData.pb_pct_ms?.toString() || '',
+        ndt_pct_ms: initialData.ndt_pct_ms?.toString() || '',
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
         estoque_maximo: initialData.estoque_maximo?.toString() || '',
         ponto_pedido: initialData.ponto_pedido?.toString() || '',
@@ -328,6 +340,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           initialData.custo_padrao?.toString() || initialData.preco_custo?.toString() || '0',
         carencia_abate_dias: initialData.carencia_abate_dias?.toString() || '0',
         carencia_leite_dias: initialData.carencia_leite_dias?.toString() || '0',
+        exige_veterinario: !!initialData.exige_veterinario,
+        exige_receituario: !!initialData.exige_receituario,
+        conteudo_embalagem: initialData.conteudo_embalagem?.toString() || '',
+        unidade_conteudo: initialData.unidade_conteudo || '',
+        concentracao: initialData.concentracao?.toString() || '',
+        unidade_concentracao: initialData.unidade_concentracao || '',
         descricao: initialData.descricao || '',
         ean: initialData.ean || '',
         ncm: initialData.ncm || '',
@@ -952,6 +970,81 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       )}
 
       {formData.tipo === 'produto' && (
+        <section className="tauze-form-section" data-testid="produto-farmacia-sanidade">
+          <div className="tauze-input-grid">
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={!!formData.exige_veterinario}
+                  onChange={(e) =>
+                    setFormData({ ...formData, exige_veterinario: e.target.checked })
+                  }
+                />{' '}
+                Exige veterinário responsável
+              </label>
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={!!formData.exige_receituario}
+                  onChange={(e) =>
+                    setFormData({ ...formData, exige_receituario: e.target.checked })
+                  }
+                />{' '}
+                Exige receituário veterinário
+              </label>
+              <span className="tauze-field-hint">
+                O manejo sanitário só é gravado com o veterinário/receituário informados.
+              </span>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Conteúdo da embalagem</label>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  placeholder="Ex: 50"
+                  value={formData.conteudo_embalagem}
+                  onChange={(e) => setFormData({ ...formData, conteudo_embalagem: e.target.value })}
+                />
+                <input
+                  className="tauze-input"
+                  placeholder="ml ou dose"
+                  value={formData.unidade_conteudo}
+                  onChange={(e) => setFormData({ ...formData, unidade_conteudo: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Concentração</label>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  placeholder="Ex: 200"
+                  value={formData.concentracao}
+                  onChange={(e) => setFormData({ ...formData, concentracao: e.target.value })}
+                />
+                <input
+                  className="tauze-input"
+                  placeholder="UI/ml, mg/ml"
+                  value={formData.unidade_concentracao}
+                  onChange={(e) =>
+                    setFormData({ ...formData, unidade_concentracao: e.target.value })
+                  }
+                />
+              </div>
+              <span className="tauze-field-hint">
+                Permite lançar a dose em UI/mg e baixar o estoque em ml (ex.: 300 UI ÷ 200 UI/ml).
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {formData.tipo === 'produto' && (
         <section className="tauze-form-section">
           <div className="tauze-input-grid">
             <div className="tauze-field-group">
@@ -1274,6 +1367,43 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   </span>
                 )}
               </div>
+
+              {(formData.tipo as string) !== 'servico' && (
+                <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="tauze-label">
+                    <Layers size={14} /> Composição nutricional (opcional, para dietas)
+                  </label>
+                  <div
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
+                  >
+                    {(
+                      [
+                        ['ms_pct', 'MS (% da matéria natural)', 'Ex: 88'],
+                        ['pb_pct_ms', 'PB (% da MS)', 'Ex: 9'],
+                        ['ndt_pct_ms', 'NDT (% da MS)', 'Ex: 85'],
+                      ] as const
+                    ).map(([campo, rotulo, exemplo]) => (
+                      <label key={campo} style={{ fontSize: '11px' }}>
+                        {rotulo}
+                        <input
+                          type="number"
+                          className="tauze-input"
+                          placeholder={exemplo}
+                          aria-label={rotulo}
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={(formData as any)[campo]}
+                          onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                    Com a MS de todos os ingredientes, a dieta calcula sozinha a MS, a PB e o NDT.
+                  </span>
+                </div>
+              )}
 
               {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
                 (formData.tipo as string) !== 'servico' && (

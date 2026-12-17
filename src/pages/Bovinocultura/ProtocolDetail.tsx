@@ -71,6 +71,7 @@ export const ProtocolDetail: React.FC = () => {
   const { activeTenantId } = useFarmFilter();
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_reproducao', 'write');
+  const podeExcluir = can('bovinocultura_reproducao', 'delete');
   const queryClient = useQueryClient();
 
   const [executorOpen, setExecutorOpen] = useState(searchParams.get('execute') === 'true');
@@ -130,6 +131,89 @@ export const ProtocolDetail: React.FC = () => {
     setSelectedEtapa(etapa);
     setExecutorOpen(true);
   };
+
+  // REP-15: corrigir um protocolo em andamento (RPCs desfazer_etapa_protocolo, protocolo_incluir_matriz, protocolo_retirar_matriz).
+  const recarregar = () => {
+    queryClient.invalidateQueries({ queryKey: ['protocolo', id] });
+    queryClient.invalidateQueries({ queryKey: ['protocolos'] });
+    queryClient.invalidateQueries({ queryKey: ['protocolos_resumo'] });
+  };
+  const chamar = async (nome: string, args: Record<string, unknown>, sucesso: string) => {
+    const { error } = await (
+      supabase.rpc as unknown as (
+        n: string,
+        a: Record<string, unknown>
+      ) => PromiseLike<{ error: { message: string } | null }>
+    )(nome, args);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(sucesso);
+    recarregar();
+  };
+  const pedirMotivo = (pergunta: string): string | null => {
+    const motivo = (window.prompt(pergunta) ?? '').trim();
+    if (motivo.length < 3) {
+      toast.error('Informe o motivo (mínimo 3 letras).');
+      return null;
+    }
+    return motivo;
+  };
+  const ultimaRealizada = [...etapas].reverse().find((e) => e.status === 'realizada');
+  const handleDesfazerUltima = async () => {
+    if (!ultimaRealizada) {
+      return;
+    }
+    const motivo = pedirMotivo(
+      `Desfazer a etapa "${ultimaRealizada.nome_etapa}"? Os fármacos voltam ao estoque. Motivo (obrigatório):`
+    );
+    if (motivo) {
+      await chamar(
+        'desfazer_etapa_protocolo',
+        { p_etapa_id: ultimaRealizada.id, p_motivo: motivo },
+        'Etapa desfeita.'
+      );
+    }
+  };
+  const handleRetirar = async (pa: any) => {
+    const motivo = pedirMotivo(
+      `Retirar a matriz #${pa.animais?.brinco ?? ''} do protocolo. Motivo (obrigatório):`
+    );
+    if (motivo) {
+      await chamar(
+        'protocolo_retirar_matriz',
+        { p_protocolo_id: id, p_animal_id: pa.animal_id, p_motivo: motivo },
+        'Matriz retirada do protocolo.'
+      );
+    }
+  };
+  const handleIncluir = async () => {
+    const brinco = (window.prompt('Brinco da matriz a incluir no protocolo:') ?? '').trim();
+    if (!brinco) {
+      return;
+    }
+    const { data: achada } = await supabase
+      .from('animais')
+      .select('id')
+      .eq('tenant_id', activeTenantId!)
+      .eq('brinco', brinco)
+      .is('deleted_at', null)
+      .limit(1)
+      .maybeSingle();
+    if (!achada) {
+      toast.error(`Animal com brinco ${brinco} não encontrado.`);
+      return;
+    }
+    await chamar(
+      'protocolo_incluir_matriz',
+      { p_protocolo_id: id, p_animal_id: (achada as { id: string }).id },
+      'Matriz incluída no protocolo.'
+    );
+  };
+  const nenhumaObrigatoriaRealizada = !etapas.some(
+    (e) => e.obrigatorio && e.status === 'realizada'
+  );
 
   if (isLoading) {
     return (
@@ -237,6 +321,19 @@ export const ProtocolDetail: React.FC = () => {
         <span style={{ color: 'hsl(var(--text-muted))' }}>{fmtDate(pa.data_diagnostico)}</span>
       ),
     },
+    {
+      header: '',
+      accessor: (pa: any) =>
+        podeEscrever && protocolo.status === 'ativo' && (pa.status ?? 'ativo') === 'ativo' ? (
+          <button
+            className="glass-btn secondary"
+            style={{ fontSize: '10px', padding: '2px 8px' }}
+            onClick={() => handleRetirar(pa)}
+          >
+            Retirar
+          </button>
+        ) : null,
+    },
   ];
 
   return (
@@ -265,6 +362,18 @@ export const ProtocolDetail: React.FC = () => {
             <ChevronLeft size={18} />
             VOLTAR
           </button>
+          {podeExcluir &&
+            ultimaRealizada &&
+            (protocolo.status === 'ativo' || protocolo.status === 'concluido') && (
+              <button className="glass-btn secondary" onClick={handleDesfazerUltima}>
+                DESFAZER ÚLTIMA ETAPA
+              </button>
+            )}
+          {podeEscrever && protocolo.status === 'ativo' && nenhumaObrigatoriaRealizada && (
+            <button className="glass-btn secondary" onClick={handleIncluir}>
+              INCLUIR MATRIZ
+            </button>
+          )}
           {podeEscrever && protocolo.status === 'ativo' && proximaEtapa && (
             <button className="primary-btn" onClick={() => handleExecuteStep(proximaEtapa)}>
               <Play size={18} />

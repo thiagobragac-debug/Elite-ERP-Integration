@@ -11,12 +11,22 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
   if (!dataNascimento) {
     return 0;
   }
-  const birthDate = new Date(dataNascimento);
+  // REB-40: diferença de calendário (mês a mês) com a data lida no fuso local; antes dividia por 30,44
+  // e 'AAAA-MM-DD' virava o dia anterior à noite (UTC).
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dataNascimento));
+  const birthDate = m
+    ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    : new Date(dataNascimento);
   if (isNaN(birthDate.getTime())) {
     return 0;
   }
-
-  return Math.floor((new Date().getTime() - birthDate.getTime()) / (1000 * 3600 * 24 * 30.44));
+  const hoje = new Date();
+  let meses =
+    (hoje.getFullYear() - birthDate.getFullYear()) * 12 + (hoje.getMonth() - birthDate.getMonth());
+  if (hoje.getDate() < birthDate.getDate()) {
+    meses -= 1;
+  }
+  return Math.max(0, meses);
 }
 
 /**

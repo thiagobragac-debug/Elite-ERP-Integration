@@ -6,6 +6,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { Link } from 'react-router-dom';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { supabase } from '../../lib/supabase';
+import { mensagemAmigavel } from '../../utils/erros';
 
 // ─── Tauze SVG Logo ────────────────────────────────────────────────────────────
 const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -172,7 +173,7 @@ export const Login: React.FC = () => {
         setErrorMessage(
           /invalid login credentials/i.test(error.message)
             ? 'E-mail ou senha incorretos.'
-            : error.message || 'Falha no login. Verifique suas credenciais.'
+            : mensagemAmigavel(error, 'Falha no login. Verifique suas credenciais.')
         );
       }
     } catch (err: any) {

@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Scissors, Ban } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
+import {
+  chamarRpcOuGuardar,
+  novaChave,
+  type CastracaoPayload,
+} from '../../../lib/offlineJobHandlers';
 import { getTodayStr } from '../../../utils/date';
 import { animalPodeReceberBaixa } from '../../../utils/animalUtils';
 
@@ -92,25 +98,62 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
     setErro(null);
     try {
       const ids = elegiveis.map((a) => a.id);
-      const { data: res, error } = castrar
-        ? await supabase.rpc('rpc_registrar_castracao', {
+      if (castrar) {
+        // Sem sinal a castração fica guardada no aparelho e sobe sozinha (mesma chave: não duplica).
+        const chave = novaChave();
+        const payload: CastracaoPayload = {
+          chave,
+          tenantId: activeTenantId as string,
+          animalIds: ids,
+          data,
+          metodo,
+          observacao: observacao.trim() || null,
+        };
+        const resp = await chamarRpcOuGuardar({
+          kind: 'castrar_animais',
+          nome: 'rpc_registrar_castracao_idem',
+          original: 'rpc_registrar_castracao',
+          params: {
             p_tenant_id: activeTenantId,
             p_animal_ids: ids,
             p_data: data,
             p_metodo: metodo,
             p_observacao: observacao.trim() || null,
-          })
-        : await supabase.rpc('rpc_marcar_descarte', {
-            p_tenant_id: activeTenantId,
-            p_animal_ids: ids,
-            p_marcar: !desmarcar,
-            p_motivo: observacao.trim() || null,
-          });
+          },
+          ctx: {
+            tenantId: activeTenantId as string,
+            chave,
+            label: `Castração · ${ids.length} animal(is)`,
+            payload,
+          },
+        });
+        if (resp.queued) {
+          toast(
+            'Sem sinal: a castração ficou guardada neste aparelho e será enviada quando houver conexão.',
+            {
+              icon: '📴',
+            }
+          );
+          onClose();
+          return;
+        }
+        if (resp.error) {
+          throw new Error(resp.error.message);
+        }
+        onSuccess(Number(resp.data?.castrados ?? ids.length), acao);
+        return;
+      }
+      const { data: res, error } = await supabase.rpc('rpc_marcar_descarte', {
+        p_tenant_id: activeTenantId,
+        p_animal_ids: ids,
+        p_marcar: !desmarcar,
+        p_motivo: observacao.trim() || null,
+      });
       if (error) {
         throw error;
       }
-      const r = res as { castrados?: number; atualizados?: number } | null;
-      onSuccess(Number(r?.castrados ?? r?.atualizados ?? ids.length), acao);
+      const r = res as { atualizados?: number } | null;
+      onSuccess(Number(r?.atualizados ?? ids.length), acao);
     } catch (err: any) {
       setErro(err?.message || 'Não foi possível salvar.');
     } finally {
@@ -135,6 +178,7 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
       submitLabel="Confirmar"
       loading={salvando}
       submitDisabled={bloqueado}
+      submitDisabledHint="Preencha os campos obrigatórios e selecione animais elegíveis"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {castrar && (

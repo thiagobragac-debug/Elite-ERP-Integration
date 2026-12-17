@@ -31,6 +31,13 @@ import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { cacheGet, cacheSet } from '../../lib/offlineCache';
+import { chaveListaCampo, listaComCache } from '../../lib/listaComCache';
+import {
+  erroDeRede,
+  guardarNoAparelho,
+  type MoverPastoAnimaisPayload,
+} from '../../lib/offlineJobHandlers';
 import { numeroDoCampo } from './PastureManejoForm';
 import { STATUS_OCUPA_PASTO, atualizarStatusPasto, fetchLotacaoPorPasto } from './pastureOccupancy';
 import {
@@ -44,6 +51,7 @@ import {
   uaFromPeso,
   capacidadeTotalUA,
 } from '../../constants/livestock';
+import { hojeBrasilia } from '../../utils/date';
 
 /** O banco guarda sexo como 'M'/'F'; aceita também 'MACHO'/'FEMEA' de registros antigos. */
 const isMacho = (sexo?: string | null) => (sexo || '').trim().toUpperCase().startsWith('M');
@@ -292,8 +300,7 @@ function PastureSearch({
 }
 
 /** Data de hoje (YYYY-MM-DD) no fuso local. */
-const hojeIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeIso = () => hojeBrasilia();
 
 // ─── PressureMeter ────────────────────────────────────────────────────────────
 function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }) {
@@ -474,6 +481,10 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [filterSexo, setFilterSexo] = useState('');
   const [filterCategoria, setFilterCategoria] = useState('');
+  const [filterLote, setFilterLote] = useState('');
+  const [lotesInfo, setLotesInfo] = useState<
+    Record<string, { nome: string; pasto_id: string | null }>
+  >({});
   const [showFilters, setShowFilters] = useState(false);
   const [destCap, setDestCap] = useState<PastureCapacity | null>(null);
   const [destBloqueio, setDestBloqueio] = useState<DestBloqueio>(null);
@@ -516,7 +527,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
   // ── Fetchers ─────────────────────────────────────────────────────────────
   const fetchPastures = useCallback(async () => {
-    const { data, error } = await applyFarmFilter(
+    const res = await applyFarmFilter(
       supabase
         .from('pastos')
         .select('*')
@@ -524,13 +535,18 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         .is('deleted_at', null)
         .order('nome')
     );
-    if (error) {
-      console.error('[PastureRelocateForm] fetchPastures error:', error);
+    if (res.error) {
+      console.error('[PastureRelocateForm] fetchPastures error:', res.error);
     }
+    // REB-45: sem sinal, usa a última cópia guardada no aparelho ("Preparar para o campo" / última abertura).
+    const { data } = await listaComCache<any>(
+      chaveListaCampo('pastos_form', activeTenantId, activeFarmId),
+      () => Promise.resolve(res)
+    );
     if (data) {
       setPastures(data);
     }
-  }, [applyFarmFilter, activeTenantId]);
+  }, [applyFarmFilter, activeTenantId, activeFarmId]);
 
   const fetchAnimals = async (pastureId: string) => {
     setLoading(true);
@@ -541,7 +557,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         (from, to) =>
           supabase
             .from('animais')
-            .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento')
+            .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
             .eq('tenant_id', activeTenantId)
             .eq('pasto_id', pastureId)
             .in('status', STATUS_OCUPA_PASTO as unknown as string[])
@@ -550,10 +566,36 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             .order('id', { ascending: true })
             .range(from, to) as any
       );
+      void cacheSet(chaveListaCampo('animais_do_pasto', activeTenantId, pastureId), data);
       setAnimals(data);
+      setFilterLote('');
+      // REB-02: nomes e pasto dos lotes desses animais (filtro por lote e aviso de lote inteiro).
+      const loteIds = [...new Set(data.map((a: any) => a.lote_id).filter(Boolean))] as string[];
+      if (loteIds.length > 0) {
+        const { data: lotes } = await supabase
+          .from('lotes')
+          .select('id, nome, pasto_id')
+          .eq('tenant_id', activeTenantId)
+          .in('id', loteIds);
+        setLotesInfo(
+          Object.fromEntries(
+            (lotes || []).map((l: any) => [l.id, { nome: l.nome, pasto_id: l.pasto_id }])
+          )
+        );
+      } else {
+        setLotesInfo({});
+      }
     } catch (err) {
       console.error('[PastureRelocateForm] fetchAnimals error:', err);
-      toast.error('Não foi possível carregar os animais do pasto.');
+      const guardado = await cacheGet<any[]>(
+        chaveListaCampo('animais_do_pasto', activeTenantId, pastureId)
+      );
+      if (guardado) {
+        setAnimals(guardado.data);
+        toast('Sem sinal: lista de animais do pasto guardada neste aparelho.', { icon: '📴' });
+      } else {
+        toast.error('Não foi possível carregar os animais do pasto.');
+      }
     } finally {
       setLoading(false);
     }
@@ -659,9 +701,31 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         (a.sexo || '').toLowerCase().includes(q);
       const matchSexo = !filterSexo || (filterSexo === 'M' ? isMacho(a.sexo) : isFemea(a.sexo));
       const matchCategoria = !filterCategoria || a.categoria === filterCategoria;
-      return matchSearch && matchSexo && matchCategoria;
+      const matchLote = !filterLote || a.lote_id === filterLote;
+      return matchSearch && matchSexo && matchCategoria && matchLote;
     });
-  }, [animals, searchTerm, filterSexo, filterCategoria]);
+  }, [animals, searchTerm, filterSexo, filterCategoria, filterLote]);
+
+  /**
+   * REB-02: a seleção cobre todos os animais de um lote que está neste pasto (e só eles) → a troca vira
+   * "mover o lote de pasto" (leva também o pasto do lote). Devolve o lote ou null.
+   */
+  const loteInteiro = useMemo(() => {
+    if (selectedAnimals.length === 0 || !sourcePastureId) {
+      return null;
+    }
+    const sel = animals.filter((a) => selectedAnimals.includes(a.id));
+    const loteId = sel[0]?.lote_id as string | undefined;
+    if (!loteId || sel.some((a) => a.lote_id !== loteId)) {
+      return null;
+    }
+    const info = lotesInfo[loteId];
+    if (!info || info.pasto_id !== sourcePastureId) {
+      return null;
+    }
+    const doLoteNoPasto = animals.filter((a) => a.lote_id === loteId);
+    return doLoteNoPasto.length === sel.length ? { id: loteId, nome: info.nome } : null;
+  }, [selectedAnimals, animals, lotesInfo, sourcePastureId]);
 
   const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual);
 
@@ -773,24 +837,77 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     await handleSubmit();
   };
 
+  /** Sem sinal: guarda a troca de pasto no aparelho; sobe sozinha depois, com a mesma chave (não duplica). */
+  const guardarParaDepois = async (motivoErro: string): Promise<boolean> => {
+    if (!activeTenantId) {
+      return false;
+    }
+    const payload: MoverPastoAnimaisPayload = {
+      chave: `mover-pasto:${tentativaRef.current}`,
+      tenantId: activeTenantId,
+      animalIds: selectedAnimals,
+      pastoOrigem: sourcePastureId || null,
+      pastoDestino: targetPastureId,
+      data: date,
+      motivo,
+      alturaSaidaCm: sourcePastureId ? numeroDoCampo(alturaSaida) : null,
+      alturaEntradaCm: numeroDoCampo(alturaEntrada),
+    };
+    try {
+      await guardarNoAparelho('mover_pasto_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`,
+        payload,
+        sentOnce: true,
+        motivo: motivoErro,
+      });
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+    // eslint-disable-next-line require-atomic-updates
+    tentativaRef.current = crypto.randomUUID();
+    toast(
+      'Sem sinal: a troca de pasto ficou guardada neste aparelho e será enviada quando houver conexão.',
+      {
+        icon: '📴',
+      }
+    );
+    onClose();
+    return true;
+  };
+
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
       // REB-13: a movimentação inteira (animais, histórico, status do destino, alturas, auditoria) é uma
       // RPC só: entra inteira ou não entra. A mesma chave nas tentativas desta confirmação evita repetir
       // a movimentação se a rede cair depois de gravar.
-      const { data, error } = await supabase.rpc('mover_animais_de_pasto', {
-        p_chave: `mover-pasto:${tentativaRef.current}`,
-        p_tenant_id: activeTenantId as string,
-        p_animal_ids: selectedAnimals,
-        p_pasto_origem: sourcePastureId || null,
-        p_pasto_destino: targetPastureId,
-        p_data: date,
-        p_motivo: motivo,
-        p_altura_saida_cm: sourcePastureId ? numeroDoCampo(alturaSaida) : undefined,
-        p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
-      });
+      const { data, error } = loteInteiro
+        ? await supabase.rpc('mover_lote_de_pasto', {
+            p_lote_id: loteInteiro.id,
+            p_pasto_destino: targetPastureId,
+            p_data: date,
+            p_motivo: motivo,
+            p_altura_saida_cm: numeroDoCampo(alturaSaida),
+            p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
+          })
+        : await supabase.rpc('mover_animais_de_pasto', {
+            p_chave: `mover-pasto:${tentativaRef.current}`,
+            p_tenant_id: activeTenantId as string,
+            p_animal_ids: selectedAnimals,
+            p_pasto_origem: sourcePastureId || null,
+            p_pasto_destino: targetPastureId,
+            p_data: date,
+            p_motivo: motivo,
+            p_altura_saida_cm: sourcePastureId ? numeroDoCampo(alturaSaida) : undefined,
+            p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
+          });
       if (error) {
+        if (erroDeRede(error) && (await guardarParaDepois(error.message))) {
+          return;
+        }
         toast.error(`Erro ao salvar remanejamento: ${error.message}`);
         return;
       }
@@ -800,6 +917,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         movidos?: number;
         ignorados?: number;
         origem_vazia?: boolean;
+        pasto_origem_vazio?: boolean;
       } | null;
       if (!res?.success) {
         toast.error(res?.error || 'Erro ao salvar remanejamento. Tente novamente.');
@@ -822,7 +940,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         `✅ ${movidos} ${movidos === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`
       );
       // Origem ficou vazia: sugere o descanso (quem decide é o usuário).
-      if (sourcePastureId && activeTenantId && res.origem_vazia) {
+      if (sourcePastureId && activeTenantId && (res.origem_vazia || res.pasto_origem_vazio)) {
         const statusOrigem = normalizePastureStatus(
           pastures.find((p) => p.id === sourcePastureId)?.status || ''
         );
@@ -843,6 +961,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       onClose();
     } catch (err) {
       console.error(err);
+      if (erroDeRede(err) && (await guardarParaDepois(String((err as Error)?.message ?? err)))) {
+        return;
+      }
       toast.error('Erro inesperado ao processar remanejamento.');
     } finally {
       setSubmitting(false);
@@ -1134,7 +1255,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 style={{ opacity: animals.length === 0 ? 0.35 : 1 }}
               >
                 <Filter size={12} style={{ display: 'inline', marginRight: '3px' }} />
-                FILTROS{filterSexo || filterCategoria || searchTerm ? ' ●' : ''}
+                FILTROS{filterSexo || filterCategoria || filterLote || searchTerm ? ' ●' : ''}
               </button>
               <button
                 type="button"
@@ -1207,6 +1328,31 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                   <option value="M">Machos</option>
                   <option value="F">Fêmeas</option>
                 </select>
+                {/* Lote (REB-02) */}
+                {Object.keys(lotesInfo).length > 0 && (
+                  <select
+                    style={{
+                      flex: 1,
+                      fontSize: '12px',
+                      padding: '8px',
+                      borderRadius: '8px',
+                      border: '1px solid hsl(var(--border))',
+                      background: 'hsl(var(--bg-main))',
+                      color: 'hsl(var(--text-main))',
+                      outline: 'none',
+                    }}
+                    value={filterLote}
+                    onChange={(e) => setFilterLote(e.target.value)}
+                    aria-label="Filtrar por lote"
+                  >
+                    <option value="">Qualquer Lote</option>
+                    {Object.entries(lotesInfo).map(([id, l]) => (
+                      <option key={id} value={id}>
+                        {l.nome}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {/* Categoria — dinâmica */}
                 <select
                   style={{
@@ -1230,6 +1376,23 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                   ))}
                 </select>
               </div>
+            </div>
+          )}
+
+          {loteInteiro && (
+            <div
+              role="status"
+              style={{
+                margin: '8px 0',
+                padding: '10px 12px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                border: '1px solid hsl(var(--border))',
+                background: 'hsl(var(--bg-main))',
+              }}
+            >
+              Você selecionou o lote inteiro "{loteInteiro.nome}". Mover o lote inteiro atualiza
+              também o pasto do lote.
             </div>
           )}
 

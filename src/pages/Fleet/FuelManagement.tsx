@@ -379,7 +379,7 @@ export const FuelManagement: React.FC = () => {
     if (!kpiData) {
       return [
         {
-          label: 'Consumo Energético',
+          label: 'Litros abastecidos',
           value: '0 L',
           icon: Droplets,
           color: '#10b981',
@@ -422,7 +422,7 @@ export const FuelManagement: React.FC = () => {
 
     return [
       {
-        label: 'Consumo Energético',
+        label: 'Litros abastecidos',
         value: totalLitros > 0 ? `${totalLitros.toLocaleString()} L` : '0 L',
         icon: Droplets,
         color: '#10b981',
@@ -714,7 +714,8 @@ export const FuelManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir este abastecimento?',
+      description:
+        'Excluir este abastecimento? O combustível volta ao tanque e a conta a pagar em aberto é excluída. Não dá para desfazer.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -895,7 +896,7 @@ export const FuelManagement: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn primary" onClick={() => setIsAnalysisOpen(true)}>
             <Zap size={18} />
-            KPI AUTONOMIA
+            Consumo por máquina
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
@@ -964,7 +965,7 @@ export const FuelManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'LOG' ? 'active' : ''}`}
             onClick={() => setActiveTab('LOG')}
           >
-            Log de Abastecimento
+            Abastecimentos
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'ANALYSIS' ? 'active' : ''}`}
@@ -1289,7 +1290,7 @@ export const FuelManagement: React.FC = () => {
               {/* Ranking Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                 {autonomyAnalysis.map((m: any, index: number) => {
-                  const isGargalo = index < 2 && m.custoTotal > 5000;
+                  const isGargalo = index < 2 && m.custoTotal > 0;
                   return (
                     <div
                       key={index}
@@ -1344,7 +1345,7 @@ export const FuelManagement: React.FC = () => {
                                   borderRadius: '12px',
                                 }}
                               >
-                                GARGALO
+                                MAIOR GASTO
                               </span>
                             )}
                           </span>

@@ -1,11 +1,13 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Layers, Beef, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Layers, Beef, CheckCircle2, ArrowRight, FileDown } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { formatDateBR } from '../../../utils/date';
+import { exportToPDF } from '../../../utils/export';
 import {
   formatarReais,
+  linhasResultadoLote,
   numeroOuNulo,
   rotuloArrobaProduzida,
   type ResultadoLote,
@@ -159,6 +161,36 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
     },
   });
 
+  // SAN-16: custo sanitário do lote nos últimos 90 dias (RPC sanidade_painel, custo_por_lote).
+  const { data: custoSanidade } = useQuery({
+    queryKey: ['lote-custo-sanidade', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('sanidade_painel', {
+        p_fazenda_id: lote?.fazenda_id ?? null,
+        p_inicio: dataISO(JANELA_SANIDADE_DIAS),
+        p_fim: dataISO(0),
+      });
+      if (error) {
+        return null;
+      }
+      const lista = ((data as any)?.custo_por_lote ?? []) as Array<{
+        lote_id: string;
+        cabecas: number;
+        custo: number;
+        custo_por_cabeca: number;
+      }>;
+      return (
+        lista.find((l) => l.lote_id === loteId) ?? {
+          lote_id: loteId,
+          cabecas: 0,
+          custo: 0,
+          custo_por_cabeca: 0,
+        }
+      );
+    },
+  });
+
   if (!lote) {
     return null;
   }
@@ -177,6 +209,21 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
       <button type="button" className="glass-btn secondary" onClick={() => onVerAnimais(lote)}>
         <Beef size={16} /> Ver animais
       </button>
+      {podeVerFinanceiro && resultado && (
+        <button
+          type="button"
+          className="glass-btn secondary"
+          onClick={() =>
+            exportToPDF(
+              linhasResultadoLote(resultado),
+              `resultado-lote-${String(resultado.lote_nome || lote.nome || 'lote').replace(/\s+/g, '-')}`,
+              `Resultado do lote ${resultado.lote_nome || lote.nome || ''}`.trim()
+            )
+          }
+        >
+          <FileDown size={16} /> Exportar PDF
+        </button>
+      )}
       {podeFinalizar && (
         <button type="button" className="glass-btn secondary" onClick={() => onFinalizar?.(lote)}>
           <CheckCircle2 size={16} /> Encerrar lote
@@ -394,6 +441,16 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                 <div style={rotulo}>Retratamento</div>
                 <div style={valor}>{pct(saude.retratamento_pct, saude.casos_retratados)}</div>
               </div>
+              {custoSanidade && (
+                <div style={cartao}>
+                  <div style={rotulo}>Custo sanitário ({JANELA_SANIDADE_DIAS}d)</div>
+                  <div style={valor}>{brl(Number(custoSanidade.custo) || 0)}</div>
+                  <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                    {brl(Number(custoSanidade.custo_por_cabeca) || 0)}/cab ·{' '}
+                    {Number(custoSanidade.cabecas) || 0} animais
+                  </div>
+                </div>
+              )}
               <div style={cartao}>
                 <div style={rotulo}>Custo por caso</div>
                 <div style={valor}>{brl(Number(saude.custo_por_caso) || 0)}</div>

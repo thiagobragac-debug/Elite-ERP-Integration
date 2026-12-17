@@ -44,6 +44,15 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
   ];
 
   const results = ['Prenha', 'Vazia', 'Duvidosa', 'Aborto'];
+  const metodos: [string, string][] = [
+    ['', 'Todos'],
+    ['MONTA_NATURAL', 'Monta natural'],
+    ['MONTA_CONTROLADA', 'Monta controlada'],
+    ['IA', 'IA'],
+    ['IATF', 'IATF'],
+    ['TE', 'TE'],
+    ['FIV', 'FIV'],
+  ];
 
   const toggleResult = (res: string) => {
     const newResults = filters.results?.includes(res)
@@ -55,6 +64,7 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
   const handleClear = () => {
     setFilters({
       tipo_evento: 'all',
+      metodo_cobertura: '',
       results: [],
       minECC: 1,
       maxECC: 5,
@@ -146,6 +156,29 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
                   {t.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="tauze-filter-section">
+            <label className="tauze-filter-label">Método de cobertura</label>
+            <div className="tauze-tag-cloud">
+              {metodos.map(([valor, rotulo]) => {
+                const ativo = (filters.metodo_cobertura ?? '') === valor;
+                return (
+                  <button
+                    key={valor || 'todos'}
+                    className={`tauze-tag-chip ${ativo ? 'active' : ''}`}
+                    onClick={() => setFilters({ ...filters, metodo_cobertura: valor })}
+                    style={{
+                      borderColor: ativo ? '#ec4899' : 'hsl(var(--border))',
+                      background: ativo ? '#ec4899' : 'hsl(var(--bg-card))',
+                      color: ativo ? 'white' : 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    {rotulo}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

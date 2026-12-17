@@ -124,6 +124,7 @@ export const useSaaSAdminBilling = (user?: any) => {
       }
 
       await logAudit({
+        direto: true,
         tenant_id: formData.tenant_id,
         user_id: user?.id,
         action: 'INVOICE_CREATED',
@@ -171,6 +172,7 @@ export const useSaaSAdminBilling = (user?: any) => {
       await fetchInvoices();
 
       await logAudit({
+        direto: true,
         tenant_id: invoice.tenant_id,
         user_id: user?.id,
         action: 'INVOICE_PAID',
@@ -209,6 +211,7 @@ export const useSaaSAdminBilling = (user?: any) => {
       }
 
       await logAudit({
+        direto: true,
         tenant_id: invoice.tenant_id,
         user_id: user?.id,
         action: 'INVOICE_BLOCKED',
@@ -251,6 +254,7 @@ export const useSaaSAdminBilling = (user?: any) => {
       }
 
       await logAudit({
+        direto: true,
         tenant_id: '00000000-0000-0000-0000-000000000000',
         user_id: userId,
         action: 'BILLING_REPROCESS',
@@ -290,6 +294,7 @@ export const useSaaSAdminBilling = (user?: any) => {
       await pagarFaturaExistente(invoice.id, invoice.forma ?? undefined);
 
       await logAudit({
+        direto: true,
         tenant_id: invoice.tenant_id,
         user_id: user?.id,
         action: 'INVOICE_RESENT',

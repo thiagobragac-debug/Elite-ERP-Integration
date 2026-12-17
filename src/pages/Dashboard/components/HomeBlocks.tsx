@@ -230,7 +230,10 @@ export const QuickActions: React.FC<{
 
 // ── Análise estratégica (projeção por lote, desvio de meta, carência) ───────
 
-export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number }> = ({ d, gmdMeta }) => {
+export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number | null }> = ({
+  d,
+  gmdMeta,
+}) => {
   const navigate = useNavigate();
   const hoje = getTodayStr();
 
@@ -251,7 +254,8 @@ export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number }> = ({ 
   }
 
   const g = d.gmd?.gmd;
-  const desvio = g === null || g === undefined ? null : ((g - gmdMeta) / gmdMeta) * 100;
+  const desvio =
+    g === null || g === undefined || gmdMeta === null ? null : ((g - gmdMeta) / gmdMeta) * 100;
   const carencia = d.resumo ? Number(d.resumo.carencia_animais) : NaN;
 
   return (
@@ -289,7 +293,11 @@ export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number }> = ({ 
         <div className="i-value">
           {desvio === null ? '---' : `${desvio > 0 ? '+' : ''}${fmtNum(desvio, 1)}%`}
         </div>
-        <div className="i-footer">Meta {fmtNum(gmdMeta, 2)} kg/dia (ajuste no Studio)</div>
+        <div className="i-footer">
+          {gmdMeta === null
+            ? 'Defina a meta no lote ou no Studio'
+            : `Meta ${fmtNum(gmdMeta, 2)} kg/dia`}
+        </div>
       </div>
 
       <div

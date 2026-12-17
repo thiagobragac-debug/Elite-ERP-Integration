@@ -45,11 +45,12 @@ import { useCepea } from '../../contexts/CepeaContext';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { pesagens as pesagensHandler } from '../../hooks/report-handlers/bovinocultura';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { TIPOS_PESAGEM, gmdDoPar } from '../../utils/curral';
 import {
   WEIGHT_CLASS_LABELS,
   arrobaPriceStorageKey,
   arrobasCarcaca,
-  computeGmd,
   getCarcassYield,
   getSlaughterTarget,
   gmdLevel,
@@ -57,6 +58,7 @@ import {
   parseLocalDate,
   projectDaysToTarget,
 } from '../../utils/zootecnia';
+import { hojeBrasilia } from '../../utils/date';
 
 interface WeightRecord {
   id: string;
@@ -878,6 +880,7 @@ export const WeightManagement: React.FC = () => {
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const { state: scaleState } = useScale();
 
+  const { quebraJejumPct } = useParametrosPecuaria();
   const [selectedLotId, setSelectedLotId] = useState<string>('all');
   const [page, setPage] = useState(1);
   const pageSize = 12;
@@ -973,14 +976,21 @@ export const WeightManagement: React.FC = () => {
       let status: 'success' | 'warning' | 'info' = 'info';
 
       if (prev) {
-        const gmdVal = computeGmd(
-          Number(p.peso),
-          p.data_pesagem,
-          Number(prev.peso),
-          prev.data_pesagem
+        // REB-34: par que mistura peso cheio e em jejum converte o cheio (GMD "ajustado").
+        const par = gmdDoPar(
+          {
+            pesoAtual: Number(p.peso),
+            jejumAtual: p.em_jejum === true,
+            pesoAnterior: Number(prev.peso),
+            jejumAnterior: prev.em_jejum === true,
+            dataAtual: p.data_pesagem,
+            dataAnterior: prev.data_pesagem,
+          },
+          quebraJejumPct
         );
+        const gmdVal = par.gmd;
         if (gmdVal !== null) {
-          gmdText = ` | GMD: ${gmdVal.toFixed(2)} kg/dia`;
+          gmdText = ` | GMD: ${gmdVal.toFixed(2)} kg/dia${par.ajustado ? ' (ajustado: jejum)' : ''}`;
           const level = gmdLevel(gmdVal);
           status = level === 'high' ? 'success' : level === 'medium' ? 'info' : 'warning';
         }
@@ -990,12 +1000,16 @@ export const WeightManagement: React.FC = () => {
         id: p.id,
         date: p.data_pesagem,
         title: `Pesagem: ${Number(p.peso).toFixed(1)} kg`,
-        subtitle: `${p.observacao || 'Pesagem de rotina'}${gmdText}`,
+        subtitle: `${p.observacao || 'Pesagem de rotina'}${
+          p.tipo && p.tipo !== 'ROTINA'
+            ? ` | ${TIPOS_PESAGEM.find((t) => t.value === p.tipo)?.label ?? p.tipo}`
+            : ''
+        }${p.em_jejum ? ' | em jejum' : ''}${gmdText}`,
         value: `${Number(p.peso).toFixed(1)} kg`,
         status,
       };
     });
-  }, [rawHistoryItems]);
+  }, [rawHistoryItems, quebraJejumPct]);
 
   // ── Filtros enviados ao SERVIDOR (antes da paginação) ─────────────────────
   const reportFilters = useMemo(
@@ -1206,6 +1220,9 @@ export const WeightManagement: React.FC = () => {
       peso: parseFloat(formData.peso),
       data_pesagem: formData.data_pesagem,
       observacao: formData.observacao ? String(formData.observacao).trim() : null,
+      // REB-34: tipo e condição da pesagem (a origem MANUAL só entra na criação)
+      tipo: formData.tipo || 'ROTINA',
+      em_jejum: !!formData.em_jejum,
     };
 
     // "Substituir" (pesagem duplicada no dia) chega como _replaceId => é uma ATUALIZAÇÃO
@@ -1221,9 +1238,7 @@ export const WeightManagement: React.FC = () => {
     // Mesmas regras do servidor (gatilho de pesagens): sem data futura e sem data anterior
     // à entrada do animal. Falhar aqui devolve a mensagem clara ao formulário.
     const dia = String(formData.data_pesagem || '');
-    const hojeIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0];
+    const hojeIso = hojeBrasilia();
     if (dia && dia > hojeIso) {
       toast.error('❌ Data da pesagem no futuro. Informe hoje ou uma data passada.');
       throw new Error('Data da pesagem no futuro.');
@@ -1240,7 +1255,9 @@ export const WeightManagement: React.FC = () => {
     if (editId) {
       await saveWeightMutation.mutateAsync({ payload, id: editId });
     } else {
-      await saveWeightMutation.mutateAsync({ payload: { ...payload, ...insertPayload } });
+      await saveWeightMutation.mutateAsync({
+        payload: { ...payload, origem: 'MANUAL', ...insertPayload },
+      });
     }
     toast.success(editId ? 'Pesagem atualizada.' : 'Pesagem registrada.');
   };
@@ -1324,6 +1341,9 @@ export const WeightManagement: React.FC = () => {
           ? (parseLocalDate(item.data_anterior)?.toLocaleDateString('pt-BR') ?? '')
           : '',
         'GMD (kg/dia)': item.gmd != null ? Number(Number(item.gmd).toFixed(3)) : '',
+        'GMD ajustado (jejum)': item.gmd_ajustado ? 'Sim' : '',
+        Tipo: TIPOS_PESAGEM.find((t) => t.value === item.tipo)?.label ?? '',
+        'Em jejum': item.em_jejum ? 'Sim' : '',
         Observação: item.observacao || '',
       }));
       if (format === 'csv') {
@@ -1770,9 +1790,26 @@ export const WeightManagement: React.FC = () => {
             {activeFilterCount} filtro{activeFilterCount !== 1 ? 's' : ''} ativo
             {activeFilterCount !== 1 ? 's' : ''}
             {filterValues.performanceLevel !== 'all'
-              ? ' (o de GMD vale para a página exibida)'
+              ? ' (o de GMD vale só para a página exibida)'
               : ''}
           </span>
+          {filterValues.performanceLevel !== 'all' && (
+            <span
+              role="status"
+              data-testid="aviso-filtro-gmd"
+              style={{
+                color: '#b45309',
+                background: 'hsl(38 92% 50% / 0.12)',
+                borderRadius: '6px',
+                padding: '2px 8px',
+                fontWeight: 700,
+              }}
+            >
+              Filtro de GMD aplicado só nesta página: {filteredWeighings.length} de{' '}
+              {weighings.length} pesagens exibidas (página {page}). O total e a paginação contam
+              todas; a exportação respeita o filtro em todas as páginas.
+            </span>
+          )}
           <button
             onClick={clearAllFilters}
             style={{

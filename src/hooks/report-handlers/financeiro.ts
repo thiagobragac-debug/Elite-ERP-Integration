@@ -12,8 +12,8 @@ import {
   buildSparkline,
   fmtBRL as fmt,
 } from '../../utils/report-utils';
-import { formatDateBR } from '../../utils/date';
-import { hojeBrasilia, somarDias } from '../../utils/fluxoCaixaProjecao';
+import { formatDateBR, hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
+import { somarDias } from '../../utils/fluxoCaixaProjecao';
 
 /**
  * Financeiro: Fluxo de Caixa
@@ -284,7 +284,7 @@ export const extratoBancario: ReportHandler = async (
       stats: [
         {
           label: 'Saldo Consolidado',
-          subtitle: _lastBankDate ? `Sincronizado em ${_lastBankDate}` : `Posição em ${todayBR()}`,
+          subtitle: _lastBankDate ? `Atualizado em ${_lastBankDate}` : `Posição em ${todayBR()}`,
           sparkline: spContas,
           value: saldoTotal !== 0 ? fmt(saldoTotal) : '---',
           change: saldoTotal > 0 ? 'Total auditado' : saldoTotal < 0 ? 'Negativo!' : 'Sem saldo',
@@ -308,13 +308,11 @@ export const extratoBancario: ReportHandler = async (
           trend: 'neutral' as const,
         },
         {
-          label: 'Bancos Conectados',
-          subtitle: _lastBankDate
-            ? `Sincronizado em ${_lastBankDate}`
-            : `Sincronizado em ${todayBR()}`,
+          label: 'Contas cadastradas',
+          subtitle: `Posição em ${todayBR()}`,
           sparkline: spContas,
           value: contasRes.count !== null && contasRes.count > 0 ? String(contasRes.count) : '---',
-          change: contasRes.count > 0 ? 'Sincronizado' : 'Nenhuma conta',
+          change: contasRes.count > 0 ? 'Contas bancárias' : 'Nenhuma conta',
           trend: 'neutral' as const,
         },
       ],
@@ -338,9 +336,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
 
   try {
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const today = new Date().toISOString().split('T')[0];
+    const today = hojeBrasilia();
 
-    const [bankRes, payableRes, receivableRes] = await Promise.all([
+    const [bankRes, payableRes, receivableRes, indRes] = await Promise.all([
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
           p_tenant_id: tenantId,
@@ -351,15 +349,26 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
         supabase
           .from('contas_pagar')
           .select('valor_total, valor_baixado, status, data_vencimento, data_pagamento')
-          .match(scope) as unknown as Promise<any>
+          .match(scope)
+          .order('data_vencimento', { ascending: false })
+          .limit(500) as unknown as Promise<any>
       ),
       withTimeout(
         supabase
           .from('contas_receber')
           .select('valor_total, valor_baixado, status, data_vencimento, data_recebimento')
-          .match(scope) as unknown as Promise<any>
+          .match(scope)
+          .order('data_vencimento', { ascending: false })
+          .limit(500) as unknown as Promise<any>
+      ),
+      // FIN-17: totais somados no servidor (a lista acima só serve para o minigráfico, limitada a 500).
+      withTimeout(
+        supabase.rpc('financeiro_indicadores', {
+          p_fazenda: fazendaId ?? null,
+        }) as unknown as Promise<any>
       ),
     ]);
+    const ind = indRes?.error ? null : (indRes?.data as Record<string, number> | null);
 
     const totalBalance = Number(bankRes.data?.saldo_total || bankRes.data?.total_balance || 0);
 
@@ -367,21 +376,29 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     const receivables = receivableRes.data || [];
 
     // em aberto = PENDENTE (pagar) / PENDENTE (receber); cancelados e baixados ficam de fora
-    const totalPayable = payables
-      .filter((p: any) => p.status === 'PENDENTE')
-      .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
+    const totalPayable = ind
+      ? Number(ind.a_pagar_aberto || 0)
+      : payables
+          .filter((p: any) => p.status === 'PENDENTE')
+          .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
 
-    const totalReceivable = receivables
-      .filter((r: any) => r.status === 'PENDENTE')
-      .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
+    const totalReceivable = ind
+      ? Number(ind.a_receber_aberto || 0)
+      : receivables
+          .filter((r: any) => r.status === 'PENDENTE')
+          .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
 
-    const overduePayable = payables.filter(
-      (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
-    ).length;
+    const overduePayable = ind
+      ? Number(ind.a_pagar_vencidos || 0)
+      : payables.filter(
+          (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
+        ).length;
 
-    const overdueReceivable = receivables.filter(
-      (r: any) => r.status === 'PENDENTE' && r.data_vencimento && r.data_vencimento < today
-    ).length;
+    const overdueReceivable = ind
+      ? Number(ind.a_receber_vencidos || 0)
+      : receivables.filter(
+          (r: any) => r.status === 'PENDENTE' && r.data_vencimento && r.data_vencimento < today
+        ).length;
 
     // Índice de Liquidez Corrente: (Caixa + A Receber) / A Pagar
     const currentRatio =
@@ -392,23 +409,24 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           : 0;
 
     // Valores REALIZADOS nos últimos 90 dias (data de pagamento/recebimento efetiva).
-    const limite90 = new Date();
-    limite90.setDate(limite90.getDate() - 90);
-    const desde90 = limite90.toISOString().split('T')[0];
-    const pagos90 = payables
+    const desde90 = hojeMaisDiasBrasilia(-90);
+    const pagos90Local = payables
       .filter(
         (p: any) =>
           p.status === 'PAGO' &&
           String(p.data_pagamento || p.data_vencimento || '').slice(0, 10) >= desde90
       )
       .reduce((acc: number, p: any) => acc + Number(p.valor_baixado ?? p.valor_total ?? 0), 0);
-    const recebidos90 = receivables
+    const recebidos90Local = receivables
       .filter(
         (r: any) =>
           r.status === 'RECEBIDO' &&
           String(r.data_recebimento || r.data_vencimento || '').slice(0, 10) >= desde90
       )
       .reduce((acc: number, r: any) => acc + Number(r.valor_baixado ?? r.valor_total ?? 0), 0);
+
+    const pagos90 = ind ? Number(ind.pago_90 || 0) : pagos90Local;
+    const recebidos90 = ind ? Number(ind.recebido_90 || 0) : recebidos90Local;
 
     // Runway: saldo ÷ média mensal do que realmente foi pago nos últimos 90 dias.
     const monthlyBurn = pagos90 / 3;
@@ -451,8 +469,8 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             currentRatio < 1.5 && {
               id: 4,
               type: 'warning',
-              title: 'Liquidez Abaixo do Ideal',
-              desc: `Índice de liquidez em ${currentRatio.toFixed(2)} (ideal > 1.5). Reforçar capital de giro.`,
+              title: 'Pouca folga para pagar as contas',
+              desc: `O saldo mais o que há a receber cobre ${currentRatio.toFixed(2).replace('.', ',')} vez(es) o que há a pagar. Vale reforçar o capital de giro.`,
               impact: 'ALTO',
               color: '#ef4444',
             },
@@ -500,7 +518,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
         },
         {
           id: 'runway',
-          label: 'Runway (Fôlego)',
+          label: 'Quanto tempo o caixa aguenta',
           subtitle: 'Saldo ÷ média mensal paga (90 dias)',
           sparkline: spPay,
           value: runway ? `${runway} meses` : '---',
@@ -512,12 +530,12 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           trend: runway && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
           progress: runway ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,
-          periodLabel: 'Autonomia de Caixa',
+          periodLabel: 'Dá para pagar as contas por esse tempo',
         },
         {
           id: 'liquidez',
-          label: 'Índice de Liquidez',
-          subtitle: `Calculado em ${todayBR()}`,
+          label: 'Folga para pagar as contas',
+          subtitle: `(A receber + saldo) ÷ a pagar, em ${todayBR()}`,
           sparkline: spReceive,
           value: currentRatio > 0 ? currentRatio.toFixed(2) : '---',
           change:
@@ -530,7 +548,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
                 : ('neutral' as const),
           color: '#f59e0b',
           progress: currentRatio > 0 ? Math.min(100, (currentRatio / 3) * 100) : 0,
-          periodLabel: 'Meta: > 1.50',
+          periodLabel: 'Acima de 1 cobre tudo o que há a pagar',
         },
       ],
       columns,

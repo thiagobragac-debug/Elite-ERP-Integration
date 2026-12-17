@@ -25,9 +25,9 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { normalizarPropostas, brl } from '../../pages/Purchasing/utils/cotacao';
+import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 interface PurchaseOrderFormProps {
   isOpen: boolean;
@@ -323,7 +323,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       date.setDate(date.getDate() + 30 * i);
       newList.push({
         id: i,
-        dueDate: date.toISOString().split('T')[0],
+        dueDate: hojeMaisDiasBrasilia(30 * i),
         value:
           i === count
             ? parseFloat((totalLiquido - valuePerInstallment * (count - 1)).toFixed(2))

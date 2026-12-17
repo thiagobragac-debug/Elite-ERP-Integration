@@ -274,8 +274,8 @@ export const RelocateConfirmModal: React.FC<RelocateConfirmModalProps> = ({
                 size={14}
                 style={{ color: 'hsl(var(--brand))', flexShrink: 0, marginTop: '1px' }}
               />
-              Esta operação é irreversível pelo sistema. O histórico de rastreabilidade será
-              registrado com data e usuário.
+              O histórico de rastreabilidade será registrado com data e usuário. Se foi lançado por
+              engano, a ficha do animal tem "Estornar mov. de lote" (pede o motivo).
             </div>
 
             {/* Botões de ação */}

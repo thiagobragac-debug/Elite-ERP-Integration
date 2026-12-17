@@ -1,5 +1,6 @@
-// xlsx, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
+// exceljs, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from './date';
 
 /** Data de hoje (AAAA-MM-DD) no fuso local — toISOString() usa UTC e, no Brasil, vira "amanhã" após as 21h. */
 const hojeLocal = (): string => {
@@ -76,13 +77,21 @@ export const exportToExcel = async (data: any[], filename: string): Promise<void
     return;
   }
 
-  const XLSX = await import('xlsx');
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Dados');
+  const { montarXlsx } = await import('./planilha');
+  const bytes = await montarXlsx(data, 'Dados');
 
   // Download file
-  XLSX.writeFile(workbook, `${filename}_${hojeLocal()}.xlsx`);
+  const blob = new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${filename}_${hojeLocal()}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 };
 
 /**
@@ -195,7 +204,7 @@ export const exportToBrazilianCSV = (data: any[], columns: any[], title: string)
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
 
-  const fileName = `${title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+  const fileName = `${title.replace(/\s+/g, '_')}_${hojeBrasilia()}.csv`;
 
   link.setAttribute('href', url);
   link.setAttribute('download', fileName);

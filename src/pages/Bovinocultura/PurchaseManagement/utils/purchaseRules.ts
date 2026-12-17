@@ -694,3 +694,107 @@ export const categoriaDoAnimalComprado = (
   }
   return cat;
 };
+
+// ── Acerto da compra pelo peso de chegada (PCT-18, CPA-02) ───────────────────
+
+/** De que peso o valor da compra sai: balança do vendedor, balança da fazenda ou origem com quebra combinada. */
+export type BasePeso = 'ORIGEM' | 'DESTINO' | 'ORIGEM_COM_QUEBRA';
+export type MorteTransportePor = 'COMPRADOR' | 'VENDEDOR';
+
+export const BASE_PESO_LABEL: Record<BasePeso, string> = {
+  ORIGEM: 'Peso de origem (balança do vendedor)',
+  DESTINO: 'Peso de chegada (balança da fazenda)',
+  ORIGEM_COM_QUEBRA: 'Peso de origem com quebra combinada',
+};
+
+export interface EntradaAcertoChegada {
+  forma: FormaNegociacao | null;
+  /** Preço combinado: R$/@ viva (ARROBA) ou R$/kg (KG). */
+  precoNegociado: number | null;
+  /** R$/@ viva equivalente gravado na compra (usado quando o preço digitado não foi guardado). */
+  precoArroba: number | null;
+  basePeso: BasePeso;
+  quebraCombinadaPct: number | null;
+  morteTransportePor: MorteTransportePor;
+  /** Valor da compra no registro (antes do acerto). */
+  valorOriginal: number;
+  cabecasCompradas: number;
+  pesoOrigemKg: number;
+  /** Peso total dos que chegaram vivos (null = não pesou). */
+  pesoChegadaKg: number | null;
+  mortos: number;
+}
+
+/**
+ * Valor final da compra na chegada. Espelha rpc_concluir_compra_animais: devolve null quando nada muda
+ * (base de origem e sem morte por conta do vendedor) ou quando falta dado para recalcular.
+ */
+export const valorFinalNaChegada = (e: EntradaAcertoChegada): number | null => {
+  const vivos = e.cabecasCompradas - e.mortos;
+  if (e.basePeso === 'ORIGEM' && !(e.morteTransportePor === 'VENDEDOR' && e.mortos > 0)) {
+    return null;
+  }
+  const precoKg =
+    e.forma === 'KG'
+      ? (e.precoNegociado ?? (e.precoArroba ?? 0) / KG_POR_ARROBA_VIVA)
+      : e.forma === 'ARROBA'
+        ? (e.precoNegociado ?? e.precoArroba ?? 0) / KG_POR_ARROBA_VIVA
+        : 0;
+  let cheio: number;
+  if (e.basePeso === 'DESTINO') {
+    if (!e.pesoChegadaKg || vivos <= 0 || precoKg <= 0) {
+      return null;
+    }
+    cheio = precoKg * (e.pesoChegadaKg / vivos) * e.cabecasCompradas;
+  } else if (e.basePeso === 'ORIGEM_COM_QUEBRA') {
+    if (precoKg <= 0 || e.pesoOrigemKg <= 0) {
+      return null;
+    }
+    cheio = precoKg * e.pesoOrigemKg * (1 - (e.quebraCombinadaPct ?? 0) / 100);
+  } else {
+    cheio = e.valorOriginal;
+  }
+  if (e.morteTransportePor === 'VENDEDOR' && e.mortos > 0 && e.cabecasCompradas > 0) {
+    return round2((cheio * vivos) / e.cabecasCompradas);
+  }
+  return round2(cheio);
+};
+
+/** Quebra fora da faixa esperada pede confirmação do peso (VIVO-02): ganho de peso ou perda acima de 10%. */
+export const QUEBRA_ESPERADA = { min: 2, max: 8 } as const;
+export const quebraPedeConfirmacao = (quebraPct: number | null | undefined): boolean =>
+  typeof quebraPct === 'number' && (quebraPct < 0 || quebraPct > 10);
+
+/**
+ * Rateio do custo de aquisição do lote entre os animais (CPA-03).
+ * Comprando por arroba ou por kg, o animal mais pesado custou mais: o custo de cada um
+ * é proporcional ao seu peso. Sem peso de todos os animais, ou em compra por cabeça/total,
+ * o rateio é igual. Arredonda a 2 casas e joga a diferença de centavos no animal de maior custo,
+ * para a soma bater exatamente com o custo do lote.
+ */
+export const ratearCustoPorAnimal = (
+  custoTotal: number,
+  pesos: Array<number | null | undefined>,
+  forma: FormaNegociacao | string
+): number[] => {
+  const n = pesos.length;
+  if (n === 0 || !(custoTotal > 0)) {
+    return pesos.map(() => 0);
+  }
+  const p = pesos.map((w) => (Number.isFinite(Number(w)) ? Number(w) : 0));
+  const somaPesos = p.reduce((s, w) => s + w, 0);
+  const porPeso = (forma === 'ARROBA' || forma === 'KG') && p.every((w) => w > 0) && somaPesos > 0;
+  const bruto = p.map((w) => (porPeso ? (custoTotal * w) / somaPesos : custoTotal / n));
+  const arred = bruto.map(round2);
+  const dif = round2(round2(custoTotal) - arred.reduce((s, v) => s + v, 0));
+  if (dif !== 0) {
+    let iMax = 0;
+    arred.forEach((v, i) => {
+      if (v > arred[iMax]) {
+        iMax = i;
+      }
+    });
+    arred[iMax] = round2(arred[iMax] + dif);
+  }
+  return arred;
+};

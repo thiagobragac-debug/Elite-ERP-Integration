@@ -27,10 +27,51 @@ export function linhaCsv(valores: unknown[]): string {
   return valores.map(celulaCsv).join(SEPARADOR);
 }
 
+/** Primeira parte de um CSV: BOM + cabeçalho com as colunas na ordem do catálogo. */
+export function cabecalhoCsv(colunas: string[]): string {
+  return `${BOM}${linhaCsv(colunas)}\r\n`;
+}
+
+/** Um pedaço do corpo do CSV (uma página de linhas): cada linha termina em CRLF. Permite montar o arquivo aos poucos. */
+export function linhasCsv(colunas: string[], linhas: Array<Record<string, unknown>>): string {
+  return linhas.map((l) => `${linhaCsv(colunas.map((c) => l[c]))}\r\n`).join('');
+}
+
 /** CSV completo de uma tabela: cabeçalho com as colunas na ordem do catálogo. */
 export function montarCsv(colunas: string[], linhas: Array<Record<string, unknown>>): string {
-  const corpo = linhas.map((l) => linhaCsv(colunas.map((c) => l[c])));
-  return `${BOM + [linhaCsv(colunas), ...corpo].join('\r\n')}\r\n`;
+  return cabecalhoCsv(colunas) + linhasCsv(colunas, linhas);
+}
+
+/**
+ * Exportação em fluxo (conta grande): grava cada arquivo do ZIP aos poucos, comprimindo página a página, em vez de
+ * juntar todas as tabelas em memória antes de compactar. `zip` é o Zip do fflate; `novoArquivo` cria a entrada
+ * (ZipDeflate). Aqui só entra a ordem das chamadas, para o vitest cobrir sem a biblioteca.
+ */
+export interface EntradaZip {
+  push(dados: Uint8Array, final?: boolean): void;
+}
+export interface ZipEmFluxo {
+  add(entrada: EntradaZip): void;
+}
+export async function gravarArquivoEmFluxo(
+  zip: ZipEmFluxo,
+  novoArquivo: (nome: string) => EntradaZip,
+  nome: string,
+  codificar: (texto: string) => Uint8Array,
+  partes: AsyncIterable<string>
+): Promise<void> {
+  const entrada = novoArquivo(nome);
+  zip.add(entrada);
+  try {
+    for await (const parte of partes) {
+      if (parte.length > 0) {
+        entrada.push(codificar(parte), false);
+      }
+    }
+  } finally {
+    // fecha a entrada mesmo se a leitura falhar no meio: o ZIP continua válido (o arquivo fica só com o que foi lido)
+    entrada.push(new Uint8Array(0), true);
+  }
 }
 
 /** Nome do arquivo dentro do ZIP: só letras minúsculas, números e sublinhado. */
@@ -66,7 +107,7 @@ export function textoLeiaMe(empresa: string, geradoEm: Date, tabelas: ResumoTabe
   if (comErro.length > 0) {
     linhas.push(
       '',
-      'ATENÇÃO: estas tabelas não puderam ser lidas e ficaram de fora. Gere a exportação de novo ou fale com o suporte:',
+      'ATENÇÃO: estas tabelas não puderam ser lidas por inteiro e podem estar ausentes ou incompletas. Gere a exportação de novo ou fale com o suporte:',
       ...comErro.map((t) => `  - ${t.tabela}: ${t.erro}`)
     );
   }

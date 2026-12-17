@@ -1,6 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Archive, Check, Edit3, FileText, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  Check,
+  Edit3,
+  FileText,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -8,6 +19,14 @@ import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR } from '../../../utils/date';
+import { supabase } from '../../../lib/supabase';
+import {
+  ContaPagarCampos,
+  contaPagarInicial,
+  faltaNaContaPagar,
+  type DadosContaPagar,
+} from '../../../components/Forms/ContaPagarCampos';
+import { useOperators } from '../hooks/useOperators';
 import {
   SITUACAO_DOCUMENTO,
   TIPOS_DOCUMENTO,
@@ -27,8 +46,15 @@ const diasTexto = (d: number) =>
 
 /** Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso de vencimento. */
 export const Documents: React.FC = () => {
-  const { documentos, loading, saveDocument, isSaving, toggleDocument, deleteDocument } =
-    useDocuments();
+  const {
+    documentos,
+    loading,
+    saveDocument,
+    renewDocument,
+    isSaving,
+    toggleDocument,
+    deleteDocument,
+  } = useDocuments();
   const { maquinas } = useMaquinasOpcoes();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -39,13 +65,14 @@ export const Documents: React.FC = () => {
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<DocumentoFrota | null>(null);
   const [chave, setChave] = useState(0);
+  const [renovando, setRenovando] = useState(false);
 
   const linhas = useMemo(() => {
     const t = busca.trim().toLowerCase();
     return documentos.filter(
       (d) =>
         !t ||
-        d.maquina_nome.toLowerCase().includes(t) ||
+        (d.maquina_nome || d.operador_nome || '').toLowerCase().includes(t) ||
         (d.maquina_placa || '').toLowerCase().includes(t) ||
         (d.numero || '').toLowerCase().includes(t) ||
         TIPOS_DOCUMENTO[d.tipo].toLowerCase().includes(t)
@@ -54,16 +81,31 @@ export const Documents: React.FC = () => {
   const vencidos = documentos.filter((d) => d.ativo && d.situacao === 'VENCIDO').length;
   const aVencer = documentos.filter((d) => d.ativo && d.situacao === 'VENCE_EM_BREVE').length;
 
-  const abrir = (d: DocumentoFrota | null) => {
+  const abrir = (d: DocumentoFrota | null, renovar = false) => {
+    setRenovando(renovar);
     setEmEdicao(d);
     setChave((n) => n + 1);
     setAberto(true);
   };
 
+  const abrirArquivo = async (d: DocumentoFrota) => {
+    if (!d.arquivo_path) {
+      return;
+    }
+    const { data, error } = await supabase.storage
+      .from('frota-documentos')
+      .createSignedUrl(d.arquivo_path, 120);
+    if (error || !data?.signedUrl) {
+      toast.error('Não foi possível abrir o arquivo.');
+      return;
+    }
+    window.open(data.signedUrl, '_blank', 'noopener');
+  };
+
   const excluir = async (d: DocumentoFrota) => {
     const ok = await confirm({
       title: 'Excluir documento',
-      description: `${TIPOS_DOCUMENTO[d.tipo]} de ${d.maquina_nome} sai do histórico. Para só tirar dos avisos (documento substituído por um novo), use Arquivar.`,
+      description: `${TIPOS_DOCUMENTO[d.tipo]} de ${d.maquina_nome || d.operador_nome} sai do histórico${d.conta_pagar_id ? ' e a conta a pagar dele também é removida (se ainda não foi paga)' : ''}. Para só tirar dos avisos (documento substituído por um novo), use Arquivar.`,
       confirmText: 'Excluir',
       cancelText: 'Voltar',
       variant: 'danger',
@@ -137,9 +179,9 @@ export const Documents: React.FC = () => {
                   opacity: d.ativo ? 1 : 0.55,
                 }}
               >
-                <span style={{ fontWeight: 800 }}>{d.maquina_nome}</span>
+                <span style={{ fontWeight: 800 }}>{d.maquina_nome || d.operador_nome}</span>
                 <span className="sub-meta" style={{ fontSize: '11px' }}>
-                  {d.maquina_placa || 'Sem placa'}
+                  {d.operador_id && !d.maquina_id ? 'Operador' : d.maquina_placa || 'Sem placa'}
                   {!d.ativo ? ' · arquivado' : ''}
                 </span>
               </div>
@@ -205,6 +247,16 @@ export const Documents: React.FC = () => {
                 <Edit3 size={18} />
               </button>
             )}
+            {d.arquivo_path && (
+              <button className="action-dot" title="Abrir arquivo" onClick={() => abrirArquivo(d)}>
+                <Paperclip size={18} />
+              </button>
+            )}
+            {podeEscrever && d.ativo && (
+              <button className="action-dot" title="Renovar" onClick={() => abrir(d, true)}>
+                <RefreshCw size={18} />
+              </button>
+            )}
             {podeEscrever && (
               <button
                 className="action-dot"
@@ -227,13 +279,18 @@ export const Documents: React.FC = () => {
         key={`doc-${chave}`}
         isOpen={aberto}
         item={emEdicao}
+        renovando={renovando}
         isSaving={isSaving}
         maquinas={maquinas.map((m) => ({
           value: m.id,
           label: m.placa ? `${m.nome} (${m.placa})` : m.nome,
         }))}
         onClose={() => setAberto(false)}
-        onSubmit={(d) => saveDocument(d, { onSuccess: () => setAberto(false) })}
+        onSubmit={(d) =>
+          renovando && emEdicao
+            ? renewDocument({ ...d, renovaId: emEdicao.id }, { onSuccess: () => setAberto(false) })
+            : saveDocument(d, { onSuccess: () => setAberto(false) })
+        }
       />
     </div>
   );
@@ -242,25 +299,53 @@ export const Documents: React.FC = () => {
 const DocumentForm: React.FC<{
   isOpen: boolean;
   item: DocumentoFrota | null;
+  renovando: boolean;
   isSaving: boolean;
   maquinas: { value: string; label: string }[];
   onClose: () => void;
   onSubmit: (d: DadosDocumento) => void;
-}> = ({ isOpen, item, isSaving, maquinas, onClose, onSubmit }) => {
+}> = ({ isOpen, item, renovando, isSaving, maquinas, onClose, onSubmit }) => {
+  const { operadores } = useOperators();
+  const [alvo, setAlvo] = useState<'MAQUINA' | 'OPERADOR'>(
+    item && !item.maquina_id && item.operador_id ? 'OPERADOR' : 'MAQUINA'
+  );
+  const [operador, setOperador] = useState(item?.operador_id || '');
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [gerarConta, setGerarConta] = useState(false);
+  const [conta, setConta] = useState<DadosContaPagar>(contaPagarInicial());
   const [maquina, setMaquina] = useState(item?.maquina_id || '');
   const [tipo, setTipo] = useState<TipoDocumento>(item?.tipo || 'LICENCIAMENTO');
   const [numero, setNumero] = useState(item?.numero || '');
   const [emissor, setEmissor] = useState(item?.emissor || '');
-  const [emissao, setEmissao] = useState(item?.data_emissao || '');
-  const [validade, setValidade] = useState(item?.validade || '');
+  const [emissao, setEmissao] = useState(renovando ? '' : item?.data_emissao || '');
+  const [validade, setValidade] = useState(renovando ? '' : item?.validade || '');
   const [valor, setValor] = useState(item?.valor != null ? String(item.valor) : '');
   const [observacao, setObservacao] = useState(item?.observacao || '');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!maquina) {
+    if (alvo === 'MAQUINA' && !maquina) {
       toast.error('Escolha a máquina do documento.');
       return;
+    }
+    if (alvo === 'OPERADOR' && !operador) {
+      toast.error('Escolha o operador do documento.');
+      return;
+    }
+    if (arquivo && arquivo.size > 10 * 1024 * 1024) {
+      toast.error('O arquivo passa de 10 MB.');
+      return;
+    }
+    if (gerarConta) {
+      if (!valor || Number(valor) <= 0) {
+        toast.error('Informe o valor do documento para gerar a conta a pagar.');
+        return;
+      }
+      const falta = faltaNaContaPagar(conta, 'o fornecedor (seguradora, órgão)');
+      if (falta) {
+        toast.error(falta);
+        return;
+      }
     }
     if (!validade) {
       toast.error('Informe a validade do documento.');
@@ -280,7 +365,10 @@ const DocumentForm: React.FC<{
     }
     onSubmit({
       id: item?.id,
-      maquina_id: maquina,
+      maquina_id: alvo === 'MAQUINA' ? maquina : null,
+      operador_id: alvo === 'OPERADOR' ? operador : null,
+      arquivo,
+      conta: gerarConta ? conta : null,
       tipo,
       numero: numero.trim() || null,
       emissor: emissor.trim() || null,
@@ -296,23 +384,45 @@ const DocumentForm: React.FC<{
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={handleSubmit}
-      title={item ? 'Editar documento' : 'Novo documento'}
-      subtitle="Licenciamento, seguro, tacógrafo ou garantia da máquina."
+      title={renovando ? 'Renovar documento' : item ? 'Editar documento' : 'Novo documento'}
+      subtitle="Licenciamento, IPVA, seguro, RNTRC, tacógrafo, inspeção, treinamento ou garantia."
       icon={FileText}
       loading={isSaving}
-      submitLabel={item ? 'Salvar alterações' : 'Cadastrar'}
+      submitLabel={renovando ? 'Renovar' : item ? 'Salvar alterações' : 'Cadastrar'}
       iconSubmit={Check}
     >
       <section className="tauze-form-section" style={{ marginBottom: 0 }}>
         <div className="tauze-input-grid grid-col-2">
+          {!item && (
+            <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+              <label className="tauze-label">Documento de</label>
+              <SearchableSelect
+                value={alvo}
+                onChange={(v: any) => setAlvo(v)}
+                options={[
+                  { value: 'MAQUINA', label: 'Máquina ou veículo' },
+                  { value: 'OPERADOR', label: 'Operador (toxicológico, treinamento...)' },
+                ]}
+              />
+            </div>
+          )}
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="tauze-label">Máquina</label>
-            <SearchableSelect
-              value={maquina}
-              onChange={(v: any) => setMaquina(v)}
-              options={maquinas}
-              placeholder="Selecione a máquina..."
-            />
+            <label className="tauze-label">{alvo === 'MAQUINA' ? 'Máquina' : 'Operador'}</label>
+            {alvo === 'MAQUINA' ? (
+              <SearchableSelect
+                value={maquina}
+                onChange={(v: any) => setMaquina(v)}
+                options={maquinas}
+                placeholder="Selecione a máquina..."
+              />
+            ) : (
+              <SearchableSelect
+                value={operador}
+                onChange={(v: any) => setOperador(v)}
+                options={operadores.map((o) => ({ value: o.id, label: o.nome }))}
+                placeholder="Selecione o operador..."
+              />
+            )}
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Tipo</label>
@@ -367,6 +477,38 @@ const DocumentForm: React.FC<{
               onChange={(e) => setValor(e.target.value)}
             />
           </div>
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="tauze-label">
+              Arquivo (CRLV, apólice, laudo; PDF ou imagem até 10 MB)
+              {item?.arquivo_path && !arquivo ? ' — já há um arquivo anexado' : ''}
+            </label>
+            <input
+              className="tauze-input"
+              type="file"
+              accept="application/pdf,image/*"
+              onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+            />
+          </div>
+          {!renovando && !item?.conta_pagar_id && (
+            <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={gerarConta}
+                  onChange={(e) => setGerarConta(e.target.checked)}
+                />{' '}
+                Gerar conta a pagar do valor
+              </label>
+              {gerarConta && (
+                <ContaPagarCampos
+                  valor={conta}
+                  onChange={setConta}
+                  rotuloFornecedor="Seguradora / órgão / fornecedor"
+                  comDocumento
+                />
+              )}
+            </div>
+          )}
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Observações</label>
             <textarea

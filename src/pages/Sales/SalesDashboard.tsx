@@ -76,8 +76,10 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useLatestMarketQuotes } from '../../hooks/useMarketData';
+import { montarFaturado, somaFaturado } from './faturado';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
+import { dataBrasilia } from '../../utils/date';
 
 export const SalesDashboard: React.FC = () => {
   const { activeFarmId, activeTenantId, isGlobalMode } = useTenant();
@@ -116,6 +118,46 @@ export const SalesDashboard: React.FC = () => {
       allOrdersQuery = applyFarmFilter(allOrdersQuery);
       const allOrdersRes = await allOrdersQuery;
 
+      // VEN-03: faturamento = notas do ano + acertos de romaneio ainda sem nota (não o valor dos pedidos).
+      const inicioAno = `${today.getFullYear()}-01-01`;
+      let notasQuery = supabase
+        .from('notas_saida')
+        .select('valor_total, data_emissao')
+        .eq('tenant_id', activeTenantId)
+        .neq('status', 'canceled')
+        .gte('data_emissao', inicioAno)
+        .limit(5000);
+      notasQuery = applyFarmFilter(notasQuery);
+      let acertosQuery = supabase
+        .from('romaneios')
+        .select('id, valor_bruto, acerto_data')
+        .eq('tenant_id', activeTenantId)
+        .not('acerto_data', 'is', null)
+        .gte('acerto_data', inicioAno)
+        .limit(5000);
+      acertosQuery = applyFarmFilter(acertosQuery);
+      const [notasRes, acertosRes] = await Promise.all([notasQuery, acertosQuery]);
+      const idsAcertos = (acertosRes.data || []).map((r: any) => r.id);
+      const comNotaRes = idsAcertos.length
+        ? await supabase
+            .from('notas_saida')
+            .select('romaneio_id')
+            .eq('tenant_id', activeTenantId)
+            .neq('status', 'canceled')
+            .in('romaneio_id', idsAcertos)
+        : { data: [] as any[] };
+      const faturadoDocs = montarFaturado(
+        (notasRes.data || []) as any[],
+        (acertosRes.data || []) as any[],
+        new Set((comNotaRes.data || []).map((n: any) => n.romaneio_id))
+      );
+
+      // MER-04: caixa de ajuste da B3 (soma dos ajustes lançados nas posições).
+      const hedgeRes = await supabase
+        .from('vw_hedge_posicoes')
+        .select('ajuste_total, status, margem_depositada')
+        .eq('tenant_id', activeTenantId);
+
       // Alertas de preço que já dispararam (avaliados no servidor) nos últimos 7 dias
       const alertsRes = await supabase
         .from('market_alerts')
@@ -140,6 +182,8 @@ export const SalesDashboard: React.FC = () => {
         clients: (clientsRes.data || []) as unknown as Partner[],
         allOrders: (allOrdersRes.data || []) as unknown as SalesOrder[],
         alerts: alertsRes.data || [],
+        faturadoDocs,
+        hedge: (hedgeRes.data || []) as any[],
       };
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
@@ -174,7 +218,7 @@ export const SalesDashboard: React.FC = () => {
           .from('romaneios')
           .select('codigo, preco_acerto, acerto_data')
           .eq('tenant_id', activeTenantId)
-          .eq('acerto_base', 'CARCACA')
+          .in('acerto_base', ['CARCACA', 'CATEGORIA', 'ANIMAL'])
           .gt('preco_acerto', 0)
           .order('acerto_data', { ascending: false })
           .limit(1),
@@ -212,7 +256,7 @@ export const SalesDashboard: React.FC = () => {
     if (!dashboardData) {
       return [
         {
-          label: 'Faturamento Bruto',
+          label: 'Faturado no ano',
           value: 'R$ 0,00',
           icon: DollarSign,
           color: '#10b981',
@@ -265,32 +309,25 @@ export const SalesDashboard: React.FC = () => {
     const sixtyDaysAgo = new Date(now);
     sixtyDaysAgo.setDate(now.getDate() - 60);
 
-    const totalRevenue = allOrders.reduce(
-      (acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0),
-      0
-    );
-
-    const last30Revenue = allOrders
-      .filter((o: SalesOrder) => new Date(o.created_at || '') >= thirtyDaysAgo)
-      .reduce((acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0), 0);
-
-    const prev30Revenue = allOrders
-      .filter(
-        (o: SalesOrder) =>
-          new Date(o.created_at || '') >= sixtyDaysAgo &&
-          new Date(o.created_at || '') < thirtyDaysAgo
-      )
-      .reduce((acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0), 0);
-
+    // Faturado = notas do ano + acertos de romaneio sem nota (VEN-03); pedido não é faturamento.
+    const docs = dashboardData.faturadoDocs ?? [];
+    const totalRevenue = somaFaturado(docs);
+    const emIntervalo = (ini: Date, fim: Date | null) =>
+      docs
+        .filter(
+          (d) =>
+            new Date(`${d.data}T12:00:00`) >= ini && (!fim || new Date(`${d.data}T12:00:00`) < fim)
+        )
+        .reduce((acc, d) => acc + d.valor, 0);
+    const last30Revenue = emIntervalo(thirtyDaysAgo, null);
+    const prev30Revenue = emIntervalo(sixtyDaysAgo, thirtyDaysAgo);
     const revChange = prev30Revenue > 0 ? (last30Revenue / prev30Revenue - 1) * 100 : 0;
 
     const sparklineData = Array.from({ length: 30 }).map((_, i) => {
       const d = new Date(thirtyDaysAgo);
       d.setDate(d.getDate() + i + 1);
-      const dayStr = d.toISOString().split('T')[0];
-      const dayTotal = allOrders
-        .filter((o: SalesOrder) => o.created_at?.startsWith(dayStr))
-        .reduce((acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0), 0);
+      const dayStr = dataBrasilia(d);
+      const dayTotal = docs.filter((x) => x.data === dayStr).reduce((acc, x) => acc + x.valor, 0);
       return {
         value: dayTotal || 0,
         label: d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
@@ -322,7 +359,7 @@ export const SalesDashboard: React.FC = () => {
     const sparklinePipeline = Array.from({ length: 30 }).map((_, i) => {
       const d = new Date(thirtyDaysAgo);
       d.setDate(d.getDate() + i + 1);
-      const dayStr = d.toISOString().split('T')[0];
+      const dayStr = dataBrasilia(d);
       const dayTotal = pendingOrders
         .filter((o: SalesOrder) => o.created_at?.startsWith(dayStr))
         .reduce((acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0), 0);
@@ -337,14 +374,14 @@ export const SalesDashboard: React.FC = () => {
 
     return [
       {
-        label: 'Faturamento Bruto',
+        label: 'Faturado no ano',
         value: totalRevenue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
         icon: DollarSign,
         color: '#10b981',
         progress: totalRevenue > 0 ? 100 : 0,
         change: totalRevenue > 0 ? `${revChange > 0 ? '+' : ''}${revChange.toFixed(1)}%` : '---',
         trend: revChange >= 0 ? 'up' : 'down',
-        periodLabel: 'Acumulado Safra',
+        periodLabel: 'Notas + acertos de romaneio',
         sparkline: totalRevenue > 0 ? sparklineData : [],
       },
       {
@@ -352,7 +389,10 @@ export const SalesDashboard: React.FC = () => {
         value: pendingValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
         icon: Target,
         color: '#3b82f6',
-        progress: totalRevenue > 0 ? Math.min((pendingValue / totalRevenue) * 100, 100) : 0,
+        progress:
+          totalRevenue + pendingValue > 0
+            ? Math.min((pendingValue / (totalRevenue + pendingValue)) * 100, 100)
+            : 0,
         change:
           pendingValue > 0 ? `${pendChange > 0 ? '+' : ''}${pendChange.toFixed(1)}% novas` : '---',
         trend: pendChange >= 0 ? 'up' : 'down',
@@ -368,21 +408,8 @@ export const SalesDashboard: React.FC = () => {
         change: `Ativos: ${activeClients}`,
         trend: 'up' as const,
         periodLabel: 'Base CRM',
-        sparkline:
-          clients?.length > 0
-            ? (() => {
-                const total = clients?.length || 0;
-                return [
-                  Math.max(total - 6, 0),
-                  Math.max(total - 5, 0),
-                  Math.max(total - 4, 0),
-                  Math.max(total - 3, 0),
-                  Math.max(total - 2, 0),
-                  Math.max(total - 1, 0),
-                  total,
-                ].map((v, i) => ({ value: v, label: i < 6 ? `Sem ${i + 1}` : `Hoje: ${v}` }));
-              })()
-            : [],
+        // VEN-15: sem minigráfico — a rampa antiga era inventada (total−6 … total); só mostra série que vem de dado gravado.
+        sparkline: [],
       },
       {
         label: 'Pedidos Entregues',
@@ -399,6 +426,29 @@ export const SalesDashboard: React.FC = () => {
         periodLabel: 'Acumulado do ano',
         sparkline: [],
       },
+      (() => {
+        const hedge = dashboardData.hedge ?? [];
+        const caixa = hedge.reduce((acc: number, h: any) => acc + Number(h.ajuste_total || 0), 0);
+        const abertas = hedge.filter((h: any) => h.status === 'ABERTA');
+        const margem = abertas.reduce(
+          (acc: number, h: any) => acc + Number(h.margem_depositada || 0),
+          0
+        );
+        return {
+          label: 'Caixa de ajuste da B3',
+          value: caixa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+          icon: Target,
+          color: caixa < 0 ? '#ef4444' : '#0ea5e9',
+          progress: 0,
+          change:
+            abertas.length > 0
+              ? `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
+              : 'Sem posição aberta',
+          trend: caixa >= 0 ? ('up' as const) : ('down' as const),
+          periodLabel: 'Ajustes lançados',
+          sparkline: [],
+        };
+      })(),
     ];
   }, [dashboardData]);
 

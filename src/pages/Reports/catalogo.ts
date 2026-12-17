@@ -104,7 +104,7 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     id: '31',
     title: 'DRE Gerencial (competência)',
     icon: DollarSign,
-    desc: 'Resultado do ano por competência: gado e insumo só viram custo quando vendidos ou consumidos. Para escolher o período, use Financeiro > Resultado (DRE).',
+    desc: 'Resultado por competência no período escolhido (sem escolha, do início do ano até hoje): gado e insumo só viram custo quando vendidos ou consumidos.',
   },
   {
     ...FINANCEIRO,
@@ -119,6 +119,48 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     title: 'Contas a Receber',
     icon: BarChart3,
     desc: 'Títulos a receber com cliente, vencimento, valor e situação.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'extrato-por-conta',
+    title: 'Extrato por Conta (fechamento)',
+    icon: DollarSign,
+    desc: 'Saldo inicial, movimentos e saldo final de cada conta no período, com aviso se o saldo cadastrado não bater.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'razao-categoria',
+    title: 'Razão por Categoria e Centro de Custo',
+    icon: BarChart3,
+    desc: 'O que foi recebido e pago no período, por categoria e por centro de custo.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'inadimplencia',
+    title: 'Inadimplência por Idade',
+    icon: BarChart3,
+    desc: 'Contas a receber em aberto por cliente, em faixas de atraso (posição de hoje).',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'fluxo-previsto-realizado',
+    title: 'Fluxo de Caixa Mensal: Previsto x Realizado',
+    icon: BarChart3,
+    desc: 'Por mês: o que vencia (previsto) contra o que foi pago e recebido (realizado), com saldo e acumulado.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'resultado-lote-vendido',
+    title: 'Resultado por Lote Vendido',
+    icon: TrendingUp,
+    desc: 'Receita, custo e margem acumulados dos lotes que já tiveram venda (mesma conta da tela Custo por lote).',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'posicao-financiamentos',
+    title: 'Posição de Financiamentos',
+    icon: DollarSign,
+    desc: 'Saldo devedor, próxima parcela e juros do ano de cada financiamento ativo.',
   },
   {
     ...FINANCEIRO,
@@ -194,6 +236,36 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     tags: ['Financeiro'],
   },
   {
+    id: 'vendas-por-comprador',
+    title: 'Vendas de Gado por Comprador',
+    category: 'sales',
+    icon: TrendingUp,
+    desc: 'Cabeças, arrobas, R$/@ médio, rendimento, Funrural e prazo por comprador, nos acertos do período.',
+    color: '#db2777',
+    categoryLabel: 'COMERCIAL',
+    tags: ['Financeiro'],
+  },
+  {
+    id: 'posicao-contratos',
+    title: 'Posição de Contratos de Venda',
+    category: 'sales',
+    icon: TrendingUp,
+    desc: 'Contratado, entregue, a entregar, fixado e a fixar de cada contrato vigente.',
+    color: '#db2777',
+    categoryLabel: 'COMERCIAL',
+    tags: ['Financeiro'],
+  },
+  {
+    id: 'funrural-periodo',
+    title: 'Funrural Retido no Período',
+    category: 'sales',
+    icon: TrendingUp,
+    desc: 'Por romaneio acertado: base, alíquota e valor retido, para conferência do contador.',
+    color: '#db2777',
+    categoryLabel: 'COMERCIAL',
+    tags: ['Financeiro'],
+  },
+  {
     id: '18',
     title: 'Log de Auditoria',
     category: 'gov',
@@ -206,6 +278,30 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
 ];
 
 /** Etiquetas em uso no catálogo (o filtro só oferece o que existe). */
+/** Relatórios cujo handler aplica `dateStart`/`dateEnd`. Os demais mostram a posição de hoje e o visualizador avisa. */
+export const RELATORIOS_COM_PERIODO = new Set([
+  'contas-pagar',
+  'contas-receber',
+  '4',
+  '16',
+  '18',
+  '31',
+  'extrato-por-conta',
+  'razao-categoria',
+  'vendas-por-comprador',
+  'funrural-periodo',
+  'fluxo-previsto-realizado',
+]);
+
+/** Relatórios que só fazem sentido com período: sem escolha na tela, abrem no mês atual. */
+export const RELATORIOS_PERIODO_OBRIGATORIO = new Set([
+  'extrato-por-conta',
+  'razao-categoria',
+  'vendas-por-comprador',
+  'funrural-periodo',
+  'fluxo-previsto-realizado',
+]);
+
 export const TAGS_RELATORIOS = [...new Set(CATALOGO_RELATORIOS.flatMap((r) => r.tags))].sort(
   (a, b) => a.localeCompare(b, 'pt-BR')
 );

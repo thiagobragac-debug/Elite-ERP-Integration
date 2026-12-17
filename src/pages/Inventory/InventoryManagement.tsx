@@ -52,6 +52,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { usePermissions } from '../../hooks/usePermissions';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 export const InventoryManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -332,6 +333,15 @@ export const InventoryManagement: React.FC = () => {
             : Number(data.peso_unitario_kg) > 0
               ? Number(data.peso_unitario_kg)
               : null,
+        ms_pct: data.tipo !== 'servico' && Number(data.ms_pct) > 0 ? Number(data.ms_pct) : null,
+        pb_pct_ms:
+          data.tipo !== 'servico' && String(data.pb_pct_ms ?? '') !== ''
+            ? Number(data.pb_pct_ms)
+            : null,
+        ndt_pct_ms:
+          data.tipo !== 'servico' && String(data.ndt_pct_ms ?? '') !== ''
+            ? Number(data.ndt_pct_ms)
+            : null,
         estoque_minimo: data.tipo === 'servico' ? 0 : Number(data.estoque_minimo) || 0,
         estoque_maximo:
           data.tipo === 'servico' || String(data.estoque_maximo ?? '') === ''
@@ -375,6 +385,17 @@ export const InventoryManagement: React.FC = () => {
           data.tipo === 'servico' ? null : parseInt(data.carencia_abate_dias) || 0,
         carencia_leite_dias:
           data.tipo === 'servico' ? null : parseInt(data.carencia_leite_dias) || 0,
+        // SAN-12 / SAN-19: exigências do manejo sanitário e apresentação do fármaco.
+        exige_veterinario: data.tipo === 'servico' ? false : !!data.exige_veterinario,
+        exige_receituario: data.tipo === 'servico' ? false : !!data.exige_receituario,
+        conteudo_embalagem:
+          data.tipo === 'servico' ? null : parseFloat(String(data.conteudo_embalagem)) || null,
+        unidade_conteudo:
+          data.tipo === 'servico' ? null : String(data.unidade_conteudo || '').trim() || null,
+        concentracao:
+          data.tipo === 'servico' ? null : parseFloat(String(data.concentracao)) || null,
+        unidade_concentracao:
+          data.tipo === 'servico' ? null : String(data.unidade_concentracao || '').trim() || null,
         // EST-14: subcategoria e campos de farmácia veterinária.
         subcategoria_id: data.subcategoria_id || null,
         codigo: String(data.codigo || '').trim() || null,
@@ -400,6 +421,12 @@ export const InventoryManagement: React.FC = () => {
       if (!campos.nome) {
         throw new Error('Informe o nome do item.');
       }
+      if (
+        (campos.ms_pct != null && campos.ms_pct > 100) ||
+        [campos.pb_pct_ms, campos.ndt_pct_ms].some((v) => v != null && (v < 0 || v > 100))
+      ) {
+        throw new Error('MS, PB e NDT devem ficar entre 0 e 100%.');
+      }
       if (String(data.peso_unitario_kg ?? '') !== '' && Number(data.peso_unitario_kg) <= 0) {
         throw new Error('O peso por unidade deve ser maior que zero (ou deixe em branco).');
       }
@@ -424,6 +451,12 @@ export const InventoryManagement: React.FC = () => {
           'is_active',
           'carencia_abate_dias',
           'carencia_leite_dias',
+          'exige_veterinario',
+          'exige_receituario',
+          'conteudo_embalagem',
+          'unidade_conteudo',
+          'concentracao',
+          'unidade_concentracao',
           'controla_lote',
           'estoque_maximo',
           'ponto_pedido',
@@ -477,14 +510,20 @@ export const InventoryManagement: React.FC = () => {
       let productId = selectedProduct?.id;
 
       if (selectedProduct) {
-        const { error } = await supabase
+        const lidoEm = (selectedProduct as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('produtos')
           .update(payload)
           .eq('id', selectedProduct.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizados, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizados, lidoEm);
         // Limites da fazenda selecionada (em branco = vale o limite do item).
         if (!isGlobalMode && activeFarmId && data.tipo !== 'servico') {
           const num = (v: any) => (String(v ?? '').trim() === '' ? null : Number(v));

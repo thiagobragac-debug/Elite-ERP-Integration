@@ -1,41 +1,28 @@
 import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Download } from 'lucide-react';
+import { supabase } from '../../../lib/supabase';
+import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { exportToCSV } from '../../../utils/export';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
+import { unidadeMedidor } from '../../../utils/manutencaoFrota';
 import { TIPOS_FRETE, type Frete } from '../hooks/useFreights';
+import { buscarTodasAsLinhas } from '../utils/buscarTodas';
+import {
+  agruparFretes,
+  custoPorCabeca,
+  custoPorUso,
+  type LinhaFrete,
+  type UnidadeUso,
+} from '../utils/freteRelatorio';
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const num = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
-interface Linha {
-  chave: string;
-  qtd: number;
-  cabecas: number;
-  uso: number;
-  custo: number;
-  receita: number;
-}
-
-/** Agrupa os fretes por uma chave e soma quantidade, cabeças, uso do caminhão, custo e receita. */
-const agrupar = (lista: Frete[], chaveDe: (f: Frete) => string): Linha[] => {
-  const mapa = new Map<string, Linha>();
-  for (const f of lista) {
-    const k = chaveDe(f);
-    const l = mapa.get(k) || { chave: k, qtd: 0, cabecas: 0, uso: 0, custo: 0, receita: 0 };
-    l.qtd += 1;
-    l.cabecas += Number(f.cabecas || 0);
-    l.uso += Number(f.uso || 0);
-    l.custo += Number(f.custo_total || 0);
-    l.receita += Number(f.valor_cobrado || 0);
-    mapa.set(k, l);
-  }
-  return Array.from(mapa.values()).sort((a, b) => b.custo - a.custo);
-};
-
 const Tabela: React.FC<{
   titulo: string;
   coluna: string;
-  linhas: Linha[];
+  linhas: LinhaFrete[];
   mostraUso?: boolean;
 }> = ({ titulo, coluna, linhas, mostraUso }) => (
   <div style={{ marginBottom: '20px' }}>
@@ -52,10 +39,10 @@ const Tabela: React.FC<{
               <th style={{ padding: '8px 12px' }}>{coluna}</th>
               <th style={{ padding: '8px 12px', textAlign: 'right' }}>Fretes</th>
               <th style={{ padding: '8px 12px', textAlign: 'right' }}>Cabeças</th>
-              {mostraUso && <th style={{ padding: '8px 12px', textAlign: 'right' }}>Uso (km/h)</th>}
+              {mostraUso && <th style={{ padding: '8px 12px', textAlign: 'right' }}>Uso</th>}
               <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo</th>
               {mostraUso && (
-                <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo por km/h</th>
+                <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo por km ou hora</th>
               )}
               <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo por cabeça</th>
             </tr>
@@ -67,16 +54,20 @@ const Tabela: React.FC<{
                 <td style={{ padding: '8px 12px', textAlign: 'right' }}>{l.qtd}</td>
                 <td style={{ padding: '8px 12px', textAlign: 'right' }}>{num(l.cabecas)}</td>
                 {mostraUso && (
-                  <td style={{ padding: '8px 12px', textAlign: 'right' }}>{num(l.uso)}</td>
+                  <td style={{ padding: '8px 12px', textAlign: 'right' }}>
+                    {num(l.uso)} {l.unidade ?? ''}
+                  </td>
                 )}
                 <td style={{ padding: '8px 12px', textAlign: 'right' }}>{brl(l.custo)}</td>
                 {mostraUso && (
                   <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                    {l.uso > 0 ? brl(l.custo / l.uso) : '—'}
+                    {custoPorUso(l) !== null
+                      ? `${brl(custoPorUso(l) as number)}/${l.unidade}`
+                      : '—'}
                   </td>
                 )}
                 <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                  {l.cabecas > 0 ? brl(l.custo / l.cabecas) : '—'}
+                  {custoPorCabeca(l) !== null ? brl(custoPorCabeca(l) as number) : '—'}
                 </td>
               </tr>
             ))}
@@ -88,34 +79,75 @@ const Tabela: React.FC<{
 );
 
 /** Relatório de logística: custo dos fretes por tipo, transportadora, caminhão e destino, em um período. */
-export const FreightReport: React.FC<{ fretes: Frete[]; onVoltar: () => void }> = ({
-  fretes,
-  onVoltar,
-}) => {
+export const FreightReport: React.FC<{ onVoltar: () => void }> = ({ onVoltar }) => {
+  const { activeFarmId, activeTenantId, isGlobalMode } = useFarmFilter();
   const hoje = getTodayStr();
   const [de, setDe] = useState(`${hoje.slice(0, 4)}-01-01`);
   const [ate, setAte] = useState(hoje);
 
-  const filtrados = useMemo(
-    () => fretes.filter((f) => String(f.data) >= de && String(f.data) <= ate),
-    [fretes, de, ate]
-  );
+  // o período é filtrado no servidor: todos os fretes do intervalo, não os 500 mais recentes
+  const {
+    data: busca,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ['frota_fretes_relatorio', activeTenantId, activeFarmId, isGlobalMode, de, ate],
+    enabled: !!activeTenantId && (isGlobalMode || !!activeFarmId) && !!de && !!ate && de <= ate,
+    queryFn: () =>
+      buscarTodasAsLinhas<Frete>((ini, fim) => {
+        let q = supabase
+          .from('vw_frota_fretes')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .gte('data', de)
+          .lte('data', ate)
+          .order('data', { ascending: false })
+          .order('id')
+          .range(ini, fim);
+        // frete de compra/venda sem lote nem caminhão não tem fazenda: aparece em todas
+        q = isGlobalMode ? q : q.or(`fazenda_id.eq.${activeFarmId},fazenda_id.is.null`);
+        return q;
+      }),
+  });
+  const filtrados = useMemo(() => busca?.linhas ?? [], [busca]);
+
+  const { data: medidores = {} } = useQuery({
+    queryKey: ['frota_fretes_medidores', activeTenantId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('maquinas')
+        .select('id, tipo_medidor')
+        .eq('tenant_id', activeTenantId);
+      const m: Record<string, UnidadeUso> = {};
+      for (const x of data ?? []) {
+        m[x.id as string] = unidadeMedidor(x);
+      }
+      return m;
+    },
+  });
 
   const tot = useMemo(() => {
     const prest = filtrados.filter((f) => f.tipo === 'PRESTACAO');
     return {
       qtd: filtrados.length,
       cabecas: filtrados.reduce((a, f) => a + Number(f.cabecas || 0), 0),
+      custoComCabecas: filtrados
+        .filter((f) => Number(f.cabecas || 0) > 0)
+        .reduce((a, f) => a + Number(f.custo_total || 0), 0),
       custo: filtrados.reduce((a, f) => a + Number(f.custo_total || 0), 0),
       receita: prest.reduce((a, f) => a + Number(f.valor_cobrado || 0), 0),
       margem: prest.reduce((a, f) => a + Number(f.margem || 0), 0),
     };
   }, [filtrados]);
 
-  const porTipo = useMemo(() => agrupar(filtrados, (f) => TIPOS_FRETE[f.tipo].rotulo), [filtrados]);
+  const porTipo = useMemo(
+    () => agruparFretes(filtrados, (f) => TIPOS_FRETE[f.tipo].rotulo),
+    [filtrados]
+  );
   const porTransp = useMemo(
     () =>
-      agrupar(
+      agruparFretes(
         filtrados.filter((f) => f.transportadora_nome),
         (f) => f.transportadora_nome as string
       ),
@@ -123,14 +155,15 @@ export const FreightReport: React.FC<{ fretes: Frete[]; onVoltar: () => void }> 
   );
   const porCaminhao = useMemo(
     () =>
-      agrupar(
+      agruparFretes(
         filtrados.filter((f) => f.maquina_nome),
-        (f) => f.maquina_nome as string
+        (f) => f.maquina_nome as string,
+        (f) => (f.maquina_id ? (medidores[f.maquina_id] ?? null) : null)
       ),
-    [filtrados]
+    [filtrados, medidores]
   );
   const porDestino = useMemo(
-    () => agrupar(filtrados, (f) => f.destino || 'Sem destino').slice(0, 15),
+    () => agruparFretes(filtrados, (f) => f.destino || 'Sem destino').slice(0, 15),
     [filtrados]
   );
 
@@ -222,7 +255,10 @@ export const FreightReport: React.FC<{ fretes: Frete[]; onVoltar: () => void }> 
         {cartao('Fretes', String(tot.qtd))}
         {cartao('Cabeças movimentadas', num(tot.cabecas))}
         {cartao('Custo total', brl(tot.custo))}
-        {cartao('Custo por cabeça', tot.cabecas > 0 ? brl(tot.custo / tot.cabecas) : '—')}
+        {cartao(
+          'Custo por cabeça (só fretes com cabeças)',
+          tot.cabecas > 0 ? brl(tot.custoComCabecas / tot.cabecas) : '—'
+        )}
         {tot.receita > 0 && cartao('Cobrado de terceiros', brl(tot.receita))}
         {tot.receita > 0 && cartao('Margem do serviço', brl(tot.margem))}
       </div>
@@ -231,8 +267,12 @@ export const FreightReport: React.FC<{ fretes: Frete[]; onVoltar: () => void }> 
       <Tabela titulo="Por transportadora" coluna="Transportadora" linhas={porTransp} />
       <Tabela titulo="Por caminhão próprio" coluna="Caminhão" linhas={porCaminhao} mostraUso />
       <Tabela titulo="Principais destinos" coluna="Destino" linhas={porDestino} />
-      {fretes.length >= 500 && (
-        <div className="sub-meta">Mostrando os 500 fretes mais recentes.</div>
+      {isLoading && <div className="sub-meta">Buscando os fretes do período…</div>}
+      {error && <div className="sub-meta">Não foi possível carregar os fretes do período.</div>}
+      {busca?.truncado && (
+        <div className="sub-meta">
+          Período muito grande: mostrando os primeiros 50.000 fretes. Reduza o período.
+        </div>
       )}
     </div>
   );

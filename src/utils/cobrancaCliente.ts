@@ -183,10 +183,16 @@ const PADRAO_TROCA =
 /** Antes de confirmar: o que muda, quanto custa e o que passa do limite (nada é gravado). */
 export async function simularTrocaDePlano(
   tenantId: string,
-  planoId: string
+  planoId: string,
+  cupom?: string
 ): Promise<SimulacaoTroca> {
   const { data, error } = await supabase.functions.invoke('saas-change-plan', {
-    body: { tenant_id: tenantId, new_plan_id: planoId, dry_run: true },
+    body: {
+      tenant_id: tenantId,
+      new_plan_id: planoId,
+      dry_run: true,
+      ...(cupom?.trim() ? { cupom: cupom.trim() } : {}),
+    },
   });
   if (error) {
     throw new ErroTrocaDePlano(await mensagemDoErro(error, PADRAO_TROCA));
@@ -216,10 +222,16 @@ export interface ResultadoTroca {
 export async function confirmarTrocaDePlano(
   tenantId: string,
   planoId: string,
-  forma?: FormaPagamento
+  forma?: FormaPagamento,
+  cupom?: string
 ): Promise<ResultadoTroca> {
   const { data, error } = await supabase.functions.invoke('saas-change-plan', {
-    body: { tenant_id: tenantId, new_plan_id: planoId, forma },
+    body: {
+      tenant_id: tenantId,
+      new_plan_id: planoId,
+      forma,
+      ...(cupom?.trim() ? { cupom: cupom.trim() } : {}),
+    },
   });
   if (error) {
     const corpo = await corpoDoErro(error);

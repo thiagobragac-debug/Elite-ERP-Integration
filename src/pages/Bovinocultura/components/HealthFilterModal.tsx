@@ -144,7 +144,7 @@ export const HealthFilterModal: React.FC<HealthFilterModalProps> = ({
               Status de Execução <Activity size={14} />
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
-              {['all', 'PENDENTE', 'REALIZADO'].map((status) => (
+              {['all', 'PENDENTE', 'REALIZADO', 'CANCELADO'].map((status) => (
                 <button
                   key={status}
                   className={`tauze-tag-chip ${filters.status === status ? 'active' : ''}`}

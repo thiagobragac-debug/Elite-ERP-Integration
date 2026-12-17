@@ -32,7 +32,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { TransactionForm } from '../../components/Forms/TransactionForm';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -95,25 +95,6 @@ export const CashFlow: React.FC = () => {
     filters: periodoValido ? { inicio: periodoInicio, fim: periodoFim } : {},
   });
 
-  // Mutation: Insert cash inflow/outflow transaction
-  const insertTransactionMutation = useMutation({
-    mutationFn: async (payload: { table: string; dbPayload: any }) => {
-      const { error } = await supabase.from(payload.table).insert([payload.dbPayload]);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      setIsModalOpen(false);
-      // Invalidate the cache to reload table & KPIs re-rendered from useReportData
-      queryClient.invalidateQueries({ queryKey: ['report', 'fluxo-caixa'] });
-      toast.success('Transação registrada com sucesso!');
-    },
-    onError: (err: any) => {
-      console.error(err);
-      toast.error(`Erro ao registrar operação: ${err.message || 'Erro desconhecido'}`);
-    },
-  });
   // Venda prevista dos lotes de corte: ESTIMATIVA (aparece como "a realizar" e marcada como estimada)
   const [incluirVendas, setIncluirVendas] = useState(false);
   const [isLivroOpen, setIsLivroOpen] = useState(false);
@@ -208,7 +189,7 @@ export const CashFlow: React.FC = () => {
       (v) =>
         ({
           id: `proj-${v.lote_id}`,
-          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}; GMD ${v.gmd_usado}${v.gmd_do_lote ? '' : ' padrão'})`,
+          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${v.gmd_usado}${v.gmd_fonte === 'real' ? ' (das pesagens)' : v.gmd_fonte === 'alvo' ? ' (meta do lote)' : ' padrão'})`,
           category: 'Venda prevista (estimativa)',
           amount: Number(v.valor_previsto),
           date: v.data_prevista,
@@ -259,6 +240,7 @@ export const CashFlow: React.FC = () => {
       return;
     }
     if (hasDraftForKey(`transaction_form_${activeTenantId}`)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsModalOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

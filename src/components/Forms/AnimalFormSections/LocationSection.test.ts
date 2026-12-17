@@ -23,10 +23,10 @@ describe('motivoPastoBloqueado', () => {
   it('bloqueia pasto em carência de adubação', () => {
     const motivo = motivoPastoBloqueado({
       status: 'grazing',
-      data_ultima_fertilizacao: dataRelativa(-5),
+      data_ultima_fertilizacao: dataRelativa(-1),
     });
     expect(motivo).toMatch(/carência de adubação/);
-    expect(motivo).toMatch(/25 dia/);
+    expect(motivo).toMatch(/2 dia/);
   });
 
   it('bloqueia pasto em carência de produto (herbicida/defensivo)', () => {

@@ -50,6 +50,13 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../Form/DateInput';
 import { AssignConfirmModal } from './AssignConfirmModal';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { cacheGet, cacheSet } from '../../lib/offlineCache';
+import { chaveListaCampo } from '../../lib/listaComCache';
+import {
+  erroDeRede,
+  guardarNoAparelho,
+  type MoverPastoAnimaisPayload,
+} from '../../lib/offlineJobHandlers';
 import { numeroDoCampo } from './PastureManejoForm';
 import { STATUS_OCUPA_PASTO, fetchLotacaoPorPasto } from './pastureOccupancy';
 import {
@@ -63,6 +70,7 @@ import {
   uaFromPeso,
 } from '../../constants/livestock';
 import './AnimalPicker.css';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -93,7 +101,7 @@ function getUa(pesoAtual: number | null | undefined): number {
 }
 
 function todayIso() {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+  return hojeBrasilia();
 }
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
@@ -542,16 +550,29 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   // ── Buscar pastos (batch count UA + cabeças, sem N+1) ───────────────────
   const fetchPastos = async () => {
     setLoadingPastos(true);
+    const chavePastos = chaveListaCampo('pastos_associar', activeTenantId, activeFarmId);
     try {
-      const { data: pastosData, error } = await applyFarmFilter(
-        supabase
-          .from('pastos')
-          .select('*')
-          .eq('tenant_id', activeTenantId)
-          .is('deleted_at', null)
-          .order('nome')
-      );
-      if (error || !pastosData) {
+      let pastosData: any[] | null = null;
+      try {
+        const res = await applyFarmFilter(
+          supabase
+            .from('pastos')
+            .select('*')
+            .eq('tenant_id', activeTenantId)
+            .is('deleted_at', null)
+            .order('nome')
+        );
+        pastosData = res.error ? null : res.data;
+      } catch {
+        pastosData = null;
+      }
+      if (!pastosData) {
+        // REB-45: sem sinal, usa a última cópia guardada no aparelho.
+        const guardado = await cacheGet<any[]>(chavePastos);
+        if (guardado) {
+          setPastos(guardado.data);
+          toast('Sem sinal: pastos guardados neste aparelho.', { icon: '📴' });
+        }
         return;
       }
 
@@ -564,24 +585,24 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       const uaMap: Record<string, number> = lotacao.ua;
       const cabMap: Record<string, number> = lotacao.cabecas;
 
-      setPastos(
-        pastosData.map((p: any) => {
-          const capUaInformada = parseFloat(p.capacidade_ua);
-          const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
-          const areaPasto = parseFloat(p.area) || 0;
-          // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
-          const maxUa = capacidadeInformada
-            ? areaPasto * capUaInformada
-            : areaPasto * CAPACIDADE_UA_HA_PADRAO;
-          return {
-            ...p,
-            _currentUa: uaMap[p.id] || 0,
-            _maxUa: maxUa,
-            _cabecas: cabMap[p.id] || 0,
-            _capacidadeInformada: capacidadeInformada,
-          };
-        })
-      );
+      const montados = pastosData.map((p: any) => {
+        const capUaInformada = parseFloat(p.capacidade_ua);
+        const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
+        const areaPasto = parseFloat(p.area) || 0;
+        // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
+        const maxUa = capacidadeInformada
+          ? areaPasto * capUaInformada
+          : areaPasto * CAPACIDADE_UA_HA_PADRAO;
+        return {
+          ...p,
+          _currentUa: uaMap[p.id] || 0,
+          _maxUa: maxUa,
+          _cabecas: cabMap[p.id] || 0,
+          _capacidadeInformada: capacidadeInformada,
+        };
+      });
+      void cacheSet(chavePastos, montados);
+      setPastos(montados);
     } finally {
       setLoadingPastos(false);
     }
@@ -605,7 +626,16 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
               .order('id', { ascending: true })
           ).range(from, to) as any
       );
+      void cacheSet(chaveListaCampo('animais_sem_pasto', activeTenantId, activeFarmId), data);
       setAnimals(data);
+    } catch {
+      const guardado = await cacheGet<UnassignedAnimal[]>(
+        chaveListaCampo('animais_sem_pasto', activeTenantId, activeFarmId)
+      );
+      if (guardado) {
+        setAnimals(guardado.data);
+        toast('Sem sinal: animais sem pasto guardados neste aparelho.', { icon: '📴' });
+      }
     } finally {
       setLoadingAnimals(false);
     }
@@ -796,6 +826,46 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   };
 
   // ── Submit ────────────────────────────────────────────────────────────────
+  /** Sem sinal: guarda a associação no aparelho; sobe depois com a mesma chave (não duplica). */
+  const guardarParaDepois = async (motivoErro: string): Promise<boolean> => {
+    if (!activeTenantId) {
+      return false;
+    }
+    const payload: MoverPastoAnimaisPayload = {
+      chave: `associar-pasto:${tentativaRef.current}`,
+      tenantId: activeTenantId,
+      animalIds: selectedIds,
+      pastoOrigem: null,
+      pastoDestino: selectedPastoId,
+      data: movDate,
+      motivo,
+      alturaEntradaCm: numeroDoCampo(alturaEntrada),
+      somenteSemPasto: true,
+    };
+    try {
+      await guardarNoAparelho('mover_pasto_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Animais para o pasto ${selectedPasto?.nome ?? ''} · ${selectedIds.length} animal(is)`,
+        payload,
+        sentOnce: true,
+        motivo: motivoErro,
+      });
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+    // eslint-disable-next-line require-atomic-updates
+    tentativaRef.current = crypto.randomUUID();
+    toast(
+      'Sem sinal: a associação ficou guardada neste aparelho e será enviada quando houver conexão.',
+      { icon: '📴' }
+    );
+    setShowConfirm(false);
+    onClose();
+    return true;
+  };
+
   const handleSubmit = async () => {
     if (!activeTenantId) {
       return;
@@ -816,6 +886,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
         p_somente_sem_pasto: true,
       });
       if (error) {
+        if (erroDeRede(error) && (await guardarParaDepois(error.message))) {
+          return;
+        }
         throw error;
       }
       const res = data as { success?: boolean; error?: string; movidos?: number } | null;
@@ -847,6 +920,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       onClose();
     } catch (err: any) {
       console.error('[AssignToPastoForm] submit error:', err);
+      if (erroDeRede(err) && (await guardarParaDepois(String(err?.message ?? err)))) {
+        return;
+      }
       toast.error(err?.message || 'Erro ao associar animais. Tente novamente.');
       setShowConfirm(false);
     } finally {

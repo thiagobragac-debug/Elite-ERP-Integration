@@ -236,8 +236,8 @@ describe('ConfinementManagement', () => {
     fireEvent.click(gridBtn);
 
     await waitFor(() => {
-      // In grid mode, we see DOF / PROCESSO
-      expect(screen.getAllByText('DOF / PROCESSO').length).toBeGreaterThan(0);
+      // In grid mode, we see DIAS DE COCHO
+      expect(screen.getAllByText('DIAS DE COCHO').length).toBeGreaterThan(0);
     });
   });
 
@@ -251,7 +251,7 @@ describe('ConfinementManagement', () => {
 
   it('can open checkout modal', () => {
     renderComponent();
-    const checkoutBtn = screen.getByRole('button', { name: /Check-out Lote/i });
+    const checkoutBtn = screen.getAllByRole('button', { name: /^Fechar lote$/i })[0];
     fireEvent.click(checkoutBtn);
 
     expect(screen.getByTestId('mock-checkout-modal')).toBeInTheDocument();

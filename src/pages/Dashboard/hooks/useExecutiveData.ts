@@ -23,6 +23,7 @@ import {
   serieSemanal,
   projecaoPorLote,
   sparkSaldo,
+  metaGmdDosLotes,
   taxaMortalidade,
   type PesagemHome,
   type PontoSerie,
@@ -98,8 +99,9 @@ export interface HomeData {
   } | null;
   sanidade: { atrasados: number; hoje: number; proximos7: number } | null;
   atividades: Atividade[];
-  onboarding: { animais: number; pastos: number } | null;
   ecc: { avaliados: number; baixo: number } | null;
+  /** meta de GMD cadastrada nos lotes (kg/dia); null = nenhum lote com animais tem meta */
+  gmdMetaLotes: number | null;
 }
 
 // ── Escopo (tenant / fazenda / visão global) ─────────────────────────────────
@@ -702,26 +704,31 @@ export function useExecutiveData() {
     },
   });
 
-  // Conta nova (sem animais e sem pastos): mostra checklist de implantação
-  const onboarding = useQuery({
+  // Meta de GMD: a que está no cadastro dos lotes com animais (REL-03)
+  const metaGmd = useQuery({
     ...basePecuaria,
-    queryKey: key('onboarding'),
+    staleTime: 10 * 60_000,
+    queryKey: key('meta_gmd'),
     queryFn: async () => {
-      const [a, p] = await Promise.all([
-        applyFarmFilter(
-          supabase
-            .from('animais')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-        ),
-        applyFarmFilter(
-          supabase
-            .from('pastos')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-        ),
-      ]);
-      return { animais: a.count ?? 0, pastos: p.count ?? 0 };
+      const { data, error } = await applyFarmFilter(
+        supabase
+          .from('lotes')
+          .select('gmd_alvo, animais(count)')
+          .is('deleted_at', null)
+          .gt('gmd_alvo', 0)
+          .is('animais.deleted_at', null)
+          .in('animais.status', ['ATIVO', 'QUARENTENA'])
+          .limit(1000)
+      );
+      if (error) {
+        throw new Error(error.message);
+      }
+      return metaGmdDosLotes(
+        ((data as any[]) || []).map((l) => ({
+          gmd_alvo: l.gmd_alvo,
+          cabecas: l.animais?.[0]?.count,
+        }))
+      );
     },
   });
 
@@ -740,8 +747,8 @@ export function useExecutiveData() {
     valorRebanho,
     sanidade,
     atividades,
-    onboarding,
     ecc,
+    metaGmd,
   ];
 
   const data: HomeData = {
@@ -765,8 +772,8 @@ export function useExecutiveData() {
     cotacao: cotacao.data ?? null,
     sanidade: sanidade.data ?? null,
     atividades: atividades.data ?? [],
-    onboarding: onboarding.data ?? null,
     ecc: ecc.data ?? null,
+    gmdMetaLotes: metaGmd.data ?? null,
   };
 
   return {

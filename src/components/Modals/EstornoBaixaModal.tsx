@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
+import { useTenant } from '../../contexts/TenantContext';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 import { Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../Layout/SidePanel';
@@ -25,14 +29,53 @@ export const EstornoBaixaModal: React.FC<EstornoBaixaModalProps> = ({
   titulo,
 }) => {
   const [motivo, setMotivo] = useState('');
+  const [naDataOriginal, setNaDataOriginal] = useState(false);
   const [loading, setLoading] = useState(false);
   const isPayable = tipo === 'payable';
+  const { activeTenantId } = useTenant();
 
   useEffect(() => {
     if (isOpen) {
-      queueMicrotask(() => setMotivo(''));
+      queueMicrotask(() => {
+        setMotivo('');
+        setNaDataOriginal(false);
+      });
     }
   }, [isOpen]);
+
+  // Data da última baixa em dinheiro e se o mês dela já foi fechado (FIN-16).
+  const { data: original } = useQuery({
+    queryKey: ['estorno_data_original', activeTenantId, tipo, titulo?.id],
+    enabled: isOpen && !!titulo?.id && !!activeTenantId,
+    queryFn: async () => {
+      const { data: baixa } = await supabase
+        .from('titulos_baixas')
+        .select('data')
+        .eq('tenant_id', activeTenantId as string)
+        .eq('titulo_tipo', isPayable ? 'PAGAR' : 'RECEBER')
+        .eq('titulo_id', titulo?.id as string)
+        .eq('tipo', 'DINHEIRO')
+        .eq('estornada', false)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const dia = baixa?.data ? String(baixa.data).slice(0, 10) : null;
+      if (!dia) {
+        return null;
+      }
+      const [ano, mes] = dia.split('-').map(Number);
+      const { data: fechados } = await supabase
+        .from('periodos_contabeis')
+        .select('id')
+        .eq('tenant_id', activeTenantId as string)
+        .eq('ano', ano)
+        .eq('mes', mes)
+        .eq('status', 'FECHADO')
+        .limit(1);
+      return { dia, fechado: (fechados || []).length > 0 };
+    },
+  });
+  const podeDataOriginal = !!original && original.dia !== getTodayStr();
 
   const confirmar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
@@ -45,7 +88,13 @@ export const EstornoBaixaModal: React.FC<EstornoBaixaModalProps> = ({
     }
     setLoading(true);
     try {
-      const { error } = await estornarBaixa(tipo, titulo.id, motivo.trim());
+      const { error } = await estornarBaixa(
+        tipo,
+        titulo.id,
+        motivo.trim(),
+        undefined,
+        naDataOriginal && podeDataOriginal && !original?.fechado ? original?.dia : undefined
+      );
       if (error) {
         throw error;
       }
@@ -88,6 +137,32 @@ export const EstornoBaixaModal: React.FC<EstornoBaixaModalProps> = ({
             onChange={(e) => setMotivo(e.target.value)}
           />
         </div>
+        {podeDataOriginal && (
+          <label
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'flex-start',
+              marginTop: 12,
+              fontSize: 13,
+              opacity: original?.fechado ? 0.6 : 1,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={naDataOriginal && !original?.fechado}
+              disabled={original?.fechado}
+              onChange={(e) => setNaDataOriginal(e.target.checked)}
+              style={{ marginTop: 2 }}
+            />
+            <span>
+              Foi erro de lançamento: desfazer na data original ({formatDateBR(original?.dia)}).
+              {original?.fechado
+                ? ' Indisponível: esse mês já está fechado, então o estorno entra hoje.'
+                : ' O extrato daquele mês fica como se a baixa não tivesse existido; sem marcar, o estorno entra hoje.'}
+            </span>
+          </label>
+        )}
       </section>
     </SidePanel>
   );

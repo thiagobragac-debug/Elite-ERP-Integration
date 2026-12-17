@@ -7,6 +7,8 @@ interface Column<T> {
   accessor: keyof T | ((item: T) => React.ReactNode);
   width?: string;
   align?: 'left' | 'center' | 'right';
+  /** Chave de ordenação no servidor: o cabeçalho vira clicável quando a tabela recebe onSort. */
+  sortKey?: string;
 }
 
 interface ModernTableProps<T> {
@@ -32,6 +34,8 @@ interface ModernTableProps<T> {
   emptyState?: React.ReactNode;
   /** No celular, cada linha vira um cartão com "rótulo: valor" em vez de rolar a tabela de lado. */
   mobileCards?: boolean;
+  sort?: { key: string; dir: 'asc' | 'desc' };
+  onSort?: (key: string) => void;
 }
 
 import { EmptyState } from '../Feedback/EmptyState';
@@ -58,6 +62,8 @@ function ModernTableComponent<T extends { id: string | number }>({
   onlyPagination = false,
   emptyState,
   mobileCards = false,
+  sort,
+  onSort,
 }: ModernTableProps<T>) {
   const [searchTerm, setSearchTerm] = useState('');
   const [internalPage, setInternalPage] = useState(1);
@@ -237,7 +243,26 @@ function ModernTableComponent<T extends { id: string | number }>({
                   className={`align-${col.align || 'left'}`}
                   style={{ width: col.width }}
                 >
-                  {col.header}
+                  {col.sortKey && onSort ? (
+                    <button
+                      type="button"
+                      onClick={() => onSort(col.sortKey as string)}
+                      aria-label={`Ordenar por ${col.header}`}
+                      style={{
+                        background: 'none',
+                        border: 0,
+                        padding: 0,
+                        font: 'inherit',
+                        color: 'inherit',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {col.header}
+                      {sort?.key === col.sortKey ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                    </button>
+                  ) : (
+                    col.header
+                  )}
                 </th>
               ))}
               {actions && (

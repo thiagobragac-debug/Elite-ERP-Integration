@@ -25,7 +25,7 @@ vi.mock('../lib/supabase', () => ({
           eq: vi.fn(() => ({
             order: vi.fn(() => ({
               limit: vi.fn(() => ({
-                single: vi.fn(() => Promise.resolve({ data: mockMarketQuote, error: null })),
+                maybeSingle: vi.fn(() => Promise.resolve({ data: mockMarketQuote, error: null })),
               })),
             })),
           })),

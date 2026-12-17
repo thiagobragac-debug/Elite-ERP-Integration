@@ -1,49 +1,5 @@
 import React, { useState, useEffect } from 'react';
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    const d =
-      i === buckets - 1 && inBucket.length > 0
-        ? new Date(inBucket[inBucket.length - 1][dateField])
-        : i === 0 && inBucket.length > 0
-          ? new Date(inBucket[0][dateField])
-          : new Date(bStart + bucketMs / 2);
-    return {
-      value: Number(v.toFixed(2)),
-      label: d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
-    };
-  });
-}
 import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import {
@@ -80,7 +36,14 @@ import { DateInput } from '../../components/Form/DateInput';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
 import { useFonteMercado } from '../../hooks/useMercado';
-import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { useMarketIndicadores } from '../../hooks/useMarketIndicadores';
+import {
+  comSerie,
+  dataLocalISO,
+  formatarCotacao,
+  hojeISO,
+  rotuloIndicador,
+} from '../../lib/marketIndicators';
 import {
   bandasBollinger,
   faixasSemColeta,
@@ -111,6 +74,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
+  const indicadores = useMarketIndicadores();
 
   // Date filters
   const [startDate, setStartDate] = useState('');
@@ -124,6 +88,8 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     false
   );
 
+  const [exportOpen, setExportOpen] = useState(false);
+
   // Extremes
   const [extremePoints, setExtremePoints] = useState<{ max: any; min: any } | null>(null);
 
@@ -134,8 +100,8 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     start.setMonth(start.getMonth() - 6);
 
     queueMicrotask(() => {
-      setEndDate(end.toISOString().split('T')[0]);
-      setStartDate(start.toISOString().split('T')[0]);
+      setEndDate(hojeISO());
+      setStartDate(dataLocalISO(start));
     });
   }, []);
 
@@ -144,7 +110,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     try {
       const extendedStart = new Date(startDate);
       extendedStart.setDate(extendedStart.getDate() - 45);
-      const startStr = extendedStart.toISOString().split('T')[0];
+      const startStr = dataLocalISO(extendedStart);
 
       let rawData: any[] = [];
 
@@ -344,7 +310,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               ? 'Oscilação moderada'
               : 'Alta oscilação'
           : '—',
-      sparkline: buildSparkline(data || [], 'data', 'preco'),
       periodLabel: 'Análise Técnica',
     },
   ];
@@ -368,7 +333,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               { label: 'Análise Avançada' },
             ]}
           />
-          <h1 className="page-title">Análise Avançada</h1>
+          <h1 className="page-title">Gráficos e médias</h1>
           <p className="page-subtitle">
             Ferramentas de análise gráfica, médias móveis e identificação de topos e fundos
           </p>
@@ -381,7 +346,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
           inicio={startDate}
           indicadores={indicadoresDaTela}
           doCliente={!fonte.coletaAtiva}
-          fim={endDate < new Date().toISOString().split('T')[0] ? endDate : undefined}
+          fim={endDate < hojeISO() ? endDate : undefined}
         />
       )}
 
@@ -446,7 +411,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              {MARKET_INDICATORS.map((i) => (
+              {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
                   {rotuloIndicador(i, fonte.coletaAtiva)}
                 </option>
@@ -604,24 +569,18 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
-                onClick={() => {
-                  const menu = document.getElementById('export-menu-analytics');
-                  if (menu) {
-                    menu.classList.toggle('active');
-                  }
-                }}
+                onClick={() => setExportOpen((v) => !v)}
               >
                 <FileText size={18} />
               </button>
               <div
-                id="export-menu-analytics"
-                className="export-menu"
+                className={`export-menu ${exportOpen ? 'active' : ''}`}
                 style={{ top: '50px', right: '0' }}
               >
                 <button
                   onClick={() => {
                     handleExport('csv');
-                    document.getElementById('export-menu-analytics')?.classList.remove('active');
+                    setExportOpen(false);
                   }}
                 >
                   Excel (.CSV)
@@ -629,7 +588,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 <button
                   onClick={() => {
                     handleExport('excel');
-                    document.getElementById('export-menu-analytics')?.classList.remove('active');
+                    setExportOpen(false);
                   }}
                 >
                   Excel (.xlsx)
@@ -637,7 +596,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 <button
                   onClick={() => {
                     handleExport('pdf');
-                    document.getElementById('export-menu-analytics')?.classList.remove('active');
+                    setExportOpen(false);
                   }}
                 >
                   PDF

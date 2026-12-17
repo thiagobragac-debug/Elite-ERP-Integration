@@ -40,8 +40,8 @@ export interface KpiView {
 
 export interface KpiCtx {
   d: HomeData;
-  /** meta de GMD (kg/dia): única fonte para seta, desvio e linha do gráfico */
-  gmdMeta: number;
+  /** meta de GMD (kg/dia); null = ninguém definiu */
+  gmdMeta: number | null;
 }
 
 export interface KpiDef {
@@ -133,6 +133,17 @@ export const KPI_CATALOGO: KpiDef[] = [
               ? `Sem pesagem válida em 30 dias · última em ${d.ultimaPesagem.slice(8, 10)}/${d.ultimaPesagem.slice(5, 7)}`
               : undefined
           ),
+          sparkline: spark,
+        };
+      }
+      if (gmdMeta === null) {
+        return {
+          value: `${virg(g, 3)} kg/dia`,
+          subtitle: `${d.gmd?.animais ?? 0} animais`,
+          change: g < 0 ? 'Perdendo peso' : 'Defina a meta no lote ou no Studio',
+          trend: g < 0 ? 'down' : 'neutral',
+          progress: 0,
+          color: g < 0 ? '#ef4444' : '#10b981',
           sparkline: spark,
         };
       }

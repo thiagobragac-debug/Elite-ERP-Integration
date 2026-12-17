@@ -1,7 +1,9 @@
 /**
- * Indicadores de mercado (CEPEA) usados no módulo Mercado, nos alertas e nas notificações.
- * A lista precisa bater com o CHECK `market_alerts_indicador_valido` do banco.
+ * Catálogo de indicadores de mercado (tabela `market_indicadores`, MER-08). A tela lê do banco pelo hook
+ * `useMarketIndicadores`, que alimenta este registro para as buscas síncronas (`indicadorPorId`).
  */
+export type OrigemIndicador = 'COLETA' | 'MANUAL' | 'INTERNO';
+
 export interface MarketIndicator {
   id: string;
   /** Nome curto, para listas e notificações. */
@@ -10,32 +12,49 @@ export interface MarketIndicator {
   rotulo: string;
   /** Unidade de cotação (R$/@, R$/cabeça, R$/saca). */
   unidade: string;
+  /** De onde vem o número (texto para mostrar ao usuário). */
+  fonte: string;
+  ativo: boolean;
+  /** COLETA = série coletada/importada; MANUAL = o cliente digita; INTERNO = calculado dos dados do cliente. */
+  origem: OrigemIndicador;
+  ordem: number;
 }
 
-export const MARKET_INDICATORS: MarketIndicator[] = [
-  { id: 'boi_gordo_cepea', nome: 'Boi gordo', rotulo: 'Boi Gordo (CEPEA) - R$/@', unidade: 'R$/@' },
-  {
-    id: 'bezerro_ms_cepea',
-    nome: 'Bezerro MS',
-    rotulo: 'Bezerro MS (CEPEA) - R$/cabeça',
-    unidade: 'R$/cab.',
-  },
-  {
-    id: 'bezerro_sp_cepea',
-    nome: 'Bezerro SP',
-    rotulo: 'Bezerro SP (CEPEA) - R$/cabeça',
-    unidade: 'R$/cab.',
-  },
-  {
-    id: 'milho_cepea',
-    nome: 'Milho',
-    rotulo: 'Milho (CEPEA) - R$/saca 60kg',
-    unidade: 'R$/saca',
-  },
-];
+/** Só até o catálogo do banco chegar (ou se a leitura falhar): os quatro de coleta que existem desde a origem. */
+const CATALOGO_INICIAL: MarketIndicator[] = [
+  ['boi_gordo_cepea', 'Boi gordo', 'Boi Gordo (CEPEA) - R$/@', 'R$/@'],
+  ['bezerro_ms_cepea', 'Bezerro MS', 'Bezerro MS (CEPEA) - R$/cabeça', 'R$/cab.'],
+  ['bezerro_sp_cepea', 'Bezerro SP', 'Bezerro SP (CEPEA) - R$/cabeça', 'R$/cab.'],
+  ['milho_cepea', 'Milho', 'Milho (CEPEA) - R$/saca 60kg', 'R$/saca'],
+].map(([id, nome, rotulo, unidade], i) => ({
+  id,
+  nome,
+  rotulo,
+  unidade,
+  fonte: 'CEPEA/ESALQ',
+  ativo: true,
+  origem: 'COLETA' as const,
+  ordem: (i + 1) * 10,
+}));
+
+let catalogo: MarketIndicator[] = CATALOGO_INICIAL;
+
+export const definirCatalogoIndicadores = (lista: MarketIndicator[]): void => {
+  catalogo = lista.length ? [...lista].sort((a, b) => a.ordem - b.ordem) : CATALOGO_INICIAL;
+};
+
+export const catalogoIndicadores = (): MarketIndicator[] => catalogo;
 
 export const indicadorPorId = (id: string): MarketIndicator | undefined =>
-  MARKET_INDICATORS.find((i) => i.id === id);
+  catalogo.find((i) => i.id === id);
+
+/** Indicadores com série de preços ao longo do tempo (coletada, importada ou digitada) e em uso. */
+export const comSerie = (lista: MarketIndicator[]): MarketIndicator[] =>
+  lista.filter((i) => i.ativo && (i.origem === 'COLETA' || i.origem === 'MANUAL'));
+
+/** Os que aceitam alerta de preço e cotação do cliente. */
+export const deColeta = (lista: MarketIndicator[]): MarketIndicator[] =>
+  lista.filter((i) => i.ativo && i.origem === 'COLETA');
 
 /** Rótulo dos seletores; com a coleta desligada a série é do cliente e não leva o nome do CEPEA. */
 export const rotuloIndicador = (i: MarketIndicator, coletaAtiva: boolean): string =>
@@ -64,12 +83,13 @@ export const dataBR = (iso: string | null | undefined): string => {
 const MS_DIA = 86_400_000;
 const diaUTC = (iso: string) => Date.parse(`${iso.split('T')[0]}T00:00:00Z`);
 
-export const hojeISO = (): string => {
-  const d = new Date();
+export const dataLocalISO = (d: Date): string => {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mm}-${dd}`;
 };
+
+export const hojeISO = (): string => dataLocalISO(new Date());
 
 export interface LacunaCotacao {
   de: string; // primeiro dia SEM cotação
@@ -245,4 +265,140 @@ export function compararComCepea(
     diferenca: precoCarcaca - cepea,
     diferencaPct: (precoCarcaca / cepea - 1) * 100,
   };
+}
+
+export interface ValorAMercado {
+  valor: number;
+  precoArroba: number;
+}
+
+/**
+ * Contrato de venda sem preço fixado, em arrobas, de boi: quantidade × cotação do boi gordo (R$/@ de
+ * carcaça). Sem quantidade, sem cotação ou em outra unidade/produto, não há o que marcar a mercado.
+ */
+export function valorAMercado(
+  quantidade: number | null | undefined,
+  unidade: string | null | undefined,
+  produto: string | null | undefined,
+  precoArroba: number | null | undefined
+): ValorAMercado | null {
+  const q = Number(quantidade);
+  const p = Number(precoArroba);
+  if (!(q > 0) || !(p > 0) || unidade !== '@') {
+    return null;
+  }
+  if (produto && !/boi|gordo|bovin|novilh|vaca/i.test(produto)) {
+    return null;
+  }
+  return { valor: q * p, precoArroba: p };
+}
+
+export interface AbastecimentoPreco {
+  litros: number | null;
+  valor_total: number | null;
+  tipo_combustivel?: string | null;
+}
+
+/**
+ * Preço médio do diesel pago pelo cliente (R$/L): soma do valor ÷ soma dos litros dos abastecimentos de
+ * diesel com valor informado. Sem litros ou sem valor, não há preço (null).
+ */
+export function precoMedioDiesel(linhas: AbastecimentoPreco[]): number | null {
+  let valor = 0;
+  let litros = 0;
+  for (const l of linhas) {
+    const lt = Number(l.litros);
+    const v = Number(l.valor_total);
+    if (!(lt > 0) || !(v > 0)) {
+      continue;
+    }
+    if (l.tipo_combustivel && !/diesel/i.test(l.tipo_combustivel)) {
+      continue;
+    }
+    valor += v;
+    litros += lt;
+  }
+  return litros > 0 ? valor / litros : null;
+}
+
+/**
+ * Ágio do bezerro sobre o boi gordo: R$/kg vivo do bezerro ÷ R$/kg vivo do boi (arroba de carcaça de 15 kg
+ * com rendimento de 52%, convenção do sistema). Retorna o R$/kg do bezerro e o ágio em %.
+ */
+export function agioBezerro(
+  precoBezerro: number | null | undefined,
+  pesoKg: number,
+  precoArroba: number | null | undefined,
+  rendimentoPct = 52
+): { precoKg: number; agioPct: number } | null {
+  const b = Number(precoBezerro);
+  const a = Number(precoArroba);
+  if (!(b > 0) || !(a > 0) || !(pesoKg > 0) || !(rendimentoPct > 0)) {
+    return null;
+  }
+  const precoKg = b / pesoKg;
+  const boiKgVivo = a / (15 / (rendimentoPct / 100));
+  return { precoKg, agioPct: (precoKg / boiKgVivo - 1) * 100 };
+}
+
+/**
+ * Margem do lote em R$/@ a partir do JSON de `mercado_ponto_equilibrio`: preço da praça líquido da despesa de venda
+ * e do frete, menos o custo da @ (custos + perdas + confinamento ÷ @ de carcaça). Mesma conta do servidor
+ * (`fn_mercado_margem_de_equilibrio`), usada no alerta MARGEM_LOTE. Null sem dados ou sem permissão.
+ */
+export function margemDeEquilibrio(e: Record<string, any> | null | undefined): number | null {
+  if (!e || e.sem_permissao) {
+    return null;
+  }
+  const arrobas = Number(e.arrobas_carcaca);
+  const preco = Number(e.preco?.valor);
+  const custo =
+    Number(e.custo_total ?? 0) + Number(e.custo_perdas ?? 0) + Number(e.custo_confinamento ?? 0);
+  if (!(arrobas > 0) || !(preco > 0) || !(custo > 0)) {
+    return null;
+  }
+  const desp = e.despesa_venda_pct != null ? Number(e.despesa_venda_pct) : 1.5;
+  const frete = e.frete_venda_arroba != null ? Number(e.frete_venda_arroba) : 0;
+  return Math.round((preco * (1 - desp / 100) - frete - custo / arrobas) * 100) / 100;
+}
+
+export interface ItemEstoquePreco {
+  nome: string | null;
+  unidade_medida: string | null;
+  custo_medio: number | null;
+  estoque_atual: number | null;
+}
+
+/**
+ * Custo médio ponderado pelo saldo (R$ por unidade de estoque) dos itens cujo nome casa com `padrao` (milho, ração).
+ * Itens sem saldo ou sem custo ficam de fora. Se houver mais de uma unidade (saca e kg), vale a de maior saldo —
+ * misturar unidades daria um número sem sentido.
+ */
+export function custoMedioEstoque(
+  itens: ItemEstoquePreco[],
+  padrao: RegExp
+): { valor: number; unidade: string; itens: number } | null {
+  const porUnidade = new Map<string, { custo: number; saldo: number; n: number }>();
+  for (const it of itens) {
+    const saldo = Number(it.estoque_atual);
+    const custo = Number(it.custo_medio);
+    if (!it.nome || !padrao.test(it.nome) || !(saldo > 0) || !(custo > 0)) {
+      continue;
+    }
+    const un = (it.unidade_medida ?? '').trim() || 'un.';
+    const acc = porUnidade.get(un) ?? { custo: 0, saldo: 0, n: 0 };
+    acc.custo += custo * saldo;
+    acc.saldo += saldo;
+    acc.n += 1;
+    porUnidade.set(un, acc);
+  }
+  let melhor: [string, { custo: number; saldo: number; n: number }] | null = null;
+  for (const e of porUnidade) {
+    if (!melhor || e[1].saldo > melhor[1].saldo) {
+      melhor = e;
+    }
+  }
+  return melhor
+    ? { valor: melhor[1].custo / melhor[1].saldo, unidade: melhor[0], itens: melhor[1].n }
+    : null;
 }

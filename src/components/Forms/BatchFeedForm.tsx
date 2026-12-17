@@ -14,6 +14,8 @@ import {
   type CochoDia,
   type PrevistoDia,
 } from '../../utils/cocho';
+import { rotuloConsumo, unidadeConsumo } from '../../utils/dietaComposicao';
+import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -41,6 +43,7 @@ import {
 } from 'lucide-react';
 import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,6 +76,7 @@ interface Dieta {
   nome: string;
   tipo: string;
   consumo_esperado?: number;
+  consumo_unidade?: string | null;
   percentual_ms?: number;
   custo_por_kg?: number;
   ingredientes?: any[];
@@ -125,8 +129,7 @@ const ETAPAS = [
 const fmtKg = (v: number) => `${v.toFixed(1)} kg`;
 
 // Data local (yyyy-mm-dd), sem o deslocamento de fuso do toISOString().
-const hojeLocal = (): string =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocal = (): string => hojeBrasilia();
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 // Hora local HH:MM, para o horário do trato já vir preenchido.
@@ -164,11 +167,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const [loading, setLoading] = useState(false);
   const [loadingLotes, setLoadingLotes] = useState(false);
   const [lotes, setLotes] = useState<LoteData[]>([]);
+  /** Dieta vigente de cada lote (lotes.dieta_id: a do último trato lançado). */
+  const [dietaPorLote, setDietaPorLote] = useState<Record<string, string>>({});
+  const [repetindo, setRepetindo] = useState(false);
   const [animais, setAnimais] = useState<any[]>([]);
   const [dietas, setDietas] = useState<Dieta[]>([]);
   const [depositos, setDepositos] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [saldos, setSaldos] = useState<Record<string, SaldoInsumo>>({});
+  // NUT-06: depósito próprio de um insumo (produto_id -> depósito). Sem entrada vale o do cabeçalho.
+  const [depositoPorInsumo, setDepositoPorInsumo] = useState<Record<string, string>>({});
   const [loadingSaldos, setLoadingSaldos] = useState(false);
   const submittingRef = useRef(false);
 
@@ -195,6 +203,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setObservacoes('');
     setItems([]);
     setSaldos({});
+    setDepositoPorInsumo({});
     setMode('LOTE');
     setDataTrato(hojeLocal());
     setHorario(agoraHHMM());
@@ -233,35 +242,43 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     let cancelled = false;
     (async () => {
       setLoadingSaldos(true);
-      const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
-        p_tenant_id: activeTenantId,
-        p_deposito_id: depositoId,
-        p_produto_ids: produtoIds,
+      // Um depósito por insumo (NUT-06): agrupa os produtos por depósito e consulta cada grupo.
+      const porDeposito: Record<string, string[]> = {};
+      produtoIds.forEach((pid) => {
+        const dep = depositoPorInsumo[pid] || depositoId;
+        (porDeposito[dep] = porDeposito[dep] || []).push(pid);
       });
-      if (cancelled) {
-        return;
-      }
       const next: Record<string, SaldoInsumo> = {};
-      if (!error && Array.isArray(data)) {
-        data.forEach((r: any) => {
-          next[String(r.produto_id)] = {
-            saldoKg: r.saldo_kg == null ? null : Number(r.saldo_kg),
-            unidade: r.unidade || 'kg',
-            aproximado: false,
-          };
+      for (const [dep, ids] of Object.entries(porDeposito)) {
+        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
+          p_tenant_id: activeTenantId,
+          p_deposito_id: dep,
+          p_produto_ids: ids,
         });
-      } else {
-        produtos.forEach((p) => {
-          if (!produtoIds.includes(String(p.id))) {
-            return;
-          }
-          const f = fatorKg(p.unidade_medida);
-          next[String(p.id)] = {
-            saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
-            unidade: p.unidade_medida || 'kg',
-            aproximado: true,
-          };
-        });
+        if (cancelled) {
+          return;
+        }
+        if (!error && Array.isArray(data)) {
+          data.forEach((r: any) => {
+            next[String(r.produto_id)] = {
+              saldoKg: r.saldo_kg == null ? null : Number(r.saldo_kg),
+              unidade: r.unidade || 'kg',
+              aproximado: false,
+            };
+          });
+        } else {
+          produtos.forEach((p) => {
+            if (!ids.includes(String(p.id))) {
+              return;
+            }
+            const f = fatorKg(p.unidade_medida);
+            next[String(p.id)] = {
+              saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
+              unidade: p.unidade_medida || 'kg',
+              aproximado: true,
+            };
+          });
+        }
       }
       setSaldos(next);
       setLoadingSaldos(false);
@@ -270,7 +287,13 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, etapa, dietaId, depositoId]);
+  }, [isOpen, etapa, dietaId, depositoId, depositoPorInsumo]);
+
+  // Trocou a dieta ou o depósito do cabeçalho: os depósitos por insumo voltam ao padrão.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- zera os depósitos por insumo ao mudar dieta/cabeçalho
+    setDepositoPorInsumo({});
+  }, [dietaId, depositoId]);
 
   // ─── Cocho e tratos já lançados na data do trato ───────────────────────────
   useEffect(() => {
@@ -308,7 +331,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     };
   }, [isOpen, dataTrato, activeTenantId, activeFarmId]);
 
-  const ehSal = selectedDieta?.tipo === 'Sal Mineral';
+  const ehSal = unidadeConsumo(selectedDieta) === 'G_CAB_DIA';
 
   const previstoDoLote = (loteId: string): PrevistoDia | null => {
     const lote = lotes.find((l) => String(l.id) === String(loteId));
@@ -343,6 +366,28 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const fetchData = async () => {
     setLoadingLotes(true);
     try {
+      void (async () => {
+        try {
+          const { data, error } = await applyFarmFilter(
+            supabase
+              .from('lotes')
+              .select('id, dieta_id')
+              .eq('tenant_id', activeTenantId)
+              .eq('status', 'ATIVO')
+          );
+          if (!error) {
+            setDietaPorLote(
+              Object.fromEntries(
+                (data || [])
+                  .filter((l: any) => l.dieta_id)
+                  .map((l: any) => [String(l.id), String(l.dieta_id)])
+              )
+            );
+          }
+        } catch {
+          // sem a dieta vigente o formulário funciona como antes
+        }
+      })();
       const [lotesRes, animaisRes, dietasRes, depRes, prodRes] = await Promise.all([
         applyFarmFilter(
           supabase
@@ -382,7 +427,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase
             .from('dietas')
             .select(
-              'id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante'
+              'id, nome, tipo, consumo_esperado, consumo_unidade, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante, versao'
             )
             .eq('tenant_id', activeTenantId)
             .eq('status', 'active')
@@ -421,7 +466,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
       setLotes(enrichedLotes);
       setAnimais(animaisData);
-      setDietas(dietasRes.data || []);
+      setDietas((await aplicarCustoAtual(supabase, dietasRes.data || [])) as any);
       setDepositos(depRes.data || []);
       // O cadastro de produto grava a unidade em `unidade`; `unidade_medida` é a coluna antiga
       // (vazia na maioria dos itens). Vale a que estiver preenchida, com `unidade` na frente.
@@ -450,6 +495,32 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     ]);
   };
 
+  // Escolher o lote já no passo 1: a dieta vigente do lote preenche sozinha (continua editável)
+  // e o lote entra na distribuição do passo 2.
+  const handleEscolherLotePasso1 = (loteId: string) => {
+    if (!loteId) {
+      return;
+    }
+    const vigente = dietaPorLote[loteId];
+    if (vigente && dietas.some((d) => String(d.id) === vigente)) {
+      setDietaId(vigente);
+    }
+    setItems((prev) =>
+      prev.some((i) => String(i.lote_id) === loteId)
+        ? prev
+        : [
+            ...prev.filter((i) => i.lote_id),
+            {
+              id: Date.now().toString(),
+              lote_id: loteId,
+              animal_id: '',
+              quantidade_kg: '',
+              previsto_kg: '',
+            },
+          ]
+    );
+  };
+
   const handleRemoveItem = (id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
@@ -464,6 +535,10 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         if (field === 'lote_id') {
           updated.previsto_kg = previstoTexto(String(value));
           updated.previsto_manual = false;
+          const vigente = dietaPorLote[String(value)];
+          if (vigente && !dietaId && dietas.some((d) => String(d.id) === vigente)) {
+            setDietaId(vigente);
+          }
         }
         if (field === 'previsto_kg') {
           updated.previsto_manual = true;
@@ -494,6 +569,115 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       previsto_kg: previstoTexto(String(l.id)),
     }));
     setItems((prev) => [...prev, ...newLines]);
+  };
+
+  // ─── NUT-09: repetir o último trato da dieta e ficha do dia ────────────────
+  const handleRepetirUltimoTrato = async () => {
+    if (!dietaId) {
+      toast.error('Escolha a dieta primeiro.');
+      return;
+    }
+    setRepetindo(true);
+    try {
+      const { data: ult, error: errUlt } = await applyFarmFilter(
+        supabase
+          .from('tratos')
+          .select('data')
+          .eq('tenant_id', activeTenantId)
+          .eq('dieta_id', dietaId)
+          .not('lote_id', 'is', null)
+          .order('data', { ascending: false })
+          .limit(1)
+      );
+      if (errUlt) {
+        throw errUlt;
+      }
+      const dia = (ult as any[] | null)?.[0]?.data;
+      if (!dia) {
+        toast('Essa dieta ainda não tem trato lançado.', { icon: 'ℹ️' });
+        return;
+      }
+      const { data: linhas, error } = await applyFarmFilter(
+        supabase
+          .from('tratos')
+          .select('lote_id, fornecido_kg, deposito_id, numero_trato')
+          .eq('tenant_id', activeTenantId)
+          .eq('dieta_id', dietaId)
+          .eq('data', dia)
+          .eq('numero_trato', numeroTrato)
+          .not('lote_id', 'is', null)
+      );
+      if (error) {
+        throw error;
+      }
+      const porLote = new Map<string, number>();
+      let deposito = '';
+      for (const t of (linhas as any[]) || []) {
+        porLote.set(
+          String(t.lote_id),
+          (porLote.get(String(t.lote_id)) || 0) + Number(t.fornecido_kg || 0)
+        );
+        deposito = deposito || (t.deposito_id ? String(t.deposito_id) : '');
+      }
+      const ativos = lotes.filter((l) => porLote.has(String(l.id)) && (l.num_animais ?? 0) > 0);
+      if (ativos.length === 0) {
+        toast('Os lotes do último trato não estão mais ativos com animais.', { icon: 'ℹ️' });
+        return;
+      }
+      setItems(
+        ativos.map((l) => ({
+          id: `${l.id}-${Date.now()}`,
+          lote_id: String(l.id),
+          animal_id: '',
+          quantidade_kg: String(Math.round((porLote.get(String(l.id)) || 0) * 10) / 10),
+          previsto_kg: previstoTexto(String(l.id)),
+        }))
+      );
+      setMode('LOTE');
+      if (!depositoId && deposito && depositos.some((d) => String(d.id) === deposito)) {
+        setDepositoId(deposito);
+      }
+      toast.success(
+        `Trato de ${dia.split('-').reverse().join('/')} repetido em ${ativos.length} lote(s): ajuste os kg se precisar.`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível buscar o último trato.');
+    } finally {
+      setRepetindo(false);
+    }
+  };
+
+  const handleFichaDoDia = () => {
+    if (!dietaId) {
+      toast.error('Escolha a dieta primeiro.');
+      return;
+    }
+    const daDieta = lotes.filter(
+      (l) => dietaPorLote[String(l.id)] === String(dietaId) && (l.num_animais ?? 0) > 0
+    );
+    if (daDieta.length === 0) {
+      toast(
+        'Nenhum lote usa essa dieta hoje. Lance um trato em um lote para ele passar a usá-la.',
+        {
+          icon: 'ℹ️',
+        }
+      );
+      return;
+    }
+    setItems(
+      daDieta.map((l) => {
+        const previsto = previstoTexto(String(l.id));
+        return {
+          id: `${l.id}-${Date.now()}`,
+          lote_id: String(l.id),
+          animal_id: '',
+          quantidade_kg: parseFloat(previsto) > 0 ? previsto : '',
+          previsto_kg: previsto,
+        };
+      })
+    );
+    setMode('LOTE');
+    toast.success(`Ficha do dia: ${daDieta.length} lote(s) com o previsto preenchido.`);
   };
 
   const handleFillAllSuggested = () => {
@@ -538,6 +722,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       const semConversao = saldoAtual == null;
       const saldoApos = (saldoAtual ?? 0) - qtdBaixar;
       return {
+        produtoId: String(comp.produto_id || ''),
         nome: comp.nome || produto?.nome || 'Ingrediente',
         qtdBaixar,
         saldoAtual: saldoAtual ?? 0,
@@ -707,7 +892,11 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             return {
               produto_id: comp.produto_id,
               quantidade: isNaN(qtdInsumo) ? 0 : qtdInsumo,
-              deposito_id: depositoId || comp.deposito_id || null,
+              deposito_id:
+                depositoPorInsumo[String(comp.produto_id)] ||
+                depositoId ||
+                comp.deposito_id ||
+                null,
               custo_medio: comp.custo_medio || 0,
             };
           });
@@ -947,7 +1136,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
-              <div className="tauze-input-grid grid-col-3">
+              <div className={`tauze-input-grid ${mode === 'LOTE' ? 'grid-col-4' : 'grid-col-3'}`}>
                 <div className="tauze-field-group">
                   <label className="tauze-label">
                     <Wheat size={14} /> Data do Trato
@@ -959,6 +1148,30 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     required
                   />
                 </div>
+                {mode === 'LOTE' && (
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <Layers size={14} /> Lote (traz a dieta vigente)
+                    </label>
+                    <SearchableSelect
+                      value=""
+                      onChange={(val: any) => handleEscolherLotePasso1(String(val))}
+                      options={lotes
+                        .filter((l) => (l.num_animais ?? 0) > 0)
+                        .map((l) => ({ value: String(l.id), label: l.nome }))}
+                      placeholder="Escolha o lote (opcional)..."
+                    />
+                    {items.some((i) => i.lote_id) && (
+                      <div style={{ fontSize: '11px', marginTop: '6px', opacity: 0.8 }}>
+                        Lotes no trato:{' '}
+                        {items
+                          .map((i) => lotes.find((l) => String(l.id) === String(i.lote_id))?.nome)
+                          .filter(Boolean)
+                          .join(', ')}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="tauze-field-group">
                   <label className="tauze-label">
                     <Layers size={14} /> Dieta Fornecida
@@ -1015,9 +1228,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             color: 'hsl(38 92% 40%)',
                           }}
                         >
-                          {selectedDieta.tipo === 'Sal Mineral'
-                            ? `${selectedDieta.consumo_esperado}g/cab`
-                            : `${selectedDieta.consumo_esperado}% PV`}
+                          {`${selectedDieta.consumo_esperado} ${rotuloConsumo(selectedDieta)}`}
                         </span>
                       )}
                     </div>
@@ -1214,6 +1425,29 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     >
                       <Download size={13} /> Usar o previsto
                     </button>
+                  )}
+                  {mode === 'LOTE' && dietaId && (
+                    <>
+                      <button
+                        type="button"
+                        className="glass-btn secondary"
+                        style={{ fontSize: '11px', padding: '6px 12px' }}
+                        onClick={handleFichaDoDia}
+                        title="Lotes que usam esta dieta, com o previsto já preenchido"
+                      >
+                        Ficha do dia
+                      </button>
+                      <button
+                        type="button"
+                        className="glass-btn secondary"
+                        style={{ fontSize: '11px', padding: '6px 12px' }}
+                        onClick={handleRepetirUltimoTrato}
+                        disabled={repetindo}
+                        title="Mesmos lotes e kg do último trato desta dieta"
+                      >
+                        {repetindo ? 'Buscando…' : 'Repetir último trato'}
+                      </button>
+                    </>
                   )}
                   {mode === 'LOTE' && (
                     <button
@@ -1819,6 +2053,31 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                           >
                             <td style={{ padding: '10px 12px', fontSize: '13px', fontWeight: 700 }}>
                               {b.nome}
+                              {b.produtoId && depositos.length > 1 && (
+                                <select
+                                  aria-label={`Depósito de ${b.nome}`}
+                                  value={depositoPorInsumo[b.produtoId] || depositoId}
+                                  onChange={(e) =>
+                                    setDepositoPorInsumo((prev) => ({
+                                      ...prev,
+                                      [b.produtoId]: e.target.value,
+                                    }))
+                                  }
+                                  style={{
+                                    display: 'block',
+                                    marginTop: '4px',
+                                    fontSize: '11px',
+                                    fontWeight: 500,
+                                    maxWidth: '200px',
+                                  }}
+                                >
+                                  {depositos.map((d: any) => (
+                                    <option key={d.id} value={d.id}>
+                                      Sai de: {d.nome}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
                             </td>
                             <td
                               style={{

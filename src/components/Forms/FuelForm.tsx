@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { ehImplemento } from '../../pages/Fleet/hooks/useFleetControls';
 
 import {
   Fuel,
@@ -22,6 +23,9 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { supabase } from '../../lib/supabase';
+import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
+import { buscarHistoricoAbastecimento, chaveHistoricoAbastecimento } from '../../lib/saldoCampo';
+import { AvisoDadosSalvos } from './AvisoDadosSalvos';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -36,6 +40,7 @@ import {
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from '../../utils/date';
 
 interface FuelFormProps {
   isOpen: boolean;
@@ -46,8 +51,7 @@ interface FuelFormProps {
 }
 
 // Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
-const getLocalDateISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const getLocalDateISO = () => hojeBrasilia();
 
 export const FuelForm: React.FC<FuelFormProps> = ({
   isOpen,
@@ -93,6 +97,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const [fornecedores, setFornecedores] = useState<any[]>([]);
   const [lastMeterValueRaw, setLastMeterValue] = useState<number | null>(null);
   const [historicoConsumo, setHistoricoConsumo] = useState<LancamentoConsumo[]>([]);
+  const [avisoListas, setAvisoListas] = useState<string | null>(null);
+  const [avisoMedidor, setAvisoMedidor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -116,15 +122,32 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   }, [initialData, isOpen, actionId]);
 
   const fetchData = async () => {
+    // guarda a data da cópia mais antiga usada, para o aviso "dados de dd/mm hh:mm"
+    let maisAntigo: string | null = null;
+    const lista = async (
+      chave: string,
+      buscar: () => PromiseLike<{ data: any[] | null; error?: unknown }>
+    ) => {
+      const r = await listaComCache<any>(chave, buscar);
+      if (r.doCache && r.salvoEm && (!maisAntigo || r.salvoEm < maisAntigo)) {
+        maisAntigo = r.salvoEm;
+      }
+      return r;
+    };
     // Máquinas que podem ser abastecidas: tudo menos as baixadas (máquina na oficina também
     // recebe combustível para teste e deslocamento).
     // PCT-36 (FRO-20): todas as máquinas do cliente (a do grupo abastece na bomba de outra
     // fazenda); as da fazenda ativa vêm primeiro.
-    const { data: mDataTodas } = await supabase
-      .from('maquinas')
-      .select('*')
-      .eq('tenant_id', activeTenantId)
-      .neq('status', 'inactive');
+    // Modo campo (UX-03): cada lista é guardada no aparelho e serve de reserva quando falta sinal
+    const { data: mDataTodas } = await lista(
+      chaveListaCampo('abastecimento_maquinas', activeTenantId),
+      () =>
+        supabase
+          .from('maquinas')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .neq('status', 'inactive')
+    );
     const mData = mDataTodas
       ? [...mDataTodas].sort(
           (a: any, b: any) =>
@@ -146,45 +169,58 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     }
 
     // Fetch Inventory Locations (Tanks), active and type Tanque
-    const { data: lData } = await applyFarmFilter(
-      supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
-    )
-      .eq('status', 'ativo')
-      .is('deleted_at', null)
-      .eq('tipo', 'Tanque');
+    const { data: lData } = await lista(
+      chaveListaCampo('abastecimento_tanques', activeTenantId, activeFarmId),
+      () =>
+        applyFarmFilter(
+          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
+        )
+          .eq('status', 'ativo')
+          .is('deleted_at', null)
+          .eq('tipo', 'Tanque')
+    );
     if (lData) {
       setLocations(lData);
     }
 
     // Operadores cadastrados na Frota (tratoristas e motoristas, com a validade da CNH)
-    const { data: opData } = await supabase
-      .from('vw_frota_operadores')
-      .select('id, nome, situacao_cnh, dias_cnh')
-      .eq('tenant_id', activeTenantId)
-      .eq('ativo', true)
-      .order('nome');
+    const { data: opData } = await lista(
+      chaveListaCampo('abastecimento_operadores', activeTenantId),
+      () =>
+        supabase
+          .from('vw_frota_operadores')
+          .select('id, nome, situacao_cnh, dias_cnh')
+          .eq('tenant_id', activeTenantId)
+          .eq('ativo', true)
+          .order('nome')
+    );
     if (opData) {
       setOperadores(opData);
     }
 
     // Fetch Profiles
-    const { data: profData } = await supabase
-      .from('profiles')
-      .select('id, full_name')
-      .eq('tenant_id', activeTenantId);
+    const { data: profData } = await lista(
+      chaveListaCampo('abastecimento_usuarios', activeTenantId),
+      () => supabase.from('profiles').select('id, full_name').eq('tenant_id', activeTenantId)
+    );
     if (profData) {
       setProfiles(profData);
     }
 
     // Fetch Fornecedores
-    const { data: fornData } = await supabase
-      .from('parceiros')
-      .select('id, nome, fantasia, contato')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true);
+    const { data: fornData } = await lista(
+      chaveListaCampo('abastecimento_fornecedores', activeTenantId),
+      () =>
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, contato')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_supplier', true)
+    );
     if (fornData) {
       setFornecedores(fornData);
     }
+    setAvisoListas(maisAntigo);
   };
 
   useEffect(() => {
@@ -198,50 +234,34 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const lastMeterValue = formData.machine_id ? lastMeterValueRaw : null;
   const pagamentoPosto = podeFinanceiro ? formData.pagamento_posto || 'VISTA' : 'PRAZO';
 
+  // Histórico da máquina: serve à prévia de consumo (mesma regra da tela de Abastecimentos) e à
+  // última leitura do medidor (1ª linha). Sem sinal, usa a cópia guardada e avisa a data (UX-03).
   useEffect(() => {
-    const fetchLastMeter = async (machineId: string) => {
-      const { data } = await supabase
-        .from('abastecimentos')
-        .select('valor_medidor')
-        .eq('maquina_id', machineId)
-        .order('data', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(1);
-
-      if (data && data.length > 0) {
-        setLastMeterValue(data[0].valor_medidor);
-      } else {
-        const machine = machines.find((m) => m.id === machineId);
-        setLastMeterValue(machine?.horimetro_atual || 0);
-      }
-    };
-
-    if (formData.machine_id) {
-      fetchLastMeter(formData.machine_id);
-    }
-  }, [formData.machine_id, machines]);
-
-  // Histórico da máquina para a prévia de consumo (mesma regra da tela de Abastecimentos)
-  useEffect(() => {
-    if (!formData.machine_id) {
+    if (!formData.machine_id || !activeTenantId) {
       return;
     }
     let ativo = true;
-    supabase
-      .from('abastecimentos')
-      .select('id, data, valor_medidor, litros, tanque_cheio, created_at, responsavel')
-      .eq('maquina_id', formData.machine_id)
-      .order('data', { ascending: false })
-      .limit(300)
-      .then(({ data }) => {
-        if (ativo) {
-          setHistoricoConsumo((data as LancamentoConsumo[]) || []);
-        }
-      });
+    const maquinaId = formData.machine_id;
+    listaComCache<any>(chaveHistoricoAbastecimento(activeTenantId, maquinaId), () =>
+      buscarHistoricoAbastecimento(maquinaId)
+    ).then(({ data, doCache, salvoEm }) => {
+      if (!ativo) {
+        return;
+      }
+      const linhas = (data as LancamentoConsumo[]) || [];
+      setHistoricoConsumo(linhas);
+      setAvisoMedidor(doCache && salvoEm ? salvoEm : null);
+      if (linhas.length > 0) {
+        setLastMeterValue(linhas[0].valor_medidor as any);
+      } else {
+        const machine = machines.find((m) => m.id === maquinaId);
+        setLastMeterValue(machine?.horimetro_atual || 0);
+      }
+    });
     return () => {
       ativo = false;
     };
-  }, [formData.machine_id]);
+  }, [formData.machine_id, machines, activeTenantId]);
 
   const selectedMachine = React.useMemo(
     () => (formData.machine_id ? machines.find((m) => m.id === formData.machine_id) : undefined),
@@ -444,6 +464,10 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
+              <AvisoDadosSalvos
+                salvoEm={avisoListas ?? avisoMedidor}
+                detalhe="A última leitura do medidor pode estar desatualizada: confira no painel da máquina antes de lançar."
+              />
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                   <label
@@ -518,7 +542,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
                     options={machines
-                      .filter((m) => m.tipo !== 'Implemento')
+                      .filter((m) => !ehImplemento(m))
                       .map((m) => ({ value: m.id, label: m.nome }))}
                   />
                   {selectedMachine?.status === 'broken' && (
