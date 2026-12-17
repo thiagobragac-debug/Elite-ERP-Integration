@@ -536,7 +536,15 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                             }}
                           >
                             <AlertTriangle size={11} /> Divergência: NF prevê {lote.quantidade_nota}{' '}
-                            cab.
+                            cab.{' '}
+                            <a
+                              href="/bovinocultura/compras"
+                              target="_blank"
+                              rel="noreferrer"
+                              style={{ color: 'inherit', textDecoration: 'underline' }}
+                            >
+                              Abrir a compra
+                            </a>
                           </p>
                         )}
                     </div>

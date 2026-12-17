@@ -445,6 +445,9 @@ export const AnimalDetail: React.FC = () => {
     refetchOnWindowFocus: false,
   });
 
+  // REB-28: filtro da linha do tempo por tipo de evento
+  const [filtroTimeline, setFiltroTimeline] = React.useState<string>('');
+
   const events = React.useMemo(() => {
     // REB-28: a entrada, as movimentações e a baixa agora vêm da própria linha do tempo do servidor
     if (!timelineData || timelineData.length === 0) {
@@ -1864,6 +1867,24 @@ export const AnimalDetail: React.FC = () => {
                 maxHeight: 'none',
               }}
             >
+              <div style={{ marginBottom: '8px' }}>
+                <select
+                  aria-label="Filtrar linha do tempo por tipo"
+                  value={filtroTimeline}
+                  onChange={(e) => setFiltroTimeline(e.target.value)}
+                  className="tauze-input"
+                  style={{ fontSize: '12px', padding: '4px 8px' }}
+                >
+                  <option value="">Todos os eventos</option>
+                  {Array.from(new Set<string>(events.map((ev: any) => String(ev.type)))).map(
+                    (t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
               {events.length === 0 && (
                 <div
                   style={{
@@ -1876,68 +1897,70 @@ export const AnimalDetail: React.FC = () => {
                   Nenhum evento registrado.
                 </div>
               )}
-              {events.map((event: any, i: number) => {
-                const categoryColors: Record<string, string> = {
-                  entrada: '#10b981',
-                  weight: '#3b82f6',
-                  sanidade: '#8b5cf6',
-                  nutricao: '#f59e0b',
-                  reproducao: '#ec4899',
-                  lote: '#64748b',
-                };
-                const color = categoryColors[event.category || 'entrada'] || '#64748b';
-                return (
-                  <div key={i} className="timeline-event">
-                    <div
-                      className="event-dot"
-                      style={{ background: color, boxShadow: `0 0 8px ${color}60` }}
-                    />
-                    <div className="event-content">
-                      <div className="event-header">
-                        <span
-                          className="event-type"
-                          style={{
-                            background: `${color}20`,
-                            color,
-                            border: `1px solid ${color}40`,
-                            borderRadius: '6px',
-                            padding: '2px 8px',
-                            fontSize: '10px',
-                            fontWeight: 800,
-                          }}
-                        >
-                          {event.type}
-                        </span>
-                        <span className="event-date">
-                          {event.date
-                            ? (
-                                parseLocalDate(event.date) ?? new Date(event.date)
-                              ).toLocaleDateString('pt-BR')
-                            : '—'}
-                        </span>
+              {events
+                .filter((ev: any) => !filtroTimeline || ev.type === filtroTimeline)
+                .map((event: any, i: number) => {
+                  const categoryColors: Record<string, string> = {
+                    entrada: '#10b981',
+                    weight: '#3b82f6',
+                    sanidade: '#8b5cf6',
+                    nutricao: '#f59e0b',
+                    reproducao: '#ec4899',
+                    lote: '#64748b',
+                  };
+                  const color = categoryColors[event.category || 'entrada'] || '#64748b';
+                  return (
+                    <div key={i} className="timeline-event">
+                      <div
+                        className="event-dot"
+                        style={{ background: color, boxShadow: `0 0 8px ${color}60` }}
+                      />
+                      <div className="event-content">
+                        <div className="event-header">
+                          <span
+                            className="event-type"
+                            style={{
+                              background: `${color}20`,
+                              color,
+                              border: `1px solid ${color}40`,
+                              borderRadius: '6px',
+                              padding: '2px 8px',
+                              fontSize: '10px',
+                              fontWeight: 800,
+                            }}
+                          >
+                            {event.type}
+                          </span>
+                          <span className="event-date">
+                            {event.date
+                              ? (
+                                  parseLocalDate(event.date) ?? new Date(event.date)
+                                ).toLocaleDateString('pt-BR')
+                              : '—'}
+                          </span>
+                        </div>
+                        <p className="event-desc">{event.desc}</p>
+                        {event.custo > 0 && (
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              color,
+                              fontWeight: 700,
+                              marginTop: '2px',
+                              display: 'inline-block',
+                            }}
+                          >
+                            Custo:{' '}
+                            {new Intl.NumberFormat('pt-BR', {
+                              style: 'currency',
+                              currency: 'BRL',
+                            }).format(event.custo)}
+                          </span>
+                        )}
                       </div>
-                      <p className="event-desc">{event.desc}</p>
-                      {event.custo > 0 && (
-                        <span
-                          style={{
-                            fontSize: '10px',
-                            color,
-                            fontWeight: 700,
-                            marginTop: '2px',
-                            display: 'inline-block',
-                          }}
-                        >
-                          Custo:{' '}
-                          {new Intl.NumberFormat('pt-BR', {
-                            style: 'currency',
-                            currency: 'BRL',
-                          }).format(event.custo)}
-                        </span>
-                      )}
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
           </section>
         </div>
