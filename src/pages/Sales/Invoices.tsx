@@ -214,7 +214,8 @@ export const Invoices: React.FC = () => {
           Number(inv.csll_retido || 0) +
           Number(inv.pis_retido || 0) +
           Number(inv.cofins_retido || 0) +
-          Number(inv.inss_retido || 0),
+          Number(inv.inss_retido || 0) +
+          Number(inv.funrural_retido || 0),
         hasFinancialLink:
           comFinanceiro.has(`id|${inv.id}`) ||
           comFinanceiro.has(`${inv.cliente_id}|${inv.numero_nota}`),
