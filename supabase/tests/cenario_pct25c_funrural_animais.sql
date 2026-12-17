@@ -29,8 +29,8 @@ BEGIN
   PERFORM zz25_adm(format($q$UPDATE tenant_config_fiscal SET funrural_animais_retem = true WHERE tenant_id = '%s'$q$, t));
   v_id := gen_random_uuid(); v_n := v_n + 1;
   v_r := rpc_registrar_compra_animais(t,
-    jsonb_build_object('id', v_id, 'fazenda_id', f, 'fornecedor_id', fpf, 'data_compra', v_hoje, 'quantidade_cabecas', 1, 'nota_fiscal', 'ZZ25C-2', 'valor_total', 10000),
-    jsonb_build_array(jsonb_build_object('brinco', 'ZZ25C-A2', 'sexo', 'M', 'peso_inicial', 300, 'peso_atual', 300, 'fazenda_id', f, 'valor_compra', 10000, 'categoria', 'Garrote')),
+    jsonb_build_object('id', v_id, 'fazenda_id', f, 'fornecedor_id', fpf, 'data_compra', v_hoje, 'quantidade_cabecas', 1, 'nota_fiscal', 'ZZ25C-2', 'valor_total', 10000, 'frete_por_conta', 'FOB', 'valor_frete', 400),
+    jsonb_build_array(jsonb_build_object('brinco', 'ZZ25C-A2', 'sexo', 'M', 'peso_inicial', 300, 'peso_atual', 300, 'fazenda_id', f, 'valor_compra', 10400, 'categoria', 'Garrote')),
     NULL,
     jsonb_build_array(jsonb_build_object('fazenda_id', f, 'fornecedor_id', fpf, 'descricao', 'ZZ25C p1', 'valor_total', 5000, 'data_vencimento', v_hoje + 30, 'parcela_num', 1, 'parcela_total', 2),
                       jsonb_build_object('fazenda_id', f, 'fornecedor_id', fpf, 'descricao', 'ZZ25C p2', 'valor_total', 5000, 'data_vencimento', v_hoje + 60, 'parcela_num', 2, 'parcela_total', 2),
