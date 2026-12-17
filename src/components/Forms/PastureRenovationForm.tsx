@@ -71,15 +71,18 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       !window.confirm(
         `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque e o custo da reforma é recalculado.`
       )
-    )
+    ) {
       return;
+    }
     setDesfazendoId(etapa.id);
     try {
       const { error } = await supabase.rpc('desfazer_etapa_reforma_pasto', {
         p_etapa_id: etapa.id,
         p_tenant_id: activeTenantId,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       setEtapasSalvas((prev) => prev.filter((e) => e.id !== etapa.id));
       toast.success('Etapa desfeita e insumos devolvidos ao estoque.');
     } catch (err: any) {
@@ -138,7 +141,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         foto_antes_url: initialData.foto_antes_url || '',
         foto_depois_url: initialData.foto_depois_url || '',
       });
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza o formulário com a reforma aberta
+
       setEtapasSalvas(initialData.etapas || []);
       // Ao trocar de pasto, insumos/horas da etapa anterior não podem vazar para a nova.
       // eslint-disable-next-line react-hooks/set-state-in-effect -- idem: zera a etapa em edição ao trocar de pasto
