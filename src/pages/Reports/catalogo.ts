@@ -143,6 +143,27 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   },
   {
     ...FINANCEIRO,
+    id: 'fluxo-previsto-realizado',
+    title: 'Fluxo de Caixa Mensal: Previsto x Realizado',
+    icon: BarChart3,
+    desc: 'Por mês: o que vencia (previsto) contra o que foi pago e recebido (realizado), com saldo e acumulado.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'resultado-lote-vendido',
+    title: 'Resultado por Lote Vendido',
+    icon: TrendingUp,
+    desc: 'Receita, custo e margem acumulados dos lotes que já tiveram venda (mesma conta da tela Custo por lote).',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'posicao-financiamentos',
+    title: 'Posição de Financiamentos',
+    icon: DollarSign,
+    desc: 'Saldo devedor, próxima parcela e juros do ano de cada financiamento ativo.',
+  },
+  {
+    ...FINANCEIRO,
     id: 'extrato-bancario',
     title: 'Contas Bancárias',
     icon: DollarSign,
@@ -225,6 +246,16 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     tags: ['Financeiro'],
   },
   {
+    id: 'posicao-contratos',
+    title: 'Posição de Contratos de Venda',
+    category: 'sales',
+    icon: TrendingUp,
+    desc: 'Contratado, entregue, a entregar, fixado e a fixar de cada contrato vigente.',
+    color: '#db2777',
+    categoryLabel: 'COMERCIAL',
+    tags: ['Financeiro'],
+  },
+  {
     id: 'funrural-periodo',
     title: 'Funrural Retido no Período',
     category: 'sales',
@@ -259,6 +290,7 @@ export const RELATORIOS_COM_PERIODO = new Set([
   'razao-categoria',
   'vendas-por-comprador',
   'funrural-periodo',
+  'fluxo-previsto-realizado',
 ]);
 
 /** Relatórios que só fazem sentido com período: sem escolha na tela, abrem no mês atual. */
@@ -267,6 +299,7 @@ export const RELATORIOS_PERIODO_OBRIGATORIO = new Set([
   'razao-categoria',
   'vendas-por-comprador',
   'funrural-periodo',
+  'fluxo-previsto-realizado',
 ]);
 
 export const TAGS_RELATORIOS = [...new Set(CATALOGO_RELATORIOS.flatMap((r) => r.tags))].sort(
