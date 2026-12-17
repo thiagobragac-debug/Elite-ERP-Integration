@@ -37,7 +37,9 @@ BEGIN
   v_res := v_res || E'\nFIN-04 baixar 6.000: pago, valor_total cheio 10.000, dinheiro 10.000: ' ||
     CASE WHEN v_vt = 10000 AND v_vp = 10000 AND v_st = 'PAGO' AND v_s = 10000 THEN 'OK' ELSE 'FALHA ' || v_vt || '/' || v_vp || '/' || v_st || '/' || v_s END;
 
-  PERFORM financeiro_estornar_baixa('PAGAR', v_tp, 'ZZ04F estorno 1');
+  -- As duas baixas nascem na mesma transação (mesmo created_at) e o desempate por id é aleatório: o cenário aponta a baixa de 6.000 em vez de depender da ordem.
+  PERFORM financeiro_estornar_baixa('PAGAR', v_tp, 'ZZ04F estorno 1',
+    (SELECT id FROM titulos_baixas WHERE titulo_id = v_tp AND NOT estornada AND tipo = 'DINHEIRO' AND valor_principal = 6000));
   SELECT valor_total, valor_pago, status INTO v_vt, v_vp, v_st FROM contas_pagar WHERE id = v_tp;
   v_res := v_res || E'\nFIN-04 estorno 1 (desfaz a de 6.000): saldo 6.000, pendente: ' || CASE WHEN v_vt = 6000 AND v_vp = 4000 AND v_st = 'PENDENTE' THEN 'OK' ELSE 'FALHA ' || v_vt || '/' || v_vp || '/' || v_st END;
   PERFORM financeiro_estornar_baixa('PAGAR', v_tp, 'ZZ04F estorno 2');

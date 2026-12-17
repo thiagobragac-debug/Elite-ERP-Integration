@@ -55,6 +55,7 @@ export const TransferenciaPanel: React.FC<{
         .from('contas_bancarias')
         .select('id, banco, descricao, saldo_atual')
         .eq('tenant_id', activeTenantId)
+        .neq('ativa', false)
         .order('banco'),
       supabase
         .from('movimentos_bancarios')

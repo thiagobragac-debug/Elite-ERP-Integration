@@ -4,7 +4,7 @@ import { clienteServico } from '../_shared/cobranca-edge.ts';
 // SAAS-10 — exclusão definitiva das contas que o dono pediu para encerrar (agendadas para 30 dias).
 // Chamada só pelo agendador do banco (pg_cron → pg_net) com o segredo no cabeçalho x-cron-key (mesmo segredo do
 // CEPEA: CRON_SECRET). Para cada conta vencida: apaga os arquivos dela em TODOS os buckets (pasta com o id da
-// empresa) e só então chama delete_tenant_definitivo (dados, logins e guarda fiscal). Falha em uma conta não
+// empresa e, pelo banco, os que estão fora dessa pasta mas são da conta) e só então chama delete_tenant_definitivo (dados, logins e guarda fiscal). Falha em uma conta não
 // impede as outras; a conta que falhou fica agendada e será tentada de novo no dia seguinte.
 
 const json = (corpo: unknown, status = 200) =>
@@ -61,6 +61,31 @@ async function apagarArquivosDaConta(supabase: any, tenantId: string): Promise<n
       const r = await supabase.storage.from(b.id).remove(lote);
       if (r.error) {
         throw new Error(`${b.id}: ${r.error.message}`);
+      }
+      apagados += lote.length;
+    }
+  }
+  // Arquivos da conta que NÃO estão na pasta {tenant_id}/ (marcados com o tenant ou enviados só por usuários desta conta):
+  // a lista vem do banco (fn_saas_arquivos_soltos_da_conta) e a remoção passa pela API do Storage.
+  const { data: soltos, error: erroSoltos } = await supabase.rpc(
+    'fn_saas_arquivos_soltos_da_conta',
+    {
+      p_tenant: tenantId,
+    }
+  );
+  if (erroSoltos) {
+    throw new Error(`arquivos fora da pasta: ${erroSoltos.message}`);
+  }
+  const porBucket = new Map<string, string[]>();
+  for (const o of (soltos ?? []) as Array<{ bucket_id: string; name: string }>) {
+    porBucket.set(o.bucket_id, [...(porBucket.get(o.bucket_id) ?? []), o.name]);
+  }
+  for (const [bucket, nomes] of porBucket) {
+    for (let i = 0; i < nomes.length; i += 100) {
+      const lote = nomes.slice(i, i + 100);
+      const r = await supabase.storage.from(bucket).remove(lote);
+      if (r.error) {
+        throw new Error(`${bucket}: ${r.error.message}`);
       }
       apagados += lote.length;
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcSimulation } from './NutritionSimulatorModal';
+import { calcSimulation, percPVDaDieta } from './NutritionSimulatorModal';
 
 const base = {
   cabecas: 100,
@@ -30,5 +30,22 @@ describe('simulador: consumo em g/cab/dia (sal mineral)', () => {
     const r = calcSimulation({ ...base, percentualMS: 88 });
     // peso médio 315 kg × 2% ÷ 0,88 = 7,16 kg MN/dia
     expect(r.consumoMNDia).toBeCloseTo((315 * 0.02) / 0.88, 6);
+  });
+});
+
+describe('percPVDaDieta (NUT-04)', () => {
+  it('proteinado 1 g/kg PV a 88% MS = 0,088% do PV em MS', () => {
+    expect(
+      percPVDaDieta({
+        tipo: 'Proteinado',
+        consumo_unidade: 'G_KG_PV',
+        consumo_esperado: 1,
+        percentual_ms: 88,
+      })
+    ).toBeCloseTo(0.088, 6);
+  });
+  it('% PV segue igual; g/cab/dia não vira % do PV', () => {
+    expect(percPVDaDieta({ tipo: 'Total Mix', consumo_esperado: 2.5 })).toBe(2.5);
+    expect(percPVDaDieta({ tipo: 'Sal Mineral', consumo_esperado: 120 })).toBeNull();
   });
 });

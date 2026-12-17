@@ -26,10 +26,12 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { usePermissions } from '../../hooks/usePermissions';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import toast from 'react-hot-toast';
 import { ANIMAL_STATUS_ATIVO } from '../../constants/livestock';
+import { hojeBrasilia } from '../../utils/date';
 
 interface PastureRenovationFormProps {
   isOpen: boolean;
@@ -41,8 +43,7 @@ interface PastureRenovationFormProps {
 }
 
 /** Data de hoje (YYYY-MM-DD) no fuso local. */
-const hojeIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeIso = () => hojeBrasilia();
 
 const ETAPAS_CONFIG = [
   { id: 'planejamento', label: '1. Análise de Solo', icon: FlaskConical, color: '#3b82f6' },
@@ -61,6 +62,32 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   actionId,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  const [desfazendoId, setDesfazendoId] = useState<string | null>(null);
+
+  // Desfaz uma etapa: o servidor devolve os insumos ao estoque, apaga a etapa e recalcula o custo da reforma.
+  const desfazerEtapa = async (etapa: any) => {
+    if (
+      !window.confirm(
+        `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque e o custo da reforma é recalculado.`
+      )
+    )
+      return;
+    setDesfazendoId(etapa.id);
+    try {
+      const { error } = await supabase.rpc('desfazer_etapa_reforma_pasto', {
+        p_etapa_id: etapa.id,
+        p_tenant_id: activeTenantId,
+      });
+      if (error) throw error;
+      setEtapasSalvas((prev) => prev.filter((e) => e.id !== etapa.id));
+      toast.success('Etapa desfeita e insumos devolvidos ao estoque.');
+    } catch (err: any) {
+      toast.error(`Não foi possível desfazer a etapa: ${err.message}`);
+    } finally {
+      setDesfazendoId(null);
+    }
+  };
 
   // Master Reforma State
   const [reforma, setReforma] = usePersistentState('PastureRenovationForm_reforma', {
@@ -114,6 +141,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza o formulário com a reforma aberta
       setEtapasSalvas(initialData.etapas || []);
       // Ao trocar de pasto, insumos/horas da etapa anterior não podem vazar para a nova.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- idem: zera a etapa em edição ao trocar de pasto
       setItems([]);
       setEtapaData({
         data_registro: hojeIso(),
@@ -377,6 +405,48 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
               );
             })}
           </div>
+          {etapasSalvas.length > 0 &&
+            can('bovinocultura_pastos', 'delete') &&
+            initialData?.status === 'em_andamento' && (
+              <div
+                style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}
+              >
+                {etapasSalvas.map((et) => (
+                  <div
+                    key={et.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontSize: '12px',
+                    }}
+                  >
+                    <span>
+                      {ETAPAS_CONFIG.find((c) => c.id === et.tipo_etapa)?.label ?? et.tipo_etapa} —{' '}
+                      {Number(et.custo_etapa || 0).toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={desfazendoId === et.id}
+                      onClick={() => desfazerEtapa(et)}
+                      style={{
+                        fontSize: '11px',
+                        color: 'hsl(var(--danger, 0 72% 51%))',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      {desfazendoId === et.id ? 'Desfazendo…' : 'Desfazer etapa'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
         </div>
       </div>
 

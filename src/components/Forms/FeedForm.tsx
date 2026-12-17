@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { DateInput } from '../../components/Form/DateInput';
+import { hojeBrasilia } from '../../utils/date';
 
 interface FeedFormProps {
   isOpen: boolean;
@@ -27,8 +28,7 @@ interface FeedFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const FeedForm: React.FC<FeedFormProps> = ({ isOpen, onClose, onSubmit, actionId }) => {
   const { activeTenantId } = useTenant();

@@ -7,7 +7,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { formatDateBR } from '../../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import {
   SITUACAO_BOMBA,
   useBombaFechamentos,
@@ -49,7 +49,7 @@ export const PumpClosing: React.FC = () => {
 
   // Aviso de tanque sem fechamento há dias (o desvio acontece no intervalo que ninguém fecha).
   const avisosSemFechamento = useMemo(() => {
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeBrasilia();
     const ultimoPorTanque = new Map<string, FechamentoBomba>();
     fechamentos.forEach((f) => {
       const u = ultimoPorTanque.get(f.deposito_id);
@@ -343,7 +343,7 @@ const PumpForm: React.FC<{
   onClose: () => void;
   onSubmit: (d: DadosFechamentoBomba) => void;
 }> = ({ isOpen, isSaving, item, tanques, fechamentos, onClose, onSubmit }) => {
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBrasilia();
   const [tanque, setTanque] = useState(item?.deposito_id || '');
   const [inicio, setInicio] = useState(item?.data_inicio || '');
   const [fim, setFim] = useState(item?.data_fim || hoje);

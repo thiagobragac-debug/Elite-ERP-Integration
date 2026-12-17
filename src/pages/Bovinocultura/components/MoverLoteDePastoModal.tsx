@@ -19,6 +19,7 @@ import {
   PASTURE_STATUS_LABEL,
   normalizePastureStatus,
 } from '../../../constants/livestock';
+import { hojeBrasilia } from '../../../utils/date';
 
 interface Props {
   isOpen: boolean;
@@ -28,8 +29,7 @@ interface Props {
   tenantId: string | null;
 }
 
-const hojeIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeIso = () => hojeBrasilia();
 
 /**
  * REB-02: troca o pasto do lote e leva todos os animais ativos dele (histórico por animal, num passo só).

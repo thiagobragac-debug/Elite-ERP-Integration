@@ -93,6 +93,10 @@ import { dataBR, formatarCotacao, valorAMercado } from '../../lib/marketIndicato
 
 const newActionId = () => Date.now();
 
+// Contrato de preço fixo vale o valor_total; o "a fixar" vale o que já foi fixado (VEN-05).
+const valorContratado = (c: any): number =>
+  c.isFixed ? Number(c.valor_total || 0) : Number(c.valor_fixado || 0);
+
 export const Contracts: React.FC = () => {
   const { data: boiCepea } = useBoiGordoCepea();
   const { can } = usePermissions();
@@ -240,10 +244,7 @@ export const Contracts: React.FC = () => {
       ];
     }
     const vigentes = contracts.filter((c: any) => c.status === 'active');
-    const valorVigente = vigentes.reduce(
-      (acc: number, c: any) => acc + Number(c.valor_total || 0),
-      0
-    );
+    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + valorContratado(c), 0);
     const fixados = vigentes.filter((c: any) => c.isFixed).length;
     const hoje = new Date();
     const limite = new Date(hoje);
@@ -277,7 +278,7 @@ export const Contracts: React.FC = () => {
         icon: DollarSign,
         color: '#3b82f6',
         progress: valorVigente > 0 ? 100 : 0,
-        change: 'Contratos vigentes com preço fixo',
+        change: 'Preço fixo + volume já fixado nos contratos a fixar',
         sparkline: serie,
       },
       {
@@ -727,7 +728,7 @@ export const Contracts: React.FC = () => {
       accessor: (item: any) => (
         <div className="flex flex-col items-end gap-1">
           <span className="font-bold text-slate-900" style={{ fontSize: '13px' }}>
-            {Number(item.valor_total).toLocaleString('pt-BR', {
+            {valorContratado(item).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
@@ -773,6 +774,15 @@ export const Contracts: React.FC = () => {
             <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
               {item.status === 'active' ? 'Vigente' : 'Concluído'}
             </span>
+            {item.status !== 'active' && item.encerramento_motivo && (
+              <span
+                className="status-pill info"
+                style={{ fontSize: 9 }}
+                title={item.encerramento_obs || ''}
+              >
+                {item.encerramento_motivo === 'ENTREGA' ? 'POR ENTREGA' : 'ENCERRADO À MÃO'}
+              </span>
+            )}
             {item.aprovacao && item.aprovacao !== 'APROVADO' && (
               <span
                 className="status-pill danger"
@@ -1188,6 +1198,7 @@ export const Contracts: React.FC = () => {
         contrato={executionContract}
         podeEscrever={podeEscrever}
         podeExcluir={podeExcluir}
+        onAlterado={() => queryClient.invalidateQueries({ queryKey: ['contracts'] })}
       />
     </div>
   );

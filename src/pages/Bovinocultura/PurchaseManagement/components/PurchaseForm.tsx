@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Truck,
   Navigation,
@@ -65,6 +66,7 @@ import {
   nascimentoEstimado,
   precoArrobaEquivalente,
   valorPelaNegociacao,
+  ratearCustoPorAnimal,
   type FormaNegociacao,
   BASE_PESO_LABEL,
   type BasePeso,
@@ -75,6 +77,7 @@ import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
 import { useConfigFiscal } from '../../../../hooks/useConfigFiscal';
 import { calcularRetencaoFunrural } from '../utils/funruralCompra';
 import { ComparativoCepea } from '../../../../components/Market/ComparativoCepea';
+import { hojeBrasilia } from '../../../../utils/date';
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -94,9 +97,7 @@ const INITIAL_FORM = {
   // Etapa 1 — Negociação
   fornecedor_id: '' as string,
   fornecedor_nome: '' as string,
-  data_compra: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .split('T')[0],
+  data_compra: hojeBrasilia(),
   nota_fiscal: '' as string,
   gta_numero: '' as string,
   gta_serie: '' as string,
@@ -282,6 +283,22 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   initialData,
 }) => {
   const { activeTenantId, activeFarmId } = useTenantFarm();
+  // FRO-05: frete de transportadora já lançado na Frota e ligado a esta compra (trava o campo de frete daqui)
+  const { data: freteNaFrota = 0 } = useQuery({
+    queryKey: ['frota_fretes', 'terceiro_da_compra', initialData?.id],
+    enabled: !!initialData?.id && isOpen,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('frota_fretes')
+        .select('valor_terceiro')
+        .eq('compra_id', initialData.id)
+        .gt('valor_terceiro', 0);
+      if (error) {
+        return 0;
+      }
+      return (data || []).reduce((s, x: any) => s + Number(x.valor_terceiro || 0), 0);
+    },
+  });
   // Limites de categoria das Configurações (os mesmos que o cadastro e a lista de animais usam).
   const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
@@ -1124,10 +1141,20 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       };
       const distSexo = distribuirSexo(qty, formData.qtd_machos, formData.qtd_femeas);
       const sexosLoteFechado: ('M' | 'F')[] = distSexo.ok ? distSexo.sexos : [];
+      // CPA-03: por kg/@ o custo de cada animal acompanha o peso dele (no mais, igual).
+      const custosGrade =
+        formData.desm_mode === 'grid'
+          ? ratearCustoPorAnimal(
+              custoTotal,
+              gridRows.map((a) => parseFloat(a.peso) || 0),
+              formData.forma_negociacao
+            )
+          : [];
       const animaisPayload =
         formData.desm_mode === 'grid'
-          ? gridRows.map((a) => ({
+          ? gridRows.map((a, i) => ({
               ...base,
+              valor_compra: custosGrade[i] ?? valorPorCabeca,
               brinco: a.brinco.trim(),
               brinco_eletronico: a.rfid.trim() || null,
               sexo: a.sexo || null,
@@ -2350,8 +2377,21 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       min="0"
                       step="0.01"
                       value={formData.valor_frete}
+                      disabled={freteNaFrota > 0}
+                      title={
+                        freteNaFrota > 0
+                          ? 'Este frete já está lançado em Frota > Fretes e ligado a esta compra.'
+                          : undefined
+                      }
                       onChange={(e) => set('valor_frete', e.target.value)}
                     />
+                    {freteNaFrota > 0 && (
+                      <p style={{ fontSize: '11px', color: '#d97706', marginTop: '4px' }}>
+                        O frete de transportadora desta compra já está na Frota (R${' '}
+                        {freteNaFrota.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}). Para
+                        mudar, edite ou exclua o frete lá.
+                      </p>
+                    )}
                     <p
                       style={{
                         fontSize: '11px',

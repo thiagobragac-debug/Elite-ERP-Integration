@@ -1,5 +1,6 @@
 // exceljs, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from './date';
 
 /** Data de hoje (AAAA-MM-DD) no fuso local — toISOString() usa UTC e, no Brasil, vira "amanhã" após as 21h. */
 const hojeLocal = (): string => {
@@ -203,7 +204,7 @@ export const exportToBrazilianCSV = (data: any[], columns: any[], title: string)
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
 
-  const fileName = `${title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+  const fileName = `${title.replace(/\s+/g, '_')}_${hojeBrasilia()}.csv`;
 
   link.setAttribute('href', url);
   link.setAttribute('download', fileName);

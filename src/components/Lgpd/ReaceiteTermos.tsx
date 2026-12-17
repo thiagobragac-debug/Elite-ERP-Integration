@@ -3,6 +3,12 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { TERMS_VERSION } from '../../lib/legal';
 
+const LINK: React.CSSProperties = {
+  color: 'inherit',
+  fontWeight: 700,
+  textDecoration: 'underline',
+};
+
 /**
  * Pede o aceite de novo quando a versão dos Termos/Privacidade mudou (LGPD). O aceite fica gravado no
  * servidor (termos_aceites). Se a consulta falhar (ex.: migração ainda não aplicada), não bloqueia ninguém.
@@ -60,24 +66,26 @@ export const ReaceiteTermos: React.FC<{ ativo: boolean }> = ({ ativo }) => {
     >
       <div
         style={{
-          background: 'var(--surface-color, #fff)',
-          color: 'inherit',
+          // variáveis do tema: com um fundo fixo branco, o texto do tema escuro sumia e o aceite era às cegas
+          background: 'hsl(var(--bg-card))',
+          color: 'hsl(var(--text-main))',
+          border: '1px solid hsl(var(--border))',
           borderRadius: 20,
           padding: 28,
           maxWidth: 460,
           width: '100%',
         }}
       >
-        <h3 id="reaceite-titulo" style={{ margin: '0 0 10px' }}>
+        <h3 id="reaceite-titulo" style={{ margin: '0 0 10px', color: 'inherit' }}>
           Termos de Uso e Privacidade atualizados
         </h3>
-        <p style={{ margin: '0 0 16px', fontSize: 14, lineHeight: 1.5 }}>
+        <p style={{ margin: '0 0 16px', fontSize: 14, lineHeight: 1.5, color: 'inherit' }}>
           Atualizamos os{' '}
-          <a href="/termos" target="_blank" rel="noreferrer">
+          <a href="/termos" target="_blank" rel="noreferrer" style={LINK}>
             Termos de Uso
           </a>{' '}
           e a{' '}
-          <a href="/privacidade" target="_blank" rel="noreferrer">
+          <a href="/privacidade" target="_blank" rel="noreferrer" style={LINK}>
             Política de Privacidade
           </a>{' '}
           (versão {TERMS_VERSION}). Para continuar, confirme que leu e concorda.

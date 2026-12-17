@@ -116,6 +116,9 @@ export function documentoDeOrigem(mov: LancamentoOrigem): { modulo: string } | n
   if (/^Nota Fiscal/i.test(od) || origem === 'COMPRA') {
     return { modulo: 'Compras' };
   }
+  if (/^REFORMA_PASTO/i.test(od)) {
+    return { modulo: 'Pastos' };
+  }
   if (/^Barter/i.test(od)) {
     return { modulo: 'Barter' };
   }

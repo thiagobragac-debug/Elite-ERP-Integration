@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { hojeMaisDiasBrasilia } from '../../../utils/date';
 
 export type TipoFrete = 'COMPRA' | 'VENDA' | 'INTERNO' | 'PRESTACAO';
 
@@ -212,9 +213,7 @@ export const useFreights = () => {
         .select('id, nome, fantasia, is_supplier, is_customer, status')
         .eq('tenant_id', activeTenantId)
         .order('nome');
-      const desde = new Date();
-      desde.setDate(desde.getDate() - 180);
-      const corte = desde.toISOString().slice(0, 10);
+      const corte = hojeMaisDiasBrasilia(-180);
       let c = supabase
         .from('lotes_compra')
         .select(

@@ -14,7 +14,13 @@ import {
 /**
  * Comercial: Pedidos de Venda
  */
-export const pedidosVenda: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 15) => {
+export const pedidosVenda: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 15,
+  filters = {}
+) => {
   const columns = [
     { header: 'Cód. Venda', accessor: 'codigo' },
     { header: 'Cliente', accessor: 'cliente' },
@@ -37,6 +43,11 @@ export const pedidosVenda: ReportHandler = async (tenantId, fazendaId, page = 1,
           .from('pedidos_venda')
           .select('*, clientes:parceiros(nome)', { count: 'exact' })
           .match(scope)
+          .gte('created_at', filters.dateStart ? String(filters.dateStart) : '1900-01-01')
+          .lte(
+            'created_at',
+            filters.dateEnd ? `${String(filters.dateEnd).slice(0, 10)}T23:59:59.999` : '2999-12-31'
+          )
           .order('created_at', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),

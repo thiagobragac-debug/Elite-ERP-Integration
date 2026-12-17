@@ -102,6 +102,8 @@ BEGIN
   RESET ROLE;
 
   ------------------------------------------------ último administrador protegido
+  -- desde o PCT-03c o dono do SaaS só remove membro de cliente com sessão de suporte vigente
+  INSERT INTO saas_suporte_sessoes (admin_id, tenant_id, motivo, expira_em) VALUES (v_super, v_t_qa, 'cenario PCT-07', now() + interval '1 hour');
   v_ok := false;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal1')::text, true);
   SET LOCAL ROLE authenticated;
@@ -114,6 +116,7 @@ BEGIN
   ------------------------------------------------ remoção: organização inativa x única
   -- o operador também é membro de "123" (organização inativa dele)
   INSERT INTO tenant_membros (user_id, tenant_id, role) VALUES (v_op, v_t_a, 'USER');
+  INSERT INTO saas_suporte_sessoes (admin_id, tenant_id, motivo, expira_em) VALUES (v_super, v_t_a, 'cenario PCT-07', now() + interval '1 hour');
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal1')::text, true);
   SET LOCAL ROLE authenticated;
   v_j := admin_remover_membro(v_op, v_t_a);
@@ -125,6 +128,7 @@ BEGIN
   SET LOCAL ROLE authenticated;
   v_j := admin_remover_membro(v_leit, v_t_qa);   -- única organização dele
   RESET ROLE;
+  DELETE FROM saas_suporte_sessoes WHERE motivo = 'cenario PCT-07';  -- as sessões abertas acima só serviram para as remoções
   v_res := v_res || E'\nRemover quem só tem uma organização apaga cadastro e login: '
     || CASE WHEN (v_j->>'login_removido') = 'true' AND NOT EXISTS (SELECT 1 FROM auth.users WHERE id = v_leit)
             AND NOT EXISTS (SELECT 1 FROM profiles WHERE id = v_leit) THEN 'OK' ELSE 'FALHA ' || v_j::text END;

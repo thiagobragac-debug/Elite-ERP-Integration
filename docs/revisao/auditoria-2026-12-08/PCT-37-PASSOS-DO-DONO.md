@@ -84,3 +84,14 @@ O reaceite de termos e o recibo da fatura só aparecem para usuário de **client
 1. Entre com um usuário de cliente real ou de teste (o tenant QA `ad7620c4-…` tem usuários de teste; quem não tem senha usa "Esqueci minha senha").
 2. **Reaceite:** ao entrar, deve abrir uma janela pedindo o aceite da versão atual dos termos. Depois de aceitar, não deve reaparecer (`select * from termos_aceites;` mostra a linha).
 3. **Recibo:** em Administração > Assinatura, numa fatura **paga**, clique em "Visualizar Recibo". Confira número, data de pagamento e os dados da empresa prestadora (preenchidos em SaaS > Identidade Visual).
+
+## 7. Convite do interessado na demonstração (SAAS-21, item 2) — 17/12/2026
+
+Em "Nova demonstração" há o campo opcional "E-mail do interessado". Preenchido, o painel abre uma sessão de suporte curta
+para a base (motivo na trilha), convida a pessoa como administradora pela Edge Function `admin-invite-user` e fecha a
+sessão. Falha no convite só avisa: a demonstração já foi criada. Não há função nova nem migration; vale o `admin-invite-user`
+já publicado (que já aceita `tenant_id` do dono do SaaS com sessão de suporte vigente).
+
+Uso para ver as telas que exigem usuário de cliente (reaceite de termos e recibo da fatura): crie uma demo de teste com um
+e-mail que NÃO seja o do login do dono (por exemplo, um alias da sua caixa), defina a senha pelo link recebido e entre. Ao
+terminar, exclua a demonstração pelo painel e remova o usuário de teste em Authentication.

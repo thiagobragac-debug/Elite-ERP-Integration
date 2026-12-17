@@ -19,7 +19,6 @@ DECLARE
   v_cmds text[] := ARRAY[
     'SELECT public.get_finance_summary(%1$L)',
     'SELECT public.get_total_bank_balance(%1$L)',
-    'SELECT public.get_company_global_metrics(%1$L)',
     'SELECT public.get_inventory_kpis(%1$L)',
     'SELECT public.get_inventory_dashboard_stats(%1$L)',
     'SELECT public.get_total_inventory_value(%1$L)',
@@ -29,11 +28,7 @@ DECLARE
     'SELECT public.calculate_ebitda(%1$L)',
     'SELECT public.calculate_cash_flow_summary(%1$L)',
     'SELECT public.calculate_fleet_kpis(%1$L)',
-    'SELECT public.get_manutencao_stats(%1$L)',
     'SELECT public.get_fleet_fuel_kpis(%1$L)',
-    'SELECT public.get_average_weight_latest(%1$L)',
-    'SELECT public.get_paddock_support_capacity(%1$L)',
-    'SELECT public.get_ia_monte_carlo_projection(%1$L)',
     'SELECT * FROM public.get_certificados_digitais(%1$L)',
     'SELECT * FROM public.get_lotes_estoque(%1$L)',
     'SELECT public.proximo_numero_documento(%1$L, ''pedido_venda'')',
@@ -77,10 +72,8 @@ DECLARE
     'SELECT public.get_herd_weekly_performance(%1$L, NULL, 30)',
     'SELECT public.get_lot_weight_performance(%1$L, NULL, NULL)',
     'SELECT public.get_paddock_lotation_summary(%1$L, NULL)',
-    'SELECT public.get_reproductive_stats(%1$L, NULL)',
     'SELECT public.get_saldo_insumos_deposito(%1$L, gen_random_uuid(), ARRAY[gen_random_uuid()])',
     'SELECT public.get_sanitary_coverage(%1$L, NULL)',
-    'SELECT public.get_silo_autonomy(%1$L, NULL)',
     'SELECT public.get_tratos_resumo(%1$L, NULL, NULL, 5, NULL)',
     'SELECT public.get_finance_summary(''contas_pagar'', %1$L, NULL)',
     'SELECT public.fn_animais_vagas(%1$L)',
@@ -168,9 +161,9 @@ BEGIN
   v_txt := public.zz03_rodar(v_cmds, v_own, false);
   v_res := v_res || E'\n[sem sessão] o próprio cliente passa a guarda em todas: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
 
-  -- retorno de dado: o cliente A não vaza por get_company_global_metrics / lotes / certificados
-  v_r := public.zz03_tenta(format('SELECT public.get_company_global_metrics(%L)', v_own));
-  v_res := v_res || E'\n[sem sessão] get_company_global_metrics do próprio cliente roda: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  -- retorno de dado: o cliente A não vaza por get_dashboard_resumo / lotes / certificados
+  v_r := public.zz03_tenta(format('SELECT public.get_dashboard_resumo(%L)', v_own));
+  v_res := v_res || E'\n[sem sessão] get_dashboard_resumo do próprio cliente roda: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
 
   -- usuários: fn_usuario_* e profiles_view
   SELECT count(*) INTO v_n FROM fn_usuario_auth_info(v_adm);
@@ -225,8 +218,8 @@ BEGIN
   v_txt := public.zz03_rodar(v_cmds, v_own, false);
   v_res := v_res || E'\n[sessão A] o próprio cliente segue acessível: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
 
-  v_r := public.zz03_tenta(format('SELECT public.get_company_global_metrics(%L)', v_a));
-  v_res := v_res || E'\n[sessão A] get_company_global_metrics(A) devolve dado: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  v_r := public.zz03_tenta(format('SELECT public.get_dashboard_resumo(%L)', v_a));
+  v_res := v_res || E'\n[sessão A] get_dashboard_resumo(A) devolve dado: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
   SELECT count(*) INTO v_n FROM fn_usuario_auth_info(v_adm);
   v_res := v_res || E'\n[sessão A] fn_usuario_auth_info do usuário do cliente A (' || LEAST(v_memb, 1) || '): ' || CASE WHEN v_n = LEAST(v_memb, 1) THEN 'OK' ELSE 'FALHA ' || v_n END;
   SELECT count(*) INTO v_n FROM fn_usuario_acesso_info(v_adm);

@@ -30,6 +30,7 @@ import {
   primeiroProblemaDoProtocolo,
   tipoDaEtapa,
 } from '../../../utils/sanidadeProtocolo';
+import { hojeBrasilia } from '../../../utils/date';
 
 interface HealthProtocolsModalProps {
   isOpen: boolean;
@@ -37,8 +38,7 @@ interface HealthProtocolsModalProps {
   onApply: (protocol: any) => void;
 }
 
-const hojeLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocalISO = () => hojeBrasilia();
 
 export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   isOpen,
@@ -69,9 +69,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   const [animalOptions, setAnimalOptions] = useState<{ value: string; label: string }[]>([]);
   const [loteOptions, setLoteOptions] = useState<{ value: string; label: string }[]>([]);
   const [loadingTargets, setLoadingTargets] = useState(false);
-  const [startDate, setStartDate] = useState(
-    () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [startDate, setStartDate] = useState(() => hojeBrasilia());
 
   const [newProtocol, setNewProtocol] = useState({
     name: '',

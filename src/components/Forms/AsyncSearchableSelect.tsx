@@ -51,18 +51,15 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
   const displayPlaceholder =
     value && selectedOption && selectedOption.label !== value ? selectedOption.label : placeholder;
 
+  // Fechado, o campo mostra o item escolhido. Depende do TEXTO, não do objeto selectedOption: ele é recriado a cada
+  // render e o efeito apagava cada tecla digitada (a busca nunca saía).
+  const rotuloEscolhido = value && selectedOption.label !== value ? selectedOption.label : '';
   useEffect(() => {
-    // Adia o setState para fora do corpo síncrono do effect
-    queueMicrotask(() => {
-      if (!isOpen) {
-        setInputValue(
-          value && selectedOption && selectedOption.label !== value ? selectedOption.label : ''
-        );
-      } else {
-        setInputValue('');
-      }
-    });
-  }, [value, isOpen, selectedOption]);
+    if (!isOpen) {
+      // Adia o setState para fora do corpo síncrono do effect
+      queueMicrotask(() => setInputValue(rotuloEscolhido));
+    }
+  }, [isOpen, rotuloEscolhido]);
 
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
 
@@ -165,6 +162,9 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
         onClick={() => {
           if (disabled) {
             return;
+          }
+          if (!isOpen) {
+            setInputValue('');
           }
           setIsOpen(true);
           inputRef.current?.focus();
