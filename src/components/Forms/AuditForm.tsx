@@ -273,10 +273,13 @@ export const AuditForm: React.FC<AuditFormProps> = ({
           >
             <b>Contagem cíclica sugerida (curva ABC deste depósito)</b>
             <div style={{ margin: '6px 0' }}>
-              Classe A: {abc.filter((i) => i.classification === 'A').length} itens (contar todo mês)
-              · Classe B: {abc.filter((i) => i.classification === 'B').length} itens (a cada 3
-              meses) · Classe C: {abc.filter((i) => i.classification === 'C').length} itens (a cada
-              6 meses)
+              {(['A', 'B', 'C'] as const)
+                .map((c, i) => {
+                  const q = abc.filter((x) => x.classification === c).length;
+                  const quando = ['contar todo mês', 'a cada 3 meses', 'a cada 6 meses'][i];
+                  return `Classe ${c}: ${q} ${q === 1 ? 'item' : 'itens'} (${quando})`;
+                })
+                .join(' · ')}
             </div>
             <button
               type="button"
