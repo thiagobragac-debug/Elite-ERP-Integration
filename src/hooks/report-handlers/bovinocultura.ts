@@ -29,6 +29,7 @@ import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
 import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { valoresDoTipo } from '../../constants/sanidade';
 import {
   CATEGORIAS_CALCULADAS,
@@ -1460,7 +1461,7 @@ export const dietas: ReportHandler = async (
       throw error;
     }
 
-    let dietasData = (data || []).map(enriquecer);
+    let dietasData = (await aplicarCustoAtual(supabase, data || [])).map(enriquecer);
     let totalFiltrado = count || 0;
     if (filtraNoCliente) {
       dietasData = dietasData.filter((d: any) => {
@@ -1481,7 +1482,7 @@ export const dietas: ReportHandler = async (
       supabase
         .from('dietas')
         .select(
-          'id, nome, tipo, status, percentual_ms, custo_por_kg, consumo_esperado, ingredientes, created_at',
+          'id, nome, tipo, status, percentual_ms, custo_por_kg, consumo_esperado, consumo_unidade, versao, ingredientes, created_at',
           {
             count: 'exact',
           }
@@ -1493,7 +1494,7 @@ export const dietas: ReportHandler = async (
         .limit(1000) as unknown as Promise<any>
     ).then((r: any) => ({ data: r.data || [], count: r.count || 0 }));
 
-    const visao: any[] = (visaoRows || []).map(enriquecer);
+    const visao: any[] = (await aplicarCustoAtual(supabase, visaoRows || [])).map(enriquecer);
     const ultimoCadastro = visao.reduce<string | null>(
       (max, d) => (d.created_at && (!max || d.created_at > max) ? d.created_at : max),
       null

@@ -36,6 +36,24 @@ import {
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { useCepea } from '../../../contexts/CepeaContext';
 import toast from 'react-hot-toast';
+import { unidadeConsumo } from '../../../utils/dietaComposicao';
+
+/** Consumo da dieta em % do PV (matéria seca) para o campo do simulador; null para g/cab/dia (calculado à parte). */
+export function percPVDaDieta(d: any): number | null {
+  if (!d || d.consumo_esperado == null) {
+    return null;
+  }
+  const un = unidadeConsumo(d);
+  if (un === 'PCT_PV') {
+    return Number(d.consumo_esperado);
+  }
+  if (un === 'G_KG_PV') {
+    // g de matéria natural por kg de PV → % do PV em MS: ÷10 e × MS da dieta
+    const ms = Number(d.percentual_ms) > 0 ? Number(d.percentual_ms) / 100 : 1;
+    return Math.round((Number(d.consumo_esperado) / 10) * ms * 1000) / 1000;
+  }
+  return null;
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -332,8 +350,9 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
   useEffect(() => {
     // Sal mineral guarda consumo_esperado em g/cab/dia (não em % do PV):
     // copiar esse valor como %PV faria 80 g virar "80% do peso vivo".
-    if (diet1 && (diet1 as any).consumo_esperado != null && (diet1 as any).tipo !== 'Sal Mineral') {
-      setPercPV(String((diet1 as any).consumo_esperado));
+    const pv1 = percPVDaDieta(diet1);
+    if (pv1 != null) {
+      setPercPV(String(pv1));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDietId]);
@@ -341,8 +360,9 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
 
   // Mesma regra da Dieta A: ao escolher a B, o consumo (%PV) dela vem do cadastro.
   useEffect(() => {
-    if (diet2 && (diet2 as any).consumo_esperado != null && (diet2 as any).tipo !== 'Sal Mineral') {
-      setPercPV2(String((diet2 as any).consumo_esperado));
+    const pv2 = percPVDaDieta(diet2);
+    if (pv2 != null) {
+      setPercPV2(String(pv2));
     } else {
       setPercPV2('');
     }
@@ -381,7 +401,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
   // ─── Engine ───────────────────────────────────────────────────────────
   // Sal mineral e suplementos em g/cab/dia: não dependem do peso e não têm CA nem @ produzida próprias.
   const gramasDiet = (d: any) =>
-    d && d.tipo === 'Sal Mineral' && Number(d.consumo_esperado) > 0
+    d && unidadeConsumo(d) === 'G_CAB_DIA' && Number(d.consumo_esperado) > 0
       ? Number(d.consumo_esperado)
       : 0;
   const ehSal1 = gramasDiet(diet1) > 0;
