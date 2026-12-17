@@ -72,3 +72,17 @@ export function situacaoDaEntrega(t: TermosEntrega): SituacaoEntrega {
       : null;
   return { saldo, dentroDaTolerancia, janelaVencida, multaEstimada };
 }
+
+/** Mínimo de entrega do contrato: contratado − tolerância. É a régua do encerramento automático no banco. */
+export function minimoDeEntrega(contratado: number, toleranciaPct?: number | null): number {
+  return Math.round(contratado * (1 - Math.max(0, toleranciaPct ?? 0) / 100) * 1000) / 1000;
+}
+
+/** O encerramento automático vale quando o entregue chega ao mínimo (e é maior que zero). */
+export function entregaCompleta(
+  contratado: number,
+  entregue: number,
+  toleranciaPct?: number | null
+): boolean {
+  return contratado > 0 && entregue > 0 && entregue >= minimoDeEntrega(contratado, toleranciaPct);
+}

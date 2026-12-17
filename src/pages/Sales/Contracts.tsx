@@ -93,6 +93,10 @@ import { dataBR, formatarCotacao, valorAMercado } from '../../lib/marketIndicato
 
 const newActionId = () => Date.now();
 
+// Contrato de preço fixo vale o valor_total; o "a fixar" vale o que já foi fixado (VEN-05).
+const valorContratado = (c: any): number =>
+  c.isFixed ? Number(c.valor_total || 0) : Number(c.valor_fixado || 0);
+
 export const Contracts: React.FC = () => {
   const { data: boiCepea } = useBoiGordoCepea();
   const { can } = usePermissions();
@@ -240,10 +244,7 @@ export const Contracts: React.FC = () => {
       ];
     }
     const vigentes = contracts.filter((c: any) => c.status === 'active');
-    const valorVigente = vigentes.reduce(
-      (acc: number, c: any) => acc + Number(c.valor_total || 0),
-      0
-    );
+    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + valorContratado(c), 0);
     const fixados = vigentes.filter((c: any) => c.isFixed).length;
     const hoje = new Date();
     const limite = new Date(hoje);
@@ -277,7 +278,7 @@ export const Contracts: React.FC = () => {
         icon: DollarSign,
         color: '#3b82f6',
         progress: valorVigente > 0 ? 100 : 0,
-        change: 'Contratos vigentes com preço fixo',
+        change: 'Preço fixo + volume já fixado nos contratos a fixar',
         sparkline: serie,
       },
       {
@@ -303,6 +304,45 @@ export const Contracts: React.FC = () => {
       },
     ];
   }, [contracts]);
+
+  // MER-11: "Fechar negócio" em Mercado › Ofertas chega aqui com comprador, preço e prazo no link e abre o
+  // contrato já preenchido (vira rascunho; nada é gravado até o usuário confirmar).
+  useEffect(() => {
+    if (searchParams.get('novo') !== '1' || !activeTenantId) {
+      return;
+    }
+    const p = searchParams;
+    const preco = Number(p.get('preco'));
+    const rascunho = {
+      tipo: 'Venda de Gado (Futuro)',
+      cliente_id: p.get('cliente') || '',
+      product_name: p.get('produto') || 'Boi gordo',
+      product_price: Number.isFinite(preco) && preco > 0 ? preco : 0,
+      product_unit: p.get('unidade') === '@' ? '@' : undefined,
+      prazo_pagamento_dias: p.get('prazo') || '',
+      praca: p.get('praca') || '',
+    };
+    // permissões e fazenda ativa chegam depois do primeiro desenho: espera, em vez de recusar à toa
+    if (!podeEscrever || !canCreate) {
+      if (isGlobalMode) {
+        toast.error(
+          'Selecione uma unidade específica (fazenda) para registrar o contrato. No modo Visão Global não há fazenda contratante.'
+        );
+      }
+      return;
+    }
+    const limpo = new URLSearchParams(searchParams);
+    ['novo', 'produto', 'preco', 'unidade', 'prazo', 'cliente', 'praca'].forEach((c) =>
+      limpo.delete(c)
+    );
+    setSearchParams(limpo, { replace: true });
+    queueMicrotask(() => {
+      setSelectedContract(rascunho);
+      setFormActionId(newActionId());
+      setIsModalOpen(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTenantId, searchParams, podeEscrever, canCreate]);
 
   // MER-04: a calculadora da B3 não abre mais contrato de venda; a posição de hedge é registrada em Mercado › Hedge na B3.
 
@@ -688,7 +728,7 @@ export const Contracts: React.FC = () => {
       accessor: (item: any) => (
         <div className="flex flex-col items-end gap-1">
           <span className="font-bold text-slate-900" style={{ fontSize: '13px' }}>
-            {Number(item.valor_total).toLocaleString('pt-BR', {
+            {valorContratado(item).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
@@ -734,6 +774,15 @@ export const Contracts: React.FC = () => {
             <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
               {item.status === 'active' ? 'Vigente' : 'Concluído'}
             </span>
+            {item.status !== 'active' && item.encerramento_motivo && (
+              <span
+                className="status-pill info"
+                style={{ fontSize: 9 }}
+                title={item.encerramento_obs || ''}
+              >
+                {item.encerramento_motivo === 'ENTREGA' ? 'POR ENTREGA' : 'ENCERRADO À MÃO'}
+              </span>
+            )}
             {item.aprovacao && item.aprovacao !== 'APROVADO' && (
               <span
                 className="status-pill danger"
@@ -1149,6 +1198,7 @@ export const Contracts: React.FC = () => {
         contrato={executionContract}
         podeEscrever={podeEscrever}
         podeExcluir={podeExcluir}
+        onAlterado={() => queryClient.invalidateQueries({ queryKey: ['contracts'] })}
       />
     </div>
   );

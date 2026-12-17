@@ -98,6 +98,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { buscarTodasAsLinhas } from './utils/buscarTodas';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { MachineForm } from '../../components/Forms/MachineForm';
@@ -185,6 +186,9 @@ export const FleetManagement: React.FC = () => {
     false
   );
   const [historyItems, setHistoryItems] = useState<any[]>([]);
+  // o dossiê mostra os 10 mais recentes; "Ver todos" abre a lista inteira (FRO-23 item 7)
+  const [historyVerTudo, setHistoryVerTudo] = useState(false);
+  const LIMITE_DOSSIE = 10;
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyTitle, setHistoryTitle] = useState('');
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
@@ -210,6 +214,35 @@ export const FleetManagement: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
+  /** Filtros da lista de máquinas (busca, classe, status, marca, ano); a exportação usa os mesmos. */
+  const filtrarMaquinas = (consulta: any) => {
+    let machQuery = applyFarmFilter(consulta);
+
+    // vírgula e parênteses quebram o filtro "or" do PostgREST
+    const termoBusca = searchTerm.replace(/[,()]/g, ' ').trim();
+    if (termoBusca) {
+      machQuery = machQuery.or(
+        `nome.ilike.%${termoBusca}%,placa.ilike.%${termoBusca}%,modelo.ilike.%${termoBusca}%`
+      );
+    }
+    if (activeCategory !== 'All') {
+      machQuery = machQuery.eq('classe', activeCategory);
+    }
+    if (filterValues.status !== 'all') {
+      machQuery = machQuery.eq('status', filterValues.status);
+    }
+    if (filterValues.marcas && filterValues.marcas.length > 0) {
+      machQuery = machQuery.in('marca', filterValues.marcas);
+    }
+    if (filterValues.minYear) {
+      machQuery = machQuery.gte('ano', parseInt(filterValues.minYear));
+    }
+    if (filterValues.maxYear) {
+      machQuery = machQuery.lte('ano', parseInt(filterValues.maxYear));
+    }
+    return machQuery;
+  };
+
   const { data: machinesData, isLoading: loadingMachines } = useQuery({
     queryKey: [
       'machines',
@@ -224,44 +257,19 @@ export const FleetManagement: React.FC = () => {
     ],
     queryFn: async () => {
       const { from, to } = getRange();
-      let machQuery = supabase
-        .from('maquinas')
-        .select('*', { count: 'exact' })
-        .eq('tenant_id', activeTenantId);
-      machQuery = applyFarmFilter(machQuery);
+      const machQuery = filtrarMaquinas(
+        supabase.from('maquinas').select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
+      );
 
-      // vírgula e parênteses quebram o filtro "or" do PostgREST
-      const termoBusca = searchTerm.replace(/[,()]/g, ' ').trim();
-      if (termoBusca) {
-        machQuery = machQuery.or(
-          `nome.ilike.%${termoBusca}%,placa.ilike.%${termoBusca}%,modelo.ilike.%${termoBusca}%`
-        );
-      }
-      if (activeCategory !== 'All') {
-        machQuery = machQuery.eq('classe', activeCategory);
-      }
-      if (filterValues.status !== 'all') {
-        machQuery = machQuery.eq('status', filterValues.status);
-      }
-      if (filterValues.marcas && filterValues.marcas.length > 0) {
-        machQuery = machQuery.in('marca', filterValues.marcas);
-      }
-      if (filterValues.minYear) {
-        machQuery = machQuery.gte('ano', parseInt(filterValues.minYear));
-      }
-      if (filterValues.maxYear) {
-        machQuery = machQuery.lte('ano', parseInt(filterValues.maxYear));
-      }
-
-      machQuery = machQuery.range(from, to).order('created_at', { ascending: false });
-
-      const { data, error, count } = await machQuery;
+      const { data, error, count } = await machQuery
+        .range(from, to)
+        .order('created_at', { ascending: false });
       if (error) {
         throw error;
       }
       setTotalCount(count || 0);
 
-      const finalData = data || [];
+      const finalData: any[] = data || [];
       return finalData.map((m: any) => ({
         ...m,
         modelo: m.modelo || 'N/A',
@@ -550,12 +558,29 @@ export const FleetManagement: React.FC = () => {
     deleteMutation.mutate(id);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = machines.filter((m) => {
-      return true; // Pagination is server-side, but export handles filtered data if we fetch all. To simplify, we rely on the page data for export or we should ideally fetch all for export. Here we export the current page or fetch all if needed. Since we only have `machines` state for current page, we'll export current page.
-    });
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // exporta todas as máquinas do filtro (não só a página de 20) — FRO-19
+    let todas: any[];
+    try {
+      const r = await buscarTodasAsLinhas<any>((de, ate) =>
+        filtrarMaquinas(supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId))
+          .order('created_at', { ascending: false })
+          .range(de, ate)
+      );
+      todas = r.linhas;
+      if (r.truncado) {
+        toast('Exportação limitada às primeiras 50.000 máquinas.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível buscar as máquinas para exportar.');
+      return;
+    }
+    if (todas.length === 0) {
+      toast.error('Nenhuma máquina para exportar com este filtro.');
+      return;
+    }
 
-    const exportData = filteredData.map((item) => ({
+    const exportData = todas.map((item) => ({
       Nome: item.nome,
       Categoria: item.categoria,
       Marca: item.marca || '-',
@@ -578,6 +603,7 @@ export const FleetManagement: React.FC = () => {
 
   const handleViewHistory = async (machine: any) => {
     setHistoryTitle(`Histórico: ${machine.nome}`);
+    setHistoryVerTudo(false);
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
     try {
@@ -621,9 +647,9 @@ export const FleetManagement: React.FC = () => {
         status: 'info',
       }));
 
-      const combined = [...maintItems, ...fuelItems]
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-        .slice(0, 10);
+      const combined = [...maintItems, ...fuelItems].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
 
       setHistoryItems(
         combined.length > 0
@@ -1572,9 +1598,27 @@ export const FleetManagement: React.FC = () => {
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         title={historyTitle}
-        subtitle="Últimos eventos da máquina: manutenções e intervenções"
-        items={historyItems}
+        subtitle={
+          historyVerTudo || historyItems.length <= LIMITE_DOSSIE
+            ? historyItems.length === 1 && historyItems[0].id === '0'
+              ? 'Manutenções e abastecimentos da máquina'
+              : `${historyItems.length === 1 ? 'O único evento' : `Todos os ${historyItems.length} eventos`} da máquina: manutenções e abastecimentos`
+            : `Os ${LIMITE_DOSSIE} mais recentes de ${historyItems.length} eventos da máquina`
+        }
+        items={historyVerTudo ? historyItems : historyItems.slice(0, LIMITE_DOSSIE)}
         loading={historyLoading}
+        rodape={
+          !historyVerTudo && historyItems.length > LIMITE_DOSSIE ? (
+            <button
+              type="button"
+              className="secondary-btn"
+              style={{ margin: '16px auto 0', display: 'block' }}
+              onClick={() => setHistoryVerTudo(true)}
+            >
+              Ver todos os {historyItems.length} eventos
+            </button>
+          ) : null
+        }
       />
     </div>
   );

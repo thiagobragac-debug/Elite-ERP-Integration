@@ -13,6 +13,9 @@ export function traduzErroVendas(err: unknown): string {
       ? 'o registro já está sendo usado em outro lugar (nota, título ou contrato) e não pode ser removido.'
       : 'um dos cadastros ligados (cliente, produto, contrato) não existe mais.';
   }
+  if (/uq_parceiros_documento_tenant/.test(m)) {
+    return 'já existe um cadastro com este CPF/CNPJ (cliente ou fornecedor).';
+  }
   if (code === '23505' || /duplicate key/i.test(m)) {
     return 'já existe um registro igual a este (número, chave ou vínculo repetido).';
   }

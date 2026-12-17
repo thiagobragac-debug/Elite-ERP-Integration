@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { hojeMaisDiasBrasilia } from '../../../utils/date';
 
 export interface MaquinarioPasto {
   custo: number;
@@ -22,15 +23,13 @@ export const usePastoMaquinario = () => {
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
-      const desde = new Date();
-      desde.setMonth(desde.getMonth() - 12);
       const { data: linhas, error } = await supabase
         .from('frota_apontamentos')
         .select('pasto_id, uso, custo_total, maquinas:maquina_id(tipo_medidor)')
         .eq('tenant_id', activeTenantId as string)
         .not('pasto_id', 'is', null)
         .is('lote_id', null)
-        .gte('data', desde.toISOString().slice(0, 10));
+        .gte('data', hojeMaisDiasBrasilia(-365));
       if (error) {
         return {} as Record<string, MaquinarioPasto>;
       }

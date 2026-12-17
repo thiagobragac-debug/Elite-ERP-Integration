@@ -1,8 +1,7 @@
-﻿/**
+import { hojeBrasilia } from './date'; /**
  * Utilitário de Exportação Tauze ERP v5.0
  * Gera arquivos CSV/XLSX compatíveis com o Excel brasileiro
  */
-
 export const exportToExcel = (data: any[], columns: any[], title: string) => {
   if (!data || data.length === 0) {
     console.error('Nenhum dado para exportar');
@@ -13,7 +12,7 @@ export const exportToExcel = (data: any[], columns: any[], title: string) => {
   const BOM = '\uFEFF';
 
   // Cabeçalho das colunas separado por ponto e vírgula (padrão Excel Brasil)
-  const csvHeader = columns.map((col) => col.header).join(';') + '\n';
+  const csvHeader = `${columns.map((col) => col.header).join(';')}\n`;
 
   // Linhas de dados
   const csvRows = data
@@ -36,7 +35,7 @@ export const exportToExcel = (data: any[], columns: any[], title: string) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
 
-  const fileName = `${title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+  const fileName = `${title.replace(/\s+/g, '_')}_${hojeBrasilia()}.csv`;
 
   link.setAttribute('href', url);
   link.setAttribute('download', fileName);

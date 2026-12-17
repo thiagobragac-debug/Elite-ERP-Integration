@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Save, Scale } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
@@ -39,6 +39,29 @@ export const FiscalSettings: React.FC = () => {
   const [form, setForm] = useState<Form>({ ...CONFIG_FISCAL_PADRAO });
   const [salvando, setSalvando] = useState(false);
 
+  // categorias financeiras de despesa, para os padrões das compras e dos tributos retidos (PCT-16)
+  const { data: categoriasDespesa = [] } = useQuery({
+    queryKey: ['categorias-despesa-fiscal', activeTenantId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('categorias_sistema')
+        .select('id, nome, tipo_financeiro')
+        .eq('tenant_id', activeTenantId!)
+        .eq('modulo', 'financeiro')
+        .eq('is_active', true)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (
+        (data || []) as { id: string; nome: string; tipo_financeiro: string | null }[]
+      ).filter((c) => c.tipo_financeiro !== 'RECEITA');
+    },
+  });
+  // as colunas só existem depois da migration 20270403100000
+  const temCategoriasPadrao = !!config && 'compras_categoria_padrao_id' in config;
+
   useEffect(() => {
     if (config) {
       queueMicrotask(() =>
@@ -74,6 +97,12 @@ export const FiscalSettings: React.FC = () => {
       // só grava se a coluna já existe no banco (migration do PCT-18 aplicada)
       ...(config && 'funrural_venda_base' in config
         ? { funrural_venda_base: form.funrural_venda_base || 'BRUTO_BONIF' }
+        : {}),
+      ...(temCategoriasPadrao
+        ? {
+            compras_categoria_padrao_id: form.compras_categoria_padrao_id || null,
+            tributos_retidos_categoria_id: form.tributos_retidos_categoria_id || null,
+          }
         : {}),
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
@@ -249,6 +278,56 @@ export const FiscalSettings: React.FC = () => {
             </Campo>
           </div>
         </section>
+
+        {temCategoriasPadrao && (
+          <section className="glass-card" style={{ padding: 20 }}>
+            <h3 style={{ marginTop: 0 }}>Categorias das compras (Financeiro)</h3>
+            <p style={{ fontSize: 12, opacity: 0.75, marginTop: 0 }}>
+              Dizem em qual categoria do Financeiro cai a conta a pagar de cada nota de entrada,
+              para o DRE e o LCDPR. Ordem usada: a categoria escolhida na nota, depois a ligada ao
+              produto do item de maior valor, depois o padrão abaixo e, por último, a categoria
+              automática do tipo do item. Notas já lançadas não mudam.
+            </p>
+            <div className="tauze-input-grid grid-col-2">
+              <Campo
+                rotulo="Categoria padrão das compras"
+                ajuda="Usada quando a nota e o produto não indicam categoria. Em branco: o sistema escolhe pelo tipo do item (nutrição, sanidade, combustível, peças, serviços ou insumos)."
+              >
+                <select
+                  className="tauze-input"
+                  disabled={dis}
+                  value={form.compras_categoria_padrao_id || ''}
+                  onChange={(e) => set('compras_categoria_padrao_id', e.target.value)}
+                >
+                  <option value="">Automática, pelo tipo do item</option>
+                  {categoriasDespesa.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo
+                rotulo="Categoria dos tributos retidos na nota"
+                ajuda="Funrural, SENAR, ISS, IRRF e demais retenções que a empresa recolhe. Em branco: Funrural e SENAR, e Impostos e Taxas para os outros."
+              >
+                <select
+                  className="tauze-input"
+                  disabled={dis}
+                  value={form.tributos_retidos_categoria_id || ''}
+                  onChange={(e) => set('tributos_retidos_categoria_id', e.target.value)}
+                >
+                  <option value="">Automática (Funrural e SENAR / Impostos e Taxas)</option>
+                  {categoriasDespesa.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+            </div>
+          </section>
+        )}
 
         <section className="glass-card" style={{ padding: 20 }}>
           <h3 style={{ marginTop: 0 }}>Funrural, RAT e SENAR</h3>

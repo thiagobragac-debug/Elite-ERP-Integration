@@ -18,11 +18,15 @@ import { useTenant } from '../../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useReportData } from '../../../hooks/useReportData';
+import { RELATORIOS_COM_PERIODO, RELATORIOS_PERIODO_OBRIGATORIO } from '../catalogo';
+import { periodoEfetivo, resolverPeriodo } from '../periodo';
 import { exportToBrazilianCSV } from '../../../utils/export';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 
 interface ReportViewerProps {
   report: any;
+  /** id do período escolhido na tela (ver periodo.ts); sem ele, posição de hoje */
+  periodo?: string;
   onClose: () => void;
 }
 
@@ -34,7 +38,8 @@ const ReportPrintLayout: React.FC<{
   columns: any[];
   activeFarm: any;
   protocolo: string;
-}> = ({ report, data, stats, columns, activeFarm, protocolo }) => (
+  periodoTexto: string;
+}> = ({ report, data, stats, columns, activeFarm, protocolo, periodoTexto }) => (
   <div className="pdf-print-root">
     <div className="print-watermark">TAUZE ERP</div>
 
@@ -75,6 +80,9 @@ const ReportPrintLayout: React.FC<{
       <div className="title-left">
         <h2>{report.title}</h2>
         <p>{report.desc}</p>
+        <p>
+          <strong>{periodoTexto}</strong>
+        </p>
       </div>
       <div className="title-right">
         <div className="unit-badge">
@@ -162,7 +170,27 @@ const ReportPrintLayout: React.FC<{
 
 const LIMITE_EXPORTACAO = 10000;
 
-export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) => {
+export const ReportViewer: React.FC<ReportViewerProps> = ({
+  report,
+  periodo = 'todos',
+  onClose,
+}) => {
+  const suportaPeriodo = RELATORIOS_COM_PERIODO.has(report?.id);
+  const periodoRel = React.useMemo(
+    () =>
+      suportaPeriodo
+        ? resolverPeriodo(periodoEfetivo(periodo, RELATORIOS_PERIODO_OBRIGATORIO.has(report?.id)))
+        : null,
+    [suportaPeriodo, periodo]
+  );
+  const periodoTexto = periodoRel
+    ? periodoRel.rotulo
+    : 'Posição de hoje (este relatório não filtra por período)';
+  const filtrosPeriodo = React.useMemo(
+    () =>
+      periodoRel?.dateStart ? { dateStart: periodoRel.dateStart, dateEnd: periodoRel.dateEnd } : {},
+    [periodoRel]
+  );
   // Protocolo gerado uma vez por abertura (Date.now() no render é impuro e mudaria a cada render)
   const [protocolo] = React.useState(() => {
     const t = Date.now();
@@ -172,11 +200,11 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
   const [currentPage, setCurrentPage] = React.useState(1);
   const itemsPerPage = 15;
 
-  const { data, stats, columns, totalCount, loading, error } = useReportData(
-    report?.id || null,
-    currentPage,
-    itemsPerPage
-  );
+  const { data, stats, columns, totalCount, loading, error } = useReportData(report?.id || null, {
+    page: currentPage,
+    pageSize: itemsPerPage,
+    filters: filtrosPeriodo,
+  });
 
   const pdfRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = React.useState(false);
@@ -245,7 +273,8 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
         activeTenantId || '',
         activeFarmId || undefined,
         1,
-        LIMITE_EXPORTACAO
+        LIMITE_EXPORTACAO,
+        filtrosPeriodo
       )
     );
     setFullData(result.data);
@@ -353,6 +382,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
                   <h2>{report.title}</h2>
                 </div>
                 <p>{report.desc}</p>
+                <p style={{ fontWeight: 700, marginTop: 2 }}>{periodoTexto}</p>
               </div>
             </div>
 
@@ -465,6 +495,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
                 columns={columns}
                 activeFarm={activeFarm}
                 protocolo={protocolo}
+                periodoTexto={periodoTexto}
               />
             </div>
           )}
@@ -479,6 +510,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
             columns={columns}
             activeFarm={activeFarm}
             protocolo={protocolo}
+            periodoTexto={periodoTexto}
           />
         </div>
 

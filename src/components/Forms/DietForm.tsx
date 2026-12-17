@@ -34,8 +34,16 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
+import { supabase } from '../../lib/supabase';
+import {
+  UNIDADES_CONSUMO,
+  composicaoDieta,
+  unidadeConsumo,
+  type UnidadeConsumo,
+} from '../../utils/dietaComposicao';
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import { custoPorKg } from '../../utils/zootecnia';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,18 +81,32 @@ const TIPOS_FORMULACAO = [
   { value: 'Sal Mineral', label: 'Sal Mineral', Icon: Droplets },
   { value: 'Total Mix', label: 'Total Mix', Icon: Shuffle },
   { value: 'Volumoso', label: 'Volumoso', Icon: Wheat },
+  // Suplementação a pasto e semiconfinamento (consumo em g/kg de peso vivo)
+  { value: 'Proteinado', label: 'Proteinado', Icon: Flame },
+  { value: 'Proteico-energético', label: 'Proteico-energético', Icon: Zap },
+  { value: 'Ração de semiconfinamento', label: 'Semiconfinamento', Icon: Layers },
 ];
+
+/** Unidade do consumo esperado que cada tipo sugere ao ser escolhido. */
+const UNIDADE_PADRAO_POR_TIPO: Record<string, UnidadeConsumo> = {
+  'Sal Mineral': 'G_CAB_DIA',
+  Proteinado: 'G_KG_PV',
+  'Proteico-energético': 'G_KG_PV',
+  'Ração de semiconfinamento': 'G_KG_PV',
+};
 
 const MS_DEFAULTS: Record<string, number> = {
   Concentrado: 88,
   'Sal Mineral': 99,
   'Total Mix': 45,
   Volumoso: 30,
+  Proteinado: 88,
+  'Proteico-energético': 88,
+  'Ração de semiconfinamento': 88,
 };
 
 /** Data de hoje no fuso local (toISOString é UTC e vira "amanhã" depois das 21h no Brasil). */
-const hojeLocal = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocal = () => hojeBrasilia();
 
 const INITIAL_FORM = {
   nome: '',
@@ -95,6 +117,7 @@ const INITIAL_FORM = {
   pb: '',
   ndt: '',
   consumo_esperado: '',
+  consumo_unidade: 'PCT_PV' as UnidadeConsumo,
   // 'active' = Liberada para uso imediato | 'inactive' = Bloqueada/inativa
   status: 'active' as 'active' | 'inactive',
   data_vigencia: hojeLocal(),
@@ -137,6 +160,7 @@ export const DietForm: React.FC<DietFormProps> = ({
         pb: initialData.pb?.toString() || '',
         ndt: initialData.ndt?.toString() || '',
         consumo_esperado: initialData.consumo_esperado?.toString() || '',
+        consumo_unidade: unidadeConsumo(initialData),
         status: initialData.status || 'active',
         data_vigencia: initialData.data_vigencia || hojeLocal(),
         vigencia_bloqueante: initialData.vigencia_bloqueante ?? false,
@@ -193,10 +217,85 @@ export const DietForm: React.FC<DietFormProps> = ({
   useEffect(() => {
     if (!isEdit) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- MS padrão ao trocar o tipo
-      setForm((p) => ({ ...p, percentual_ms: String(MS_DEFAULTS[p.tipo] ?? 88) }));
+      setForm((p) => ({
+        ...p,
+        percentual_ms: String(MS_DEFAULTS[p.tipo] ?? 88),
+        consumo_unidade: UNIDADE_PADRAO_POR_TIPO[p.tipo] ?? 'PCT_PV',
+      }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.tipo]);
+
+  // ─── Composição pelos ingredientes (NUT-04) ───────────────────────────────
+  // MS, PB e NDT de cada insumo vêm do cadastro (sempre o valor atual, não a foto da dieta).
+  const [teoresInsumos, setTeoresInsumos] = useState<
+    Record<string, { ms_pct: number | null; pb_pct_ms: number | null; ndt_pct_ms: number | null }>
+  >({});
+  const idsIngredientes = useMemo(
+    () =>
+      Array.from(new Set(ingredients.map((i) => i.produto_id).filter(Boolean)))
+        .sort()
+        .join(','),
+    [ingredients]
+  );
+  useEffect(() => {
+    if (!isOpen || !idsIngredientes) {
+      return;
+    }
+    let cancelado = false;
+    (async () => {
+      try {
+        const { data } = await (supabase as any)
+          .from('produtos')
+          .select('id, ms_pct, pb_pct_ms, ndt_pct_ms')
+          .in('id', idsIngredientes.split(','));
+        if (cancelado || !Array.isArray(data)) {
+          return;
+        }
+        const mapa: typeof teoresInsumos = {};
+        data.forEach((r: any) => {
+          mapa[String(r.id)] = {
+            ms_pct: r.ms_pct == null ? null : Number(r.ms_pct),
+            pb_pct_ms: r.pb_pct_ms == null ? null : Number(r.pb_pct_ms),
+            ndt_pct_ms: r.ndt_pct_ms == null ? null : Number(r.ndt_pct_ms),
+          };
+        });
+        setTeoresInsumos(mapa);
+      } catch {
+        // sem os teores o formulário segue com a digitação, como antes
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, idsIngredientes]);
+
+  const composicao = useMemo(
+    () =>
+      composicaoDieta(
+        ingredients.map((i) => ({
+          quantidade: Number(i.quantidade) || 0,
+          ...teoresInsumos[i.produto_id],
+        }))
+      ),
+    [ingredients, teoresInsumos]
+  );
+  // Sal mineral guarda g/cab/dia: a MS dele é fixa (99%), não sai da soma.
+  const msAuto = composicao.msCompleta && form.tipo !== 'Sal Mineral';
+  const pbAuto = msAuto && composicao.pb != null;
+  const ndtAuto = msAuto && composicao.ndt != null;
+  useEffect(() => {
+    if (!msAuto) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- MS/PB/NDT derivados dos ingredientes
+    setForm((p) => ({
+      ...p,
+      percentual_ms: (composicao.ms as number).toFixed(1),
+      pb: composicao.pb != null ? composicao.pb.toFixed(1) : p.pb,
+      ndt: composicao.ndt != null ? composicao.ndt.toFixed(1) : p.ndt,
+    }));
+  }, [msAuto, composicao]);
 
   // ─── Engine nutricional ──────────────────────────────────────────────────
   const dietStats = useMemo(() => {
@@ -329,6 +428,7 @@ export const DietForm: React.FC<DietFormProps> = ({
       pb: form.pb,
       ndt: form.ndt,
       consumo_esperado: form.consumo_esperado,
+      consumo_unidade: form.consumo_unidade,
     });
   };
 
@@ -770,8 +870,23 @@ export const DietForm: React.FC<DietFormProps> = ({
                       min="1"
                       max="100"
                       value={form.percentual_ms}
+                      readOnly={msAuto}
+                      title={
+                        msAuto ? 'Calculada pelos ingredientes (cadastro do insumo)' : undefined
+                      }
                       onChange={(e) => setForm((p) => ({ ...p, percentual_ms: e.target.value }))}
                     />
+                  )}
+                  {msAuto && (
+                    <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                      Calculada pelos ingredientes. Para digitar, deixe algum insumo sem MS.
+                    </span>
+                  )}
+                  {!msAuto && form.tipo !== 'Sal Mineral' && ingredients.length > 0 && (
+                    <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                      {composicao.semMs} insumo(s) sem MS no cadastro: digite a MS ou cadastre o
+                      teor no insumo para calcular sozinha.
+                    </span>
                   )}
                 </div>
               </div>
@@ -781,7 +896,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                 onChange={setIngredients}
                 mode="formulation"
                 title="Composição da Dieta"
-                subtitle={`Adicione ingredientes (${form.tipo === 'Sal Mineral' ? 'g/cabeça/dia' : '% na matéria natural'})`}
+                subtitle={`Adicione ingredientes (${form.tipo === 'Sal Mineral' ? 'g/cabeça/dia' : '% na matéria natural'})${composicao.msCompleta ? ' — MS, PB e NDT saem da soma' : ''}`}
                 filterModule="bovinocultura_nutricao"
               />
             </div>
@@ -830,6 +945,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                     step="0.1"
                     placeholder="Ex: 18"
                     value={form.pb}
+                    readOnly={pbAuto}
                     onChange={(e) => setForm((p) => ({ ...p, pb: e.target.value }))}
                   />
                 </div>
@@ -844,6 +960,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                       step="0.1"
                       placeholder="Ex: 78"
                       value={form.ndt}
+                      readOnly={ndtAuto}
                       onChange={(e) => setForm((p) => ({ ...p, ndt: e.target.value }))}
                     />
                   </div>
@@ -856,7 +973,13 @@ export const DietForm: React.FC<DietFormProps> = ({
                     className="tauze-input"
                     type="number"
                     step="0.1"
-                    placeholder={form.tipo === 'Sal Mineral' ? 'Ex: 120' : 'Ex: 2.2'}
+                    placeholder={
+                      form.consumo_unidade === 'G_CAB_DIA'
+                        ? 'Ex: 120'
+                        : form.consumo_unidade === 'G_KG_PV'
+                          ? 'Ex: 1'
+                          : 'Ex: 2.2'
+                    }
                     value={form.consumo_esperado}
                     onChange={(e) => setForm((p) => ({ ...p, consumo_esperado: e.target.value }))}
                   />
@@ -868,8 +991,23 @@ export const DietForm: React.FC<DietFormProps> = ({
                       display: 'block',
                     }}
                   >
-                    {form.tipo === 'Sal Mineral' ? 'gramas/dia' : '% do Peso Vivo'}
+                    {UNIDADES_CONSUMO.find((u) => u.value === form.consumo_unidade)?.sufixo}
                   </span>
+                  <select
+                    className="tauze-input"
+                    aria-label="Unidade do consumo esperado"
+                    style={{ marginTop: '6px' }}
+                    value={form.consumo_unidade}
+                    onChange={(e) =>
+                      setForm((p) => ({ ...p, consumo_unidade: e.target.value as UnidadeConsumo }))
+                    }
+                  >
+                    {UNIDADES_CONSUMO.map((u) => (
+                      <option key={u.value} value={u.value}>
+                        {u.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

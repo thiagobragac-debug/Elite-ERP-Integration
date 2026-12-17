@@ -621,122 +621,29 @@ export const Invoices: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      // 1. Fetch invoice details to find associated records
+      // VEN-07: documento de venda não se apaga; cancela-se com motivo ("Cancelar nota", que é uma
+      // transação no servidor com estoque, títulos e pedido). A exclusão só existe para nota JÁ cancelada
+      // e não mexe em estoque nem em título.
       const { data: invoice } = await supabase
         .from('notas_saida')
-        .select('numero_nota, cliente_id, romaneio_id')
+        .select('status')
         .eq('tenant_id', activeTenantId)
         .eq('id', id)
         .single();
-
       if (!invoice) {
         throw new Error('Nota fiscal não encontrada');
       }
-
-      if (invoice.romaneio_id) {
-        // Nota de venda de animais: o título pertence ao romaneio; só desfaz a ligação.
-        const { error: desligaErr } = await supabase
-          .from('contas_receber')
-          .update({ nota_saida_id: null })
-          .eq('tenant_id', activeTenantId)
-          .eq('nota_saida_id', id);
-        if (desligaErr) {
-          throw desligaErr;
-        }
-      } else if (invoice.numero_nota) {
-        // 1.5. Check if any associated contas a receber is already paid
-        const [porId, porTexto] = await Promise.all([
-          supabase
-            .from('contas_receber')
-            .select('status')
-            .eq('tenant_id', activeTenantId)
-            .eq('nota_saida_id', id),
-          supabase
-            .from('contas_receber')
-            .select('status')
-            .eq('tenant_id', activeTenantId)
-            .eq('cliente_id', invoice.cliente_id)
-            .is('nota_saida_id', null)
-            .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`),
-        ]);
-        const fetchFinError = porId.error || porTexto.error;
-        const financeRecords = [...(porId.data || []), ...(porTexto.data || [])];
-
-        if (fetchFinError) {
-          throw fetchFinError;
-        }
-
-        if (
-          financeRecords &&
-          financeRecords.some(
-            (r) =>
-              r.status &&
-              (r.status.toUpperCase() === 'PAGO' || r.status.toUpperCase() === 'RECEBIDO')
-          )
-        ) {
-          throw new Error(
-            'Não é possível excluir a nota fiscal pois existem parcelas já recebidas. Cancele o recebimento no financeiro primeiro.'
-          );
-        }
-
-        // 2. Devolve o estoque da nota por estorno ANTES de apagar o financeiro (o razão é
-        // imutável: DELETE é bloqueado e o erro era engolido, deixando o estoque baixado
-        // depois de excluir a nota). Se falhar, nada é excluído.
-        // Origem com o id da nota; notas antigas (sem sufixo) só são buscadas pelo formato legado
-        // quando o número é real, nunca pelo texto padrão repetido entre notas.
-        const origens = [`Nota Fiscal Saída ${invoice.numero_nota} #${id.slice(0, 8)}`];
-        const { count: mesmoNumero } = await supabase
-          .from('notas_saida')
-          .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', activeTenantId)
-          .eq('numero_nota', invoice.numero_nota);
-        if (invoice.numero_nota !== 'Gerado pela SEFAZ' || (mesmoNumero ?? 0) <= 1) {
-          origens.push(`Nota Fiscal Saída ${invoice.numero_nota}`);
-        }
-        let estornoError: { message: string } | null = null;
-        for (const origem of origens) {
-          const { error: e } = await supabase.rpc('estornar_movimentacoes_por_origem', {
-            p_tenant_id: activeTenantId,
-            p_origem_destino: origem,
-            p_tipo: 'SAIDA',
-          });
-          if (e) {
-            estornoError = e;
-            break;
-          }
-        }
-        if (estornoError) {
-          // O servidor só devolve o estoque de nota de saída pelo cancelamento (cancelar_nota_saida).
-          if (estornoError.message.includes('ESTORNO_PELO_DOCUMENTO')) {
-            throw new Error(
-              'Esta nota baixou estoque. Use "Cancelar nota": ela devolve o estoque e cancela os títulos a receber.'
-            );
-          }
-          throw new Error(
-            `Não foi possível devolver o estoque da nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
-          );
-        }
-
-        // 3. Delete associated contas a receber
-        const delId = await supabase
-          .from('contas_receber')
-          .delete()
-          .eq('tenant_id', activeTenantId)
-          .eq('nota_saida_id', id);
-        const delTexto = await supabase
-          .from('contas_receber')
-          .delete()
-          .eq('tenant_id', activeTenantId)
-          .eq('cliente_id', invoice.cliente_id)
-          .is('nota_saida_id', null)
-          .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`);
-        const finError = delId.error || delTexto.error;
-
-        if (finError) {
-          throw new Error(
-            `O estoque da nota foi devolvido, mas os títulos a receber não puderam ser excluídos: ${finError.message}`
-          );
-        }
+      if (invoice.status !== 'canceled') {
+        throw new Error('Só nota já cancelada pode ser excluída. Use "Cancelar nota" primeiro.');
+      }
+      // Os títulos (já cancelados) ficam no razão; só se desfaz a ligação com a nota.
+      const { error: desligaErr } = await supabase
+        .from('contas_receber')
+        .update({ nota_saida_id: null })
+        .eq('tenant_id', activeTenantId)
+        .eq('nota_saida_id', id);
+      if (desligaErr) {
+        throw desligaErr;
       }
 
       // 4. Delete the invoice
@@ -750,7 +657,7 @@ export const Invoices: React.FC = () => {
       }
       if (!apagadas || apagadas.length === 0) {
         throw new Error(
-          'A nota não foi excluída: seu perfil não tem permissão de exclusão em Vendas (o estoque já pode ter sido devolvido).'
+          'A nota não foi excluída: seu perfil não tem permissão de exclusão em Vendas.'
         );
       }
     },
@@ -772,7 +679,7 @@ export const Invoices: React.FC = () => {
     }
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir esta nota fiscal?',
+      description: 'Deseja excluir esta nota cancelada? O estoque e os títulos não são alterados.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -1371,7 +1278,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
                   <Ban size={18} />
                 </button>
               )}
-              {podeExcluir && (
+              {podeExcluir && item.status === 'canceled' && (
                 <button
                   className="action-dot delete"
                   onClick={() => handleDelete(item.id)}

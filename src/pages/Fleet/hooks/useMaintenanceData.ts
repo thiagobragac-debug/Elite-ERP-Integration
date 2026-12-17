@@ -11,6 +11,7 @@ import {
   tipoOS,
   type StatusOS,
 } from '../../../utils/manutencaoFrota';
+import { buscarTodasAsLinhas } from '../utils/buscarTodas';
 import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 
 export type MaintenanceStatus = StatusOS;
@@ -25,6 +26,62 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
   const queryClient = useQueryClient();
   const range = getRange();
 
+  /** Consulta da lista com os filtros da tela; null quando a combinação de filtros não admite nenhuma OS. */
+  const montarConsulta = (comContagem: boolean) => {
+    let query = supabase
+      .from('manutencao_frota')
+      .select(
+        '*, maquinas:maquina_id (nome, tipo_medidor, horimetro_atual, quilometragem_atual), contas_pagar:conta_pagar_id (status, valor_total, data_vencimento)',
+        comContagem ? { count: 'exact' } : undefined
+      )
+      .eq('tenant_id', activeTenantId)
+      .order('data_inicio', { ascending: false });
+
+    query = applyFarmFilter(query);
+
+    if (searchTerm) {
+      // vírgula e parênteses quebram o filtro "or" do PostgREST
+      const termo = searchTerm.replace(/[,()]/g, ' ').trim();
+      if (termo) {
+        query = query.or(`descricao.ilike.%${termo}%,responsavel.ilike.%${termo}%`);
+      }
+    }
+
+    if (filterValues.types && filterValues.types.length > 0) {
+      query = query.in(
+        'tipo',
+        filterValues.types.map((t: string) => tipoOS(t))
+      );
+    }
+
+    // Aba: OS que pedem ação x histórico (concluídas e canceladas)
+    const daAba: StatusOS[] = activeTab === 'HISTORY' ? STATUS_OS_ENCERRADOS : STATUS_OS_ATIVOS;
+    let statusFiltro: StatusOS[] = daAba;
+    if (filterValues.status && filterValues.status !== 'all') {
+      const pedido: StatusOS[] =
+        filterValues.status === 'in_progress'
+          ? ['in_progress', 'waiting_parts']
+          : [statusOS(filterValues.status)];
+      statusFiltro = daAba.filter((s) => pedido.includes(s));
+    }
+    if (statusFiltro.length === 0) {
+      return null;
+    }
+    query = query.in('status', statusFiltro);
+
+    if (filterValues.maxCost && filterValues.maxCost < 1000000) {
+      query = query.lte('custo', filterValues.maxCost);
+    }
+    if (filterValues.dateStart) {
+      query = query.gte('data_inicio', filterValues.dateStart);
+    }
+    if (filterValues.dateEnd) {
+      query = query.lte('data_inicio', filterValues.dateEnd);
+    }
+
+    return query;
+  };
+
   const { data: orders = [], isLoading: loading } = useQuery({
     queryKey: [
       'maintenance_orders',
@@ -38,58 +95,11 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       searchTerm,
     ],
     queryFn: async () => {
-      let query = supabase
-        .from('manutencao_frota')
-        .select(
-          '*, maquinas:maquina_id (nome, tipo_medidor, horimetro_atual, quilometragem_atual), contas_pagar:conta_pagar_id (status, valor_total, data_vencimento)',
-          { count: 'exact' }
-        )
-        .eq('tenant_id', activeTenantId)
-        .order('data_inicio', { ascending: false });
-
-      query = applyFarmFilter(query);
-
-      if (searchTerm) {
-        // vírgula e parênteses quebram o filtro "or" do PostgREST
-        const termo = searchTerm.replace(/[,()]/g, ' ').trim();
-        if (termo) {
-          query = query.or(`descricao.ilike.%${termo}%,responsavel.ilike.%${termo}%`);
-        }
-      }
-
-      if (filterValues.types && filterValues.types.length > 0) {
-        query = query.in(
-          'tipo',
-          filterValues.types.map((t: string) => tipoOS(t))
-        );
-      }
-
-      // Aba: OS que pedem ação x histórico (concluídas e canceladas)
-      const daAba: StatusOS[] = activeTab === 'HISTORY' ? STATUS_OS_ENCERRADOS : STATUS_OS_ATIVOS;
-      let statusFiltro: StatusOS[] = daAba;
-      if (filterValues.status && filterValues.status !== 'all') {
-        const pedido: StatusOS[] =
-          filterValues.status === 'in_progress'
-            ? ['in_progress', 'waiting_parts']
-            : [statusOS(filterValues.status)];
-        statusFiltro = daAba.filter((s) => pedido.includes(s));
-      }
-      if (statusFiltro.length === 0) {
+      const query = montarConsulta(true);
+      if (!query) {
         setTotalCount(0);
         return [];
       }
-      query = query.in('status', statusFiltro);
-
-      if (filterValues.maxCost && filterValues.maxCost < 1000000) {
-        query = query.lte('custo', filterValues.maxCost);
-      }
-      if (filterValues.dateStart) {
-        query = query.gte('data_inicio', filterValues.dateStart);
-      }
-      if (filterValues.dateEnd) {
-        query = query.lte('data_inicio', filterValues.dateEnd);
-      }
-
       const { data, count, error } = await query.range(range.from, range.to);
 
       if (error) {
@@ -103,6 +113,14 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
   });
+
+  /** Todas as OS do filtro atual (não só a página), para exportar — FRO-19. */
+  const buscarTodasOrdens = async () => {
+    if (!montarConsulta(false)) {
+      return { linhas: [] as any[], truncado: false };
+    }
+    return buscarTodasAsLinhas<any>((de, ate) => montarConsulta(false)!.range(de, ate));
+  };
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['maintenance_orders'] });
@@ -328,6 +346,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
 
   return {
     orders,
+    buscarTodasOrdens,
     loading,
     page,
     pageSize,

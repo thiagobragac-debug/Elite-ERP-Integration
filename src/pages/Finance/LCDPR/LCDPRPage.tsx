@@ -65,12 +65,12 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../../components/Navigation/Breadcrumb';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useConfirm } from '../../../contexts/ConfirmContext';
+import { hojeBrasilia } from '../../../utils/date';
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const ANO_ATUAL = new Date().getFullYear();
 
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const LCDPRPage: React.FC = () => {
   const { tenant, activeFarm } = useTenant();

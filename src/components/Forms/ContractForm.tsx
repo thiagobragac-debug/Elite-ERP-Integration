@@ -21,6 +21,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { extrairObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
+import { hojeBrasilia } from '../../utils/date';
 
 interface ContractFormProps {
   isOpen: boolean;
@@ -33,8 +34,7 @@ interface ContractFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 const arredonda = (n: number) => Math.round(n * 100) / 100;
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -626,20 +626,6 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               value={formData.end_date}
               onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
               required
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Activity size={14} /> Situação
-            </label>
-            <SearchableSelect
-              value={formData.status}
-              onChange={(val: any) => setFormData({ ...formData, status: val })}
-              options={[
-                { value: 'active', label: 'Vigente' },
-                { value: 'completed', label: 'Encerrado' },
-              ]}
             />
           </div>
         </div>

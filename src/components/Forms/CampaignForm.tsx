@@ -123,7 +123,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
           settings: {
             discountType,
             discountAmount,
-            couponCode,
+            couponCode: couponCode.trim(),
             duration,
             durationInMonths,
             maxRedemptions,
@@ -167,6 +167,11 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                 }
                 placeholder="Ex: BLACK50"
               />
+              <small style={{ color: 'hsl(var(--text-secondary))', fontSize: 12 }}>
+                Em branco: o desconto vale para todos, automaticamente. Preenchido: só vale para
+                quem digitar o código ao contratar ou iniciar um ciclo (a campanha deixa de aparecer
+                na página inicial).
+              </small>
             </div>
           </div>
 
@@ -317,6 +322,10 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                   onChange={(e) => setFormData({ ...formData, maxRedemptions: e.target.value })}
                   placeholder="Ex: 100 (Só os primeiros 100 usam)"
                 />
+                <small style={{ color: 'hsl(var(--text-secondary))', fontSize: 12 }}>
+                  Conta empresas diferentes que já pagaram com a campanha. Atingido o limite, ela
+                  deixa de valer.
+                </small>
               </div>
             )}
           </div>

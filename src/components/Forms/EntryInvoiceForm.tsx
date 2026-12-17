@@ -40,6 +40,7 @@ import {
 } from '../../utils/parseNFeXML';
 import { fetchCNPJData } from '../../utils/cnpj';
 import { DateInput } from '../../components/Form/DateInput';
+import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 
 interface EntryInvoiceFormProps {
   isOpen: boolean;
@@ -50,8 +51,7 @@ interface EntryInvoiceFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   isOpen,
@@ -293,11 +293,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     const newList = [];
 
     for (let i = 1; i <= count; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() + 30 * i);
       newList.push({
         id: i,
-        dueDate: date.toISOString().split('T')[0],
+        dueDate: hojeMaisDiasBrasilia(30 * i),
         value:
           i === count
             ? parseFloat((baseValue - valuePerInstallment * (count - 1)).toFixed(2))

@@ -51,6 +51,7 @@ import {
   uaFromPeso,
   capacidadeTotalUA,
 } from '../../constants/livestock';
+import { hojeBrasilia } from '../../utils/date';
 
 /** O banco guarda sexo como 'M'/'F'; aceita também 'MACHO'/'FEMEA' de registros antigos. */
 const isMacho = (sexo?: string | null) => (sexo || '').trim().toUpperCase().startsWith('M');
@@ -299,8 +300,7 @@ function PastureSearch({
 }
 
 /** Data de hoje (YYYY-MM-DD) no fuso local. */
-const hojeIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeIso = () => hojeBrasilia();
 
 // ─── PressureMeter ────────────────────────────────────────────────────────────
 function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }) {

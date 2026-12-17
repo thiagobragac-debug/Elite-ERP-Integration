@@ -1,5 +1,4 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Truck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -9,8 +8,10 @@ const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', curren
 
 /**
  * Frete da Frota ligado a uma compra de animais ou a um romaneio de embarque: mostra o que já foi
- * lançado e leva ao formulário de frete com os dados da origem preenchidos.
+ * lançado e abre o formulário de frete, por cima desta tela, com os dados da origem preenchidos.
  */
+const FretePainel = React.lazy(() => import('./FretePainel'));
+
 export const FreteVinculado: React.FC<{
   compraId?: string | null;
   romaneioId?: string | null;
@@ -18,6 +19,7 @@ export const FreteVinculado: React.FC<{
   freteNaCompra?: boolean;
 }> = ({ compraId, romaneioId, freteNaCompra = false }) => {
   const { can } = usePermissions();
+  const [painel, setPainel] = useState(false);
   const origem = compraId || romaneioId;
   const coluna = compraId ? 'compra_id' : 'romaneio_id';
 
@@ -78,12 +80,30 @@ export const FreteVinculado: React.FC<{
         </span>
       )}
       {!freteNaCompra && can('frota', 'write') && (
-        <Link
-          to={`/frota/maquina?aba=fretes&${compraId ? 'frete_compra' : 'frete_romaneio'}=${origem}`}
-          style={{ fontWeight: 700 }}
+        <button
+          type="button"
+          onClick={() => setPainel(true)}
+          style={{
+            fontWeight: 700,
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            cursor: 'pointer',
+            color: 'inherit',
+            textDecoration: 'underline',
+          }}
         >
           {fretes.length > 0 ? 'Lançar outro frete' : 'Lançar frete na Frota'}
-        </Link>
+        </button>
+      )}
+      {painel && (
+        <React.Suspense fallback={null}>
+          <FretePainel
+            compraId={compraId}
+            romaneioId={romaneioId}
+            onClose={() => setPainel(false)}
+          />
+        </React.Suspense>
       )}
     </div>
   );

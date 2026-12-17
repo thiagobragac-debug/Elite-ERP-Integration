@@ -1,4 +1,5 @@
 import { traduzErroVendas } from '../../lib/vendasErros';
+
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -88,6 +89,15 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { LgpdTitularModal } from './components/LgpdTitularModal';
 import { isAdminRole } from '../../types/tenant';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
+
+const TIPOS_CLIENTE: Record<string, string> = {
+  FRIGORIFICO: 'Frigorífico',
+  LEILOEIRA: 'Leiloeira',
+  PRODUTOR: 'Produtor rural',
+  CONFINADOR: 'Confinador',
+  COOPERATIVA: 'Cooperativa',
+  OUTRO: 'Outro',
+};
 
 export const ClientManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -435,6 +445,15 @@ export const ClientManagement: React.FC = () => {
           formData.limite_credito === '' || formData.limite_credito === undefined
             ? null
             : Math.max(0, Number(formData.limite_credito) || 0),
+        tipo_cliente: formData.tipo_cliente || null,
+        prazo_pagamento_dias:
+          formData.prazo_pagamento_dias === '' || formData.prazo_pagamento_dias === undefined
+            ? null
+            : Math.min(365, Math.max(0, Math.round(Number(formData.prazo_pagamento_dias) || 0))),
+        banco: formData.banco?.trim() || null,
+        agencia: formData.agencia?.trim() || null,
+        conta: formData.conta?.trim() || null,
+        chave_pix: formData.chave_pix?.trim() || null,
         // latitude/longitude não existem em `parceiros`: enviá-las fazia o salvamento falhar.
       };
 
@@ -646,6 +665,7 @@ export const ClientManagement: React.FC = () => {
     const exportData = filteredData.map((item) => ({
       Nome: item.nome,
       Documento: item.cnpj_cpf || '-',
+      Tipo: TIPOS_CLIENTE[item.tipo_cliente as string] || '-',
       Contato: item.contato || '-',
       Email: item.email || '-',
       Telefone: item.telefone || '-',
@@ -762,6 +782,7 @@ export const ClientManagement: React.FC = () => {
           </span>
           <span className="sub-meta" style={{ color: '#64748b', fontSize: '10px' }}>
             {item.cnpj_cpf || 'Sem documento'}
+            {item.tipo_cliente ? ` • ${TIPOS_CLIENTE[item.tipo_cliente] || item.tipo_cliente}` : ''}
           </span>
         </div>
       ),

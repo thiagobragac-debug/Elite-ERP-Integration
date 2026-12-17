@@ -22,6 +22,8 @@ interface Equilibrio {
   sem_permissao?: boolean;
   animais_total: number;
   animais_na_base: number;
+  /** soma dos dias de cada animal na base do custo/dia (MER-12); ausente até a migration 20270317130000 */
+  cabeca_dias?: number | null;
   custo_total: number;
   /** D-06: custo dos animais que morreram/foram descartados, absorvido pelos que ficaram. */
   custo_perdas: number;
@@ -202,6 +204,10 @@ export const PontoEquilibrioPanel: React.FC = () => {
     ? null
     : Number(e.custo_cabeca_dia) +
       Math.max(Number(e.custo_fixo_cab_dia) - Number(e.custo_fixo_parametro), 0);
+  const diasMedios =
+    Number(e.cabeca_dias) > 0 && Number(e.animais_na_base) > 0
+      ? Number(e.cabeca_dias) / Number(e.animais_na_base)
+      : null;
   const gmdSugerido = Number(e.gmd_30d) > 0 ? Number(e.gmd_30d) : null;
   const gmdTxt = gmdEd ?? fmtCampo(gmdSugerido);
   const custoDiaTxt = custoDiaEd ?? fmtCampo(custoDiaSugerido);
@@ -421,7 +427,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
               {gmdEd === null && gmdSugerido !== null && 'GMD das pesagens dos últimos 30 dias. '}
               {custoDiaEd === null &&
                 custoDiaSugerido !== null &&
-                `Custo/dia médio por cabeça desde a entrada, sem a compra, com base em ${e.animais_na_base} ${Number(e.animais_na_base) === 1 ? 'animal' : 'animais'}.`}
+                `Custo/dia médio por cabeça desde a entrada, sem a compra, com base em ${e.animais_na_base} ${Number(e.animais_na_base) === 1 ? 'animal' : 'animais'}${diasMedios !== null ? ` e ${num(diasMedios, 0)} ${Math.round(diasMedios) === 1 ? 'dia' : 'dias'} de casa em média` : ''}.`}
             </div>
           </div>
         )}

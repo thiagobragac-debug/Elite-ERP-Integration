@@ -416,6 +416,7 @@ export const ReproductionManagement: React.FC = () => {
           touro: d.touro || null,
           dias_gestacao: prenha && d.dias_gestacao ? parseInt(d.dias_gestacao, 10) : null,
           metodo_diagnostico: ehPalpacao ? d.metodo_diagnostico || null : null,
+          ecc: d.ecc ?? null,
           ...(d.crias ? { crias: d.crias, cadastrar_crias: d.cadastrar_crias !== false } : {}),
           numero_fetos: null,
           periodo_secagem: d.tipo_evento === 'Secagem' ? (d.periodo_secagem ?? null) : null,

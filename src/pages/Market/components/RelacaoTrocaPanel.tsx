@@ -13,6 +13,7 @@ import {
   serieRelacao,
 } from '../../../lib/marketIndicators';
 import './RelacaoTrocaPanel.css';
+import { hojeMaisDiasBrasilia } from '../../../utils/date';
 
 interface Cotacao {
   date: string;
@@ -54,7 +55,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
       return;
     }
     let vivo = true;
-    const desde = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const desde = hojeMaisDiasBrasilia(-30);
     supabase
       .from('abastecimentos')
       .select('litros, valor_total, tipo_combustivel')

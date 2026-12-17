@@ -35,6 +35,10 @@ export interface ConfigFiscal {
   contador_nome: string | null;
   contador_email: string | null;
   observacoes: string | null;
+  /** PCT-16 (COM-07): categoria financeira dos títulos de nota de entrada quando a nota e o produto não indicam uma. */
+  compras_categoria_padrao_id?: string | null;
+  /** PCT-16 (COM-07): categoria financeira dos tributos retidos na nota de entrada. */
+  tributos_retidos_categoria_id?: string | null;
 }
 
 export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {

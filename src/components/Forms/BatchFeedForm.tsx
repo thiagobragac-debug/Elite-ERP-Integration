@@ -14,6 +14,8 @@ import {
   type CochoDia,
   type PrevistoDia,
 } from '../../utils/cocho';
+import { rotuloConsumo, unidadeConsumo } from '../../utils/dietaComposicao';
+import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -41,6 +43,7 @@ import {
 } from 'lucide-react';
 import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,6 +76,7 @@ interface Dieta {
   nome: string;
   tipo: string;
   consumo_esperado?: number;
+  consumo_unidade?: string | null;
   percentual_ms?: number;
   custo_por_kg?: number;
   ingredientes?: any[];
@@ -125,8 +129,7 @@ const ETAPAS = [
 const fmtKg = (v: number) => `${v.toFixed(1)} kg`;
 
 // Data local (yyyy-mm-dd), sem o deslocamento de fuso do toISOString().
-const hojeLocal = (): string =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocal = (): string => hojeBrasilia();
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 // Hora local HH:MM, para o horário do trato já vir preenchido.
@@ -328,7 +331,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     };
   }, [isOpen, dataTrato, activeTenantId, activeFarmId]);
 
-  const ehSal = selectedDieta?.tipo === 'Sal Mineral';
+  const ehSal = unidadeConsumo(selectedDieta) === 'G_CAB_DIA';
 
   const previstoDoLote = (loteId: string): PrevistoDia | null => {
     const lote = lotes.find((l) => String(l.id) === String(loteId));
@@ -424,7 +427,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase
             .from('dietas')
             .select(
-              'id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante'
+              'id, nome, tipo, consumo_esperado, consumo_unidade, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante, versao'
             )
             .eq('tenant_id', activeTenantId)
             .eq('status', 'active')
@@ -463,7 +466,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
       setLotes(enrichedLotes);
       setAnimais(animaisData);
-      setDietas(dietasRes.data || []);
+      setDietas((await aplicarCustoAtual(supabase, dietasRes.data || [])) as any);
       setDepositos(depRes.data || []);
       // O cadastro de produto grava a unidade em `unidade`; `unidade_medida` é a coluna antiga
       // (vazia na maioria dos itens). Vale a que estiver preenchida, com `unidade` na frente.
@@ -1225,9 +1228,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             color: 'hsl(38 92% 40%)',
                           }}
                         >
-                          {selectedDieta.tipo === 'Sal Mineral'
-                            ? `${selectedDieta.consumo_esperado}g/cab`
-                            : `${selectedDieta.consumo_esperado}% PV`}
+                          {`${selectedDieta.consumo_esperado} ${rotuloConsumo(selectedDieta)}`}
                         </span>
                       )}
                     </div>

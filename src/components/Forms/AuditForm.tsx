@@ -22,6 +22,7 @@ import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { CATEGORIA_TODOS_OS_ITENS } from '../../utils/inventarioCategorias';
 import { ConsumptionCart } from './ConsumptionCart';
+import { hojeBrasilia } from '../../utils/date';
 
 interface AuditFormProps {
   isOpen: boolean;
@@ -32,8 +33,7 @@ interface AuditFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const AuditForm: React.FC<AuditFormProps> = ({
   isOpen,
