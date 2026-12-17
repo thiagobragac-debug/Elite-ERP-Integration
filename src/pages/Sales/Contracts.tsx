@@ -244,10 +244,7 @@ export const Contracts: React.FC = () => {
       ];
     }
     const vigentes = contracts.filter((c: any) => c.status === 'active');
-    const valorVigente = vigentes.reduce(
-      (acc: number, c: any) => acc + valorContratado(c),
-      0
-    );
+    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + valorContratado(c), 0);
     const fixados = vigentes.filter((c: any) => c.isFixed).length;
     const hoje = new Date();
     const limite = new Date(hoje);
