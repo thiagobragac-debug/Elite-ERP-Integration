@@ -23,6 +23,15 @@ export const RatearLotesPanel: React.FC<{
   const [pct, setPct] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const tipoDb = tipo === 'payable' ? 'PAGAR' : 'RECEBER';
+  const [criterio, setCriterio] = useState<'MANUAL' | 'CABECA_DIA' | 'PESO' | 'CABECAS' | 'AREA'>(
+    'MANUAL'
+  );
+  const hoje = new Date();
+  const [inicio, setInicio] = useState(
+    new Date(hoje.getFullYear(), hoje.getMonth(), 1).toLocaleDateString('en-CA')
+  );
+  const [fim, setFim] = useState(hoje.toLocaleDateString('en-CA'));
+  const [baseSug, setBaseSug] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!titulo || !activeTenantId) {
@@ -78,6 +87,43 @@ export const RatearLotesPanel: React.FC<{
     setPct(novo);
   };
 
+  /** Pede ao servidor a divisão pelo critério escolhido (cabeça-dia, peso, cabeças ou área). */
+  const sugerir = async () => {
+    if (criterio === 'MANUAL') {
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.rpc('financeiro_sugerir_rateio', {
+        p_fazenda: null,
+        p_inicio: criterio === 'CABECA_DIA' ? inicio : null,
+        p_fim: criterio === 'CABECA_DIA' ? fim : null,
+        p_criterio: criterio,
+      });
+      if (error) {
+        throw error;
+      }
+      const linhas = (data as { lote_id: string; base: number; percentual: number }[]) || [];
+      if (linhas.length === 0) {
+        toast.error('Nenhum lote tem base para este critério. Use outro ou divida à mão.');
+        return;
+      }
+      const novo: Record<string, string> = {};
+      const bases: Record<string, number> = {};
+      linhas.forEach((x) => {
+        novo[x.lote_id] = String(Number(x.percentual));
+        bases[x.lote_id] = Number(x.base);
+      });
+      setPct(novo);
+      setBaseSug(bases);
+      toast.success('Divisão sugerida. Confira e ajuste se precisar antes de salvar.');
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const salvar = async (e?: React.FormEvent, remover = false) => {
     e?.preventDefault?.();
     if (!titulo) {
@@ -96,6 +142,7 @@ export const RatearLotesPanel: React.FC<{
         p_rateio: remover
           ? []
           : selecionados.map(([lote_id, v]) => ({ lote_id, percentual: Number(v) })),
+        p_criterio: remover ? null : criterio,
       });
       if (error) {
         throw error;
@@ -130,6 +177,60 @@ export const RatearLotesPanel: React.FC<{
           A soma deve fechar 100%.
         </p>
         <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            alignItems: 'flex-end',
+            flexWrap: 'wrap',
+            marginBottom: 10,
+          }}
+        >
+          <label style={{ fontSize: 12, fontWeight: 700 }}>
+            Dividir por
+            <select
+              className="tauze-input"
+              style={{ display: 'block', marginTop: 4 }}
+              value={criterio}
+              onChange={(e) => setCriterio(e.target.value as typeof criterio)}
+            >
+              <option value="MANUAL">Percentual digitado</option>
+              <option value="CABECA_DIA">Cabeça-dia (animais × dias no período)</option>
+              <option value="PESO">Peso vivo atual</option>
+              <option value="CABECAS">Número de cabeças</option>
+              <option value="AREA">Área do pasto do lote</option>
+            </select>
+          </label>
+          {criterio === 'CABECA_DIA' && (
+            <>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                De
+                <input
+                  className="tauze-input"
+                  type="date"
+                  style={{ display: 'block', marginTop: 4 }}
+                  value={inicio}
+                  onChange={(e) => setInicio(e.target.value)}
+                />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Até
+                <input
+                  className="tauze-input"
+                  type="date"
+                  style={{ display: 'block', marginTop: 4 }}
+                  value={fim}
+                  onChange={(e) => setFim(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+          {criterio !== 'MANUAL' && (
+            <button type="button" className="glass-btn secondary" onClick={sugerir}>
+              SUGERIR DIVISÃO
+            </button>
+          )}
+        </div>
+        <div
           style={{ border: '1px solid hsl(var(--border))', borderRadius: 12, overflow: 'hidden' }}
         >
           {lotes.map((l) => (
@@ -145,6 +246,11 @@ export const RatearLotesPanel: React.FC<{
               }}
             >
               <span style={{ flex: 1, fontWeight: 700 }}>{l.nome}</span>
+              {criterio !== 'MANUAL' && baseSug[l.id] !== undefined && (
+                <span style={{ color: 'hsl(var(--text-muted))' }}>
+                  base {baseSug[l.id].toLocaleString('pt-BR')}
+                </span>
+              )}
               <input
                 className="tauze-input"
                 type="number"

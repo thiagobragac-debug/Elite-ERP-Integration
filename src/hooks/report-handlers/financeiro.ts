@@ -338,7 +338,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const today = new Date().toISOString().split('T')[0];
 
-    const [bankRes, payableRes, receivableRes] = await Promise.all([
+    const [bankRes, payableRes, receivableRes, indRes] = await Promise.all([
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
           p_tenant_id: tenantId,
@@ -349,15 +349,26 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
         supabase
           .from('contas_pagar')
           .select('valor_total, valor_baixado, status, data_vencimento, data_pagamento')
-          .match(scope) as unknown as Promise<any>
+          .match(scope)
+          .order('data_vencimento', { ascending: false })
+          .limit(500) as unknown as Promise<any>
       ),
       withTimeout(
         supabase
           .from('contas_receber')
           .select('valor_total, valor_baixado, status, data_vencimento, data_recebimento')
-          .match(scope) as unknown as Promise<any>
+          .match(scope)
+          .order('data_vencimento', { ascending: false })
+          .limit(500) as unknown as Promise<any>
+      ),
+      // FIN-17: totais somados no servidor (a lista acima só serve para o minigráfico, limitada a 500).
+      withTimeout(
+        supabase.rpc('financeiro_indicadores', {
+          p_fazenda: fazendaId ?? null,
+        }) as unknown as Promise<any>
       ),
     ]);
+    const ind = indRes?.error ? null : (indRes?.data as Record<string, number> | null);
 
     const totalBalance = Number(bankRes.data?.saldo_total || bankRes.data?.total_balance || 0);
 
@@ -365,21 +376,29 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     const receivables = receivableRes.data || [];
 
     // em aberto = PENDENTE (pagar) / PENDENTE (receber); cancelados e baixados ficam de fora
-    const totalPayable = payables
-      .filter((p: any) => p.status === 'PENDENTE')
-      .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
+    const totalPayable = ind
+      ? Number(ind.a_pagar_aberto || 0)
+      : payables
+          .filter((p: any) => p.status === 'PENDENTE')
+          .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
 
-    const totalReceivable = receivables
-      .filter((r: any) => r.status === 'PENDENTE')
-      .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
+    const totalReceivable = ind
+      ? Number(ind.a_receber_aberto || 0)
+      : receivables
+          .filter((r: any) => r.status === 'PENDENTE')
+          .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
 
-    const overduePayable = payables.filter(
-      (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
-    ).length;
+    const overduePayable = ind
+      ? Number(ind.a_pagar_vencidos || 0)
+      : payables.filter(
+          (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
+        ).length;
 
-    const overdueReceivable = receivables.filter(
-      (r: any) => r.status === 'PENDENTE' && r.data_vencimento && r.data_vencimento < today
-    ).length;
+    const overdueReceivable = ind
+      ? Number(ind.a_receber_vencidos || 0)
+      : receivables.filter(
+          (r: any) => r.status === 'PENDENTE' && r.data_vencimento && r.data_vencimento < today
+        ).length;
 
     // Índice de Liquidez Corrente: (Caixa + A Receber) / A Pagar
     const currentRatio =
@@ -393,20 +412,23 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     const limite90 = new Date();
     limite90.setDate(limite90.getDate() - 90);
     const desde90 = limite90.toISOString().split('T')[0];
-    const pagos90 = payables
+    const pagos90Local = payables
       .filter(
         (p: any) =>
           p.status === 'PAGO' &&
           String(p.data_pagamento || p.data_vencimento || '').slice(0, 10) >= desde90
       )
       .reduce((acc: number, p: any) => acc + Number(p.valor_baixado ?? p.valor_total ?? 0), 0);
-    const recebidos90 = receivables
+    const recebidos90Local = receivables
       .filter(
         (r: any) =>
           r.status === 'RECEBIDO' &&
           String(r.data_recebimento || r.data_vencimento || '').slice(0, 10) >= desde90
       )
       .reduce((acc: number, r: any) => acc + Number(r.valor_baixado ?? r.valor_total ?? 0), 0);
+
+    const pagos90 = ind ? Number(ind.pago_90 || 0) : pagos90Local;
+    const recebidos90 = ind ? Number(ind.recebido_90 || 0) : recebidos90Local;
 
     // Runway: saldo ÷ média mensal do que realmente foi pago nos últimos 90 dias.
     const monthlyBurn = pagos90 / 3;
