@@ -128,6 +128,9 @@ export const TenantBilling: React.FC = () => {
   const [simulacao, setSimulacao] = useState<SimulacaoTroca | null>(null);
   const [erroSimulacao, setErroSimulacao] = useState<string | null>(null);
   const [confirmandoTroca, setConfirmandoTroca] = useState(false);
+  // Cupom de desconto (início de ciclo): o que está digitado e o que valeu na última simulação
+  const [cupom, setCupom] = useState('');
+  const [cupomAplicado, setCupomAplicado] = useState('');
   // SAAS-08: módulo extra em confirmação (contratar ou cancelar) e a fatura em aberto de cada contratação pendente
   const [addonAlvo, setAddonAlvo] = useState<{ addon: any; acao: AcaoAddon } | null>(null);
   const [simAddon, setSimAddon] = useState<SimulacaoAddon | null>(null);
@@ -255,6 +258,8 @@ export const TenantBilling: React.FC = () => {
     setPlanoAlvo(plan);
     setSimulacao(null);
     setErroSimulacao(null);
+    setCupom('');
+    setCupomAplicado('');
     setConfirmandoTroca(true);
     const minha = ++simulacaoSeq.current;
     try {
@@ -269,8 +274,33 @@ export const TenantBilling: React.FC = () => {
     }
   };
 
+  // Refaz a simulação com o cupom digitado (o banco diz se vale, quanto desconta ou por que não vale).
+  const aplicarCupom = async () => {
+    if (!tenant?.id || !planoAlvo) {
+      return;
+    }
+    const codigo = cupom.trim();
+    const minha = ++simulacaoSeq.current;
+    setIsChangingPlan(true);
+    try {
+      const s = await simularTrocaDePlano(tenant.id, planoAlvo.id, codigo);
+      if (minha === simulacaoSeq.current) {
+        setSimulacao(s);
+        setCupomAplicado(codigo);
+      }
+    } catch (err: any) {
+      if (minha === simulacaoSeq.current) {
+        setErroSimulacao(mensagemAmigavel(err, 'Não foi possível aplicar o cupom.'));
+      }
+    } finally {
+      setIsChangingPlan(false);
+    }
+  };
+
   const fecharTroca = () => {
     simulacaoSeq.current++;
+    setCupom('');
+    setCupomAplicado('');
     setConfirmandoTroca(false);
     setPlanoAlvo(null);
     setSimulacao(null);
@@ -293,7 +323,7 @@ export const TenantBilling: React.FC = () => {
     }
     setIsChangingPlan(true);
     try {
-      const r = await confirmarTrocaDePlano(tenant.id, planoAlvo.id);
+      const r = await confirmarTrocaDePlano(tenant.id, planoAlvo.id, undefined, cupomAplicado);
       toast.success(r.mensagem || 'Pronto.');
       fecharTroca();
       setRecarregar((n) => n + 1);
@@ -397,7 +427,7 @@ export const TenantBilling: React.FC = () => {
         ({ dados } = await pagarFaturaExistente(alvoFatura.id, forma));
         faturaId = alvoFatura.id;
       } else {
-        const r = await confirmarTrocaDePlano(tenant.id, alvoPlano.id, forma);
+        const r = await confirmarTrocaDePlano(tenant.id, alvoPlano.id, forma, cupomAplicado);
         if (!r.dados) {
           throw new Error('A cobrança não foi gerada. Tente de novo.');
         }
@@ -1598,6 +1628,12 @@ export const TenantBilling: React.FC = () => {
         isOpen={confirmandoTroca}
         simulacao={simulacao}
         erro={erroSimulacao}
+        cupom={{
+          valor: cupom,
+          aoMudar: setCupom,
+          aoAplicar: aplicarCupom,
+          aplicado: cupomAplicado,
+        }}
         carregando={isChangingPlan}
         onConfirmar={aoConfirmarTroca}
         onClose={fecharTroca}

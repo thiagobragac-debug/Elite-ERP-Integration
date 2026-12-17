@@ -97,16 +97,9 @@ export function useLandingPageData() {
           .eq('is_public', true)
           .order('price', { ascending: true });
 
-        // Fetch active campaigns
-        const nowIso = new Date().toISOString();
-        const { data: campaignData } = await supabase
-          .from('saas_campaigns')
-          .select('*')
-          .eq('is_active', true)
-          .gte('end_date', nowIso)
-          .lte('start_date', nowIso)
-          .order('discount_percentage', { ascending: false })
-          .limit(1);
+        // Campanha anunciada: só a que desconta para qualquer visitante (sem cupom e dentro do limite de resgates).
+        // Vem de uma função do banco: a tabela não é lida pelo visitante porque guarda os códigos de cupom.
+        const { data: campaignData } = await supabase.rpc('fn_saas_campanha_publica');
 
         if (campaignData && campaignData.length > 0) {
           setActiveCampaign(campaignData[0]);

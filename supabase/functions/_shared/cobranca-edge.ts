@@ -5,6 +5,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   chaveCombinaComAmbiente,
+  cupomDoCorpo,
+  mensagemDoCupom,
   normalizarForma,
   planoPodeSerContratado,
   roteamentoDeConfiguracao,
@@ -228,6 +230,7 @@ export async function iniciarCobrancaDePlano(
   const tenantId = corpo?.tenant_id;
   const planoId = corpo?.[planoCampo];
   const forma = normalizarForma(corpo?.forma);
+  const cupom = cupomDoCorpo(corpo?.cupom);
   if (!tenantId || !planoId) {
     return respostaJson({ error: `Informe tenant_id e ${planoCampo}.` }, 400);
   }
@@ -267,10 +270,15 @@ export async function iniciarCobrancaDePlano(
   const { data: preco, error: erroPreco } = await supabase.rpc('fn_saas_preco_inicio', {
     p_tenant: tenantId,
     p_plano: plan.id,
+    ...(cupom ? { p_codigo: cupom } : {}),
   });
   if (erroPreco || !preco) {
     console.error('Erro ao calcular o preço do plano:', erroPreco);
     return respostaJson({ error: 'Não foi possível calcular o valor agora. Tente de novo.' }, 500);
+  }
+  // PCT-02: cupom digitado que não vale não é ignorado em silêncio (o cliente pagaria sem o desconto que esperava).
+  if (cupom && preco.cupom_motivo) {
+    return respostaJson({ error: mensagemDoCupom(preco.cupom_motivo), campo: 'cupom' }, 400);
   }
   const valor = Number(preco.valor);
 
@@ -342,6 +350,7 @@ export async function trocarDePlano(req: Request) {
   const tenantId = corpo?.tenant_id;
   const planoId = corpo?.new_plan_id;
   const dryRun = corpo?.dry_run === true;
+  const cupom = cupomDoCorpo(corpo?.cupom);
   if (!tenantId || !planoId) {
     return respostaJson({ error: 'Informe tenant_id e new_plan_id.' }, 400);
   }
@@ -371,13 +380,18 @@ export async function trocarDePlano(req: Request) {
   const { data: calc, error: erroCalc } = await supabase.rpc('fn_saas_calcular_troca_plano', {
     p_tenant: tenantId,
     p_plano: planoId,
+    ...(cupom ? { p_codigo: cupom } : {}),
   });
   if (erroCalc || !calc) {
     console.error('Erro ao calcular a troca de plano:', erroCalc);
     return respostaJson({ error: 'Não foi possível calcular a troca de plano agora.' }, 500);
   }
+  const avisoDoCupom = cupom ? mensagemDoCupom(calc.cupom_motivo) : null;
   if (dryRun) {
-    return respostaJson(calc);
+    return respostaJson({ ...calc, cupom_mensagem: avisoDoCupom });
+  }
+  if (avisoDoCupom) {
+    return respostaJson({ error: avisoDoCupom, campo: 'cupom' }, 400);
   }
 
   if (calc.bloqueio) {
