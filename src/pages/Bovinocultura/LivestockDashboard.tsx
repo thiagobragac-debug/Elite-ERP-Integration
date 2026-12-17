@@ -124,6 +124,14 @@ export const LivestockDashboard: React.FC = () => {
         consumo_kg_dia: number;
         base_dias: number;
         dias: number | null;
+        // PNL-02: a autonomia é a do insumo que acaba primeiro.
+        limitante?: string | null;
+        produtos?: Array<{
+          nome: string;
+          estoque_kg: number;
+          consumo_kg_dia: number;
+          dias: number;
+        }>;
         produtos_sem_conversao: number;
       };
     },
@@ -799,7 +807,13 @@ export const LivestockDashboard: React.FC = () => {
                   }`}
                   title={
                     silo
-                      ? `Estoque ${silo.estoque_kg.toLocaleString('pt-BR')} kg · consumo médio ${silo.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia (${silo.base_dias} d)`
+                      ? [
+                          `Estoque ${silo.estoque_kg.toLocaleString('pt-BR')} kg · consumo médio ${silo.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia (${silo.base_dias} d)`,
+                          ...(silo.produtos || []).map(
+                            (p) =>
+                              `${p.nome}: ${p.dias} d (${p.estoque_kg.toLocaleString('pt-BR')} kg a ${p.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia)`
+                          ),
+                        ].join('\n')
                       : undefined
                   }
                 >
@@ -809,8 +823,8 @@ export const LivestockDashboard: React.FC = () => {
                       ? '...'
                       : silo.dias !== null && silo.dias !== undefined
                         ? silo.dias < LIMITE_SILO_DIAS
-                          ? `Risco de ruptura (< ${LIMITE_SILO_DIAS} d)`
-                          : 'Nível seguro'
+                          ? `Risco de ruptura (< ${LIMITE_SILO_DIAS} d)${silo.limitante ? ` · acaba primeiro: ${silo.limitante}` : ''}`
+                          : `Nível seguro${silo.limitante ? ` · limita: ${silo.limitante}` : ''}`
                         : silo.estoque_kg <= 0
                           ? 'Sem estoque de ração em kg'
                           : 'Sem consumo registrado'}
