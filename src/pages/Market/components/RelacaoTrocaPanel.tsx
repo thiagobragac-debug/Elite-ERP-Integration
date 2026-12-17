@@ -6,6 +6,7 @@ import { useTenant } from '../../../contexts/TenantContext';
 import {
   dataBR,
   formatarCotacao,
+  indicadorPorId,
   agioBezerro,
   lerNumeroBR,
   precoMedioDiesel,
@@ -173,8 +174,9 @@ export const RelacaoTrocaPanel: React.FC = () => {
 
       {diesel !== null && precoArroba !== null && (
         <p className="rtp-linha" data-testid="rtp-diesel">
-          1 @ de boi gordo compra <strong>{num(precoArroba / diesel, 1)}</strong> litros de diesel,
-          a {formatarCotacao(diesel)} o litro (média dos seus abastecimentos dos últimos 30 dias).
+          1 @ de boi gordo compra <strong>{num(precoArroba / diesel, 0)} L</strong> de diesel, a{' '}
+          {formatarCotacao(diesel)} o litro · origem:{' '}
+          {indicadorPorId('diesel_cliente')?.fonte ?? 'seus abastecimentos dos últimos 30 dias'}.
         </p>
       )}
 

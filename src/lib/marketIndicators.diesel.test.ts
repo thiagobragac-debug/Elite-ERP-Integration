@@ -56,3 +56,30 @@ describe('margem do lote (alerta)', () => {
     expect(margemDeEquilibrio(null)).toBeNull();
   });
 });
+
+describe('catálogo de indicadores (MER-08)', () => {
+  it('sem o banco, o catálogo inicial tem os quatro de coleta', async () => {
+    const m = await import('./marketIndicators');
+    expect(m.catalogoIndicadores().map((i) => i.id)).toEqual([
+      'boi_gordo_cepea',
+      'bezerro_ms_cepea',
+      'bezerro_sp_cepea',
+      'milho_cepea',
+    ]);
+  });
+  it('com o catálogo do banco: série só para coleta/manual ativos; alerta só para coleta', async () => {
+    const m = await import('./marketIndicators');
+    const base = { rotulo: '', unidade: '', fonte: '', ordem: 1 };
+    const lista = [
+      { ...base, id: 'boi', nome: 'Boi', ativo: true, origem: 'COLETA' as const },
+      { ...base, id: 'velho', nome: 'Velho', ativo: false, origem: 'COLETA' as const },
+      { ...base, id: 'dolar', nome: 'Dólar', ativo: true, origem: 'MANUAL' as const },
+      { ...base, id: 'diesel', nome: 'Diesel', ativo: true, origem: 'INTERNO' as const },
+    ];
+    expect(m.comSerie(lista).map((i) => i.id)).toEqual(['boi', 'dolar']);
+    expect(m.deColeta(lista).map((i) => i.id)).toEqual(['boi']);
+    m.definirCatalogoIndicadores(lista);
+    expect(m.indicadorPorId('dolar')?.origem).toBe('MANUAL');
+    m.definirCatalogoIndicadores([]);
+  });
+});

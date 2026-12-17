@@ -8,8 +8,9 @@ import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useLatestMarketQuote } from '../../../hooks/useMarketData';
+import { useMarketIndicadores } from '../../../hooks/useMarketIndicadores';
 import {
-  MARKET_INDICATORS,
+  deColeta,
   dataBR,
   formatarCotacao,
   indicadorPorId,
@@ -48,6 +49,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
   defaultIndicator = 'boi_gordo_cepea',
   onSuccess,
 }) => {
+  const indicadores = deColeta(useMarketIndicadores());
   const { activeTenantId } = useTenant();
   const { can } = usePermissions();
   const qc = useQueryClient();
@@ -393,15 +395,17 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                   value={indicator}
                   onChange={(e) => setIndicator(e.target.value)}
                 >
-                  {MARKET_INDICATORS.filter(
-                    (i) =>
-                      (!troca && !base && !margem) ||
-                      (troca ? i.id.startsWith('bezerro') : i.id === 'boi_gordo_cepea')
-                  ).map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.rotulo}
-                    </option>
-                  ))}
+                  {indicadores
+                    .filter(
+                      (i) =>
+                        (!troca && !base && !margem) ||
+                        (troca ? i.id.startsWith('bezerro') : i.id === 'boi_gordo_cepea')
+                    )
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.rotulo}
+                      </option>
+                    ))}
                 </select>
               </div>
 
