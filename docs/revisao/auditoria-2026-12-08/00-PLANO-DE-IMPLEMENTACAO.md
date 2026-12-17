@@ -603,3 +603,32 @@ REL-05 ainda não feitos: fluxo mensal previsto x realizado (#2), resultado por 
 12. 20270403260000 VEN-13 devolução de venda: `registrar_devolucao_venda(p_nota, p_itens, p_motivo)` + tabela `notas_saida_devolucoes` (controle por item, só select); ENTRADA no estoque pelo custo da saída original, abate títulos em aberto (último vencimento primeiro; título com baixa parcial não é mexido), excedente vira adiantamento do cliente (origem OUTRO, sem movimento bancário), evento DEVOLUCAO. Nota de animais (romaneio) fica de fora: estorno do acerto. Cenário 7/7. **Não emite nota de devolução**: fiscal, alinhar com o contador.
 Front: formulário da nota (frete, transportadora, chave com conferência do DV, CFOP, Funrural sugerido), pedido de venda (comissionado), lista de notas (selo "Com documento fiscal / Só registro interno", botões Anotar documento e Devolução).
 **Pendências do dono (sem decisão):** FIN-18 fase 2 (exportar pagamentos do dia, CNAB, exportação contábil); agendamento de relatórios por e-mail (REL-04); enquadramento fiscal do Funrural na venda de produção e da nota de devolução (contador); tamanho do contrato de hedge da B3.
+
+### PCT-35 — conferência final por ID (2026-12-17)
+Legenda: **A** visto na tela · **B** só SQL/teste/código · **C** não feito · **D** depende do dono ou de terceiro. Migrations 250000 e 260000 ainda NÃO aplicadas (md5 LF 84edec71… e 26d89354…).
+
+| ID | Estado | Detalhe |
+| --- | --- | --- |
+| VEN-05 | A | valor fixado e teto do cronograma vistos na tela |
+| VEN-06 | A | hedge visto 17/12: config de tamanho, 2 contratos de 330 @ = 660 @, ajuste R$ 310, resultado R$ 6.400 (= (320−310)×660 − custos 200); sem ajuste a tela não usa o CEPEA. Não feito: movimento bancário do ajuste e simulador por nº de contratos (C, menores) |
+| VEN-07 | B | exclusão só de nota cancelada: código + cenário; lista de notas não exercitada na tela |
+| VEN-08 | A | tipo de cliente, prazo, banco e PIX vistos no cadastro |
+| VEN-09 | B + D | migration 250000, cenário 10/10; falta aplicar e ver na tela (front no lote 28). D: Funrural na venda de produção, enquadramento com o contador |
+| VEN-10 | B | já resolvido antes (contrato não chama mais a aprovação antiga), confirmado no código |
+| VEN-11 | A + B | proteção de exclusão vista; "Encerrar contrato" e conclusão automática: botão e texto vistos, ação não exercitada (cenário 14/14) |
+| VEN-12 | B | migration 250000, cenário 10/10; falta aplicar e ver na tela |
+| VEN-13 | B + D | migration 260000, cenário 7/7; falta aplicar e ver na tela. D: nota de devolução/entrada fiscal com o contador |
+| VEN-14 | A | confirmação vista ao remover hedge e ao excluir contrato; parcela, barter e fixação só no código |
+| VEN-15 | A | "Acumulado do ano" e "Base CRM" vistos; sem rampa inventada |
+| FIN-14 | A | rateio por critério (cabeça-dia) visto, 2,41% / 97,59% |
+| FIN-15 | A | centros de custo cadastrados no DRE vistos |
+| FIN-16 | A | estorno na data original visto (extrato com débito e crédito em 15/12) |
+| FIN-17 | B | indicadores no servidor, cenário 8/8; `max_rows` do projeto hospedado não é legível pelo banco |
+| FIN-18 | A (fase 1) + D | linha digitável preenche valor e vencimento (vista). D: exportar pagamentos do dia, CNAB, exportação contábil, boleto/PIX de cobrança por provedor |
+| FIN-19 | A + B | .2 saldo inicial datado e conta inativa vistos; .1 calendário, .3/.4 rótulos, .5 botões do LCDPR só-leitura, .6 código morto: código e leitura, sem perfil só-leitura para ver o .5 |
+| REL-02 (2ª fase) | A + B | depreciação vista (R$ 300 = 20 h × 15); variação do rebanho só em cenário |
+| REL-04 | A + D | período mostrado no cabeçalho e relatórios filtrando pelo mês (Funrural, Fluxo vistos); Agendar e Dossiê retirados. D: agendamento por e-mail (provedor) |
+| REL-05 | A | os 9 vistos: extrato por conta, razão, inadimplência, vendas por comprador, Funrural (base implícita 41.622,67 / 624,34), fluxo previsto x realizado, resultado por lote vendido, posição de contratos e de financiamentos (conferida com financiamento ZZ35: saldo 12.000, aberto 12.284,67, próxima 17/01/2027 de 3.113,87) |
+| REL-06 | B | exportação usa o tenant da tela e avisa teto de 10.000 linhas; não baixei arquivo por regra |
+| COM-07 (item 3) | B | feito na 1ª rodada, só código |
+| Defeito de exibição | corrigido | sinal do saldo negativo no cartão (U+2212), commit dab81f1b; ainda não visto (a 5180 não tem o front) |
