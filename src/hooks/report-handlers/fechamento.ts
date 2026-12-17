@@ -35,6 +35,7 @@ interface Coluna {
 function criar(opts: {
   fn: string;
   comPeriodo: boolean;
+  semFazenda?: boolean;
   colunas: Coluna[];
   extraArgs?: (ctx: {
     inicio: string;
@@ -47,7 +48,7 @@ function criar(opts: {
     const { inicio, fim } = intervaloDoRelatorio(filters);
     const args: Record<string, unknown> = {
       ...(opts.comPeriodo ? { p_inicio: inicio, p_fim: fim } : {}),
-      p_fazenda: fazendaId || null,
+      ...(opts.semFazenda ? {} : { p_fazenda: fazendaId || null }),
       ...(opts.extraArgs?.({ inicio, fim, filters }) || {}),
     };
     const { data, error } = await withTimeout(
@@ -83,6 +84,7 @@ const soma = (l: Linha[], k: string) => l.reduce((a, r) => a + Number(r[k] || 0)
 export const extratoPorConta: ReportHandler = criar({
   fn: 'relatorio_extrato_conta',
   comPeriodo: true,
+  semFazenda: true,
   extraArgs: ({ filters }) => ({ p_conta: filters.contaId || null }),
   colunas: [
     { header: 'Conta', accessor: (r) => r.r_conta },
