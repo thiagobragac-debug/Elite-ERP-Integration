@@ -18,10 +18,11 @@ import {
   Filter,
   X,
   Receipt,
-  type LucideIcon,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { bytesParaGb, formatarBytes } from '../../utils/armazenamento';
+import { CartaoDeUso } from './components/CartaoDeUso';
 import { useTenant } from '../../contexts/TenantContext';
 import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
@@ -67,38 +68,6 @@ import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 
 const corDoTom = (tom: 'ok' | 'aviso' | 'erro') =>
   tom === 'ok' ? '#10b981' : tom === 'aviso' ? '#f59e0b' : '#ef4444';
-
-/** Uso × limite do plano. Limite 0 = o plano não limita; a partir de 90% avisa (D-09). */
-const CartaoDeUso: React.FC<{
-  label: string;
-  usado: number;
-  limite: number;
-  icon: LucideIcon;
-  unidade: string;
-}> = ({ label, usado, limite, icon, unidade }) => {
-  const pct = limite > 0 ? Math.round((usado / limite) * 100) : 0;
-  return (
-    <TauzeStatCard
-      label={label}
-      value={limite > 0 ? `${usado}${unidade}/${limite}${unidade}` : `${usado}${unidade}`}
-      change={
-        limite <= 0
-          ? 'Sem limite no plano'
-          : pct >= 100
-            ? 'Limite atingido: suba de plano para cadastrar mais'
-            : pct >= 90
-              ? `${pct}% do limite: perto de acabar`
-              : `${pct}% do limite`
-      }
-      trend="up"
-      icon={icon}
-      color={pct >= 90 ? '#ef4444' : '#10b981'}
-      periodLabel="Limite do plano"
-      progress={Math.min(100, pct)}
-      sparkline={[]}
-    />
-  );
-};
 
 export const TenantBilling: React.FC = () => {
   const { tenant } = useTenant();
@@ -198,7 +167,8 @@ export const TenantBilling: React.FC = () => {
   const [billingStats, setBillingStats] = useState({
     usersCount: 0,
     usersLimit: 0,
-    storageGb: 0,
+    /** null = não foi possível medir */
+    storageBytes: 0 as number | null,
     storageLimit: 0,
     daysLeft: null as number | null,
     activeModules: '0/8',
@@ -563,18 +533,15 @@ export const TenantBilling: React.FC = () => {
           .select('id', { count: 'exact', head: true })
           .eq('tenant_id', tenant.id);
 
-        // Get actual storage from RPC
-        let actualStorageGb = 0;
-        try {
-          const { data: storageBytes } = await supabase.rpc('get_tenant_storage_usage', {
-            p_tenant_id: tenant.id,
-          });
-          actualStorageGb = storageBytes
-            ? Number((storageBytes / (1024 * 1024 * 1024)).toFixed(2))
-            : 0;
-        } catch (e) {
-          console.error('Error fetching storage:', e);
+        // Arquivos do cliente no Storage (anexos, documentos da frota, exportações), medidos no servidor
+        const { data: bytesMedidos, error: erroStorage } = await supabase.rpc(
+          'get_tenant_storage_usage',
+          { p_tenant_id: tenant.id }
+        );
+        if (erroStorage) {
+          console.error('TenantBilling: armazenamento não medido:', erroStorage);
         }
+        const storageBytes = erroStorage ? null : Number(bytesMedidos) || 0;
 
         // Calculate days left from settings
         let days: number | null = null;
@@ -601,7 +568,7 @@ export const TenantBilling: React.FC = () => {
         setBillingStats({
           usersCount: uCount,
           usersLimit: uLimit,
-          storageGb: actualStorageGb,
+          storageBytes,
           storageLimit: sLimit,
           daysLeft: days,
           activeModules: `${mainModulesCount}/${totalModules}`,
@@ -619,7 +586,7 @@ export const TenantBilling: React.FC = () => {
         setBillingStats({
           usersCount: 0,
           usersLimit: 0,
-          storageGb: 0,
+          storageBytes: null,
           storageLimit: 0,
           daysLeft: null,
           activeModules: '0/8',
@@ -862,7 +829,9 @@ export const TenantBilling: React.FC = () => {
         />
         <CartaoDeUso
           label="Armazenamento"
-          usado={billingStats.storageGb}
+          usado={bytesParaGb(billingStats.storageBytes ?? 0)}
+          textoUsado={formatarBytes(billingStats.storageBytes ?? 0)}
+          indisponivel={billingStats.storageBytes === null}
           limite={billingStats.storageLimit}
           icon={HardDrive}
           unidade=" GB"
@@ -1071,7 +1040,9 @@ export const TenantBilling: React.FC = () => {
                     </div>
                     <div style={{ textAlign: 'center' }}>
                       <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 900 }}>
-                        {billingStats.storageGb}GB
+                        {billingStats.storageBytes === null
+                          ? '—'
+                          : formatarBytes(billingStats.storageBytes)}
                       </h4>
                       <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: 700 }}>
                         Storage
