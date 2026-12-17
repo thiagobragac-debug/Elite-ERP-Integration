@@ -40,6 +40,7 @@ import {
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from '../../utils/date';
 
 interface FuelFormProps {
   isOpen: boolean;
@@ -50,8 +51,7 @@ interface FuelFormProps {
 }
 
 // Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
-const getLocalDateISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const getLocalDateISO = () => hojeBrasilia();
 
 export const FuelForm: React.FC<FuelFormProps> = ({
   isOpen,

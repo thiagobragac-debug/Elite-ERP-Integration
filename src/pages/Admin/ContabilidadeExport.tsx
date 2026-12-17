@@ -9,11 +9,12 @@ import {
   paraLancamento,
   type Regime,
 } from '../../utils/contabilidade';
+import { hojeBrasilia } from '../../utils/date';
 
 // UX-11: "Lançamentos para a contabilidade": contas a pagar e a receber do período, por competência
 // (data de emissão) ou por caixa (data da baixa), em CSV com separador ";" e vírgula decimal.
 
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeBrasilia();
 const inicioDoMes = () => `${hoje().slice(0, 8)}01`;
 
 export const ContabilidadeExport: React.FC = () => {

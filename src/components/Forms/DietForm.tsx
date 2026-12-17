@@ -43,6 +43,7 @@ import {
 } from '../../utils/dietaComposicao';
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import { custoPorKg } from '../../utils/zootecnia';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -105,8 +106,7 @@ const MS_DEFAULTS: Record<string, number> = {
 };
 
 /** Data de hoje no fuso local (toISOString é UTC e vira "amanhã" depois das 21h no Brasil). */
-const hojeLocal = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocal = () => hojeBrasilia();
 
 const INITIAL_FORM = {
   nome: '',

@@ -1,5 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -51,8 +51,7 @@ interface ConfinementFormProps {
 // Limites de entrada (espelhados em CHECKs no banco: migration 20260908110000).
 const LIM = { nomeMax: 60, capacidadeMax: 20000, dofMax: 730, gmdMax: 5, pesoMax: 1500 } as const;
 
-const todayLocalStr = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalStr = () => hojeBrasilia();
 
 export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   isOpen,

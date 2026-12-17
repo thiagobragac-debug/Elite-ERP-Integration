@@ -79,6 +79,7 @@ import { useLatestMarketQuotes } from '../../hooks/useMarketData';
 import { montarFaturado, somaFaturado } from './faturado';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
+import { dataBrasilia } from '../../utils/date';
 
 export const SalesDashboard: React.FC = () => {
   const { activeFarmId, activeTenantId, isGlobalMode } = useTenant();
@@ -325,7 +326,7 @@ export const SalesDashboard: React.FC = () => {
     const sparklineData = Array.from({ length: 30 }).map((_, i) => {
       const d = new Date(thirtyDaysAgo);
       d.setDate(d.getDate() + i + 1);
-      const dayStr = d.toISOString().split('T')[0];
+      const dayStr = dataBrasilia(d);
       const dayTotal = docs.filter((x) => x.data === dayStr).reduce((acc, x) => acc + x.valor, 0);
       return {
         value: dayTotal || 0,
@@ -358,7 +359,7 @@ export const SalesDashboard: React.FC = () => {
     const sparklinePipeline = Array.from({ length: 30 }).map((_, i) => {
       const d = new Date(thirtyDaysAgo);
       d.setDate(d.getDate() + i + 1);
-      const dayStr = d.toISOString().split('T')[0];
+      const dayStr = dataBrasilia(d);
       const dayTotal = pendingOrders
         .filter((o: SalesOrder) => o.created_at?.startsWith(dayStr))
         .reduce((acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0), 0);

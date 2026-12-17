@@ -40,6 +40,7 @@ import {
   motivoExigeJustificativa,
   motivoPadraoDoTipo,
 } from '../../lib/estoqueDeposito';
+import { hojeBrasilia, dataBrasilia } from '../../utils/date';
 
 interface MovementFormProps {
   isOpen: boolean;
@@ -51,8 +52,7 @@ interface MovementFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const MovementForm: React.FC<MovementFormProps> = ({
   isOpen,
@@ -118,7 +118,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         destino_deposito_id: initialData.destino_deposito_id || '',
         tipo: initialData.tipo || defaultType,
         data_movimentacao: initialData.data_movimentacao
-          ? new Date(initialData.data_movimentacao).toISOString().split('T')[0]
+          ? dataBrasilia(new Date(initialData.data_movimentacao))
           : todayLocalISO(),
         origem_destino: initialData.origem_destino || '',
         responsavel: initialData.responsavel || '',

@@ -58,6 +58,7 @@ import {
   parseLocalDate,
   projectDaysToTarget,
 } from '../../utils/zootecnia';
+import { hojeBrasilia } from '../../utils/date';
 
 interface WeightRecord {
   id: string;
@@ -1237,9 +1238,7 @@ export const WeightManagement: React.FC = () => {
     // Mesmas regras do servidor (gatilho de pesagens): sem data futura e sem data anterior
     // à entrada do animal. Falhar aqui devolve a mensagem clara ao formulário.
     const dia = String(formData.data_pesagem || '');
-    const hojeIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0];
+    const hojeIso = hojeBrasilia();
     if (dia && dia > hojeIso) {
       toast.error('❌ Data da pesagem no futuro. Informe hoje ou uma data passada.');
       throw new Error('Data da pesagem no futuro.');

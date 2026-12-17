@@ -40,6 +40,7 @@ import {
   type SanitarioSessao,
   type TipoPesagem,
 } from '../../../utils/curral';
+import { hojeBrasilia } from '../../../utils/date';
 
 /** Marcas por animal da "Sessão de curral" (REB-35). */
 interface ExtrasCurral {
@@ -94,9 +95,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   // States for Weighing (Pesagem)
   const [weightData, setWeightData] = useState(() => ({
     peso: '',
-    data_pesagem: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    data_pesagem: hojeBrasilia(),
     observacao: '',
   }));
 
@@ -121,9 +120,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   // States for Sanitary (Sanidade)
   const [healthData, setHealthData] = useState(() => ({
     tipo: 'vacina',
-    data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    data_manejo: hojeBrasilia(),
     titulo: '',
     produto: '',
     produto_id: '' as string,
@@ -164,16 +161,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         animals.length === 1 && animals[0].peso_atual ? animals[0].peso_atual.toString() : '';
       setWeightData({
         peso: defaultPeso,
-        data_pesagem: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-          .toISOString()
-          .split('T')[0],
+        data_pesagem: hojeBrasilia(),
         observacao: '',
       });
       setHealthData({
         tipo: 'vacina',
-        data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-          .toISOString()
-          .split('T')[0],
+        data_manejo: hojeBrasilia(),
         titulo: '',
         produto: '',
         produto_id: '',
@@ -439,9 +432,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   };
 
   const handleWeightSubmit = async () => {
-    const hojeLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0];
+    const hojeLocal = hojeBrasilia();
     if (weightData.data_pesagem && weightData.data_pesagem > hojeLocal) {
       setErrorMsg('A data da pesagem não pode estar no futuro.');
       return;

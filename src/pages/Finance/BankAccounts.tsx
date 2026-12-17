@@ -95,6 +95,7 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { montarCamposOpcionais } from '../../utils/lcdprCadastro';
+import { hojeBrasilia } from '../../utils/date';
 
 export const BankAccounts: React.FC = () => {
   const { confirm } = useConfirm();
@@ -527,7 +528,7 @@ export const BankAccounts: React.FC = () => {
           : [
               {
                 id: 'vazio',
-                date: new Date().toISOString().slice(0, 10),
+                date: hojeBrasilia(),
                 title: 'Sem movimentações',
                 subtitle: 'Pagamentos e recebimentos baixados nesta conta aparecem aqui.',
                 value: brl(Number(acc.saldo_atual || 0)),

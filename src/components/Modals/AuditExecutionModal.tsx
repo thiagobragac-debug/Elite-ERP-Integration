@@ -14,7 +14,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { LeitorCodigoBarras } from '../Forms/LeitorCodigoBarras';
@@ -313,7 +313,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       {
         deposito: depositoNome || 'Depósito',
         categoria: audit?.categoria || 'Todas',
-        data: formatDateBR(audit?.data || new Date().toISOString().slice(0, 10)),
+        data: formatDateBR(audit?.data || hojeBrasilia()),
       },
       allItems.map((i) => ({
         nome: i.nome,
