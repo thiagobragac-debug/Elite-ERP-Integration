@@ -21,7 +21,7 @@ const SQL = `select p.oid::int8 as oid, p.proname, pg_get_function_identity_argu
   md5(pg_get_functiondef(p.oid)) as md5, p.proacl::text as acl, pg_get_userbyid(p.proowner) as owner
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f' order by p.proname, 3`;
 const rows = consultar(SQL);
-const r = comparar(raiz, rows, /_pct40_linha_de_base_funcoes_p\d+\.sql$/);
+const r = comparar(raiz, rows, new RegExp("^" + prefixo + "_pct40_linha_de_base_funcoes_p\\d+\\.sql$")); // ignora so a propria saida (re-execucao); baselines anteriores contam como repo
 const objetos = consultar(`select 'rel' k, c.relname n from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','auth','auth_helpers','storage','extensions')
   union all select 'fn', p.proname from pg_proc p`).reduce((a, x) => (a[x.k].add(x.n.toLowerCase()), a), { rel: new Set(), fn: new Set() });
 
