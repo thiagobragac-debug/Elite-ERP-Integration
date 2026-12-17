@@ -13,6 +13,7 @@ import {
   validarEntradaAnimais,
   valorFinalNaChegada,
   quebraPedeConfirmacao,
+  ratearCustoPorAnimal,
 } from './purchaseRules';
 
 const grid = (
@@ -335,5 +336,22 @@ describe('quebraPedeConfirmacao (VIVO-02)', () => {
     expect(quebraPedeConfirmacao(12)).toBe(true);
     expect(quebraPedeConfirmacao(5)).toBe(false);
     expect(quebraPedeConfirmacao(null)).toBe(false);
+  });
+});
+
+describe('ratearCustoPorAnimal (CPA-03)', () => {
+  it('por kg, 200 e 300 kg a R$ 10/kg: 2.000 e 3.000', () => {
+    expect(ratearCustoPorAnimal(5000, [200, 300], 'KG')).toEqual([2000, 3000]);
+  });
+  it('por arroba segue o peso; por cabeça divide igual', () => {
+    expect(ratearCustoPorAnimal(5000, [200, 300], 'ARROBA')).toEqual([2000, 3000]);
+    expect(ratearCustoPorAnimal(5000, [200, 300], 'CABECA')).toEqual([2500, 2500]);
+  });
+  it('animal sem peso: rateio igual', () => {
+    expect(ratearCustoPorAnimal(5000, [200, 0], 'KG')).toEqual([2500, 2500]);
+  });
+  it('a soma fecha com o custo mesmo com dízima', () => {
+    const r = ratearCustoPorAnimal(1000, [100, 100, 100], 'KG');
+    expect(r.reduce((s, v) => Math.round((s + v) * 100) / 100, 0)).toBe(1000);
   });
 });
