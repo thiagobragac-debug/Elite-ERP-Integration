@@ -73,7 +73,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { QuotationForm } from '../../components/Forms/QuotationForm';
 import { QuotationMatrixModal } from './components/QuotationMatrixModal';
 import { QuotationGroupModal } from './components/QuotationGroupModal';
-import { agruparCotacoes } from './utils/cotacaoGrupo';
+import { agruparCotacoes, contarProcessosEmAnalise } from './utils/cotacaoGrupo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -213,7 +213,8 @@ export const QuotationMap: React.FC = () => {
   const grupoSelecionado = linhas.find((l: any) => l.grupo && l.grupo_id === grupoAberto) || null;
 
   // Calculate real saving metrics dynamically
-  const abertas = quotations.filter((q) => q.status === 'analyzing').length;
+  // Um grupo (solicitação com vários itens) é um processo só, como na lista: conta linhas, não mapas.
+  const abertas = contarProcessosEmAnalise(linhas);
   // Diferença de custo total (preço × quantidade + frete) entre a proposta mais cara e a mais
   // barata de cada mapa — é a economia de escolher a melhor, não um preço unitário.
   let totalSaving = 0;
@@ -230,7 +231,7 @@ export const QuotationMap: React.FC = () => {
       value: abertas > 0 ? abertas : '---',
       icon: BarChart2,
       color: '#10b981',
-      progress: quotations.length > 0 ? (abertas / quotations.length) * 100 : 0,
+      progress: linhas.length > 0 ? (abertas / linhas.length) * 100 : 0,
       change: abertas > 0 ? 'Processos Ativos' : 'Nenhum ativo',
       sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
     },
