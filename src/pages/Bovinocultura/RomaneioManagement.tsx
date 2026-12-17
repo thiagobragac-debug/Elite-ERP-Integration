@@ -41,6 +41,7 @@ import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioCh
 import { RomaneioAcertoModal, type DadosAcerto } from './components/RomaneioAcertoModal';
 import { RendimentoAbateModal } from './components/RendimentoAbateModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
 import {
@@ -177,16 +178,28 @@ export default function RomaneioManagement() {
   };
 
   const handleDownloadPDF = async (row: any) => {
-    toast.loading(`Gerando documento oficial do Romaneio ${row.codigo || row.id}...`, {
+    toast.loading(`Gerando o PDF do Romaneio ${row.codigo || row.id}...`, {
       id: 'pdf-gen',
     });
 
     try {
       const { data: tenantData } = await supabase
         .from('tenants')
-        .select('document')
+        .select('nome, document')
         .eq('id', activeTenantId)
         .single();
+
+      // ROM-12: relação de animais do embarque (brinco, sexo, categoria, peso), página por página.
+      const animaisPdf = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('romaneios_animais')
+          .select(
+            'id, peso_embarque, peso_carcaca_kg, animais(brinco, brinco_eletronico, sexo, categoria, raca)'
+          )
+          .eq('romaneio_id', row.id)
+          .order('id')
+          .range(from, to)
+      ).catch(() => [] as any[]);
 
       // jsPDF só é baixado quando o usuário gera o PDF
       const [{ jsPDF }, { default: autoTable }] = await Promise.all([
@@ -203,18 +216,21 @@ export default function RomaneioManagement() {
       doc.setFillColor(16, 185, 129); // #10b981
       doc.rect(0, 0, 210, 8, 'F');
 
+      // Emitente é o produtor (nome e documento do cliente), não o nome do software.
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(20);
+      doc.setFontSize(15);
       doc.setTextColor(15, 23, 42); // Navy
-      doc.text('TAUZE PECUÁRIA', 14, 24);
+      doc.text(String(tenantData?.nome || activeFarm?.name || 'Produtor'), 14, 24, {
+        maxWidth: 100,
+      });
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(100, 116, 139);
-      doc.text('TECNOLOGIA E GESTÃO AGROPECUÁRIA PREMIUM', 14, 29);
+      doc.text(`Fazenda: ${activeFarm?.name || '-'}`, 14, 29);
       const docCnpj = tenantData?.document || 'Não informado';
       const docIe = (activeFarm as any)?.ie_produtor || 'Não informado';
-      doc.text(`CNPJ: ${docCnpj} | INSCRIÇÃO ESTADUAL: ${docIe}`, 14, 33);
+      doc.text(`CPF/CNPJ: ${docCnpj} | Inscrição Estadual: ${docIe}`, 14, 33);
 
       // Caixa de Metadados do Romaneio (Lado Direito)
       doc.setDrawColor(226, 232, 240);
@@ -238,7 +254,7 @@ export default function RomaneioManagement() {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
       doc.setTextColor(15, 23, 42);
-      doc.text('DOCUMENTO DE ROMANEIO & EMBARQUE DE ANIMAIS', 14, 46);
+      doc.text('ROMANEIO DE EMBARQUE DE ANIMAIS', 14, 46);
 
       // ─── DADOS DO EMITENTE E DESTINATÁRIO (COMPRADOR) ────────────────────
       doc.setFontSize(10);
@@ -251,7 +267,7 @@ export default function RomaneioManagement() {
       doc.text('Fazenda Origem:', 14, 63);
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(15, 23, 42);
-      doc.text(activeFarm?.name || 'Fazenda Modelo Tauze', 42, 63);
+      doc.text(activeFarm?.name || '-', 42, 63);
 
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(100, 116, 139);
@@ -376,9 +392,94 @@ export default function RomaneioManagement() {
         finalY + 8
       );
 
-      // ─── VENDA DE ANIMAL VIVO EM CARÊNCIA DE ABATE (D-05) ────────────────
       let fimY = finalY;
+
+      // ─── RELAÇÃO DE ANIMAIS (o que o frigorífico/comprador confere) ───────
+      if (animaisPdf.length > 0) {
+        const pesoTotalKg = animaisPdf.reduce(
+          (s: number, a: any) => s + Number(a.peso_embarque || 0),
+          0
+        );
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(16, 185, 129);
+        doc.text('4. RELAÇÃO DE ANIMAIS', 14, finalY + 20);
+        autoTable(doc, {
+          head: [['#', 'Brinco', 'Brinco eletrônico', 'Sexo', 'Categoria', 'Raça', 'Peso (kg)']],
+          body: animaisPdf.map((a: any, i: number) => [
+            i + 1,
+            a.animais?.brinco || '-',
+            a.animais?.brinco_eletronico || '-',
+            a.animais?.sexo || '-',
+            a.animais?.categoria || '-',
+            a.animais?.raca || '-',
+            a.peso_embarque != null ? Number(a.peso_embarque).toFixed(1) : '-',
+          ]),
+          foot: [
+            [
+              '',
+              `${animaisPdf.length} cabeças`,
+              '',
+              '',
+              '',
+              'Total',
+              `${pesoTotalKg.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kg`,
+            ],
+          ],
+          startY: finalY + 23,
+          theme: 'striped',
+          headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+          footStyles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontSize: 8 },
+          styles: { fontSize: 7.5, cellPadding: 1.8 },
+          columnStyles: { 0: { halign: 'right' }, 6: { halign: 'right' } },
+        });
+        fimY = (doc as any).lastAutoTable.finalY - 8;
+      }
+
+      // ─── CHEGADA E ACERTO (quando já houve) ──────────────────────────────
+      if (row.peso_chegada_kg || row.valor_liquido) {
+        const nf = (v: unknown, d = 2) =>
+          Number(v || 0).toLocaleString('pt-BR', {
+            minimumFractionDigits: d,
+            maximumFractionDigits: d,
+          });
+        const linhas: string[][] = [];
+        if (row.peso_chegada_kg) {
+          linhas.push(['Peso de chegada', `${nf(row.peso_chegada_kg, 1)} kg`]);
+        }
+        if (row.mortos_qtd) {
+          linhas.push(['Mortos no transporte', `${row.mortos_qtd} cbç`]);
+        }
+        if (row.peso_carcaca_kg) {
+          linhas.push(['Peso de carcaça', `${nf(row.peso_carcaca_kg, 1)} kg`]);
+        }
+        if (row.rendimento_real_pct) {
+          linhas.push(['Rendimento de carcaça', `${nf(row.rendimento_real_pct, 1)} %`]);
+        }
+        if (row.valor_bruto) {
+          linhas.push(['Valor bruto', `R$ ${nf(row.valor_bruto)}`]);
+        }
+        if (row.valor_liquido) {
+          linhas.push(['Valor líquido', `R$ ${nf(row.valor_liquido)}`]);
+        }
+        if (linhas.length > 0) {
+          autoTable(doc, {
+            head: [['Chegada e acerto', '']],
+            body: linhas,
+            startY: fimY + 12,
+            theme: 'plain',
+            headStyles: { fontStyle: 'bold', textColor: [16, 185, 129], fontSize: 10 },
+            styles: { fontSize: 8.5, cellPadding: 1.5 },
+            columnStyles: { 1: { halign: 'right' } },
+          });
+          fimY = (doc as any).lastAutoTable.finalY - 8;
+        }
+      }
+
+      // ─── VENDA DE ANIMAL VIVO EM CARÊNCIA DE ABATE (D-05) ────────────────
       const carVenda: any[] = Array.isArray(row.carencia_venda) ? row.carencia_venda : [];
+      // fimY aponta 8 mm acima do fim da última tabela; sem tabelas novas, finalY já é o ponto de partida.
+      const baseY = fimY === finalY ? finalY : fimY + 16;
       if (carVenda.length > 0) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
@@ -386,12 +487,12 @@ export default function RomaneioManagement() {
         doc.text(
           'ANIMAIS EM CARÊNCIA DE ABATE — venda de animal vivo (o comprador foi informado)',
           14,
-          finalY + 20
+          baseY + 20
         );
         autoTable(doc, {
           head: [['Brinco', 'Manejo sanitário', 'Em carência até']],
           body: carVenda.map((c) => [`#${c.brinco}`, c.manejo || '—', formatarDataBR(c.liberacao)]),
-          startY: finalY + 23,
+          startY: baseY + 23,
           theme: 'striped',
           headStyles: { fillColor: [180, 83, 9], textColor: [255, 255, 255], fontSize: 8 },
           styles: { fontSize: 8, cellPadding: 2 },
@@ -432,8 +533,8 @@ export default function RomaneioManagement() {
         );
       }
 
-      doc.save(`romaneio_${row.codigo || row.id}_oficial.pdf`);
-      toast.success(`PDF Oficial do Romaneio ${row.codigo || row.id} baixado com sucesso!`, {
+      doc.save(`romaneio_${row.codigo || row.id}.pdf`);
+      toast.success(`PDF do Romaneio ${row.codigo || row.id} baixado com sucesso!`, {
         id: 'pdf-gen',
       });
     } catch (err: any) {
