@@ -15,7 +15,7 @@ Refeita no código e no banco de 17/12, não copiada do que foi visto antes. Tel
 | REL-03.2      | ECC da fonte real                               | **A** vazio · **B** regra            | Não há escore lançado; o cartão diz isso. Filtro "só quem está no rebanho" no código                                                                                                                     |
 | REL-03.3 e .4 | "EBITDA" e "Fluxo de Caixa" trocados            | **A**                                | Resultado do Mês e Saldo em Caixa                                                                                                                                                                        |
 | REL-03.5      | Diesel pelos abastecimentos                     | **A**                                | 550 L em 15/12; hoje sem abastecimento                                                                                                                                                                   |
-| REL-03.6      | Meta de GMD do lote, ou "defina a meta"         | **A** sem meta · **B** valor do lote | **Estava errado** (0,80 fixo); corrigido em 2f5de7fb. Na tela: "Defina a meta no lote ou no Studio". A média dos lotes só por teste: nenhum lote com meta tem animal hoje. Ainda fora da main            |
+| REL-03.6      | Meta de GMD do lote, ou "defina a meta"         | **A** sem meta · **B** valor do lote | **Estava errado** (0,80 fixo); corrigido em 2f5de7fb. Na tela: "Defina a meta no lote ou no Studio". A média dos lotes só por teste: nenhum lote com meta tem animal hoje. Já na main                    |
 | REL-03.6      | Peso-alvo do cadastro; sem texto "IA"           | **B** peso · **A** texto             | O código lê o parâmetro da fazenda (500 kg no banco); sem lote com duas pesagens, o peso não aparece na tela hoje                                                                                        |
 | REL-03.7      | Mortalidade e custo por @                       | **A**                                | Mortalidade 25,0%; custo da @ produzida R$ 15 em 15/12, hoje sem base                                                                                                                                    |
 | REL-03.8      | Lotação em UA/ha                                | **A**                                | 0,07 UA/ha                                                                                                                                                                                               |
@@ -47,8 +47,32 @@ Refeita no código e no banco de 17/12, não copiada do que foi visto antes. Tel
 
 - Auditoria não separa por fazenda: usuário restrito a uma fazenda, com Pecuária, vê registros das outras. Já era assim. Precisa de pacote próprio.
 - Tabelas fora do rebanho ainda abertas a qualquer login da empresa (Frota, notas fiscais, períodos contábeis, configuração fiscal): pacote próprio.
-- Conferência com um usuário limitado de verdade: depende de um login desses. Até aqui, só simulado na tela e provado por SQL.
+- Conferência na tela com um usuário limitado de verdade: rotas feitas nos perfis Financeiro e compras e Comercial (abaixo). Faltam o perfil Rebanho, a busca de animal na saída de estoque e a lista de Notas Fiscais com a fazenda Santa Clara selecionada.
 
 ## Achado na conferência, de outro pacote
 
-- **Vendas > Notas Fiscais de Saída não carrega** (cartões vazios, lista sem linhas). A 20270403250000 (PCT-35b) criou `notas_saida.transportadora_id`, segunda ligação com `parceiros`, e o servidor responde 300 (PGRST201). Correção: em `src/pages/Sales/Invoices.tsx:164`, trocar `parceiros(nome)` por `parceiros!notas_saida_cliente_id_fkey(nome)`.
+- **Vendas > Notas Fiscais de Saída não carrega** (cartões vazios, lista sem linhas). A 20270403250000 (PCT-35b) criou `notas_saida.transportadora_id`, segunda ligação com `parceiros`, e o servidor responde 300 (PGRST201). Correção: em `src/pages/Sales/Invoices.tsx:164`, trocar `parceiros(nome)` por `parceiros!notas_saida_cliente_id_fkey(nome)`. **Corrigido na main** (conferido no código).
+
+## Usuários restritos reais, no servidor (17/12/2026)
+
+Leitura com o usuário e o perfil de cada um, dentro de transação desfeita ao final. "ZZ Descartavel Rebanho" passou pelos quatro primeiros perfis; "ZZ Teste Restrito" é o de Frota. Nenhum viu linha de outro cliente.
+
+| Perfil                                  | Tabelas do rebanho                                                                                                                          | Auditoria                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Rebanho, leitura e escrita / só leitura | Vê todas as que têm dados, na sua fazenda                                                                                                   | Só rebanho e o que a pessoa fez                                 |
+| Financeiro e compras                    | Só animais, lotes, compras de gado, embarques e histórico de movimentação. Pesagens 0 de 20, tratos 0 de 3, sanidade 0 de 12, dietas 0 de 6 | Só financeiro, compras e fiscal                                 |
+| Comercial e mercado                     | Só animais, lotes, compras de gado e embarques                                                                                              | Só vendas, contratos, hedge e mercado. **Sem contas bancárias** |
+| Frota sem logística                     | Só animais, lotes, pastos, compras de gado, embarques (sem os animais do embarque) e histórico                                              | Só frota                                                        |
+
+## Usuário restrito real, na tela (17/12/2026, varredura rodada pela sessão do PCT-04)
+
+**ZZ Financeiro e compras:** as 11 rotas deram o esperado, sem tela quebrada. Painel com Saldo em Caixa e sem rebanho; Contas a Pagar, Contas a Receber, DRE, Pedidos e Fornecedores abrem; Relatórios mostra 14 (Financeiro 11, Suprimentos 2, Governança 1); Bovinocultura (3 telas) e Auditoria dão "Acesso Restrito".
+
+- A tela estava na fazenda "(teste removido - ignorar) ZZO", por isso títulos zerados e DRE de −R$ 1.441. Confere com o banco dessa fazenda. Na Santa Clara, o banco entrega a esse perfil os 7 títulos a pagar e 2 a receber pendentes.
+- O erro 400 no console do painel é, pelo que foi reproduzido no banco, a recusa de `get_certificados_digitais` a quem não pode ver certificados. O menu trata como zero; não afeta a tela.
+- Não conferido na tela: conteúdo do sino, "Resultado por Lote Vendido" e "Log de Auditoria" abertos com esse perfil.
+
+**ZZ Comercial e mercado leitura:** as rotas deram o esperado, sem tela quebrada. Painel sem rebanho e sem caixa; Pedidos de Venda, Notas Fiscais (sem o erro 300) e Mercado abrem; Relatórios mostra só 4 de Vendas & CRM; Animais, Contas a Pagar, Painel de Estoque e Auditoria dão "Acesso Restrito".
+
+- A API lê 3 notas e a tela mostrou nenhuma. As 3 são da Santa Clara; a explicação provável é a tela estar ainda na fazenda ZZO, como no perfil anterior. **A fazenda selecionada não foi confirmada**, então a lista de notas fica pendente.
+- Não conferido: "Vendas de Gado por Comprador" aberto com esse perfil.
