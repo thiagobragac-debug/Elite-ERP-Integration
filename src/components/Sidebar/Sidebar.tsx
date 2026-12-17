@@ -108,7 +108,7 @@ export const menuItems: NavItem[] = [
     permission: 'bovinocultura',
     subItems: [
       {
-        title: 'Intelligence Hub',
+        title: 'Painel do rebanho',
         href: '/bovinocultura/dashboard',
         permission: 'bovinocultura_dashboard',
       },

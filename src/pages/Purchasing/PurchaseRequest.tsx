@@ -471,7 +471,7 @@ export const PurchaseRequest: React.FC = () => {
     // Cotações abertas a partir desta solicitação (coluna criada pela migration de vínculos).
     const { data: cotacoes } = await supabase
       .from('mapas_cotacao')
-      .select('id, status, created_at, quantidade, unidade')
+      .select('id, status, created_at, quantidade, unidade, solicitacao_item_idx')
       .eq('tenant_id', activeTenantId)
       .eq('solicitacao_id', req.id);
     (cotacoes || []).forEach((c: any) =>
@@ -487,6 +487,27 @@ export const PurchaseRequest: React.FC = () => {
         status: c.status === 'closed' ? 'success' : 'info',
       })
     );
+    // COM-03: itens da solicitação que ainda não viraram cotação aparecem como "não cotado"
+    if (req.status === 'approved' && Array.isArray(req.itens)) {
+      const cobertos = new Set<number>(
+        (cotacoes || []).map((c: any) =>
+          c.solicitacao_item_idx == null ? 0 : c.solicitacao_item_idx
+        )
+      );
+      req.itens.forEach((it: any, idx: number) => {
+        if (cobertos.has(idx)) {
+          return;
+        }
+        itens.push({
+          id: `nao-cotado-${idx}`,
+          date: req.decidido_em || req.created_at,
+          title: `Não cotado: ${it?.nome || it?.produto || `item ${idx + 1}`}`,
+          subtitle: `${it?.quantidade ?? ''} ${it?.unidade ?? ''}`.trim(),
+          value: 'NÃO COTADO',
+          status: 'warning',
+        });
+      });
+    }
     setHistoryItems(itens);
     setHistoryLoading(false);
   };

@@ -445,7 +445,11 @@ export const FreightForm: React.FC<FormProps> = ({
     item && Number(item.valor_terceiro) > 0 ? String(item.valor_terceiro) : ''
   );
   // frete de transportadora vai para o Financeiro, a prazo ou pago na hora; desmarcar é exceção (PCT-16)
-  const [comTitulo, setComTitulo] = useState(item ? !!venc?.pagar : true);
+  const [comTituloEscolha, setComTitulo] = useState(item ? !!venc?.pagar : true);
+  // FRO-06: deixar o frete fora do Financeiro (só custo) é decisão de quem lança no Financeiro; os demais seguem a regra
+  const { can: podeNoSistema } = usePermissions();
+  const podeFinanceiro = podeNoSistema('financeiro', 'write');
+  const comTitulo = podeFinanceiro ? comTituloEscolha : item ? !!venc?.pagar : true;
   const [contaPagar, setContaPagar] = useState<DadosContaPagar>({
     fornecedorId: '',
     vencimento: venc?.pagar || somaDias(getTodayStr(), 30),
@@ -862,30 +866,32 @@ export const FreightForm: React.FC<FormProps> = ({
             )}
             {totalTerceiro > 0 && (
               <div style={{ gridColumn: '1 / -1' }}>
-                <label
-                  style={{
-                    display: 'flex',
-                    gap: '10px',
-                    alignItems: 'center',
-                    cursor: 'pointer',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    marginBottom: '10px',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={comTitulo}
-                    onChange={(e) => setComTitulo(e.target.checked)}
+                {podeFinanceiro && (
+                  <label
                     style={{
-                      width: '18px',
-                      height: '18px',
-                      flexShrink: 0,
-                      accentColor: 'hsl(var(--brand))',
+                      display: 'flex',
+                      gap: '10px',
+                      alignItems: 'center',
+                      cursor: 'pointer',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      marginBottom: '10px',
                     }}
-                  />
-                  Lançar no Financeiro
-                </label>
+                  >
+                    <input
+                      type="checkbox"
+                      checked={comTitulo}
+                      onChange={(e) => setComTitulo(e.target.checked)}
+                      style={{
+                        width: '18px',
+                        height: '18px',
+                        flexShrink: 0,
+                        accentColor: 'hsl(var(--brand))',
+                      }}
+                    />
+                    Lançar no Financeiro
+                  </label>
+                )}
                 {comTitulo ? (
                   <ContaPagarCampos valor={contaPagar} onChange={setContaPagar} semFornecedor />
                 ) : (

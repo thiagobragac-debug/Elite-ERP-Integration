@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { mensagemAmigavel } from '../utils/erros';
 import {
   acessoExpirado,
   gravarAcessoSuporte,
@@ -88,6 +89,66 @@ export async function acessoSuporteVigenteNoServidor(tenantId: string): Promise<
     return data !== false;
   } catch {
     return true;
+  }
+}
+
+/**
+ * Convida o interessado como administrador de uma base de demonstração recém-criada. A função de convite grava
+ * com a chave de serviço, então o servidor exige uma sessão de suporte vigente para a empresa: abre uma curta
+ * (o motivo fica na trilha), convida e fecha em seguida. Nunca lança: devolve o motivo da falha para a tela
+ * avisar sem desfazer a demonstração, que já foi criada.
+ */
+export async function convidarAdminDaDemo(
+  tenantId: string,
+  email: string,
+  nomeDaBase: string
+): Promise<{ ok: true } | { ok: false; mensagem: string }> {
+  const atual = lerAcessoSuporte();
+  const jaTemAcesso = !!atual && atual.tenantId === tenantId && !acessoExpirado(atual);
+  let abriu = false;
+  try {
+    if (!jaTemAcesso) {
+      const { error: abrirErro } = await supabase.rpc('fn_suporte_iniciar_acesso', {
+        p_tenant_id: tenantId,
+        p_motivo: 'Convite do interessado como administrador da base de demonstração',
+      });
+      if (abrirErro) {
+        throw abrirErro;
+      }
+      abriu = true;
+      if (atual) {
+        limparAcessoSuporte();
+      }
+    }
+    const { data: resp, error } = await supabase.functions.invoke('admin-invite-user', {
+      body: {
+        email: email.trim().toLowerCase(),
+        tenant_id: tenantId,
+        full_name: `Administrador da demo ${nomeDaBase.trim()}`,
+        role: 'ADMIN',
+      },
+    });
+    let mensagem = (resp as { error?: string } | null)?.error;
+    if (error && !mensagem) {
+      try {
+        mensagem = (await (error as any).context?.json?.())?.error;
+      } catch {
+        mensagem = undefined;
+      }
+      mensagem = mensagem || mensagemAmigavel(error);
+    }
+    if (mensagem) {
+      return { ok: false, mensagem };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, mensagem: mensagemAmigavel(e) };
+  } finally {
+    if (abriu) {
+      await supabase
+        .rpc('fn_suporte_encerrar_acesso', { p_tenant_id: tenantId, p_origem: 'manual' })
+        .then(undefined, () => null);
+    }
   }
 }
 

@@ -253,13 +253,19 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   }, [items, deposits, mode, isEntry, hideDeposit, depositoPadraoId, activeTenantId]);
 
   // Trocar o depósito padrão no cabeçalho leva as linhas junto (cada linha ainda pode mudar).
-  const [padraoAnterior, setPadraoAnterior] = useState(depositoPadraoId);
-  if (padraoAnterior !== depositoPadraoId) {
-    setPadraoAnterior(depositoPadraoId);
+  // Em efeito (não durante a renderização): chamar o setter do pai no meio do render dava o aviso
+  // "Cannot update a component while rendering a different component".
+  const padraoAnterior = useRef(depositoPadraoId);
+  useEffect(() => {
+    if (padraoAnterior.current === depositoPadraoId) {
+      return;
+    }
+    padraoAnterior.current = depositoPadraoId;
     if (depositoPadraoId && items.length > 0 && (mode === 'consumption' || mode === 'movement')) {
       onChange(items.map((i) => ({ ...i, deposito_id: depositoPadraoId })));
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depositoPadraoId]);
 
   const fetchData = async () => {
     setLoading(true);

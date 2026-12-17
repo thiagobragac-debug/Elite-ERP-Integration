@@ -103,3 +103,45 @@ export const formatarReais = (v: unknown): string => {
 /** Texto do rótulo do número principal da @ produzida, conforme a opção da fazenda. */
 export const rotuloArrobaProduzida = (semPerdas?: boolean): string =>
   semPerdas ? 'Custo da @ produzida (sem perdas)' : 'Custo da @ produzida (com perdas)';
+
+const numeroBR = (v: unknown, casas = 1): string => {
+  const n = numeroOuNulo(v);
+  return n === null
+    ? '—'
+    : n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+};
+
+/** Linhas do PDF do resultado do lote (REB-18): os mesmos números da tela, sem recalcular nada. */
+export function linhasResultadoLote(
+  r: ResultadoLote,
+  podeVerFinanceiro = true
+): Array<{ Indicador: string; Valor: string }> {
+  const linhas: Array<{ Indicador: string; Valor: string }> = [
+    { Indicador: 'Lote', Valor: String(r.lote_nome || '—') },
+    { Indicador: 'Situação', Valor: r.fechado ? 'Encerrado (valores guardados)' : 'Parcial' },
+    { Indicador: 'Cabeças que entraram', Valor: numeroBR(r.cabecas_entraram, 0) },
+    { Indicador: 'Cabeças vendidas', Valor: numeroBR(r.vendidas, 0) },
+    { Indicador: 'Perdas (mortes e extravios)', Valor: numeroBR(r.perdas_qtd, 0) },
+    { Indicador: '@ produzidas', Valor: numeroBR(r.arrobas_produzidas) },
+  ];
+  if (!podeVerFinanceiro) {
+    return linhas;
+  }
+  linhas.push(
+    { Indicador: 'Receita', Valor: formatarReais(r.receita) },
+    { Indicador: 'Custo de aquisição', Valor: formatarReais(r.custo_aquisicao) },
+    { Indicador: 'Custo de nutrição', Valor: formatarReais(r.custo_nutricao) },
+    { Indicador: 'Custo de sanidade', Valor: formatarReais(r.custo_sanidade) },
+    { Indicador: 'Outros custos', Valor: formatarReais(r.custo_outros) },
+    { Indicador: 'Custo total (com perdas)', Valor: formatarReais(r.custo_total_com_perdas) },
+    {
+      Indicador: rotuloArrobaProduzida(r.principal_sem_perdas),
+      Valor: formatarReais(r.custo_arroba_produzida),
+    },
+    { Indicador: 'Custo por cabeça-dia', Valor: formatarReais(r.custo_cabeca_dia) },
+    { Indicador: 'Margem do lote', Valor: formatarReais(r.margem) },
+    { Indicador: 'Margem por cabeça', Valor: formatarReais(r.margem_cabeca) },
+    { Indicador: 'Margem por @', Valor: formatarReais(r.margem_arroba) }
+  );
+  return linhas;
+}
