@@ -101,7 +101,7 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
             lineHeight: 1.5,
           }}
         >
-          Os insumos voltam ao estoque do depósito de origem, pelo mesmo custo, e o trato sai do
+          Os insumos voltam ao estoque do depósito de onde saiu cada insumo, pelo mesmo custo, e o trato sai do
           histórico e dos custos dos animais. O estorno fica registrado para auditoria.
         </p>
 
