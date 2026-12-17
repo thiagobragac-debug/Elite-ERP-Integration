@@ -65,6 +65,7 @@ import {
   nascimentoEstimado,
   precoArrobaEquivalente,
   valorPelaNegociacao,
+  ratearCustoPorAnimal,
   type FormaNegociacao,
   BASE_PESO_LABEL,
   type BasePeso,
@@ -1123,10 +1124,20 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       };
       const distSexo = distribuirSexo(qty, formData.qtd_machos, formData.qtd_femeas);
       const sexosLoteFechado: ('M' | 'F')[] = distSexo.ok ? distSexo.sexos : [];
+      // CPA-03: por kg/@ o custo de cada animal acompanha o peso dele (no mais, igual).
+      const custosGrade =
+        formData.desm_mode === 'grid'
+          ? ratearCustoPorAnimal(
+              custoTotal,
+              gridRows.map((a) => parseFloat(a.peso) || 0),
+              formData.forma_negociacao
+            )
+          : [];
       const animaisPayload =
         formData.desm_mode === 'grid'
-          ? gridRows.map((a) => ({
+          ? gridRows.map((a, i) => ({
               ...base,
+              valor_compra: custosGrade[i] ?? valorPorCabeca,
               brinco: a.brinco.trim(),
               brinco_eletronico: a.rfid.trim() || null,
               sexo: a.sexo || null,
