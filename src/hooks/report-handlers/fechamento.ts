@@ -1,0 +1,199 @@
+/**
+ * REL-05: relatórios de fechamento do mês. Cada um chama uma função do servidor (somas no banco, sem teto de linhas
+ * do navegador) com período obrigatório: o escolhido na tela de Relatórios ou, sem escolha, o mês atual.
+ */
+import { supabase } from '../../lib/supabase';
+import type { ReportHandler } from '../../types/reports';
+import { getTodayStr } from '../../utils/date';
+import { fmtBRL as fmt, withTimeout } from '../../utils/report-utils';
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const dataBR = (d: unknown) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+const brl = (v: unknown) => (num(v) === null ? '' : fmt(Number(v)));
+const qtd = (v: unknown, casas = 2) =>
+  num(v) === null
+    ? ''
+    : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: casas });
+const pct = (v: unknown) => (num(v) === null ? '' : `${qtd(v)}%`);
+
+export function intervaloDoRelatorio(filters: Record<string, unknown> = {}) {
+  const hoje = getTodayStr();
+  const fim = ISO.test(String(filters.dateEnd ?? '')) ? String(filters.dateEnd) : hoje;
+  const inicio = ISO.test(String(filters.dateStart ?? ''))
+    ? String(filters.dateStart)
+    : `${hoje.slice(0, 8)}01`;
+  return { inicio, fim };
+}
+
+type Linha = Record<string, any>;
+interface Coluna {
+  header: string;
+  accessor: (r: Linha) => unknown;
+}
+
+function criar(opts: {
+  fn: string;
+  comPeriodo: boolean;
+  colunas: Coluna[];
+  extraArgs?: (ctx: {
+    inicio: string;
+    fim: string;
+    filters: Record<string, unknown>;
+  }) => Record<string, unknown>;
+  stats?: (linhas: Linha[]) => { label: string; value: string }[];
+}): ReportHandler {
+  return async (_tenantId, fazendaId, page = 1, pageSize = 20, filters = {}) => {
+    const { inicio, fim } = intervaloDoRelatorio(filters);
+    const args: Record<string, unknown> = {
+      ...(opts.comPeriodo ? { p_inicio: inicio, p_fim: fim } : {}),
+      p_fazenda: fazendaId || null,
+      ...(opts.extraArgs?.({ inicio, fim, filters }) || {}),
+    };
+    const { data, error } = await withTimeout(
+      supabase.rpc(opts.fn, args) as unknown as Promise<any>
+    );
+    if (error) {
+      throw error;
+    }
+    const linhas = (data || []) as Linha[];
+    const from = (page - 1) * pageSize;
+    return {
+      data: linhas.slice(from, from + pageSize),
+      columns: opts.colunas,
+      totalCount: linhas.length,
+      stats: (opts.stats?.(linhas) || []).map((s, i) => ({
+        id: `s${i}`,
+        label: s.label,
+        subtitle: opts.comPeriodo ? `${dataBR(inicio)} a ${dataBR(fim)}` : 'Posição de hoje',
+        sparkline: [],
+        value: s.value,
+        change: '',
+        trend: 'neutral' as const,
+        color: '#10b981',
+        progress: 0,
+        periodLabel: '',
+      })),
+    };
+  };
+}
+
+const soma = (l: Linha[], k: string) => l.reduce((a, r) => a + Number(r[k] || 0), 0);
+
+export const extratoPorConta: ReportHandler = criar({
+  fn: 'relatorio_extrato_conta',
+  comPeriodo: true,
+  extraArgs: ({ filters }) => ({ p_conta: filters.contaId || null }),
+  colunas: [
+    { header: 'Conta', accessor: (r) => r.r_conta },
+    { header: 'Data', accessor: (r) => dataBR(r.r_data) },
+    { header: 'Linha', accessor: (r) => r.r_linha },
+    { header: 'Descrição', accessor: (r) => r.r_descricao || '' },
+    { header: 'Origem', accessor: (r) => r.r_origem || '' },
+    { header: 'Crédito', accessor: (r) => brl(r.r_credito) },
+    { header: 'Débito', accessor: (r) => brl(r.r_debito) },
+    { header: 'Saldo', accessor: (r) => brl(r.r_saldo) },
+  ],
+  stats: (l) => {
+    const finais = l.filter((r) => r.r_linha === 'SALDO FINAL');
+    return [
+      { label: 'Contas no relatório', value: String(finais.length) },
+      { label: 'Saldo final somado', value: fmt(soma(finais, 'r_saldo')) },
+      {
+        label: 'Divergências com o cadastro',
+        value: String(l.filter((r) => r.r_linha === 'CONFERÊNCIA').length),
+      },
+    ];
+  },
+});
+
+export const razaoPorCategoria: ReportHandler = criar({
+  fn: 'relatorio_razao_categoria',
+  comPeriodo: true,
+  colunas: [
+    { header: 'Natureza', accessor: (r) => (r.r_natureza === 'RECEITA' ? 'Receita' : 'Despesa') },
+    { header: 'Categoria', accessor: (r) => r.r_categoria },
+    { header: 'Centro de custo', accessor: (r) => r.r_centro },
+    { header: 'Lançamentos', accessor: (r) => qtd(r.r_qtd, 0) },
+    { header: 'Total', accessor: (r) => brl(r.r_total) },
+  ],
+  stats: (l) => {
+    const rec = soma(
+      l.filter((r) => r.r_natureza === 'RECEITA'),
+      'r_total'
+    );
+    const des = soma(
+      l.filter((r) => r.r_natureza === 'DESPESA'),
+      'r_total'
+    );
+    return [
+      { label: 'Recebido', value: fmt(rec) },
+      { label: 'Pago', value: fmt(des) },
+      { label: 'Resultado de caixa', value: fmt(rec - des) },
+    ];
+  },
+});
+
+export const vendasPorComprador: ReportHandler = criar({
+  fn: 'relatorio_vendas_por_comprador',
+  comPeriodo: true,
+  colunas: [
+    { header: 'Comprador', accessor: (r) => r.r_comprador },
+    { header: 'Romaneios', accessor: (r) => qtd(r.r_romaneios, 0) },
+    { header: 'Cabeças', accessor: (r) => qtd(r.r_cabecas, 0) },
+    { header: 'Kg de carcaça', accessor: (r) => qtd(r.r_kg_carcaca, 1) },
+    { header: '@ vendidas', accessor: (r) => qtd(r.r_arrobas) },
+    { header: 'R$/@ médio', accessor: (r) => brl(r.r_preco_medio_arroba) },
+    { header: 'Rendimento médio', accessor: (r) => pct(r.r_rendimento_medio) },
+    { header: 'Valor bruto', accessor: (r) => brl(r.r_valor_bruto) },
+    { header: 'Funrural retido', accessor: (r) => brl(r.r_funrural) },
+    { header: 'Valor líquido', accessor: (r) => brl(r.r_valor_liquido) },
+    { header: 'Prazo médio (dias)', accessor: (r) => qtd(r.r_prazo_medio_dias, 1) },
+  ],
+  stats: (l) => [
+    { label: 'Valor bruto vendido', value: fmt(soma(l, 'r_valor_bruto')) },
+    { label: 'Arrobas vendidas', value: qtd(soma(l, 'r_arrobas')) },
+    { label: 'Funrural retido', value: fmt(soma(l, 'r_funrural')) },
+  ],
+});
+
+export const funruralPeriodo: ReportHandler = criar({
+  fn: 'relatorio_funrural_periodo',
+  comPeriodo: true,
+  colunas: [
+    { header: 'Acerto', accessor: (r) => dataBR(r.r_data) },
+    { header: 'Romaneio', accessor: (r) => r.r_romaneio },
+    { header: 'Comprador', accessor: (r) => r.r_comprador },
+    { header: 'CNPJ/CPF', accessor: (r) => r.r_cnpj || '' },
+    { header: 'Valor bruto', accessor: (r) => brl(r.r_valor_bruto) },
+    { header: 'Base do Funrural', accessor: (r) => brl(r.r_base) },
+    { header: 'Alíquota', accessor: (r) => pct(r.r_aliquota) },
+    { header: 'Funrural retido', accessor: (r) => brl(r.r_funrural) },
+    { header: 'Valor líquido', accessor: (r) => brl(r.r_valor_liquido) },
+  ],
+  stats: (l) => [
+    { label: 'Base somada', value: fmt(soma(l, 'r_base')) },
+    { label: 'Funrural retido', value: fmt(soma(l, 'r_funrural')) },
+  ],
+});
+
+export const inadimplencia: ReportHandler = criar({
+  fn: 'relatorio_inadimplencia',
+  comPeriodo: false,
+  colunas: [
+    { header: 'Cliente', accessor: (r) => r.r_cliente },
+    { header: 'A vencer', accessor: (r) => brl(r.r_a_vencer) },
+    { header: '1 a 30 dias', accessor: (r) => brl(r.r_d1_30) },
+    { header: '31 a 60 dias', accessor: (r) => brl(r.r_d31_60) },
+    { header: '61 a 90 dias', accessor: (r) => brl(r.r_d61_90) },
+    { header: 'Mais de 90 dias', accessor: (r) => brl(r.r_d90_mais) },
+    { header: 'Total vencido', accessor: (r) => brl(r.r_vencido) },
+    { header: 'Total em aberto', accessor: (r) => brl(r.r_total) },
+    { header: 'Maior atraso (dias)', accessor: (r) => qtd(r.r_maior_atraso, 0) },
+  ],
+  stats: (l) => [
+    { label: 'Total vencido', value: fmt(soma(l, 'r_vencido')) },
+    { label: 'Total em aberto', value: fmt(soma(l, 'r_total')) },
+    { label: 'Clientes em atraso', value: String(l.filter((r) => Number(r.r_vencido) > 0).length) },
+  ],
+});

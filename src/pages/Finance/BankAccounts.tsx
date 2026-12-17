@@ -384,9 +384,13 @@ export const BankAccounts: React.FC = () => {
         return null;
       }
 
-      const { error } = await supabase
-        .from('contas_bancarias')
-        .insert([{ ...payload, saldo_atual: saldoDigitado }]);
+      const { error } = await supabase.from('contas_bancarias').insert([
+        {
+          ...payload,
+          saldo_atual: saldoDigitado,
+          saldo_inicial_data: formData.saldo_inicial_data || null,
+        },
+      ]);
       if (error) {
         throw error;
       }

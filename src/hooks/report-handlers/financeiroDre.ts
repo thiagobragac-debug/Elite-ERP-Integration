@@ -10,7 +10,13 @@ const pctTxt = (p: number | null) => (p === null ? '—' : `${p.toFixed(1).repla
  * Relatório "DRE Gerencial (competência)", do começo do ano até hoje. Usa a mesma conta da tela
  * Financeiro > Resultado (DRE) (`financeiro_dre` no servidor), que tem período, caixa e colunas por mês.
  */
-export const dreCompetencia: ReportHandler = async (tenantId, fazendaId) => {
+export const dreCompetencia: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  _page,
+  _pageSize,
+  filters = {}
+) => {
   const columns = [
     {
       header: 'Linha',
@@ -27,9 +33,12 @@ export const dreCompetencia: ReportHandler = async (tenantId, fazendaId) => {
   if (!tenantId) {
     return { data: [], stats: [], columns, totalCount: 0 };
   }
-  const fim = getTodayStr();
-  const ano = fim.slice(0, 4);
-  const inicio = `${ano}-01-01`;
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const fimPadrao = getTodayStr();
+  const fim = iso.test(String(filters.dateEnd ?? '')) ? String(filters.dateEnd) : fimPadrao;
+  const inicio = iso.test(String(filters.dateStart ?? ''))
+    ? String(filters.dateStart)
+    : `${fim.slice(0, 4)}-01-01`;
   const { data, error } = await withTimeout(
     supabase.rpc('financeiro_dre', {
       p_inicio: inicio,
@@ -59,7 +68,7 @@ export const dreCompetencia: ReportHandler = async (tenantId, fazendaId) => {
   const stat = (id: string, label: string, valor: number, change: string, color: string) => ({
     id,
     label,
-    subtitle: `Competência ${ano} (até hoje)`,
+    subtitle: `Competência de ${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
     sparkline: [],
     value: fmt(valor),
     change,
