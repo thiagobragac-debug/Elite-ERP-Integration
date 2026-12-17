@@ -5,7 +5,11 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { getTodayStr } from '../../utils/date';
-import { fmtBRL as fmt, withTimeout } from '../../utils/report-utils';
+import { fmtBRL, withTimeout } from '../../utils/report-utils';
+
+// Sinal de menos tipográfico (U+2212): o hífen de "-R$ 10.000,00" é ponto de quebra de linha e, em cartão estreito,
+// o sinal ficava sozinho numa linha acima do valor.
+const fmt = (v: number): string => fmtBRL(v).replace('-', '\u2212');
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const dataBR = (d: unknown) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');

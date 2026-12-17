@@ -497,7 +497,7 @@ export const MarketSeasonality: React.FC = () => {
                   justifyContent: 'center',
                 }}
               >
-                <span className="loading-text">Processando milhares de dados...</span>
+                <span className="loading-text">Carregando a série...</span>
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={450}>
@@ -611,6 +611,28 @@ export const MarketSeasonality: React.FC = () => {
               <button className="btn-secondary" style={{ marginTop: 12 }} onClick={exportarIndice}>
                 Exportar índice (CSV)
               </button>
+              <label
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  marginTop: 12,
+                  fontSize: 13,
+                  opacity: 0.7,
+                }}
+                title="Precisa de uma série mensal de índice de preços (IPCA ou IGP-DI) cadastrada como indicador manual."
+              >
+                <input type="checkbox" disabled aria-describedby="ajuste-inflacao-motivo" />
+                Valores corrigidos pela inflação
+              </label>
+              <p
+                id="ajuste-inflacao-motivo"
+                style={{ fontSize: 12, margin: '4px 0 0', opacity: 0.7 }}
+              >
+                Indisponível: não há série mensal de IPCA ou IGP-DI cadastrada. O índice acima usa
+                valores nominais; ele compara cada mês com a média do próprio ano, o que reduz o
+                efeito da inflação entre anos.
+              </p>
             </>
           ) : (
             <p style={{ fontSize: 13, margin: 0 }}>

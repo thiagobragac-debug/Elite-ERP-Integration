@@ -39,6 +39,8 @@ export interface Dre {
   custos: number;
   despesas: number;
   resultado: number;
+  /** resultado menos as compras de animais do período (INT-09: "resultado após reposição"); só competência, quando há compra */
+  resultadoAposReposicao: number | null;
   /** resultado da primeira fase menos a depreciação e mais a variação do rebanho (só competência, quando há dados) */
   resultadoEconomico: number | null;
   margemPct: number | null;
@@ -218,8 +220,21 @@ export function montarDre(
       });
     }
   }
+  let resultadoAposReposicao: number | null = null;
   if (regime === 'COMPETENCIA') {
-    itens(['INFO']).forEach((l) => add({ ...l, nivel: 'info' }));
+    const info = itens(['INFO']);
+    info.forEach((l) => add({ ...l, nivel: 'info' }));
+    // INT-09: quem repõe o rebanho vê também o resultado depois de pagar a reposição (o operacional segue acima)
+    const compra = info.find((l) => /^Compras de animais/i.test(l.linha));
+    if (compra && compra.valor !== 0) {
+      resultadoAposReposicao = r2(resultado - compra.valor);
+      add({
+        linha: '(=) Resultado após a reposição de animais',
+        nivel: 'total',
+        porMes: acumulado.map((v, i) => r2(v - compra.porMes[i])),
+        valor: resultadoAposReposicao,
+      });
+    }
   }
 
   return {
@@ -232,6 +247,7 @@ export function montarDre(
       somaGrupos(regime === 'CAIXA' ? ['DESPESA', 'FINANCIAMENTO'] : ['DESPESA', 'FIN_DESPESA'])
     ),
     resultado,
+    resultadoAposReposicao,
     resultadoEconomico,
     margemPct: pct(resultado),
     qtdSemCategoria: dados

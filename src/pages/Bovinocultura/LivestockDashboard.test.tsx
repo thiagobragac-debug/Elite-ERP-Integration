@@ -53,7 +53,7 @@ vi.mock('../../hooks/useReportData', () => ({
       },
     ],
     stats: [
-      { label: 'Estoque Biológico', value: 1000 },
+      { label: 'Rebanho (cabeças)', value: 1000 },
       { label: 'GMD Médio (30d)', value: '0.8 kg/dia' },
     ],
     meta: { atrasados: 0, prenhez: { texto: '85.5%', prenhas: 17, diagnosticadas: 20 } },
@@ -150,15 +150,15 @@ describe('LivestockDashboard', () => {
 
   it('renders dashboard title and breadcrumb', () => {
     renderComponent();
-    expect(screen.getAllByText('Intelligence Hub').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Painel do rebanho').length).toBeGreaterThan(0);
     expect(
-      screen.getByText('Visão 360º da performance biológica, sanitária e nutricional do rebanho.')
+      screen.getByText('Como está o rebanho: animais, sanidade, alimentação e custos.')
     ).toBeInTheDocument();
   });
 
   it('renders stats cards correctly', () => {
     renderComponent();
-    expect(screen.getByText('Estoque Biológico')).toBeInTheDocument();
+    expect(screen.getByText('Rebanho (cabeças)')).toBeInTheDocument();
     expect(screen.getByText('1000')).toBeInTheDocument();
     expect(screen.getByText('GMD Médio (30d)')).toBeInTheDocument();
   });

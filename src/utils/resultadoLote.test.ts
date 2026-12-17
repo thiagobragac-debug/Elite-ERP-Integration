@@ -3,6 +3,7 @@ import {
   arrobasGanhas,
   custoArrobaProduzida,
   formatarReais,
+  linhasResultadoLote,
   margemLote,
   numeroOuNulo,
 } from './resultadoLote';
@@ -60,5 +61,30 @@ describe('formatação do que vem do servidor', () => {
   it('reais em português; nulo vira travessão', () => {
     expect(formatarReais(1400)).toMatch(/1\.400,00/);
     expect(formatarReais(null)).toBe('—');
+  });
+});
+
+describe('linhasResultadoLote (REB-18, PDF do resultado)', () => {
+  const r = {
+    lote_id: 'l1',
+    lote_nome: 'ZZA8 Lote Engorda',
+    fechado: false,
+    cabecas_entraram: 10,
+    vendidas: 9,
+    perdas_qtd: 1,
+    arrobas_produzidas: 17.4,
+    receita: 40848.33,
+    margem: 3035.82,
+    custo_arroba_produzida: 6.47,
+  };
+  it('traz os mesmos números da tela, com R$ e vírgula', () => {
+    const l = linhasResultadoLote(r);
+    expect(l.find((x) => x.Indicador === 'Cabeças que entraram')?.Valor).toBe('10');
+    expect(l.find((x) => x.Indicador === 'Margem do lote')?.Valor).toContain('3.035,82');
+    expect(l.find((x) => x.Indicador === 'Situação')?.Valor).toBe('Parcial');
+  });
+  it('sem permissão de Financeiro não inclui nenhum valor em reais', () => {
+    const l = linhasResultadoLote(r, false);
+    expect(l.some((x) => x.Valor.includes('R$'))).toBe(false);
   });
 });

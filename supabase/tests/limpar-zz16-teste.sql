@@ -16,6 +16,7 @@ BEGIN
     DELETE FROM romaneios WHERE tenant_id = t AND codigo LIKE 'ZZ16%';
     DELETE FROM lotes_compra WHERE tenant_id = t AND nota_fiscal LIKE 'ZZ16%';
     DELETE FROM produtos WHERE tenant_id = t AND nome LIKE 'ZZ16%';
+    DELETE FROM lotes WHERE tenant_id = t AND nome LIKE 'ZZ16%';
     -- configuração fiscal: volta ao que estava (padrões em branco)
     UPDATE tenant_config_fiscal SET compras_categoria_padrao_id = NULL, tributos_retidos_categoria_id = NULL WHERE tenant_id = t;
     DELETE FROM categorias_sistema WHERE tenant_id = t AND nome LIKE 'ZZ16%';

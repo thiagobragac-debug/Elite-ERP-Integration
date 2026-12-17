@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
+import { convidarAdminDaDemo } from '../../../../lib/suporteAcesso';
 import { logAudit } from '../../../../utils/audit';
 import toast from 'react-hot-toast';
 import { lerAcessoSuporte, limparAcessoSuporte } from '../../../../utils/suporteAcesso';
@@ -292,6 +293,7 @@ export const useSaaSAdminTenants = (
     trialDuration: number;
     seedData: boolean;
     modules: string[];
+    email?: string;
   }) => {
     if (!config.name.trim()) {
       toast.error('Por favor, informe o nome do tenant.');
@@ -353,6 +355,19 @@ export const useSaaSAdminTenants = (
               );
             }
           }
+        }
+      }
+
+      // Convite do interessado: a demonstração já existe, então uma falha aqui só avisa.
+      const emailInteressado = (config.email || '').trim();
+      if (newTenant && emailInteressado) {
+        const convite = await convidarAdminDaDemo(newTenant.id, emailInteressado, config.name);
+        if (convite.ok) {
+          toast.success(`Convite enviado para ${emailInteressado}.`);
+        } else {
+          toast.error(
+            `A demonstração foi criada, mas o convite não foi enviado: ${convite.mensagem}`
+          );
         }
       }
 

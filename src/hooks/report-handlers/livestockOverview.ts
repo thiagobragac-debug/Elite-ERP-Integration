@@ -15,10 +15,10 @@ import {
 import { dashboardOverview } from './bovinocultura';
 
 /**
- * Dashboard de Bovinocultura (Intelligence Hub) — regras de negócio dos KPIs.
+ * Dashboard de Bovinocultura (Painel do rebanho) — regras de negócio dos KPIs.
  *
  * Envolve `dashboardOverview` (que segue sendo a base) e corrige o que ele errava:
- *  - Estoque Biológico / Animais em Carência → RPC `get_dashboard_resumo` (só animais NA
+ *  - Rebanho (cabeças) / Animais em Carência → RPC `get_dashboard_resumo` (só animais NA
  *    fazenda; carência de ABATE por animal, mesma regra do embarque no romaneio).
  *    Sem a RPC, estoque cai p/ contagem direta correta e a carência fica "indisponível".
  *  - Fila de Manejo → inclui ATRASADOS (antes sumiam), datas em dia local (sem UTC),
@@ -251,7 +251,7 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...r
   ]);
 
   const stats = base.stats.map((s: any) => {
-    if (s.label === 'Estoque Biológico' && resumo) {
+    if (s.label === 'Rebanho (cabeças)' && resumo) {
       const cabecas = Number(resumo.cabecas || 0);
       const quarentena = Number(resumo.quarentena || 0);
       return {

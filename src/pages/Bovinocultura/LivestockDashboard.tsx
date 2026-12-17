@@ -287,7 +287,7 @@ export const LivestockDashboard: React.FC = () => {
     string,
     { icon: typeof Beef; ok: boolean; href: string; hint: string }
   > = {
-    'Estoque Biológico': {
+    'Rebanho (cabeças)': {
       icon: Beef,
       ok: true,
       href: '/bovinocultura/animal',
@@ -320,12 +320,12 @@ export const LivestockDashboard: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Intelligence Hub' },
+              { label: 'Painel do rebanho' },
             ]}
           />
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel do rebanho</h1>
           <p className="page-subtitle">
-            Visão 360º da performance biológica, sanitária e nutricional do rebanho.
+            Como está o rebanho: animais, sanidade, alimentação e custos.
           </p>
         </div>
         <div className="page-actions">
