@@ -5,7 +5,7 @@
 -- Contra o banco já migrado: só o preâmbulo + este arquivo. Usa a fazenda de teste ZZO como destino.
 
 SELECT zz04_adm($q$INSERT INTO parceiros (id, tenant_id, nome, cnpj_cpf) VALUES
-  ('17000000-0000-0000-0000-0000000000c1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17b Cliente','55555555555'),
+  ('17000000-0000-0000-0000-0000000000c1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17b Cliente','17171717172'),
   ('17000000-0000-0000-0000-0000000000f1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17b Fornecedor','66666666666')$q$);
 SELECT zz04_adm($q$INSERT INTO contas_bancarias (id, tenant_id, banco, descricao, saldo_atual, tipo) VALUES
   ('17000000-0000-0000-0000-0000000000b1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17b Banco','ZZ17b',10000,'CORRENTE')$q$);
