@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { mensagemAmigavel } from '../../utils/erros';
 import { PRIVACY_CONTACT_EMAIL } from '../../lib/legal';
+import { hojeBrasilia } from '../../utils/date';
 
 /** Meu Perfil › Meus dados: o titular baixa os próprios dados e pode eliminar a conta (LGPD art. 18). */
 export const MeusDadosLgpd: React.FC = () => {
@@ -26,7 +27,7 @@ export const MeusDadosLgpd: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `meus-dados-${hojeBrasilia()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };

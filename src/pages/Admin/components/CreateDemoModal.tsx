@@ -20,6 +20,7 @@ interface CreateDemoModalProps {
     trialDuration: number;
     seedData: boolean;
     modules: string[];
+    email: string;
   }) => void;
   isSaving: boolean;
 }
@@ -34,6 +35,7 @@ export const CreateDemoModal: React.FC<CreateDemoModalProps> = ({
   const [trialDuration, setTrialDuration] = useState('14');
   const [seedData, setSeedData] = useState(true);
   const [modules, setModules] = useState<string[]>([]);
+  const [email, setEmail] = useState('');
 
   const availableModules = [
     {
@@ -62,6 +64,7 @@ export const CreateDemoModal: React.FC<CreateDemoModalProps> = ({
       trialDuration: parseInt(trialDuration, 10),
       seedData,
       modules,
+      email: email.trim(),
     });
   };
 
@@ -113,6 +116,40 @@ export const CreateDemoModal: React.FC<CreateDemoModalProps> = ({
                 }}
                 autoFocus
               />
+            </div>
+
+            <div className="tauze-field-group">
+              <label
+                htmlFor="demo-email-interessado"
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--text-muted))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                E-MAIL DO INTERESSADO (OPCIONAL)
+              </label>
+              <input
+                id="demo-email-interessado"
+                className="tauze-input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Ex: contato@fazenda.com.br"
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid hsl(var(--border))',
+                  background: 'hsl(var(--bg-main))',
+                }}
+              />
+              <p style={{ margin: '6px 0 0', fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                Se preenchido, a pessoa recebe um convite por e-mail como administradora desta base
+                e define a própria senha. Fica registrado na trilha de acesso do suporte.
+              </p>
             </div>
 
             <div

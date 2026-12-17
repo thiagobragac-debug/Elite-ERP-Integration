@@ -1,6 +1,6 @@
 import { showValidationAlert } from '../../utils/validationAlert';
 import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import {
   addDaysISO,
   calcLiberacaoCarencia,
@@ -257,9 +257,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         titulo: initialData.titulo || '',
         animal_id: initialData.animal_id || '',
         lote_id: initialData.lote_id || '',
-        data_manejo:
-          initialData.data_manejo ||
-          new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+        data_manejo: initialData.data_manejo || hojeBrasilia(),
         produto: initialData.produto || '',
         produto_id: initialData.produto_id || '',
         dose: initialData.dose || '',
@@ -303,9 +301,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         titulo: '',
         animal_id: '',
         lote_id: '',
-        data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-          .toISOString()
-          .split('T')[0],
+        data_manejo: hojeBrasilia(),
         produto: '',
         produto_id: '',
         dose: '',

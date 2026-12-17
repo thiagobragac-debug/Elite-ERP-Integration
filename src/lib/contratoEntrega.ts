@@ -57,7 +57,9 @@ export interface SituacaoEntrega {
   dentroDaTolerancia: boolean;
   /** Janela vencida com saldo fora da tolerância. */
   janelaVencida: boolean;
-  /** Informativa: saldo × preço × multa%. Não gera título. */
+  /** Quanto faltou além da faixa de tolerância (mínimo − entregue, nunca negativo). Base da multa. */
+  faltaForaDaFaixa: number;
+  /** Informativa: faltaForaDaFaixa × preço × multa%. Só fora da faixa. Não gera título. */
   multaEstimada: number | null;
 }
 
@@ -66,9 +68,27 @@ export function situacaoDaEntrega(t: TermosEntrega): SituacaoEntrega {
   const tol = (t.contratado * (t.toleranciaPct ?? 0)) / 100;
   const dentroDaTolerancia = t.contratado > 0 && Math.abs(t.contratado - t.entregue) <= tol + 1e-9;
   const janelaVencida = !!t.entregaFim && t.hoje > t.entregaFim && saldo > 0 && !dentroDaTolerancia;
+  // Regra do dono: a multa só incide fora da faixa e sobre o que passou da faixa (não sobre o saldo).
+  const faltaForaDaFaixa = Math.max(0, minimoDeEntrega(t.contratado, t.toleranciaPct) - t.entregue);
   const multaEstimada =
-    janelaVencida && (t.multaPct ?? 0) > 0 && (t.precoUnitario ?? 0) > 0
-      ? Math.round(saldo * (t.precoUnitario as number) * ((t.multaPct as number) / 100) * 100) / 100
+    janelaVencida && faltaForaDaFaixa > 0 && (t.multaPct ?? 0) > 0 && (t.precoUnitario ?? 0) > 0
+      ? Math.round(
+          faltaForaDaFaixa * (t.precoUnitario as number) * ((t.multaPct as number) / 100) * 100
+        ) / 100
       : null;
-  return { saldo, dentroDaTolerancia, janelaVencida, multaEstimada };
+  return { saldo, dentroDaTolerancia, janelaVencida, faltaForaDaFaixa, multaEstimada };
+}
+
+/** Mínimo de entrega do contrato: contratado − tolerância. É a régua do encerramento automático no banco. */
+export function minimoDeEntrega(contratado: number, toleranciaPct?: number | null): number {
+  return Math.round(contratado * (1 - Math.max(0, toleranciaPct ?? 0) / 100) * 1000) / 1000;
+}
+
+/** O encerramento automático vale quando o entregue chega ao mínimo (e é maior que zero). */
+export function entregaCompleta(
+  contratado: number,
+  entregue: number,
+  toleranciaPct?: number | null
+): boolean {
+  return contratado > 0 && entregue > 0 && entregue >= minimoDeEntrega(contratado, toleranciaPct);
 }

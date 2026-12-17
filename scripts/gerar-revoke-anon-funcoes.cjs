@@ -2,7 +2,7 @@
 // Somente leitura no banco. Uso: node scripts/gerar-revoke-anon-funcoes.cjs --saida supabase/migrations/<arquivo>.sql
 const fs = require('fs');
 const { consultar } = require('./lib/funcoes-repo-banco.cjs');
-const MANTER = ['check_ip_banned', 'get_cotacoes_publicas', 'register_new_tenant']; // realmente publicas (pre-login / landing)
+const MANTER = ['check_ip_banned', 'fn_saas_campanha_publica', 'get_cotacoes_publicas', 'register_new_tenant']; // realmente publicas (pre-login / landing)
 const i = process.argv.indexOf('--saida');
 const saida = i > 0 ? process.argv[i + 1] : null;
 const rows = consultar(`select p.proname, pg_get_function_identity_arguments(p.oid) args, p.prorettype = 'trigger'::regtype trg, p.prosecdef secdef

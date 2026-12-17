@@ -26,9 +26,10 @@ import {
   type IndicadoresNutricao,
 } from '../../utils/indicadoresNutricao';
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
 import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { valoresDoTipo } from '../../constants/sanidade';
 import {
   CATEGORIAS_CALCULADAS,
@@ -535,7 +536,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
     try {
       const ids = pastos.map((p: any) => p.id);
       if (ids.length > 0) {
-        const desde = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+        const desde = hojeMaisDiasBrasilia(-365);
         const [ocupRes, manejosRes] = await Promise.all([
           withTimeout(
             supabase
@@ -724,7 +725,7 @@ export const confinamento: ReportHandler = async (
         row.peso_entrada ? `${Number(row.peso_entrada).toFixed(1)} kg` : '---',
     },
     {
-      header: 'Dias / Alvo (DOF)',
+      header: 'Dias de cocho / meta',
       accessor: (row: any) => `${row.dof || 0} / ${row.dof_alvo || '---'} dias`,
     },
     {
@@ -737,7 +738,7 @@ export const confinamento: ReportHandler = async (
         row.projectedWeight ? `${Number(row.projectedWeight).toFixed(1)} kg` : '---',
     },
     {
-      header: 'Custo Diária (CPD)',
+      header: 'Diária (R$/cab/dia)',
       accessor: (row: any) => (row.cpd ? `R$ ${Number(row.cpd).toFixed(2)}` : '---'),
     },
     {
@@ -1109,7 +1110,7 @@ export const confinamento: ReportHandler = async (
           color: 'hsl(var(--success))',
         },
         {
-          label: 'Custo Diária (CPD)',
+          label: 'Diária (R$/cab/dia)',
           subtitle: _lastNutricaoDate
             ? `Última nutrição: ${_lastNutricaoDate}`
             : 'Sem registro de nutrição',
@@ -1151,11 +1152,7 @@ export const confinamento: ReportHandler = async (
 export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
   try {
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const sixtyDaysAgo = new Date();
-    sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    const today = new Date().toISOString().split('T')[0];
+    const today = hojeBrasilia();
 
     const [resumoRes, gmdRes, healthRes, lotacaoRes, pesagensRes, manejosPendentesRes] =
       await Promise.all([
@@ -1181,7 +1178,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
                 'data_manejo, carencia_dias, carencia_abate_dias, carencia_leite_dias, status'
               )
               .eq('status', 'REALIZADO')
-              .gte('data_manejo', sixtyDaysAgo.toISOString().split('T')[0]),
+              .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
             tenantId,
             fazendaId
           ) as unknown as Promise<any>
@@ -1197,7 +1194,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
             supabase
               .from('pesagens')
               .select('peso, data_pesagem')
-              .gte('data_pesagem', thirtyDaysAgo.toISOString().split('T')[0]),
+              .gte('data_pesagem', hojeMaisDiasBrasilia(-30)),
             tenantId,
             fazendaId
           ) as unknown as Promise<any>
@@ -1286,7 +1283,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
       data: manejosPendentes,
       stats: [
         {
-          label: 'Estoque Biológico',
+          label: 'Rebanho (cabeças)',
           subtitle: `Inventário em ${todayBR()}`,
           value: animalCount > 0 ? `${animalCount.toLocaleString('pt-BR')} Cabeças` : '---',
           change:
@@ -1460,7 +1457,7 @@ export const dietas: ReportHandler = async (
       throw error;
     }
 
-    let dietasData = (data || []).map(enriquecer);
+    let dietasData = (await aplicarCustoAtual(supabase, data || [])).map(enriquecer);
     let totalFiltrado = count || 0;
     if (filtraNoCliente) {
       dietasData = dietasData.filter((d: any) => {
@@ -1481,7 +1478,7 @@ export const dietas: ReportHandler = async (
       supabase
         .from('dietas')
         .select(
-          'id, nome, tipo, status, percentual_ms, custo_por_kg, consumo_esperado, ingredientes, created_at',
+          'id, nome, tipo, status, percentual_ms, custo_por_kg, consumo_esperado, consumo_unidade, versao, ingredientes, created_at',
           {
             count: 'exact',
           }
@@ -1493,7 +1490,7 @@ export const dietas: ReportHandler = async (
         .limit(1000) as unknown as Promise<any>
     ).then((r: any) => ({ data: r.data || [], count: r.count || 0 }));
 
-    const visao: any[] = (visaoRows || []).map(enriquecer);
+    const visao: any[] = (await aplicarCustoAtual(supabase, visaoRows || [])).map(enriquecer);
     const ultimoCadastro = visao.reduce<string | null>(
       (max, d) => (d.created_at && (!max || d.created_at > max) ? d.created_at : max),
       null

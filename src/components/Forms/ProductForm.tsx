@@ -77,6 +77,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       subcategoria_id: '',
       unidade: 'un',
       peso_unitario_kg: '',
+      ms_pct: '',
+      pb_pct_ms: '',
+      ndt_pct_ms: '',
       estoque_minimo: '0',
       estoque_maximo: '',
       ponto_pedido: '',
@@ -316,6 +319,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         subcategoria_id: initialData.subcategoria_id || '',
         unidade: initialData.unidade || 'un',
         peso_unitario_kg: initialData.peso_unitario_kg?.toString() || '',
+        ms_pct: initialData.ms_pct?.toString() || '',
+        pb_pct_ms: initialData.pb_pct_ms?.toString() || '',
+        ndt_pct_ms: initialData.ndt_pct_ms?.toString() || '',
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
         estoque_maximo: initialData.estoque_maximo?.toString() || '',
         ponto_pedido: initialData.ponto_pedido?.toString() || '',
@@ -1361,6 +1367,43 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   </span>
                 )}
               </div>
+
+              {(formData.tipo as string) !== 'servico' && (
+                <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="tauze-label">
+                    <Layers size={14} /> Composição nutricional (opcional, para dietas)
+                  </label>
+                  <div
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
+                  >
+                    {(
+                      [
+                        ['ms_pct', 'MS (% da matéria natural)', 'Ex: 88'],
+                        ['pb_pct_ms', 'PB (% da MS)', 'Ex: 9'],
+                        ['ndt_pct_ms', 'NDT (% da MS)', 'Ex: 85'],
+                      ] as const
+                    ).map(([campo, rotulo, exemplo]) => (
+                      <label key={campo} style={{ fontSize: '11px' }}>
+                        {rotulo}
+                        <input
+                          type="number"
+                          className="tauze-input"
+                          placeholder={exemplo}
+                          aria-label={rotulo}
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          value={(formData as any)[campo]}
+                          onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                    Com a MS de todos os ingredientes, a dieta calcula sozinha a MS, a PB e o NDT.
+                  </span>
+                </div>
+              )}
 
               {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
                 (formData.tipo as string) !== 'servico' && (

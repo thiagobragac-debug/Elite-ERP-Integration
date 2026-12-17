@@ -32,6 +32,8 @@ export interface SimulacaoTroca {
   excedentes: Excedente[];
   bloqueio: string | null;
   troca_agendada: { plano: string; em: string } | null;
+  /** Cupom digitado que não vale: texto pronto para o cliente (NULL = vale ou nada foi digitado). */
+  cupom_mensagem?: string | null;
 }
 
 const RECURSO: Record<string, { singular: string; plural: string }> = {

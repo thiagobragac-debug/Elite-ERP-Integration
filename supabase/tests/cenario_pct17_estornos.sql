@@ -9,7 +9,7 @@
 
 -- ── dados (como dono) ──
 SELECT zz04_adm($q$INSERT INTO parceiros (id, tenant_id, nome, cnpj_cpf) VALUES
-  ('17000000-0000-0000-0000-0000000000c1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 Cliente','55555555555'),
+  ('17000000-0000-0000-0000-0000000000c1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 Cliente','17171717171'),
   ('17000000-0000-0000-0000-0000000000f1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 Fornecedor','66666666666')$q$);
 SELECT zz04_adm($q$INSERT INTO contas_bancarias (id, tenant_id, banco, descricao, saldo_atual, tipo) VALUES
   ('17000000-0000-0000-0000-0000000000b1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 Banco','ZZ17',10000,'CORRENTE')$q$);
@@ -107,6 +107,12 @@ SELECT zz04_espera_adm('INT-11: concluído de novo: 2 vendidos, 1 morto, 1 títu
   $q$SELECT (SELECT count(*) FROM animais WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1' AND status = 'VENDIDO')
        + 10 * (SELECT count(*) FROM animais WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1' AND status = 'MORTO')
        + 100 * (SELECT count(*) FROM contas_receber WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1')$q$, 112);
+-- período do rebanho fechado no mês da saída: o estorno apaga a linha do histórico e é barrado pelo gatilho
+SELECT zz04_adm($q$INSERT INTO periodos_rebanho (tenant_id, ano, mes, status, fechado_em)
+  VALUES ('95f3aceb-a6ea-4654-b2c4-95e219f048d3', extract(year FROM current_date)::int, extract(month FROM current_date)::int, 'FECHADO', now())$q$);
+SELECT zz04_espera('INT-11: mês do rebanho fechado barra o estorno',
+  $q$SELECT estornar_conclusao_romaneio('17000000-0000-0000-0000-0000000000d1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 mes fechado')$q$, false, 'REBANHO_PERIODO_FECHADO');
+SELECT zz04_adm($q$DELETE FROM periodos_rebanho WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3' AND ano = extract(year FROM current_date)::int AND mes = extract(month FROM current_date)::int$q$);
 SELECT zz04_espera('INT-11: estorna de novo',
   $q$SELECT estornar_conclusao_romaneio('17000000-0000-0000-0000-0000000000d1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 conferindo o morto')$q$, true);
 SELECT zz04_espera_adm('INT-11: o morto no caminhão também volta EM_TRANSITO (3 animais, todos no lote)',

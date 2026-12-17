@@ -68,3 +68,42 @@ describe('usePermissions: permissão por tela da Bovinocultura', () => {
     expect(can('financeiro_operacoes', 'read')).toBe(false);
   });
 });
+
+describe('usePermissions: Reprodução (PCT-22)', () => {
+  const acoes = ['read', 'write', 'delete'] as const;
+  const quais = (can: ReturnType<typeof como>) =>
+    acoes.filter((a) => can('bovinocultura_reproducao', a));
+
+  it('perfil sem reprodução não lê, não lança e não exclui', () => {
+    expect(quais(como({ compras: ['read', 'write'] }))).toEqual([]);
+    expect(quais(como({ bovinocultura_lotes: ['read', 'write'] }))).toEqual([]);
+    expect(quais(como({ bovinocultura_reproducao: [] }))).toEqual([]);
+  });
+
+  it('só leitura vê a tela, mas não vê nenhum botão de gravar nem excluir', () => {
+    expect(quais(como({ bovinocultura_reproducao: ['read'] }))).toEqual(['read']);
+  });
+
+  it('leitura e escrita grava, mas não exclui; exclusão é uma permissão à parte', () => {
+    expect(quais(como({ bovinocultura_reproducao: ['read', 'write'] }))).toEqual(['read', 'write']);
+    expect(quais(como({ bovinocultura_reproducao: ['read', 'write', 'delete'] }))).toEqual([
+      'read',
+      'write',
+      'delete',
+    ]);
+  });
+
+  it('a chave da tela vale mais que a do módulo: módulo liberado, reprodução só leitura', () => {
+    const can = como({
+      bovinocultura: ['read', 'write', 'delete'],
+      bovinocultura_reproducao: ['read'],
+    });
+    expect(quais(can)).toEqual(['read']);
+    expect(can('bovinocultura_lotes', 'write')).toBe(true);
+  });
+
+  it('administrador sempre pode; perfil sem matriz nunca pode', () => {
+    expect(quais(como(null, 'ADMIN'))).toEqual(['read', 'write', 'delete']);
+    expect(quais(como(null))).toEqual([]);
+  });
+});

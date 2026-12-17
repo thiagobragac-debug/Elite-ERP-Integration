@@ -61,6 +61,7 @@ import {
   ChevronRight,
   MoreVertical,
   ShieldCheck,
+  Undo2,
   Trash2,
   Ban,
   Printer,
@@ -81,6 +82,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { OutputInvoiceFilterModal } from './components/OutputInvoiceFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
+import { DevolucaoVendaModal, AnotarDocumentoModal } from './components/NotaDocumentoModais';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
@@ -425,6 +427,20 @@ export const Invoices: React.FC = () => {
         pedido_id: data.sales_order_id || null,
         romaneio_id: data.romaneio_id || null,
         contrato_id: data.contrato_id || null,
+        // VEN-09: frete por conta do emitente gera conta a pagar; Funrural retido entra pelo líquido dos títulos
+        valor_frete: parseFloat(data.freight_value) > 0 ? parseFloat(data.freight_value) : null,
+        transportadora_id: data.transportadora_id || null,
+        frete_por_conta:
+          parseFloat(data.freight_value) > 0
+            ? data.freight_type === 'FOB'
+              ? 'DESTINATARIO'
+              : 'EMITENTE'
+            : null,
+        funrural_retido: Number(data.funrural_retido) || 0,
+        // VEN-12: documento emitido fora do sistema
+        chave_acesso: data.chave_acesso || null,
+        cfop: data.cfop?.trim() || null,
+        data_autorizacao: data.data_autorizacao || null,
       };
       // Venda de animais: valor e Funrural vêm do ACERTO do romaneio (servidor), não da digitação.
       let romaneio: any = null;
@@ -621,122 +637,29 @@ export const Invoices: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      // 1. Fetch invoice details to find associated records
+      // VEN-07: documento de venda não se apaga; cancela-se com motivo ("Cancelar nota", que é uma
+      // transação no servidor com estoque, títulos e pedido). A exclusão só existe para nota JÁ cancelada
+      // e não mexe em estoque nem em título.
       const { data: invoice } = await supabase
         .from('notas_saida')
-        .select('numero_nota, cliente_id, romaneio_id')
+        .select('status')
         .eq('tenant_id', activeTenantId)
         .eq('id', id)
         .single();
-
       if (!invoice) {
         throw new Error('Nota fiscal não encontrada');
       }
-
-      if (invoice.romaneio_id) {
-        // Nota de venda de animais: o título pertence ao romaneio; só desfaz a ligação.
-        const { error: desligaErr } = await supabase
-          .from('contas_receber')
-          .update({ nota_saida_id: null })
-          .eq('tenant_id', activeTenantId)
-          .eq('nota_saida_id', id);
-        if (desligaErr) {
-          throw desligaErr;
-        }
-      } else if (invoice.numero_nota) {
-        // 1.5. Check if any associated contas a receber is already paid
-        const [porId, porTexto] = await Promise.all([
-          supabase
-            .from('contas_receber')
-            .select('status')
-            .eq('tenant_id', activeTenantId)
-            .eq('nota_saida_id', id),
-          supabase
-            .from('contas_receber')
-            .select('status')
-            .eq('tenant_id', activeTenantId)
-            .eq('cliente_id', invoice.cliente_id)
-            .is('nota_saida_id', null)
-            .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`),
-        ]);
-        const fetchFinError = porId.error || porTexto.error;
-        const financeRecords = [...(porId.data || []), ...(porTexto.data || [])];
-
-        if (fetchFinError) {
-          throw fetchFinError;
-        }
-
-        if (
-          financeRecords &&
-          financeRecords.some(
-            (r) =>
-              r.status &&
-              (r.status.toUpperCase() === 'PAGO' || r.status.toUpperCase() === 'RECEBIDO')
-          )
-        ) {
-          throw new Error(
-            'Não é possível excluir a nota fiscal pois existem parcelas já recebidas. Cancele o recebimento no financeiro primeiro.'
-          );
-        }
-
-        // 2. Devolve o estoque da nota por estorno ANTES de apagar o financeiro (o razão é
-        // imutável: DELETE é bloqueado e o erro era engolido, deixando o estoque baixado
-        // depois de excluir a nota). Se falhar, nada é excluído.
-        // Origem com o id da nota; notas antigas (sem sufixo) só são buscadas pelo formato legado
-        // quando o número é real, nunca pelo texto padrão repetido entre notas.
-        const origens = [`Nota Fiscal Saída ${invoice.numero_nota} #${id.slice(0, 8)}`];
-        const { count: mesmoNumero } = await supabase
-          .from('notas_saida')
-          .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', activeTenantId)
-          .eq('numero_nota', invoice.numero_nota);
-        if (invoice.numero_nota !== 'Gerado pela SEFAZ' || (mesmoNumero ?? 0) <= 1) {
-          origens.push(`Nota Fiscal Saída ${invoice.numero_nota}`);
-        }
-        let estornoError: { message: string } | null = null;
-        for (const origem of origens) {
-          const { error: e } = await supabase.rpc('estornar_movimentacoes_por_origem', {
-            p_tenant_id: activeTenantId,
-            p_origem_destino: origem,
-            p_tipo: 'SAIDA',
-          });
-          if (e) {
-            estornoError = e;
-            break;
-          }
-        }
-        if (estornoError) {
-          // O servidor só devolve o estoque de nota de saída pelo cancelamento (cancelar_nota_saida).
-          if (estornoError.message.includes('ESTORNO_PELO_DOCUMENTO')) {
-            throw new Error(
-              'Esta nota baixou estoque. Use "Cancelar nota": ela devolve o estoque e cancela os títulos a receber.'
-            );
-          }
-          throw new Error(
-            `Não foi possível devolver o estoque da nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
-          );
-        }
-
-        // 3. Delete associated contas a receber
-        const delId = await supabase
-          .from('contas_receber')
-          .delete()
-          .eq('tenant_id', activeTenantId)
-          .eq('nota_saida_id', id);
-        const delTexto = await supabase
-          .from('contas_receber')
-          .delete()
-          .eq('tenant_id', activeTenantId)
-          .eq('cliente_id', invoice.cliente_id)
-          .is('nota_saida_id', null)
-          .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`);
-        const finError = delId.error || delTexto.error;
-
-        if (finError) {
-          throw new Error(
-            `O estoque da nota foi devolvido, mas os títulos a receber não puderam ser excluídos: ${finError.message}`
-          );
-        }
+      if (invoice.status !== 'canceled') {
+        throw new Error('Só nota já cancelada pode ser excluída. Use "Cancelar nota" primeiro.');
+      }
+      // Os títulos (já cancelados) ficam no razão; só se desfaz a ligação com a nota.
+      const { error: desligaErr } = await supabase
+        .from('contas_receber')
+        .update({ nota_saida_id: null })
+        .eq('tenant_id', activeTenantId)
+        .eq('nota_saida_id', id);
+      if (desligaErr) {
+        throw desligaErr;
       }
 
       // 4. Delete the invoice
@@ -750,7 +673,7 @@ export const Invoices: React.FC = () => {
       }
       if (!apagadas || apagadas.length === 0) {
         throw new Error(
-          'A nota não foi excluída: seu perfil não tem permissão de exclusão em Vendas (o estoque já pode ter sido devolvido).'
+          'A nota não foi excluída: seu perfil não tem permissão de exclusão em Vendas.'
         );
       }
     },
@@ -772,7 +695,7 @@ export const Invoices: React.FC = () => {
     }
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir esta nota fiscal?',
+      description: 'Deseja excluir esta nota cancelada? O estoque e os títulos não são alterados.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -785,6 +708,8 @@ export const Invoices: React.FC = () => {
 
   // Cancelamento INTERNO (sem SEFAZ): estorna estoque, cancela títulos pendentes, registra o
   // evento e devolve o pedido para pendente. Feito numa transação no servidor.
+  const [devolucaoTarget, setDevolucaoTarget] = React.useState<any | null>(null);
+  const [documentoTarget, setDocumentoTarget] = React.useState<any | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<any | null>(null);
   const [cancelMotivo, setCancelMotivo] = React.useState('');
 
@@ -1116,6 +1041,23 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
       align: 'right' as const,
     },
     {
+      header: 'Documento',
+      accessor: (item: any) => (
+        <div className="flex justify-center">
+          {item.chave_acesso ? (
+            <span className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black">
+              COM DOCUMENTO FISCAL
+            </span>
+          ) : (
+            <span className="text-slate-500 bg-slate-50 px-1.5 py-0.5 rounded-full border border-slate-200 text-[9px] font-black">
+              SÓ REGISTRO INTERNO
+            </span>
+          )}
+        </div>
+      ),
+      align: 'center' as const,
+    },
+    {
       header: 'Financeiro',
       accessor: (item: any) => (
         <div className="flex justify-center">
@@ -1364,6 +1306,24 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
               </button>
               {podeEscrever && item.status !== 'canceled' && (
                 <button
+                  className="action-dot info"
+                  onClick={() => setDocumentoTarget(item)}
+                  title="Anotar documento fiscal (chave, CFOP)"
+                >
+                  <ShieldCheck size={18} />
+                </button>
+              )}
+              {podeEscrever && item.status !== 'canceled' && !item.romaneio_id && (
+                <button
+                  className="action-dot info"
+                  onClick={() => setDevolucaoTarget(item)}
+                  title="Devolução"
+                >
+                  <Undo2 size={18} />
+                </button>
+              )}
+              {podeEscrever && item.status !== 'canceled' && (
+                <button
                   className="action-dot delete"
                   onClick={() => handleAbrirCancelamento(item)}
                   title="Cancelar nota"
@@ -1371,7 +1331,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
                   <Ban size={18} />
                 </button>
               )}
-              {podeExcluir && (
+              {podeExcluir && item.status === 'canceled' && (
                 <button
                   className="action-dot delete"
                   onClick={() => handleDelete(item.id)}
@@ -1384,6 +1344,21 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
           )}
         />
       </div>
+
+      <DevolucaoVendaModal
+        nota={devolucaoTarget}
+        onClose={() => setDevolucaoTarget(null)}
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ['invoices'] });
+          queryClient.invalidateQueries({ queryKey: ['contas_receber'] });
+        }}
+      />
+      <AnotarDocumentoModal
+        key={documentoTarget?.id ?? 'sem-nota'}
+        nota={documentoTarget}
+        onClose={() => setDocumentoTarget(null)}
+        onDone={() => queryClient.invalidateQueries({ queryKey: ['invoices'] })}
+      />
 
       {cancelTarget && (
         <div

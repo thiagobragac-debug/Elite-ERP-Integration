@@ -20,6 +20,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
+import { hojeBrasilia } from '../../utils/date';
 
 interface PurchaseRequestFormProps {
   isOpen: boolean;
@@ -29,8 +30,7 @@ interface PurchaseRequestFormProps {
   actionId?: number;
 }
 
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
   isOpen,

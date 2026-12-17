@@ -4,6 +4,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import toast from 'react-hot-toast';
 import {
+  FORMA_NEGOCIACAO_LABEL,
+  PRECO_NEGOCIACAO_LABEL,
+  valorPelaNegociacao,
+  type FormaNegociacao,
+} from '../../utils/negociacaoGado';
+import {
   Truck,
   Scale,
   Beef,
@@ -503,6 +509,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   const [justificativaSanitaria, setJustificativaSanitaria] = useState('');
   // Preço diferente por categoria (boi, vaca, novilha...): o valor é a soma por categoria.
   const [usarPrecoCategoria, setUsarPrecoCategoria] = useState(false);
+  // ROM-13: na venda o preço pode ser combinado por @, kg vivo, cabeça ou valor fechado.
+  const [formaPreco, setFormaPreco] = useState<FormaNegociacao>('ARROBA');
   const [precosCategoria, setPrecosCategoria] = useState<Record<string, string>>({});
 
   // ── Derived ──────────────────────────────────────────────────────────────
@@ -550,8 +558,19 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     // Com categoria sem preço o total seria parcial (enganoso): zera até estar completo.
     const categoriaIncompleta = usaCategoria && !porCategoria.completo;
     const precoEfetivo = usaCategoria ? (categoriaIncompleta ? 0 : porCategoria.precoMedio) : preco;
+    // Venda sem preço por categoria: o valor sai da forma combinada; o R$/@ equivalente é o que o servidor grava.
+    const forma: FormaNegociacao = abate || transferencia || usaCategoria ? 'ARROBA' : formaPreco;
+    const valorPorForma =
+      forma === 'TOTAL'
+        ? preco
+        : (valorPelaNegociacao(forma, preco, {
+            cabecas: animaisSelecionados.length,
+            pesoKg: pesoEntrega,
+          }) ?? 0);
+    const precoEquivalente = arrobasUnico > 0 ? valorPorForma / arrobasUnico : 0;
     return {
-      preco: transferencia ? 0 : precoEfetivo,
+      forma,
+      preco: transferencia ? 0 : forma === 'ARROBA' ? precoEfetivo : precoEquivalente,
       abate,
       transferencia,
       usaCategoria,
@@ -564,13 +583,16 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           ? categoriaIncompleta
             ? 0
             : porCategoria.valor
-          : arrobas * preco,
+          : forma === 'ARROBA'
+            ? arrobas * preco
+            : valorPorForma,
     };
   }, [
     pesoTotal,
     animaisSelecionados,
     formData.preco_por_arroba,
     formData.tipo_destino,
+    formaPreco,
     usarPrecoCategoria,
     precosCategoria,
     quebraEmbarquePct,
@@ -984,7 +1006,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           return;
         }
       } else if (!(parseFloat(formData.preco_por_arroba) > 0)) {
-        toast.error('Informe o preço por arroba (maior que zero).');
+        toast.error(
+          carga.forma === 'ARROBA'
+            ? 'Informe o preço por arroba (maior que zero).'
+            : `Informe o preço (${PRECO_NEGOCIACAO_LABEL[carga.forma]}) maior que zero.`
+        );
         return;
       }
     }
@@ -2932,14 +2958,49 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                       </div>
                       <div className="tauze-field-group">
                         <label className="tauze-label">
-                          <Scale size={13} /> Preço por Arroba (R$/@)
+                          <Scale size={13} />{' '}
+                          {formData.tipo_destino === 'VENDA' && !carga.usaCategoria
+                            ? PRECO_NEGOCIACAO_LABEL[formaPreco]
+                            : 'Preço por Arroba (R$/@)'}
                         </label>
+                        {formData.tipo_destino === 'VENDA' && !isEdit && !carga.usaCategoria && (
+                          <div
+                            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}
+                          >
+                            {(['ARROBA', 'KG', 'CABECA', 'TOTAL'] as FormaNegociacao[]).map(
+                              (fp) => (
+                                <button
+                                  key={fp}
+                                  type="button"
+                                  className="tauze-btn-chip"
+                                  aria-pressed={formaPreco === fp}
+                                  onClick={() => setFormaPreco(fp)}
+                                  style={{
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    fontSize: 12,
+                                    border: '1px solid var(--border-color, #334155)',
+                                    background:
+                                      formaPreco === fp ? 'var(--primary, #16a34a)' : 'transparent',
+                                    color: formaPreco === fp ? '#fff' : 'inherit',
+                                  }}
+                                >
+                                  {FORMA_NEGOCIACAO_LABEL[fp]}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        )}
                         <input
                           className="tauze-input"
                           type="number"
                           step="0.01"
                           min="0"
-                          placeholder="Preço combinado (R$/@)"
+                          placeholder={
+                            formData.tipo_destino === 'VENDA' && formaPreco !== 'ARROBA'
+                              ? 'Preço combinado'
+                              : 'Preço combinado (R$/@)'
+                          }
                           value={formData.preco_por_arroba}
                           onChange={(e) =>
                             setFormData({ ...formData, preco_por_arroba: e.target.value })

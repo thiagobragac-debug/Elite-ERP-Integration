@@ -89,3 +89,65 @@ describe('ConfirmarAlteracaoModal (SAAS-09)', () => {
     expect(screen.getByText('Calculando a troca…')).toBeTruthy();
   });
 });
+
+describe('ConfirmarAlteracaoModal: cupom de desconto (início de ciclo)', () => {
+  const inicio: SimulacaoTroca = {
+    ...base,
+    tipo: 'inicio',
+    plano_atual: null,
+    valor_agora: 300,
+    valor_proximo_ciclo: 300,
+  };
+  const cupomProps = (extra: Partial<{ valor: string; aplicado: string }> = {}) => ({
+    valor: '',
+    aplicado: '',
+    aoMudar: vi.fn(),
+    aoAplicar: vi.fn(),
+    ...extra,
+  });
+
+  it('início de ciclo mostra o campo; "Aplicar" só liga quando o código mudou', () => {
+    const cupom = cupomProps({ valor: 'BLACK50' });
+    render(<ConfirmarAlteracaoModal isOpen simulacao={inicio} cupom={cupom} {...props} />);
+    expect(screen.getByLabelText('Tem um cupom de desconto?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    expect(cupom.aoAplicar).toHaveBeenCalledTimes(1);
+    // código digitado e ainda não aplicado: não deixa confirmar com o valor antigo
+    expect(
+      (screen.getByRole('button', { name: 'Continuar para o pagamento' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+  });
+
+  it('cupom aplicado e aceito: avisa e libera a confirmação', () => {
+    const cupom = cupomProps({ valor: 'BLACK50', aplicado: 'BLACK50' });
+    render(<ConfirmarAlteracaoModal isOpen simulacao={inicio} cupom={cupom} {...props} />);
+    expect(screen.getByText('Cupom BLACK50 aplicado.')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Continuar para o pagamento' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(false);
+  });
+
+  it('cupom recusado: mostra o motivo e não deixa confirmar', () => {
+    const cupom = cupomProps({ valor: 'VELHO', aplicado: 'VELHO' });
+    render(
+      <ConfirmarAlteracaoModal
+        isOpen
+        simulacao={{ ...inicio, cupom_mensagem: 'Este cupom não está mais valendo.' }}
+        cupom={cupom}
+        {...props}
+      />
+    );
+    expect(screen.getByRole('alert').textContent).toBe('Este cupom não está mais valendo.');
+    expect(
+      (screen.getByRole('button', { name: 'Continuar para o pagamento' }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+  });
+
+  it('upgrade e downgrade não têm campo de cupom', () => {
+    render(<ConfirmarAlteracaoModal isOpen simulacao={base} cupom={cupomProps()} {...props} />);
+    expect(screen.queryByLabelText('Tem um cupom de desconto?')).toBeNull();
+  });
+});

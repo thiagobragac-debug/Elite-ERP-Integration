@@ -10,6 +10,7 @@ import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { modulosDoPerfil, perfilTemAcessoTotal } from '../../../../utils/permissoesPerfil';
 import { Users, Monitor, ShieldCheck, Lock, Mail, Shield, Eye, Edit2, Search } from 'lucide-react';
 import { mensagemAmigavel } from '../../../../utils/erros';
+import { hojeBrasilia } from '../../../../utils/date';
 
 export function useUserManagementState() {
   const { confirm } = useConfirm();
@@ -322,12 +323,7 @@ export function useUserManagementState() {
           .from('audit_logs')
           .select('user_email')
           .eq('tenant_id', activeTenantId)
-          .gte(
-            'created_at',
-            new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-              .toISOString()
-              .split('T')[0]
-          )
+          .gte('created_at', hojeBrasilia())
           // Só serve para contar usuários distintos do dia: sem teto, baixava TODAS as
           // linhas de auditoria de hoje (cresce com o uso e era a consulta mais lenta da tela).
           .order('created_at', { ascending: false })

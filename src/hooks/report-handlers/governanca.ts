@@ -50,7 +50,8 @@ export const auditLogs: ReportHandler = async (
       query = query.gte('created_at', filters.dateStart);
     }
     if (filters.dateEnd) {
-      query = query.lte('created_at', filters.dateEnd);
+      // dia inteiro: sem isto o último dia do período ficava de fora
+      query = query.lte('created_at', `${String(filters.dateEnd).slice(0, 10)}T23:59:59.999`);
     }
     if (filters.search) {
       // Vírgula/parênteses quebrariam a sintaxe do .or() do PostgREST.

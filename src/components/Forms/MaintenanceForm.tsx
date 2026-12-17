@@ -24,7 +24,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import {
   STATUS_OS,
@@ -45,8 +45,7 @@ interface MaintenanceFormProps {
 }
 
 // Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
-const getLocalDateISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const getLocalDateISO = () => hojeBrasilia();
 
 export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
   isOpen,

@@ -169,6 +169,15 @@ BEGIN
   SELECT quantidade INTO v_y FROM saldos_estoque WHERE produto_id = v_rac AND deposito_id = v_animal;
   PERFORM zz04_log('insumo de terceiros: estorno devolve ao depósito do dono', v_x = 60 AND v_y = 100, v_x || ' -> ' || v_y);
 
+  -- 10d) fase do custo pela DATA do trato (D-10 / PCT-14): confinamento de h-3 a h-2 (início e fim contam)
+  UPDATE confinamento SET data_fim = v_hoje - 2 WHERE lote_id = v_lote;
+  FOR r IN SELECT * FROM (VALUES (4, 'RECRIA'), (3, 'CONFINAMENTO'), (2, 'CONFINAMENTO'), (1, 'RECRIA')) AS q(d, esp) LOOP
+    v_j := apply_nutrition_feed(json_build_array(json_build_object('lote_id', v_lote, 'dieta_id', v_dr, 'deposito_id', v_d, 'data_trato', v_hoje - r.d,
+             'insumos', json_build_array(json_build_object('produto_id', v_rac, 'quantidade', 1)))), v_t, v_f, NULL);
+    SELECT min(c.fase) INTO v_txt FROM custos_animal c WHERE c.trato_id = (v_j->'tratos'->>0)::uuid;
+    PERFORM zz04_log('fase do trato de h-' || r.d || ' é ' || r.esp, v_txt = r.esp, v_txt);
+  END LOOP;
+
   -- 11) permissões: quem só lê não escreve; sem nutrição não lê
   PERFORM zz04_perfil('{"bovinocultura_nutricao":["read"]}'::jsonb);
   SET LOCAL ROLE authenticated;

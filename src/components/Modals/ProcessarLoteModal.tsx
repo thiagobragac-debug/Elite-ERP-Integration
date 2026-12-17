@@ -23,6 +23,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useAuth } from '../../contexts/AuthContext';
+import { hojeBrasilia } from '../../utils/date';
 
 /* ─────────────────────────────────────────────
    Types
@@ -71,7 +72,7 @@ const fmtBRL = (v?: number | null) =>
 ───────────────────────────────────────────── */
 /** Helpers de tempo isolados (o render não chama Date diretamente). */
 const currentTimeMs = (): number => Date.now();
-const todayISO = (): string => new Date().toISOString().slice(0, 10);
+const todayISO = (): string => hojeBrasilia();
 
 export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
   isOpen,
@@ -87,7 +88,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
 
   /* ── Etapa 1: Conferência ── */
   const [qtdRecebida, setQtdRecebida] = useState<string>('');
-  const [dataRecebimento, setDataRecebimento] = useState(new Date().toISOString().slice(0, 10));
+  const [dataRecebimento, setDataRecebimento] = useState(hojeBrasilia());
   const [motivo, setMotivo] = useState('Recebimento de NF de Entrada');
 
   /* ── Etapa 2: Pesagem ── */

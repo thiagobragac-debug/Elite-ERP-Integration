@@ -46,6 +46,7 @@ import { DateInput } from '../Form/DateInput';
 import { AssignConfirmModal } from './AssignConfirmModal';
 import { loteRestringeSexo, sexoCompativel, sexoPermitidoPlural } from '../../utils/loteRegras';
 import './AnimalPicker.css';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
 
@@ -84,7 +85,7 @@ function animalLabel(a: { brinco?: string | null; id: string }): string {
 }
 
 function todayIso() {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+  return hojeBrasilia();
 }
 
 // ─── Sub-componente: Destino Search ──────────────────────────────────────────

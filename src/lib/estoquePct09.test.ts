@@ -100,6 +100,9 @@ describe('INT-19: estorno pela tela só para lançamento avulso', () => {
       expect(podeEstornarPelaTela({ origem_destino: od })).toBe(true);
     }
     expect(podeEstornarPelaTela({ origem_destino: null })).toBe(true);
+    // saída de insumo da etapa de reforma de pasto é de documento: não se estorna linha a linha
+    expect(documentoDeOrigem({ origem_destino: 'REFORMA_PASTO' })).toEqual({ modulo: 'Pastos' });
+    expect(podeEstornarPelaTela({ origem_destino: 'REFORMA_PASTO' })).toBe(false);
     // linha de estorno (contra-lançamento): o botão não aparece
     const estorno = {
       origem_destino: 'Estorno de movimentação abc12345',

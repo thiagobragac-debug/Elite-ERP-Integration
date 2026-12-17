@@ -21,7 +21,6 @@ import { useTenant } from '../../contexts/TenantContext';
 import { getTodayStr } from '../../utils/date';
 import { showValidationAlert } from '../../utils/validationAlert';
 import {
-  CENTROS_CUSTO,
   FORMAS_PAGAMENTO_TITULO,
   validarTitulo,
   traduzirErroFinanceiro,
@@ -31,6 +30,8 @@ import {
 } from '../../pages/Finance/titulos';
 
 import { SearchableSelect } from './SearchableSelect';
+import { useCentrosCusto } from '../../pages/Finance/centrosCusto';
+import { gerarPixCopiaECola, lerLinhaDigitavel } from '../../lib/boletoPix';
 import { DateInput } from '../../components/Form/DateInput';
 
 interface TransactionFormProps {
@@ -94,6 +95,64 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   >([]);
   const [lotes, setLotes] = useState<{ id: string; nome: string }[]>([]);
   const [loading, setLoading] = useState(false);
+  const { opcoes: opcoesCentro, criar: criarCentro } = useCentrosCusto();
+  const [criandoCentro, setCriandoCentro] = useState(false);
+  const [linhaBoleto, setLinhaBoleto] = useState('');
+
+  /** FIN-18: colar a linha digitável preenche valor, vencimento e o documento (só despesa). */
+  const aplicarLinhaDigitavel = (texto: string) => {
+    setLinhaBoleto(texto);
+    const digitos = texto.replace(/\D/g, '');
+    if (digitos.length < 47) {
+      return;
+    }
+    const b = lerLinhaDigitavel(texto);
+    if (!b) {
+      toast.error(
+        'Linha digitável inválida: confira os números. (Boletos de água, luz e impostos, com 48 dígitos, ainda não são lidos.)'
+      );
+      return;
+    }
+    setFormData((f) => ({
+      ...f,
+      value: b.valor !== null ? String(b.valor) : f.value,
+      dueDate: b.vencimento || f.dueDate,
+      documentNumber: f.documentNumber || `Boleto ${b.codigoBarras.slice(-14, -10)}`,
+      paymentMethod: 'Boleto',
+    }));
+    toast.success(
+      b.valor !== null
+        ? 'Boleto lido: valor e vencimento preenchidos. Confira antes de salvar.'
+        : 'Boleto lido: sem valor impresso, informe o valor.'
+    );
+  };
+
+  /** FIN-18: PIX "copia e cola" do fornecedor selecionado, com o valor do lançamento. */
+  const copiarPix = async () => {
+    try {
+      if (!formData.entityId) {
+        return toast.error('Selecione o fornecedor primeiro.');
+      }
+      const { data: p, error } = await supabase
+        .from('parceiros')
+        .select('nome, chave_pix')
+        .eq('id', formData.entityId)
+        .maybeSingle();
+      if (error) {
+        throw error;
+      }
+      const codigo = gerarPixCopiaECola({
+        chave: String(p?.chave_pix || ''),
+        nome: String(p?.nome || ''),
+        valor: Number(formData.value) || null,
+      });
+      await navigator.clipboard.writeText(codigo);
+      toast.success('PIX copia e cola copiado.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : traduzirErroFinanceiro(err));
+    }
+  };
+  const [novoCentro, setNovoCentro] = useState('');
 
   const isPayable = type === 'payable';
 
@@ -166,6 +225,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       .from('contas_bancarias')
       .select('id, banco, descricao, saldo_atual')
       .eq('tenant_id', activeTenantId)
+      .neq('ativa', false)
       .order('banco');
     if (data) {
       setContas(data as any);
@@ -267,7 +327,19 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     }
   };
 
-  const optsCentro = [{ value: '', label: 'Não informado' }, ...CENTROS_CUSTO];
+  const handleCriarCentro = async () => {
+    try {
+      const codigo = await criarCentro(novoCentro.trim());
+      setFormData((f) => ({ ...f, costCenter: codigo }));
+      setNovoCentro('');
+      setCriandoCentro(false);
+      toast.success('Centro de custo criado.');
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    }
+  };
+
+  const optsCentro = [{ value: '', label: 'Não informado' }, ...opcoesCentro];
   // centro de custo vindo de documentos (ex.: "Frota: Trator X") não está na lista: mostra como está
   if (formData.costCenter && !optsCentro.some((o) => o.value === formData.costCenter)) {
     optsCentro.push({ value: formData.costCenter, label: formData.costCenter });
@@ -366,6 +438,25 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
           </div>
         </div>
 
+        {isPayable && !initialData && (
+          <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Receipt size={14} /> Linha digitável do boleto (opcional: cole para preencher)
+              </label>
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="numeric"
+                placeholder="00000.00000 00000.000000 00000.000000 0 00000000000000"
+                value={linhaBoleto}
+                onChange={(e) => aplicarLinhaDigitavel(e.target.value)}
+                maxLength={70}
+              />
+            </div>
+          </div>
+        )}
+
         <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
@@ -441,6 +532,29 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, costCenter: val })}
               options={optsCentro}
             />
+            {criandoCentro ? (
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <input
+                  className="tauze-input"
+                  style={{ flex: 1 }}
+                  placeholder="Nome do novo centro (ex.: Fazenda Santa Clara > Cria)"
+                  value={novoCentro}
+                  onChange={(e) => setNovoCentro(e.target.value)}
+                />
+                <button type="button" className="glass-btn secondary" onClick={handleCriarCentro}>
+                  CRIAR
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                style={{ marginTop: 8 }}
+                onClick={() => setCriandoCentro(true)}
+              >
+                + CRIAR CENTRO DE CUSTO
+              </button>
+            )}
           </div>
 
           <div className="tauze-field-group">
@@ -452,6 +566,16 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, paymentMethod: val })}
               options={FORMAS_PAGAMENTO_TITULO.map((f) => ({ value: f, label: f }))}
             />
+            {isPayable && formData.paymentMethod === 'PIX' && (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                style={{ marginTop: 8 }}
+                onClick={copiarPix}
+              >
+                COPIAR PIX DO FORNECEDOR
+              </button>
+            )}
           </div>
 
           <div className="tauze-field-group">

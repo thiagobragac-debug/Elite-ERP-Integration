@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { formatDateBR } from '../../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 
 interface Caso {
   id: string;
@@ -42,8 +42,7 @@ const STATUS: Record<Caso['status'], string> = {
 };
 const brl = (n: number) =>
   Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const hojeISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeISO = () => hojeBrasilia();
 const diasAtras = (d: number) =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000 - d * 86400000)
     .toISOString()
