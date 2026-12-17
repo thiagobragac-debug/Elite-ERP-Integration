@@ -36,8 +36,9 @@ import { DateInput } from '../../components/Form/DateInput';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
 import { useFonteMercado } from '../../hooks/useMercado';
+import { useMarketIndicadores } from '../../hooks/useMarketIndicadores';
 import {
-  MARKET_INDICATORS,
+  comSerie,
   dataLocalISO,
   formatarCotacao,
   hojeISO,
@@ -73,6 +74,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
+  const indicadores = useMarketIndicadores();
 
   // Date filters
   const [startDate, setStartDate] = useState('');
@@ -409,7 +411,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              {MARKET_INDICATORS.map((i) => (
+              {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
                   {rotuloIndicador(i, fonte.coletaAtiva)}
                 </option>

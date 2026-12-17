@@ -34,7 +34,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
 import { useFonteMercado } from '../../hooks/useMercado';
-import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { useMarketIndicadores } from '../../hooks/useMarketIndicadores';
+import { comSerie, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
 import { preencherVaosCurtos } from '../../lib/serieCotacoes';
 
 interface QuoteData {
@@ -47,6 +48,7 @@ export const MarketSeasonality: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
+  const indicadores = useMarketIndicadores();
 
   // Available years based on data
   const [datasSerie, setDatasSerie] = useState<string[]>([]);
@@ -410,7 +412,7 @@ export const MarketSeasonality: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              {MARKET_INDICATORS.map((i) => (
+              {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
                   {rotuloIndicador(i, fonte.coletaAtiva)}
                 </option>

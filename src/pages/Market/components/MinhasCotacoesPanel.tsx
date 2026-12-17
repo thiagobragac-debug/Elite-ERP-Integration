@@ -5,8 +5,9 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useMarketIndicadores } from '../../../hooks/useMarketIndicadores';
 import {
-  MARKET_INDICATORS,
+  deColeta,
   dataBR,
   formatarCotacao,
   hojeISO,
@@ -38,7 +39,8 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
   const { can } = usePermissions();
   const qc = useQueryClient();
   const arquivoRef = useRef<HTMLInputElement>(null);
-  const [indicador, setIndicador] = useState(MARKET_INDICATORS[0].id);
+  const indicadores = deColeta(useMarketIndicadores());
+  const [indicador, setIndicador] = useState('boi_gordo_cepea');
   const [dia, setDia] = useState(hojeISO());
   const [precoTxt, setPrecoTxt] = useState('');
   // null = ainda não escolheu: vale a fazenda aberta no topo da tela
@@ -190,7 +192,7 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
             <label>
               Produto
               <select value={indicador} onChange={(e) => setIndicador(e.target.value)}>
-                {MARKET_INDICATORS.map((i) => (
+                {indicadores.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.nome} ({i.unidade})
                   </option>

@@ -1,4 +1,37 @@
 import { supabase } from './supabase';
+import { indicadorPorId } from './marketIndicators';
+
+/** Série dos preços que o cliente digita (indicadores MANUAL); com mais de um por dia (fazendas), vale o primeiro. */
+const fetchPrecosManuais = async (
+  produto: string,
+  startDate: string | undefined,
+  endDate: string | undefined,
+  ascending: boolean
+) => {
+  let q = supabase
+    .from('mercado_precos_manuais' as never)
+    .select('date, value')
+    .eq('produto', produto)
+    .order('date', { ascending })
+    .limit(5000);
+  if (startDate) {
+    q = q.gte('date', startDate);
+  }
+  if (endDate) {
+    q = q.lte('date', endDate);
+  }
+  const { data, error } = await q;
+  if (error) {
+    throw error;
+  }
+  const porDia = new Map<string, { date: string; value: number }>();
+  for (const r of (data ?? []) as unknown as { date: string; value: number }[]) {
+    if (!porDia.has(r.date)) {
+      porDia.set(r.date, { date: r.date, value: Number(r.value) });
+    }
+  }
+  return [...porDia.values()];
+};
 
 /**
  * Fetches market quotes using pagination to bypass the 1000 max-rows limit.
@@ -19,6 +52,9 @@ export const fetchHistoricalQuotes = async (
   ascending = true,
   origem: 'principal' | 'cliente' = 'principal'
 ) => {
+  if (indicadorPorId(indicator)?.origem === 'MANUAL') {
+    return fetchPrecosManuais(indicator, startDate, endDate, ascending);
+  }
   let allData: any[] = [];
   let hasMore = true;
   let start = 0;
