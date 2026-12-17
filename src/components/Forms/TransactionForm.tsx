@@ -166,6 +166,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       .from('contas_bancarias')
       .select('id, banco, descricao, saldo_atual')
       .eq('tenant_id', activeTenantId)
+      .neq('ativa', false)
       .order('banco');
     if (data) {
       setContas(data as any);

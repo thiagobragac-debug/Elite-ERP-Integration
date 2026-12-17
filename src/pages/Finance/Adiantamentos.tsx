@@ -386,6 +386,7 @@ const NovoAdiantamentoPanel: React.FC<{
         .from('contas_bancarias')
         .select('id, banco, conta')
         .eq('tenant_id', tenantId!)
+        .neq('ativa', false)
         .order('banco');
       return rows || [];
     },

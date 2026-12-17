@@ -101,6 +101,7 @@ export const ContaPagarCampos: React.FC<ContaPagarCamposProps> = ({
       .from('contas_bancarias')
       .select('id, banco, descricao')
       .eq('tenant_id', activeTenantId)
+      .neq('ativa', false)
       .order('descricao')
       .then(({ data }) => {
         if (ativo) {

@@ -102,6 +102,7 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
           .from('contas_bancarias')
           .select('id, banco, descricao, saldo_atual, limite_credito')
           .eq('tenant_id', activeTenantId)
+          .neq('ativa', false)
           .order('banco'),
       ]);
       if (!ativo) {
