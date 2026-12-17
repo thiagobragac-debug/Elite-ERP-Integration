@@ -774,6 +774,15 @@ export const Contracts: React.FC = () => {
             <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
               {item.status === 'active' ? 'Vigente' : 'Concluído'}
             </span>
+            {item.status !== 'active' && item.encerramento_motivo && (
+              <span
+                className="status-pill info"
+                style={{ fontSize: 9 }}
+                title={item.encerramento_obs || ''}
+              >
+                {item.encerramento_motivo === 'ENTREGA' ? 'POR ENTREGA' : 'ENCERRADO À MÃO'}
+              </span>
+            )}
             {item.aprovacao && item.aprovacao !== 'APROVADO' && (
               <span
                 className="status-pill danger"
@@ -1189,6 +1198,7 @@ export const Contracts: React.FC = () => {
         contrato={executionContract}
         podeEscrever={podeEscrever}
         podeExcluir={podeExcluir}
+        onAlterado={() => queryClient.invalidateQueries({ queryKey: ['contracts'] })}
       />
     </div>
   );

@@ -628,20 +628,6 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               required
             />
           </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Activity size={14} /> Situação
-            </label>
-            <SearchableSelect
-              value={formData.status}
-              onChange={(val: any) => setFormData({ ...formData, status: val })}
-              options={[
-                { value: 'active', label: 'Vigente' },
-                { value: 'completed', label: 'Encerrado' },
-              ]}
-            />
-          </div>
         </div>
 
         <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
