@@ -339,12 +339,21 @@ export const MaintenanceManagement: React.FC = () => {
           style={{ display: activeTab === 'PLANS' ? 'none' : undefined }}
         >
           <button
+            type="button"
+            title="Filtros avançados"
+            aria-label="Filtros avançados"
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
             onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
           >
             <Filter size={20} />
           </button>
-          <button className="icon-btn-secondary" onClick={() => handleExport('excel')}>
+          <button
+            type="button"
+            className="icon-btn-secondary"
+            title="Exportar as ordens do filtro (Excel)"
+            aria-label="Exportar as ordens do filtro (Excel)"
+            onClick={() => handleExport('excel')}
+          >
             <FileText size={20} />
           </button>
         </div>
