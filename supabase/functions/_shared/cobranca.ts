@@ -536,3 +536,32 @@ export async function confirmarEventoPagarmeNaApi(
   const evento = normalizarEventoPagarme({ id: `${tipo}:${id}`, type: tipo, data: real });
   return { ok: true, evento };
 }
+
+/** Texto para o cliente quando o cupom digitado não vale (motivo vem de fn_saas_cupom_motivo / fn_saas_calcular_troca_plano). */
+export function mensagemDoCupom(motivo: unknown): string | null {
+  switch (motivo) {
+    case null:
+    case undefined:
+    case '':
+      return null;
+    case 'invalido':
+      return 'Cupom não encontrado. Confira o código digitado.';
+    case 'encerrado':
+      return 'Este cupom não está mais valendo.';
+    case 'plano':
+      return 'Este cupom não vale para o plano escolhido.';
+    case 'ja_usado':
+      return 'Sua empresa já usou este cupom.';
+    case 'esgotado':
+      return 'Este cupom atingiu o limite de usos.';
+    case 'so_inicio':
+      return 'O cupom vale só na contratação ou no início de um ciclo, não em upgrade no meio do ciclo.';
+    default:
+      return 'Não foi possível aplicar o cupom.';
+  }
+}
+
+/** Cupom digitado pelo cliente: texto sem espaços nas pontas e até 40 caracteres; vazio = nenhum. */
+export function cupomDoCorpo(valor: unknown): string {
+  return typeof valor === 'string' ? valor.trim().slice(0, 40) : '';
+}

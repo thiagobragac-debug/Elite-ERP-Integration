@@ -15,6 +15,14 @@ interface Props {
   tituloErro?: string;
   /** erro ao simular (sem simulação não há o que confirmar) */
   erro?: string | null;
+  /** Cupom de desconto (só no início de ciclo): o campo aparece quando informado e a simulação é de início de ciclo */
+  cupom?: {
+    valor: string;
+    aoMudar: (valor: string) => void;
+    aoAplicar: () => void;
+    /** o que foi aplicado na última simulação (vazio = nenhum) */
+    aplicado: string;
+  };
   carregando: boolean;
   onConfirmar: () => void;
   onClose: () => void;
@@ -32,6 +40,7 @@ export const ConfirmarAlteracaoModal: React.FC<Props> = ({
   tituloCalculando = 'Calculando a troca…',
   tituloErro = 'Não foi possível trocar de plano',
   erro,
+  cupom,
   carregando,
   onConfirmar,
   onClose,
@@ -40,6 +49,11 @@ export const ConfirmarAlteracaoModal: React.FC<Props> = ({
     return null;
   }
   const texto = textoPronto ?? (simulacao ? textoDaTroca(simulacao) : null);
+  const mostrarCupom =
+    !!cupom && !textoPronto && simulacao?.tipo === 'inicio' && !simulacao.bloqueio;
+  const cupomRecusado = mostrarCupom && !!cupom?.aplicado && !!simulacao?.cupom_mensagem;
+  const cupomPendente =
+    mostrarCupom && cupom!.valor.trim().toUpperCase() !== cupom!.aplicado.trim().toUpperCase();
   return createPortal(
     <div
       role="dialog"
@@ -100,6 +114,74 @@ export const ConfirmarAlteracaoModal: React.FC<Props> = ({
               {l}
             </p>
           ))}
+          {mostrarCupom && cupom && (
+            <div style={{ display: 'grid', gap: 6, marginTop: 4 }}>
+              <label
+                htmlFor="cupom-de-desconto"
+                style={{ fontSize: 13, color: 'hsl(var(--text-secondary))' }}
+              >
+                Tem um cupom de desconto?
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  id="cupom-de-desconto"
+                  value={cupom.valor}
+                  maxLength={40}
+                  autoComplete="off"
+                  onChange={(e) => cupom.aoMudar(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && cupomPendente && !carregando) {
+                      e.preventDefault();
+                      cupom.aoAplicar();
+                    }
+                  }}
+                  placeholder="Digite o código"
+                  style={{
+                    flex: 1,
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    border: '1px solid hsl(var(--border))',
+                    background: 'transparent',
+                    color: 'hsl(var(--text-main))',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={cupom.aoAplicar}
+                  disabled={carregando || !cupomPendente}
+                  style={{
+                    padding: '9px 14px',
+                    borderRadius: 10,
+                    border: '1px solid hsl(var(--border))',
+                    background: 'transparent',
+                    color: 'hsl(var(--text-main))',
+                    cursor: carregando || !cupomPendente ? 'not-allowed' : 'pointer',
+                    opacity: carregando || !cupomPendente ? 0.5 : 1,
+                  }}
+                >
+                  Aplicar
+                </button>
+              </div>
+              {cupomRecusado && (
+                <p
+                  role="alert"
+                  style={{ margin: 0, fontSize: 13, color: 'hsl(var(--danger, 0 70% 50%))' }}
+                >
+                  {simulacao?.cupom_mensagem}
+                </p>
+              )}
+              {!cupomRecusado && cupom.aplicado && !cupomPendente && (
+                <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-secondary))' }}>
+                  Cupom {cupom.aplicado} aplicado.
+                </p>
+              )}
+              {cupomPendente && cupom.valor.trim() && (
+                <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-secondary))' }}>
+                  Clique em Aplicar para ver o novo valor.
+                </p>
+              )}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
             <button
               onClick={onClose}
@@ -118,7 +200,7 @@ export const ConfirmarAlteracaoModal: React.FC<Props> = ({
             {texto?.podeConfirmar && (
               <button
                 onClick={onConfirmar}
-                disabled={carregando}
+                disabled={carregando || cupomRecusado || cupomPendente}
                 style={{
                   padding: '10px 16px',
                   borderRadius: 10,
@@ -127,7 +209,7 @@ export const ConfirmarAlteracaoModal: React.FC<Props> = ({
                   color: 'hsl(var(--primary-foreground, 0 0% 100%))',
                   fontWeight: 600,
                   cursor: carregando ? 'wait' : 'pointer',
-                  opacity: carregando ? 0.6 : 1,
+                  opacity: carregando || cupomRecusado || cupomPendente ? 0.6 : 1,
                 }}
               >
                 {carregando ? 'Aguarde…' : texto.rotuloConfirmar}
