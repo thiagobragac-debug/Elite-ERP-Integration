@@ -18,6 +18,7 @@ import {
   Info,
   DollarSign,
   Undo2,
+  HandCoins,
 } from 'lucide-react';
 import { formatDateBR } from '../../utils/date';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
@@ -40,6 +41,7 @@ import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeMod
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { DesfazerBaixaModal } from './components/DesfazerBaixaModal';
+import { IndenizacaoModal, temIndenizacaoEsperada } from './components/IndenizacaoModal';
 import { BrincoComLink, FichaReprodutiva } from './components/FichaReprodutiva';
 import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -124,6 +126,7 @@ export const AnimalDetail: React.FC = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isManejoModalOpen, setIsManejoModalOpen] = useState(false);
   const [isDesfazerBaixaOpen, setIsDesfazerBaixaOpen] = useState(false);
+  const [isIndenizacaoOpen, setIsIndenizacaoOpen] = useState(false);
   const [isExtratoModalOpen, setIsExtratoModalOpen] = useState(false);
 
   // Fetch animal info
@@ -1196,6 +1199,11 @@ export const AnimalDetail: React.FC = () => {
                   ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
                   : ''}
                 {animal.baixa_documento ? ` · doc. ${animal.baixa_documento}` : ''}
+                {temIndenizacaoEsperada(animal)
+                  ? animal.baixa_indenizacao_recebida_em
+                    ? ` · indenização recebida ${formatCurrency(Number(animal.baixa_indenizacao_recebida_valor))}`
+                    : ' · indenização a receber'
+                  : ''}
                 {animal.data_nascimento
                   ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
                   : ''}
@@ -1243,6 +1251,14 @@ export const AnimalDetail: React.FC = () => {
             >
               <FileText size={18} />
             </button>
+            {can('financeiro', 'write') && temIndenizacaoEsperada(animal) && (
+              <button className="glass-btn secondary" onClick={() => setIsIndenizacaoOpen(true)}>
+                <HandCoins size={18} />{' '}
+                {animal.baixa_indenizacao_recebida_em
+                  ? 'DESFAZER INDENIZAÇÃO'
+                  : 'REGISTRAR INDENIZAÇÃO'}
+              </button>
+            )}
             {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
               <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
                 <Undo2 size={18} /> DESFAZER BAIXA
@@ -1956,6 +1972,21 @@ export const AnimalDetail: React.FC = () => {
         onSubmit={handleEditSubmit}
         initialData={animal}
         loading={isSubmitting}
+      />
+      <IndenizacaoModal
+        isOpen={isIndenizacaoOpen}
+        onClose={() => setIsIndenizacaoOpen(false)}
+        animal={animal ?? null}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(acao) => {
+          setIsIndenizacaoOpen(false);
+          queryClient.invalidateQueries({ queryKey: ['animal', id] });
+          toast.success(
+            acao === 'registrada'
+              ? '✅ Indenização registrada como recebida.'
+              : '✅ Recebimento da indenização desfeito.'
+          );
+        }}
       />
       <DesfazerBaixaModal
         isOpen={isDesfazerBaixaOpen}

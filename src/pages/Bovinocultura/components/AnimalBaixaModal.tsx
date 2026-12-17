@@ -99,6 +99,12 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const individual = elegiveis.length === 1;
   const pesoNum = parseFloat(peso.replace(',', '.'));
   const valorNum = parseFloat(valor.replace(',', '.'));
+  // Indenização (morte/extravio) exige o laudo ou B.O.; o servidor também recusa sem ele.
+  const laudoFaltando =
+    (tipo === 'MORTE' || tipo === 'ROUBO_EXTRAVIO') &&
+    individual &&
+    valorNum > 0 &&
+    documento.trim().length < 3;
   const pesoFaltando = tipo === 'ABATE_INTERNO' && individual && !(pesoNum > 0);
   const loteSemPeso = tipo === 'ABATE_INTERNO' && elegiveis.length > 1;
   const bloqueado =
@@ -106,6 +112,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
     dataInvalida ||
     excedeLimite ||
     causaFaltando ||
+    laudoFaltando ||
     pesoFaltando ||
     loteSemPeso;
 
@@ -173,7 +180,11 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       submitLabel="Confirmar baixa"
       loading={salvando}
       submitDisabled={bloqueado}
-      submitDisabledHint="Preencha tipo, data e causa para confirmar"
+      submitDisabledHint={
+        laudoFaltando
+          ? 'Indenização exige o nº do laudo ou B.O.'
+          : 'Preencha tipo, data e causa para confirmar'
+      }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div className="tauze-field-group">
@@ -267,7 +278,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
               </div>
             )}
             <div className="tauze-field-group">
-              <label className="tauze-label">Nº do laudo / B.O.</label>
+              <label className="tauze-label">Nº do laudo / B.O.{laudoFaltando ? ' *' : ''}</label>
               <input
                 className="tauze-input"
                 maxLength={60}
