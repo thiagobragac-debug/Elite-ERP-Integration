@@ -7,14 +7,21 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fazendaFoiConfigurada, montarPassos } from './passosDeImplantacao';
 
-type TabelaContada =
-  | 'pastos'
-  | 'lotes'
-  | 'animais'
-  | 'contas_bancarias'
-  | 'depositos'
-  | 'movimentacoes_estoque'
-  | 'profiles';
+type TabelaContada = 'pastos' | 'lotes' | 'animais' | 'contas_bancarias' | 'depositos' | 'profiles';
+
+/** Entradas de "Estoque inicial" já lançadas (o razão só cresce, então basta contar). */
+async function contarSaldosIniciais(tenantId: string) {
+  const { count, error } = await supabase
+    .from('movimentacoes_estoque')
+    .select('id', { count: 'exact', head: true })
+    .eq('tenant_id', tenantId)
+    .eq('tipo', 'ENTRADA')
+    .eq('motivo', 'ESTOQUE_INICIAL');
+  if (error) {
+    throw error;
+  }
+  return count ?? 0;
+}
 
 async function contar(tabela: TabelaContada, tenantId: string, semExcluidos: boolean) {
   let q = supabase
@@ -59,7 +66,7 @@ export const PrimeirosPassos: React.FC = () => {
           contar('animais', t, true),
           contar('contas_bancarias', t, false),
           contar('depositos', t, false),
-          contar('movimentacoes_estoque', t, false),
+          contarSaldosIniciais(t),
           contar('profiles', t, false),
         ]);
       if (tenantRes.error) {
@@ -78,7 +85,7 @@ export const PrimeirosPassos: React.FC = () => {
           animais,
           contas,
           depositos,
-          movimentosEstoque: estoque,
+          saldosIniciais: estoque,
           usuarios,
         }),
       };
