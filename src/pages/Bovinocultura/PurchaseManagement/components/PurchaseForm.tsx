@@ -1249,6 +1249,21 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       if (gerarFinanceiro) {
         const contaFrete = gerarContaFrete(loteCompraId, nf, formData);
         const contaComissao = gerarContaComissao(loteCompraId, nf, formData);
+        // CPA-09: frete FOB e comissão viram título a pagar, e o título precisa de um terceiro (para pagar e para o informe)
+        if (contaFrete && !formData.transportadora.trim()) {
+          showValidationAlert(
+            'Informe a transportadora: o frete FOB gera um título a pagar e precisa de um terceiro. Se o frete for da frota própria, lance-o na Frota e deixe o valor do frete em branco aqui.'
+          );
+          setActiveEtapa('destino');
+          return;
+        }
+        if (contaComissao && !formData.nome_corretor.trim()) {
+          showValidationAlert(
+            'Informe o corretor/leiloeiro: a comissão gera um título a pagar e precisa de um terceiro.'
+          );
+          setActiveEtapa('negociacao');
+          return;
+        }
         const parcelas = [
           ...gerarParcelasCompra(loteCompraId, nf, formData),
           ...(contaFrete ? [contaFrete] : []),
@@ -1298,6 +1313,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           if (novo?.id) {
             parceiroPorNome.set(nome.toLowerCase(), novo.id);
           }
+        }
+        const semTerceiro = parcelas.find(
+          (p) =>
+            p.semFornecedor && !parceiroPorNome.get((p.parceiroNome || '').trim().toLowerCase())
+        );
+        if (semTerceiro) {
+          showValidationAlert(
+            `Não foi possível cadastrar ${semTerceiro.parceiroNome || 'o terceiro'} como parceiro. Cadastre-o em Parceiros e tente de novo: o título de frete/comissão precisa de um fornecedor.`
+          );
+          return;
         }
         // O custo é da fazenda que recebe os animais (não da fazenda aberta na tela).
         contasPayload = parcelas.map((p) => ({
