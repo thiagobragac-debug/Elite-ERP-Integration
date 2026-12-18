@@ -824,3 +824,15 @@ Legenda: **A** visto na tela · **B** só SQL/teste/código · **C** não feito 
 - **Resíduo ZZ13 corrigido pela tela (17/12):** ajuste de saída de 40 kg (ZZ13 Milho / ZZ13 Dep, motivo "Ajuste de Estoque"), saldo 1.030 → 990 kg. Migration **20270403290000** (justificativa do evento DEVOLUCAO em pt-BR com `fmt_brl`; guard md5 do corpo vivo `599b7ef6fce025e0348961f380334618`, que tem CR; cenário `cenario_pct35b_devolucao_ptbr.sql` OK em rollback; aplicada em 17/12, lote 32).
 
 **Status final do PCT-35 (17/12/2026):** sem migrations pendentes (250000, 260000, 270000, 280000 e 290000 aplicadas; conferido no vivo: cancelar_nota_saida recusa nota com devolução e a justificativa da devolução usa fmt_brl). Itens B restantes: VEN-07, VEN-11 encerrar, FIN-17, FIN-19 .1/.3/.4/.5/.6, REL-06; D: FIN-18 fases 2–5, REL-04, contador (Funrural na venda e devolução), contrato B3.
+
+### PCT-33 — 2ª rodada (2026-12-18)
+Migrations novas, nesta ordem (ensaiadas em rollback, NÃO aplicadas): 20270419190000 (CPA-07), 20270419200000 (CPA-08), 20270419210000 (CPA-10), 20270419220000 (CONF-04/05). 180000 (CPA-04/05) já aplicada.
+| ID | Estado | Nota |
+|---|---|---|
+| CPA-07 | B (SQL-teste 5/5) | job diário pg_cron 06:00 UTC + tela vale p/ escrita em qualquer módulo |
+| CPA-08 | B (9/9; regressões compras 35/35 e 8/8) | tipo/série/chave NF-e (DV), desconto, item, cancelar remove nota própria, NF já lançada vincula |
+| CPA-09 | B parcial | exige transportadora/corretor cadastrados; "FOB frota própria" -> D (decisão do dono) |
+| CPA-10 | B (10/10 + vitest) | RPC + janela de identificação; faltam importação por planilha e selo "provisório" na lista |
+| CPA-11 | já feito (275786ee) | entrada rápida |
+| CONF-04 | B (8/8; regressão CONF-06 7/7) | tabela currais, curral_id, peso de entrada pelas pesagens ≤15 d do lote (aviso >5%); lotação m²/cab e cocho cm/cab só quando cadastrados |
+| CONF-05 | B | fases por parâmetro (Config > Bovinocultura), plano de dietas no check-in e aviso no trato (BatchFeedForm) |
