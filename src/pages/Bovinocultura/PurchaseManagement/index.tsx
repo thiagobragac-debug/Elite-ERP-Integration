@@ -543,7 +543,7 @@ export const PurchaseManagement: React.FC = () => {
         const ef = await desfazerEfeitos(item);
         const ok = await confirm({
           title: 'Cancelar esta compra?',
-          description: `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A compra fica no histórico como Cancelada (a nota de entrada, se houver, é mantida).`,
+          description: `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A compra fica no histórico como Cancelada (a nota de entrada que esta compra criou é removida; uma nota já lançada e apenas vinculada é mantida).`,
           confirmText: 'Cancelar compra',
           cancelText: 'Voltar',
           variant: 'danger',

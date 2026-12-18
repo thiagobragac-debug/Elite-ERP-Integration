@@ -99,6 +99,10 @@ const INITIAL_FORM = {
   fornecedor_nome: '' as string,
   data_compra: hojeBrasilia(),
   nota_fiscal: '' as string,
+  nota_tipo_documento: '' as string,
+  nota_serie: '' as string,
+  nota_chave: '' as string,
+  nota_existente_id: '' as string,
   gta_numero: '' as string,
   gta_serie: '' as string,
   gta_emissao: '' as string,
@@ -540,6 +544,44 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     }
   }
 
+  // CPA-08: notas de entrada do fornecedor, para vincular quando a NF já foi lançada
+  const [notasExistentes, setNotasExistentes] = useState<
+    { id: string; numero_nota: string; data_emissao: string | null; valor_liquido: number | null }[]
+  >([]);
+  useEffect(() => {
+    if (
+      formData.integracao_financeira !== 'existing' ||
+      !formData.fornecedor_id ||
+      !activeTenantId
+    ) {
+      setNotasExistentes([]);
+      return;
+    }
+    let vivo = true;
+    supabase
+      .from('notas_entrada')
+      .select('id, numero_nota, data_emissao, valor_liquido')
+      .eq('tenant_id', activeTenantId)
+      .eq('fornecedor_id', formData.fornecedor_id)
+      .order('data_emissao', { ascending: false })
+      .limit(100)
+      .then(({ data }) => {
+        if (vivo) {
+          setNotasExistentes(
+            (data as {
+              id: string;
+              numero_nota: string;
+              data_emissao: string | null;
+              valor_liquido: number | null;
+            }[]) ?? []
+          );
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [formData.integracao_financeira, formData.fornecedor_id, activeTenantId]);
+
   // ── Load remote data ──
   useEffect(() => {
     if (!isOpen || !activeTenantId) {
@@ -975,6 +1017,17 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           setActiveEtapa('negociacao');
           return;
         }
+        if (
+          !isEdit &&
+          formData.integracao_financeira === 'existing' &&
+          !formData.nota_existente_id
+        ) {
+          showValidationAlert(
+            'Escolha a nota de entrada já lançada deste fornecedor (etapa Peso & Financeiro).'
+          );
+          setActiveEtapa('financeiro');
+          return;
+        }
         if (!isEdit && formData.integracao_financeira !== 'existing') {
           const { data: dupNf, error: dupNfErr } = await supabase
             .from('notas_entrada')
@@ -1172,19 +1225,25 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               peso_atual: pesoMedio || null,
             }));
 
+      const valorBrutoNota = parseFloat(formData.valor_total) || 0;
       const notaPayload =
-        nf && gerarFinanceiro
-          ? {
-              fazenda_id: fazendaId,
-              fornecedor_id: formData.fornecedor_id,
-              numero_nota: nf,
-              data_emissao: formData.data_compra,
-              data_entrada: formData.data_chegada || formData.data_compra,
-              valor_liquido: parseFloat(formData.valor_total) || 0,
-              valor_total: parseFloat(formData.valor_total) || 0,
-              observacoes: '📦 [Origem: Pecuária / Recepção de Gado]',
-            }
-          : null;
+        formData.integracao_financeira === 'existing' && formData.nota_existente_id
+          ? { nota_existente_id: formData.nota_existente_id }
+          : nf && gerarFinanceiro
+            ? {
+                fazenda_id: fazendaId,
+                fornecedor_id: formData.fornecedor_id,
+                numero_nota: nf,
+                serie: formData.nota_serie.trim() || null,
+                tipo_documento: formData.nota_tipo_documento || null,
+                chave_acesso: formData.nota_chave.replace(/\D/g, '') || null,
+                data_emissao: formData.data_compra,
+                data_entrada: formData.data_chegada || formData.data_compra,
+                // o servidor recalcula o líquido (bruto − desconto); aqui vai só o bruto
+                valor_total: valorBrutoNota,
+                observacoes: '📦 [Origem: Pecuária / Recepção de Gado]',
+              }
+            : null;
 
       let contasPayload: Record<string, any>[] = [];
       if (gerarFinanceiro) {
@@ -1820,6 +1879,51 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     onChange={(e) => set('nota_fiscal', e.target.value)}
                   />
                 </div>
+
+                {/* CPA-08: documento da entrada (tipo, série e chave de acesso) */}
+                {!initialData &&
+                  formData.integracao_financeira === 'new' &&
+                  formData.nota_fiscal.trim() && (
+                    <>
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">Tipo de documento</label>
+                        <select
+                          className="tauze-input"
+                          value={formData.nota_tipo_documento}
+                          onChange={(e) => set('nota_tipo_documento', e.target.value)}
+                        >
+                          <option value="">Selecione...</option>
+                          <option value="NFE">NF-e</option>
+                          <option value="NOTA_PRODUTOR">Nota de produtor rural</option>
+                          <option value="SEM_NOTA">Sem nota</option>
+                        </select>
+                      </div>
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">Série</label>
+                        <input
+                          type="text"
+                          className="tauze-input"
+                          placeholder="Ex: 1"
+                          value={formData.nota_serie}
+                          onChange={(e) => set('nota_serie', e.target.value)}
+                        />
+                      </div>
+                      {formData.nota_tipo_documento === 'NFE' && (
+                        <div className="tauze-field-group">
+                          <label className="tauze-label">Chave de acesso (44 dígitos)</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            className="tauze-input"
+                            placeholder="Opcional; se informada, o dígito verificador é conferido"
+                            value={formData.nota_chave}
+                            maxLength={54}
+                            onChange={(e) => set('nota_chave', e.target.value)}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
 
                 {/* Previsão de chegada */}
                 <div className="tauze-field-group">
@@ -2512,6 +2616,36 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     );
                   })}
                 </div>
+
+                {!initialData && formData.integracao_financeira === 'existing' && (
+                  <div className="tauze-field-group" style={{ marginBottom: '16px' }}>
+                    <label className="tauze-label">Nota de entrada já lançada (obrigatória)</label>
+                    <select
+                      className="tauze-input"
+                      value={formData.nota_existente_id}
+                      onChange={(e) => set('nota_existente_id', e.target.value)}
+                    >
+                      <option value="">
+                        {formData.fornecedor_id
+                          ? notasExistentes.length
+                            ? 'Selecione a nota...'
+                            : 'Nenhuma nota de entrada deste fornecedor'
+                          : 'Escolha o fornecedor na etapa 1'}
+                      </option>
+                      {notasExistentes.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          NF {n.numero_nota}
+                          {n.data_emissao
+                            ? ` · ${n.data_emissao.split('-').reverse().join('/')}`
+                            : ''}
+                          {n.valor_liquido != null
+                            ? ` · R$ ${Number(n.valor_liquido).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Forma de pagamento — condicional */}
                 {!initialData && formData.integracao_financeira === 'new' && (
