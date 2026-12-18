@@ -16,6 +16,7 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
 import { getTodayStr } from '../../utils/date';
+import { CATEGORIAS_SEMEN } from '../../constants/livestock';
 import './ProductForm.css';
 
 import { useTenant } from '../../contexts/TenantContext';
@@ -122,6 +123,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       embalagens: [] as { id?: string; descricao: string; fator: number }[],
       codigo: '',
       principio_ativo: '',
+      raca_semen: '',
       classe_terapeutica: '',
       via_aplicacao: '',
       dose_padrao: '',
@@ -140,6 +142,31 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+
+  // Sêmen informa a raça do touro doador, tirada da mesma lista do cadastro de animais.
+  const [racas, setRacas] = useState<string[]>([]);
+  const ehSemen = formData.tipo === 'produto' && CATEGORIAS_SEMEN.test(formData.categoria || '');
+  useEffect(() => {
+    if (!isOpen || !ehSemen || !activeTenantId) {
+      return;
+    }
+    let vivo = true;
+    supabase
+      .from('categorias_sistema')
+      .select('nome')
+      .eq('tenant_id', activeTenantId)
+      .eq('modulo', 'racas')
+      .eq('is_active', true)
+      .order('nome')
+      .then(({ data }) => {
+        if (vivo) {
+          setRacas((data || []).map((r: { nome: string }) => r.nome));
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [isOpen, ehSemen, activeTenantId]);
 
   // Derived State (Capital Imobilizado)
   // No cadastro novo o estoque inicial entra pelo custo padrão; na edição vale o custo médio real.
@@ -367,6 +394,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           (initialData.embalagens as { id?: string; descricao: string; fator: number }[]) || [],
         codigo: initialData.codigo || '',
         principio_ativo: initialData.principio_ativo || '',
+        raca_semen: initialData.raca_semen || '',
         classe_terapeutica: initialData.classe_terapeutica || '',
         via_aplicacao: initialData.via_aplicacao || '',
         dose_padrao: initialData.dose_padrao?.toString() || '',
@@ -853,6 +881,36 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 value={formData.cnae_associado}
                 onChange={(e) => setFormData({ ...formData, cnae_associado: e.target.value })}
               />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {ehSemen && (
+        <section className="tauze-form-section animate-slide-up" style={{ margin: 0 }}>
+          <div className="tauze-section-header">
+            <div className="tauze-section-badge">SÊMEN</div>
+            <h4 className="tauze-section-title">Raça do touro</h4>
+          </div>
+          <div className="tauze-input-grid grid-col-3">
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="produto-raca-semen">
+                Raça do touro doador
+              </label>
+              <SearchableSelect
+                value={formData.raca_semen || ''}
+                onChange={(v) => setFormData({ ...formData, raca_semen: v })}
+                options={[
+                  { value: '', label: 'Não informada' },
+                  ...Array.from(new Set([formData.raca_semen, ...racas].filter(Boolean))).map(
+                    (r) => ({ value: String(r), label: String(r) })
+                  ),
+                ]}
+              />
+              <small style={{ color: 'hsl(var(--text-muted))' }}>
+                A cria nascida deste sêmen recebe a raça cruzada (ou a do pai) sem precisar
+                confirmar. Sem a raça, o cadastro da cria fica marcado "raça a confirmar".
+              </small>
             </div>
           </div>
         </section>

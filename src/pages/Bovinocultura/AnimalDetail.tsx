@@ -1397,7 +1397,8 @@ export const AnimalDetail: React.FC = () => {
                   : ''
               }.`,
             animal.brinco_provisorio && 'Brinco provisório: troque na marcação.',
-            animal.raca_a_confirmar && 'Raça a confirmar: o pai não tem raça cadastrada.',
+            animal.raca_a_confirmar &&
+              'Raça a confirmar: nem o touro nem o sêmen usados têm raça cadastrada (informe a raça do touro no rebanho ou a raça do sêmen no cadastro do produto).',
           ]
             .filter(Boolean)
             .join(' ')}
