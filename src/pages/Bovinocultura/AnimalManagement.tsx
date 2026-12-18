@@ -1985,6 +1985,15 @@ export const AnimalManagement: React.FC = () => {
                                   }}
                                 >
                                   #{a.brinco}
+                                  {a.brinco_provisorio && (
+                                    <span
+                                      className="status-pill pending"
+                                      title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
+                                      style={{ fontSize: '9px', padding: '2px 6px' }}
+                                    >
+                                      PROVISÓRIO
+                                    </span>
+                                  )}
                                   <span
                                     style={{
                                       fontSize: '9px',
