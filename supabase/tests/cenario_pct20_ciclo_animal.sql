@@ -85,9 +85,17 @@ BEGIN
 
   -- REB-04 ─ lote sempre com histórico ───────────────────────────────────────
   SELECT count(*) INTO n FROM historico_movimentacao_animal WHERE animal_id = a;
-  UPDATE animais SET lote_id = L2 WHERE id = a;   -- edição direta, como a tela fazia
+  -- PCT-20g: a edição direta de lote_id (como a tela fazia) agora é recusada pelo gatilho; o histórico nasce da RPC.
+  BEGIN
+    UPDATE animais SET lote_id = L2 WHERE id = a;
+    x := 0;
+  EXCEPTION WHEN OTHERS THEN
+    x := CASE WHEN SQLERRM LIKE '%Movimentar animais%' THEN 1 ELSE 0 END;
+  END;
+  INSERT INTO _r(ok,teste,detalhe) VALUES (x = 1, 'REB-04 UPDATE direto de lote_id é recusado (PCT-20g)', x::text);
+  j := relocate_animals(ARRAY[a], L1, L2, h, 'Alteração direta de lote', T, U, true);
   SELECT count(*) INTO x FROM historico_movimentacao_animal WHERE animal_id = a AND lote_origem_id = L1 AND lote_destino_id = L2 AND motivo = 'Alteração direta de lote';
-  INSERT INTO _r(ok,teste,detalhe) VALUES (x = 1, 'REB-04 UPDATE direto de lote_id grava o histórico', x::text);
+  INSERT INTO _r(ok,teste,detalhe) VALUES (x = 1, 'REB-04 mudança de lote pela RPC grava o histórico', x::text);
   j := relocate_animals(ARRAY[a], L2, L1, h, 'ZZ20', T, U, true);
   SELECT count(*) INTO x FROM historico_movimentacao_animal WHERE animal_id = a AND lote_destino_id = L1 AND created_at = now();
   INSERT INTO _r(ok,teste,detalhe) VALUES (x = 1, 'REB-04 remanejamento pela RPC não duplica o histórico', x::text || ' ' || left(j::text, 80));

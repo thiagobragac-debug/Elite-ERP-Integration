@@ -234,7 +234,7 @@ export const AuditLog: React.FC = () => {
           raca: formData.raca,
           sexo: formData.sexo,
           data_nascimento: formData.data_nascimento,
-          lote_id: formData.lote_id,
+          // REB-04: o lote só muda por Movimentar animais (o gatilho recusa a troca direta)
           status: formData.status,
           peso_inicial: formData.peso_inicial,
           pelagem: formData.pelagem,
@@ -1393,7 +1393,7 @@ export const AuditLog: React.FC = () => {
                 raca: formData.raca,
                 sexo: formData.sexo,
                 data_nascimento: formData.data_nascimento,
-                lote_id: formData.lote_id,
+                // REB-04: o lote só muda por Movimentar animais (o gatilho recusa a troca direta)
                 status: formData.status,
                 peso_inicial: formData.peso_inicial,
                 pelagem: formData.pelagem,
