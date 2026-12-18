@@ -1894,6 +1894,25 @@ export const animais: ReportHandler = async (
     // Correct: compute from page data rows with peso > 0 as JS fallback
     const rpcAvgWeight = Number(statsRes.data?.avg_weight || 0);
     const pageRows: any[] = dataRes.data || [];
+    // CPA-10: a view do painel não traz brinco_provisorio; busca só os da página (1 consulta leve).
+    if (pageRows.length > 0) {
+      try {
+        const { data: provisorios } = await supabase
+          .from('animais')
+          .select('id')
+          .in(
+            'id',
+            pageRows.map((r: any) => r.id)
+          )
+          .eq('brinco_provisorio', true);
+        const setProv = new Set((provisorios ?? []).map((p: any) => p.id));
+        pageRows.forEach((r: any) => {
+          r.brinco_provisorio = setProv.has(r.id);
+        });
+      } catch {
+        // sem o selo a lista funciona normalmente
+      }
+    }
     const rowsWithWeight = pageRows.filter((a: any) => (a.peso_atual || a.peso_inicial || 0) > 0);
     const jsAvgWeight =
       rowsWithWeight.length > 0

@@ -1076,6 +1076,15 @@ export const AnimalManagement: React.FC = () => {
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   #{item.brinco}
                 </span>
+                {item.brinco_provisorio && (
+                  <span
+                    className="status-pill pending"
+                    title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
+                    style={{ fontSize: '9px', padding: '2px 6px' }}
+                  >
+                    PROVISÓRIO
+                  </span>
+                )}
                 {item.nome && (
                   <span className="sub-meta" style={{ fontWeight: 600 }}>
                     {item.nome}
