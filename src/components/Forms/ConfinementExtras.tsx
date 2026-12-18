@@ -252,3 +252,81 @@ export const dietaDoPlanoNoDia = (
 ): string | null =>
   (plano ?? []).find((e) => dia >= e.do_dia && (e.ate_dia == null || dia <= e.ate_dia))?.dieta_id ??
   null;
+
+/** CONF-04: área e cocho do curral (estrutura fixa), salvos direto no cadastro do curral. */
+export const CurralEstrutura: React.FC<{ curralId: string }> = ({ curralId }) => {
+  const [carregadoDe, setCarregadoDe] = useState('');
+  const [area, setArea] = useState('');
+  const [cocho, setCocho] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    let vivo = true;
+    supabase
+      .from('currais')
+      .select('area_m2, cocho_m')
+      .eq('id', curralId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!vivo) {
+          return;
+        }
+        setArea(data?.area_m2 != null ? String(data.area_m2) : '');
+        setCocho(data?.cocho_m != null ? String(data.cocho_m) : '');
+        setMsg('');
+        setCarregadoDe(curralId);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [curralId]);
+
+  if (carregadoDe !== curralId) {
+    return null;
+  }
+  const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')));
+  const salvar = async () => {
+    const a = num(area);
+    const c = num(cocho);
+    if ((a !== null && !(a > 0)) || (c !== null && !(c > 0))) {
+      setMsg('Informe valores maiores que zero (ou deixe em branco).');
+      return;
+    }
+    setSalvando(true);
+    const { error } = await supabase
+      .from('currais')
+      .update({ area_m2: a, cocho_m: c, updated_at: new Date().toISOString() })
+      .eq('id', curralId);
+    setSalvando(false);
+    setMsg(error ? 'Não foi possível salvar a estrutura do curral.' : 'Estrutura salva.');
+  };
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <label className="tauze-label" style={{ flex: 1, minWidth: 120 }}>
+        Área do curral (m²)
+        <input
+          className="tauze-input"
+          type="number"
+          min={1}
+          value={area}
+          onChange={(e) => setArea(e.target.value)}
+        />
+      </label>
+      <label className="tauze-label" style={{ flex: 1, minWidth: 120 }}>
+        Cocho linear (m)
+        <input
+          className="tauze-input"
+          type="number"
+          min={1}
+          value={cocho}
+          onChange={(e) => setCocho(e.target.value)}
+        />
+      </label>
+      <button type="button" className="tauze-btn-secondary" disabled={salvando} onClick={salvar}>
+        Salvar estrutura
+      </button>
+      {msg && <small role="status">{msg}</small>}
+    </div>
+  );
+};

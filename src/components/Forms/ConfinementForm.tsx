@@ -39,6 +39,7 @@ import { arrobasProduzidasPorAnimal } from '../../utils/zootecnia';
 import {
   CurralSelect,
   PlanoDietasEditor,
+  CurralEstrutura,
   buscarPesoEntradaDoLote,
   divergePesoEntrada,
   JANELA_PESAGEM_DIAS,
@@ -657,6 +658,12 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       <option value="vaca_descarte">Vaca de Descarte</option>
                     </select>
                   </div>
+
+                  {formData.curral_id && (
+                    <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                      <CurralEstrutura curralId={formData.curral_id} />
+                    </div>
+                  )}
 
                   <div className="tauze-field-group">
                     <label className="tauze-label">

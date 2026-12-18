@@ -3,6 +3,7 @@ import { Tag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { supabase } from '../../../../lib/supabase';
+import { casarComProvisorios, lerPlanilhaIdentificacao } from './planilhaIdentificacao';
 
 interface AnimalProvisorio {
   id: string;
@@ -97,6 +98,30 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
   const identificados = total - animais.length;
   const carregando = !!compra && carregadoDe !== compra.id;
 
+  const aplicarPlanilha = (texto: string) => {
+    const lidas = lerPlanilhaIdentificacao(texto);
+    if (lidas.length === 0) {
+      toast.error('Nenhuma linha válida: use colunas brinco, chip, sexo e peso.');
+      return;
+    }
+    const { casados, sobras } = casarComProvisorios(lidas, animais);
+    setLinhas((prev) => {
+      const novo = { ...prev };
+      casados.forEach(({ animal, linha }) => {
+        novo[animal.id] = {
+          brinco: linha.brinco,
+          rfid: linha.rfid,
+          sexo: linha.sexo || prev[animal.id]?.sexo || '',
+          peso: linha.peso || prev[animal.id]?.peso || '',
+        };
+      });
+      return novo;
+    });
+    toast.success(
+      `${casados.length} linha(s) aplicada(s)${sobras ? `; ${sobras} sem animal provisório para receber` : ''}. Confira e grave.`
+    );
+  };
+
   const set = (id: string, campo: keyof Linha, valor: string) =>
     setLinhas((prev) => ({ ...prev, [id]: { ...prev[id], [campo]: valor } }));
 
@@ -169,6 +194,36 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
             Preencha só os animais que já passaram pelo tronco. O peso, se informado, vira a pesagem
             de identificação.
           </p>
+          <div style={{ marginBottom: 12 }}>
+            <label className="tauze-label">
+              Importar planilha (CSV/TXT: brinco; chip; sexo; peso)
+              <input
+                type="file"
+                accept=".csv,.txt,.tsv"
+                className="tauze-input"
+                onChange={(e) => {
+                  const campo = e.target;
+                  const arq = campo.files?.[0];
+                  if (arq) {
+                    void arq.text().then(aplicarPlanilha);
+                  }
+                  campo.value = '';
+                }}
+              />
+            </label>
+            <textarea
+              className="tauze-input tauze-textarea"
+              rows={2}
+              aria-label="Colar linhas da planilha"
+              placeholder="Ou cole aqui as linhas copiadas da planilha e saia do campo"
+              onBlur={(e) => {
+                if (e.target.value.trim()) {
+                  aplicarPlanilha(e.target.value);
+                  e.target.value = '';
+                }
+              }}
+            />
+          </div>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ textAlign: 'left', opacity: 0.7 }}>
