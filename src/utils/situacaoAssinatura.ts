@@ -10,6 +10,8 @@ export interface EntradaSituacao {
   validoAte?: string | null;
   /** Dias de atraso da mensalidade mais antiga em aberto; null/0 = em dia. */
   diasEmAtraso?: number | null;
+  /** Último dia de uso normal depois de cancelar a assinatura (settings.acesso_ate); vazio = não cancelou. */
+  acessoAte?: string | null;
   agora?: Date;
 }
 
@@ -34,6 +36,14 @@ export function situacaoDaAssinatura(e: EntradaSituacao): SituacaoAssinatura {
       selo: 'Somente consulta',
       subtitulo: 'Você pode ver os dados, mas não lançar até regularizar',
       tom: 'erro',
+    };
+  }
+  // Cancelou, mas ainda está dentro do período pago: não dizer "Assinatura ativa"
+  if (e.acessoAte) {
+    return {
+      selo: `Cancelada — acesso até ${fmt(e.acessoAte)}`,
+      subtitulo: 'Assinatura cancelada',
+      tom: 'aviso',
     };
   }
   const teste = calcularTeste(e.plano, e.trialEndsAt ?? null, e.agora);

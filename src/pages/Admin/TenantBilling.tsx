@@ -114,6 +114,8 @@ export const TenantBilling: React.FC = () => {
     plano: string | null;
     plano_pendente: string | null;
     settings: Record<string, unknown> | null;
+    status: string | null;
+    valid_until: string | null;
   } | null>(null);
   const [filterValues, setFilterValues] = useState({
     status: 'all',
@@ -161,9 +163,12 @@ export const TenantBilling: React.FC = () => {
   const atrasoDias = useAtrasoDaAssinatura(tenant?.id as string | undefined, !!tenant?.id);
   const situacao = situacaoDaAssinatura({
     plano: (cicloTenant?.plano ?? tenant?.plano) as string | null,
-    status: tenant?.status,
+    status: cicloTenant?.status ?? tenant?.status,
     trialEndsAt: (tenant?.trial_ends_at as string | null | undefined) ?? null,
-    validoAte: (tenant?.settings?.current_period_end ?? null) as string | null,
+    validoAte: ((tenant?.settings?.current_period_end as string | undefined) ??
+      cicloTenant?.valid_until ??
+      null) as string | null,
+    acessoAte: cicloTenant?.settings?.acesso_ate ? String(cicloTenant.settings.acesso_ate) : null,
     diasEmAtraso: atrasoDias,
   });
   const [erroCarga, setErroCarga] = useState<string | null>(null);
@@ -516,11 +521,13 @@ export const TenantBilling: React.FC = () => {
 
         const { data: cicloData } = await supabase
           .from('tenants')
-          .select('plano, plano_pendente, settings')
+          .select('plano, plano_pendente, settings, status, valid_until')
           .eq('id', tenant.id)
           .maybeSingle();
+        let validadeDoServidor: string | null = null;
         if (cicloData) {
           setCicloTenant(cicloData as any);
+          validadeDoServidor = (cicloData as any).valid_until ?? null;
         }
 
         const { data: tenantAddonsData } = await supabase
@@ -587,7 +594,9 @@ export const TenantBilling: React.FC = () => {
         // Calculate days left from settings
         let days: number | null = null;
         const periodEnd =
-          tenant.settings?.current_period_end || tenant.settings?.stripe_current_period_end;
+          tenant.settings?.current_period_end ||
+          tenant.settings?.stripe_current_period_end ||
+          validadeDoServidor;
         if (periodEnd) {
           const diffTime = new Date(periodEnd as string).getTime() - Date.now();
           days = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));

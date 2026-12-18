@@ -35,6 +35,18 @@ describe('situacaoDaAssinatura (SAAS-22)', () => {
     expect(situacaoDaAssinatura({ plano: 'x', status: 'suspenso' }).selo).toBe('Suspensa');
     expect(situacaoDaAssinatura({ plano: 'x', status: 'cancelado' }).selo).toBe('Cancelada');
   });
+  it('cancelou dentro do período pago: mostra "Cancelada" com a data, não "Assinatura ativa"', () => {
+    const r = situacaoDaAssinatura({
+      plano: 'Cria',
+      status: 'ativo',
+      acessoAte: '2026-12-28T11:29:10Z',
+      validoAte: '2026-12-28T11:29:10Z',
+      agora,
+    });
+    expect(r.selo).toBe('Cancelada — acesso até 28/12/2026');
+    expect(r.subtitulo).toBe('Assinatura cancelada');
+    expect(r.tom).toBe('aviso');
+  });
   it('nunca afirma licença vitalícia', () => {
     expect(JSON.stringify(situacaoDaAssinatura({ plano: 'x', status: 'ativo' }))).not.toMatch(
       /vital/i

@@ -68,14 +68,16 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
   const isPending = situacao === 'pendente';
   const t = tenant as unknown as {
     nome?: string;
+    /** Coluna real de tenants (CPF/CNPJ dos dados de cobrança). */
+    document?: string;
     documento?: string;
     settings?: { documento?: string };
   };
-  const documentoTomador = t?.documento || t?.settings?.documento || '—';
+  const documentoTomador = t?.document || t?.documento || t?.settings?.documento || '—';
 
   return createPortal(
     <AnimatePresence>
-      <style>{`
+      <style key="recibo-estilo-impressao">{`
         @media print {
           body > *:not(.recibo-portal) { display: none !important; }
           .recibo-portal { position: static !important; display: block !important; }
@@ -84,7 +86,10 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
           .recibo-sem-impressao { display: none !important; }
         }
       `}</style>
-      <div className="recibo-portal fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6">
+      <div
+        key="recibo-portal"
+        className="recibo-portal fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6"
+      >
         <motion.div
           className="absolute inset-0 bg-black/60 backdrop-blur-sm recibo-sem-impressao"
           initial={{ opacity: 0 }}
