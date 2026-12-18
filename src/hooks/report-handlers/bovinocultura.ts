@@ -2530,6 +2530,7 @@ async function reproducaoViaPainel(
     tipoFiltro: string;
     resultadosFiltro: string[];
     metodoFiltro: string;
+    situacaoFiltro: string;
     minECC: number;
     maxECC: number;
     dateStart: string;
@@ -2584,7 +2585,7 @@ async function reproducaoViaPainel(
         const { data, error } = await withTimeout(
           supabase
             .from('eventos_reprodutivos')
-            .select('*, animais(id, brinco, raca)')
+            .select('*, animais(id, brinco, raca, situacao_reprodutiva, numero_partos)')
             .in('id', ids) as unknown as Promise<any>
         );
         if (error) {
@@ -2600,7 +2601,9 @@ async function reproducaoViaPainel(
     } else {
       let query = supabase
         .from('eventos_reprodutivos')
-        .select('*, animais!inner(id, brinco, raca)', { count: 'exact' })
+        .select('*, animais!inner(id, brinco, raca, situacao_reprodutiva, numero_partos)', {
+          count: 'exact',
+        })
         .is('deleted_at', null);
       query = applyScope(query, args.tenantId, args.fazendaId);
       if (args.tipoFiltro !== 'all') {
@@ -2614,6 +2617,9 @@ async function reproducaoViaPainel(
       }
       if (args.metodoFiltro) {
         query = query.eq('metodo_cobertura', args.metodoFiltro);
+      }
+      if (args.situacaoFiltro) {
+        query = query.eq('animais.situacao_reprodutiva', args.situacaoFiltro);
       }
       if (args.dateStart) {
         query = query.gte('data_evento', args.dateStart);
@@ -2740,6 +2746,7 @@ export const reproducao: ReportHandler = async (
     const tipoFiltro = String(filters?.tipo_evento ?? 'all');
     const resultadosFiltro: string[] = Array.isArray(filters?.results) ? filters.results : [];
     const metodoFiltro = String(filters?.metodo_cobertura ?? '');
+    const situacaoFiltro = String(filters?.situacao_reprodutiva ?? '');
     const minECC = Number(filters?.minECC ?? 1);
     const maxECC = Number(filters?.maxECC ?? 5);
     const dateStart = String(filters?.dateStart ?? '');
@@ -2763,6 +2770,7 @@ export const reproducao: ReportHandler = async (
         tipoFiltro,
         resultadosFiltro,
         metodoFiltro,
+        situacaoFiltro,
         minECC,
         maxECC,
         dateStart,
@@ -2881,7 +2889,7 @@ export const reproducao: ReportHandler = async (
         const { data, error } = await withTimeout(
           supabase
             .from('eventos_reprodutivos')
-            .select('*, animais(id, brinco, raca)')
+            .select('*, animais(id, brinco, raca, situacao_reprodutiva, numero_partos)')
             .in('id', ids) as unknown as Promise<any>
         );
         if (error) {
@@ -2896,7 +2904,9 @@ export const reproducao: ReportHandler = async (
     } else {
       let query = supabase
         .from('eventos_reprodutivos')
-        .select('*, animais!inner(id, brinco, raca)', { count: 'exact' })
+        .select('*, animais!inner(id, brinco, raca, situacao_reprodutiva, numero_partos)', {
+          count: 'exact',
+        })
         .is('deleted_at', null);
       query = applyScope(query, tenantId, fazendaId);
       if (tipoFiltro !== 'all') {
@@ -2909,6 +2919,9 @@ export const reproducao: ReportHandler = async (
       }
       if (metodoFiltro) {
         query = query.eq('metodo_cobertura', metodoFiltro);
+      }
+      if (situacaoFiltro) {
+        query = query.eq('animais.situacao_reprodutiva', situacaoFiltro);
       }
       if (dateStart) {
         query = query.gte('data_evento', dateStart);

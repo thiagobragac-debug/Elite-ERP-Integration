@@ -52,6 +52,7 @@ describe('FichaReprodutiva (REP-23)', () => {
     });
     montar();
     expect(await screen.findByText('Prenha')).toBeTruthy();
+    expect(screen.getByText('Multípara')).toBeTruthy();
     expect(screen.getByText('#C-1')).toBeTruthy();
     expect(screen.getByText(/360 kg/)).toBeTruthy();
   });
