@@ -12,6 +12,8 @@
 -- passa pelas funções acima. INSERT não é afetado (compra, nascimento, importação).
 -- Manutenção por SQL: antes do UPDATE, `SELECT set_config('tauze.mover_animal', '1', true);` na mesma transação.
 -- GUARDA: cada função tem o md5 da definição de partida; qualquer divergência aborta a migration inteira.
+-- ORDEM: vai DEPOIS de 20270419220000 (PCT-33), que também recria iniciar_ciclo_confinamento; a guarda dessa função é o md5 do
+-- corpo que a 220000 deixa no banco (corpo do PCT-33 + a linha do sinal). As outras 11 partem da definição viva atual.
 -- NUNCA aplicar com `supabase db push`.
 
 DO $guarda$
@@ -27,7 +29,7 @@ BEGIN
         ('estornar_conclusao_romaneio', 'p_id uuid, p_tenant_id uuid, p_motivo text', '02a1794f6261aeb2efd8dcb5a33f8a09'),
         ('estornar_movimentacao_lote', 'p_historico_id uuid, p_motivo text, p_tenant_id uuid', '2eeba958855e2f721bc09429708e805e'),
         ('fn_mover_animais_pasto', 'p_tenant_id uuid, p_animal_ids uuid[], p_pasto_destino uuid, p_data date, p_motivo text', '36bd974437f7509fafeaff72a2bd0d62'),
-        ('iniciar_ciclo_confinamento', 'p_tenant_id uuid, p_dados jsonb, p_remover_do_pasto boolean', '312f7e611f2341b5f7f34533e077aa14'),
+        ('iniciar_ciclo_confinamento', 'p_tenant_id uuid, p_dados jsonb, p_remover_do_pasto boolean', '3f4b561f0a46f26fdc7f771a74841973'),
         ('processar_lote_pendente', 'p_lote_id uuid, p_animal_ids uuid[], p_peso_medio_entrada numeric, p_data_recebimento date, p_motivo text, p_tenant_id uuid, p_user_id uuid, p_manter_pasto boolean', '694549cc936b99f63648a6277dada2f3'),
         ('relocate_animals', 'p_animal_ids uuid[], p_source_lot_id uuid, p_target_lot_id uuid, p_date date, p_motivo text, p_tenant_id uuid, p_user_id uuid, p_gta_confirmada boolean, p_manter_pasto boolean', '5dc8edffd214006c11a7a4de10c160bf'),
         ('rpc_baixar_animal', 'p_tenant_id uuid, p_animal_ids uuid[], p_tipo text, p_data date, p_motivo text, p_causa text, p_peso_kg numeric, p_valor numeric, p_documento text', '53abb4914322c36dfdee60fbc97f73e1'),
@@ -764,7 +766,7 @@ DECLARE
   v_lote uuid := nullif(p_dados->>'lote_id', '')::uuid;
   v_nome text := btrim(coalesce(p_dados->>'nome_curral', ''));
   v_inicio date := coalesce(nullif(p_dados->>'data_inicio', '')::date, (now() AT TIME ZONE 'America/Sao_Paulo')::date);
-  v_id uuid; v_movidos int := 0; v_outro text;
+  v_id uuid; v_movidos int := 0; v_outro text; v_curral uuid; v_plano jsonb := p_dados->'plano_dietas';
 BEGIN
     PERFORM set_config('tauze.mover_animal', '1', true);  -- PCT-20g: troca de lote/pasto só por aqui
   IF auth.uid() IS NOT NULL AND NOT public.fn_pode_modulo('bovinocultura_confinamento', 'write') THEN
@@ -776,7 +778,33 @@ BEGIN
   IF v_fazenda IS NULL OR NOT EXISTS (SELECT 1 FROM fazendas f WHERE f.id = v_fazenda AND f.tenant_id = p_tenant_id) THEN
     RAISE EXCEPTION 'Fazenda inválida para este cliente.';
   END IF;
-  IF v_nome = '' THEN RAISE EXCEPTION 'Informe o nome do curral.'; END IF;
+  IF nullif(p_dados->>'curral_id', '') IS NOT NULL THEN
+    -- curral cadastrado: o nome vem do cadastro
+    SELECT k.id, k.nome INTO v_curral, v_nome FROM public.currais k
+     WHERE k.id = (p_dados->>'curral_id')::uuid AND k.tenant_id = p_tenant_id AND k.fazenda_id = v_fazenda
+       AND k.deleted_at IS NULL AND k.status = 'ativo';
+    IF v_curral IS NULL THEN
+      RAISE EXCEPTION 'Curral inválido ou inativo para esta fazenda.';
+    END IF;
+  ELSIF v_nome = '' THEN
+    RAISE EXCEPTION 'Informe o nome do curral.';
+  ELSE
+    -- nome livre: acha o curral pelo nome ou cadastra um novo
+    SELECT k.id INTO v_curral FROM public.currais k
+     WHERE k.tenant_id = p_tenant_id AND k.fazenda_id = v_fazenda AND lower(btrim(k.nome)) = lower(v_nome) AND k.deleted_at IS NULL;
+    IF v_curral IS NULL THEN
+      INSERT INTO public.currais (tenant_id, fazenda_id, nome, capacidade)
+      VALUES (p_tenant_id, v_fazenda, v_nome, nullif(p_dados->>'capacidade_animais', '')::int)
+      RETURNING id INTO v_curral;
+    END IF;
+  END IF;
+  IF v_plano IS NOT NULL AND jsonb_typeof(v_plano) = 'array' AND jsonb_array_length(v_plano) > 0 THEN
+    IF EXISTS (SELECT 1 FROM jsonb_to_recordset(v_plano) AS x(dieta_id uuid, do_dia int, ate_dia int)
+                WHERE x.dieta_id IS NULL OR x.do_dia IS NULL OR x.do_dia < 1 OR (x.ate_dia IS NOT NULL AND x.ate_dia < x.do_dia)
+                   OR NOT EXISTS (SELECT 1 FROM public.dietas d WHERE d.id = x.dieta_id AND d.tenant_id = p_tenant_id)) THEN
+      RAISE EXCEPTION 'Plano de dietas inválido: cada etapa precisa de dieta do cliente, dia inicial a partir de 1 e dia final não menor que o inicial.';
+    END IF;
+  END IF;
   IF v_lote IS NOT NULL AND NOT EXISTS (SELECT 1 FROM lotes l WHERE l.id = v_lote AND l.tenant_id = p_tenant_id) THEN
     RAISE EXCEPTION 'Lote inválido para este cliente.';
   END IF;
@@ -794,12 +822,12 @@ BEGIN
   END IF;
 
   INSERT INTO confinamento (tenant_id, fazenda_id, nome_curral, capacidade_animais, peso_entrada, dof_alvo, data_inicio,
-                            lote_id, categoria, gmd_projetado, observacoes, especie_id, aptidao_id)
-  VALUES (p_tenant_id, v_fazenda, v_nome,
+                            lote_id, categoria, gmd_projetado, observacoes, especie_id, aptidao_id, curral_id, plano_dietas) VALUES (p_tenant_id, v_fazenda, v_nome,
           nullif(p_dados->>'capacidade_animais', '')::int, nullif(p_dados->>'peso_entrada', '')::numeric,
           nullif(p_dados->>'dof_alvo', '')::int, v_inicio, v_lote, nullif(p_dados->>'categoria', ''),
           nullif(p_dados->>'gmd_projetado', '')::numeric, nullif(btrim(coalesce(p_dados->>'observacoes', '')), ''),
-          'bovino', 'corte')
+          'bovino', 'corte', v_curral,
+          CASE WHEN jsonb_typeof(v_plano) = 'array' AND jsonb_array_length(v_plano) > 0 THEN v_plano END)
   RETURNING id INTO v_id;
 
   IF v_lote IS NOT NULL AND p_remover_do_pasto THEN
