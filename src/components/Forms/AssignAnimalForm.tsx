@@ -666,11 +666,28 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const { error } = await supabase
-        .from('animais')
-        .update({ [fieldName]: selectedDestination })
-        .eq('tenant_id', activeTenantId)
-        .in('id', selectedAnimals);
+      // REB-04: lote e pasto só mudam pelas RPCs (histórico na mesma transação); o gatilho de animais recusa o UPDATE direto.
+      const { data: res, error: rpcError } = isLoteMode
+        ? await supabase.rpc('assign_animals', {
+            p_animal_ids: selectedAnimals,
+            p_target_lot_id: selectedDestination,
+            p_date: movDate,
+            p_motivo: motivo,
+            p_tenant_id: activeTenantId as string,
+            p_user_id: user?.id as string,
+          })
+        : await supabase.rpc('mover_animais_de_pasto', {
+            p_chave: `assign-form:${crypto.randomUUID()}`,
+            p_tenant_id: activeTenantId as string,
+            p_animal_ids: selectedAnimals,
+            p_pasto_origem: null,
+            p_pasto_destino: selectedDestination,
+            p_data: movDate,
+            p_motivo: motivo,
+            p_somente_sem_pasto: true,
+          });
+      const recusa = (res as { success?: boolean; error?: string } | null)?.success === false;
+      const error = rpcError ?? (recusa ? new Error('A RPC recusou a associação.') : null);
 
       if (!error) {
         if (activeTenantId) {
