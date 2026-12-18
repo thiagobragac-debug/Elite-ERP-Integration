@@ -1018,6 +1018,26 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                     produto: prod.nome,
                     produto_custo_medio: Number(prod.custo_medio || 0),
                   });
+                  // SAN-13: sugere o depósito com maior saldo do produto (o usuário pode trocar)
+                  if (depositos.length > 1) {
+                    void supabase
+                      .from('saldos_estoque')
+                      .select('deposito_id, quantidade')
+                      .eq('produto_id', prod.id)
+                      .in(
+                        'deposito_id',
+                        depositos.map((d) => d.id)
+                      )
+                      .gt('quantidade', 0)
+                      .order('quantidade', { ascending: false })
+                      .limit(1)
+                      .then(({ data }) => {
+                        const melhor = (data as Array<{ deposito_id: string }> | null)?.[0];
+                        if (melhor) {
+                          setDepositoId((atual) => atual || melhor.deposito_id);
+                        }
+                      });
+                  }
                 }
               }}
               options={availableProducts.map((p) => ({
