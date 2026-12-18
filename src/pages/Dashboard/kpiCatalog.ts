@@ -429,7 +429,7 @@ export const KPI_CATALOGO: KpiDef[] = [
         subtitle: emEstoque ?? 'Custo sem a compra do animal ÷ @ ganhas',
         change:
           cot !== null
-            ? `@ CEPEA ${fmtMoeda(cot)} · margem ${fmtMoeda(cot - produzida)}/@ produzida`
+            ? `@ cotação ${fmtMoeda(cot)} · margem ${fmtMoeda(cot - produzida)}/@ produzida`
             : 'Sem cotação para comparar',
         trend: cot !== null ? (cot >= produzida ? 'up' : 'down') : 'neutral',
         progress: 0,
@@ -453,7 +453,11 @@ export const KPI_CATALOGO: KpiDef[] = [
         return SEM_DADO('Sem peso dos animais para estimar', '#0891b2');
       }
       if (v.valor === null) {
-        return SEM_DADO('Sem cotação CEPEA', '#0891b2', `${fmtNum(v.arrobas)} @ de carcaça em pé`);
+        return SEM_DADO(
+          'Sem cotação de mercado',
+          '#0891b2',
+          `${fmtNum(v.arrobas)} @ de carcaça em pé`
+        );
       }
       return {
         value: fmtMoeda(v.valor),
@@ -471,7 +475,7 @@ export const KPI_CATALOGO: KpiDef[] = [
   },
   {
     id: 'preco_arroba',
-    label: 'Boi Gordo (CEPEA)',
+    label: 'Boi Gordo (cotação)',
     icon: TrendingUp,
     periodLabel: 'Mercado',
     modulos: ['Mercado'],
