@@ -34,6 +34,7 @@ import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { planoParaServidor } from '../../components/Forms/ConfinementExtras';
 import { useReportData } from '../../hooks/useReportData';
 import { ConfinementForm } from '../../components/Forms/ConfinementForm';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -415,6 +416,10 @@ export const ConfinementManagement: React.FC = () => {
       categoria: data.categoria || null,
       gmd_projetado: Number.isFinite(gmdProjetado) ? gmdProjetado : null,
       observacoes: String(data.observacoes || '').trim() || null,
+      ...(data.curral_id ? { curral_id: data.curral_id } : {}),
+      ...(planoParaServidor(data.plano_dietas)
+        ? { plano_dietas: planoParaServidor(data.plano_dietas) }
+        : {}),
       ...insertPayload,
       fazenda_id: targetFarmId, // Garantindo o targetFarmId validado
       especie_id: 'bovino',

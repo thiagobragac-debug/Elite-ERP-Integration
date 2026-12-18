@@ -36,6 +36,15 @@ import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { DateInput } from '../../components/Form/DateInput';
 import { arrobasProduzidasPorAnimal } from '../../utils/zootecnia';
+import {
+  CurralSelect,
+  PlanoDietasEditor,
+  buscarPesoEntradaDoLote,
+  divergePesoEntrada,
+  JANELA_PESAGEM_DIAS,
+  type EtapaDieta,
+  type PesoEntradaLote,
+} from './ConfinementExtras';
 
 interface ConfinementFormProps {
   isOpen: boolean;
@@ -69,6 +78,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   // Cotação da @ usada na estimativa: CEPEA/ESALQ do dia; sem ela, referência fixa.
   const cotacaoCepea = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
   const [lots, setLots] = useState<any[]>([]);
+  const [dietasPlano, setDietasPlano] = useState<{ id: string; nome: string }[]>([]);
+  const [pesoLote, setPesoLote] = useState<(PesoEntradaLote & { chave: string }) | null>(null);
+  const pesoEditadoRef = useRef(false);
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `confinement_form_${activeTenantId}`,
     initialState: {
@@ -82,6 +94,8 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       status: 'active',
       observacoes: '',
       categoria: 'novilho',
+      curral_id: '',
+      plano_dietas: [] as EtapaDieta[],
     },
     isOpen,
     // Em edição o hook não mexe no estado nem grava rascunho: o useEffect abaixo
@@ -104,6 +118,14 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       status: initialData.status ?? 'active',
       observacoes: initialData.observacoes ?? '',
       categoria: initialData.categoria ?? 'novilho',
+      curral_id: initialData.curral_id ?? '',
+      plano_dietas: Array.isArray(initialData.plano_dietas)
+        ? initialData.plano_dietas.map((e: any) => ({
+            dieta_id: String(e.dieta_id ?? ''),
+            do_dia: String(e.do_dia ?? ''),
+            ate_dia: e.ate_dia != null ? String(e.ate_dia) : '',
+          }))
+        : [],
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isEditMode, initialData?.id]);
@@ -134,6 +156,55 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     { id: 'dados', label: '1. Curral & Capacidade', icon: Building, color: '#3b82f6' },
     { id: 'planejamento', label: '2. Planejamento', icon: TrendingUp, color: '#10b981' },
   ];
+
+  useEffect(() => {
+    if (!isOpen || isEditMode || !activeTenantId) {
+      return;
+    }
+    let vivo = true;
+    supabase
+      .from('dietas')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .order('nome', { ascending: true })
+      .limit(200)
+      .then(({ data }) => {
+        if (vivo) {
+          setDietasPlano((data as { id: string; nome: string }[]) ?? []);
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [isOpen, isEditMode, activeTenantId]);
+
+  // CONF-04: o lote escolhido traz a média das pesagens recentes; o peso só é preenchido se ainda não foi digitado
+  useEffect(() => {
+    if (!isOpen || isEditMode || !activeTenantId || !formData.lote_id || !formData.data_inicio) {
+      return;
+    }
+    let vivo = true;
+    const chave = `${formData.lote_id}|${formData.data_inicio}`;
+    buscarPesoEntradaDoLote(activeTenantId, formData.lote_id, formData.data_inicio)
+      .then((r) => {
+        if (!vivo) {
+          return;
+        }
+        setPesoLote({ ...r, chave });
+        if (r.media && !pesoEditadoRef.current) {
+          setFormData((prev: typeof formData) => ({ ...prev, peso_entrada: String(r.media) }));
+        }
+      })
+      .catch(() => {
+        /* sem pesagem de apoio: o peso continua digitado */
+      });
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isEditMode, activeTenantId, formData.lote_id, formData.data_inicio]);
+  const pesoLoteAtual =
+    pesoLote && pesoLote.chave === `${formData.lote_id}|${formData.data_inicio}` ? pesoLote : null;
 
   const fetchLots = async () => {
     const { data } = await applyFarmFilter(
@@ -512,6 +583,29 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
             {activeEtapa === 'dados' && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
                 <div className="tauze-input-grid grid-col-2">
+                  {!isEditMode && (
+                    <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                      <label className="tauze-label">
+                        <Building size={14} /> Curral cadastrado
+                      </label>
+                      <CurralSelect
+                        tenantId={activeTenantId ?? null}
+                        fazendaId={activeFarm?.id ?? null}
+                        value={formData.curral_id}
+                        onChange={(c) =>
+                          setFormData({
+                            ...formData,
+                            curral_id: c?.id ?? '',
+                            nome_curral: c ? c.nome : '',
+                            capacidade_animais: c?.capacidade
+                              ? String(c.capacidade)
+                              : formData.capacidade_animais,
+                          })
+                        }
+                      />
+                    </div>
+                  )}
+
                   <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                     <label className="tauze-label">
                       <Building size={14} /> Nome do Curral / Piquete
@@ -522,6 +616,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       maxLength={LIM.nomeMax}
                       placeholder="Ex: CURRAL-01, Terminação A..."
                       value={formData.nome_curral}
+                      disabled={!isEditMode && !!formData.curral_id}
                       onChange={(e) => setFormData({ ...formData, nome_curral: e.target.value })}
                       required
                     />
@@ -575,9 +670,25 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       step="0.1"
                       placeholder="420.0"
                       value={formData.peso_entrada}
-                      onChange={(e) => setFormData({ ...formData, peso_entrada: e.target.value })}
+                      onChange={(e) => {
+                        pesoEditadoRef.current = true;
+                        setFormData({ ...formData, peso_entrada: e.target.value });
+                      }}
                       required
                     />
+                    {pesoLoteAtual && (
+                      <small style={{ opacity: 0.8 }}>
+                        {pesoLoteAtual.media
+                          ? `Média das pesagens do lote: ${pesoLoteAtual.media.toLocaleString('pt-BR')} kg (${pesoLoteAtual.pesados} de ${pesoLoteAtual.total} animais pesados nos últimos ${JANELA_PESAGEM_DIAS} dias).`
+                          : `Nenhum animal do lote foi pesado nos últimos ${JANELA_PESAGEM_DIAS} dias: o peso digitado não tem pesagem de apoio.`}
+                        {divergePesoEntrada(
+                          parseFloat(String(formData.peso_entrada).replace(',', '.')) || 0,
+                          pesoLoteAtual.media
+                        )
+                          ? ' O valor informado difere mais de 5% da média pesada: confira.'
+                          : ''}
+                      </small>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -639,7 +750,10 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     </label>
                     <SearchableSelect
                       value={formData.lote_id}
-                      onChange={(val: any) => setFormData({ ...formData, lote_id: val })}
+                      onChange={(val: any) => {
+                        pesoEditadoRef.current = false;
+                        setFormData({ ...formData, lote_id: val });
+                      }}
                       options={[
                         { value: ``, label: `Selecionar Lote...` },
                         ...(lots || []).map((lot) => ({
@@ -679,6 +793,19 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       rows={3}
                     />
                   </div>
+
+                  {!isEditMode && (
+                    <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                      <label className="tauze-label">
+                        <Target size={14} /> Plano de dietas (opcional): dieta por dia do ciclo
+                      </label>
+                      <PlanoDietasEditor
+                        etapas={formData.plano_dietas}
+                        dietas={dietasPlano}
+                        onChange={(plano_dietas) => setFormData({ ...formData, plano_dietas })}
+                      />
+                    </div>
+                  )}
 
                   {/* Oráculo de Planejamento */}
                   {predicao.pesoFinal > 0 && (
