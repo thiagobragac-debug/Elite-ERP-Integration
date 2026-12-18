@@ -47,7 +47,7 @@ Refeita no código e no banco de 17/12, não copiada do que foi visto antes. Tel
 
 - Auditoria não separa por fazenda: usuário restrito a uma fazenda, com Pecuária, vê registros das outras. Já era assim. Precisa de pacote próprio.
 - Tabelas fora do rebanho ainda abertas a qualquer login da empresa (Frota, notas fiscais, períodos contábeis, configuração fiscal): pacote próprio.
-- Conferência na tela com um usuário limitado de verdade: rotas feitas nos perfis Financeiro e compras e Comercial (abaixo). Faltam o perfil Rebanho, a busca de animal na saída de estoque e a lista de Notas Fiscais com a fazenda Santa Clara selecionada.
+- Com usuário limitado de verdade, ficam só no servidor (B), por limite de tempo da tela compartilhada: perfil Rebanho; busca de animal na saída de estoque; "Resultado por Lote Vendido", "Log de Auditoria" e sino no Financeiro; "Vendas de Gado por Comprador" no Comercial.
 
 ## Achado na conferência, de outro pacote
 
@@ -69,10 +69,10 @@ Leitura com o usuário e o perfil de cada um, dentro de transação desfeita ao 
 **ZZ Financeiro e compras:** as 11 rotas deram o esperado, sem tela quebrada. Painel com Saldo em Caixa e sem rebanho; Contas a Pagar, Contas a Receber, DRE, Pedidos e Fornecedores abrem; Relatórios mostra 14 (Financeiro 11, Suprimentos 2, Governança 1); Bovinocultura (3 telas) e Auditoria dão "Acesso Restrito".
 
 - A tela estava na fazenda "(teste removido - ignorar) ZZO", por isso títulos zerados e DRE de −R$ 1.441. Confere com o banco dessa fazenda. Na Santa Clara, o banco entrega a esse perfil os 7 títulos a pagar e 2 a receber pendentes.
-- O erro 400 no console do painel é, pelo que foi reproduzido no banco, a recusa de `get_certificados_digitais` a quem não pode ver certificados. O menu trata como zero; não afeta a tela.
+- O erro 400 no console do painel é a recusa de `get_certificados_digitais` a quem não pode ver certificados (requisição vista pelo PCT-04). O menu trata como zero; não afeta a tela.
 - Não conferido na tela: conteúdo do sino, "Resultado por Lote Vendido" e "Log de Auditoria" abertos com esse perfil.
 
 **ZZ Comercial e mercado leitura:** as rotas deram o esperado, sem tela quebrada. Painel sem rebanho e sem caixa; Pedidos de Venda, Notas Fiscais (sem o erro 300) e Mercado abrem; Relatórios mostra só 4 de Vendas & CRM; Animais, Contas a Pagar, Painel de Estoque e Auditoria dão "Acesso Restrito".
 
-- A API lê 3 notas e a tela mostrou nenhuma. As 3 são da Santa Clara; a explicação provável é a tela estar ainda na fazenda ZZO, como no perfil anterior. **A fazenda selecionada não foi confirmada**, então a lista de notas fica pendente.
+- As 3 notas da Santa Clara estão canceladas: aparecem na aba Canceladas (3 linhas, visto pela sessão principal com a Santa Clara selecionada). A aba Registradas fica vazia porque não há nota válida.
 - Não conferido: "Vendas de Gado por Comprador" aberto com esse perfil.
