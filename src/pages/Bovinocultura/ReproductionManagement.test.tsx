@@ -48,7 +48,7 @@ vi.mock('../../hooks/useReportData', () => ({
         },
         {
           id: '2',
-          animais: { brinco: 'VACA-2' },
+          animais: { brinco: 'VACA-2', situacao_reprodutiva: 'PARIDA', numero_partos: 1 },
           tipo_evento: 'Parto',
           data_evento: '2026-06-08',
           resultado: 'Prenha',
@@ -208,6 +208,13 @@ describe('ReproductionManagement', () => {
     await waitFor(() => {
       expect(screen.getByText('#VACA-2')).toBeInTheDocument();
     });
+  });
+
+  it('REP-08: mostra a situação reprodutiva e a ordem de parto da matriz na lista', () => {
+    renderComponent();
+    const selo = screen.getByTestId('situacao-reprodutiva');
+    expect(selo.textContent).toContain('Parida');
+    expect(selo.textContent).toContain('Primípara');
   });
 
   it('searches by brinco or event', async () => {

@@ -576,3 +576,23 @@ export const MOTIVOS_REMANEJAMENTO = [
 ] as const;
 
 export type MotivoRemanejamento = (typeof MOTIVOS_REMANEJAMENTO)[number];
+
+/** Situação reprodutiva da fêmea (animais.situacao_reprodutiva, mantida por recalcular_fase_reprodutiva). */
+export const SITUACOES_REPRODUTIVAS: Record<string, string> = {
+  NAO_EXPOSTA: 'Não exposta',
+  EM_PROTOCOLO: 'Em protocolo',
+  COBERTA: 'Coberta',
+  PRENHA: 'Prenha',
+  PARIDA: 'Parida',
+  VAZIA: 'Vazia',
+  DESCARTE: 'Descarte',
+};
+
+/** Nulípara (0 partos), primípara (1) ou multípara (2 ou mais), a partir de animais.numero_partos. */
+export function ordemDeParto(numeroPartos?: number | null): 'Nulípara' | 'Primípara' | 'Multípara' {
+  const n = Number(numeroPartos ?? 0);
+  if (n >= 2) {
+    return 'Multípara';
+  }
+  return n === 1 ? 'Primípara' : 'Nulípara';
+}

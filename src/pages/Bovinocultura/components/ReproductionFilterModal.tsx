@@ -15,6 +15,7 @@ import {
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
+import { SITUACOES_REPRODUTIVAS } from '../../../constants/livestock';
 
 interface ReproductionFilterModalProps {
   isOpen: boolean;
@@ -65,6 +66,7 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
     setFilters({
       tipo_evento: 'all',
       metodo_cobertura: '',
+      situacao_reprodutiva: '',
       results: [],
       minECC: 1,
       maxECC: 5,
@@ -156,6 +158,29 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
                   {t.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="tauze-filter-section">
+            <label className="tauze-filter-label">Situação reprodutiva da matriz</label>
+            <div className="tauze-tag-cloud">
+              {[['', 'Todas'], ...Object.entries(SITUACOES_REPRODUTIVAS)].map(([valor, rotulo]) => {
+                const ativo = (filters.situacao_reprodutiva ?? '') === valor;
+                return (
+                  <button
+                    key={valor || 'todas'}
+                    className={`tauze-tag-chip ${ativo ? 'active' : ''}`}
+                    onClick={() => setFilters({ ...filters, situacao_reprodutiva: valor })}
+                    style={{
+                      borderColor: ativo ? '#ec4899' : 'hsl(var(--border))',
+                      background: ativo ? '#ec4899' : 'hsl(var(--bg-card))',
+                      color: ativo ? 'white' : 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    {rotulo}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

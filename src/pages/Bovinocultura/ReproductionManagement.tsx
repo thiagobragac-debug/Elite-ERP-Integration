@@ -30,6 +30,7 @@ import { supabase } from '../../lib/supabase';
 import { guardarEventoReprodutivo } from '../../lib/offlineJobHandlers';
 import { classifyError } from '../../lib/offlineJobs';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SITUACOES_REPRODUTIVAS, ordemDeParto } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -153,6 +154,7 @@ export const ReproductionManagement: React.FC = () => {
     dateStart: '',
     dateEnd: '',
     nearParto: false,
+    situacao_reprodutiva: '',
   });
 
   const [page, setPage] = useState(1);
@@ -810,6 +812,20 @@ export const ReproductionManagement: React.FC = () => {
           >
             {item.animais?.raca || 'Raça não informada'}
           </span>
+          {item.animais?.situacao_reprodutiva && (
+            <span
+              className="status-pill info"
+              style={{ fontSize: '9px', alignSelf: 'flex-start' }}
+              title="Situação reprodutiva atual da matriz"
+              data-testid="situacao-reprodutiva"
+            >
+              {SITUACOES_REPRODUTIVAS[item.animais.situacao_reprodutiva] ??
+                item.animais.situacao_reprodutiva}
+              {item.animais.numero_partos > 0
+                ? ` · ${ordemDeParto(item.animais.numero_partos)}`
+                : ''}
+            </span>
+          )}
         </div>
       ),
       align: 'left' as const,
@@ -1108,6 +1124,7 @@ export const ReproductionManagement: React.FC = () => {
               filterValues.dateStart ||
               filterValues.dateEnd ||
               filterValues.nearParto ||
+              filterValues.situacao_reprodutiva ||
               filterValues.minECC > 1 ||
               filterValues.maxECC < 5 ? (
                 <EmptyState

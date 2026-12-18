@@ -5,6 +5,7 @@ import { Baby } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { formatDateBR } from '../../../utils/date';
+import { ordemDeParto } from '../../../constants/livestock';
 
 interface CriaFicha {
   id: string;
@@ -154,6 +155,7 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
             {item('Situação atual', SITUACAO[data.situacao ?? ''] ?? data.situacao)}
             {data.previsao_parto && item('Previsão de parto', formatDateBR(data.previsao_parto))}
             {item('Partos', data.partos ?? 0)}
+            {item('Ordem de parto', ordemDeParto(data.partos))}
             {item('Último parto', data.ultimo_parto ? formatDateBR(data.ultimo_parto) : '—')}
             {item(
               'Intervalo entre partos',
