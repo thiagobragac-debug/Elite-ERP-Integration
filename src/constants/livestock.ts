@@ -382,6 +382,9 @@ export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
   { raca: 'Pardo-Suíço', dias: 284, grupo: 'Leiteiro' },
 ];
 
+/** Categoria de estoque do sêmen: o produto guarda a raça do touro doador (produtos.raca_semen). */
+export const CATEGORIAS_SEMEN = /s[eê]men/i;
+
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /** Dias de gestação para a raça: valor editado pela fazenda > referência da raça > padrão geral. */

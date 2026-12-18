@@ -37,6 +37,7 @@ import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/mo
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ProductForm } from '../../components/Forms/ProductForm';
+import { CATEGORIAS_SEMEN } from '../../constants/livestock';
 import { MovementForm } from '../../components/Forms/MovementForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -401,6 +402,11 @@ export const InventoryManagement: React.FC = () => {
         codigo: String(data.codigo || '').trim() || null,
         principio_ativo:
           data.tipo === 'servico' ? null : String(data.principio_ativo || '').trim() || null,
+        // REP-12(c): raça do touro doador, só em produto da categoria Sêmen.
+        raca_semen:
+          data.tipo === 'servico' || !CATEGORIAS_SEMEN.test(String(data.categoria || ''))
+            ? null
+            : String(data.raca_semen || '').trim() || null,
         classe_terapeutica:
           data.tipo === 'servico' ? null : String(data.classe_terapeutica || '').trim() || null,
         via_aplicacao: data.tipo === 'servico' ? null : data.via_aplicacao || null,
@@ -465,6 +471,7 @@ export const InventoryManagement: React.FC = () => {
           'subcategoria_id',
           'codigo',
           'principio_ativo',
+          'raca_semen',
           'classe_terapeutica',
           'via_aplicacao',
           'dose_padrao',
