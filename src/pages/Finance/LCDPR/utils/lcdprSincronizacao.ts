@@ -12,9 +12,19 @@
  * (data, valor, documento, tipo do documento): participante, natureza e conta ajustados à mão ficam.
  */
 import type { Row } from './lcdprMapeamento';
-import { ORIGEM_ADIANTAMENTO, ORIGEM_PAGAR, ORIGEM_RECEBER } from './lcdprImportacao';
+import {
+  ORIGEM_ADIANTAMENTO,
+  ORIGEM_BARTER_INSUMO,
+  ORIGEM_PAGAR,
+  ORIGEM_RECEBER,
+} from './lcdprImportacao';
 
-export const ORIGENS_SINCRONIZAVEIS = [ORIGEM_RECEBER, ORIGEM_PAGAR, ORIGEM_ADIANTAMENTO];
+export const ORIGENS_SINCRONIZAVEIS = [
+  ORIGEM_RECEBER,
+  ORIGEM_PAGAR,
+  ORIGEM_ADIANTAMENTO,
+  ORIGEM_BARTER_INSUMO,
+];
 
 export interface Divergencia {
   id: string;

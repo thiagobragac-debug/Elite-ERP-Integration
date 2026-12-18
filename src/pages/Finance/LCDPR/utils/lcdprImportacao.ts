@@ -16,6 +16,8 @@ import type { Row } from './lcdprMapeamento';
 export const ORIGEM_RECEBER = 'CONTAS_RECEBER';
 export const ORIGEM_PAGAR = 'CONTAS_PAGAR';
 export const ORIGEM_ADIANTAMENTO = 'ADIANTAMENTO';
+/** Despesa do insumo recebido em barter (a receita do grão usa ORIGEM_ADIANTAMENTO). origem_id = id da contrapartida. */
+export const ORIGEM_BARTER_INSUMO = 'BARTER_INSUMO';
 
 /**
  * TIPO_DOC do registro Q100 (leiaute 1.3): 1 nota fiscal, 2 fatura, 3 recibo, 4 contrato,
@@ -113,7 +115,11 @@ export interface OpcoesImportacao {
   naturezaAdiantDespesa?: string;
   /** PAGO = o que de fato entrou/saiu (padrão); TITULO = valor do título */
   valorBase?: 'PAGO' | 'TITULO';
-  /** barter recebido: NAO_LANCAR (padrão) ou NA_RECEBIMENTO (receita na data do recebimento, valor do barter) */
+  /**
+   * barter recebido: NAO_LANCAR (padrão) ou NA_RECEBIMENTO. Segundo a Receita (Perguntas e Respostas do LCDPR, nº 34),
+   * a entrega do grão é receita e a aquisição do insumo é despesa, em outro registro Q100, ambos na conta 999
+   * (numerário em trânsito) na data do recebimento. A despesa usa a natureza de adiantamento pago (padrão 29).
+   */
   barter?: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
   /**
    * Parcela de financiamento (decisão do contador, padrão provisório): SO_JUROS lança só o juro (amortização
@@ -338,6 +344,20 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       tipo_documento: 3,
       tipo_lanc: tipo === 'R' ? 1 : 2,
     });
+    // Barter: o insumo recebido é a despesa correspondente (mesma data e valor, conta 999).
+    const chaveInsumo = a.barter_id ? String(a.barter_id) : '';
+    if (ehBarter && tipo === 'R' && chaveInsumo && !vistos.has(chaveInsumo)) {
+      vistos.add(chaveInsumo);
+      r.linhas.push({
+        ...r.linhas[r.linhas.length - 1],
+        tipo: 'D',
+        cod_natureza: op.naturezaAdiantDespesa || '29',
+        descricao: `Barter: insumo recebido${a.descricao ? ` — ${a.descricao}` : ''}`,
+        origem: ORIGEM_BARTER_INSUMO,
+        origem_id: a.barter_id,
+        tipo_lanc: 2,
+      });
+    }
   });
   return r;
 };

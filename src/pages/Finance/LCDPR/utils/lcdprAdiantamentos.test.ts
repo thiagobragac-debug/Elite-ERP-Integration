@@ -188,15 +188,21 @@ describe('LCDPR x opções da empresa', () => {
   });
 
   it('barter só entra quando o contador manda (receita na data do recebimento)', () => {
-    const b = ad({ id: 'bt', origem: 'BARTER', valor: 7000 });
+    const b = ad({ id: 'bt', origem: 'BARTER', valor: 7000, barter_id: 'bt-insumo' });
     expect(montarLancamentosImportados({ ...base, adiantamentos: [b] }).linhas).toHaveLength(0);
     const r = montarLancamentosImportados({
       ...base,
       adiantamentos: [b],
       opcoes: { barter: 'NA_RECEBIMENTO' },
     });
-    expect(r.linhas.map((l) => [l.tipo, l.valor, l.descricao])).toEqual([
-      ['R', 7000, 'Barter recebido'],
+    // Receita do grão + despesa do insumo, ambas na conta 999 (Receita, Perguntas e Respostas nº 34)
+    expect(
+      r.linhas.map((l) => [l.tipo, l.valor, l.descricao, l.cod_conta_bancaria, l.tipo_lanc])
+    ).toEqual([
+      ['R', 7000, 'Barter recebido', '999', 1],
+      ['D', 7000, 'Barter: insumo recebido', '999', 2],
     ]);
+    expect(r.linhas[1].origem).toBe('BARTER_INSUMO');
+    expect(r.linhas[1].origem_id).toBe('bt-insumo');
   });
 });

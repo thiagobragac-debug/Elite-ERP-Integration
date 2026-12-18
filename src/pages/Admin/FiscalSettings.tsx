@@ -551,7 +551,7 @@ export const FiscalSettings: React.FC = () => {
             </Campo>
             <Campo
               rotulo="Barter recebido"
-              ajuda="Não houve dinheiro: por padrão não é lançado. Se o contador mandar lançar, entra como receita na data do recebimento."
+              ajuda="Não houve dinheiro: por padrão não é lançado. Ao lançar, segue a orientação da Receita: a entrega do grão entra como receita e o insumo recebido como despesa, na data do recebimento, na conta 999 (numerário em trânsito)."
             >
               <select
                 className="tauze-input"
@@ -560,7 +560,9 @@ export const FiscalSettings: React.FC = () => {
                 onChange={(e) => set('barter_lcdpr', e.target.value)}
               >
                 <option value="NAO_LANCAR">Não lançar (padrão)</option>
-                <option value="NA_RECEBIMENTO">Receita na data do recebimento</option>
+                <option value="NA_RECEBIMENTO">
+                  Receita e despesa na data do recebimento (conta 999)
+                </option>
               </select>
             </Campo>
             <Campo
