@@ -545,42 +545,49 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   }
 
   // CPA-08: notas de entrada do fornecedor, para vincular quando a NF já foi lançada
-  const [notasExistentes, setNotasExistentes] = useState<
-    { id: string; numero_nota: string; data_emissao: string | null; valor_liquido: number | null }[]
-  >([]);
+  const [notasCarregadas, setNotasCarregadas] = useState<{
+    fornecedorId: string;
+    itens: {
+      id: string;
+      numero_nota: string;
+      data_emissao: string | null;
+      valor_liquido: number | null;
+    }[];
+  }>({ fornecedorId: '', itens: [] });
   useEffect(() => {
     if (
       formData.integracao_financeira !== 'existing' ||
       !formData.fornecedor_id ||
       !activeTenantId
     ) {
-      setNotasExistentes([]);
       return;
     }
     let vivo = true;
+    const fornecedorId = formData.fornecedor_id;
     supabase
       .from('notas_entrada')
       .select('id, numero_nota, data_emissao, valor_liquido')
       .eq('tenant_id', activeTenantId)
-      .eq('fornecedor_id', formData.fornecedor_id)
+      .eq('fornecedor_id', fornecedorId)
       .order('data_emissao', { ascending: false })
       .limit(100)
       .then(({ data }) => {
         if (vivo) {
-          setNotasExistentes(
-            (data as {
-              id: string;
-              numero_nota: string;
-              data_emissao: string | null;
-              valor_liquido: number | null;
-            }[]) ?? []
-          );
+          setNotasCarregadas({
+            fornecedorId,
+            itens: (data as typeof notasCarregadas.itens) ?? [],
+          });
         }
       });
     return () => {
       vivo = false;
     };
   }, [formData.integracao_financeira, formData.fornecedor_id, activeTenantId]);
+  const notasExistentes =
+    formData.integracao_financeira === 'existing' &&
+    notasCarregadas.fornecedorId === formData.fornecedor_id
+      ? notasCarregadas.itens
+      : [];
 
   // ── Load remote data ──
   useEffect(() => {

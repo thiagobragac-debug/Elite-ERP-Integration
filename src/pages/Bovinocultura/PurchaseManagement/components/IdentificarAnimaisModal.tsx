@@ -1,0 +1,232 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Tag } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { SidePanel } from '../../../../components/Layout/SidePanel';
+import { supabase } from '../../../../lib/supabase';
+
+interface AnimalProvisorio {
+  id: string;
+  brinco: string;
+  sexo: string | null;
+  peso_atual: number | null;
+}
+
+interface Linha {
+  brinco: string;
+  rfid: string;
+  sexo: string;
+  peso: string;
+}
+
+interface Props {
+  isOpen: boolean;
+  compra: { id: string; quantidade_cabecas?: number | null } | null;
+  tenantId: string | null;
+  onClose: () => void;
+  onDone: () => void;
+}
+
+const ehProvisorio = (brinco: string) => brinco.toUpperCase().startsWith('COMPRA-');
+
+/**
+ * CPA-10: troca os brincos provisórios (COMPRA-xxxx-NNN) de uma compra pelos definitivos, em massa.
+ * Passa-se pelo tronco: brinco, chip (opcional), sexo e peso; só as linhas com brinco são gravadas.
+ */
+export const IdentificarAnimaisModal: React.FC<Props> = ({
+  isOpen,
+  compra,
+  tenantId,
+  onClose,
+  onDone,
+}) => {
+  const [animais, setAnimais] = useState<AnimalProvisorio[]>([]);
+  const [total, setTotal] = useState(0);
+  const [linhas, setLinhas] = useState<Record<string, Linha>>({});
+  const [carregadoDe, setCarregadoDe] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !compra || !tenantId) {
+      return;
+    }
+    let vivo = true;
+    supabase
+      .from('animais')
+      .select('id, brinco, sexo, peso_atual')
+      .eq('tenant_id', tenantId)
+      .eq('lote_compra_id', compra.id)
+      .is('deleted_at', null)
+      .order('brinco', { ascending: true })
+      .limit(1000)
+      .then(({ data, error }) => {
+        if (!vivo) {
+          return;
+        }
+        setCarregadoDe(compra.id);
+        if (error) {
+          toast.error(`Não foi possível carregar os animais: ${error.message}`);
+          return;
+        }
+        const todos = (data ?? []) as AnimalProvisorio[];
+        setTotal(todos.length);
+        const prov = todos.filter((a) => ehProvisorio(a.brinco));
+        setAnimais(prov);
+        setLinhas(
+          Object.fromEntries(
+            prov.map((a) => [
+              a.id,
+              {
+                brinco: '',
+                rfid: '',
+                sexo: a.sexo ?? '',
+                peso: a.peso_atual ? String(a.peso_atual) : '',
+              },
+            ])
+          )
+        );
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [isOpen, compra, tenantId]);
+
+  const preenchidas = useMemo(
+    () => animais.filter((a) => (linhas[a.id]?.brinco ?? '').trim() !== ''),
+    [animais, linhas]
+  );
+  const identificados = total - animais.length;
+  const carregando = !!compra && carregadoDe !== compra.id;
+
+  const set = (id: string, campo: keyof Linha, valor: string) =>
+    setLinhas((prev) => ({ ...prev, [id]: { ...prev[id], [campo]: valor } }));
+
+  const salvar = async () => {
+    if (!compra || !tenantId || preenchidas.length === 0) {
+      return;
+    }
+    setSalvando(true);
+    try {
+      const itens = preenchidas.map((a) => {
+        const l = linhas[a.id];
+        const peso = parseFloat(l.peso.replace(',', '.'));
+        return {
+          animal_id: a.id,
+          brinco: l.brinco.trim(),
+          brinco_eletronico: l.rfid.trim() || null,
+          sexo: l.sexo || null,
+          peso: Number.isFinite(peso) && peso > 0 ? peso : null,
+        };
+      });
+      const { data, error } = await supabase.rpc('rpc_identificar_animais_compra', {
+        p_tenant_id: tenantId,
+        p_lote_compra_id: compra.id,
+        p_itens: itens,
+      });
+      if (error) {
+        throw error;
+      }
+      const r = data as { identificados?: number; provisorios?: number } | null;
+      toast.success(
+        `${r?.identificados ?? itens.length} animal(is) identificado(s). Restam ${r?.provisorios ?? 0} com brinco provisório.`
+      );
+      onDone();
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível identificar os animais.', {
+        duration: 8000,
+      });
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  if (!compra) {
+    return null;
+  }
+
+  return (
+    <SidePanel
+      size="large"
+      isOpen={isOpen}
+      onClose={onClose}
+      onCancel={onClose}
+      onSubmit={salvar}
+      title="Identificar animais da compra"
+      subtitle={`${identificados} de ${total} identificados · ${animais.length} com brinco provisório`}
+      icon={Tag}
+      iconSubmit={Tag}
+      submitLabel={`Gravar ${preenchidas.length} identificação(ões)`}
+      loading={salvando}
+      submitDisabled={preenchidas.length === 0 || salvando}
+    >
+      {carregando ? (
+        <p>Carregando animais...</p>
+      ) : animais.length === 0 ? (
+        <p>Todos os animais desta compra já estão com brinco definitivo.</p>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <p style={{ fontSize: 13, opacity: 0.8, marginBottom: 12 }}>
+            Preencha só os animais que já passaram pelo tronco. O peso, se informado, vira a pesagem
+            de identificação.
+          </p>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ textAlign: 'left', opacity: 0.7 }}>
+                <th style={{ padding: '6px 8px' }}>Provisório</th>
+                <th style={{ padding: '6px 8px' }}>Brinco definitivo</th>
+                <th style={{ padding: '6px 8px' }}>Chip (RFID)</th>
+                <th style={{ padding: '6px 8px' }}>Sexo</th>
+                <th style={{ padding: '6px 8px' }}>Peso (kg)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {animais.map((a) => (
+                <tr key={a.id}>
+                  <td style={{ padding: '4px 8px', whiteSpace: 'nowrap' }}>{a.brinco}</td>
+                  <td style={{ padding: '4px 8px' }}>
+                    <input
+                      className="tauze-input"
+                      aria-label={`Brinco definitivo de ${a.brinco}`}
+                      value={linhas[a.id]?.brinco ?? ''}
+                      onChange={(e) => set(a.id, 'brinco', e.target.value)}
+                    />
+                  </td>
+                  <td style={{ padding: '4px 8px' }}>
+                    <input
+                      className="tauze-input"
+                      inputMode="numeric"
+                      aria-label={`Chip de ${a.brinco}`}
+                      value={linhas[a.id]?.rfid ?? ''}
+                      onChange={(e) => set(a.id, 'rfid', e.target.value)}
+                    />
+                  </td>
+                  <td style={{ padding: '4px 8px' }}>
+                    <select
+                      className="tauze-input"
+                      aria-label={`Sexo de ${a.brinco}`}
+                      value={linhas[a.id]?.sexo ?? ''}
+                      onChange={(e) => set(a.id, 'sexo', e.target.value)}
+                    >
+                      <option value="">—</option>
+                      <option value="M">Macho</option>
+                      <option value="F">Fêmea</option>
+                    </select>
+                  </td>
+                  <td style={{ padding: '4px 8px' }}>
+                    <input
+                      className="tauze-input"
+                      inputMode="decimal"
+                      aria-label={`Peso de ${a.brinco}`}
+                      value={linhas[a.id]?.peso ?? ''}
+                      onChange={(e) => set(a.id, 'peso', e.target.value)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </SidePanel>
+  );
+};

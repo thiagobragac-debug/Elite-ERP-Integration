@@ -18,6 +18,7 @@ import {
   Clock,
   ShoppingCart,
   Eye,
+  Tag,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -25,6 +26,7 @@ import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../../components/Feedback/Skeleton';
 import { PurchaseForm } from './components/PurchaseForm';
 import { ChegadaModal, type DadosChegadaCompra } from './components/ChegadaModal';
+import { IdentificarAnimaisModal } from './components/IdentificarAnimaisModal';
 import { CompraDetalheModal } from './components/CompraDetalheModal';
 import { PurchaseFilterModal } from './components/PurchaseFilterModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
@@ -63,6 +65,7 @@ export const PurchaseManagement: React.FC = () => {
   const queryClient = useQueryClient();
   const { confirm } = useConfirm();
   const [chegadaItem, setChegadaItem] = useState<any>(null);
+  const [identificarItem, setIdentificarItem] = useState<any>(null);
   const [detalheItem, setDetalheItem] = useState<any>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -864,6 +867,15 @@ export const PurchaseManagement: React.FC = () => {
                     <CheckCircle size={18} />
                   </button>
                 )}
+                {podeEditar && st !== 'CANCELADO' && (
+                  <button
+                    className="action-dot info"
+                    onClick={() => setIdentificarItem(item)}
+                    title="Identificar animais (trocar brincos provisórios)"
+                  >
+                    <Tag size={18} />
+                  </button>
+                )}
                 {podeEditar && (
                   <button
                     className="action-dot edit"
@@ -913,6 +925,13 @@ export const PurchaseManagement: React.FC = () => {
         loading={!!busyId && busyId === chegadaItem?.id}
         onClose={() => setChegadaItem(null)}
         onConfirm={confirmarChegada}
+      />
+      <IdentificarAnimaisModal
+        isOpen={!!identificarItem}
+        compra={identificarItem}
+        tenantId={activeTenantId ?? null}
+        onClose={() => setIdentificarItem(null)}
+        onDone={() => queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] })}
       />
       <CompraDetalheModal
         isOpen={!!detalheItem}
