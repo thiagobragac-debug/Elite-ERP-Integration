@@ -10,6 +10,11 @@ const InventoryDashboard = React.lazy(() =>
 const InventoryManagement = React.lazy(() =>
   import('../pages/Inventory/InventoryManagement').then((m) => ({ default: m.InventoryManagement }))
 );
+const SaldoInicialEstoque = React.lazy(() =>
+  import('../pages/Inventory/SaldoInicialEstoque').then((m) => ({
+    default: m.SaldoInicialEstoque,
+  }))
+);
 const WarehouseManagement = React.lazy(() =>
   import('../pages/Inventory/WarehouseManagement').then((m) => ({ default: m.WarehouseManagement }))
 );
@@ -79,6 +84,16 @@ export const estoqueRoutes = (
         <PermissionGuard permission="logistica_armazens">
           <React.Suspense fallback={S('Carregando insumos...')}>
             <InventoryManagement />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="saldo-inicial"
+      element={
+        <PermissionGuard permission="logistica_armazens">
+          <React.Suspense fallback={S('Carregando saldo inicial...', 'form')}>
+            <SaldoInicialEstoque />
           </React.Suspense>
         </PermissionGuard>
       }

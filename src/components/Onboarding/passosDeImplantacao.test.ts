@@ -12,7 +12,7 @@ const vazio: ContagensDeImplantacao = {
   animais: 0,
   contas: 0,
   depositos: 0,
-  movimentosEstoque: 0,
+  saldosIniciais: 0,
   usuarios: 1,
 };
 
@@ -40,6 +40,18 @@ describe('passosDeImplantacao', () => {
     expect(fazendaFoiConfigurada([{ nome: 'Fazenda Principal', area_total: 500 }])).toBe(false);
     expect(fazendaFoiConfigurada([{ nome: 'Santa Rita', area_total: 0 }])).toBe(false);
     expect(fazendaFoiConfigurada([{ nome: 'Santa Rita', area_total: 820 }])).toBe(true);
+  });
+  it('estoque inicial só fica feito com depósito e saldo inicial lançado', () => {
+    const feito = (c: Partial<ContagensDeImplantacao>) =>
+      montarPassos({ ...vazio, ...c }).find((x) => x.id === 'estoque')?.feito;
+    expect(feito({ saldosIniciais: 3 })).toBe(false); // sem depósito
+    expect(feito({ depositos: 1 })).toBe(false); // depósito sem saldo
+    expect(feito({ depositos: 1, saldosIniciais: 1 })).toBe(true);
+  });
+  it('o passo de estoque abre a tela de saldo inicial', () => {
+    expect(montarPassos(vazio).find((x) => x.id === 'estoque')?.href).toBe(
+      '/estoque/saldo-inicial'
+    );
   });
   it('o passo de animais abre a importação', () => {
     expect(montarPassos(vazio).find((x) => x.id === 'animais')?.href).toContain('importar=1');

@@ -5,7 +5,8 @@ export interface ContagensDeImplantacao {
   animais: number;
   contas: number;
   depositos: number;
-  movimentosEstoque: number;
+  /** Entradas de saldo inicial (motivo "Estoque inicial") já lançadas no razão. */
+  saldosIniciais: number;
   usuarios: number;
 }
 
@@ -87,10 +88,12 @@ export const montarPassos = (c: ContagensDeImplantacao): PassoDeImplantacao[] =>
     id: 'estoque',
     titulo: 'Lance o estoque inicial',
     descricao:
-      'Ao cadastrar cada insumo, informe a quantidade, o depósito e o custo: a entrada do saldo sai junto.',
-    href: '/estoque/insumo',
-    acao: 'Abrir insumos',
-    feito: c.movimentosEstoque > 0,
+      'Informe de uma vez o que há em cada depósito (quantidade e custo), digitando ou colando a planilha.',
+    href: '/estoque/saldo-inicial',
+    acao: 'Lançar saldo',
+    alternativa: { rotulo: 'Cadastrar insumo um a um', href: '/estoque/insumo' },
+    // só vale com o depósito cadastrado e ao menos um saldo inicial de fato lançado
+    feito: c.depositos > 0 && c.saldosIniciais > 0,
   },
   {
     id: 'equipe',
