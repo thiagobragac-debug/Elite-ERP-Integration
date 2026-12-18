@@ -16,3 +16,13 @@ describe('REP-08: situação reprodutiva e ordem de parto', () => {
     );
   });
 });
+
+describe('CATEGORIAS_SEMEN', () => {
+  it('reconhece sêmen bovino e não confunde com sementes de pasto', async () => {
+    const { CATEGORIAS_SEMEN } = await import('./livestock');
+    expect(CATEGORIAS_SEMEN.test('Sêmen')).toBe(true);
+    expect(CATEGORIAS_SEMEN.test('semen bovino')).toBe(true);
+    expect(CATEGORIAS_SEMEN.test('Sementes')).toBe(false);
+    expect(CATEGORIAS_SEMEN.test('Sementes de pasto')).toBe(false);
+  });
+});

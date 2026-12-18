@@ -50,9 +50,9 @@ interface ProductFormProps {
 }
 
 /** Categorias em que a rastreabilidade por lote e validade é regra (EST-06). */
-const CATEGORIAS_COM_LOTE = /medicament|vacina|s[eê]men|defensiv|horm[oô]n/i;
+const CATEGORIAS_COM_LOTE = /medicament|vacina|s[eê]men(?!t)|defensiv|horm[oô]n/i;
 /** Categorias que abrem a seção de farmácia veterinária (EST-14). */
-const CATEGORIAS_FARMACIA = /medicament|vacina|s[eê]men|horm[oô]n|antibi|verm[ií]fug/i;
+const CATEGORIAS_FARMACIA = /medicament|vacina|s[eê]men(?!t)|horm[oô]n|antibi|verm[ií]fug/i;
 
 export const ProductForm: React.FC<ProductFormProps> = ({
   isOpen,

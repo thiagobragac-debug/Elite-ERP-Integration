@@ -383,7 +383,7 @@ export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
 ];
 
 /** Categoria de estoque do sêmen: o produto guarda a raça do touro doador (produtos.raca_semen). */
-export const CATEGORIAS_SEMEN = /s[eê]men/i;
+export const CATEGORIAS_SEMEN = /s[eê]men(?!t)/i;
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
