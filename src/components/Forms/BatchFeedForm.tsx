@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
+import { dietaDoPlanoNoDia } from './ConfinementExtras';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -170,6 +171,13 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   /** Dieta vigente de cada lote (lotes.dieta_id: a do último trato lançado). */
   const [dietaPorLote, setDietaPorLote] = useState<Record<string, string>>({});
   const [repetindo, setRepetindo] = useState(false);
+  /** CONF-05: plano de dietas do ciclo de confinamento ativo de cada lote. */
+  const [planoPorLote, setPlanoPorLote] = useState<
+    Record<
+      string,
+      { inicio: string; plano: { dieta_id: string; do_dia: number; ate_dia: number | null }[] }
+    >
+  >({});
   const [animais, setAnimais] = useState<any[]>([]);
   const [dietas, setDietas] = useState<Dieta[]>([]);
   const [depositos, setDepositos] = useState<any[]>([]);
@@ -387,6 +395,30 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         } catch {
           // sem a dieta vigente o formulário funciona como antes
         }
+        try {
+          const { data: ciclos } = await applyFarmFilter(
+            supabase
+              .from('confinamento')
+              .select('lote_id, data_inicio, plano_dietas')
+              .eq('tenant_id', activeTenantId)
+              .neq('status', 'archived')
+              .is('deleted_at', null)
+              .not('lote_id', 'is', null)
+              .not('plano_dietas', 'is', null)
+          );
+          setPlanoPorLote(
+            Object.fromEntries(
+              (ciclos || [])
+                .filter((c: any) => Array.isArray(c.plano_dietas) && c.plano_dietas.length > 0)
+                .map((c: any) => [
+                  String(c.lote_id),
+                  { inicio: String(c.data_inicio), plano: c.plano_dietas },
+                ])
+            )
+          );
+        } catch {
+          // sem o plano não há aviso; o trato segue normalmente
+        }
       })();
       const [lotesRes, animaisRes, dietasRes, depRes, prodRes] = await Promise.all([
         applyFarmFilter(
@@ -497,6 +529,33 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // Escolher o lote já no passo 1: a dieta vigente do lote preenche sozinha (continua editável)
   // e o lote entra na distribuição do passo 2.
+  // CONF-05: compara a dieta escolhida com a do plano do ciclo no dia do trato (só aviso, não bloqueia).
+  const avisosPlano = (() => {
+    if (!dietaId || !dataTrato) {
+      return [] as string[];
+    }
+    const out: string[] = [];
+    for (const item of items) {
+      const p = planoPorLote[String(item.lote_id)];
+      if (!p) {
+        continue;
+      }
+      const dia =
+        Math.round(
+          (new Date(`${dataTrato}T00:00:00`).getTime() -
+            new Date(`${p.inicio}T00:00:00`).getTime()) /
+            86400000
+        ) + 1;
+      const prevista = dietaDoPlanoNoDia(p.plano, dia);
+      if (prevista && prevista !== String(dietaId)) {
+        const nomeLote = lotes.find((l) => String(l.id) === String(item.lote_id))?.nome ?? 'lote';
+        const nomeDieta = dietas.find((d) => String(d.id) === prevista)?.nome ?? 'outra dieta';
+        out.push(`O plano do ciclo de ${nomeLote} prevê "${nomeDieta}" no dia ${dia}.`);
+      }
+    }
+    return out;
+  })();
+
   const handleEscolherLotePasso1 = (loteId: string) => {
     if (!loteId) {
       return;
@@ -1187,6 +1246,15 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     }))}
                     placeholder="Selecione a Dieta..."
                   />
+                  {avisosPlano.length > 0 && (
+                    <div
+                      role="status"
+                      className="tauze-hint"
+                      style={{ marginTop: 6, color: '#b45309' }}
+                    >
+                      {avisosPlano.join(' ')}
+                    </div>
+                  )}
                   {selectedDieta && (
                     <div
                       style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}

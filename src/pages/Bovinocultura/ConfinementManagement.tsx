@@ -33,6 +33,8 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { planoParaServidor } from '../../components/Forms/ConfinementExtras';
 import { useReportData } from '../../hooks/useReportData';
 import { ConfinementForm } from '../../components/Forms/ConfinementForm';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -59,14 +61,21 @@ const fmtData = (value?: string | null) =>
 // Fase operacional única (tabela, cards, filtro e exportação usavam regras diferentes).
 // Encerrado vence tudo; depois adaptação (primeiros 15 dias), terminação (> 90% do DOF)
 // e engorda.
-const faseDoCurral = (p: { status?: string; dof?: number; progress?: number | null }) => {
+// CONF-05: os limites (15 dias / 90%) são os padrões; a fazenda ajusta em Configurações > Bovinocultura.
+const faseDoCurral = (
+  p: { status?: string; dof?: number; progress?: number | null },
+  limites: { diasAdaptacao: number; pctTerminacao: number } = {
+    diasAdaptacao: 15,
+    pctTerminacao: 90,
+  }
+) => {
   if (p.status === 'archived') {
     return { label: 'Encerrado', pill: 'stopped', border: 'danger-badge' };
   }
-  if (p.dof !== undefined && p.dof <= 15) {
+  if (p.dof !== undefined && p.dof <= limites.diasAdaptacao) {
     return { label: 'Adaptação', pill: 'pending', border: 'pending' };
   }
-  if ((p.progress ?? 0) > 90) {
+  if ((p.progress ?? 0) > limites.pctTerminacao) {
     return { label: 'Terminação', pill: 'warning-badge', border: 'warning-badge' };
   }
   return { label: 'Engorda', pill: 'active', border: 'active' };
@@ -170,6 +179,11 @@ export const ConfinementManagement: React.FC = () => {
     isGlobalMode,
   } = useFarmFilter();
   const queryClient = useQueryClient();
+  const { diasAdaptacao, pctTerminacao } = useParametrosPecuaria();
+  const limitesFase = useMemo(
+    () => ({ diasAdaptacao, pctTerminacao }),
+    [diasAdaptacao, pctTerminacao]
+  );
   const [searchTerm, setSearchTerm] = useState('');
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -402,6 +416,10 @@ export const ConfinementManagement: React.FC = () => {
       categoria: data.categoria || null,
       gmd_projetado: Number.isFinite(gmdProjetado) ? gmdProjetado : null,
       observacoes: String(data.observacoes || '').trim() || null,
+      ...(data.curral_id ? { curral_id: data.curral_id } : {}),
+      ...(planoParaServidor(data.plano_dietas)
+        ? { plano_dietas: planoParaServidor(data.plano_dietas) }
+        : {}),
       ...insertPayload,
       fazenda_id: targetFarmId, // Garantindo o targetFarmId validado
       especie_id: 'bovino',
@@ -516,7 +534,7 @@ export const ConfinementManagement: React.FC = () => {
       // Mesma regra de fase mostrada na tela (faseDoCurral): o filtro e o selo
       // não podem discordar (antes "Adaptação" caía em Engorda e o encerrado
       // contava como "pronto para saída").
-      const fase = faseDoCurral(p).label;
+      const fase = faseDoCurral(p, limitesFase).label;
       const matchesStatus =
         filterValues.status === 'all' ||
         (filterValues.status === 'ADAPTACAO' && fase === 'Adaptação') ||
@@ -547,7 +565,7 @@ export const ConfinementManagement: React.FC = () => {
         matchesActive
       );
     });
-  }, [confinements, debouncedSearchTerm, activeTab, filterValues]);
+  }, [confinements, debouncedSearchTerm, activeTab, filterValues, limitesFase]);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     // Exporta todos os currais que passam pela busca e pelos filtros, não só a página exibida.
@@ -561,7 +579,7 @@ export const ConfinementManagement: React.FC = () => {
       Progresso: `${Math.round(item.progress || 0)}%`,
       Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
       CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
-      Status: faseDoCurral(item).label,
+      Status: faseDoCurral(item, limitesFase).label,
     }));
 
     if (format === 'csv') {
@@ -717,7 +735,7 @@ export const ConfinementManagement: React.FC = () => {
       {
         header: 'Status Operacional',
         accessor: (item: any) => {
-          const fase = faseDoCurral(item);
+          const fase = faseDoCurral(item, limitesFase);
 
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -728,7 +746,7 @@ export const ConfinementManagement: React.FC = () => {
         align: 'center' as const,
       },
     ],
-    []
+    [limitesFase]
   );
 
   const deleteConfinementMutation = useMutation({
@@ -1104,7 +1122,7 @@ export const ConfinementManagement: React.FC = () => {
             ) : (
               confinementsDaPagina.map((p) => {
                 const progress = p.progress || 0;
-                const fase = faseDoCurral(p);
+                const fase = faseDoCurral(p, limitesFase);
                 const badgeClass = fase.pill;
                 const badgeText = fase.label.toUpperCase();
                 const borderClass = fase.border;

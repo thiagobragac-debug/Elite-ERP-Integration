@@ -455,6 +455,9 @@ export interface ParametrosPecuaria {
   /** REP-13: dias mínimos desde a cobertura para um toque prenha, por método (o servidor recusa antes disso). */
   diasMinDiagnosticoUltrassom: number;
   diasMinDiagnosticoPalpacao: number;
+  /** CONF-05: dias de adaptação do confinamento e % do ciclo a partir do qual o lote está em terminação. */
+  diasAdaptacao: number;
+  pctTerminacao: number;
 }
 
 export const GMD_JANELA_DIAS_PADRAO = 120;
@@ -523,6 +526,8 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     vendaVivaCarenciaBloqueia: Math.round(numEntre(c.vendaVivaCarenciaBloqueia, 0, 1, 0)) === 1,
     diasMinDiagnosticoUltrassom: Math.round(numEntre(c.diasMinDiagnosticoUltrassom, 14, 60, 28)),
     diasMinDiagnosticoPalpacao: Math.round(numEntre(c.diasMinDiagnosticoPalpacao, 30, 90, 45)),
+    diasAdaptacao: Math.round(numEntre(c.diasAdaptacao, 7, 30, 15)),
+    pctTerminacao: Math.round(numEntre(c.pctTerminacao, 50, 99, 90)),
     diasAlertaPartoProximo: Math.round(numEntre(c.diasAlertaPartoProximo, 1, 60, 15)),
     diasAlertaDiagnosticoPendente: Math.round(
       numEntre(c.diasAlertaDiagnosticoPendente, 15, 90, 30)
