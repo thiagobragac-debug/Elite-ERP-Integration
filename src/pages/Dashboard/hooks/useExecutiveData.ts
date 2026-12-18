@@ -473,7 +473,8 @@ export function useExecutiveData() {
             .from('animais')
             .select('id', { count: 'exact', head: true })
             .is('deleted_at', null)
-            .in('status', ['ATIVO', 'QUARENTENA'])
+            // INT-21: animal embarcado ainda é do rebanho (fn_no_rebanho no servidor)
+            .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'])
         ),
       ]);
       const m = mortes.count ?? 0;

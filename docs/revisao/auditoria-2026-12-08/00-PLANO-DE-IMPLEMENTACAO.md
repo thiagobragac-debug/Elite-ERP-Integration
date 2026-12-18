@@ -838,3 +838,10 @@ Migrations novas, nesta ordem (ensaiadas em rollback, NÃO aplicadas): 202704191
 | CPA-11 | já feito (275786ee) | entrada rápida |
 | CONF-04 | B (8/8; regressão CONF-06 7/7) | tabela currais, curral_id, peso de entrada pelas pesagens ≤15 d do lote (aviso >5%); lotação m²/cab e cocho cm/cab só quando cadastrados |
 | CONF-05 | B | fases por parâmetro (Config > Bovinocultura), plano de dietas no check-in e aviso no trato (BatchFeedForm) |
+
+### Conferência de itens em 2026-12-18 (sessão principal)
+
+- REL-05: os 9 relatórios existem (migrations `20270403200000` e `20270403240000`, handlers em `fechamento.ts`); a linha "REL-05 ainda não feitos" da 4ª rodada do PCT-35b está desatualizada. Não verificado: se os 9 constam do catálogo de `Reports.tsx`.
+- INT-21: denominador da mortalidade do Painel executivo agora conta EM_EMBARQUE e EM_TRANSITO como rebanho (igual a `fn_no_rebanho`).
+- SAN-13: o manejo rápido da Sanidade lista só produtos de categorias ligadas à Sanidade (mesma regra do carrinho); falta pré-selecionar o depósito de maior saldo.
+- Abertos: REP-08 (falta `situacao_reprodutiva` e Primípara/Multípara, exige migration) e PCT-30 saldo inicial guiado (o passo de estoque só aponta para o cadastro de insumos).

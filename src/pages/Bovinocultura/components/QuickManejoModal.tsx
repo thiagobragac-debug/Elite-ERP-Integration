@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
+import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
 import {
   Scale,
   HeartPulse,
@@ -197,18 +198,17 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       });
 
       // Fetch products from inventory (storable, with custo_medio)
-      supabase
-        .from('produtos')
-        .select('id, nome, unidade, custo_medio')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_storable', true)
-        .is('deleted_at', null)
-        .order('nome')
-        .then(({ data }) => {
+      // SAN-13: só produtos de categorias ligadas à Sanidade (mesma regra do carrinho);
+      // ração, sal e diesel não aparecem para baixa de manejo.
+      buscarProdutosDoCarrinho(activeTenantId, 'bovinocultura_sanidade', 'movement').then(
+        ({ data }) => {
           if (data) {
-            setAvailableProducts(data);
+            setAvailableProducts(
+              [...data].sort((a: any, b: any) => String(a.nome).localeCompare(String(b.nome)))
+            );
           }
-        });
+        }
+      );
 
       // Lotes ativos (destino da apartação e da desmama)
       let qLotes = supabase
