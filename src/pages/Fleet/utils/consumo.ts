@@ -25,7 +25,7 @@ export const ROTULO_STATUS_CONSUMO: Record<StatusConsumo, string> = {
   NORMAL: 'Dentro do esperado',
   ATENCAO: 'Atenção',
   ALTO: 'Consumo alto',
-  BAIXO: 'Consumo baixo',
+  BAIXO: 'Abaixo da meta (econômico)',
   SEM_BASE: 'Sem base para comparar',
 };
 
