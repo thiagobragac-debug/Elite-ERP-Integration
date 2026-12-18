@@ -1985,7 +1985,7 @@ export const AnimalManagement: React.FC = () => {
                                   }}
                                 >
                                   #{a.brinco}
-                                  {a.brinco_provisorio && (
+                                  {(a as { brinco_provisorio?: boolean }).brinco_provisorio && (
                                     <span
                                       className="status-pill pending"
                                       title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
