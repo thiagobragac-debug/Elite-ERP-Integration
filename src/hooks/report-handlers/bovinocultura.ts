@@ -1907,7 +1907,8 @@ export const animais: ReportHandler = async (
           .eq('brinco_provisorio', true);
         const setProv = new Set((provisorios ?? []).map((p: any) => p.id));
         pageRows.forEach((r: any) => {
-          r.brinco_provisorio = setProv.has(r.id);
+          // a compra grava só o prefixo COMPRA-; a coluna só é marcada nas crias do parto
+          r.brinco_provisorio = setProv.has(r.id) || /^COMPRA-/i.test(String(r.brinco ?? ''));
         });
       } catch {
         // sem o selo a lista funciona normalmente
