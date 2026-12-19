@@ -309,7 +309,30 @@ export const LancarDiretoPanel: React.FC<LancarProps> = ({
     if (linha) {
       queueMicrotask(() => {
         setDescricao(linha.descricao);
-        setCategoria('');
+        // LIVE-34: sugere a categoria pelo texto do extrato (tarifa, IOF, rendimento); o usuário pode trocar.
+        const texto = String(linha.descricao || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+        const padraoDespesa = /tarifa|\btar\b|iof|manutencao de conta|pacote de servicos|taxa/;
+        const padraoReceita = /rendimento|rend\.|juros|aplicacao|remuneracao/;
+        const alvo =
+          linha.valor < 0 && padraoDespesa.test(texto)
+            ? /tarifa|bancari|despesa financeira|encargo/
+            : linha.valor > 0 && padraoReceita.test(texto)
+              ? /rendimento|receita financeira|juros/
+              : null;
+        const sugerida = alvo
+          ? categorias.find((c) =>
+              alvo.test(
+                String(c.nome || '')
+                  .normalize('NFD')
+                  .replace(/[\u0300-\u036f]/g, '')
+                  .toLowerCase()
+              )
+            )
+          : undefined;
+        setCategoria(sugerida?.id || '');
         setFazenda(fazendaPadrao || fazendas[0]?.id || '');
       });
     }
