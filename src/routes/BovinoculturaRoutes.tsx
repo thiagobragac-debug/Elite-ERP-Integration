@@ -1,5 +1,5 @@
 import React from 'react';
-import { Route } from 'react-router-dom';
+import { Navigate, Route } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { BovinoculturaShell } from '../pages/Bovinocultura/components/BovinoculturaShell';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
@@ -75,6 +75,9 @@ export const bovinoculturaRoutes = (
         </PermissionGuard>
       }
     />
+    {/* LIVE-44: endereços plurais comuns levam à tela certa em vez de cair no painel em silêncio */}
+    <Route path="animais" element={<Navigate to="/bovinocultura/animal" replace />} />
+    <Route path="rebanho" element={<Navigate to="/bovinocultura/animal" replace />} />
     <Route
       path="animal"
       element={

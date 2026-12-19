@@ -173,13 +173,18 @@ export function montarDre(
   }
 
   const resultado = r2(acumulado.reduce((a, b) => a + b, 0));
+  const mesesComDado = dados.map((l) => l.i).filter((i) => typeof i === 'number');
+  const primeiroMesComDado = mesesComDado.length > 0 ? Math.min(...mesesComDado) : null;
 
   // Segunda fase: linhas próprias abaixo do resultado, sem mexer nele.
   let resultadoEconomico: number | null = null;
   if (regime === 'COMPETENCIA') {
     const ext = extras
       .map((l) => ({ ...l, v: Number(l.valor) || 0, i: idx.get(String(l.mes).slice(0, 10)) }))
-      .filter((l): l is typeof l & { i: number } => l.i !== undefined);
+      .filter((l): l is typeof l & { i: number } => l.i !== undefined)
+      // LIVE-32: a variação do rebanho não vale em meses anteriores ao primeiro lançamento real do tenant
+      // (tenant criado hoje não pode mostrar variação de jan–set).
+      .filter((l) => l.grupo !== 'VAR_REBANHO' || primeiroMesComDado === null || l.i >= primeiroMesComDado);
     const secoes = [
       {
         grupo: 'DEPRECIACAO',

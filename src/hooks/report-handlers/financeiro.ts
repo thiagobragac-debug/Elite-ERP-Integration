@@ -93,7 +93,16 @@ export const fluxoCaixa: ReportHandler = async (
     const netMonth = inMonth - outMonth;
 
     // Runway: meses de fôlego com base no burn rate mensal
-    const runway = outMonth > 0 ? (totalBalance / outMonth).toFixed(1) : '---';
+    // Considera também os títulos a pagar já vencidos ou que vencem nos próximos 30 dias: o saldo "livre"
+    // é o que sobra depois deles (LIVE-35: antes ignorava o compromisso já assumido).
+    const limite30 = new Date();
+    limite30.setDate(limite30.getDate() + 30);
+    const limite30Iso = limite30.toISOString().slice(0, 10);
+    const comprometido30 = previstoPagar
+      .filter((p) => p.atrasado || String(p.data_vencimento || '').slice(0, 10) <= limite30Iso)
+      .reduce((s, p) => s + Number(p.valor_total || 0), 0);
+    const saldoLivre = totalBalance - comprometido30;
+    const runway = outMonth > 0 ? (Math.max(0, saldoLivre) / outMonth).toFixed(1) : '---';
 
     // Vencidos: títulos a pagar em aberto com vencimento anterior a hoje (lista completa, não só uma página)
     const vencidosPagar = previstoPagar.filter((p) => p.atrasado).length;
@@ -134,7 +143,10 @@ export const fluxoCaixa: ReportHandler = async (
         {
           id: 'runway',
           label: 'Fôlego de caixa',
-          subtitle: 'Saldo ÷ gasto pago no mês',
+          subtitle:
+            comprometido30 > 0
+              ? `(Saldo − ${fmt(comprometido30)} a pagar em 30 dias) ÷ gasto pago no mês`
+              : 'Saldo ÷ gasto pago no mês',
           sparkline: spPagar,
           value: runway !== '---' ? `${runway} meses` : '---',
           change:

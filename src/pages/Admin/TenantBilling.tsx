@@ -612,7 +612,11 @@ export const TenantBilling: React.FC = () => {
         const tenantModules = Array.isArray(tenant.plan_details?.modules)
           ? tenant.plan_details.modules
           : [];
-        const mainModulesCount = tenantModules.filter((m: string) => !m.includes(':')).length;
+        // LIVE-42: conta só módulos que existem no catálogo (antes aparecia "11 de 10").
+        const idsDoCatalogo = new Set(SAAS_MODULES.map((m) => m.id));
+        const mainModulesCount = new Set(
+          tenantModules.filter((m: string) => !m.includes(':') && idsDoCatalogo.has(m))
+        ).size;
         const totalModules = SAAS_MODULES.length;
 
         setBillingStats({

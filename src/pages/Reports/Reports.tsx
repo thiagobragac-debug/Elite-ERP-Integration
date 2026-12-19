@@ -489,7 +489,8 @@ export const Reports: React.FC = () => {
                     <div className="doc-actions">
                       <button
                         className="action-btn-doc"
-                        title="Download Direto Excel"
+                        title="Baixar planilha (CSV)"
+                        aria-label="Baixar planilha (CSV)"
                         onClick={(e) => handleDirectDownload(e, report)}
                       >
                         <Download size={16} />

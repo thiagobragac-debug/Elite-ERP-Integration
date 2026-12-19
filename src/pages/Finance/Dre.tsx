@@ -121,7 +121,7 @@ export const Dre: React.FC = () => {
         })),
         { header: 'Total', accessor: (l: LinhaDre) => l.valor.toFixed(2).replace('.', ',') },
         {
-          header: '% da receita',
+          header: '% da receita líquida',
           accessor: (l: LinhaDre) => (l.pct === null ? '' : String(l.pct).replace('.', ',')),
         },
       ],
@@ -328,7 +328,7 @@ export const Dre: React.FC = () => {
                         </th>
                       ))}
                     <th style={{ padding: '12px 16px' }}>Total</th>
-                    <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>% da receita</th>
+                    <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>% da receita líquida</th>
                   </tr>
                 </thead>
                 <tbody>

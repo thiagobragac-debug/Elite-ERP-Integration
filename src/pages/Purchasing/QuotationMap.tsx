@@ -487,7 +487,10 @@ export const QuotationMap: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
       setIsMatrixOpen(false);
-      toast.success('Fornecedor aprovado e mapa de cotação encerrado!');
+      toast.success(
+        'Fornecedor aprovado e mapa encerrado. Próximo passo: gere o Pedido de Compra em Compras › Pedidos.',
+        { duration: 8000 }
+      );
     },
     onError: (err: any) => {
       console.error('[QuotationMap] Error approving supplier:', err);
@@ -542,7 +545,10 @@ export const QuotationMap: React.FC = () => {
         }
       }
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
-      toast.success('Itens contratados e mapas encerrados!');
+      toast.success(
+        'Itens contratados e mapas encerrados. Próximo passo: gere o Pedido de Compra em Compras › Pedidos.',
+        { duration: 8000 }
+      );
     } catch (err: any) {
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
       toast.error(`Erro ao contratar: ${err.message || 'Erro desconhecido'}`);

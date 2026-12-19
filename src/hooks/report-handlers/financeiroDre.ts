@@ -28,7 +28,7 @@ export const dreCompetencia: ReportHandler = async (
             : r.linha,
     },
     { header: 'Valor', accessor: (r: LinhaDre) => fmt(r.valor) },
-    { header: '% da receita', accessor: (r: LinhaDre) => pctTxt(r.pct) },
+    { header: '% da receita líquida', accessor: (r: LinhaDre) => pctTxt(r.pct) },
   ];
   if (!tenantId) {
     return { data: [], stats: [], columns, totalCount: 0 };

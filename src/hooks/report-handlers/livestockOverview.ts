@@ -317,8 +317,16 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...r
           ...s,
           value: `${Number(gmdCard.gmd).toFixed(3).replace('.', ',')} kg/dia`,
           subtitle: `Ganho ÷ dias-animal · ${gmdCard.animais} ${gmdCard.animais > 1 ? 'animais' : 'animal'}, últimos 30 dias`,
-          change: 'Performance global',
-          trend: Number(gmdCard.gmd) > 0 ? ('up' as const) : ('down' as const),
+          change:
+            Number(gmdCard.animais) < 5
+              ? `Amostra pequena: só ${gmdCard.animais} ${gmdCard.animais > 1 ? 'animais' : 'animal'} pesado(s)`
+              : 'Performance global',
+          trend:
+            Number(gmdCard.animais) < 5
+              ? ('neutral' as const)
+              : Number(gmdCard.gmd) > 0
+                ? ('up' as const)
+                : ('down' as const),
         };
       }
       if (gmdCard && gmdCard.gmd === null && ultimaPesagem) {
