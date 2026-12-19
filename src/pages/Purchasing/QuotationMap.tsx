@@ -441,6 +441,36 @@ export const QuotationMap: React.FC = () => {
     setIsMatrixOpen(true);
   };
 
+  // LIVE-23: logo após contratar, oferece abrir o pedido de compra já preenchido pela cotação. Nada é gravado
+  // aqui: o comprador revisa natureza, depósito e prazo e só então salva.
+  const avisarContratado = (mapaId: string, texto: string) =>
+    toast.success(
+      (t) => (
+        <span>
+          {texto}{' '}
+          <button
+            type="button"
+            style={{
+              marginLeft: 8,
+              fontWeight: 700,
+              textDecoration: 'underline',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'inherit',
+            }}
+            onClick={() => {
+              toast.dismiss(t.id);
+              navigate(`/compras/pedido?cotacao=${mapaId}`);
+            }}
+          >
+            Gerar pedido agora
+          </button>
+        </span>
+      ),
+      { duration: 12000 }
+    );
+
   const approveSupplierMutation = useMutation({
     mutationFn: async ({
       quotationId,
@@ -484,13 +514,10 @@ export const QuotationMap: React.FC = () => {
       }
       return { quotationId, updatedSuppliers };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
       setIsMatrixOpen(false);
-      toast.success(
-        'Fornecedor aprovado e mapa encerrado. Próximo passo: gere o Pedido de Compra em Compras › Pedidos.',
-        { duration: 8000 }
-      );
+      avisarContratado(res.quotationId, 'Fornecedor aprovado e mapa encerrado.');
     },
     onError: (err: any) => {
       console.error('[QuotationMap] Error approving supplier:', err);
@@ -545,10 +572,7 @@ export const QuotationMap: React.FC = () => {
         }
       }
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
-      toast.success(
-        'Itens contratados e mapas encerrados. Próximo passo: gere o Pedido de Compra em Compras › Pedidos.',
-        { duration: 8000 }
-      );
+      avisarContratado(itens[0].e.mapaId, 'Itens contratados e mapas encerrados.');
     } catch (err: any) {
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
       toast.error(`Erro ao contratar: ${err.message || 'Erro desconhecido'}`);
