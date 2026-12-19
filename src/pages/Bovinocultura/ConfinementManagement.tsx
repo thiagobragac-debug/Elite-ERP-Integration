@@ -150,8 +150,26 @@ const cabecasDe = (p: { animais_base?: number | null; capacidade_animais?: numbe
 // CONF-03: texto de cabeças com entradas e mortes quando o ciclo guarda a contagem de entrada.
 const cabecasTexto = (p: ConfinementLot): string => {
   const entrada = p.cabecas_entrada;
+  // LIVE-28: avisa quando há mais animais vivos do que a capacidade do curral.
+  const capacidade = Number(p.capacidade_animais) || 0;
+  const excesso =
+    p.animais_base !== null &&
+    p.animais_base !== undefined &&
+    capacidade > 0 &&
+    p.animais_base > capacidade
+      ? ` · acima da capacidade (${capacidade})`
+      : '';
   if (entrada === null || entrada === undefined) {
-    return `${cabecasDe(p)} cab.`;
+    return `${cabecasDe(p)} cab.${excesso}`;
+  }
+  // Ciclo sem contagem de entrada registrada (0) mas com animais vivos: "0 entraram" confundia.
+  if (
+    Number(entrada) === 0 &&
+    cabecasDe(p) > 0 &&
+    p.animais_base !== null &&
+    p.animais_base !== undefined
+  ) {
+    return `${cabecasDe(p)} cab. (entrada não registrada)${excesso}`;
   }
   const mortes = Number(p.mortes ?? 0);
   const pct =
@@ -163,7 +181,7 @@ const cabecasTexto = (p: ConfinementLot): string => {
   if (arquivado && p.cabecas_saida !== null && p.cabecas_saida !== undefined) {
     return `${entrada} entraram · ${mortesTxt} · ${p.cabecas_saida} saíram`;
   }
-  return `${cabecasDe(p)} cab. (${entrada} entraram · ${mortesTxt})`;
+  return `${cabecasDe(p)} cab. (${entrada} entraram · ${mortesTxt})${excesso}`;
 };
 
 export const ConfinementManagement: React.FC = () => {

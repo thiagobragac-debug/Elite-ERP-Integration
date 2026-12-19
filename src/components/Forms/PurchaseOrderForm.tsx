@@ -169,6 +169,14 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       freight_type: frete > 0 ? 'FOB' : prev.freight_type,
       freight_value: frete > 0 ? String(frete) : '',
       delivery_date: prev.delivery_date || entrega,
+      // LIVE-25: insumo de estoque (ração, sal, medicamento) é consumo da atividade, não industrialização.
+      // Só sugere; o comprador troca se for outro caso.
+      nature_of_operation:
+        prev.nature_of_operation === 'Compra para Industrialização' &&
+        doGrupo.length > 0 &&
+        doGrupo.every((m) => m.produtos?.is_storable)
+          ? 'Compra para Uso e Consumo'
+          : prev.nature_of_operation,
     }));
     // Cotação feita por embalagem (ex.: "Saco 25 kg"): o item do pedido mantém a embalagem e o
     // fator, para o estoque entrar na unidade base na hora do recebimento.
@@ -458,6 +466,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, nature_of_operation: val })}
               options={[
                 { value: 'Compra para Industrialização', label: 'Compra para Industrialização' },
+                { value: 'Compra para Uso e Consumo', label: 'Compra para Uso e Consumo' },
                 { value: 'Compra para Comercialização', label: 'Compra para Comercialização' },
                 { value: 'Compra para Ativo Imobilizado', label: 'Compra para Ativo Imobilizado' },
                 { value: 'Devolução de Venda', label: 'Devolução de Venda' },

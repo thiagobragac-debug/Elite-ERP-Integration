@@ -810,7 +810,13 @@ export const PurchaseOrder: React.FC = () => {
               textTransform: 'uppercase',
             }}
           >
-            Faturado
+            {item.status === 'received'
+              ? 'Nota lançada'
+              : item.status === 'partial'
+                ? 'Nota parcial'
+                : item.status === 'cancelled'
+                  ? 'Cancelado'
+                  : 'Aguardando nota'}
           </span>
         </div>
       ),

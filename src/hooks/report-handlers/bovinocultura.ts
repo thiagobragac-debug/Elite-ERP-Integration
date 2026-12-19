@@ -854,13 +854,15 @@ export const confinamento: ReportHandler = async (
       new Set([...conf, ...ativos].map((c: any) => c.lote_id).filter(Boolean))
     ) as string[];
     const animaisVivosPorLote = new Map<string, number>();
+    // animal -> lote atual: o trato lançado por animal pode vir sem lote_id (LIVE-28).
+    const loteDoAnimal = new Map<string, string>();
     for (const ids of chunk(loteIdsConf, 40)) {
       try {
-        const rows = await fetchAllRows<{ lote_id: string }>(
+        const rows = await fetchAllRows<{ id: string; lote_id: string }>(
           (from, to) =>
             supabase
               .from('animais')
-              .select('lote_id')
+              .select('id, lote_id')
               .eq('tenant_id', tenantId)
               .in('lote_id', ids)
               .is('deleted_at', null)
@@ -870,6 +872,7 @@ export const confinamento: ReportHandler = async (
         );
         for (const row of rows) {
           animaisVivosPorLote.set(row.lote_id, (animaisVivosPorLote.get(row.lote_id) ?? 0) + 1);
+          loteDoAnimal.set(row.id, row.lote_id);
         }
       } catch (e) {
         console.error('confinamento: contagem de animais do lote indisponível', e);
@@ -905,7 +908,7 @@ export const confinamento: ReportHandler = async (
           (from, to) =>
             supabase
               .from('nutricao_animais')
-              .select('lote_id, valor_total_consumido, data_consumo')
+              .select('lote_id, animal_id, valor_total_consumido, data_consumo')
               .match(scope)
               .gte('data_consumo', desdeNutricao)
               .order('data_consumo', { ascending: false })
@@ -949,6 +952,12 @@ export const confinamento: ReportHandler = async (
         lancamentosCusto = null;
       }
     }
+    // Trato por animal sem lote_id: atribui ao lote em que o animal está, para o custo entrar na diária do curral.
+    nutricao = nutricao.map((n: any) =>
+      !n.lote_id && n.animal_id && loteDoAnimal.has(n.animal_id)
+        ? { ...n, lote_id: loteDoAnimal.get(n.animal_id) }
+        : n
+    );
     const somaValor = (rows: any[]) =>
       rows.reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0);
     const nutricao30 = nutricao.filter((n: any) => String(n.data_consumo) >= desde30);

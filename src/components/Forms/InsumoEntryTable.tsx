@@ -174,6 +174,19 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
     }
   }, [activeTenantId, companyId]);
 
+  // LIVE-25: com um único depósito ativo não há o que escolher; itens que chegam sem depósito
+  // (vindos do pedido ou do XML) já o recebem. Com mais de um, a escolha continua sendo do usuário.
+  useEffect(() => {
+    if (isReadOnly || depositos.length !== 1) {
+      return;
+    }
+    const unico = depositos[0].id;
+    if (items.some((it) => !it.deposito_id)) {
+      onChange(items.map((it) => (it.deposito_id ? it : { ...it, deposito_id: unico })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depositos, items, isReadOnly]);
+
   /**
    * Roda o matching automático para itens novos do XML:
    * 1. Primeiro verifica tabela De-Para no banco
