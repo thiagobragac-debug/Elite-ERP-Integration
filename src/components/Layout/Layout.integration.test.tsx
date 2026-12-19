@@ -136,6 +136,14 @@ describe('Layout with OfflineSyncBanner Integration', () => {
     // Verify all main components are rendered
     expect(screen.getByTestId('sidebar')).toBeInTheDocument();
     expect(screen.getByTestId('header')).toBeInTheDocument();
+    // O Copilot é um stub: fica escondido enquanto a flag estiver desligada.
+    expect(screen.queryByTestId('global-copilot')).not.toBeInTheDocument();
+  });
+
+  it('should render the copilot only when the flag is enabled', () => {
+    vi.stubEnv('VITE_COPILOT_ENABLED', 'true');
+    renderLayout();
     expect(screen.getByTestId('global-copilot')).toBeInTheDocument();
+    vi.unstubAllEnvs();
   });
 });

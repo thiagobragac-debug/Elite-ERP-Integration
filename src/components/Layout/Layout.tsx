@@ -219,7 +219,8 @@ export const Layout: React.FC = () => {
         </div>
       </main>
 
-      <GlobalCopilot />
+      {/* O Copilot ainda não tem backend (responde texto fixo): só aparece com a flag ligada. */}
+      {import.meta.env.VITE_COPILOT_ENABLED === 'true' && <GlobalCopilot />}
     </div>
   );
 };

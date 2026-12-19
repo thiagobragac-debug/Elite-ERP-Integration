@@ -579,6 +579,40 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       return;
     }
 
+    // P1 (LIVE-26/37): parto e toque positivo com gestação impossível não passam em silêncio.
+    if (!initialData && formData.status === 'completed') {
+      const diasDesde = (iso: string) =>
+        Math.round(
+          (new Date(`${formData.data_evento}T12:00:00`).getTime() -
+            new Date(`${iso}T12:00:00`).getTime()) /
+            86400000
+        );
+      const cobertura = historicoAnimal.find(
+        (h) =>
+          (h.tipo_evento === 'IATF' || h.tipo_evento === 'Monta') &&
+          h.data_evento <= formData.data_evento
+      );
+      const diasCobertura = cobertura ? diasDesde(cobertura.data_evento) : null;
+
+      if (formData.tipo_evento === 'Parto' && comCria) {
+        // Menos de ~200 dias não é parto de bovino (aborto tardio ou natimorto: usar o resultado correto).
+        if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < 200) {
+          toast.error(
+            `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+          );
+          return;
+        }
+        if (
+          faseAnimal !== 'Prenha' &&
+          !window.confirm(
+            'Esta matriz não consta como Prenha (sem toque positivo registrado). Registrar o parto mesmo assim?'
+          )
+        ) {
+          return;
+        }
+      }
+    }
+
     // REP-18: monta de matriz abaixo da idade/peso mínimos pede confirmação (não bloqueia).
     if (!initialData && formData.status === 'completed' && formData.tipo_evento === 'Monta') {
       const jovem = idadeMesesAnimal != null && idadeMesesAnimal < idadeMinimaCoberturaMeses;

@@ -454,7 +454,8 @@ export const AuditManagement: React.FC = () => {
     }
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Tem certeza que deseja excluir esta auditoria?',
+      description:
+        'Tem certeza que deseja excluir esta auditoria? Se ela estiver aguardando aprovação, a contagem é descartada, o estoque não muda e o depósito é liberado.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -893,6 +894,16 @@ export const AuditManagement: React.FC = () => {
                     <Undo2 size={18} />
                   </button>
                 </>
+              )}
+              {/* LIVE-24: com um só aprovador apto, a contagem aguardando aprovação travava o depósito sem saída. */}
+              {item.status === 'counted' && podeExcluir && (
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleDelete(item.id)}
+                  title="Cancelar este inventário e liberar o depósito"
+                >
+                  <Trash2 size={18} />
+                </button>
               )}
               {item.status !== 'completed' && item.status !== 'counted' && podeEscrever && (
                 <>
