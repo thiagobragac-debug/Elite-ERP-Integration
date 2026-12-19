@@ -129,6 +129,15 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
     if (!compra || !tenantId || preenchidas.length === 0) {
       return;
     }
+    const vistos = new Set<string>();
+    for (const a of preenchidas) {
+      const b = linhas[a.id].brinco.trim().toLowerCase();
+      if (b && vistos.has(b)) {
+        toast.error(`O brinco "${linhas[a.id].brinco.trim()}" está repetido na lista. Cada animal precisa de um brinco diferente.`);
+        return;
+      }
+      vistos.add(b);
+    }
     setSalvando(true);
     try {
       const itens = preenchidas.map((a) => {
@@ -157,9 +166,14 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       onDone();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Não foi possível identificar os animais.', {
-        duration: 8000,
-      });
+      const msg = (err as { message?: string } | null)?.message;
+      const duplicado = /duplicate key|unique|já existe|ja existe/i.test(msg ?? '');
+      toast.error(
+        duplicado
+          ? 'Algum brinco já está em uso por outro animal da fazenda. Confira os brincos e tente de novo.'
+          : msg || 'Não foi possível identificar os animais.',
+        { duration: 8000 }
+      );
     } finally {
       setSalvando(false);
     }

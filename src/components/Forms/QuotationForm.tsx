@@ -609,6 +609,8 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                       <button
                         type="button"
                         onClick={() => removeSupplier(idx)}
+                        aria-label={`Remover fornecedor ${idx + 1} da cotação`}
+                        title="Remover este fornecedor"
                         style={{
                           height: '42px',
                           width: '42px',
