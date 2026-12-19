@@ -1156,6 +1156,26 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                 </option>
                               ))}
                             </select>
+                            {/* LIVE-39: explica por que a lista zera, em vez de só mostrar 0 animais */}
+                            {selectedLoteId && animaisLoteBruto.length === 0 && (
+                              <p
+                                role="status"
+                                style={{ margin: '8px 0 0', fontSize: '12px', color: '#b45309' }}
+                              >
+                                Este lote não tem fêmeas ativas. Protocolo reprodutivo só vale para
+                                fêmeas: escolha outro lote ou use a seleção individual.
+                              </p>
+                            )}
+                            {selectedLoteId &&
+                              animaisLoteBruto.length > 0 &&
+                              animaisLote.length === 0 && (
+                                <p
+                                  role="status"
+                                  style={{ margin: '8px 0 0', fontSize: '12px', color: '#b45309' }}
+                                >
+                                  Todas as fêmeas deste lote já estão em outro protocolo ativo.
+                                </p>
+                              )}
                           </div>
                         )}
                         {(selMode === 'individual' || selMode === 'hibrido') && (
