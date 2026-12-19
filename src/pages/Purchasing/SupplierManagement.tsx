@@ -520,7 +520,7 @@ export const SupplierManagement: React.FC = () => {
         if (cleanCnpj && cleanCnpj.length > 0) {
           const { data: existing } = await supabase
             .from('parceiros')
-            .select('id, is_supplier, is_customer')
+            .select('id, nome, is_supplier, is_customer')
             .eq('tenant_id', activeTenantId)
             .eq('cnpj_cpf', formData.cnpj)
             .maybeSingle();
@@ -528,6 +528,16 @@ export const SupplierManagement: React.FC = () => {
           if (existing) {
             if (existing.is_supplier) {
               throw new Error('Este CPF/CNPJ já está cadastrado como fornecedor!');
+            }
+            // LIVE-22: unificar sobrescreve os dados do cadastro existente; confirma antes e mostra o que muda.
+            const nomeAtual = String(existing.nome ?? '').trim();
+            const nomeNovo = String(formData.nome ?? '').trim();
+            const aviso =
+              nomeAtual && nomeAtual !== nomeNovo
+                ? `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (cliente). Ao continuar, ele também vira fornecedor e o nome passa para "${nomeNovo}". Continuar?`
+                : `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (cliente). Ao continuar, ele também vira fornecedor. Continuar?`;
+            if (!window.confirm(aviso)) {
+              throw new Error('Cadastro não unificado: nada foi alterado.');
             }
 
             const { error } = await supabase

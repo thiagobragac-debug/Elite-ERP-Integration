@@ -3,6 +3,7 @@ import { Plus, ScanLine, Trash2, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
+import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
 import {
   salvarManejoSanitario,
   salvarPesagens,
@@ -77,14 +78,16 @@ export const CurralSessaoModal: React.FC<Props> = ({
     setLidos([]);
     setManejos([novoManejo()]);
     setAviso(null);
-    supabase
-      .from('produtos')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_storable', true)
-      .is('deleted_at', null)
-      .order('nome')
-      .then(({ data: rows }) => setProdutos((rows as Array<{ id: string; nome: string }>) ?? []));
+    // LIVE-43: só produtos de categorias da Sanidade (ração e milho não são produto sanitário).
+    buscarProdutosDoCarrinho(activeTenantId, 'bovinocultura_sanidade', 'movement').then(
+      ({ data: rows }) =>
+        setProdutos(
+          ([...(rows ?? [])] as Array<{ id: string; nome: string; is_storable?: boolean }>)
+            .filter((p) => p.is_storable !== false)
+            .map((p) => ({ id: p.id, nome: p.nome }))
+            .sort((a, b) => a.nome.localeCompare(b.nome))
+        )
+    );
   }, [isOpen, activeTenantId]);
 
   const ultimo = lidos[lidos.length - 1];

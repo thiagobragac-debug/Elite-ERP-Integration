@@ -490,7 +490,7 @@ export const ClientManagement: React.FC = () => {
           // Compara com e sem máscara (um cadastro antigo pode estar em outro formato).
           const { data: achados } = await supabase
             .from('parceiros')
-            .select('id, is_supplier, is_customer, status')
+            .select('id, nome, is_supplier, is_customer, status')
             .eq('tenant_id', activeTenantId)
             .in('cnpj_cpf', [formData.cnpj, cleanCnpj])
             .limit(5);
@@ -504,6 +504,17 @@ export const ClientManagement: React.FC = () => {
               throw new Error(
                 'Este CPF/CNPJ já existe como fornecedor BLOQUEADO. Desbloqueie-o antes de usá-lo como cliente.'
               );
+            }
+
+            // LIVE-22: unificar sobrescreve os dados do cadastro existente; confirma antes e mostra o que muda.
+            const nomeAtual = String(existing.nome ?? '').trim();
+            const nomeNovo = String(formData.nome ?? '').trim();
+            const aviso =
+              nomeAtual && nomeAtual !== nomeNovo
+                ? `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (fornecedor). Ao continuar, ele também vira cliente e o nome passa para "${nomeNovo}". Continuar?`
+                : `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (fornecedor). Ao continuar, ele também vira cliente. Continuar?`;
+            if (!window.confirm(aviso)) {
+              throw new Error('Cadastro não unificado: nada foi alterado.');
             }
 
             const { error } = await supabase
