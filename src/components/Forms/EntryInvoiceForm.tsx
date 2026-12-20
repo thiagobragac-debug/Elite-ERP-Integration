@@ -633,6 +633,14 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         return { ...it, quantidade: falta, total: falta * Number(it.preco_unitario || 0) };
       })
       .filter((it: any) => it.quantidade > 0);
+    // Pedido só de insumos de estoque: sugere Uso e Consumo (o pedido não persiste a natureza).
+    if (itensPedido.length > 0 && itensPedido.every((it: any) => it.is_storable)) {
+      setFormData((prev) =>
+        prev.nature_of_operation === 'Compra para Industrialização'
+          ? { ...prev, nature_of_operation: 'Compra para Uso e Consumo' }
+          : prev
+      );
+    }
     if (itensPedido.length > 0) {
       // Itens do pedido viram itens da nota: o recebimento é conferir e informar depósito/lote.
       setItems(
@@ -1420,6 +1428,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                       value: 'Compra para Industrialização',
                       label: 'Compra para Industrialização',
                     },
+                    { value: 'Compra para Uso e Consumo', label: 'Compra para Uso e Consumo' },
                     { value: 'Compra para Comercialização', label: 'Compra para Comercialização' },
                     {
                       value: 'Compra para Ativo Imobilizado',
