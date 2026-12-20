@@ -179,8 +179,8 @@ Tenant ZZ, localhost:5180, Plano Recria R$ 397. CPF/telefone/cartão de teste.
 ### Achados
 | ID | Sev | Achado | Correção |
 |---|---|---|---|
-| LIVE-47 | P1 | Celular inválido é recusado pelo gateway (502 "O celular informado é inválido") e a tela **não mostra erro**: o modal só fecha | Validar celular/CPF antes e exibir a mensagem do gateway |
-| LIVE-48 | P2 | O bloco "Dados de cobrança" some após salvar o CPF (vira só "CPF/CNPJ informado" recolhido); corrigir o celular exige achar o botão recolhido | Manter editável com botão "Editar" |
+| LIVE-47 | ~~P1~~ falso alarme (verificado depois) | Celular inválido é recusado pelo gateway (502 "O celular informado é inválido") e a tela **não mostra erro**: o modal só fecha | Validar celular/CPF antes e exibir a mensagem do gateway |
+| LIVE-48 | ~~P2~~ falso alarme (verificado depois) | O bloco "Dados de cobrança" some após salvar o CPF (vira só "CPF/CNPJ informado" recolhido); corrigir o celular exige achar o botão recolhido | Manter editável com botão "Editar" |
 | LIVE-49 | P1 | Pagamento de cartão ficou `pendente` por mais de 2 min e o plano não mudou: sem webhook confirmando (ou webhook do Pagar.me aponta para outro projeto) e o tenant não tem como sincronizar (`saas-sync-recorrencia` e `saas-gateway-health` respondem 403 "só administração da plataforma") | Registrar o webhook do Pagar.me/Asaas no `saas-webhook-receiver` deste projeto e exibir "aguardando confirmação" com botão "Verificar pagamento" |
 | LIVE-50 | P2 | Dois gateways por forma de pagamento (Pix/boleto = Asaas; cartão = Pagar.me) obrigam dois webhooks e duas conciliações | Documentar ou unificar |
 

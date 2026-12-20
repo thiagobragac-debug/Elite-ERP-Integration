@@ -81,7 +81,7 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 ## P2/P3 — grupo "mensagens e acessibilidade" (2026-12-18)
 - LIVE-27: identificar animais da compra descartava a mensagem real do servidor (erro do Supabase não é `Error`). Agora mostra a mensagem, detecta brinco repetido na lista antes de enviar e traduz "brinco já em uso". NÃO validado ao vivo (exige compra com animais provisórios).
 - LIVE-29: botão só-ícone de remover fornecedor na cotação ganhou `aria-label` e `title`.
-- LIVE-38 (desmama no dia do nascimento): a mensagem vem do RPC (`<= 0` com texto "antes do nascimento"); corrigir exige reaplicar a função inteira por migration. PENDENTE, só texto.
+- LIVE-38 (desmama no dia do nascimento): a mensagem vem do RPC (`<= 0` com texto "antes do nascimento"); corrigir exige reaplicar a função inteira por migration. FEITO: migration 20270408120000 aplicada em 2026-12-19.
 - Voltar depois: webhook do Pagar.me (nenhum evento chegou ao receptor; conferir URL/eventos no painel).
 
 ## P2/P3 — grupo "dados incoerentes" + compras (2026-12-19) — commit de código, NÃO validado ao vivo
@@ -145,3 +145,9 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 - Webhook antigo Next do Pagar.me (/api/webhooks/payments/pagarme): não é deste repositório; pertence ao app Next (tauzeclass). Não desativado: decisão do dono, pois a conta é compartilhada.
 - Push: 9 commits enviados (main 69ee227e..e1e3a93f).
 - Dados ZZ criados: solicitação/mapa/pedido ZZ-OC-TESTE-1, nota 9001, +1000 un ZZ MILHO GRAO.
+
+## Pendências — lote 8 (2026-12-20)
+- LIVE-38 validado ao vivo: desmama de BZ-ZZ-V01-26 em 18/12/2026 (nascimento no mesmo dia) devolve "O animal BZ-ZZ-V01-26 nasceu em 18/12/2026 e não pode ser desmamado no mesmo dia do nascimento. Informe uma data posterior." (só erro, nada gravado).
+- Nota de entrada: opção "Compra para Uso e Consumo" + sugestão ao vincular pedido só de insumos (b379c33a). O pedido não persiste a natureza (sem coluna em pedidos_compra).
+- Plano mestre: LIVE-47/48 marcados como falso alarme.
+- Ainda sem validar ao vivo: LIVE-34 (categoria sugerida no "Lançar direto") e mensagem de brinco duplicado.
