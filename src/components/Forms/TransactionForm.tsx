@@ -511,7 +511,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               ]}
               creatable={true}
             />
-            {categories.filter((c) => c.tipo_financeiro).length < 10 && (
+            {(categories.filter((c) => c.tipo_financeiro).length < 10 ||
+              !categories.some((c) => /tarifa/i.test(String(c.nome || ''))) ||
+              !categories.some((c) => /rendimento/i.test(String(c.nome || '')))) && (
               <button
                 type="button"
                 className="glass-btn secondary"

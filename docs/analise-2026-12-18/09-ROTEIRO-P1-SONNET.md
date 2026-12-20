@@ -155,3 +155,8 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 ## Pendências — lote 9 (2026-12-20) — LIVE-34 validado ao vivo
 - Importei CSV de teste no ZZ (tarifa -45,00 e rendimento +12,34; ficaram PENDENTES, não lançadas). "Lançar direto" da tarifa sugeriu "Sem categoria": as categorias padrão não têm "Tarifa". Ajuste: despesa de tarifa/IOF/taxa também cai em "Despesa Administrativa". Revalidado: sugere "Despesa Administrativa".
 - Rendimento: continua "Sem categoria" (não há categoria de receita financeira nas padrão; "Receita Operacional" seria enquadramento errado). Recomendação de produto: incluir categorias "Tarifas bancárias" e "Receitas financeiras" no cadastro padrão do tenant.
+
+## Pendências — lote 10 (2026-12-20)
+- Categorias de tarifa/rendimento: já existia o "Plano de contas rural padrão" (botão no formulário de lançamento) com "Tarifas Bancárias" e "Rendimentos Financeiros"; não foi preciso alterar o cadastro padrão. Carregado no ZZ pela tela.
+- Bugs achados ao validar com as categorias presentes: tarifa pegava "Despesa Administrativa" e rendimento pegava "Juros e Encargos Financeiros" (despesa). Corrigido: busca por prioridade (tarifa/bancári > despesa financeira > administrativ; rendimento/receita financeira) e só categorias do mesmo tipo. Validado ao vivo: Tarifas Bancárias / Rendimentos Financeiros.
+- O botão "Carregar plano de contas rural padrão" agora também aparece quando faltam categorias de tarifa ou rendimento (antes só com <10 categorias classificadas).

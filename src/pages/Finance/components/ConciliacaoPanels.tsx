@@ -285,7 +285,7 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
 // ------------------------------------------------------------------ lançar direto
 interface LancarProps {
   linha: LinhaConciliacao | null;
-  categorias: { id: string; nome: string }[];
+  categorias: { id: string; nome: string; tipo_financeiro?: string | null }[];
   fazendas: { id: string; nome: string }[];
   fazendaPadrao: string;
   onClose: () => void;
@@ -316,22 +316,30 @@ export const LancarDiretoPanel: React.FC<LancarProps> = ({
           .toLowerCase();
         const padraoDespesa = /tarifa|\btar\b|iof|manutencao de conta|pacote de servicos|taxa/;
         const padraoReceita = /rendimento|rend\.|juros|aplicacao|remuneracao/;
-        const alvo =
+        // Do mais específico ao mais genérico; só categorias do mesmo tipo (receita x despesa).
+        const prioridades: RegExp[] =
           linha.valor < 0 && padraoDespesa.test(texto)
-            ? /tarifa|bancari|despesa financeira|encargo|administrativ/
+            ? [/tarifa|bancari/, /despesa financeira/, /administrativ/]
             : linha.valor > 0 && padraoReceita.test(texto)
-              ? /rendimento|receita financeira|juros/
-              : null;
-        const sugerida = alvo
-          ? categorias.find((c) =>
-              alvo.test(
-                String(c.nome || '')
-                  .normalize('NFD')
-                  .replace(/[\u0300-\u036f]/g, '')
-                  .toLowerCase()
-              )
-            )
-          : undefined;
+              ? [/rendimento|receita financeira/]
+              : [];
+        const tipoLinha = linha.valor < 0 ? 'DESPESA' : 'RECEITA';
+        const normaliza = (v: unknown) =>
+          String(v || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+        let sugerida: (typeof categorias)[number] | undefined;
+        for (const re of prioridades) {
+          sugerida = categorias.find(
+            (c) =>
+              re.test(normaliza(c.nome)) &&
+              (!c.tipo_financeiro || String(c.tipo_financeiro) === tipoLinha)
+          );
+          if (sugerida) {
+            break;
+          }
+        }
         setCategoria(sugerida?.id || '');
         setFazenda(fazendaPadrao || fazendas[0]?.id || '');
       });

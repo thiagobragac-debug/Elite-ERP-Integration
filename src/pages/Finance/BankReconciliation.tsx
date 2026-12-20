@@ -81,7 +81,9 @@ export const BankReconciliation: React.FC = () => {
     saldo_sistema: number;
     diferenca: number;
   } | null>(null);
-  const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([]);
+  const [categorias, setCategorias] = useState<
+    { id: string; nome: string; tipo_financeiro?: string | null }[]
+  >([]);
   const [fazendas, setFazendas] = useState<{ id: string; nome: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [importando, setImportando] = useState(false);
@@ -107,7 +109,7 @@ export const BankReconciliation: React.FC = () => {
         .order('banco'),
       supabase
         .from('categorias_sistema')
-        .select('id, nome')
+        .select('id, nome, tipo_financeiro')
         .eq('tenant_id', activeTenantId)
         .eq('modulo', 'financeiro')
         .eq('is_active', true)
@@ -116,7 +118,9 @@ export const BankReconciliation: React.FC = () => {
     ]);
     const lista = (cts.data as Conta[]) || [];
     setContas(lista);
-    setCategorias((cats.data as { id: string; nome: string }[]) || []);
+    setCategorias(
+      (cats.data as { id: string; nome: string; tipo_financeiro?: string | null }[]) || []
+    );
     setFazendas((faz.data as { id: string; nome: string }[]) || []);
     setContaId((atual) => {
       const salva = localStorage.getItem(chaveConta);
