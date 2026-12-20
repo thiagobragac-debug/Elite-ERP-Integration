@@ -318,7 +318,7 @@ export const LancarDiretoPanel: React.FC<LancarProps> = ({
         const padraoReceita = /rendimento|rend\.|juros|aplicacao|remuneracao/;
         const alvo =
           linha.valor < 0 && padraoDespesa.test(texto)
-            ? /tarifa|bancari|despesa financeira|encargo/
+            ? /tarifa|bancari|despesa financeira|encargo|administrativ/
             : linha.valor > 0 && padraoReceita.test(texto)
               ? /rendimento|receita financeira|juros/
               : null;

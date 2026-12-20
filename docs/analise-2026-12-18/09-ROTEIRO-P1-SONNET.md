@@ -151,3 +151,7 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 - Nota de entrada: opção "Compra para Uso e Consumo" + sugestão ao vincular pedido só de insumos (b379c33a). O pedido não persiste a natureza (sem coluna em pedidos_compra).
 - Plano mestre: LIVE-47/48 marcados como falso alarme.
 - Ainda sem validar ao vivo: LIVE-34 (categoria sugerida no "Lançar direto") e mensagem de brinco duplicado.
+
+## Pendências — lote 9 (2026-12-20) — LIVE-34 validado ao vivo
+- Importei CSV de teste no ZZ (tarifa -45,00 e rendimento +12,34; ficaram PENDENTES, não lançadas). "Lançar direto" da tarifa sugeriu "Sem categoria": as categorias padrão não têm "Tarifa". Ajuste: despesa de tarifa/IOF/taxa também cai em "Despesa Administrativa". Revalidado: sugere "Despesa Administrativa".
+- Rendimento: continua "Sem categoria" (não há categoria de receita financeira nas padrão; "Receita Operacional" seria enquadramento errado). Recomendação de produto: incluir categorias "Tarifas bancárias" e "Receitas financeiras" no cadastro padrão do tenant.
