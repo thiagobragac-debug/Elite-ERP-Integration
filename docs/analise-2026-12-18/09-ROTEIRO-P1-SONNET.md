@@ -160,3 +160,8 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 - Categorias de tarifa/rendimento: já existia o "Plano de contas rural padrão" (botão no formulário de lançamento) com "Tarifas Bancárias" e "Rendimentos Financeiros"; não foi preciso alterar o cadastro padrão. Carregado no ZZ pela tela.
 - Bugs achados ao validar com as categorias presentes: tarifa pegava "Despesa Administrativa" e rendimento pegava "Juros e Encargos Financeiros" (despesa). Corrigido: busca por prioridade (tarifa/bancári > despesa financeira > administrativ; rendimento/receita financeira) e só categorias do mesmo tipo. Validado ao vivo: Tarifas Bancárias / Rendimentos Financeiros.
 - O botão "Carregar plano de contas rural padrão" agora também aparece quando faltam categorias de tarifa ou rendimento (antes só com <10 categorias classificadas).
+
+## Pendências — lote 11 (2026-12-20) — brinco duplicado validado ao vivo
+- Brinco já usado por outro animal da MESMA fazenda: bloqueado, mensagem "Algum brinco já está em uso por outro animal da fazenda…" (vem do índice único ux_animais_brinco_rebanho_vivo, por tenant+fazenda+brinco entre animais vivos).
+- Regra de projeto confirmada: o brinco é único POR FAZENDA, não por tenant. No 1º teste usei ZZ20-EN1, que existe na Santa Clara; na Principal foi aceito (comportamento correto). Efeito no ZZ: o animal COMPRA-3344A4CE-005 virou ZZ20-EN1 (Fazenda Principal) — dado de teste.
+- Produto: se o dono quiser brinco único no tenant inteiro, é decisão de regra (hoje a fazenda é o escopo).
