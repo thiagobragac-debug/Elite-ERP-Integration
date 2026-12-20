@@ -165,3 +165,8 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 - Brinco já usado por outro animal da MESMA fazenda: bloqueado, mensagem "Algum brinco já está em uso por outro animal da fazenda…" (vem do índice único ux_animais_brinco_rebanho_vivo, por tenant+fazenda+brinco entre animais vivos).
 - Regra de projeto confirmada: o brinco é único POR FAZENDA, não por tenant. No 1º teste usei ZZ20-EN1, que existe na Santa Clara; na Principal foi aceito (comportamento correto). Efeito no ZZ: o animal COMPRA-3344A4CE-005 virou ZZ20-EN1 (Fazenda Principal) — dado de teste.
 - Produto: se o dono quiser brinco único no tenant inteiro, é decisão de regra (hoje a fazenda é o escopo).
+
+## Pendências — lote 12 (2026-12-20) — aviso de brinco em outra fazenda
+- CORREÇÃO do lote 11: os animais ZZ20-EN1/EN2 originais pertencem a OUTRO tenant (95f3…), não a uma "Santa Clara" do ZZ; o ZZ tem uma única fazenda (Fazenda Principal; o trial limita a 1). O aceite do brinco no 1º teste foi por ser outro tenant. A regra do índice (tenant+fazenda+brinco entre vivos) segue correta e o bloqueio na mesma fazenda foi validado ao vivo (ZZ-V01).
+- Melhoria: ao gravar identificações na compra de animais, aviso NÃO bloqueante quando o brinco já existe em outra fazenda do mesmo tenant ("Atenção: já existe animal com o mesmo brinco em outra fazenda: BR-100 (Fazenda X)"). Não exercitável ao vivo no ZZ (1 fazenda); coberto por 2 testes unitários (avisa em outra fazenda; não avisa na própria, onde o servidor bloqueia).
+- Efeito no ZZ do 2º teste: mais um provisório virou ZZ20-EN2 (dado de teste).

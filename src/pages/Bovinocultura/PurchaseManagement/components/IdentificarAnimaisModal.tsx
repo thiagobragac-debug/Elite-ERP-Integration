@@ -133,13 +133,45 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
     for (const a of preenchidas) {
       const b = linhas[a.id].brinco.trim().toLowerCase();
       if (b && vistos.has(b)) {
-        toast.error(`O brinco "${linhas[a.id].brinco.trim()}" está repetido na lista. Cada animal precisa de um brinco diferente.`);
+        toast.error(
+          `O brinco "${linhas[a.id].brinco.trim()}" está repetido na lista. Cada animal precisa de um brinco diferente.`
+        );
         return;
       }
       vistos.add(b);
     }
     setSalvando(true);
     try {
+      // Aviso (não bloqueia): o brinco é único por fazenda, mas o mesmo número em outra fazenda do
+      // tenant pode confundir relatórios que juntam as fazendas.
+      try {
+        const brincos = preenchidas.map((a) => linhas[a.id].brinco.trim()).filter(Boolean);
+        const { data: outros } = await supabase
+          .from('animais')
+          .select('id, brinco, fazenda_id, fazendas(nome)')
+          .eq('tenant_id', tenantId)
+          .in('brinco', brincos)
+          .is('deleted_at', null)
+          .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'])
+          .limit(20);
+        const fazendaDaCompra = compra.fazenda_destino_id || compra.fazenda_id;
+        const emOutra = ((outros as any[]) || []).filter(
+          (o) =>
+            !animais.some((a) => a.id === o.id) &&
+            (!fazendaDaCompra || o.fazenda_id !== fazendaDaCompra)
+        );
+        if (emOutra.length > 0) {
+          const lista = Array.from(
+            new Set(emOutra.map((o) => `${o.brinco} (${o.fazendas?.nome || 'outra fazenda'})`))
+          ).join(', ');
+          toast(`Atenção: já existe animal com o mesmo brinco em outra fazenda: ${lista}.`, {
+            icon: '⚠️',
+            duration: 8000,
+          });
+        }
+      } catch {
+        // o aviso é opcional: falha de consulta não impede a gravação
+      }
       const itens = preenchidas.map((a) => {
         const l = linhas[a.id];
         const peso = parseFloat(l.peso.replace(',', '.'));
