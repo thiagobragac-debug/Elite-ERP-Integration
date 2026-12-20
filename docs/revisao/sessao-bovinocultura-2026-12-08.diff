@@ -1,0 +1,1857 @@
+=== 3c76ecb fix(embarque): marca Destino como obrigatorio no formulario
+
+
+diff --git a/src/components/Modals/RomaneioEmbarqueModal.tsx b/src/components/Modals/RomaneioEmbarqueModal.tsx
+index e21f003..836a8f4 100644
+--- a/src/components/Modals/RomaneioEmbarqueModal.tsx
++++ b/src/components/Modals/RomaneioEmbarqueModal.tsx
+@@ -2434,7 +2434,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+                       </div>
+                       <div className="tauze-field-group">
+                         <label className="tauze-label">
+-                          <MapPin size={13} /> Destino / Propriedade
++                          <MapPin size={13} /> Destino / Propriedade{' '}
++                          <span style={{ color: '#ef4444' }}>*</span>
+                         </label>
+                         <input
+                           className="tauze-input"
+=== 7ed7ad0 feat(zootecnia): peso ajustado aos 205 dias no dossie do animal
+
+
+diff --git a/src/pages/Bovinocultura/AnimalDetail.tsx b/src/pages/Bovinocultura/AnimalDetail.tsx
+index 1707755..0eb5daf 100644
+--- a/src/pages/Bovinocultura/AnimalDetail.tsx
++++ b/src/pages/Bovinocultura/AnimalDetail.tsx
+@@ -51,6 +51,7 @@ import {
+   getCarcassYield,
+   metaAbateKg,
+   parseLocalDate,
++  pesoAjustado205,
+ } from '../../utils/zootecnia';
+ 
+ // Data da pesagem 'YYYY-MM-DD' -> 'DD/MM' sem o deslocamento de fuso (new Date('2026-12-06')
+@@ -354,6 +355,29 @@ export const AnimalDetail: React.FC = () => {
+     }));
+   }, [weights]);
+ 
++  // Peso ajustado aos 205 dias: só com nascimento REAL (a data estimada de animal comprado não
++  // serve de idade) e uma pesagem na janela de desmama; usa a pesagem mais próxima dos 205 dias.
++  const desmama205 = React.useMemo(() => {
++    const nasc = parseLocalDate(animal?.data_nascimento);
++    if (!nasc || !weights.length) {
++      return null;
++    }
++    let melhor: { peso: number; idade: number; ajustado: number } | null = null;
++    for (const w of weights as any[]) {
++      const dia = parseLocalDate(w.data_pesagem);
++      if (!dia) {
++        continue;
++      }
++      const idade = Math.round((dia.getTime() - nasc.getTime()) / 86400000);
++      const nascer = Number(animal?.peso_inicial) > 0 && Number(animal?.peso_inicial) < 60 ? Number(animal?.peso_inicial) : null;
++      const ajustado = pesoAjustado205(Number(w.peso), idade, nascer);
++      if (ajustado != null && (!melhor || Math.abs(idade - 205) < Math.abs(melhor.idade - 205))) {
++        melhor = { peso: Number(w.peso), idade, ajustado };
++      }
++    }
++    return melhor;
++  }, [weights, animal?.data_nascimento, animal?.peso_inicial]);
++
+   const gmdHistory = React.useMemo(() => {
+     const gmdHistoryData: any[] = [];
+     for (let i = 1; i < weights.length; i++) {
+@@ -1219,6 +1243,23 @@ export const AnimalDetail: React.FC = () => {
+         />
+       </div>
+ 
++      {desmama205 && (
++        <div
++          style={{
++            margin: '-4px 0 16px',
++            fontSize: 13,
++            color: 'hsl(var(--text-muted))',
++          }}
++          title="((peso − peso ao nascer) ÷ idade) × 205 + peso ao nascer. Permite comparar bezerros pesados em idades diferentes."
++        >
++          Peso ajustado aos 205 dias:{' '}
++          <strong style={{ color: 'hsl(var(--text-primary))' }}>
++            {formatNumber(desmama205.ajustado)} kg
++          </strong>{' '}
++          (pesagem de {formatNumber(desmama205.peso)} kg aos {desmama205.idade} dias)
++        </div>
++      )}
++
+       <div
+         className="detail-grid"
+         style={{
+diff --git a/src/utils/zootecnia.test.ts b/src/utils/zootecnia.test.ts
+index 905931a..97062a1 100644
+--- a/src/utils/zootecnia.test.ts
++++ b/src/utils/zootecnia.test.ts
+@@ -148,4 +148,23 @@ describe('arrobas produzidas no confinamento', () => {
+     const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
+     expect(arrobasProduzidasPorAnimal(500, 450, 52)).toBeLessThan(0);
+   });
++
++  it('peso ajustado aos 205 dias: fórmula do melhoramento', async () => {
++    const { pesoAjustado205 } = await import('./zootecnia');
++    // (200 − 30) ÷ 180 × 205 + 30
++    expect(pesoAjustado205(200, 180, 30)).toBeCloseTo(223.61, 2);
++    // na idade de referência o ajuste devolve o próprio peso
++    expect(pesoAjustado205(210, 205, 30)).toBeCloseTo(210, 6);
++    // sem peso ao nascer usa o padrão de 30 kg
++    expect(pesoAjustado205(200, 180)).toBeCloseTo(223.61, 2);
++  });
++
++  it('peso ajustado aos 205 dias: fora da janela ou dado inválido devolve null', async () => {
++    const { pesoAjustado205 } = await import('./zootecnia');
++    expect(pesoAjustado205(150, 90, 30)).toBeNull();
++    expect(pesoAjustado205(400, 400, 30)).toBeNull();
++    expect(pesoAjustado205(0, 200, 30)).toBeNull();
++    // nascer maior que o peso do dia é dado ruim: cai no padrão; padrão ≥ peso → null
++    expect(pesoAjustado205(25, 200, 40)).toBeNull();
++  });
+ });
+diff --git a/src/utils/zootecnia.ts b/src/utils/zootecnia.ts
+index d63a603..0158839 100644
+--- a/src/utils/zootecnia.ts
++++ b/src/utils/zootecnia.ts
+@@ -395,3 +395,34 @@ export const arrobasProduzidasPorAnimal = (
+   const carcacaEntrada = pesoEntradaKg * (rendEntrada / 100);
+   return (carcacaSaida - carcacaEntrada) / ARROBA_CARCACA_KG;
+ };
++
++// ── Peso ajustado à desmama (padrão de melhoramento: 205 dias) ──────────────
++
++/** Idade de referência (dias) e janela em que uma pesagem ainda serve de "peso à desmama". */
++export const IDADE_AJUSTE_DESMAMA_DIAS = 205;
++export const JANELA_DESMAMA_DIAS = { min: 120, max: 300 } as const;
++/** Peso ao nascer assumido (kg) quando não há registro confiável. */
++export const PESO_NASCER_PADRAO_KG = 30;
++
++/**
++ * Peso ajustado aos 205 dias: ((Pdesmama − Pnascer) ÷ idade) × 205 + Pnascer.
++ * É o que permite comparar bezerros pesados em idades diferentes (e a base do ranking de
++ * matrizes e touros). Devolve null fora da janela de desmama ou com dados inválidos.
++ */
++export const pesoAjustado205 = (
++  pesoNoDiaKg: number,
++  idadeDias: number,
++  pesoNascerKg?: number | null
++): number | null => {
++  if (!(pesoNoDiaKg > 0) || !(idadeDias >= JANELA_DESMAMA_DIAS.min) || idadeDias > JANELA_DESMAMA_DIAS.max) {
++    return null;
++  }
++  const nascer =
++    Number(pesoNascerKg) > 0 && Number(pesoNascerKg) < pesoNoDiaKg
++      ? Number(pesoNascerKg)
++      : PESO_NASCER_PADRAO_KG;
++  if (nascer >= pesoNoDiaKg) {
++    return null;
++  }
++  return ((pesoNoDiaKg - nascer) / idadeDias) * IDADE_AJUSTE_DESMAMA_DIAS + nascer;
++};
+=== d71c8fb feat(compras): detalhe da compra com impressao
+
+
+diff --git a/src/pages/Bovinocultura/PurchaseManagement/components/CompraDetalheModal.tsx b/src/pages/Bovinocultura/PurchaseManagement/components/CompraDetalheModal.tsx
+new file mode 100644
+index 0000000..4873389
+--- /dev/null
++++ b/src/pages/Bovinocultura/PurchaseManagement/components/CompraDetalheModal.tsx
+@@ -0,0 +1,98 @@
++import React from 'react';
++import { FileText, Printer } from 'lucide-react';
++import toast from 'react-hot-toast';
++import { SidePanel } from '../../../../components/Layout/SidePanel';
++import { htmlImpressaoCompra, montarResumoCompra } from '../utils/compraResumo';
++
++interface CompraDetalheModalProps {
++  isOpen: boolean;
++  compra: any | null;
++  fazendaNome?: string;
++  onClose: () => void;
++}
++
++export const CompraDetalheModal: React.FC<CompraDetalheModalProps> = ({
++  isOpen,
++  compra,
++  fazendaNome,
++  onClose,
++}) => {
++  const secoes = montarResumoCompra(compra);
++
++  const imprimir = () => {
++    const janela = window.open('', '_blank', 'width=900,height=700');
++    if (!janela) {
++      toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
++      return;
++    }
++    janela.document.open();
++    janela.document.write(htmlImpressaoCompra(compra, fazendaNome));
++    janela.document.close();
++    janela.focus();
++    janela.print();
++  };
++
++  return (
++    <SidePanel
++      isOpen={isOpen}
++      onClose={onClose}
++      title="Detalhes da compra"
++      subtitle={compra?.nota_fiscal ? `NF ${compra.nota_fiscal}` : 'Resumo da negociação'}
++      icon={FileText}
++      size="large"
++      isReadOnly
++      hideSubmit
++      cancelLabel="Fechar"
++      customFooter={
++        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', width: '100%' }}>
++          <button type="button" className="secondary-btn" onClick={onClose}>
++            Fechar
++          </button>
++          <button type="button" className="primary-btn" onClick={imprimir} disabled={!compra}>
++            <Printer size={16} /> Imprimir
++          </button>
++        </div>
++      }
++    >
++      <div style={{ gridColumn: 'span 4', display: 'flex', flexDirection: 'column', gap: 18 }}>
++        {secoes.length === 0 ? (
++          <p style={{ color: 'hsl(var(--text-muted))' }}>Sem dados para exibir.</p>
++        ) : (
++          secoes.map((s) => (
++            <section key={s.titulo}>
++              <h4
++                style={{
++                  fontSize: 12,
++                  fontWeight: 700,
++                  textTransform: 'uppercase',
++                  letterSpacing: '0.06em',
++                  color: 'hsl(var(--text-muted))',
++                  margin: '0 0 8px',
++                }}
++              >
++                {s.titulo}
++              </h4>
++              <div style={{ display: 'flex', flexDirection: 'column' }}>
++                {s.linhas.map((l) => (
++                  <div
++                    key={l.rotulo}
++                    style={{
++                      display: 'flex',
++                      justifyContent: 'space-between',
++                      gap: 16,
++                      padding: '6px 0',
++                      borderBottom: '1px solid hsl(var(--border) / 0.4)',
++                    }}
++                  >
++                    <span style={{ color: 'hsl(var(--text-muted))', fontSize: 13 }}>{l.rotulo}</span>
++                    <strong style={{ fontSize: 14, textAlign: 'right' }}>{l.valor}</strong>
++                  </div>
++                ))}
++              </div>
++            </section>
++          ))
++        )}
++      </div>
++    </SidePanel>
++  );
++};
+diff --git a/src/pages/Bovinocultura/PurchaseManagement/index.tsx b/src/pages/Bovinocultura/PurchaseManagement/index.tsx
+index 7f6a8e6..d1380cb 100644
+--- a/src/pages/Bovinocultura/PurchaseManagement/index.tsx
++++ b/src/pages/Bovinocultura/PurchaseManagement/index.tsx
+@@ -17,6 +17,7 @@ import {
+   CheckCircle,
+   Clock,
+   ShoppingCart,
++  Eye,
+ } from 'lucide-react';
+ import { ModernTable } from '../../../components/DataTable/ModernTable';
+ import { EmptyState } from '../../../components/Feedback/EmptyState';
+@@ -24,6 +25,7 @@ import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
+ import { KPISkeleton } from '../../../components/Feedback/Skeleton';
+ import { PurchaseForm } from './components/PurchaseForm';
+ import { ChegadaModal, type DadosChegadaCompra } from './components/ChegadaModal';
++import { CompraDetalheModal } from './components/CompraDetalheModal';
+ import { PurchaseFilterModal } from './components/PurchaseFilterModal';
+ import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
+ import toast from 'react-hot-toast';
+@@ -53,6 +55,7 @@ export const PurchaseManagement: React.FC = () => {
+   const queryClient = useQueryClient();
+   const { confirm } = useConfirm();
+   const [chegadaItem, setChegadaItem] = useState<any>(null);
++  const [detalheItem, setDetalheItem] = useState<any>(null);
+ 
+   const [searchTerm, setSearchTerm] = useState('');
+   const [isModalOpen, setIsModalOpen] = useState(false);
+@@ -816,6 +819,13 @@ export const PurchaseManagement: React.FC = () => {
+             const bloqueado = busyId === item.id;
+             return (
+               <div className="modern-actions">
++                <button
++                  className="action-dot info"
++                  onClick={() => setDetalheItem(item)}
++                  title="Ver detalhes / imprimir"
++                >
++                  <Eye size={18} />
++                </button>
+                 {podeEditar && st === 'PENDENTE' && (
+                   <button
+                     className="action-dot info"
+@@ -886,6 +896,11 @@ export const PurchaseManagement: React.FC = () => {
+         onClose={() => setChegadaItem(null)}
+         onConfirm={confirmarChegada}
+       />
++      <CompraDetalheModal
++        isOpen={!!detalheItem}
++        compra={detalheItem}
++        onClose={() => setDetalheItem(null)}
++      />
+       <PurchaseForm
+         isOpen={isModalOpen}
+         onClose={() => {
+diff --git a/src/pages/Bovinocultura/PurchaseManagement/utils/compraResumo.test.ts b/src/pages/Bovinocultura/PurchaseManagement/utils/compraResumo.test.ts
+new file mode 100644
+index 0000000..b751a56
+--- /dev/null
++++ b/src/pages/Bovinocultura/PurchaseManagement/utils/compraResumo.test.ts
+@@ -0,0 +1,68 @@
++import { describe, expect, it } from 'vitest';
++import { htmlImpressaoCompra, montarResumoCompra } from './compraResumo';
++
++const compra = {
++  parceiro: { nome: 'Fazenda Boa Vista' },
++  fazenda_destino: { nome: 'Santa Clara' },
++  nota_fiscal: '1234',
++  gta_numero: 'A1B2C3',
++  data_compra: '2026-12-01',
++  status: 'CONCLUIDO',
++  quantidade_cabecas: 20,
++  valor_total: 100000,
++  preco_arroba: 300,
++  peso_total_kg: 8000,
++  quebra_transporte_pct: 2.5,
++  mortos_transporte: 0,
++};
++
++describe('montarResumoCompra', () => {
++  it('monta seções com os valores formatados e omite o que não existe', () => {
++    const s = montarResumoCompra(compra);
++    const todas = s.flatMap((x) => x.linhas);
++    const get = (r: string) => todas.find((l) => l.rotulo === r)?.valor;
++    expect(get('Fornecedor')).toBe('Fazenda Boa Vista');
++    expect(get('Status')).toBe('Concluído');
++    expect(get('Cabeças')).toBe('20');
++    expect(get('Data da compra')).toBe('01/12/2026');
++    expect(get('Quebra no transporte')).toBe('2,5%');
++    // valor por cabeça = 100000 / 20
++    expect(get('Valor por cabeça')).toContain('5.000,00');
++    // sem mortos e sem corretor: não aparecem
++    expect(get('Mortos no transporte')).toBeUndefined();
++    expect(get('Corretor')).toBeUndefined();
++    // seção sem nenhum dado some
++    expect(s.find((x) => x.titulo === 'Observações')).toBeUndefined();
++  });
++
++  it('valores monetários zerados (campo opcional no padrão 0) não viram linha', () => {
++    const l = montarResumoCompra({ ...compra, comissao_corretor: 0, valor_desconto: '0.00', valor_frete: 0 }).flatMap(
++      (x) => x.linhas
++    );
++    expect(l.find((x) => x.rotulo === 'Comissão do corretor')).toBeUndefined();
++    expect(l.find((x) => x.rotulo === 'Desconto')).toBeUndefined();
++    expect(l.find((x) => x.rotulo === 'Frete')).toBeUndefined();
++  });
++
++  it('compra nula devolve lista vazia', () => {
++    expect(montarResumoCompra(null)).toEqual([]);
++  });
++
++  it('aceita relação devolvida como lista', () => {
++    const s = montarResumoCompra({ ...compra, parceiro: [{ nome: 'Lista' }] });
++    expect(s.flatMap((x) => x.linhas).find((l) => l.rotulo === 'Fornecedor')?.valor).toBe('Lista');
++  });
++});
++
++describe('htmlImpressaoCompra', () => {
++  it('escapa texto digitado (sem injeção de HTML)', () => {
++    const html = htmlImpressaoCompra({
++      ...compra,
++      parceiro: { nome: '<script>alert(1)</script>' },
++      observacoes: 'a & b "c"',
++    });
++    expect(html).not.toContain('<script>alert');
++    expect(html).toContain('&lt;script&gt;');
++    expect(html).toContain('a &amp; b &quot;c&quot;');
++  });
++});
+diff --git a/src/pages/Bovinocultura/PurchaseManagement/utils/compraResumo.ts b/src/pages/Bovinocultura/PurchaseManagement/utils/compraResumo.ts
+new file mode 100644
+index 0000000..ae8b937
+--- /dev/null
++++ b/src/pages/Bovinocultura/PurchaseManagement/utils/compraResumo.ts
+@@ -0,0 +1,149 @@
++/**
++ * Resumo legível de uma compra de animais (lotes_compra) para a tela de detalhe e para a
++ * impressão. Só monta texto: nada aqui consulta banco nem depende de React.
++ */
++
++export interface CompraSecao {
++  titulo: string;
++  linhas: { rotulo: string; valor: string }[];
++}
++
++const num = (v: unknown): number | null => {
++  if (v === null || v === undefined || v === '') {
++    return null;
++  }
++  const n = Number(v);
++  return Number.isFinite(n) ? n : null;
++};
++
++/** Dinheiro formatado; vazio e zero viram null (campo opcional que ficou no padrão 0 não vira linha). */
++const brl = (v: unknown): string | null => {
++  const n = num(v);
++  return n === null || n === 0
++    ? null
++    : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
++};
++
++const kg = (v: unknown): string | null => {
++  const n = num(v);
++  return n === null
++    ? null
++    : `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
++};
++
++const data = (v: unknown): string | null => {
++  if (typeof v !== 'string' || !v) {
++    return null;
++  }
++  const d = new Date(v.length <= 10 ? `${v}T00:00:00` : v);
++  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('pt-BR');
++};
++
++const FRETE: Record<string, string> = { COMPRADOR: 'Comprador', VENDEDOR: 'Vendedor', CIF: 'Vendedor (CIF)', FOB: 'Comprador (FOB)' };
++const STATUS: Record<string, string> = {
++  PENDENTE: 'Pendente',
++  EM_TRANSITO: 'Em trânsito',
++  CONCLUIDO: 'Concluído',
++  CANCELADO: 'Cancelado',
++};
++
++const um = <T>(v: T | T[] | null | undefined): T | undefined => (Array.isArray(v) ? v[0] : (v ?? undefined));
++
++/** Monta as seções do resumo; linhas sem valor são omitidas e seções vazias somem. */
++export const montarResumoCompra = (c: any): CompraSecao[] => {
++  if (!c) {
++    return [];
++  }
++  const fornecedor = um<any>(c.parceiro);
++  const destino = um<any>(c.fazenda_destino);
++  const cab = num(c.quantidade_cabecas);
++  const total = num(c.valor_total);
++  const arrobas = num(c.total_arrobas);
++
++  const sec = (titulo: string, linhas: [string, string | null | undefined][]): CompraSecao => ({
++    titulo,
++    linhas: linhas
++      .filter(([, v]) => v !== null && v !== undefined && v !== '')
++      .map(([rotulo, valor]) => ({ rotulo, valor: String(valor) })),
++  });
++
++  const gta = [c.gta_numero || c.gta, c.gta_serie].filter(Boolean).join(' / ');
++  const quebra = num(c.quebra_transporte_pct);
++  const mortos = num(c.mortos_transporte);
++  const parcelas = num(c.num_parcelas);
++
++  return [
++    sec('Negociação', [
++      ['Fornecedor', fornecedor?.nome || fornecedor?.fantasia],
++      ['Nota fiscal', c.nota_fiscal],
++      ['GTA', gta || null],
++      ['Data da compra', data(c.data_compra)],
++      ['Status', STATUS[c.status || 'PENDENTE'] || c.status],
++      ['Corretor', c.nome_corretor],
++      ['Comissão do corretor', brl(c.comissao_corretor)],
++    ]),
++    sec('Animais', [
++      ['Cabeças', cab === null ? null : String(cab)],
++      ['Raça predominante', c.raca_predominante],
++      ['Categoria predominante', c.categoria_predominante],
++      ['Finalidade', c.finalidade],
++      ['Peso total', kg(c.peso_total_kg)],
++      ['Peso médio', kg(c.peso_medio_kg)],
++      ['Origem', [c.municipio_origem, c.uf_origem].filter(Boolean).join(' / ') || null],
++      ['Destino', destino?.nome],
++    ]),
++    sec('Valores', [
++      ['Preço da arroba', brl(c.preco_arroba)],
++      ['Total em arrobas', arrobas === null ? null : arrobas.toLocaleString('pt-BR', { maximumFractionDigits: 2 })],
++      ['Desconto', brl(c.valor_desconto)],
++      ['Frete', brl(c.valor_frete)],
++      ['Frete por conta de', FRETE[String(c.frete_por_conta || '').toUpperCase()] || c.frete_por_conta],
++      ['Valor total', brl(total)],
++      ['Valor por cabeça', total !== null && cab ? brl(total / cab) : null],
++    ]),
++    sec('Pagamento', [
++      ['Forma', c.forma_pagamento],
++      ['Entrada', brl(c.valor_entrada)],
++      ['Parcelas', parcelas === null ? null : String(parcelas)],
++      ['Intervalo entre parcelas', num(c.intervalo_parcelas_dias) === null ? null : `${num(c.intervalo_parcelas_dias)} dias`],
++      ['Primeiro vencimento', data(c.data_primeiro_vencimento)],
++    ]),
++    sec('Transporte e chegada', [
++      ['Transportadora', c.transportadora],
++      ['Motorista', c.motorista],
++      ['Placa', c.placa_veiculo],
++      ['Data da chegada', data(c.data_chegada)],
++      ['Peso na chegada', kg(c.peso_chegada_kg)],
++      ['Quebra no transporte', quebra === null ? null : `${quebra.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`],
++      ['Mortos no transporte', mortos === null || mortos === 0 ? null : String(mortos)],
++      ['Quarentena', c.exige_quarentena ? `${num(c.dias_quarentena) ?? '—'} dias` : null],
++    ]),
++    sec('Observações', [['Anotações', c.observacoes]]),
++  ].filter((s) => s.linhas.length > 0);
++};
++
++const esc = (s: string) =>
++  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
++
++/** Documento HTML autônomo para impressão (todo texto dinâmico é escapado). */
++export const htmlImpressaoCompra = (c: any, tituloFazenda?: string): string => {
++  const secoes = montarResumoCompra(c);
++  const corpo = secoes
++    .map(
++      (s) =>
++        `<h2>${esc(s.titulo)}</h2><table>${s.linhas
++          .map((l) => `<tr><th>${esc(l.rotulo)}</th><td>${esc(l.valor)}</td></tr>`)
++          .join('')}</table>`
++    )
++    .join('');
++  const fornecedor = um<any>(c?.parceiro);
++  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Compra de animais</title><style>
++body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:32px;font-size:13px}
++h1{font-size:20px;margin:0 0 4px}.sub{color:#555;margin-bottom:18px}
++h2{font-size:14px;margin:18px 0 6px;border-bottom:1px solid #999;padding-bottom:3px}
++table{width:100%;border-collapse:collapse}th{text-align:left;width:34%;font-weight:600;color:#333;padding:3px 6px 3px 0}td{padding:3px 0}
++@media print{body{margin:12mm}}</style></head><body>
++<h1>Compra de animais</h1>
++<div class="sub">${esc([tituloFazenda, fornecedor?.nome, data(c?.data_compra)].filter(Boolean).join(' · '))}</div>
++${corpo}</body></html>`;
++};
+=== 8d3898c feat(embarque): peso da balanca por animal e preco por categoria
+
+
+diff --git a/src/components/Modals/RomaneioEmbarqueModal.tsx b/src/components/Modals/RomaneioEmbarqueModal.tsx
+index 836a8f4..f06d303 100644
+--- a/src/components/Modals/RomaneioEmbarqueModal.tsx
++++ b/src/components/Modals/RomaneioEmbarqueModal.tsx
+@@ -40,9 +40,11 @@ import {
+   CAPACIDADE_VEICULO_PADRAO,
+   DIAS_PESAGEM_VELHA,
+   cpfCnpjValido,
++  descricaoPrecosCategoria,
+   diasDesde,
+   gtaValida,
+   placaValida,
++  valorPorCategoria,
+ } from '../../utils/romaneio';
+ import { useConfirm } from '../../contexts/ConfirmContext';
+ 
+@@ -61,6 +63,10 @@ interface Animal {
+   em_carencia?: boolean;
+   /** Data da última pesagem usada como peso atual (YYYY-MM-DD), se houver. */
+   data_pesagem?: string | null;
++  /** true quando o peso foi digitado na seleção (balança do embarque), não veio da última pesagem. */
++  peso_balanca?: boolean;
++  /** Peso da última pesagem registrada, guardado ao digitar o peso da balança (para mostrar a diferença). */
++  peso_registrado?: number;
+ }
+ 
+ interface Lote {
+@@ -104,6 +110,68 @@ const getTodayStr = () => {
+ // Sem preço padrão: um R$ 330/@ fixo ficava no formulário e virava venda se ninguém conferisse.
+ const PRECO_ARROBA_DEFAULT = '';
+ 
++// ─── Peso da balança (animal já selecionado) ─────────────────────────────────
++
++/** Campo de peso editável: aceita vírgula, só confirma número entre 1 e 1500 kg e reverte se inválido. */
++const PesoBalancaInput: React.FC<{
++  animal: Animal;
++  onCommit: (id: string, kg: number) => void;
++  disabled?: boolean;
++}> = ({ animal, onCommit, disabled }) => {
++  const [texto, setTexto] = useState<string | null>(null);
++  const mostrado = texto ?? String(animal.peso_atual);
++  const confirmar = () => {
++    const n = parseFloat((texto ?? '').replace(',', '.'));
++    if (texto !== null && Number.isFinite(n) && n >= 1 && n <= 1500 && n !== animal.peso_atual) {
++      onCommit(animal.id, Math.round(n * 10) / 10);
++    }
++    setTexto(null);
++  };
++  return (
++    <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
++      <input
++        type="text"
++        inputMode="decimal"
++        aria-label={`Peso do animal ${animal.brinco} em kg`}
++        title={
++          animal.peso_balanca && animal.peso_registrado
++            ? `Peso da balança. Última pesagem registrada: ${animal.peso_registrado} kg`
++            : 'Digite o peso da balança para corrigir o peso da última pesagem'
++        }
++        value={mostrado}
++        disabled={disabled}
++        onFocus={(e) => {
++          setTexto(String(animal.peso_atual));
++          e.currentTarget.select();
++        }}
++        onChange={(e) => setTexto(e.target.value)}
++        onBlur={confirmar}
++        onKeyDown={(e) => {
++          if (e.key === 'Enter') {
++            e.preventDefault();
++            e.currentTarget.blur();
++          } else if (e.key === 'Escape') {
++            setTexto(null);
++            e.currentTarget.blur();
++          }
++        }}
++        style={{
++          width: 64,
++          textAlign: 'right',
++          fontWeight: 900,
++          fontSize: 12,
++          color: animal.peso_balanca ? '#f59e0b' : '#10b981',
++          background: 'transparent',
++          border: '1px solid hsl(var(--border))',
++          borderRadius: 6,
++          padding: '2px 4px',
++        }}
++      />
++      <span style={{ fontWeight: 900, fontSize: 12, color: 'hsl(var(--text-muted))' }}>kg</span>
++    </div>
++  );
++};
++
+ // ─── Animal Card (disponível) ─────────────────────────────────────────────────
+ 
+ const AnimalCard: React.FC<{
+@@ -471,6 +539,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+ 
+   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
+   const [saving, setSaving] = useState(false);
++  // Preço diferente por categoria (boi, vaca, novilha...): o valor é a soma por categoria.
++  const [usarPrecoCategoria, setUsarPrecoCategoria] = useState(false);
++  const [precosCategoria, setPrecosCategoria] = useState<Record<string, string>>({});
+ 
+   // ── Derived ──────────────────────────────────────────────────────────────
+   const selectedIds = useMemo(
+@@ -494,21 +565,51 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+     // Transferência entre fazendas do grupo não é venda: sem preço nem valor.
+     const transferencia = formData.tipo_destino === 'TRANSFERENCIA';
+     const pesoEntrega = abate ? pesoTotal * (1 - quebraEmbarquePct / 100) : pesoTotal;
+-    const arrobas = abate
++    const arrobasUnico = abate
+       ? pesoVivoParaArrobas(pesoEntrega, 'carcaca', rendimentoCarcacaPct)
+       : pesoVivoParaArrobas(pesoEntrega, 'viva');
++    // Preço por categoria: cada categoria com o seu R$/@; vale o preço médio ponderado nos campos únicos.
++    const usaCategoria = usarPrecoCategoria && !transferencia;
++    const porCategoria = valorPorCategoria(
++      animaisSelecionados.map((a) => ({
++        categoria: a.categoria,
++        arrobas: abate
++          ? pesoVivoParaArrobas(
++              a.peso_atual * (1 - quebraEmbarquePct / 100),
++              'carcaca',
++              rendimentoCarcacaPct
++            )
++          : pesoVivoParaArrobas(a.peso_atual, 'viva'),
++      })),
++      precosCategoria
++    );
++    const arrobas = usaCategoria ? porCategoria.arrobas : arrobasUnico;
++    // Com categoria sem preço o total seria parcial (enganoso): zera até estar completo.
++    const categoriaIncompleta = usaCategoria && !porCategoria.completo;
++    const precoEfetivo = usaCategoria ? (categoriaIncompleta ? 0 : porCategoria.precoMedio) : preco;
+     return {
+-      preco: transferencia ? 0 : preco,
++      preco: transferencia ? 0 : precoEfetivo,
+       abate,
+       transferencia,
++      usaCategoria,
++      porCategoria,
+       pesoEntrega,
+       arrobas,
+-      valor: transferencia ? 0 : arrobas * preco,
++      valor: transferencia
++        ? 0
++        : usaCategoria
++          ? categoriaIncompleta
++            ? 0
++            : porCategoria.valor
++          : arrobas * preco,
+     };
+   }, [
+     pesoTotal,
++    animaisSelecionados,
+     formData.preco_por_arroba,
+     formData.tipo_destino,
++    usarPrecoCategoria,
++    precosCategoria,
+     quebraEmbarquePct,
+     rendimentoCarcacaPct,
+   ]);
+@@ -665,6 +766,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+       setOcultarCarencia(false);
+       setShowFilters(false);
+       setCurrentStep(1);
++      setUsarPrecoCategoria(false);
++      setPrecosCategoria({});
+       setFormData({
+         comprador: '',
+         comprador_cnpj: '',
+@@ -750,6 +853,23 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+     }
+   }, [isOpen, isEdit, preselectLoteId, activeFarmId, loadingAnimais, realAnimais]);
+ 
++  // Peso da balança do embarque: substitui o da última pesagem só nesta carga (vira peso_embarque).
++  const handlePesoBalanca = (id: string, kg: number) => {
++    setAnimaisSelecionados((prev) =>
++      prev.map((a) =>
++        a.id === id
++          ? {
++              ...a,
++              peso_atual: kg,
++              peso_balanca: true,
++              peso_registrado: a.peso_registrado ?? a.peso_atual,
++              data_pesagem: getTodayStr(),
++            }
++          : a
++      )
++    );
++  };
++
+   const handleRemoveAnimal = (id: string) => {
+     setAnimaisSelecionados((prev) => prev.filter((a) => a.id !== id));
+   };
+@@ -848,7 +968,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+         );
+         return;
+       }
+-      if (!(parseFloat(formData.preco_por_arroba) > 0)) {
++      if (carga.usaCategoria) {
++        if (!carga.porCategoria.completo) {
++          toast.error('Informe o preço por arroba de cada categoria (maior que zero).');
++          return;
++        }
++      } else if (!(parseFloat(formData.preco_por_arroba) > 0)) {
+         toast.error('Informe o preço por arroba (maior que zero).');
+         return;
+       }
+@@ -923,13 +1048,20 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+               gta_numero: formData.gta_numero.trim(),
+               gta_serie: formData.gta_serie.trim() || null,
+               nfe_numero: formData.nfe_numero.trim() || null,
+-              observacoes: formData.observacoes.trim() || null,
++              // O servidor guarda um preço médio; a composição por categoria vai junto nas observações.
++              observacoes:
++                [
++                  formData.observacoes.trim(),
++                  carga.usaCategoria ? descricaoPrecosCategoria(carga.porCategoria.linhas) : '',
++                ]
++                  .filter(Boolean)
++                  .join('\n') || null,
+               data_embarque: formData.data_embarque,
+             },
+             tipo_destino: formData.tipo_destino,
+             animaisQtd: animaisSelecionados.length,
+             valorTotal: valor_estimado,
+-            preco_por_arroba: preco,
++            preco_por_arroba: Math.round(preco * 100) / 100,
+             composicaoCarga: animaisSelecionados.map((a) => ({
+               animal_id: a.id,
+               brinco: a.brinco,
+@@ -2046,7 +2178,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+                                           color: '#10b981',
+                                         }}
+                                       >
+-                                        {animal.peso_atual.toLocaleString('pt-BR')} kg
++                                        <PesoBalancaInput
++                                          animal={animal}
++                                          onCommit={handlePesoBalanca}
++                                          disabled={isEdit}
++                                        />
+                                       </div>
+                                       <div
+                                         style={{
+@@ -2054,7 +2190,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+                                           color: 'hsl(var(--text-muted))',
+                                         }}
+                                       >
+-                                        {arrobas} @
++                                        {arrobas} @{animal.peso_balanca ? ' · balança' : ''}
+                                       </div>
+                                     </div>
+                                     <button
+@@ -2721,9 +2857,30 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+                           onChange={(e) =>
+                             setFormData({ ...formData, preco_por_arroba: e.target.value })
+                           }
+-                          disabled={isEdit || carga.transferencia}
++                          disabled={isEdit || carga.transferencia || carga.usaCategoria}
+                         />
+-                        {formData.tipo_destino === 'ABATE' && (
++                        {!isEdit &&
++                          !carga.transferencia &&
++                          (carga.porCategoria.linhas.length > 1 || usarPrecoCategoria) && (
++                            <label
++                              style={{
++                                display: 'flex',
++                                alignItems: 'center',
++                                gap: 6,
++                                fontSize: 11,
++                                marginTop: 6,
++                                cursor: 'pointer',
++                              }}
++                            >
++                              <input
++                                type="checkbox"
++                                checked={usarPrecoCategoria}
++                                onChange={(e) => setUsarPrecoCategoria(e.target.checked)}
++                              />
++                              Preço diferente por categoria
++                            </label>
++                          )}
++                        {formData.tipo_destino === 'ABATE' && !carga.usaCategoria && (
+                           <ComparativoCepea
+                             preco={Number(formData.preco_por_arroba)}
+                             base="carcaca"
+@@ -2777,9 +2934,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+                           <>
+                             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                               {arrobasTotal} @ × R${' '}
+-                              {parseFloat(formData.preco_por_arroba || '0').toLocaleString(
+-                                'pt-BR'
+-                              )}
++                              {carga.usaCategoria
++                                ? `${carga.preco.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} (médio)`
++                                : parseFloat(formData.preco_por_arroba || '0').toLocaleString(
++                                    'pt-BR'
++                                  )}
+                             </span>
+                             <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                               {carga.transferencia
+@@ -2794,6 +2953,71 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
+                     </div>
+                   </div>
+ 
++                  {carga.usaCategoria && (
++                    <div
++                      style={{
++                        display: 'flex',
++                        flexDirection: 'column',
++                        gap: 8,
++                        padding: '12px 14px',
++                        borderRadius: 10,
++                        border: '1px solid hsl(var(--border))',
++                        background: 'hsl(var(--bg-card))',
++                      }}
++                    >
++                      <span
++                        style={{
++                          fontSize: 10,
++                          fontWeight: 700,
++                          color: 'hsl(var(--text-muted))',
++                          textTransform: 'uppercase',
++                        }}
++                      >
++                        Preço por categoria (R$/@)
++                      </span>
++                      {carga.porCategoria.linhas.map((l) => (
++                        <div
++                          key={l.categoria}
++                          style={{ display: 'flex', alignItems: 'center', gap: 10 }}
++                        >
++                          <span style={{ flex: 1, fontSize: 13, fontWeight: 700 }}>
++                            {l.categoria}
++                            <span
++                              style={{
++                                fontWeight: 400,
++                                color: 'hsl(var(--text-muted))',
++                                marginLeft: 8,
++                              }}
++                            >
++                              {l.qtd} cab. · {l.arrobas.toFixed(1)} @
++                            </span>
++                          </span>
++                          <input
++                            className="tauze-input"
++                            style={{ width: 120 }}
++                            type="number"
++                            step="0.01"
++                            min="0"
++                            aria-label={`Preço por arroba — ${l.categoria}`}
++                            placeholder="R$/@"
++                            value={precosCategoria[l.categoria] ?? ''}
++                            onChange={(e) =>
++                              setPrecosCategoria((prev) => ({
++                                ...prev,
++                                [l.categoria]: e.target.value,
++                              }))
++                            }
++                          />
++                        </div>
++                      ))}
++                      <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
++                        {carga.porCategoria.completo
++                          ? `Preço médio ponderado: R$ ${carga.porCategoria.precoMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/@ (é o que fica gravado no romaneio; o detalhe por categoria vai nas observações).`
++                          : 'Informe o preço de todas as categorias.'}
++                      </span>
++                    </div>
++                  )}
++
+                   {/* Observações */}
+                   <div className="tauze-field-group">
+                     <label className="tauze-label">
+diff --git a/src/utils/romaneio.ts b/src/utils/romaneio.ts
+index ba16b17..7240a32 100644
+--- a/src/utils/romaneio.ts
++++ b/src/utils/romaneio.ts
+@@ -193,3 +193,62 @@ export function quebraPesoPct(pesoEmbarqueKg: number, pesoChegadaKg: number): nu
+   }
+   return ((pesoEmbarqueKg - pesoChegadaKg) / pesoEmbarqueKg) * 100;
+ }
++
++// ── Preço por categoria ──────────────────────────────────────────────────────
++
++export const CATEGORIA_SEM_INFORMACAO = 'Sem categoria';
++
++export const categoriaDoAnimal = (categoria?: string | null): string =>
++  (categoria ?? '').trim() || CATEGORIA_SEM_INFORMACAO;
++
++export interface LinhaPrecoCategoria {
++  categoria: string;
++  qtd: number;
++  arrobas: number;
++  preco: number;
++  valor: number;
++}
++
++/**
++ * Valor da carga quando cada categoria tem o seu preço por @ (boi, vaca e novilha não valem o mesmo).
++ * `precos` é indexado pelo nome da categoria. `completo` só é verdadeiro quando TODA categoria
++ * presente tem preço maior que zero. `precoMedio` é o preço ponderado pelas arrobas: é o que vai
++ * no campo único de preço do romaneio, de modo que arrobas × preço médio = valor total.
++ */
++export function valorPorCategoria(
++  animais: { categoria?: string | null; arrobas: number }[],
++  precos: Record<string, string | number | undefined>
++) {
++  const grupos = new Map<string, { qtd: number; arrobas: number }>();
++  for (const a of animais) {
++    const k = categoriaDoAnimal(a.categoria);
++    const g = grupos.get(k) ?? { qtd: 0, arrobas: 0 };
++    g.qtd += 1;
++    g.arrobas += num(a.arrobas);
++    grupos.set(k, g);
++  }
++  const linhas: LinhaPrecoCategoria[] = [...grupos.entries()]
++    .map(([categoria, g]) => {
++      const preco = parseFloat(String(precos[categoria] ?? '').replace(',', '.')) || 0;
++      return { categoria, qtd: g.qtd, arrobas: g.arrobas, preco, valor: g.arrobas * preco };
++    })
++    .sort((a, b) => b.qtd - a.qtd || a.categoria.localeCompare(b.categoria, 'pt-BR'));
++  const valor = linhas.reduce((s, l) => s + l.valor, 0);
++  const arrobas = linhas.reduce((s, l) => s + l.arrobas, 0);
++  return {
++    linhas,
++    valor,
++    arrobas,
++    precoMedio: arrobas > 0 ? valor / arrobas : 0,
++    completo: linhas.length > 0 && linhas.every((l) => l.preco > 0),
++  };
++}
++
++/** Texto para as observações do romaneio (o servidor só guarda um preço médio). */
++export const descricaoPrecosCategoria = (linhas: LinhaPrecoCategoria[]): string =>
++  `Preço por categoria: ${linhas
++    .map(
++      (l) =>
++        `${l.categoria} R$ ${l.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/@ (${l.qtd} cab.)`
++    )
++    .join('; ')}.`;
+diff --git a/src/utils/romaneioPrecoCategoria.test.ts b/src/utils/romaneioPrecoCategoria.test.ts
+new file mode 100644
+index 0000000..7183e10
+--- /dev/null
++++ b/src/utils/romaneioPrecoCategoria.test.ts
+@@ -0,0 +1,42 @@
++import { describe, expect, it } from 'vitest';
++import { descricaoPrecosCategoria, valorPorCategoria } from './romaneio';
++
++const animais = [
++  { categoria: 'Boi', arrobas: 18 },
++  { categoria: 'Boi', arrobas: 17 },
++  { categoria: 'Vaca', arrobas: 14 },
++  { categoria: null, arrobas: 10 },
++];
++
++describe('valorPorCategoria', () => {
++  it('soma cada categoria com o seu preço e dá o preço médio ponderado', () => {
++    const r = valorPorCategoria(animais, { Boi: '330', Vaca: '300', 'Sem categoria': '280' });
++    // 35×330 + 14×300 + 10×280
++    expect(r.valor).toBeCloseTo(11550 + 4200 + 2800, 6);
++    expect(r.arrobas).toBe(59);
++    expect(r.completo).toBe(true);
++    // arrobas × preço médio devolve o valor total
++    expect(r.arrobas * r.precoMedio).toBeCloseTo(r.valor, 6);
++    expect(r.linhas[0]).toMatchObject({ categoria: 'Boi', qtd: 2 });
++  });
++
++  it('falta de preço em uma categoria deixa incompleto', () => {
++    const r = valorPorCategoria(animais, { Boi: '330', Vaca: '' });
++    expect(r.completo).toBe(false);
++  });
++
++  it('aceita vírgula decimal e carga vazia', () => {
++    expect(valorPorCategoria([{ categoria: 'Boi', arrobas: 10 }], { Boi: '330,50' }).valor).toBeCloseTo(3305, 6);
++    const vazio = valorPorCategoria([], {});
++    expect(vazio.completo).toBe(false);
++    expect(vazio.precoMedio).toBe(0);
++  });
++});
++
++describe('descricaoPrecosCategoria', () => {
++  it('lista categoria, preço e cabeças', () => {
++    const t = descricaoPrecosCategoria(valorPorCategoria(animais, { Boi: '330', Vaca: '300', 'Sem categoria': '280' }).linhas);
++    expect(t).toContain('Boi R$ 330,00/@ (2 cab.)');
++    expect(t).toContain('Vaca R$ 300,00/@ (1 cab.)');
++  });
++});
+=== cd07233 fix(ui): acoes da tabela sempre visiveis e assistente de compra em telas de 600 a 767 px
+
+
+diff --git a/src/components/DataTable/ModernTable.css b/src/components/DataTable/ModernTable.css
+index a507cda..98044f6 100644
+--- a/src/components/DataTable/ModernTable.css
++++ b/src/components/DataTable/ModernTable.css
+@@ -213,6 +213,25 @@
+   width: 100px;
+ }
+ 
++/* A coluna de ações fica sempre visível: em telas estreitas a tabela rola na horizontal e as
++   ações (até 5–6 botões) ficavam escondidas à direita. Fundo opaco para o conteúdo não aparecer por baixo. */
++.modern-table th.actions-th,
++.modern-table td.actions-cell {
++  position: sticky;
++  right: 0;
++  background: hsl(var(--bg-card));
++  box-shadow: -8px 0 8px -8px hsl(var(--border) / 0.8);
++  white-space: nowrap;
++}
++
++.modern-table th.actions-th {
++  z-index: 11;
++}
++
++.modern-table td.actions-cell {
++  z-index: 5;
++}
++
+ .align-left {
+   text-align: left !important;
+ }
+@@ -237,6 +256,7 @@
+ .actions-wrapper {
+   display: flex;
+   justify-content: center;
++  flex-wrap: nowrap;
+   gap: 8px;
+ }
+ 
+diff --git a/src/components/DataTable/ModernTable.tsx b/src/components/DataTable/ModernTable.tsx
+index 0a55c8f..39eb1c2 100644
+--- a/src/components/DataTable/ModernTable.tsx
++++ b/src/components/DataTable/ModernTable.tsx
+@@ -237,7 +237,11 @@ function ModernTableComponent<T extends { id: string | number }>({
+                   {col.header}
+                 </th>
+               ))}
+-              {actions && <th style={{ width: '100px', textAlign: 'center' }}>Ações</th>}
++              {actions && (
++                <th className="actions-th" style={{ width: '100px', textAlign: 'center' }}>
++                  Ações
++                </th>
++              )}
+             </tr>
+           </thead>
+           <tbody>
+diff --git a/src/pages/Bovinocultura/PurchaseManagement/components/PurchaseForm.tsx b/src/pages/Bovinocultura/PurchaseManagement/components/PurchaseForm.tsx
+index 8f25f5e..182cf17 100644
+--- a/src/pages/Bovinocultura/PurchaseManagement/components/PurchaseForm.tsx
++++ b/src/pages/Bovinocultura/PurchaseManagement/components/PurchaseForm.tsx
+@@ -271,7 +271,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
+     observerRef.current?.disconnect();
+     observerRef.current = null;
+     if (el && typeof ResizeObserver !== 'undefined') {
+-      const obs = new ResizeObserver(([entry]) => setEstreito(entry.contentRect.width < 560));
++      // Mesmo critério do CSS global (index.css: telas até 767px viram o stepper em faixa
++      // horizontal). Só medir o contêiner deixava de 560 a 767px a faixa ao lado do formulário,
++      // espremendo-o a ~30px.
++      const obs = new ResizeObserver(([entry]) =>
++        setEstreito(entry.contentRect.width < 560 || window.innerWidth < 768)
++      );
+       obs.observe(el);
+       observerRef.current = obs;
+     }
+=== 70a3b32 feat(reproducao): estacao de monta como entidade com indicadores
+
+
+diff --git a/src/pages/Bovinocultura/ReproductionManagement.tsx b/src/pages/Bovinocultura/ReproductionManagement.tsx
+index 242fec7..6dab3c9 100644
+--- a/src/pages/Bovinocultura/ReproductionManagement.tsx
++++ b/src/pages/Bovinocultura/ReproductionManagement.tsx
+@@ -37,6 +37,7 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
+ import { BatchReproModal } from './components/BatchReproModal';
+ import { ReproductionFilterModal } from './components/ReproductionFilterModal';
+ import { ReproductionAlerts } from './components/ReproductionAlerts';
++import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
+ import { KPISkeleton } from '../../components/Feedback/Skeleton';
+ import { EmptyState } from '../../components/Feedback/EmptyState';
+ import toast from 'react-hot-toast';
+@@ -803,6 +804,8 @@ export const ReproductionManagement: React.FC = () => {
+ 
+       {!loading && <ReproductionAlerts alertas={(meta as any)?.alertasRepro} />}
+ 
++      {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
++
+       {/* Controls Row — 3 abas principais + busca + filtro */}
+       <div className="tauze-controls-row">
+         <div className="tauze-tab-group">
+diff --git a/src/pages/Bovinocultura/components/EstacaoMontaPanel.tsx b/src/pages/Bovinocultura/components/EstacaoMontaPanel.tsx
+new file mode 100644
+index 0000000..f923a53
+--- /dev/null
++++ b/src/pages/Bovinocultura/components/EstacaoMontaPanel.tsx
+@@ -0,0 +1,426 @@
++import React, { useMemo, useState } from 'react';
++import { CalendarRange, Pencil, Plus, Trash2 } from 'lucide-react';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
++import toast from 'react-hot-toast';
++import { SidePanel } from '../../../components/Layout/SidePanel';
++import { supabase } from '../../../lib/supabase';
++import { useFarmFilter } from '../../../hooks/useFarmFilter';
++import { usePermissions } from '../../../hooks/usePermissions';
++import { useConfirm } from '../../../contexts/ConfirmContext';
++import { usePersistentState } from '../../../hooks/usePersistentState';
++import { indicadoresEstacao, type EventoCobertura } from '../../../utils/reproducao';
++import { formatDateBR } from '../../../utils/date';
++
++interface Estacao {
++  id: string;
++  nome: string;
++  data_inicio: string;
++  data_fim: string;
++  meta_prenhez_pct: number | null;
++  observacoes: string | null;
++}
++
++const FORM_VAZIO = { nome: '', data_inicio: '', data_fim: '', meta: '', observacoes: '' };
++
++const SITUACAO_ROTULO = {
++  FUTURA: 'Ainda não começou',
++  EM_ANDAMENTO: 'Em andamento',
++  ENCERRADA: 'Encerrada',
++} as const;
++
++const pct = (v: number | null) =>
++  v === null ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
++
++/** Estações de monta: janela de datas em que as matrizes são expostas ao touro/IATF e seus indicadores. */
++export const EstacaoMontaPanel: React.FC = () => {
++  const { can } = usePermissions();
++  const { confirm } = useConfirm();
++  const queryClient = useQueryClient();
++  const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter, canCreate, insertPayload } =
++    useFarmFilter();
++  const podeEscrever = can('bovinocultura', 'write') && canCreate;
++  const podeExcluir = can('bovinocultura', 'delete') && canCreate;
++
++  const [escolhidaId, setEscolhidaId] = usePersistentState<string>('EstacaoMonta_escolhida', '');
++  const [painelAberto, setPainelAberto] = useState(false);
++  const [editandoId, setEditandoId] = useState<string | null>(null);
++  const [form, setForm] = useState(FORM_VAZIO);
++
++  const chaveEstacoes = ['estacoes_monta', activeTenantId, activeFarmId, isGlobalMode];
++  const { data: estacoes = [], isLoading } = useQuery<Estacao[]>({
++    queryKey: chaveEstacoes,
++    enabled: !!activeTenantId,
++    queryFn: async () => {
++      const { data, error } = await applyFarmFilter(
++        supabase
++          .from('estacoes_monta')
++          .select('id, nome, data_inicio, data_fim, meta_prenhez_pct, observacoes')
++          .is('deleted_at', null)
++          .order('data_inicio', { ascending: false })
++      );
++      if (error) {
++        throw error;
++      }
++      return (data ?? []) as Estacao[];
++    },
++  });
++
++  const estacao = useMemo(
++    () => estacoes.find((e) => e.id === escolhidaId) ?? estacoes[0] ?? null,
++    [estacoes, escolhidaId]
++  );
++
++  // Eventos a partir do início da estação: coberturas dentro da janela e os toques depois delas.
++  const { data: eventos = [], isLoading: carregandoEventos } = useQuery<EventoCobertura[]>({
++    queryKey: ['estacao_monta_eventos', activeTenantId, activeFarmId, isGlobalMode, estacao?.id, estacao?.data_inicio],
++    enabled: !!activeTenantId && !!estacao,
++    queryFn: async () => {
++      const { data, error } = await applyFarmFilter(
++        supabase
++          .from('eventos_reprodutivos')
++          .select('animal_id, tipo_evento, resultado, data_evento, status')
++          .is('deleted_at', null)
++          .in('tipo_evento', ['IATF', 'Monta', 'Palpação'])
++          .gte('data_evento', estacao!.data_inicio)
++      );
++      if (error) {
++        throw error;
++      }
++      return (data ?? []) as EventoCobertura[];
++    },
++  });
++
++  const ind = useMemo(
++    () => (estacao ? indicadoresEstacao(eventos, estacao, new Date()) : null),
++    [estacao, eventos]
++  );
++
++  const abrirNova = () => {
++    setEditandoId(null);
++    setForm(FORM_VAZIO);
++    setPainelAberto(true);
++  };
++  const abrirEdicao = (e: Estacao) => {
++    setEditandoId(e.id);
++    setForm({
++      nome: e.nome,
++      data_inicio: e.data_inicio,
++      data_fim: e.data_fim,
++      meta: e.meta_prenhez_pct === null ? '' : String(e.meta_prenhez_pct),
++      observacoes: e.observacoes ?? '',
++    });
++    setPainelAberto(true);
++  };
++
++  const salvar = useMutation({
++    mutationFn: async () => {
++      const nome = form.nome.trim();
++      if (!nome) {
++        throw new Error('Informe o nome da estação (ex.: Estação 2026/27).');
++      }
++      if (!form.data_inicio || !form.data_fim) {
++        throw new Error('Informe o início e o fim da estação.');
++      }
++      if (form.data_fim < form.data_inicio) {
++        throw new Error('O fim da estação não pode ser anterior ao início.');
++      }
++      const meta = form.meta.trim() === '' ? null : parseFloat(form.meta.replace(',', '.'));
++      if (meta !== null && (!Number.isFinite(meta) || meta < 0 || meta > 100)) {
++        throw new Error('A meta de prenhez deve ficar entre 0 e 100%.');
++      }
++      const campos = {
++        nome,
++        data_inicio: form.data_inicio,
++        data_fim: form.data_fim,
++        meta_prenhez_pct: meta,
++        observacoes: form.observacoes.trim() || null,
++      };
++      if (editandoId) {
++        const { error } = await supabase
++          .from('estacoes_monta')
++          .update(campos)
++          .eq('id', editandoId)
++          .eq('tenant_id', activeTenantId as string);
++        if (error) {
++          throw error;
++        }
++        return editandoId;
++      }
++      const { data, error } = await supabase
++        .from('estacoes_monta')
++        .insert([{ ...insertPayload, ...campos }])
++        .select('id')
++        .single();
++      if (error) {
++        throw error;
++      }
++      return data.id as string;
++    },
++    onSuccess: (id) => {
++      toast.success(editandoId ? 'Estação atualizada.' : 'Estação criada.');
++      setEscolhidaId(id);
++      setPainelAberto(false);
++      queryClient.invalidateQueries({ queryKey: ['estacoes_monta'] });
++    },
++    onError: (e: any) => {
++      toast.error(
++        e?.code === '23505'
++          ? 'Já existe uma estação com esse nome nesta fazenda.'
++          : (e?.message ?? 'Não foi possível salvar a estação.')
++      );
++    },
++  });
++
++  const excluir = async (e: Estacao) => {
++    const ok = await confirm({
++      title: 'Excluir estação de monta',
++      description: `Excluir "${e.nome}"? Os eventos reprodutivos (coberturas e toques) não são apagados; só a estação deixa de existir.`,
++      confirmText: 'Excluir',
++      cancelText: 'Cancelar',
++      variant: 'danger',
++    });
++    if (!ok) {
++      return;
++    }
++    const { error } = await supabase
++      .from('estacoes_monta')
++      .update({ deleted_at: new Date().toISOString() })
++      .eq('id', e.id)
++      .eq('tenant_id', activeTenantId as string);
++    if (error) {
++      toast.error(error.message);
++      return;
++    }
++    toast.success('Estação excluída.');
++    setEscolhidaId('');
++    queryClient.invalidateQueries({ queryKey: ['estacoes_monta'] });
++  };
++
++  const cartao = (rotulo: string, valor: string, dica?: string, destaque?: boolean) => (
++    <div
++      key={rotulo}
++      title={dica}
++      style={{
++        flex: '1 1 130px',
++        minWidth: 120,
++        padding: '10px 14px',
++        borderRadius: 12,
++        border: '1px solid hsl(var(--border))',
++        background: 'hsl(var(--bg-card))',
++      }}
++    >
++      <div
++        style={{
++          fontSize: 10,
++          fontWeight: 700,
++          textTransform: 'uppercase',
++          color: 'hsl(var(--text-muted))',
++        }}
++      >
++        {rotulo}
++      </div>
++      <div
++        style={{
++          fontSize: 20,
++          fontWeight: 800,
++          color: destaque ? 'hsl(var(--brand))' : 'hsl(var(--text-main))',
++        }}
++      >
++        {valor}
++      </div>
++    </div>
++  );
++
++  return (
++    <section
++      aria-label="Estação de monta"
++      style={{
++        display: 'flex',
++        flexDirection: 'column',
++        gap: 12,
++        padding: 16,
++        marginBottom: 16,
++        borderRadius: 16,
++        border: '1px solid hsl(var(--border))',
++        background: 'hsl(var(--bg-card))',
++      }}
++    >
++      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
++        <CalendarRange size={18} style={{ color: 'hsl(var(--brand))' }} />
++        <strong style={{ fontSize: 14 }}>Estação de monta</strong>
++        {estacoes.length > 0 && (
++          <select
++            className="tauze-input"
++            style={{ width: 'auto', minWidth: 200 }}
++            aria-label="Estação de monta selecionada"
++            value={estacao?.id ?? ''}
++            onChange={(e) => setEscolhidaId(e.target.value)}
++          >
++            {estacoes.map((e) => (
++              <option key={e.id} value={e.id}>
++                {e.nome}
++              </option>
++            ))}
++          </select>
++        )}
++        <div style={{ flex: 1 }} />
++        {estacao && podeEscrever && (
++          <button
++            type="button"
++            className="secondary-btn"
++            onClick={() => abrirEdicao(estacao)}
++            title="Editar estação"
++          >
++            <Pencil size={14} /> Editar
++          </button>
++        )}
++        {estacao && podeExcluir && (
++          <button
++            type="button"
++            className="secondary-btn"
++            onClick={() => excluir(estacao)}
++            title="Excluir estação"
++          >
++            <Trash2 size={14} /> Excluir
++          </button>
++        )}
++        {podeEscrever && (
++          <button type="button" className="primary-btn" onClick={abrirNova}>
++            <Plus size={14} /> Nova estação
++          </button>
++        )}
++      </div>
++
++      {isLoading ? (
++        <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>Carregando…</p>
++      ) : !estacao ? (
++        <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
++          {isGlobalMode
++            ? 'Selecione uma fazenda para ver ou criar estações de monta.'
++            : 'Nenhuma estação cadastrada. Crie uma para acompanhar as matrizes expostas e a taxa de prenhez do período.'}
++        </p>
++      ) : (
++        <>
++          <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
++            {formatDateBR(estacao.data_inicio)} a {formatDateBR(estacao.data_fim)} ·{' '}
++            <strong>{ind ? SITUACAO_ROTULO[ind.situacao] : '—'}</strong>
++            {estacao.meta_prenhez_pct !== null && <> · Meta de prenhez {pct(estacao.meta_prenhez_pct)}</>}
++          </div>
++          {carregandoEventos || !ind ? (
++            <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
++              Calculando indicadores…
++            </p>
++          ) : (
++            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
++              {cartao('Matrizes expostas', String(ind.expostas), 'Cobertas por IATF ou monta dentro da estação')}
++              {cartao('Prenhas', String(ind.prenhas))}
++              {cartao(
++                'Taxa de prenhez',
++                pct(ind.taxaPrenhezPct),
++                'Prenhas ÷ (expostas − as que ainda estão no prazo do toque)',
++                true
++              )}
++              {cartao('Vazias', String(ind.vazias))}
++              {cartao('Aguardando toque', String(ind.aguardandoDiagnostico), 'Cobertas há menos de 30 dias')}
++              {cartao('Sem toque lançado', String(ind.semDiagnostico), 'Cobertas há mais de 30 dias e sem diagnóstico: lance o toque')}
++              {cartao('IATF', `${ind.iatf.prenhas}/${ind.iatf.expostas}`, 'Prenhas / expostas por IATF')}
++              {cartao('Monta natural', `${ind.monta.prenhas}/${ind.monta.expostas}`, 'Prenhas / expostas por monta natural')}
++            </div>
++          )}
++          {ind &&
++            estacao.meta_prenhez_pct !== null &&
++            ind.taxaPrenhezPct !== null &&
++            ind.taxaPrenhezPct < estacao.meta_prenhez_pct && (
++              <div style={{ fontSize: 12, color: '#f59e0b' }}>
++                Taxa abaixo da meta de {pct(estacao.meta_prenhez_pct)}.
++              </div>
++            )}
++          {estacao.observacoes && (
++            <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>{estacao.observacoes}</div>
++          )}
++        </>
++      )}
++
++      <SidePanel
++        isOpen={painelAberto}
++        onClose={() => setPainelAberto(false)}
++        onSubmit={(e) => {
++          e.preventDefault();
++          salvar.mutate();
++        }}
++        title={editandoId ? 'Editar estação de monta' : 'Nova estação de monta'}
++        subtitle="Período em que as matrizes são expostas ao touro ou à IATF."
++        icon={CalendarRange}
++        submitLabel={editandoId ? 'Salvar alterações' : 'Criar estação'}
++        loading={salvar.isPending}
++      >
++        <div style={{ gridColumn: 'span 4', display: 'flex', flexDirection: 'column', gap: 16 }}>
++          <div className="tauze-field-group">
++            <label className="tauze-label" htmlFor="estacao-nome">
++              Nome <span style={{ color: '#ef4444' }}>*</span>
++            </label>
++            <input
++              id="estacao-nome"
++              className="tauze-input"
++              placeholder="Ex.: Estação 2026/27"
++              value={form.nome}
++              onChange={(e) => setForm({ ...form, nome: e.target.value })}
++            />
++          </div>
++          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
++            <div className="tauze-field-group" style={{ flex: '1 1 160px' }}>
++              <label className="tauze-label" htmlFor="estacao-inicio">
++                Início <span style={{ color: '#ef4444' }}>*</span>
++              </label>
++              <input
++                id="estacao-inicio"
++                className="tauze-input"
++                type="date"
++                value={form.data_inicio}
++                onChange={(e) => setForm({ ...form, data_inicio: e.target.value })}
++              />
++            </div>
++            <div className="tauze-field-group" style={{ flex: '1 1 160px' }}>
++              <label className="tauze-label" htmlFor="estacao-fim">
++                Fim <span style={{ color: '#ef4444' }}>*</span>
++              </label>
++              <input
++                id="estacao-fim"
++                className="tauze-input"
++                type="date"
++                value={form.data_fim}
++                min={form.data_inicio || undefined}
++                onChange={(e) => setForm({ ...form, data_fim: e.target.value })}
++              />
++            </div>
++          </div>
++          <div className="tauze-field-group">
++            <label className="tauze-label" htmlFor="estacao-meta">
++              Meta de prenhez (%) <span style={{ fontWeight: 400 }}>(opcional)</span>
++            </label>
++            <input
++              id="estacao-meta"
++              className="tauze-input"
++              inputMode="decimal"
++              placeholder="Ex.: 80"
++              value={form.meta}
++              onChange={(e) => setForm({ ...form, meta: e.target.value })}
++            />
++          </div>
++          <div className="tauze-field-group">
++            <label className="tauze-label" htmlFor="estacao-obs">
++              Observações
++            </label>
++            <textarea
++              id="estacao-obs"
++              className="tauze-input tauze-textarea"
++              value={form.observacoes}
++              onChange={(e) => setForm({ ...form, observacoes: e.target.value })}
++              style={{ minHeight: 72, resize: 'vertical' }}
++            />
++          </div>
++        </div>
++      </SidePanel>
++    </section>
++  );
++};
+diff --git a/src/utils/reproducao.test.ts b/src/utils/reproducao.test.ts
+index 6e80ad4..24cfcec 100644
+--- a/src/utils/reproducao.test.ts
++++ b/src/utils/reproducao.test.ts
+@@ -152,3 +152,104 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
+     expect(antigo.alertas.map((a) => a.tipo)).toEqual(['SEM_RECOBERTURA']);
+   });
+ });
++
++describe('indicadoresEstacao', () => {
++  const janela = { data_inicio: '2026-09-01', data_fim: '2026-11-30' };
++  const hoje = new Date(2026, 11, 8); // 08/12/2026
++  const cob = (animal: string, tipo: 'IATF' | 'Monta', data: string) => ({
++    animal_id: animal,
++    tipo_evento: tipo,
++    data_evento: data,
++    status: 'completed',
++  });
++  const toque = (animal: string, resultado: string, data: string) => ({
++    animal_id: animal,
++    tipo_evento: 'Palpação',
++    resultado,
++    data_evento: data,
++  });
++
++  it('conta expostas, prenhas, vazias e sem diagnóstico, por método', async () => {
++    const { indicadoresEstacao } = await import('./reproducao');
++    const r = indicadoresEstacao(
++      [
++        cob('A', 'IATF', '2026-09-10'),
++        toque('A', 'Prenha', '2026-10-15'),
++        cob('B', 'IATF', '2026-09-12'),
++        toque('B', 'Vazia', '2026-10-20'),
++        cob('C', 'Monta', '2026-10-01'),
++        toque('C', 'Prenha', '2026-11-20'),
++        cob('D', 'Monta', '2026-10-05'), // sem toque, já passou de 30 dias
++      ],
++      janela,
++      hoje
++    );
++    expect(r.situacao).toBe('ENCERRADA');
++    expect(r).toMatchObject({
++      expostas: 4,
++      prenhas: 2,
++      vazias: 1,
++      semDiagnostico: 1,
++      aguardandoDiagnostico: 0,
++    });
++    expect(r.iatf).toEqual({ expostas: 2, prenhas: 1 });
++    expect(r.monta).toEqual({ expostas: 2, prenhas: 1 });
++    expect(r.taxaPrenhezPct).toBeCloseTo(50, 6);
++  });
++
++  it('cobertura recente fica "aguardando" e fora da taxa', async () => {
++    const { indicadoresEstacao } = await import('./reproducao');
++    const r = indicadoresEstacao(
++      [
++        cob('A', 'IATF', '2026-11-25'),
++        cob('B', 'IATF', '2026-09-10'),
++        toque('B', 'Prenha', '2026-10-20'),
++      ],
++      janela,
++      hoje
++    );
++    expect(r.aguardandoDiagnostico).toBe(1);
++    expect(r.taxaPrenhezPct).toBeCloseTo(100, 6);
++  });
++
++  it('só enxerga coberturas dentro da janela e usa a última da matriz', async () => {
++    const { indicadoresEstacao } = await import('./reproducao');
++    const r = indicadoresEstacao(
++      [
++        cob('A', 'IATF', '2026-08-20'), // antes da estação: ignorada
++        cob('B', 'IATF', '2026-09-05'),
++        cob('B', 'Monta', '2026-10-05'), // a última vale
++        toque('B', 'Prenha', '2026-11-15'),
++        { ...cob('C', 'IATF', '2026-09-20'), status: 'scheduled' }, // não concluída
++      ],
++      janela,
++      hoje
++    );
++    expect(r.expostas).toBe(1);
++    expect(r.monta).toEqual({ expostas: 1, prenhas: 1 });
++    expect(r.iatf.expostas).toBe(0);
++  });
++
++  it('toque anterior à cobertura da estação não conta; o último toque decide', async () => {
++    const { indicadoresEstacao } = await import('./reproducao');
++    const r = indicadoresEstacao(
++      [
++        toque('A', 'Prenha', '2026-08-01'), // de outro ciclo
++        cob('A', 'IATF', '2026-09-10'),
++        toque('A', 'Prenha', '2026-10-15'),
++        toque('A', 'Vazia', '2026-11-20'), // perdeu depois
++      ],
++      janela,
++      hoje
++    );
++    expect(r).toMatchObject({ expostas: 1, prenhas: 0, vazias: 1 });
++  });
++
++  it('situação da estação e janela inválida', async () => {
++    const { indicadoresEstacao } = await import('./reproducao');
++    expect(indicadoresEstacao([], janela, new Date(2026, 7, 1)).situacao).toBe('FUTURA');
++    expect(indicadoresEstacao([], janela, new Date(2026, 9, 1)).situacao).toBe('EM_ANDAMENTO');
++    expect(indicadoresEstacao([], { data_inicio: 'x', data_fim: 'y' }, hoje).expostas).toBe(0);
++    expect(indicadoresEstacao([], janela, hoje).taxaPrenhezPct).toBeNull();
++  });
++});
+diff --git a/src/utils/reproducao.ts b/src/utils/reproducao.ts
+index 67df26b..dfbc6bb 100644
+--- a/src/utils/reproducao.ts
++++ b/src/utils/reproducao.ts
+@@ -323,3 +323,114 @@ export function taxaPrenhezSobreExpostas(
+   const expostas = ultimaCobertura.size;
+   return { expostas, prenhas, taxaPct: expostas > 0 ? (prenhas / expostas) * 100 : null };
+ }
++
++// ── Estação de monta ─────────────────────────────────────────────────────────
++
++export interface JanelaEstacao {
++  data_inicio: string;
++  data_fim: string;
++}
++
++export type SituacaoEstacao = 'FUTURA' | 'EM_ANDAMENTO' | 'ENCERRADA';
++
++export interface IndicadoresEstacao {
++  situacao: SituacaoEstacao;
++  /** Matrizes cobertas (IATF ou monta concluída) dentro da janela; cada matriz conta uma vez. */
++  expostas: number;
++  prenhas: number;
++  vazias: number;
++  /** Cobertas há menos de {diasMinimos} dias: ainda é cedo para o toque (fora da taxa). */
++  aguardandoDiagnostico: number;
++  /** Cobertas há tempo suficiente, mas sem toque conclusivo lançado (precisa de atenção). */
++  semDiagnostico: number;
++  /** Prenhas ÷ (expostas − aguardando). Null quando nenhuma matriz já pode ser avaliada. */
++  taxaPrenhezPct: number | null;
++  iatf: { expostas: number; prenhas: number };
++  monta: { expostas: number; prenhas: number };
++}
++
++/**
++ * Indicadores de UMA estação de monta, a partir dos eventos reprodutivos que caem na sua janela.
++ * - Exposta: tem IATF/Monta (status concluído ou vazio) com data entre início e fim da estação.
++ *   Se houver mais de uma cobertura na janela, vale a última (é a que define a prenhez).
++ * - Prenha/vazia: último toque conclusivo (Prenha/Vazia) em data ≥ à da cobertura.
++ * - Aguardando: sem toque conclusivo e coberta há menos de `diasMinimos` dias.
++ */
++export function indicadoresEstacao(
++  eventos: EventoCobertura[],
++  janela: JanelaEstacao,
++  hoje: Date,
++  diasMinimos = DIAS_MINIMOS_PARA_DIAGNOSTICO
++): IndicadoresEstacao {
++  const ini = parseLocalDate(janela.data_inicio);
++  const fim = parseLocalDate(janela.data_fim);
++  const base: IndicadoresEstacao = {
++    situacao: 'ENCERRADA',
++    expostas: 0,
++    prenhas: 0,
++    vazias: 0,
++    aguardandoDiagnostico: 0,
++    semDiagnostico: 0,
++    taxaPrenhezPct: null,
++    iatf: { expostas: 0, prenhas: 0 },
++    monta: { expostas: 0, prenhas: 0 },
++  };
++  if (!ini || !fim) {
++    return base;
++  }
++  base.situacao = hoje < ini ? 'FUTURA' : hoje <= fim ? 'EM_ANDAMENTO' : 'ENCERRADA';
++
++  const ultima = new Map<string, { data: Date; metodo: 'IATF' | 'Monta' }>();
++  for (const e of eventos) {
++    if (!e.animal_id || (e.tipo_evento !== 'IATF' && e.tipo_evento !== 'Monta')) {
++      continue;
++    }
++    if (e.status && e.status !== 'completed') {
++      continue;
++    }
++    const d = parseLocalDate(e.data_evento);
++    if (!d || d < ini || d > fim) {
++      continue;
++    }
++    const atual = ultima.get(e.animal_id);
++    if (!atual || d > atual.data) {
++      ultima.set(e.animal_id, { data: d, metodo: e.tipo_evento });
++    }
++  }
++
++  const limiteRecente = new Date(hoje.getTime());
++  limiteRecente.setDate(limiteRecente.getDate() - diasMinimos);
++
++  for (const [animalId, cob] of ultima) {
++    let toque: { data: Date; resultado: 'Prenha' | 'Vazia' } | null = null;
++    for (const e of eventos) {
++      if (e.animal_id !== animalId || e.tipo_evento !== 'Palpação') {
++        continue;
++      }
++      if (e.resultado !== 'Prenha' && e.resultado !== 'Vazia') {
++        continue;
++      }
++      const d = parseLocalDate(e.data_evento);
++      if (d && d >= cob.data && (!toque || d >= toque.data)) {
++        toque = { data: d, resultado: e.resultado };
++      }
++    }
++    const grupo = cob.metodo === 'IATF' ? base.iatf : base.monta;
++    base.expostas += 1;
++    grupo.expostas += 1;
++    if (toque?.resultado === 'Prenha') {
++      base.prenhas += 1;
++      grupo.prenhas += 1;
++    } else if (toque?.resultado === 'Vazia') {
++      base.vazias += 1;
++    } else if (cob.data > limiteRecente) {
++      base.aguardandoDiagnostico += 1;
++    } else {
++      base.semDiagnostico += 1;
++    }
++  }
++
++  const avaliaveis = base.expostas - base.aguardandoDiagnostico;
++  base.taxaPrenhezPct = avaliaveis > 0 ? (base.prenhas / avaliaveis) * 100 : null;
++  return base;
++}
+diff --git a/supabase/migrations/20261212130000_reproducao_estacoes_de_monta.sql b/supabase/migrations/20261212130000_reproducao_estacoes_de_monta.sql
+new file mode 100644
+index 0000000..b6c4ce0
+--- /dev/null
++++ b/supabase/migrations/20261212130000_reproducao_estacoes_de_monta.sql
+@@ -0,0 +1,57 @@
++-- Estação de monta como entidade: janela de datas em que as matrizes são expostas ao touro
++-- (monta natural ou IATF). Os indicadores (expostas, prenhas, taxa de prenhez) são calculados
++-- no cliente a partir dos eventos reprodutivos que caem na janela; aqui só guardamos a janela.
++
++CREATE TABLE IF NOT EXISTS public.estacoes_monta (
++  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
++  tenant_id    uuid NOT NULL,
++  fazenda_id   uuid NOT NULL REFERENCES public.fazendas(id),
++  nome         text NOT NULL CHECK (length(btrim(nome)) > 0),
++  data_inicio  date NOT NULL,
++  data_fim     date NOT NULL,
++  meta_prenhez_pct numeric(5,2) CHECK (meta_prenhez_pct IS NULL OR (meta_prenhez_pct >= 0 AND meta_prenhez_pct <= 100)),
++  observacoes  text,
++  created_at   timestamptz NOT NULL DEFAULT now(),
++  deleted_at   timestamptz,
++  CONSTRAINT estacoes_monta_periodo_valido CHECK (data_fim >= data_inicio)
++);
++
++-- Nome único por fazenda entre as estações ativas (excluídas liberam o nome).
++CREATE UNIQUE INDEX IF NOT EXISTS estacoes_monta_nome_unico
++  ON public.estacoes_monta (tenant_id, fazenda_id, lower(btrim(nome)))
++  WHERE deleted_at IS NULL;
++
++CREATE INDEX IF NOT EXISTS estacoes_monta_tenant_fazenda
++  ON public.estacoes_monta (tenant_id, fazenda_id, data_inicio DESC);
++
++ALTER TABLE public.estacoes_monta ENABLE ROW LEVEL SECURITY;
++
++DROP POLICY IF EXISTS estacoes_monta_select ON public.estacoes_monta;
++CREATE POLICY estacoes_monta_select ON public.estacoes_monta
++  FOR SELECT USING (
++    tenant_id = auth_helpers.get_auth_tenant() OR auth_helpers.is_saas_admin()
++  );
++
++DROP POLICY IF EXISTS estacoes_monta_insert ON public.estacoes_monta;
++CREATE POLICY estacoes_monta_insert ON public.estacoes_monta
++  FOR INSERT WITH CHECK (
++    auth_helpers.is_saas_admin()
++    OR (tenant_id = auth_helpers.get_auth_tenant() AND fn_pode_modulo('bovinocultura', 'write'))
++  );
++
++DROP POLICY IF EXISTS estacoes_monta_update ON public.estacoes_monta;
++CREATE POLICY estacoes_monta_update ON public.estacoes_monta
++  FOR UPDATE USING (
++    auth_helpers.is_saas_admin()
++    OR (tenant_id = auth_helpers.get_auth_tenant() AND fn_pode_modulo('bovinocultura', 'write'))
++  ) WITH CHECK (
++    auth_helpers.is_saas_admin()
++    OR (tenant_id = auth_helpers.get_auth_tenant() AND fn_pode_modulo('bovinocultura', 'write'))
++  );
++
++DROP POLICY IF EXISTS estacoes_monta_delete ON public.estacoes_monta;
++CREATE POLICY estacoes_monta_delete ON public.estacoes_monta
++  FOR DELETE USING (
++    auth_helpers.is_saas_admin()
++    OR (tenant_id = auth_helpers.get_auth_tenant() AND fn_pode_modulo('bovinocultura', 'delete'))
++  );
