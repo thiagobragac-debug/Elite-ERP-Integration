@@ -35,6 +35,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
     },
   ];
 
+  const numeroWhatsapp = String(settings.landing_whatsapp || '').replace(/\D/g, '');
   const faqs =
     settings.landing_faq_items && settings.landing_faq_items.length > 0
       ? settings.landing_faq_items
@@ -263,16 +264,18 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
           </p>
 
           <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <a
-              href={`https://wa.me/${settings.landing_whatsapp}?text=Olá!%20Tenho%20interesse%20em%20conhecer%20o%20${encodeURIComponent(settings.system_name || 'Tauze ERP')}.`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-primary"
-              style={{ fontSize: 16, padding: '17px 36px' }}
-            >
-              <span>💬</span>
-              <span>Falar no WhatsApp</span>
-            </a>
+            {numeroWhatsapp && (
+              <a
+                href={`https://wa.me/${numeroWhatsapp}?text=Olá!%20Tenho%20interesse%20em%20conhecer%20o%20${encodeURIComponent(settings.system_name || 'Tauze ERP')}.`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+                style={{ fontSize: 16, padding: '17px 36px' }}
+              >
+                <span>💬</span>
+                <span>Falar no WhatsApp</span>
+              </a>
+            )}
             <Link to="/login" className="btn-ghost" style={{ fontSize: 16, padding: '17px 36px' }}>
               Acessar o ERP agora →
             </Link>

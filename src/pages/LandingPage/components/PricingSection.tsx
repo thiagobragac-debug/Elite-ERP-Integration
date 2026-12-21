@@ -392,59 +392,84 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       border: '1px solid var(--landing-glass-04)',
                     }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        fontSize: 13,
-                        color: 'var(--landing-glass-70)',
-                        fontWeight: 700,
-                      }}
-                    >
-                      <span>👥</span>
-                      <span>
-                        Até{' '}
-                        <strong>
-                          {plan.usersLimit === 999 ? 'Ilimitados' : `${plan.usersLimit} usuários`}
-                        </strong>
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        fontSize: 13,
-                        color: 'var(--landing-glass-70)',
-                        fontWeight: 700,
-                      }}
-                    >
-                      <span>🐂</span>
-                      <span>
-                        Até{' '}
-                        <strong>
-                          {plan.animalsLimit === 99999
-                            ? 'Ilimitados'
-                            : `${plan.animalsLimit.toLocaleString('pt-BR')} cabeças`}
-                        </strong>
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 10,
-                        fontSize: 13,
-                        color: 'var(--landing-glass-70)',
-                        fontWeight: 700,
-                      }}
-                    >
-                      <span>💾</span>
-                      <span>
-                        Base de <strong>{plan.storageLimit} GB</strong> armazenamento
-                      </span>
-                    </div>
+                    {plan.usersLimit && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          fontSize: 13,
+                          color: 'var(--landing-glass-70)',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span>👥</span>
+                        <span>
+                          Até{' '}
+                          <strong>
+                            {plan.usersLimit === 999 ? 'Ilimitados' : `${plan.usersLimit} usuários`}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                    {plan.farmsLimit && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          fontSize: 13,
+                          color: 'var(--landing-glass-70)',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span>🏡</span>
+                        <span>
+                          <strong>
+                            {plan.farmsLimit} {plan.farmsLimit === 1 ? 'fazenda' : 'fazendas'}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                    {plan.animalsLimit && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          fontSize: 13,
+                          color: 'var(--landing-glass-70)',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span>🐂</span>
+                        <span>
+                          Até{' '}
+                          <strong>
+                            {plan.animalsLimit === 99999
+                              ? 'Ilimitados'
+                              : `${plan.animalsLimit.toLocaleString('pt-BR')} cabeças`}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                    {plan.storageLimit && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          fontSize: 13,
+                          color: 'var(--landing-glass-70)',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span>💾</span>
+                        <span>
+                          Base de <strong>{plan.storageLimit} GB</strong> armazenamento
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Divider */}

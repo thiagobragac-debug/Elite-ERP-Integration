@@ -26,11 +26,11 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
     {
       emoji: '🐄',
       label: 'Bovinocultura',
-      tag: 'RFID & GMD',
-      title: 'Pesagem voluntária com RFID — sem estresse no rebanho',
-      desc: 'O animal vai ao bebedouro e o sistema registra o peso automaticamente. Curvas de GMD diárias, previsão de abate e gestão de lotes sem manejo estressante.',
+      tag: 'CURRAL & GMD',
+      title: 'Pesagem no curral com leitura de brinco — rápida e sem sinal',
+      desc: 'Leia o brinco eletrônico com o bastão, pese e passe para o próximo animal, mesmo sem internet. O GMD por animal e por lote, a previsão de abate e a gestão de lotes se atualizam sozinhos.',
       bullets: [
-        'Pesagem por brinco RFID sem parar o rebanho',
+        'Leitura de brinco eletrônico com bastão e balança conectada',
         'Cálculo automático de GMD e previsão de abate',
         'Gestão de lotes com entrada/saída e histórico completo',
       ],
@@ -55,7 +55,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 marginBottom: 8,
               }}
             >
-              ANTENA RFID — BRINCO IDENTIFICADO
+              BASTÃO — BRINCO LIDO
             </div>
             <div
               style={{
@@ -130,7 +130,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
               transition: 'all 0.3s',
             }}
           >
-            {weighing ? '⚡ Registrando pesagem...' : '📡 Simular Passagem pelo RFID'}
+            {weighing ? '⚡ Registrando pesagem...' : '📡 Simular leitura do brinco'}
           </button>
         </div>
       ),

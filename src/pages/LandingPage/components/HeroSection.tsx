@@ -223,7 +223,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
               ['Módulos', '#modulos'],
               ['Demonstrativo', '#demo'],
               ['Planos', '#planos'],
-              ['FAQ', '#faq'],
+              // sem a seção FAQ na página, o link ficaria morto
+              ...(settings.landing_show_faq ? [['FAQ', '#faq']] : []),
             ].map(([l, h]) => (
               <a key={l} href={h} className="nav-link" onClick={() => setMenuAberto(false)}>
                 {l}

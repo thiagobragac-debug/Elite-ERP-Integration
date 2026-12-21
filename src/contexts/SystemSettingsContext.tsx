@@ -203,7 +203,8 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           landing_show_mockup: data.landing_show_mockup ?? true,
           landing_show_faq: data.landing_show_faq ?? true,
           landing_faq_items: Array.isArray(data.landing_faq_items) ? data.landing_faq_items : [],
-          landing_whatsapp: data.landing_whatsapp || '5511999999999',
+          // sem número cadastrado: os botões de WhatsApp somem (nunca um número de exemplo)
+          landing_whatsapp: data.landing_whatsapp || '',
           landing_contact_email: data.landing_contact_email || 'contato@tauze.com.br',
           landing_testimonials: Array.isArray(data.landing_testimonials)
             ? data.landing_testimonials

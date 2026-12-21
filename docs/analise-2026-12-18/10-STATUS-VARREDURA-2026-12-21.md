@@ -30,3 +30,7 @@ Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01
 - FRO-06: caixa do painel só soma contas ativas e respeita a fazenda do escopo (conta sem fazenda vale em qualquer escopo). Validado no ZZ (R$ 15.327,60).
 - FRO-07: painel usa o rendimento de carcaça configurado (Configurações > Bovinocultura) em projeção, custeio e valor do rebanho.
 - Marca: "Elite ERP" trocado por "Tauze ERP" em manifesto PWA, User-Agent, scripts e cabeçalhos. Não renomeei o repositório do GitHub nem o projeto do Supabase (nomes externos; URL antiga continua válida).
+- LAN-01: mockup deixa de prometer pesagem voluntária no bebedouro; texto agora descreve leitura de brinco com bastão e balança conectada no curral, funcionando sem sinal (o que o produto faz).
+- LAN-05 (parte): link "FAQ" do menu some quando a seção FAQ está desligada nas configurações.
+- LAN-07: planos não mostram mais limites inventados (5 usuários/1000 cabeças/20 GB); linha só aparece se o plano tem o valor; passou a mostrar o limite de fazendas.
+- LAN-14: removido o número de exemplo 5511999999999 (o banco tem WhatsApp vazio e o código o trocava pelo de exemplo); botão do FAQ só aparece com número e usa só dígitos. Validado ao vivo: nenhum link wa.me na landing. Para ativar, cadastrar o WhatsApp em Admin > Landing.

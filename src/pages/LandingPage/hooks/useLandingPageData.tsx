@@ -116,9 +116,11 @@ export function useLandingPageData() {
               id: p.id,
               name: p.name || 'Sem Nome',
               price: numPrice,
-              usersLimit: p.users_limit || p.usersLimit || 5,
-              animalsLimit: p.animals_limit || p.animalsLimit || 1000,
-              storageLimit: p.storage_gb || p.storageLimit || 20,
+              // sem valor inventado: limite não cadastrado = a linha não aparece no card do plano
+              usersLimit: p.users_limit || p.usersLimit || null,
+              animalsLimit: p.animals_limit || p.animalsLimit || null,
+              farmsLimit: p.farms_limit || null,
+              storageLimit: p.storage_gb || p.storageLimit || null,
               features: Array.isArray(p.features)
                 ? p.features
                 : p.features
