@@ -98,7 +98,7 @@ export const FooterSection: React.FC = () => {
           </div>
           <div>
             <div style={{ fontSize: 16, fontWeight: 900, color: 'rgb(var(--landing-text-main))' }}>
-              {settings.system_name.toLowerCase()}
+              {settings.system_name}
             </div>
             <div style={{ fontSize: 10, color: 'var(--landing-glass-30)', fontWeight: 600 }}>
               Sistemas de Gestão Rural

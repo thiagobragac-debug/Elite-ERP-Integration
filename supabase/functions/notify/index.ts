@@ -94,7 +94,17 @@ serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
   const segredo = Deno.env.get('NOTIFY_CRON_SECRET') ?? '';
-  if (!segredo || req.headers.get('x-cron-secret') !== segredo) {
+  const enviado = req.headers.get('x-cron-secret') ?? '';
+  // comparação em tempo constante (mesmo padrão das outras funções de agendador), não com !==
+  let igual = segredo.length > 0 && segredo.length === enviado.length;
+  if (igual) {
+    let diff = 0;
+    for (let i = 0; i < segredo.length; i++) {
+      diff |= segredo.charCodeAt(i) ^ enviado.charCodeAt(i);
+    }
+    igual = diff === 0;
+  }
+  if (!igual) {
     return json({ error: 'Não autorizado.' }, 401);
   }
   const chaveEmail = Deno.env.get('EMAIL_API_KEY') ?? '';

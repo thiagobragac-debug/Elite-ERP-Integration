@@ -119,7 +119,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 alignItems: 'stretch',
               }}
             >
-              {/* Highlight Card: Plano Prenhez */}
+              {/* Highlight Card: teste grátis de 14 dias */}
               <div
                 style={{
                   minWidth: 0,
@@ -165,7 +165,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       marginBottom: 8,
                     }}
                   >
-                    Plano Prenhez
+                    Teste grátis
                   </h3>
                   <p
                     style={{
@@ -532,7 +532,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                         fontWeight: 600,
                       }}
                     >
-                      14 dias de teste grátis (funcionalidades deste plano)
+                      14 dias de teste grátis antes de assinar
                     </div>
                   </div>
                 </div>

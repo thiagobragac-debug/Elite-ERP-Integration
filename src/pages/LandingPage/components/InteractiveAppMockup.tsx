@@ -262,9 +262,14 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
       demo: (
         <div>
           {[
-            { desc: 'BUNGE ALIMENTOS — TED', val: 'R$ 138.500', status: 'paired', date: '22/05' },
             {
-              desc: 'NUTRIEN RURAL — NF 9241',
+              desc: 'FRIGORÍFICO EXEMPLO — TED',
+              val: 'R$ 138.500',
+              status: 'paired',
+              date: '22/05',
+            },
+            {
+              desc: 'AGRO INSUMOS EXEMPLO — NF 9241',
               val: '- R$ 58.400',
               status: 'paired',
               date: '21/05',
@@ -572,7 +577,8 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
               margin: '0 auto',
             }}
           >
-            Clique nos módulos abaixo e interaja com a interface real do sistema.
+            Clique nos módulos abaixo para ver como o sistema funciona. Nomes e valores são de
+            exemplo.
           </p>
         </div>
 

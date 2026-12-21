@@ -119,7 +119,6 @@ describe('Sentry Configuration', () => {
 
       expect(Sentry.setUser).toHaveBeenCalledWith({
         id: 'user123',
-        email: 'test@example.com',
         role: 'admin',
         tenant_id: 'tenant456',
       });
@@ -137,7 +136,6 @@ describe('Sentry Configuration', () => {
 
       expect(Sentry.setUser).toHaveBeenCalledWith({
         id: 'user123',
-        email: 'test@example.com',
         role: 'admin',
         tenant_id: undefined,
       });

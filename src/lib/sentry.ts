@@ -172,9 +172,9 @@ export function setUserContext(
       return;
     }
 
+    // Só o id (não o e-mail): o Sentry não precisa de dado pessoal para agrupar erros por usuário (ADM-16).
     Sentry.setUser({
       id: user.id,
-      email: user.email,
       role: user.role,
       tenant_id: tenantId || undefined,
     });
