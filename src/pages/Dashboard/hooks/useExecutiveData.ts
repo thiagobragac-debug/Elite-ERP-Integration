@@ -287,7 +287,7 @@ export function useExecutiveData() {
         ...r,
         animais: Array.isArray(r.animais) ? r.animais[0] : r.animais,
       }));
-      const rend = RENDIMENTO_CARCACA_PADRAO;
+      const rend = parametros.rendimentoCarcacaPct; // o que a aba Configurações > Bovinocultura salva
       const projecao = projecaoPorLote(linhas, hoje, parametros.pesoBoiGordo).slice(0, 5);
       const ids = projecao.map((p) => p.loteId).filter((x): x is string => !!x);
       const nomes = new Map<string, string>();
@@ -317,13 +317,24 @@ export function useExecutiveData() {
       const em7 = isoDeDiaNum(diaNum(hoje) + 7);
       const desde30 = isoDeDiaNum(diaNum(hoje) - 30);
       const abertos = ['PENDENTE', 'ABERTO', 'PARCIAL', 'pendente', 'aberto', 'parcial'];
+      const idsFazendas = escopos.filter((f): f is string => !!f);
+      const contasDoEscopo = (q: any) =>
+        escopos.includes(null) || idsFazendas.length === 0
+          ? q
+          : q.or(`fazenda_id.is.null,fazenda_id.in.(${idsFazendas.join(',')})`);
 
       const [contas, movs, dreMes, pagAb, recAb] = await Promise.all([
-        applyTenantFilter(supabase.from('contas_bancarias').select('saldo_atual')),
+        // só contas ativas; conta sem fazenda é da empresa e vale em qualquer escopo
+        contasDoEscopo(
+          applyTenantFilter(supabase.from('contas_bancarias').select('id, saldo_atual')).eq(
+            'ativa',
+            true
+          )
+        ),
         applyTenantFilter(
           supabase
             .from('movimentos_bancarios')
-            .select('data, tipo, valor')
+            .select('data, tipo, valor, conta_bancaria_id')
             .gte('data', desde30)
             .limit(5000)
         ),
@@ -351,7 +362,9 @@ export function useExecutiveData() {
         ),
       ]);
 
-      const saldo = ((contas.data as any[]) || []).reduce((s, c) => soma(s, c.saldo_atual), 0);
+      const contasAtivas = (contas.data as any[]) || [];
+      const idsContas = new Set(contasAtivas.map((c) => c.id));
+      const saldo = contasAtivas.reduce((s, c) => soma(s, c.saldo_atual), 0);
       // se a conta falhar, o card fica sem dado; o saldo e os títulos continuam aparecendo
       const dre = dreMes.some((r) => r.error)
         ? null
@@ -369,7 +382,11 @@ export function useExecutiveData() {
       return {
         caixa: {
           saldo,
-          spark: sparkSaldo(saldo, (movs.data as any[]) || [], hoje),
+          spark: sparkSaldo(
+            saldo,
+            ((movs.data as any[]) || []).filter((m) => idsContas.has(m.conta_bancaria_id)),
+            hoje
+          ),
         },
         resultadoMes: dre && {
           receita: dre.receitaLiquida,
@@ -523,7 +540,7 @@ export function useExecutiveData() {
         const { data, error } = await supabase.rpc('get_dashboard_custeio', {
           p_tenant_id: tenantId!,
           p_fazenda_id: f,
-          p_rendimento_pct: RENDIMENTO_CARCACA_PADRAO,
+          p_rendimento_pct: pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO,
           p_preco_arroba: cotacaoValor,
         } as any);
         return error ? null : (data as Custeio);
@@ -538,7 +555,7 @@ export function useExecutiveData() {
     ...base,
     enabled: base.enabled && podeFinanceiro,
     staleTime: 10 * 60_000,
-    queryKey: key('valor_rebanho', cotacaoValor),
+    queryKey: key('valor_rebanho', cotacaoValor, pesagens.data?.rendimentoPct),
     queryFn: async () => {
       // Peso atual de cada animal (última pesagem; sem pesagem, o peso de entrada). A soma só das
       // pesagens deixava de fora o gado comprado que ainda não passou na balança.
@@ -555,7 +572,8 @@ export function useExecutiveData() {
       );
       const pesos = rows.map((r) => Number(r.peso_atual) || Number(r.peso_inicial) || 0);
       const kg = pesos.reduce((s, v) => s + v, 0);
-      const arrobas = (kg * (RENDIMENTO_CARCACA_PADRAO / 100)) / KG_POR_ARROBA;
+      const rendimento = pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO;
+      const arrobas = (kg * (rendimento / 100)) / KG_POR_ARROBA;
       return {
         arrobas,
         valor: cotacaoValor ? arrobas * cotacaoValor : null,

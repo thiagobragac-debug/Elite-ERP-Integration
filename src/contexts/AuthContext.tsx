@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { AuthError, type User as SupabaseUser } from '@supabase/supabase-js';
 import { setUserContext, clearSentryContext } from '../lib/sentry';
 import { resetUser } from '../lib/analytics';
+import { limparCachesDeLeitura } from '../lib/limparCachesDeLeitura';
 
 interface User {
   id: string;
@@ -165,6 +166,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = async () => {
     await supabase.auth.signOut();
+    await limparCachesDeLeitura(); // nada lido fica no aparelho para o próximo usuário (ADM-08)
     setUser(null);
     clearSentryContext();
     resetUser(); // Reset analytics user identity

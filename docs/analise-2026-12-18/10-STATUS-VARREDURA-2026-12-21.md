@@ -24,3 +24,9 @@ Banco: BOV-B-03 (UPDATE zera semen_produto_id), BOV-B-12 (dia da carência), BOV
 Depende de decisão: FIN-01 (provedor NF-e), FIN-02 (Funrural/contador), FRO-21 (licença CEPEA/B3), LAN-03 (jurídico), LAN-12 (depoimentos).
 
 Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01–07; as tabelas dos agentes foram usadas como triagem, não substituem confirmar antes de corrigir.
+
+## Corrigidos depois da varredura (21/12)
+- ADM-08: logout limpa React Query, cache `supabase-api` do service worker e listas offline (`limparCachesDeLeitura`); NÃO apaga a fila de gravações pendentes. Validado ao vivo (cache de teste sumiu, bancos offline-jobs/offline-sync preservados) + 2 testes.
+- FRO-06: caixa do painel só soma contas ativas e respeita a fazenda do escopo (conta sem fazenda vale em qualquer escopo). Validado no ZZ (R$ 15.327,60).
+- FRO-07: painel usa o rendimento de carcaça configurado (Configurações > Bovinocultura) em projeção, custeio e valor do rebanho.
+- Marca: "Elite ERP" trocado por "Tauze ERP" em manifesto PWA, User-Agent, scripts e cabeçalhos. Não renomeei o repositório do GitHub nem o projeto do Supabase (nomes externos; URL antiga continua válida).

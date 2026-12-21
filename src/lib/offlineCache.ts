@@ -3,7 +3,7 @@
  * (ex.: animais e "peso anterior" da pesagem em lote). É só leitura: serve para o usuário
  * continuar trabalhando; o que ele digitar vai pela fila (`offlineJobs.ts`).
  */
-import { get, set, createStore } from 'idb-keyval';
+import { get, set, clear, createStore } from 'idb-keyval';
 
 const store = createStore('offline-cache-db', 'lists');
 
@@ -26,6 +26,15 @@ export async function cacheGet<T>(key: string): Promise<CacheEntry<T> | null> {
     return ((await get(key, store)) as CacheEntry<T> | undefined) ?? null;
   } catch {
     return null;
+  }
+}
+
+/** Apaga as listas guardadas para uso sem sinal (logout). Não toca na fila de gravações (`offlineJobs`). */
+export async function cacheLimparTudo(): Promise<void> {
+  try {
+    await clear(store);
+  } catch {
+    // sem IndexedDB ou bloqueado: nada a limpar
   }
 }
 
