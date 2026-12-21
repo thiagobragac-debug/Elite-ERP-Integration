@@ -250,10 +250,15 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       });
     } else if (templateId === 'capataz') {
       newPerms.bovinocultura = ['read', 'write'];
+      // Equipe de campo não vê valores de compra nem de romaneio (LIVE-17).
+      newPerms.bovinocultura_compras = [];
+      newPerms.bovinocultura_romaneios = [];
       newPerms.logistica = ['read', 'write'];
       newPerms.frota = ['read', 'write'];
     } else if (templateId === 'veterinario') {
       newPerms.bovinocultura = ['read', 'write'];
+      newPerms.bovinocultura_compras = [];
+      newPerms.bovinocultura_romaneios = [];
       newPerms.logistica = ['read'];
     } else if (templateId === 'comprador') {
       newPerms.compras = ['read', 'write'];
