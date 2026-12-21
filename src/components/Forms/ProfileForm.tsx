@@ -30,6 +30,13 @@ interface ProfileFormProps {
 const MODULES = [
   { id: 'bovinocultura', label: 'Bovinocultura & Lotes', actions: ['read', 'write', 'delete'] },
   { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
+  // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
+  { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
+  {
+    id: 'financeiro_estorno',
+    label: 'Financeiro: estornar e ajustar saldo',
+    actions: ['read', 'write'],
+  },
   {
     id: 'comercial',
     label: 'Comercial & Contratos',
@@ -394,7 +401,14 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     e.preventDefault();
     setLoading(true);
     try {
-      await onSubmit(formData);
+      // Sem nenhuma ação marcada, a permissão específica não é gravada e vale a do Financeiro em geral.
+      const permissoes = { ...formData.permissoes } as Record<string, string[]>;
+      ['financeiro_baixa', 'financeiro_estorno'].forEach((k) => {
+        if (Array.isArray(permissoes[k]) && permissoes[k].length === 0) {
+          delete permissoes[k];
+        }
+      });
+      await onSubmit({ ...formData, permissoes });
       clearDraft();
     } finally {
       setLoading(false);
