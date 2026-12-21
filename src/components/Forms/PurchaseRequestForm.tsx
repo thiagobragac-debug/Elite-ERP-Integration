@@ -18,6 +18,7 @@ import { SidePanel } from '../Layout/SidePanel';
 import { InsumoEntryTable } from './InsumoEntryTable';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
+import { useCentrosCusto } from '../../pages/Finance/centrosCusto';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
 import { hojeBrasilia } from '../../utils/date';
@@ -32,6 +33,7 @@ interface PurchaseRequestFormProps {
 
 const todayLocalISO = () => hojeBrasilia();
 
+// EST-11: o centro de custo vem do cadastro único do Financeiro (mesmo da conta a pagar e da nota).
 export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
   isOpen,
   onClose,
@@ -40,6 +42,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
   actionId,
 }) => {
   const { activeCompany, companies, activeTenantId } = useTenant();
+  const centrosCusto = useCentrosCusto();
   const [loading, setLoading] = useState(false);
   const [todayMin] = useState(todayLocalISO);
   const [items, setItems] = useState<any[]>(initialData?.items || []);
@@ -229,10 +232,11 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, cost_center: val })}
               options={[
                 { value: '', label: 'Selecione o centro...' },
-                { value: 'Manutenção Frota', label: 'Manutenção Frota' },
-                { value: 'Lavoura/Plantio', label: 'Lavoura/Plantio' },
-                { value: 'Administrativo', label: 'Administrativo' },
-                { value: 'Infraestrutura', label: 'Infraestrutura' },
+                ...(formData.cost_center &&
+                !centrosCusto.opcoes.some((o) => o.value === formData.cost_center)
+                  ? [{ value: formData.cost_center, label: formData.cost_center }]
+                  : []),
+                ...centrosCusto.opcoes,
               ]}
             />
           </div>

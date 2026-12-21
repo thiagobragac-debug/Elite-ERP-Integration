@@ -31,6 +31,7 @@ import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
+import { useCentrosCusto } from '../../pages/Finance/centrosCusto';
 import {
   readNFeFile,
   nfeDateToInputDate,
@@ -62,6 +63,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   actionId,
 }) => {
   const { activeTenantId, activeCompany, activeFarm, companies } = useTenant();
+  const centrosCusto = useCentrosCusto();
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [funruralAtivo, setFunruralAtivo] = useState(false);
@@ -583,7 +585,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
     supabase
       .from('pedidos_compra')
-      .select('id, numero_pedido, fornecedor_id, valor_total, itens, frete_valor, parceiros(nome)')
+      .select(
+        'id, numero_pedido, fornecedor_id, valor_total, itens, frete_valor, centro_custo, parceiros(nome)'
+      )
       .eq('tenant_id', activeTenantId)
       .in('status', ['ordered', 'partial'])
       .order('created_at', { ascending: false })
@@ -602,6 +606,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       purchase_order_id: String(pedido.id),
       supplier_id: pedido.fornecedor_id || prev.supplier_id,
       freight: pedido.frete_valor ? String(pedido.frete_valor) : prev.freight,
+      // EST-11: a nota nasce com o centro de custo do pedido (que veio da solicitação).
+      cost_center: prev.cost_center || pedido.centro_custo || '',
     }));
     let itensPedido: any[] = Array.isArray(pedido.itens) ? pedido.itens : [];
     // Recebimento parcial: o que já chegou em notas anteriores deste pedido sai da lista, e a nota
@@ -1751,11 +1757,11 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, cost_center: val })}
                     options={[
                       { value: '', label: 'Não definido' },
-                      { value: 'bovinocultura', label: 'Bovinocultura (lotes / animais)' },
-                      { value: 'lavoura', label: 'Lavoura (talhões / glebas)' },
-                      { value: 'frota', label: 'Frota (tratores / máquinas)' },
-                      { value: 'infra', label: 'Infraestrutura / manutenção' },
-                      { value: 'administrativo', label: 'Administrativo' },
+                      ...(formData.cost_center &&
+                      !centrosCusto.opcoes.some((o) => o.value === formData.cost_center)
+                        ? [{ value: formData.cost_center, label: formData.cost_center }]
+                        : []),
+                      ...centrosCusto.opcoes,
                     ]}
                   />
                 </div>

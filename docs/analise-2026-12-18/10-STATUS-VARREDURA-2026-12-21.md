@@ -129,3 +129,11 @@ Migrations 20270421250000 (comissão) e 20270421260000 (faturamento parcial + cr
 - FIN-11: aviso no pedido de venda (vencidos e limite) ao escolher o cliente; o limite de crédito agora também vale para a nota de venda de gado a prazo (bloqueio só existe com limite cadastrado).
 - Correção de processo: `npx tsc --noEmit` na raiz NÃO checa o código (tsconfig com referências); o certo é `npx tsc -p tsconfig.app.json --noEmit`. Com ele achei e corrigi 1 erro antigo (IdentificarAnimaisModal) e 2 meus. Os "tsc limpo" anteriores neste dia não valem; agora o projeto inteiro passa.
 Ainda por fazer das decisões: FIN-08 (parcelas no acerto de gado: a tabela só aceita 1 título por romaneio e o estorno depende disso, exige redesenho), EST-11, EST-14, BOV-B-13, FIN-05 e leitura de boleto.
+
+## Decisões do dono — segunda leva (2026-12-21)
+
+- **EST-14 (alçada)**: tela Admin > Aprovações ganhou aviso permanente "Pedidos de compra sem controle de alçada" e dois modelos prontos (pequena: dono a partir de R$ 5.000; média: gerente de 5.000 a 20.000, dono acima). Só cliente, sem migration. Commit 38b45a3e.
+- **BOV-B-13 (faixa da vacina)**: migration `20270421270000` (colunas de faixa no produto + RPC `sanidade_excecoes_faixa`, testada em rollback). Cadastro do produto tem "Faixa de aplicação"; o manejo lista os animais fora da faixa e só grava com confirmação (registra na observação). **Nenhuma faixa vem preenchida**: o veterinário cadastra/revisa produto a produto antes de valer. Commit 988904e2.
+- **FIN-05 (permissões do Financeiro)**: migration `20270421280000` — `financeiro_baixa` (baixar) e `financeiro_estorno` (estornar baixa/transferência/compensação e ajustar saldo). Perfil que não marca nada segue a permissão geral (nada muda hoje); marcar só "ver" tira a ação. Testado em rollback. Commit 9addf6a9.
+- **EST-11 (centro de custo único)**: migration `20270421290000` — pedido herda o centro da solicitação e a nota herda o do pedido (nunca sobrescreve escolha). Solicitação e nota usam o cadastro do Financeiro em vez de listas fixas. Testado em rollback.
+- **FIN-08 (entrada + parcelas no acerto de gado)**: adiado — exige redesenho da regra "um título por romaneio" e do estorno.
