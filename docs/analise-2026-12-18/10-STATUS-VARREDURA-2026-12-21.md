@@ -60,3 +60,6 @@ Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01
 
 ## BOV-B-12 / LIVE-04 (21/12): carência no painel
 - O servidor segue igual (`liberacao` = último dia BLOQUEADO, inclusive; o romaneio recusa até o fim desse dia). Só a tela do Dashboard mudou: coluna "LIVRE A PARTIR DE" mostra o dia seguinte e "amanhã"/"em N d", nunca mais "hoje" para animal ainda bloqueado. Não validado ao vivo (exige animal em carência no ZZ).
+
+## BOV-B-03 (21/12): edição de evento reprodutivo preserva o sêmen
+- Migration 20270421180000 (NÃO aplicada): `register_reproduction_event` só altera `semen_produto_id` quando a chave vem no payload. Teste funcional em rollback no evento IATF do ZZ: com sêmen vinculado, editar só a observação mantém o vínculo (antes zerava). Hoje 0 dos 2 eventos do banco têm sêmen, então não há dado a corrigir. A tela ainda não envia o campo (a coluna só será preenchida quando a UI/estoque ligar a dose ao evento; fica como melhoria).
