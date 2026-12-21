@@ -188,3 +188,11 @@ Tenant ZZ, localhost:5180, Plano Recria R$ 397. CPF/telefone/cartão de teste.
 - Confirmar a baixa: precisa do painel do Pagar.me/Asaas sandbox ou de um admin da plataforma para forçar o webhook; depois conferir que o plano do tenant vira Recria e a fatura `paga`.
 - Stripe não apareceu em nenhum fluxo do tenant (não testado).
 - Há uma assinatura de teste ativa no Pagar.me (`sub_zJd4AZwCP8sQ3Qgy`) e uma fatura Pix pendente: cancelar depois pelo "Cancelar assinatura" do tenant.
+
+## Status consolidado da varredura (2026-12-21)
+Detalhe por relatório e fila sugerida: `10-STATUS-VARREDURA-2026-12-21.md`. Placar dos 154 IDs: 137 abertos, 9 parciais, 5 dependem do dono, 2 não verificáveis sem o banco, 1 refutado.
+Ajustes feitos pela conferência no banco real:
+- BOV-A-01: REFUTADO (pesagens só tem trg_atualiza_peso_atual; trigger_update_animal_peso não existe). Fase 0 fechada.
+- ADM-04: BAIXO RISCO, sem mudança. `register_new_tenant` é executável por anon (cadastro é anterior à sessão), mas exige p_user_id existente em auth.users com o MESMO e-mail e sem empresa; precisa de UUID+e-mail de terceiro e não dá acesso a nada. Guarda auth.uid() quebraria o cadastro sem sessão.
+- LIVE-13, 15, 17, 20: tratados (ver `09-ROTEIRO-P1-SONNET.md`).
+Pendência combinada com o dono: validar o pagamento (webhook do gateway chamando o endereço real do Supabase) com um pagamento de sandbox contra o site publicado, SOMENTE quando o site estiver em produção. Não repetir o teste local.
