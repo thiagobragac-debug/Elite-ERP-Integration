@@ -35,6 +35,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
+// Último dia bloqueado = `liberacao` (inclusive); devolve dd/mm/aaaa do dia seguinte, o 1º dia livre.
+const primeiroDiaLivre = (iso: string): string => {
+  const [y, mo, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, mo - 1, d + 1));
+  return `${String(dt.getUTCDate()).padStart(2, '0')}/${String(dt.getUTCMonth() + 1).padStart(2, '0')}/${dt.getUTCFullYear()}`;
+};
+
 export const LivestockDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { data: rawQueue, stats, meta, loading, error } = useReportData('livestock-overview');
@@ -415,7 +422,7 @@ export const LivestockDashboard: React.FC = () => {
                     <tr style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
                       <th style={{ padding: '8px 0' }}>BRINCO</th>
                       <th>MANEJO</th>
-                      <th style={{ textAlign: 'right' }}>LIBERA EM</th>
+                      <th style={{ textAlign: 'right' }}>LIVRE A PARTIR DE</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -424,8 +431,9 @@ export const LivestockDashboard: React.FC = () => {
                         <td style={{ padding: '8px 0', fontWeight: 700 }}>{a.brinco ?? '—'}</td>
                         <td>{a.manejo ?? '—'}</td>
                         <td style={{ textAlign: 'right' }}>
-                          {a.liberacao.split('-').reverse().join('/')} ·{' '}
-                          {a.dias_restantes === 0 ? 'hoje' : `${a.dias_restantes} d`}
+                          {/* a carência vale até o fim do dia `liberacao` (inclusive): o 1º dia livre é o seguinte (BOV-B-12) */}
+                          {primeiroDiaLivre(a.liberacao)} ·{' '}
+                          {a.dias_restantes <= 0 ? 'amanhã' : `em ${a.dias_restantes + 1} d`}
                         </td>
                       </tr>
                     ))}
