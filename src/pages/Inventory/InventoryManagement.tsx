@@ -388,6 +388,17 @@ export const InventoryManagement: React.FC = () => {
           data.tipo === 'servico' ? null : parseInt(data.carencia_leite_dias) || 0,
         // SAN-12 / SAN-19: exigências do manejo sanitário e apresentação do fármaco.
         exige_veterinario: data.tipo === 'servico' ? false : !!data.exige_veterinario,
+        // BOV-B-13: faixa de aplicação (sexo, idade, vedação em prenhes).
+        faixa_sexo: data.tipo === 'servico' ? null : data.faixa_sexo || null,
+        faixa_idade_min_meses:
+          data.tipo === 'servico' || data.faixa_idade_min_meses === ''
+            ? null
+            : parseInt(data.faixa_idade_min_meses),
+        faixa_idade_max_meses:
+          data.tipo === 'servico' || data.faixa_idade_max_meses === ''
+            ? null
+            : parseInt(data.faixa_idade_max_meses),
+        nao_aplicar_prenhe: data.tipo === 'servico' ? false : !!data.nao_aplicar_prenhe,
         exige_receituario: data.tipo === 'servico' ? false : !!data.exige_receituario,
         conteudo_embalagem:
           data.tipo === 'servico' ? null : parseFloat(String(data.conteudo_embalagem)) || null,
@@ -458,6 +469,10 @@ export const InventoryManagement: React.FC = () => {
           'carencia_abate_dias',
           'carencia_leite_dias',
           'exige_veterinario',
+          'faixa_sexo',
+          'faixa_idade_min_meses',
+          'faixa_idade_max_meses',
+          'nao_aplicar_prenhe',
           'exige_receituario',
           'conteudo_embalagem',
           'unidade_conteudo',

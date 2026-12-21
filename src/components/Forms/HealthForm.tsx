@@ -41,6 +41,7 @@ import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 
 interface HealthFormProps {
@@ -113,6 +114,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     isEditMode: !!initialData,
   });
 
+  const { confirm } = useConfirm();
   const [loading, setLoading] = useState(false);
   // SAN-25: conta a pagar do custo de serviço (só em manejo já salvo).
   const [contaGerada, setContaGerada] = useState<{ sid: string; cp: string } | null>(null);
@@ -634,10 +636,51 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
     }
 
+    // BOV-B-13: animais do alvo fora da faixa de aplicação do produto (sexo, idade, prenhez).
+    let observacoesExtra = '';
+    if (!initialData) {
+      const idsProdutos = [
+        ...new Set(itensValidos.map((p: any) => p.produto_id).filter(Boolean)),
+      ] as string[];
+      if (idsProdutos.length > 0 && (formData.animal_id || formData.lote_id)) {
+        const { data: exc } = await supabase.rpc('sanidade_excecoes_faixa', {
+          p_produto_ids: idsProdutos,
+          p_animal_id: formData.animal_id || null,
+          p_lote_id: formData.animal_id ? null : formData.lote_id || null,
+        });
+        const e = exc as {
+          total?: number;
+          itens?: { produto: string; brinco: string; motivo: string }[];
+        } | null;
+        if (e && Number(e.total) > 0) {
+          const linhas = (e.itens || [])
+            .slice(0, 8)
+            .map((x) => `• ${x.produto} em #${x.brinco}: ${x.motivo}`)
+            .join('\n');
+          const ok = await confirm({
+            title: `${e.total} animal(is) fora da faixa de aplicação`,
+            description: `${linhas}${Number(e.total) > 8 ? `\n… e mais ${Number(e.total) - 8}.` : ''}\n\nAplicar assim mesmo?`,
+            confirmText: 'Aplicar assim mesmo',
+            cancelText: 'Voltar e revisar',
+            variant: 'danger',
+          });
+          if (!ok) {
+            return;
+          }
+          observacoesExtra = `Aplicação confirmada fora da faixa do produto (${e.total} animal(is)).`;
+        }
+      }
+    }
+
     setLoading(true);
     try {
       const payload = {
         ...formData,
+        ...(observacoesExtra
+          ? {
+              observacao: [formData.observacao, observacoesExtra].filter(Boolean).join(' | '),
+            }
+          : {}),
         // Cirurgia também envia os insumos do carrinho (anestésico, sutura…): antes eram
         // descartados e o estoque/custo do procedimento nunca era lançado.
         produtos: initialData ? [] : itensValidos,

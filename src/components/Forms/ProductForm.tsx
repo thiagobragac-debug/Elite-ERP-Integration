@@ -99,6 +99,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       carencia_abate_dias: '0',
       carencia_leite_dias: '0',
       exige_veterinario: false,
+      faixa_sexo: '',
+      faixa_idade_min_meses: '',
+      faixa_idade_max_meses: '',
+      nao_aplicar_prenhe: false,
       exige_receituario: false,
       conteudo_embalagem: '',
       unidade_conteudo: '',
@@ -368,6 +372,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         carencia_abate_dias: initialData.carencia_abate_dias?.toString() || '0',
         carencia_leite_dias: initialData.carencia_leite_dias?.toString() || '0',
         exige_veterinario: !!initialData.exige_veterinario,
+        faixa_sexo: initialData.faixa_sexo || '',
+        faixa_idade_min_meses: initialData.faixa_idade_min_meses?.toString() ?? '',
+        faixa_idade_max_meses: initialData.faixa_idade_max_meses?.toString() ?? '',
+        nao_aplicar_prenhe: !!initialData.nao_aplicar_prenhe,
         exige_receituario: !!initialData.exige_receituario,
         conteudo_embalagem: initialData.conteudo_embalagem?.toString() || '',
         unidade_conteudo: initialData.unidade_conteudo || '',
@@ -1053,6 +1061,57 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               </label>
               <span className="tauze-field-hint">
                 O manejo sanitário só é gravado com o veterinário/receituário informados.
+              </span>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Faixa de aplicação (opcional)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+                <select
+                  className="tauze-input"
+                  aria-label="Sexo permitido"
+                  value={formData.faixa_sexo}
+                  onChange={(e) => setFormData({ ...formData, faixa_sexo: e.target.value })}
+                >
+                  <option value="">Qualquer sexo</option>
+                  <option value="F">Só fêmeas</option>
+                  <option value="M">Só machos</option>
+                </select>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  placeholder="Idade mín. (meses)"
+                  aria-label="Idade mínima em meses"
+                  value={formData.faixa_idade_min_meses}
+                  onChange={(e) =>
+                    setFormData({ ...formData, faixa_idade_min_meses: e.target.value })
+                  }
+                />
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  placeholder="Idade máx. (meses)"
+                  aria-label="Idade máxima em meses"
+                  value={formData.faixa_idade_max_meses}
+                  onChange={(e) =>
+                    setFormData({ ...formData, faixa_idade_max_meses: e.target.value })
+                  }
+                />
+              </div>
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={!!formData.nao_aplicar_prenhe}
+                  onChange={(e) =>
+                    setFormData({ ...formData, nao_aplicar_prenhe: e.target.checked })
+                  }
+                />{' '}
+                Não aplicar em fêmea prenha
+              </label>
+              <span className="tauze-field-hint">
+                Ex.: brucelose B19 só em fêmeas de 3 a 8 meses. O manejo avisa os animais fora da
+                faixa e só grava com confirmação.
               </span>
             </div>
             <div className="tauze-field-group">
