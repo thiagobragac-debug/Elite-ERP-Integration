@@ -322,7 +322,11 @@ export const LandingPage: React.FC = () => {
 
       <PricingSection plans={plans} activeCampaign={activeCampaign} loadingPlans={loadingPlans} />
 
-      {settings.landing_show_faq && <FAQSection faqOpen={faqOpen} setFaqOpen={setFaqOpen} />}
+      <FAQSection
+        faqOpen={faqOpen}
+        setFaqOpen={setFaqOpen}
+        mostrarFaq={!!settings.landing_show_faq}
+      />
 
       <FooterSection />
 

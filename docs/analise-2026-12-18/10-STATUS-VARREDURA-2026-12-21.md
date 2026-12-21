@@ -63,3 +63,7 @@ Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01
 
 ## BOV-B-03 (21/12): edição de evento reprodutivo preserva o sêmen
 - Migration 20270421180000 (NÃO aplicada): `register_reproduction_event` só altera `semen_produto_id` quando a chave vem no payload. Teste funcional em rollback no evento IATF do ZZ: com sêmen vinculado, editar só a observação mantém o vínculo (antes zerava). Hoje 0 dos 2 eventos do banco têm sêmen, então não há dado a corrigir. A tela ainda não envia o campo (a coluna só será preenchida quando a UI/estoque ligar a dose ao evento; fica como melhoria).
+
+## LAN-02 (21/12) — P0: lead e CTA final não somem mais com o FAQ desligado
+- `FAQSection` ganhou a prop `mostrarFaq`; a landing renderiza sempre o componente e o toggle `landing_show_faq` só esconde a seção de perguntas (e o JSON-LD do FAQ). Formulário de lead (`#lead-contact-form`), CTA final (`#contato`) e depoimentos ficam sempre. Teste automático das duas situações (2 testes) + conferido no navegador com o FAQ ligado (sem regressão). O estado "desligado" não foi exercitado ao vivo para não alterar a configuração real.
+- Push: os commits até `47eae20b` (inclusive) já estão no GitHub (enviados pelo seu terminal).

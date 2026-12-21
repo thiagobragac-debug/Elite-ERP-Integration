@@ -7,9 +7,14 @@ import { LeadFormSection } from './LeadFormSection';
 interface FAQSectionProps {
   faqOpen: number | null;
   setFaqOpen: (index: number | null) => void;
+  mostrarFaq?: boolean;
 }
 
-export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) => {
+export const FAQSection: React.FC<FAQSectionProps> = ({
+  faqOpen,
+  setFaqOpen,
+  mostrarFaq = true,
+}) => {
   const { settings } = useSystemSettings();
 
   const defaultFaqs = [
@@ -61,7 +66,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
 
   return (
     <>
-      <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
+      {mostrarFaq && <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>}
       {/* ──── TESTIMONIALS ──── */}
       {testimonials.length > 0 && (
         <section style={{ padding: '100px 40px' }}>
@@ -140,62 +145,64 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
         </section>
       )}
 
-      {/* ──── FAQ ──── */}
-      <section
-        id="faq"
-        style={{
-          padding: '100px 40px',
-          background: 'var(--landing-glass-015)',
-          borderTop: '1px solid var(--landing-glass-05)',
-        }}
-      >
-        <div style={{ maxWidth: 760, margin: '0 auto' }}>
-          <div style={{ textAlign: 'center', marginBottom: 60 }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 800,
-                color: 'rgb(var(--landing-brand))',
-                letterSpacing: '0.1em',
-                marginBottom: 14,
-              }}
-            >
-              PERGUNTAS FREQUENTES
-            </div>
-            <h2
-              style={{
-                fontSize: 'clamp(26px, 3.5vw, 42px)',
-                fontWeight: 900,
-                letterSpacing: '-0.03em',
-              }}
-            >
-              Dúvidas comuns
-            </h2>
-          </div>
-
-          <div>
-            {faqs.map((f, i) => (
-              <div key={i} className="faq-item">
-                <button className="faq-btn" onClick={() => setFaqOpen(faqOpen === i ? null : i)}>
-                  <span>{f.q}</span>
-                  <span
-                    style={{
-                      fontSize: 20,
-                      color: 'var(--landing-glass-30)',
-                      flexShrink: 0,
-                      transform: faqOpen === i ? 'rotate(45deg)' : 'none',
-                      transition: 'transform 0.3s',
-                    }}
-                  >
-                    +
-                  </span>
-                </button>
-                {faqOpen === i && <div className="faq-answer">{f.a}</div>}
+      {/* ──── FAQ ──── (o formulário de contato e o CTA final abaixo aparecem sempre: LAN-02) */}
+      {mostrarFaq && (
+        <section
+          id="faq"
+          style={{
+            padding: '100px 40px',
+            background: 'var(--landing-glass-015)',
+            borderTop: '1px solid var(--landing-glass-05)',
+          }}
+        >
+          <div style={{ maxWidth: 760, margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: 60 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: 'rgb(var(--landing-brand))',
+                  letterSpacing: '0.1em',
+                  marginBottom: 14,
+                }}
+              >
+                PERGUNTAS FREQUENTES
               </div>
-            ))}
+              <h2
+                style={{
+                  fontSize: 'clamp(26px, 3.5vw, 42px)',
+                  fontWeight: 900,
+                  letterSpacing: '-0.03em',
+                }}
+              >
+                Dúvidas comuns
+              </h2>
+            </div>
+
+            <div>
+              {faqs.map((f, i) => (
+                <div key={i} className="faq-item">
+                  <button className="faq-btn" onClick={() => setFaqOpen(faqOpen === i ? null : i)}>
+                    <span>{f.q}</span>
+                    <span
+                      style={{
+                        fontSize: 20,
+                        color: 'var(--landing-glass-30)',
+                        flexShrink: 0,
+                        transform: faqOpen === i ? 'rotate(45deg)' : 'none',
+                        transition: 'transform 0.3s',
+                      }}
+                    >
+                      +
+                    </span>
+                  </button>
+                  {faqOpen === i && <div className="faq-answer">{f.a}</div>}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <LeadFormSection />
 
