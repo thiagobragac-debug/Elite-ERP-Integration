@@ -170,3 +170,10 @@ Validação: `tsc` limpo, eslint 0 erros, vitest 36 arquivos/145 testes verdes.
 - CORREÇÃO do lote 11: os animais ZZ20-EN1/EN2 originais pertencem a OUTRO tenant (95f3…), não a uma "Santa Clara" do ZZ; o ZZ tem uma única fazenda (Fazenda Principal; o trial limita a 1). O aceite do brinco no 1º teste foi por ser outro tenant. A regra do índice (tenant+fazenda+brinco entre vivos) segue correta e o bloqueio na mesma fazenda foi validado ao vivo (ZZ-V01).
 - Melhoria: ao gravar identificações na compra de animais, aviso NÃO bloqueante quando o brinco já existe em outra fazenda do mesmo tenant ("Atenção: já existe animal com o mesmo brinco em outra fazenda: BR-100 (Fazenda X)"). Não exercitável ao vivo no ZZ (1 fazenda); coberto por 2 testes unitários (avisa em outra fazenda; não avisa na própria, onde o servidor bloqueia).
 - Efeito no ZZ do 2º teste: mais um provisório virou ZZ20-EN2 (dado de teste).
+
+## Varredura LIVE-01..21 e suíte completa (2026-12-21)
+Suíte completa: 54.554 testes; as 449 falhas vieram TODAS de `.claude/worktrees/*` (cópias antigas do repo); 0 falhas no código real. vitest.config agora exclui `.claude/**`.
+Triagem por leitura de código (3 agentes, só leitura; não confirmada ao vivo):
+- CORRIGIDOS agora: LIVE-03 (antibiótico/antiparasitário com tipo "Vacina" pede troca ao gravar), LIVE-05 (toast fora do updater: sem aviso do React nem toast duplicado), LIVE-06 (coluna "Valor do Título"), LIVE-07 (capital imobilizado invalida o cache), LIVE-08 (rótulo "Custo por cabeça do rebanho"), LIVE-14 (aba "Importar Planilha (em breve)" removida), LIVE-16 (estado vazio neutro), LIVE-18 (aviso de insumo de nutrição em "un" sem peso).
+- JÁ CORRIGIDOS antes: LIVE-09 (provável); PARCIAIS: LIVE-01, 04, 10, 12, 19, 21.
+- ABERTOS que dependem de decisão: LIVE-02 (custo do animal vendido/DRE), LIVE-11 (Funrural no LCDPR: contador), LIVE-13 (semear plano de contas no onboarding), LIVE-15 (estorno de romaneio apaga título: trocar por cancelar), LIVE-17 (RLS: lotes_compra/romaneios só por tenant; contas_* visíveis via bovinocultura:read), LIVE-20 (identificação não associa lote).

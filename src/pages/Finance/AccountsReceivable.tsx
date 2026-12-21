@@ -439,7 +439,7 @@ export const AccountsReceivable: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Valor Bruto BRL',
+      header: 'Valor do Título',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
@@ -673,8 +673,8 @@ export const AccountsReceivable: React.FC = () => {
         <ModernTable
           emptyState={
             <EmptyState
-              title="Nenhum recebível cadastrado"
-              description="Você ainda não registrou nenhuma conta a receber para esta unidade. Comece adicionando uma nova venda ou fatura."
+              title="Nenhum título nesta visão"
+              description="Não há contas a receber para a aba e os filtros atuais. Troque de aba, ajuste os filtros ou adicione uma nova venda ou fatura."
               actionLabel="Adicionar Receita"
               onAction={handleOpenCreate}
               icon={HandCoins}

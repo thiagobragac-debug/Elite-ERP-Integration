@@ -1424,6 +1424,17 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     <Lock size={10} /> Unidade bloqueada: o produto já tem movimentações.
                   </span>
                 )}
+                {!hasHistory &&
+                  String(formData.unidade || '').toLowerCase() === 'un' &&
+                  !formData.peso_unitario_kg &&
+                  /ra[cç][aã]o|suplement|sal mineral|silagem|farelo|milho|n[uú]cleo|nutri/i.test(
+                    String(formData.categoria || '')
+                  ) && (
+                    <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
+                      Insumo de nutrição em "un" sem peso por unidade: escolha kg ou informe o peso
+                      de cada unidade, senão a dieta e o trato não calculam.
+                    </span>
+                  )}
               </div>
 
               {(formData.tipo as string) !== 'servico' && (

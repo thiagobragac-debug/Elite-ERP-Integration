@@ -591,6 +591,23 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       return;
     }
 
+    // Tipo padrão "Vacina" esquecido: antibiótico/antiparasitário lançado como vacina distorce
+    // cobertura vacinal e custo por tipo. Pede a troca antes de gravar.
+    if (formData.tipo === 'vacina') {
+      const naoVacina = produtosAplicados.find((p) =>
+        /oxitetraciclina|penicilina|ivermectina|doramectina|abamectina|florfenicol|enrofloxacin|tilmicosina|ceftiofur|antibi[oó]tic|antiparasit|vermifug/i.test(
+          String(p.nome || '')
+        )
+      );
+      if (naoVacina) {
+        showValidationAlert(
+          `⚠️ "${naoVacina.nome}" não é vacina. Troque o Tipo de Manejo (Medicamento ou Vermífugo) antes de gravar.`
+        );
+        setActiveEtapa('contexto');
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       const payload = {

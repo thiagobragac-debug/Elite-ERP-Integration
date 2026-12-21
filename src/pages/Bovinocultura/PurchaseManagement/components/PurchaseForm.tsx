@@ -13,7 +13,6 @@ import {
   MapPin,
   Target,
   Layers,
-  FileSpreadsheet,
   Keyboard,
   Calculator,
   Upload,
@@ -3230,7 +3229,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   [
                     { id: 'media', label: 'Lote Fechado (Média)', icon: Calculator },
                     { id: 'grid', label: 'Digitação Rápida', icon: Keyboard },
-                    { id: 'excel', label: 'Importar Planilha', icon: FileSpreadsheet },
                   ] as { id: DesmMode; label: string; icon: React.FC<any> }[]
                 ).map(({ id, label, icon: Icon }) => (
                   <button

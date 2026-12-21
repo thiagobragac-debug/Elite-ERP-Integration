@@ -74,7 +74,7 @@ export const SanidadePainelResumo: React.FC<{ fazendaId?: string | null }> = ({ 
     ['Atrasados', String(data.atrasados ?? 0), (data.atrasados ?? 0) > 0],
     ['Próximos 7 dias', String(data.proximos_7d ?? 0), false],
     ['Custo no mês', moeda(data.custo_periodo), false],
-    ['Custo por cabeça (mês)', moeda(data.custo_por_cabeca), false],
+    ['Custo por cabeça do rebanho (mês)', moeda(data.custo_por_cabeca), false],
     ['Animais tratados (mês)', String(data.animais_tratados ?? 0), false],
   ];
   if (pior) {

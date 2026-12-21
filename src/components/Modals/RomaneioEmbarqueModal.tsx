@@ -886,16 +886,19 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   };
 
   const handleAddAllFiltered = () => {
+    // O aviso fica FORA do updater do setState: dentro dele o React o executa duas vezes (toast
+    // duplicado) e acusa "atualizar componente durante a renderização".
+    const existingIds = new Set(animaisSelecionados.map((a) => a.id));
+    const toAdd = animaisDisponiveis.filter(
+      (a) => !existingIds.has(a.id) && !(bloqueiaCarencia && a.em_carencia)
+    );
+    if (toAdd.length === 0) {
+      toast('Nenhum animal válido disponível para adição.', { icon: 'ℹ️' });
+      return;
+    }
     setAnimaisSelecionados((prev) => {
-      const existingIds = new Set(prev.map((a) => a.id));
-      const toAdd = animaisDisponiveis.filter(
-        (a) => !existingIds.has(a.id) && !(bloqueiaCarencia && a.em_carencia)
-      );
-      if (toAdd.length === 0) {
-        toast('Nenhum animal válido disponível para adição.', { icon: 'ℹ️' });
-        return prev;
-      }
-      return [...prev, ...toAdd];
+      const ja = new Set(prev.map((a) => a.id));
+      return [...prev, ...toAdd.filter((a) => !ja.has(a.id))];
     });
   };
 

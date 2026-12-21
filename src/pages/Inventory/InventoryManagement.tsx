@@ -634,6 +634,7 @@ export const InventoryManagement: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory_dashboard_stats'] });
       setIsModalOpen(false);
       toast.success(selectedProduct ? 'Item atualizado!' : 'Item cadastrado!');
     },
