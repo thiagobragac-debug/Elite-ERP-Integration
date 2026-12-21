@@ -297,6 +297,9 @@ export interface AbastecimentoPreco {
   litros: number | null;
   valor_total: number | null;
   tipo_combustivel?: string | null;
+  /** FRO-10: só os itens de combustível (sem Arla/lubrificante). Ausente em lançamentos antigos. */
+  valor_combustivel?: number | null;
+  litros_combustivel?: number | null;
 }
 
 /**
@@ -307,8 +310,8 @@ export function precoMedioDiesel(linhas: AbastecimentoPreco[]): number | null {
   let valor = 0;
   let litros = 0;
   for (const l of linhas) {
-    const lt = Number(l.litros);
-    const v = Number(l.valor_total);
+    const lt = Number(l.litros_combustivel ?? l.litros);
+    const v = Number(l.valor_combustivel ?? l.valor_total);
     if (!(lt > 0) || !(v > 0)) {
       continue;
     }

@@ -12,6 +12,19 @@ describe('preço médio do diesel do cliente', () => {
       ])
     ).toBeCloseTo(6, 5);
   });
+  it('Arla e lubrificante no mesmo lançamento não inflam o litro (FRO-10)', () => {
+    expect(
+      precoMedioDiesel([
+        {
+          litros: 100,
+          valor_total: 650,
+          tipo_combustivel: 'Diesel',
+          valor_combustivel: 600,
+          litros_combustivel: 100,
+        },
+      ])
+    ).toBeCloseTo(6, 5);
+  });
   it('sem abastecimento com valor não há preço', () => {
     expect(precoMedioDiesel([])).toBeNull();
     expect(precoMedioDiesel([{ litros: 10, valor_total: 0 }])).toBeNull();

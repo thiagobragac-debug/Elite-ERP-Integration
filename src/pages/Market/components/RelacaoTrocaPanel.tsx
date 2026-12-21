@@ -59,7 +59,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
     const desde = hojeMaisDiasBrasilia(-30);
     supabase
       .from('abastecimentos')
-      .select('litros, valor_total, tipo_combustivel')
+      .select('litros, valor_total, tipo_combustivel, valor_combustivel, litros_combustivel')
       .eq('tenant_id', activeTenantId)
       .gte('data', desde)
       .limit(1000)

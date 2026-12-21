@@ -46,7 +46,7 @@ function useIndicadoresInternos(tenantId: string | null | undefined) {
       const [ab, est] = await Promise.all([
         supabase
           .from('abastecimentos')
-          .select('litros, valor_total, tipo_combustivel')
+          .select('litros, valor_total, tipo_combustivel, valor_combustivel, litros_combustivel')
           .eq('tenant_id', tenantId as string)
           .gte('data', desde)
           .limit(1000),
