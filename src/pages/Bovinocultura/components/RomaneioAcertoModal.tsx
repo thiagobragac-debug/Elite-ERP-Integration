@@ -69,6 +69,8 @@ interface AnimalCarga {
   categoria: string;
   pesoEmbarque: number;
 }
+const NOME_AJUSTE_CONTRATO = 'Rendimento abaixo do contrato';
+
 interface AjusteLinha {
   tipo: 'BONIFICACAO' | 'DESCONTO';
   descricao: string;
@@ -141,6 +143,32 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const [comissaoModo, setComissaoModo] = useState<'NA_EMISSAO' | 'PROPORCIONAL'>(
     romaneio.comissao_modo === 'NA_EMISSAO' ? 'NA_EMISSAO' : 'PROPORCIONAL'
   );
+  // FIN-04: contrato do pedido ligado a este romaneio (rendimento mínimo de carcaça).
+  const { data: contratoRend } = useQuery({
+    queryKey: ['contrato_rendimento_romaneio', romaneio.id],
+    enabled: !!activeTenantId && !!romaneio.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data: ped } = await supabase
+        .from('pedidos_venda')
+        .select('contrato_id')
+        .eq('tenant_id', activeTenantId)
+        .eq('romaneio_id', romaneio.id)
+        .not('contrato_id', 'is', null)
+        .limit(1)
+        .maybeSingle();
+      if (!ped?.contrato_id) {
+        return null;
+      }
+      const { data: c } = await supabase
+        .from('contratos')
+        .select('numero_contrato, rendimento_minimo_pct')
+        .eq('id', ped.contrato_id)
+        .maybeSingle();
+      const min = Number(c?.rendimento_minimo_pct) || 0;
+      return min > 0 ? { numero: c?.numero_contrato as string | null, minimo: min } : null;
+    },
+  });
   const { data: corretores = [] } = useQuery({
     queryKey: ['parceiros_comissionado', activeTenantId],
     enabled: !!activeTenantId,
@@ -409,6 +437,22 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const dataValida = !!data && data <= hojeISO() && (!dataChegada || data >= dataChegada);
   const vencimentoValido = !vencimento || !dataEmbarque || vencimento >= dataEmbarque;
   const pctValido = funruralPctNum === null || (funruralPctNum >= 0 && funruralPctNum <= 10);
+  const abaixoContrato =
+    contratoRend &&
+    resultado.rendimentoPct !== null &&
+    resultado.rendimentoPct < contratoRend.minimo
+      ? {
+          pontos: contratoRend.minimo - resultado.rendimentoPct,
+          // valor que o comprador deixa de pagar se a @ for medida pelo rendimento do contrato
+          desconto:
+            Math.round(
+              resultado.bruto *
+                (contratoRend.minimo / Math.max(resultado.rendimentoPct, 0.01) - 1) *
+                100
+            ) / 100,
+        }
+      : null;
+  const descontoContratoAplicado = ajustes.some((x) => x.descricao === NOME_AJUSTE_CONTRATO);
   const erro =
     (!dataValida && 'A data do acerto não pode ser futura nem anterior à chegada.') ||
     (!vencimentoValido && 'O vencimento não pode ser anterior ao embarque.') ||
@@ -416,6 +460,10 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
     (animais <= 0 && !isLoading && 'Este romaneio não tem animais vivos para acertar.') ||
     resultado.erro ||
     (!motivoOk && 'Explique a diferença de cabeças (mínimo 5 letras).') ||
+    (abaixoContrato &&
+      !descontoContratoAplicado &&
+      obs.trim().length < 10 &&
+      'Rendimento abaixo do contrato: aplique o desconto sugerido ou explique o motivo em Observações.') ||
     (ajustes.some((x) => !x.descricao.trim() || !(parseValorBR(x.valor) ?? 0)) &&
       'Cada bonificação ou desconto precisa de descrição e valor.');
   const valido = !erro && !isLoading && obs.length <= 500;
@@ -1111,6 +1159,53 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
             style={{ resize: 'vertical' }}
           />
         </div>
+
+        {abaixoContrato && contratoRend && (
+          <div
+            role="alert"
+            style={{
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.4)',
+              fontSize: 13,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <span>
+              ⚠️ Rendimento real {num(resultado.rendimentoPct ?? 0, 2)}% está{' '}
+              {num(abaixoContrato.pontos, 2)} ponto(s) abaixo do mínimo do contrato{' '}
+              {contratoRend.numero || ''} ({num(contratoRend.minimo, 1)}%). O comprador costuma
+              descontar a diferença: sugestão de {brl(abaixoContrato.desconto)}.
+            </span>
+            {!descontoContratoAplicado && abaixoContrato.desconto > 0 && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() =>
+                  setAjustes((l) => [
+                    ...l,
+                    {
+                      tipo: 'DESCONTO',
+                      descricao: NOME_AJUSTE_CONTRATO,
+                      valor: String(abaixoContrato.desconto).replace('.', ','),
+                    },
+                  ])
+                }
+              >
+                Aplicar como desconto
+              </button>
+            )}
+            {!descontoContratoAplicado && (
+              <small style={{ color: 'hsl(var(--text-muted))' }}>
+                Para seguir sem o desconto, explique o motivo nas Observações.
+              </small>
+            )}
+          </div>
+        )}
 
         <div style={campo}>
           <label htmlFor="acerto-comissionado" style={rotulo}>
