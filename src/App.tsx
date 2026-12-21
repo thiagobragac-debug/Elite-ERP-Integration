@@ -8,6 +8,7 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { useMetaDaRotaPublica } from './hooks/useMetaDaRotaPublica';
 
 // Contexts
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -199,6 +200,7 @@ function AppContent() {
 
 function AppRoutes() {
   const { isAuthenticated } = useAuth();
+  useMetaDaRotaPublica(!isAuthenticated);
   const { toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [isPaletteOpen, setIsPaletteOpen] = React.useState(false);
