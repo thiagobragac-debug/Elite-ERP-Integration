@@ -129,7 +129,8 @@ BEGIN
     -- Limite de crédito: só vale para o que vai a prazo (título com vencimento futuro).
     SELECT COALESCE(SUM((t->>'valor_total')::numeric) FILTER (WHERE (t->>'data_vencimento')::date > public.fn_hoje()), 0)
       INTO v_total_titulos FROM jsonb_array_elements(p_titulos) t;
-    IF v_total_titulos > 0 AND v_romaneio IS NULL THEN
+    -- FIN-11: o limite de crédito vale também para a venda de gado (nota de romaneio) a prazo.
+    IF v_total_titulos > 0 THEN
         v_cred := public.verificar_credito_cliente((p_nota->>'cliente_id')::uuid, v_total_titulos);
         IF (v_cred->>'excede')::boolean THEN
             RAISE EXCEPTION 'Limite de crédito excedido: limite R$ %, em aberto R$ %, parcelas a prazo desta nota R$ %. Ajuste o limite do cliente ou receba à vista.',

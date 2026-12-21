@@ -232,6 +232,30 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     }));
 
   const total = formData.items.reduce((a, i) => a + totalItem(i), 0);
+  // FIN-11: aviso de crédito (limite e títulos vencidos) logo que o cliente é escolhido.
+  const [credito, setCredito] = useState<{
+    limite: number | null;
+    em_aberto: number;
+    vencido: number;
+    excede: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!isOpen || !formData.clientId) {
+      queueMicrotask(() => setCredito(null));
+      return;
+    }
+    let cancelado = false;
+    supabase
+      .rpc('verificar_credito_cliente', { p_cliente: formData.clientId, p_valor: total })
+      .then(({ data, error }) => {
+        if (!cancelado) {
+          setCredito(error ? null : (data as any));
+        }
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, formData.clientId, total]);
   const comissaoValor = total * ((Number(formData.comissao) || 0) / 100);
 
   // Margem real: custo médio do estoque (ou preço de custo) x preço de venda. Itens sem custo
@@ -310,6 +334,18 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
                 ...(clients || []).map((c) => ({ value: String(c.id), label: String(c.nome) })),
               ]}
             />
+            {credito && (credito.vencido > 0 || credito.excede) && (
+              <span role="alert" style={{ fontSize: 12, color: 'hsl(var(--warning))' }}>
+                ⚠️{' '}
+                {credito.vencido > 0
+                  ? `Este cliente tem ${brl(credito.vencido)} vencidos em aberto. `
+                  : ''}
+                {credito.excede
+                  ? `Este pedido ultrapassa o limite de crédito (${brl(Number(credito.limite) || 0)}; em aberto ${brl(credito.em_aberto)}): o faturamento a prazo será recusado. `
+                  : ''}
+                Considere receber à vista ou regularizar antes de faturar.
+              </span>
+            )}
           </div>
 
           <div className="tauze-field-group">
