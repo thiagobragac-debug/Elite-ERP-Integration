@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { HandCoins, Plus, Trash2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useConfigFiscal } from '../../../hooks/useConfigFiscal';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
@@ -31,6 +32,13 @@ export interface DadosAcerto {
   funrural: number;
   funrural_pct: number | null;
   observacao: string | null;
+  /** Entrada + N parcelas do acerto (FIN-08). Sem isto, o título é único. */
+  parcelas?: {
+    entrada: number;
+    parcelas: number;
+    primeiro_vencimento: string;
+    intervalo_dias: number;
+  } | null;
   /** Comissão do corretor (FIN-03): não vai na RPC do acerto, é gravada logo depois. */
   comissao?: {
     comissionado_id: string;
@@ -134,6 +142,12 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const [funruralPct, setFunruralPct] = useState(paraCampo(romaneio.funrural_pct));
   const [funrural, setFunrural] = useState(paraCampo(romaneio.valor_funrural || null));
   const [obs, setObs] = useState<string>(romaneio.acerto_observacao || '');
+  // FIN-08: entrada + parcelas.
+  const [parcelar, setParcelar] = useState(false);
+  const [entradaTxt, setEntradaTxt] = useState('');
+  const [nParcelas, setNParcelas] = useState('3');
+  const [primeiroVenc, setPrimeiroVenc] = useState('');
+  const [intervaloDias, setIntervaloDias] = useState('30');
   const { activeTenantId } = useTenant();
   const [comissionadoId, setComissionadoId] = useState<string>(romaneio.comissionado_id || '');
   const [comissaoPct, setComissaoPct] = useState<string>(paraCampo(romaneio.comissao_percentual));
@@ -490,7 +504,53 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
     fontSize: '13px',
   };
 
-  const confirmar = () =>
+  const entradaNum = parseValorBR(entradaTxt) ?? 0;
+  const nParcelasNum = Math.max(1, Math.min(60, Math.floor(Number(nParcelas) || 1)));
+  const intervaloNum = Math.max(1, Math.min(365, Math.floor(Number(intervaloDias) || 30)));
+  const erroParcelas = !parcelar
+    ? null
+    : entradaNum < 0
+      ? 'A entrada não pode ser negativa.'
+      : entradaNum >= resultado.liquido
+        ? 'A entrada deve ser menor que o valor líquido do acerto.'
+        : !primeiroVenc
+          ? 'Informe o vencimento da primeira parcela.'
+          : primeiroVenc < data
+            ? 'O primeiro vencimento não pode ser anterior à data do acerto.'
+            : null;
+  const montarPrevia = () => {
+    if (!parcelar || erroParcelas || resultado.liquido <= 0) {
+      return [] as { rotulo: string; valor: number; venc: string }[];
+    }
+    const resta = Math.round((resultado.liquido - entradaNum) * 100) / 100;
+    const linhas: { rotulo: string; valor: number; venc: string }[] = [];
+    if (entradaNum > 0) {
+      linhas.push({ rotulo: 'Entrada', valor: entradaNum, venc: data });
+    }
+    let acum = 0;
+    for (let i = 0; i < nParcelasNum; i++) {
+      const v =
+        i === nParcelasNum - 1
+          ? Math.round((resta - acum) * 100) / 100
+          : Math.round((resta / nParcelasNum) * 100) / 100;
+      acum += v;
+      const d = new Date(`${primeiroVenc}T12:00:00`);
+      d.setDate(d.getDate() + i * intervaloNum);
+      linhas.push({
+        rotulo: `Parcela ${i + 1}/${nParcelasNum}`,
+        valor: v,
+        venc: d.toISOString().slice(0, 10),
+      });
+    }
+    return linhas;
+  };
+  const previaParcelas = montarPrevia();
+
+  const confirmar = () => {
+    if (erroParcelas) {
+      toast.error(erroParcelas);
+      return;
+    }
     onConfirm({
       base,
       data_acerto: data,
@@ -504,6 +564,15 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
       funrural: funruralNum,
       funrural_pct: funruralPctNum,
       observacao: obs.trim() || null,
+      parcelas:
+        parcelar && (entradaNum > 0 || nParcelasNum > 1)
+          ? {
+              entrada: entradaNum,
+              parcelas: nParcelasNum,
+              primeiro_vencimento: primeiroVenc,
+              intervalo_dias: intervaloNum,
+            }
+          : null,
       comissao:
         comissionadoId && (parseValorBR(comissaoPct) ?? 0) > 0
           ? {
@@ -548,6 +617,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
       cabecas_abatidas: base === 'CATEGORIA' || base === 'ANIMAL' ? null : cabecasInformadas,
       divergencia_motivo: divergente ? motivoDiv.trim() : null,
     });
+  };
 
   return ReactDOM.createPortal(
     <div
@@ -1087,6 +1157,100 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
             />
             <span style={ajuda}>Em branco, mantém o vencimento atual do título.</span>
           </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px' }}>
+            <input
+              type="checkbox"
+              checked={parcelar}
+              onChange={(e) => setParcelar(e.target.checked)}
+            />
+            Receber em entrada + parcelas
+          </label>
+          {parcelar && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
+                <div style={campo}>
+                  <label htmlFor="acerto-entrada" style={rotulo}>
+                    Entrada (R$)
+                  </label>
+                  <input
+                    id="acerto-entrada"
+                    className="tauze-input"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={entradaTxt}
+                    onChange={(e) => setEntradaTxt(e.target.value)}
+                  />
+                </div>
+                <div style={campo}>
+                  <label htmlFor="acerto-nparc" style={rotulo}>
+                    Parcelas
+                  </label>
+                  <input
+                    id="acerto-nparc"
+                    className="tauze-input"
+                    type="number"
+                    min="1"
+                    max="60"
+                    value={nParcelas}
+                    onChange={(e) => setNParcelas(e.target.value)}
+                  />
+                </div>
+                <div style={campo}>
+                  <label htmlFor="acerto-pvenc" style={rotulo}>
+                    1º vencimento
+                  </label>
+                  <input
+                    id="acerto-pvenc"
+                    type="date"
+                    className="tauze-input"
+                    value={primeiroVenc}
+                    min={data}
+                    onChange={(e) => setPrimeiroVenc(e.target.value)}
+                  />
+                </div>
+                <div style={campo}>
+                  <label htmlFor="acerto-intervalo" style={rotulo}>
+                    Intervalo (dias)
+                  </label>
+                  <input
+                    id="acerto-intervalo"
+                    className="tauze-input"
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={intervaloDias}
+                    onChange={(e) => setIntervaloDias(e.target.value)}
+                  />
+                </div>
+              </div>
+              {erroParcelas ? (
+                <span style={{ ...ajuda, color: 'hsl(var(--danger))' }}>{erroParcelas}</span>
+              ) : (
+                previaParcelas.length > 0 && (
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '2px',
+                    }}
+                  >
+                    {previaParcelas.map((l) => (
+                      <div key={l.rotulo} style={linhaResumo}>
+                        <span>
+                          {l.rotulo} · {formatarDataBR(l.venc)}
+                        </span>
+                        <strong>{brl(l.valor)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )
+              )}
+            </>
+          )}
         </div>
 
         <div
