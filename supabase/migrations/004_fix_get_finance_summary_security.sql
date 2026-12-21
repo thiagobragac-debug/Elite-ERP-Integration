@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - MIGRATION 004: Correção de Vazamento Multi-Tenant na RPC get_finance_summary
+-- TAUZE ERP - MIGRATION 004: Correção de Vazamento Multi-Tenant na RPC get_finance_summary
 -- Descrição: Impede que qualquer usuário autenticado passe o
 -- tenant_id de outro cliente para ler dados financeiros privados.
 -- ==========================================================

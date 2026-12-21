@@ -1,10 +1,10 @@
 @echo off
-:: Elite ERP GitHub Sync Script
+:: Tauze ERP GitHub Sync Script
 :: Use standard Windows-1252 code page and safe ASCII characters to avoid cmd.exe parsing bugs with UTF-8/emojis
 chcp 1252 > nul
 
 echo =======================================================
-echo   Elite ERP - Sincronizador Automatico do GitHub
+echo   Tauze ERP - Sincronizador Automatico do GitHub
 echo =======================================================
 echo.
 

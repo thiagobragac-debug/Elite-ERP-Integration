@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - AUDITORIA DE SEGURANÇA E PERFORMANCE ESTOQUE
+-- TAUZE ERP - AUDITORIA DE SEGURANÇA E PERFORMANCE ESTOQUE
 -- ==========================================================
 
 -- 1. CONSTRAINTS DE INTEGRIDADE

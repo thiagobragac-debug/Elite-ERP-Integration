@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - PECUÁRIA (EVENT SOURCING / SOFT DELETE)
+-- TAUZE ERP - PECUÁRIA (EVENT SOURCING / SOFT DELETE)
 -- ==========================================================
 
 -- 1. Sanidade (Eventos Sanitários)

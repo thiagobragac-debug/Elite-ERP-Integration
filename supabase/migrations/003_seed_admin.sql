@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - SEED: Usuário Admin + Tenant Inicial
+-- TAUZE ERP - SEED: Usuário Admin + Tenant Inicial
 -- Execute APÓS os arquivos 001 e 002
 -- IMPORTANTE: O usuário thiagobraga.c@gmail.com deve ser
 -- criado PRIMEIRO via Supabase Auth (instruções abaixo)

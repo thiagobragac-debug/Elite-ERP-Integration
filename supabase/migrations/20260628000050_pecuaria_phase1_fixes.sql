@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - CORREÇÕES DE AUDITORIA FASE 1 (PECUÁRIA)
+-- TAUZE ERP - CORREÇÕES DE AUDITORIA FASE 1 (PECUÁRIA)
 -- ==========================================================
 
 -- 1. CORREÇÃO CRÍTICA DE RLS (Vazamento Multi-Tenant)

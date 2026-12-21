@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - RLS + RPC + TRIGGER - Diamond Precision 5.0
+-- TAUZE ERP - RLS + RPC + TRIGGER - Diamond Precision 5.0
 -- Execute APÓS o arquivo 001
 -- ==========================================================
 

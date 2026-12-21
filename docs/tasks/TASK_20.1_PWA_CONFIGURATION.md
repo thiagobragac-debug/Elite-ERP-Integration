@@ -200,7 +200,7 @@ Build will be tested when:
 - Icons can be added without changing vite.config.ts
 
 ### 🔶 Old manifest.webmanifest
-- Existing `public/manifest.webmanifest` has old "Elite ERP" name
+- Existing `public/manifest.webmanifest` has old "Elite ERP" name (já trocado para "Tauze ERP")
 - Will be **overwritten** by VitePWA plugin during build
 - Build generates new manifest from vite.config.ts configuration
 

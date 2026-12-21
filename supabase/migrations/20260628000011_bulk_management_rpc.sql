@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - AÇÕES EM MASSA PECUÁRIA
+-- TAUZE ERP - AÇÕES EM MASSA PECUÁRIA
 -- ==========================================================
 
 -- RPC para Bulk Management (Manejo em Massa de Animais)

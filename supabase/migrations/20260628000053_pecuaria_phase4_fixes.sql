@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - CORREÇÕES DE AUDITORIA FASE 4 (NUTRIÇÃO E KARDEX)
+-- TAUZE ERP - CORREÇÕES DE AUDITORIA FASE 4 (NUTRIÇÃO E KARDEX)
 -- ==========================================================
 
 -- 1. CORREÇÃO DA RPC DE TRATOS (Crash "nutricao_animais" e Rateio por Ingrediente)

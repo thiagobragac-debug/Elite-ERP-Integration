@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - PERFORMANCE PECUÁRIA (REAL-TIME AGGREGATION)
+-- TAUZE ERP - PERFORMANCE PECUÁRIA (REAL-TIME AGGREGATION)
 -- ==========================================================
 
 -- 1. Adicionar colunas de cache na tabela de animais

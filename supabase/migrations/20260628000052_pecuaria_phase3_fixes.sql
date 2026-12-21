@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - CORREÇÕES DE AUDITORIA FASE 3 (REPRODUÇÃO)
+-- TAUZE ERP - CORREÇÕES DE AUDITORIA FASE 3 (REPRODUÇÃO)
 -- ==========================================================
 
 -- 1. CORREÇÃO DA DELEÇÃO DE REPRODUÇÃO (Crash e Quebra de Auditoria)

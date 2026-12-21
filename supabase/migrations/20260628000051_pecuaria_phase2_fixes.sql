@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - CORREÇÕES DE AUDITORIA FASE 2 (SAÚDE)
+-- TAUZE ERP - CORREÇÕES DE AUDITORIA FASE 2 (SAÚDE)
 -- ==========================================================
 
 -- 1. CORREÇÃO DA DELEÇÃO DE SAÚDE (Soft Delete no lugar de Hard Delete)

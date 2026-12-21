@@ -13,7 +13,7 @@ export const geocodeAddress = async (
       headers: {
         'Accept-Language': 'pt-BR,pt;q=0.9',
         // O Nominatim exige um User-Agent descritivo
-        'User-Agent': 'Elite-ERP-Integration/1.0 (admin@eliteerp.com)',
+        'User-Agent': 'TauzeERP/1.0 (admin@eliteerp.com)',
       },
     });
 

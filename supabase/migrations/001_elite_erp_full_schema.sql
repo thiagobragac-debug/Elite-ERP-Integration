@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - SCHEMA COMPLETO - Diamond Precision 5.0
+-- TAUZE ERP - SCHEMA COMPLETO - Diamond Precision 5.0
 -- Execute no Supabase Dashboard > SQL Editor
 -- ==========================================================
 

@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - AUDITORIA DE SEGURANÇA E PERFORMANCE PECUÁRIA
+-- TAUZE ERP - AUDITORIA DE SEGURANÇA E PERFORMANCE PECUÁRIA
 -- ==========================================================
 
 -- 1. CONSTRAINTS DE INTEGRIDADE

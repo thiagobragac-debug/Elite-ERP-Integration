@@ -1,5 +1,5 @@
 -- ==========================================================
--- ELITE ERP - CORREÇÕES DE AUDITORIA FASE 5 (PESAGENS E ROMANEIOS)
+-- TAUZE ERP - CORREÇÕES DE AUDITORIA FASE 5 (PESAGENS E ROMANEIOS)
 -- ==========================================================
 
 -- 1. CORREÇÃO DA TRIGGER DE SINCRONIZAÇÃO DE PESOS
