@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { calcularEncargos } from '../../utils/encargosFinanceiros';
 
 import { CheckCircle2, Calendar, Landmark, DollarSign, AlertCircle, Percent } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
@@ -280,6 +281,23 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
               <label className="tauze-label">
                 <Percent size={14} /> Juros / multa (R$)
               </label>
+              {(() => {
+                const t = titulos[0];
+                const enc = t
+                  ? calcularEncargos(totalBruto, t.data_vencimento, data)
+                  : { dias: 0, total: 0, multa: 0, juros: 0 };
+                return enc.total > 0 ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ alignSelf: 'flex-start', marginBottom: 6 }}
+                    title={`Multa 2% (${brl(enc.multa)}) + juros 1% a.m. pro rata (${brl(enc.juros)}), ${enc.dias} dia(s) de atraso`}
+                    onClick={() => setJuros(String(enc.total))}
+                  >
+                    Calcular encargos: {brl(enc.total)} ({enc.dias} d de atraso)
+                  </button>
+                ) : null;
+              })()}
               <input
                 className="tauze-input"
                 type="number"

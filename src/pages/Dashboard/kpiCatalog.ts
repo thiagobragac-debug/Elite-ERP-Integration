@@ -429,9 +429,9 @@ export const KPI_CATALOGO: KpiDef[] = [
         subtitle: emEstoque ?? 'Custo sem a compra do animal ÷ @ ganhas',
         change:
           cot !== null
-            ? `@ cotação ${fmtMoeda(cot)} · margem ${fmtMoeda(cot - produzida)}/@ produzida`
+            ? `@ cotação ${fmtMoeda(cot)} · só custo operacional: não é lucro (falta o custo do animal)`
             : 'Sem cotação para comparar',
-        trend: cot !== null ? (cot >= produzida ? 'up' : 'down') : 'neutral',
+        trend: 'neutral',
         progress: 0,
         color: '#16a34a',
         sparkline: [],

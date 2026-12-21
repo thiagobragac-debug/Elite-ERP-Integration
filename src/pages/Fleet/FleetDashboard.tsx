@@ -28,6 +28,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useNavigate } from 'react-router-dom';
 import { FleetPeriodIndicators } from './components/FleetPeriodIndicators';
 import { formatDateBR } from '../../utils/date';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import {
   STATUS_OS_MAQUINA_PARADA,
   formatarMedidor,
@@ -44,46 +45,18 @@ import {
 const tempoLocal = (v: any): number =>
   new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
+/** Lê todas as páginas de uma consulta e devolve no formato { data, error } das demais. */
+async function comPaginas<T>(
+  build: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  try {
+    return { data: await fetchAllRows<T>(build), error: null };
+  } catch (e: any) {
+    return { data: null, error: { message: e?.message || 'Falha ao carregar' } };
   }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => tempoLocal(a[dateField]) - tempoLocal(b[dateField]));
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = tempoLocal(sorted[0][dateField]);
-  const last = tempoLocal(sorted[sorted.length - 1][dateField]);
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = tempoLocal(r[dateField]);
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
 }
 
 export const FleetDashboard: React.FC = () => {
@@ -95,14 +68,18 @@ export const FleetDashboard: React.FC = () => {
     queryKey: ['fleet_dashboard', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
       const queries = [
-        applyFarmFilter(
-          supabase
-            .from('maquinas')
-            .select(
-              'id, nome, tipo, placa, status, created_at, valor_compra, vida_util_anos, tipo_medidor, horimetro_atual, quilometragem_atual, ultimo_medidor_revisao, intervalo_revisao'
-            )
-            .eq('tenant_id', activeTenantId)
-            .limit(500)
+        // FRO-13: sem teto de 500/1000 linhas, senão máquina ou OS aberta some do painel.
+        comPaginas<any>((from, to) =>
+          applyFarmFilter(
+            supabase
+              .from('maquinas')
+              .select(
+                'id, nome, tipo, placa, status, created_at, valor_compra, vida_util_anos, tipo_medidor, horimetro_atual, quilometragem_atual, ultimo_medidor_revisao, intervalo_revisao'
+              )
+              .eq('tenant_id', activeTenantId)
+              .order('id')
+              .range(from, to)
+          )
         ),
         applyFarmFilter(
           supabase
@@ -124,11 +101,15 @@ export const FleetDashboard: React.FC = () => {
           p_tenant_id: activeTenantId || '',
           p_fazenda_id: isGlobalMode ? null : activeFarmId,
         }),
-        applyFarmFilter(
-          supabase
-            .from('manutencao_frota')
-            .select('custo, maquina_id, status, tipo, data_inicio, data_fim')
-            .eq('tenant_id', activeTenantId)
+        comPaginas<any>((from, to) =>
+          applyFarmFilter(
+            supabase
+              .from('manutencao_frota')
+              .select('custo, maquina_id, status, tipo, data_inicio, data_fim')
+              .eq('tenant_id', activeTenantId)
+              .order('id')
+              .range(from, to)
+          )
         ),
         supabase.rpc('get_fleet_fuel_kpis', {
           p_tenant_id: activeTenantId || '',
@@ -271,7 +252,7 @@ export const FleetDashboard: React.FC = () => {
           isEmpty: true,
         },
         {
-          label: 'MTBF (Confiabilidade)',
+          label: 'MTBF (histórico total)',
           value: '---',
           icon: Zap,
           color: '#10b981',
@@ -296,7 +277,7 @@ export const FleetDashboard: React.FC = () => {
         },
       ];
     }
-    const { machines, fuelings, maintenance, consumption, maintStats } = dashboardData;
+    const { machines, consumption } = dashboardData;
     const total = machines.length;
 
     const { fuelKpi } = dashboardData;
@@ -314,7 +295,7 @@ export const FleetDashboard: React.FC = () => {
 
     return [
       {
-        label: 'Disponibilidade',
+        label: 'Disponibilidade agora',
         value: total > 0 ? `${availability.toFixed(1)}%` : '---',
         icon: Truck,
         color: 'hsl(var(--brand))',
@@ -337,24 +318,24 @@ export const FleetDashboard: React.FC = () => {
             : '---',
         icon: DollarSign,
         color: '#ef4444',
-        progress: totalTCO > 0 ? Math.min(100, (totalTCO / 500000) * 100) : 0,
-        trend: totalTCO > 0 ? 'up' : 'none',
+        progress: 0,
+        trend: 'none' as const,
         change: totalTCO > 0 ? 'Combustível + Oficina' : 'Sem custos registrados',
         periodLabel: 'Custo Acumulado',
-        sparkline: buildSparkline(fuelings, 'data', 'valor_total'),
+        sparkline: [],
         isEmpty: totalTCO === 0,
       },
       {
-        label: 'MTBF (Confiabilidade)',
+        label: 'MTBF (histórico total)',
         value: mtbf > 0 ? `${mtbf}h` : '---',
         icon: Zap,
         color: '#10b981',
-        progress: mtbf > 0 ? Math.min(100, (mtbf / 1000) * 100) : 0,
-        trend: mtbf > 0 ? 'up' : 'none',
+        progress: 0,
+        trend: 'none' as const,
         change:
           mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva em máquina de horímetro',
         periodLabel: 'Intervalo entre falhas',
-        sparkline: buildSparkline(maintenance, 'data_inicio', 'custo'),
+        sparkline: [],
         isEmpty: mtbf === 0,
       },
       {
@@ -365,14 +346,14 @@ export const FleetDashboard: React.FC = () => {
             : '---',
         icon: Droplets,
         color: '#f59e0b',
-        progress: precoLitro > 0 ? Math.min(100, (precoLitro / 10) * 100) : 0,
-        trend: 'none',
+        progress: 0,
+        trend: 'none' as const,
         change:
           totalLitros > 0
             ? `${totalLitros.toLocaleString('pt-BR')} L abastecidos`
             : 'Sem abastecimentos',
         periodLabel: 'Combustível',
-        sparkline: buildSparkline(fuelings, 'data', 'litros'),
+        sparkline: [],
         isEmpty: precoLitro === 0,
       },
     ];

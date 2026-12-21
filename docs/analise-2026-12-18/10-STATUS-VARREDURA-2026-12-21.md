@@ -105,3 +105,18 @@ Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01
 - BOV-B-14: o formulário de manejo sanitário avisa quando algum animal do alvo está há mais de 60 dias sem pesagem (ou nunca pesado), antes de lançar a dose por kg. Só aviso na tela; o servidor continua usando o peso_atual.
 - LAN-13: os 5 campos que faltavam do formulário de contato da landing agora têm label ligado ao campo (nome, fazenda, e-mail, mensagem, aceite).
 - BOV-B-13 (vacina x sexo/idade/prenhez) NÃO feito: exige cadastrar a faixa de aplicação de cada produto (sexo, idade mínima/máxima, proibido em prenhes) e o servidor cruzar com o alvo. Decisão de produto do dono/veterinário: quais vacinas e quais faixas valem.
+
+## Rodada "todos os pendentes" (21/12, noite)
+Feitos neste lote (código; migrations 20270421230000 e 20270421240000 testadas em rollback e AGUARDANDO "Aplicar"):
+- FRO-09: o cartão "Custo por @ Produzida" não mostra mais "margem" (cotação − custo operacional); diz que é só custo operacional e não é lucro.
+- FRO-11: cartões do topo do painel da frota rotulados "Disponibilidade agora" e "MTBF (histórico total)", para não confundir com os indicadores do período.
+- FRO-12: sem barras de escala fixa (R$ 500 mil, 1000 h, R$ 10/L), sem setas de tendência inventadas e sem minigráficos de 5 pontos.
+- FRO-13: o painel da frota lê todas as máquinas e todas as OS por páginas (antes cortava em 500/1000, podendo esconder OS aberta).
+- EST-12 (migration 20270421230000): a solicitação volta de "ordered" para "approved" quando o pedido é cancelado, rejeitado, excluído ou fica aguardando aprovação; recalculada também ao reativar. Corrigido de passagem: o gatilho antigo só conhecia "cancelled" e o banco grava "canceled".
+- EST-13 (migration 20270421240000 + tela Admin > Estoque > Parâmetros): tolerâncias de quantidade (padrão 5%) e preço (padrão 0%) da conferência da nota editáveis.
+- FIN-07: botão "Calcular encargos" na baixa de título atrasado (multa 2% + juros 1% a.m. pro rata die, editável). Parâmetros fixos no código; ainda não há cadastro por empresa/cliente.
+
+Continuam abertos e por que:
+- Precisam de decisão do dono/produto: BOV-B-13, EST-11 (cadastro único de centro de custo), EST-14 (modelos de alçada), FIN-03/04/08/09/11/13 (regras comerciais de comissão, contrato, parcelas, faturamento parcial, crédito).
+- Precisam de fornecedor externo: FIN-01 (emissão de NF-e), FIN-14 (leitura de boleto), FIN-15 (cobrança/boleto/PIX), FIN-16 (Open Finance), FRO-19/21 (ofertas, licença B3/CEPEA).
+- Maiores, para planejar à parte: FIN-05 (permissões financeiras por ação), FIN-10/12, FRO-02/03/04/10/14/15/16/17.

@@ -19,6 +19,8 @@ export const EstoqueParametrosTab: React.FC = () => {
     retro?: string;
     perda?: string;
     recebimento?: boolean;
+    tolQtd?: string;
+    tolPreco?: string;
   }>({});
   const [salvando, setSalvando] = useState(false);
 
@@ -45,6 +47,8 @@ export const EstoqueParametrosTab: React.FC = () => {
   const retro = edit.retro ?? String(Number(settings?.estoque_dias_retroativos ?? 5));
   const perda = edit.perda ?? String(Number(settings?.perda_aprovacao_acima_de || 0));
   const recebimento = edit.recebimento ?? settings?.transferencia_com_recebimento !== false;
+  const tolQtd = edit.tolQtd ?? String(Number(settings?.compras_tolerancia_qtd_pct ?? 5));
+  const tolPreco = edit.tolPreco ?? String(Number(settings?.compras_tolerancia_preco_pct ?? 0));
   const setDias = (v: string) => setEdit((e) => ({ ...e, dias: v }));
   const setNegativo = (v: boolean) => setEdit((e) => ({ ...e, negativo: v }));
   const setVencido = (v: boolean) => setEdit((e) => ({ ...e, vencido: v }));
@@ -71,6 +75,12 @@ export const EstoqueParametrosTab: React.FC = () => {
       toast.error('O limite de aprovação de perdas deve ser um valor em reais, zero ou maior.');
       return;
     }
+    const tolQtdN = Number(tolQtd.replace(',', '.'));
+    const tolPrecoN = Number(tolPreco.replace(',', '.'));
+    if (!(tolQtdN >= 0 && tolQtdN <= 100) || !(tolPrecoN >= 0 && tolPrecoN <= 100)) {
+      toast.error('As tolerâncias de recebimento devem ser porcentagens de 0 a 100.');
+      return;
+    }
     setSalvando(true);
     const { error } = await supabase.rpc('atualizar_parametros_estoque', {
       p_settings: {
@@ -81,6 +91,8 @@ export const EstoqueParametrosTab: React.FC = () => {
         estoque_dias_retroativos: retroN,
         perda_aprovacao_acima_de: perdaN,
         transferencia_com_recebimento: recebimento,
+        compras_tolerancia_qtd_pct: tolQtdN,
+        compras_tolerancia_preco_pct: tolPrecoN,
       },
     });
     setSalvando(false);
@@ -190,6 +202,42 @@ export const EstoqueParametrosTab: React.FC = () => {
         <small>
           Zero: perdas, vencimentos, ajustes e doações não exigem aprovação. Acima de zero: saída
           desses tipos com valor maior exige quem aprova o estoque.
+        </small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Conferência da nota: tolerância de quantidade (%)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          max="100"
+          step="0.1"
+          value={tolQtd}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, tolQtd: e.target.value }))}
+        />
+        <small>
+          Diferença aceita entre o recebido e o pedido sem pedir aprovação (padrão 5). Para ração a
+          granel, 1 a 2% costuma ser razoável.
+        </small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Conferência da nota: tolerância de preço (%)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          max="100"
+          step="0.1"
+          value={tolPreco}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, tolPreco: e.target.value }))}
+        />
+        <small>
+          Diferença aceita entre o preço da nota e o do pedido (padrão 0: qualquer diferença é
+          apontada).
         </small>
       </label>
       <label style={linha}>

@@ -15,7 +15,9 @@ describe('indicadores do painel', () => {
     const v = custo({ custo_arroba: 280, custo_arroba_produzida: 190 });
     expect(v?.value).toContain('190');
     expect(v?.subtitle).toContain('280');
-    expect(v?.change).toContain('110');
+    // FRO-09: não apresenta "margem" (cotação − custo operacional) como se fosse lucro
+    expect(v?.change).not.toContain('110');
+    expect(v?.change).toContain('não é lucro');
   });
   it('sem @ produzida não mostra o custo em estoque no lugar', () => {
     const v = custo({ custo_arroba: 280, custo_arroba_produzida: null });
