@@ -1,0 +1,26 @@
+# Varredura dos 7 relatórios — status por ID (2026-12-21)
+
+Método: 7 agentes de leitura (um por relatório) conferiram o código/migrations ATUAIS, sem rodar nada que grave. Banco real só consultado por mim em 2 pontos. Os agentes NÃO viram o banco: itens "não verificável" pedem consulta. Achados são de 18/12; nada foi corrigido neles desde então (as migrations de 15–21/04 e os commits de 21/12 tratam LIVE-nn, não estes IDs).
+
+## Placar (154 itens)
+| Relatório | Itens | Aberto | Parcial | Depende do dono | Não verificável | Refutado |
+|---|---|---|---|---|---|---|
+| 01 BOV-A (rebanho) | 17 | 13 | 3 (08, 14, 15) | 0 | 0 | 1 (A-01) |
+| 02 BOV-B (repro/sanidade/nutrição) | 19 | 19 | 0 | 0 | 0 | 0 |
+| 03 EST (estoque/compras) | 33 | 29 | 2 (04, 26) | 0 | 2 (21, 33) | 0 |
+| 04 FIN (financeiro/vendas) | 19 | 16 | 1 (16) | 2 (01, 02) | 0 | 0 |
+| 05 FRO (frota/mercado/dashboard) | 24 | 23 | 0 | 1 (21) | 0 | 0 |
+| 06 ADM (admin/SaaS) | 17 | 15 | 2 (13, 17) | 0 | 0 | 0 |
+| 07 LAN (landing) | 25 | 22 | 1 (17) | 2 (03, 12) | 0 | 0 |
+| **Total** | **154** | **137** | **9** | **5** | **2** | **1** |
+
+Confirmado por mim no banco real (21/12): BOV-A-01 REFUTADO (pesagens só tem trg_atualiza_peso_atual; trigger_update_animal_peso não existe). ADM-04: `register_new_tenant` não compara p_user_id com auth.uid() (falta ver quem pode executá-la).
+
+## Fila sugerida (menor esforço, maior efeito; P = menos de 1 h)
+Segurança: ADM-04 (confirmar EXECUTE da função), ADM-08 (limpar cache/React Query no logout), ADM-16 (CORS por domínio, segredo em tempo constante), ADM-01 (MFA/IP/manutenção no servidor, G).
+Dinheiro: FIN-06 (erro engolido ao criar pedido), FIN-18 (saldo da conta na baixa; ler fn_conta_bancaria_protege_saldo), FRO-06 (caixa soma contas encerradas), FRO-07 (rendimento de carcaça fixo), EST-16/17/18 (limite de ajuste, reposição, estoque mínimo por filial).
+Promessa/venda: LAN-01 (RFID falso), 02, 05, 06, 07, 08, 09, 14, 16, 20, 23 (todos P).
+Banco: BOV-B-03 (UPDATE zera semen_produto_id), BOV-B-12 (dia da carência), BOV-A-16 (RPC de embarque).
+Depende de decisão: FIN-01 (provedor NF-e), FIN-02 (Funrural/contador), FRO-21 (licença CEPEA/B3), LAN-03 (jurídico), LAN-12 (depoimentos).
+
+Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01–07; as tabelas dos agentes foram usadas como triagem, não substituem confirmar antes de corrigir.
