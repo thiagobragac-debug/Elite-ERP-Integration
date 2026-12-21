@@ -92,6 +92,8 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
         contrato_id: data.contrato_id || null,
         comissao_percentual: comissao > 0 ? comissao : null,
         comissionado_id: comissao > 0 ? data.comissionado_id || null : null,
+        comissao_base: data.comissao_base || 'LIQUIDO',
+        comissao_modo: data.comissao_modo || 'PROPORCIONAL',
         data_entrega_prevista: data.data_entrega_prevista || null,
         observacoes: data.observacoes?.trim() || null,
       };

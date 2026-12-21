@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { HandCoins, Plus, Trash2 } from 'lucide-react';
 import { useConfigFiscal } from '../../../hooks/useConfigFiscal';
 import { supabase } from '../../../lib/supabase';
+import { useTenant } from '../../../contexts/TenantContext';
 import { TIPO_DESTINO_LABEL, formatarDataBR } from '../../../utils/romaneio';
 import {
   BASE_ACERTO_LABEL,
@@ -30,6 +31,13 @@ export interface DadosAcerto {
   funrural: number;
   funrural_pct: number | null;
   observacao: string | null;
+  /** Comissão do corretor (FIN-03): não vai na RPC do acerto, é gravada logo depois. */
+  comissao?: {
+    comissionado_id: string;
+    percentual: number;
+    base: 'BRUTO' | 'LIQUIDO';
+    modo: 'NA_EMISSAO' | 'PROPORCIONAL';
+  } | null;
   /** Base sobre a qual o Funrural foi calculado (VIVO-09); só vai quando o % foi usado. */
   funrural_base?: number | null;
   /** Base CATEGORIA. */
@@ -124,6 +132,32 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const [funruralPct, setFunruralPct] = useState(paraCampo(romaneio.funrural_pct));
   const [funrural, setFunrural] = useState(paraCampo(romaneio.valor_funrural || null));
   const [obs, setObs] = useState<string>(romaneio.acerto_observacao || '');
+  const { activeTenantId } = useTenant();
+  const [comissionadoId, setComissionadoId] = useState<string>(romaneio.comissionado_id || '');
+  const [comissaoPct, setComissaoPct] = useState<string>(paraCampo(romaneio.comissao_percentual));
+  const [comissaoBase, setComissaoBase] = useState<'BRUTO' | 'LIQUIDO'>(
+    romaneio.comissao_base === 'BRUTO' ? 'BRUTO' : 'LIQUIDO'
+  );
+  const [comissaoModo, setComissaoModo] = useState<'NA_EMISSAO' | 'PROPORCIONAL'>(
+    romaneio.comissao_modo === 'NA_EMISSAO' ? 'NA_EMISSAO' : 'PROPORCIONAL'
+  );
+  const { data: corretores = [] } = useQuery({
+    queryKey: ['parceiros_comissionado', activeTenantId],
+    enabled: !!activeTenantId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .order('nome')
+        .limit(1000);
+      if (error) {
+        throw error;
+      }
+      return (rows || []) as { id: string; nome: string }[];
+    },
+  });
   const { config: configFiscal } = useConfigFiscal();
   const baseFunrural = configFiscal?.funrural_venda_base || 'BRUTO_BONIF';
   // PCT-18 (ROM-04): acerto por categoria / por animal, ajustes nomeados e divergência de cabeças
@@ -422,6 +456,15 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
       funrural: funruralNum,
       funrural_pct: funruralPctNum,
       observacao: obs.trim() || null,
+      comissao:
+        comissionadoId && (parseValorBR(comissaoPct) ?? 0) > 0
+          ? {
+              comissionado_id: comissionadoId,
+              percentual: parseValorBR(comissaoPct) ?? 0,
+              base: comissaoBase,
+              modo: comissaoModo,
+            }
+          : null,
       ...(usaPct ? { funrural_base: baseFunruralValor } : {}),
       ...(ajustes.length > 0
         ? {
@@ -1067,6 +1110,61 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
             placeholder="Ex.: 2 carcaças com contusão, classificação, número do romaneio de abate"
             style={{ resize: 'vertical' }}
           />
+        </div>
+
+        <div style={campo}>
+          <label htmlFor="acerto-comissionado" style={rotulo}>
+            Comissão do corretor <span style={{ fontWeight: 500 }}>(opcional)</span>
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 8 }}>
+            <select
+              id="acerto-comissionado"
+              className="tauze-input"
+              value={comissionadoId}
+              onChange={(e) => setComissionadoId(e.target.value)}
+            >
+              <option value="">Sem comissão</option>
+              {corretores.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Percentual da comissão"
+              className="tauze-input"
+              inputMode="decimal"
+              placeholder="% ex.: 1,5"
+              value={comissaoPct}
+              disabled={!comissionadoId}
+              onChange={(e) => setComissaoPct(e.target.value)}
+            />
+          </div>
+          {comissionadoId && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 8 }}>
+              <select
+                aria-label="Base da comissão"
+                className="tauze-input"
+                value={comissaoBase}
+                onChange={(e) => setComissaoBase(e.target.value as 'BRUTO' | 'LIQUIDO')}
+              >
+                <option value="LIQUIDO">Sobre o líquido (sem Funrural)</option>
+                <option value="BRUTO">Sobre o bruto</option>
+              </select>
+              <select
+                aria-label="Vencimento da comissão"
+                className="tauze-input"
+                value={comissaoModo}
+                onChange={(e) => setComissaoModo(e.target.value as 'NA_EMISSAO' | 'PROPORCIONAL')}
+              >
+                <option value="PROPORCIONAL">Acompanha o recebimento</option>
+                <option value="NA_EMISSAO">Vence com o acerto</option>
+              </select>
+            </div>
+          )}
+          <span style={ajuda}>
+            Gera a conta a pagar "Comissão" ligada ao romaneio; refazer o acerto recalcula.
+          </span>
         </div>
 
         {erro && (

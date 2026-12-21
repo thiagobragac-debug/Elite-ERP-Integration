@@ -398,7 +398,11 @@ export const FleetDashboard: React.FC = () => {
                 change={stat.change}
                 periodLabel={stat.periodLabel}
                 sparkline={stat.sparkline}
-                trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
+                trend={
+                  (stat.trend as string) === 'up' || (stat.trend as string) === 'down'
+                    ? (stat.trend as 'up' | 'down')
+                    : undefined
+                }
                 isEmpty={stat.isEmpty}
               />
             ))}

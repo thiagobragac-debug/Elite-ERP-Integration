@@ -21,7 +21,12 @@ interface Linha {
 
 interface Props {
   isOpen: boolean;
-  compra: { id: string; quantidade_cabecas?: number | null } | null;
+  compra: {
+    id: string;
+    quantidade_cabecas?: number | null;
+    fazenda_id?: string | null;
+    fazenda_destino_id?: string | null;
+  } | null;
   tenantId: string | null;
   onClose: () => void;
   onDone: () => void;

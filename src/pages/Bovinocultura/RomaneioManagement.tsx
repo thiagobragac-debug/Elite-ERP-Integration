@@ -689,13 +689,28 @@ export default function RomaneioManagement() {
 
   const acertoMutation = useMutation({
     mutationFn: async ({ row, acerto }: { row: any; acerto: DadosAcerto }) => {
+      const { comissao, ...acertoSemComissao } = acerto;
       const { data, error } = await supabase.rpc('registrar_acerto_romaneio', {
         p_id: row.id,
         p_tenant_id: activeTenantId,
-        p_acerto: acerto,
+        p_acerto: acertoSemComissao,
       });
       if (error) {
         throw error;
+      }
+      // FIN-03: a regra de comissão vale também ao refazer o acerto (sem corretor, limpa a comissão antiga).
+      if (comissao || row.comissionado_id) {
+        const { error: errCom } = await supabase.rpc('definir_comissao_romaneio', {
+          p_tenant_id: activeTenantId,
+          p_romaneio_id: row.id,
+          p_comissionado_id: comissao?.comissionado_id ?? null,
+          p_percentual: comissao?.percentual ?? null,
+          p_base: comissao?.base ?? 'LIQUIDO',
+          p_modo: comissao?.modo ?? 'PROPORCIONAL',
+        });
+        if (errCom) {
+          throw new Error(`Acerto gravado, mas a comissão não: ${errCom.message}`);
+        }
       }
       return data as { valor_liquido?: number } | null;
     },
@@ -704,6 +719,7 @@ export default function RomaneioManagement() {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
       queryClient.invalidateQueries({ queryKey: ['contas_receber'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_pagar'] });
       const liquido = Number(data?.valor_liquido || 0);
       toast.success(
         `Acerto gravado${

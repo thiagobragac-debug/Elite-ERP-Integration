@@ -78,6 +78,8 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       contrato_id: '',
       comissao: 0,
       comissionado_id: '',
+      comissao_base: 'LIQUIDO',
+      comissao_modo: 'PROPORCIONAL',
       data_entrega_prevista: '',
       observacoes: '',
     },
@@ -211,6 +213,8 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
         contrato_id: initialData.contrato_id || '',
         comissao: Number(initialData.comissao_percentual) || 0,
         comissionado_id: initialData.comissionado_id || '',
+        comissao_base: initialData.comissao_base || 'LIQUIDO',
+        comissao_modo: initialData.comissao_modo || 'PROPORCIONAL',
         data_entrega_prevista: initialData.data_entrega_prevista || '',
         observacoes: initialData.observacoes || '',
       });
@@ -647,6 +651,40 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             />
           </div>
         </div>
+
+        {comissaoValor > 0 && (
+          <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Comissão calculada sobre</label>
+              <select
+                className="tauze-input"
+                value={formData.comissao_base || 'LIQUIDO'}
+                onChange={(e) =>
+                  setFormData({ ...formData, comissao_base: e.target.value as 'BRUTO' | 'LIQUIDO' })
+                }
+              >
+                <option value="LIQUIDO">Valor líquido (sem o Funrural retido)</option>
+                <option value="BRUTO">Valor bruto da nota</option>
+              </select>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Vencimento da comissão</label>
+              <select
+                className="tauze-input"
+                value={formData.comissao_modo || 'PROPORCIONAL'}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    comissao_modo: e.target.value as 'NA_EMISSAO' | 'PROPORCIONAL',
+                  })
+                }
+              >
+                <option value="PROPORCIONAL">Acompanha cada parcela recebida</option>
+                <option value="NA_EMISSAO">Uma conta, no 1º vencimento</option>
+              </select>
+            </div>
+          </div>
+        )}
 
         <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
