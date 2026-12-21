@@ -289,7 +289,49 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       toast('Este pedido não tem itens gravados; adicione os itens manualmente.');
       return;
     }
-    const ids = itens.map((i: any) => i.produto_id).filter(Boolean);
+    // FIN-09: faturamento parcial: o que já saiu em notas não canceladas deste pedido é descontado.
+    const { data: notasPed } = await supabase
+      .from('notas_saida')
+      .select('id')
+      .eq('pedido_id', idPedido)
+      .neq('status', 'canceled');
+    const jaFaturado: Record<string, number> = {};
+    const idsNotas = (notasPed || []).map((n: any) => n.id);
+    if (idsNotas.length > 0) {
+      const { data: itensNotas } = await supabase
+        .from('notas_saida_itens')
+        .select('produto_id, quantidade')
+        .in('nota_id', idsNotas);
+      (itensNotas || []).forEach((x: any) => {
+        if (x.produto_id) {
+          jaFaturado[x.produto_id] = (jaFaturado[x.produto_id] || 0) + Number(x.quantidade || 0);
+        }
+      });
+    }
+    const restantes = itens
+      .map((i: any) => {
+        const total = Number(i.quantidade) || 0;
+        const restante = i.produto_id
+          ? Math.max(0, total - (jaFaturado[i.produto_id] || 0))
+          : total;
+        if (i.produto_id) {
+          jaFaturado[i.produto_id] = Math.max(0, (jaFaturado[i.produto_id] || 0) - total);
+        }
+        const fator = total > 0 ? restante / total : 0;
+        return { ...i, quantidade: restante, desconto: (Number(i.desconto) || 0) * fator };
+      })
+      .filter((i: any) => i.quantidade > 0);
+    if (restantes.length === 0) {
+      toast('Este pedido já foi totalmente faturado.');
+      return;
+    }
+    if (
+      restantes.length < itens.length ||
+      restantes.some((r: any, k: number) => r.quantidade !== Number(itens[k]?.quantidade))
+    ) {
+      toast('Faturamento parcial: as quantidades já refletem o que falta faturar neste pedido.');
+    }
+    const ids = restantes.map((i: any) => i.produto_id).filter(Boolean);
     const { data: prods } = await supabase
       .from('produtos')
       .select('id, tipo, is_storable, ncm')
@@ -299,7 +341,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       info[p.id] = p;
     });
     setItems(
-      itens.map((i: any, n: number) => ({
+      restantes.map((i: any, n: number) => ({
         id: `ped-${idPedido}-${n}`,
         produto_id: i.produto_id || '',
         nome: i.descricao || '',
