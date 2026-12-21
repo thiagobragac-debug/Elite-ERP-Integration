@@ -22,14 +22,17 @@
     <meta property="og:title" content="Tauze ERP - Gestão Agropecuária Inteligente" />
     <meta property="og:description" content="Sistema completo para gestão de fazendas com módulos de pecuária, financeiro, estoque, frota e muito mais" />
     <meta property="og:site_name" content="Tauze ERP" />
-    <meta property="og:image" content="/dashboard-v12.png" />
+    <!-- SEO-URL -->
+    <meta property="og:image" content="%SITE_ABS:/dashboard-v12.png%" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="912" />
     <meta property="og:locale" content="pt_BR" />
     <meta name="robots" content="index, follow" />
     
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Tauze ERP - Gestão Agropecuária" />
-    <meta name="twitter:image" content="/dashboard-v12.png" />
+    <meta name="twitter:image" content="%SITE_ABS:/dashboard-v12.png%" />
     <meta name="twitter:description" content="Sistema completo para gestão de fazendas" />
     
     <!-- Structured Data (JSON-LD) for SEO -->
@@ -42,7 +45,14 @@
       "applicationSubCategory": "ERP",
       "operatingSystem": "Web Browser",
       "description": "Sistema de Gestão Agropecuária completo - ERP multi-tenant para fazendas com gestão de rebanho, financeiro, estoque e muito mais",
-      "screenshot": "/dashboard-v12.webp",
+      "screenshot": "%SITE_ABS:/dashboard-v12.webp%",
+      "inLanguage": "pt-BR",
+      "offers": {
+        "@type": "Offer",
+        "description": "Teste grátis por 14 dias, sem cartão de crédito",
+        "price": "0",
+        "priceCurrency": "BRL"
+      },
       "featureList": [
         "Gestão de Rebanho",
         "Controle Financeiro",

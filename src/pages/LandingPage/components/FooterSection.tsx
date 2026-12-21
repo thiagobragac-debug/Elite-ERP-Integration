@@ -132,6 +132,7 @@ export const FooterSection: React.FC = () => {
           {settings.landing_social_instagram && (
             <a
               href={settings.landing_social_instagram}
+              aria-label="Instagram (abre em nova aba)"
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: 'var(--landing-glass-35)', transition: 'color 0.2s' }}
@@ -144,6 +145,7 @@ export const FooterSection: React.FC = () => {
           {settings.landing_social_linkedin && (
             <a
               href={settings.landing_social_linkedin}
+              aria-label="LinkedIn (abre em nova aba)"
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: 'var(--landing-glass-35)', transition: 'color 0.2s' }}
@@ -156,6 +158,7 @@ export const FooterSection: React.FC = () => {
           {settings.landing_social_youtube && (
             <a
               href={settings.landing_social_youtube}
+              aria-label="YouTube (abre em nova aba)"
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: 'var(--landing-glass-35)', transition: 'color 0.2s' }}

@@ -5,6 +5,7 @@ import { visualizer } from 'rollup-plugin-visualizer';
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import type { PluginOption } from 'vite';
 import path from 'path';
+import fs from 'fs';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,6 +16,52 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    {
+      // LAN-15: URL canônica, og:url, imagem Open Graph absoluta e sitemap dependem do domínio público.
+      // Defina VITE_SITE_URL (ex.: https://www.seudominio.com.br) no build de produção. Sem ele, o que exige URL
+      // absoluta (canonical, og:url, sitemap) é omitido e a imagem fica relativa, como antes.
+      name: 'seo-url-publica',
+      transformIndexHtml(html) {
+        const base = String(process.env.VITE_SITE_URL ?? '')
+          .trim()
+          .replace(/\/+$/, '');
+        const abs = (p: string) => (base ? `${base}${p}` : p);
+        const extra = base
+          ? `    <link rel="canonical" href="${base}/" />\n    <meta property="og:url" content="${base}/" />\n`
+          : '';
+        return html
+          .replace(/%SITE_ABS:(\/[^%]*)%/g, (_m, p: string) => abs(p))
+          .replace('<!-- SEO-URL -->', extra);
+      },
+      writeBundle(opts) {
+        // robots.txt vem de public/; acrescenta a linha Sitemap (precisa de URL absoluta) na cópia do build.
+        const base = String(process.env.VITE_SITE_URL ?? '')
+          .trim()
+          .replace(/\/+$/, '');
+        const dir = opts.dir;
+        if (!base || !dir) {
+          return;
+        }
+        const robots = path.join(dir, 'robots.txt');
+        if (fs.existsSync(robots)) {
+          fs.appendFileSync(robots, `\nSitemap: ${base}/sitemap.xml\n`);
+        }
+      },
+      generateBundle() {
+        const base = String(process.env.VITE_SITE_URL ?? '')
+          .trim()
+          .replace(/\/+$/, '');
+        if (!base) {
+          return;
+        }
+        const urls = ['/', '/termos', '/privacidade', '/cadastro'];
+        this.emitFile({
+          type: 'asset',
+          fileName: 'sitemap.xml',
+          source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${base}${u}</loc></url>`).join('\n')}\n</urlset>\n`,
+        });
+      },
+    },
     {
       // LGPD art. 41: sem canal do titular, a Política de Privacidade sairia sem contato. Build de produção exige.
       name: 'exige-email-privacidade',

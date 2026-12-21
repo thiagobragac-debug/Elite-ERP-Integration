@@ -510,7 +510,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   {/* Action button connected to SaaS provision / login */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     <Link
-                      to={`/cadastro?plan=${encodeURIComponent(plan.name)}`}
+                      to={`/cadastro?plan=${encodeURIComponent(plan.id)}`}
                       className={plan.isPopular ? 'btn-primary' : 'btn-ghost'}
                       style={{
                         width: '100%',

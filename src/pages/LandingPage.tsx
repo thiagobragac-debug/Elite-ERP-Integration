@@ -160,11 +160,16 @@ export const LandingPage: React.FC = () => {
         <TickerSection tickerData={tickerData} />
       )}
 
+      <a href="#conteudo" className="lp-skip-link">
+        Pular para o conteúdo
+      </a>
+
       <HeroSection scrolled={scrolled} theme={theme} setTheme={setTheme} />
 
-      <FeaturesSection />
+      <main id="conteudo" tabIndex={-1} style={{ outline: 'none' }}>
+        <FeaturesSection />
 
-      <style>{`
+        <style>{`
         .video-embed-container iframe {
           position: absolute;
           top: 0;
@@ -175,158 +180,159 @@ export const LandingPage: React.FC = () => {
         }
       `}</style>
 
-      {settings.landing_show_mockup &&
-        (!settings.landing_mockup_type || settings.landing_mockup_type === 'simulador') && (
-          <InteractiveAppMockup
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            weighing={weighing}
-            weight={weight}
-            handleWeigh={handleWeigh}
-            fuelPct={fuelPct}
-            purchaseStep={purchaseStep}
-            setPurchaseStep={setPurchaseStep}
-          />
-        )}
+        {settings.landing_show_mockup &&
+          (!settings.landing_mockup_type || settings.landing_mockup_type === 'simulador') && (
+            <InteractiveAppMockup
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              weighing={weighing}
+              weight={weight}
+              handleWeigh={handleWeigh}
+              fuelPct={fuelPct}
+              purchaseStep={purchaseStep}
+              setPurchaseStep={setPurchaseStep}
+            />
+          )}
 
-      {settings.landing_show_mockup &&
-        settings.landing_mockup_type === 'video' &&
-        urlVideoSegura(settings.landing_mockup_video_embed) && (
-          <section
-            style={{
-              padding: '80px 40px',
-              background: 'var(--landing-glass-01)',
-              borderTop: '1px solid var(--landing-glass-05)',
-            }}
-          >
-            <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  color: 'rgb(var(--landing-brand))',
-                  letterSpacing: '0.1em',
-                  marginBottom: 14,
-                }}
-              >
-                DEMONSTRAÇÃO EM VÍDEO
-              </div>
-              <h2
-                style={{
-                  fontSize: 'clamp(24px, 3.5vw, 38px)',
-                  fontWeight: 900,
-                  marginBottom: 30,
-                  letterSpacing: '-0.02em',
-                  color: 'rgb(var(--landing-text-main))',
-                }}
-              >
-                Conheça o sistema em ação
-              </h2>
-              <div
-                className="glass-card"
-                style={{
-                  padding: '16px',
-                  borderRadius: '24px',
-                  overflow: 'hidden',
-                  background: 'var(--landing-glass-015)',
-                  border: '1px solid var(--landing-glass-08)',
-                  boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
-                }}
-              >
+        {settings.landing_show_mockup &&
+          settings.landing_mockup_type === 'video' &&
+          urlVideoSegura(settings.landing_mockup_video_embed) && (
+            <section
+              style={{
+                padding: '80px 40px',
+                background: 'var(--landing-glass-01)',
+                borderTop: '1px solid var(--landing-glass-05)',
+              }}
+            >
+              <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
                 <div
-                  className="video-embed-container"
                   style={{
-                    position: 'relative',
-                    paddingBottom: '56.25%',
-                    height: 0,
-                    overflow: 'hidden',
-                    borderRadius: '16px',
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: 'rgb(var(--landing-brand))',
+                    letterSpacing: '0.1em',
+                    marginBottom: 14,
                   }}
                 >
-                  <iframe
-                    src={urlVideoSegura(settings.landing_mockup_video_embed) ?? undefined}
-                    title="Demonstração em vídeo"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
+                  DEMONSTRAÇÃO EM VÍDEO
+                </div>
+                <h2
+                  style={{
+                    fontSize: 'clamp(24px, 3.5vw, 38px)',
+                    fontWeight: 900,
+                    marginBottom: 30,
+                    letterSpacing: '-0.02em',
+                    color: 'rgb(var(--landing-text-main))',
+                  }}
+                >
+                  Conheça o sistema em ação
+                </h2>
+                <div
+                  className="glass-card"
+                  style={{
+                    padding: '16px',
+                    borderRadius: '24px',
+                    overflow: 'hidden',
+                    background: 'var(--landing-glass-015)',
+                    border: '1px solid var(--landing-glass-08)',
+                    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
+                  }}
+                >
+                  <div
+                    className="video-embed-container"
+                    style={{
+                      position: 'relative',
+                      paddingBottom: '56.25%',
+                      height: 0,
+                      overflow: 'hidden',
+                      borderRadius: '16px',
+                    }}
+                  >
+                    <iframe
+                      src={urlVideoSegura(settings.landing_mockup_video_embed) ?? undefined}
+                      title="Demonstração em vídeo"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      loading="lazy"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+        {settings.landing_show_mockup &&
+          settings.landing_mockup_type === 'imagem' &&
+          settings.landing_mockup_image_url && (
+            <section
+              style={{
+                padding: '80px 40px',
+                background: 'var(--landing-glass-01)',
+                borderTop: '1px solid var(--landing-glass-05)',
+              }}
+            >
+              <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: 'rgb(var(--landing-brand))',
+                    letterSpacing: '0.1em',
+                    marginBottom: 14,
+                  }}
+                >
+                  PREVIEW DA PLATAFORMA
+                </div>
+                <h2
+                  style={{
+                    fontSize: 'clamp(24px, 3.5vw, 38px)',
+                    fontWeight: 900,
+                    marginBottom: 30,
+                    letterSpacing: '-0.02em',
+                    color: 'rgb(var(--landing-text-main))',
+                  }}
+                >
+                  Interface moderna e intuitiva
+                </h2>
+                <div
+                  className="glass-card"
+                  style={{
+                    padding: '12px',
+                    borderRadius: '24px',
+                    background: 'var(--landing-glass-015)',
+                    border: '1px solid var(--landing-glass-08)',
+                    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
+                    display: 'flex',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                >
+                  <img
+                    src={settings.landing_mockup_image_url ?? undefined}
+                    alt="Captura de tela do sistema"
                     loading="lazy"
+                    style={{
+                      width: '100%',
+                      height: 'auto',
+                      borderRadius: '16px',
+                      border: '1px solid var(--landing-glass-06)',
+                    }}
                   />
                 </div>
               </div>
-            </div>
-          </section>
-        )}
+            </section>
+          )}
 
-      {settings.landing_show_mockup &&
-        settings.landing_mockup_type === 'imagem' &&
-        settings.landing_mockup_image_url && (
-          <section
-            style={{
-              padding: '80px 40px',
-              background: 'var(--landing-glass-01)',
-              borderTop: '1px solid var(--landing-glass-05)',
-            }}
-          >
-            <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 800,
-                  color: 'rgb(var(--landing-brand))',
-                  letterSpacing: '0.1em',
-                  marginBottom: 14,
-                }}
-              >
-                PREVIEW DA PLATAFORMA
-              </div>
-              <h2
-                style={{
-                  fontSize: 'clamp(24px, 3.5vw, 38px)',
-                  fontWeight: 900,
-                  marginBottom: 30,
-                  letterSpacing: '-0.02em',
-                  color: 'rgb(var(--landing-text-main))',
-                }}
-              >
-                Interface moderna e intuitiva
-              </h2>
-              <div
-                className="glass-card"
-                style={{
-                  padding: '12px',
-                  borderRadius: '24px',
-                  background: 'var(--landing-glass-015)',
-                  border: '1px solid var(--landing-glass-08)',
-                  boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                }}
-              >
-                <img
-                  src={settings.landing_mockup_image_url ?? undefined}
-                  alt="Captura de tela do sistema"
-                  loading="lazy"
-                  style={{
-                    width: '100%',
-                    height: 'auto',
-                    borderRadius: '16px',
-                    border: '1px solid var(--landing-glass-06)',
-                  }}
-                />
-              </div>
-            </div>
-          </section>
-        )}
+        <WorkflowSection />
 
-      <WorkflowSection />
+        <PricingSection plans={plans} activeCampaign={activeCampaign} loadingPlans={loadingPlans} />
 
-      <PricingSection plans={plans} activeCampaign={activeCampaign} loadingPlans={loadingPlans} />
-
-      <FAQSection
-        faqOpen={faqOpen}
-        setFaqOpen={setFaqOpen}
-        mostrarFaq={!!settings.landing_show_faq}
-      />
+        <FAQSection
+          faqOpen={faqOpen}
+          setFaqOpen={setFaqOpen}
+          mostrarFaq={!!settings.landing_show_faq}
+        />
+      </main>
 
       <FooterSection />
 

@@ -38,6 +38,34 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
       q: 'O sistema controla notas fiscais?',
       a: 'O sistema registra as notas de entrada e de saída, gera o estoque, as contas a pagar e a receber e a numeração dos documentos de venda. A transmissão à SEFAZ ainda é feita no seu emissor fiscal.',
     },
+    {
+      q: 'Quanto custa e como funciona o teste grátis?',
+      a: 'Você testa 14 dias com todos os módulos, sem cartão de crédito. Depois escolhe o plano que cabe na sua operação (veja a seção Planos). Não há fidelidade.',
+    },
+    {
+      q: 'E se eu quiser cancelar?',
+      a: 'Sem fidelidade: você cancela a assinatura quando quiser, pelo próprio sistema, na área de Administração. O acesso segue até o fim do período já pago.',
+    },
+    {
+      q: 'Meus dados estão seguros?',
+      a: 'Os dados de cada organização ficam isolados no servidor, e cada usuário só vê o que o perfil dele permite. O bloqueio após tentativas de login erradas e a verificação em duas etapas podem ser ligados pelo administrador.',
+    },
+    {
+      q: 'Posso importar minha planilha de rebanho?',
+      a: 'Sim. O cadastro de animais aceita importação por planilha, e você pode começar por ela no período de teste.',
+    },
+    {
+      q: 'Quantos usuários posso ter?',
+      a: 'O limite de usuários depende do plano contratado, e cada pessoa recebe um perfil com acesso só às telas de que precisa (por exemplo, vaqueiro, capataz, veterinário ou financeiro).',
+    },
+    {
+      q: 'O sistema cuida da GTA e do romaneio de embarque?',
+      a: 'O romaneio de embarque registra os animais, a placa e o número da GTA, e bloqueia o embarque de animal em carência. A emissão da GTA em si continua no órgão de defesa agropecuária do seu estado.',
+    },
+    {
+      q: 'Qual a diferença para controlar em planilha?',
+      a: 'Os módulos conversam entre si: uma compra de animais alimenta o rebanho e o financeiro, a pesagem atualiza o ganho de peso do lote, e a venda gera a conta a receber. Você lança uma vez, sem redigitar em outra planilha.',
+    },
   ];
 
   const numeroWhatsapp = String(settings.landing_whatsapp || '').replace(/\D/g, '');
@@ -182,7 +210,13 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
             <div>
               {faqs.map((f, i) => (
                 <div key={i} className="faq-item">
-                  <button className="faq-btn" onClick={() => setFaqOpen(faqOpen === i ? null : i)}>
+                  <button
+                    className="faq-btn"
+                    id={`faq-q-${i}`}
+                    aria-expanded={faqOpen === i}
+                    aria-controls={`faq-a-${i}`}
+                    onClick={() => setFaqOpen(faqOpen === i ? null : i)}
+                  >
                     <span>{f.q}</span>
                     <span
                       style={{
@@ -196,7 +230,16 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                       +
                     </span>
                   </button>
-                  {faqOpen === i && <div className="faq-answer">{f.a}</div>}
+                  {faqOpen === i && (
+                    <div
+                      className="faq-answer"
+                      id={`faq-a-${i}`}
+                      role="region"
+                      aria-labelledby={`faq-q-${i}`}
+                    >
+                      {f.a}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

@@ -248,6 +248,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                   borderRadius: '50%',
                 }}
                 title="Alternar Tema"
+                aria-label={
+                  theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'
+                }
               >
                 {theme === 'dark' ? (
                   <svg

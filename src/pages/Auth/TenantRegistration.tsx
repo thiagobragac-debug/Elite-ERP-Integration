@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { supabase } from '../../lib/supabase';
 import { TERMS_VERSION } from '../../lib/legal';
 import { POLITICA_SENHA_PADRAO, descreverPolitica, validarSenha } from '../../utils/senha';
 import { UFS, mascararTelefone, soDigitos, telefoneValido } from '../../utils/contato';
@@ -163,7 +164,30 @@ export const TenantRegistration: React.FC = () => {
   const { isAuthenticated, loginWithGoogle, registerTenant } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const requestedPlan = searchParams.get('plan');
+  const planParam = searchParams.get('plan');
+  // `?plan=` leva o id do plano (estável, LAN-06); links antigos com o nome continuam valendo.
+  const [requestedPlan, setRequestedPlan] = useState<string | null>(
+    planParam && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(planParam) ? planParam : null
+  );
+  useEffect(() => {
+    if (!planParam || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(planParam)) {
+      return;
+    }
+    let vivo = true;
+    void supabase
+      .from('saas_plans')
+      .select('name')
+      .eq('id', planParam)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (vivo && data?.name) {
+          setRequestedPlan(String(data.name));
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [planParam]);
 
   // Auto-redirect se já estiver logado (e não estiver no meio do cadastro)
   useEffect(() => {
@@ -577,7 +601,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             >
               {requestedPlan ? (
                 <>
-                  Iniciando seu teste de 14 dias para o plano:{' '}
+                  Teste de 14 dias com todos os módulos. Plano de interesse:{' '}
                   <strong style={{ color: '#00b865' }}>{requestedPlan}</strong>. Sem cartão de
                   crédito exigido.
                 </>
