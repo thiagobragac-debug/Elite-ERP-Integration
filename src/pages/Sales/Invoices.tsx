@@ -563,6 +563,7 @@ export const Invoices: React.FC = () => {
       }
       payload.numero_nota = rpcRes?.numero_nota || payload.numero_nota;
       const pedidoNaoAtualizado = !!payload.pedido_id && rpcRes?.pedido_atualizado === false;
+      const pedidoRomaneioFalhou = rpcRes?.pedido_romaneio_falhou === true;
 
       const avisoDivergencia = (rpcRes?.aviso_divergencia ?? null) as {
         valor_nota: number;
@@ -571,7 +572,14 @@ export const Invoices: React.FC = () => {
         diferenca: number;
       } | null;
 
-      return { isUpdate: false, payload, clientName, pedidoNaoAtualizado, avisoDivergencia };
+      return {
+        isUpdate: false,
+        payload,
+        clientName,
+        pedidoNaoAtualizado,
+        pedidoRomaneioFalhou,
+        avisoDivergencia,
+      };
     },
     onSuccess: (result) => {
       // PCT-38/INT-20: nota nova = chave nova (reenvio da mesma nota reaproveita a chave)
@@ -601,6 +609,13 @@ export const Invoices: React.FC = () => {
         toast(
           'A nota foi registrada, mas o pedido de origem continua pendente: seu perfil não pode alterar pedidos. Peça a quem tem permissão para marcá-lo como entregue.',
           { icon: '⚠️', duration: 8000 }
+        );
+      }
+
+      if (result && 'pedidoRomaneioFalhou' in result && result.pedidoRomaneioFalhou) {
+        toast(
+          'A nota foi registrada, mas o pedido de venda deste romaneio não foi criado (seu perfil pode não ter permissão para criar pedidos). Peça a quem tem permissão para lançá-lo, se precisar dele em Vendas.',
+          { icon: '⚠️', duration: 9000 }
         );
       }
 

@@ -176,7 +176,7 @@ export const EstoqueParametrosTab: React.FC = () => {
         </small>
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <strong>Perdas: aprovar acima de (R$)</strong>
+        <strong>Perdas, ajustes e doações: aprovar acima de (R$)</strong>
         <input
           className="tauze-input"
           style={{ maxWidth: 200 }}
@@ -188,8 +188,8 @@ export const EstoqueParametrosTab: React.FC = () => {
           onChange={(e) => setEdit((x) => ({ ...x, perda: e.target.value }))}
         />
         <small>
-          Zero: perdas e vencimentos não exigem aprovação. Acima de zero: perda com valor maior
-          exige quem aprova o estoque.
+          Zero: perdas, vencimentos, ajustes e doações não exigem aprovação. Acima de zero: saída
+          desses tipos com valor maior exige quem aprova o estoque.
         </small>
       </label>
       <label style={linha}>
