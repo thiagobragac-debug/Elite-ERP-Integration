@@ -34,3 +34,10 @@ Detalhe por ID (evidência arquivo:linha e o que falta) está nos relatórios 01
 - LAN-05 (parte): link "FAQ" do menu some quando a seção FAQ está desligada nas configurações.
 - LAN-07: planos não mostram mais limites inventados (5 usuários/1000 cabeças/20 GB); linha só aparece se o plano tem o valor; passou a mostrar o limite de fazendas.
 - LAN-14: removido o número de exemplo 5511999999999 (o banco tem WhatsApp vazio e o código o trocava pelo de exemplo); botão do FAQ só aparece com número e usa só dígitos. Validado ao vivo: nenhum link wa.me na landing. Para ativar, cadastrar o WhatsApp em Admin > Landing.
+
+## Estoque e financeiro: conferência no banco (21/12)
+- EST-18: CONFIRMADO e corrigido em migration (20270421130000, testada com ROLLBACK, NÃO aplicada): ruptura do painel usa COALESCE(mínimo da fazenda, mínimo do produto). Teste: mínimo da fazenda alto → ruptura 0→1 com fazenda escolhida; visão consolidada inalterada.
+- EST-17: PARCIALMENTE REFUTADO. A grafia 'canceled' está certa (único valor real no banco; não existe 'cancelled'). Resta só incluir pedido PARCIAL na quantidade em aberto, mas o banco não tem nenhum pedido parcial para validar e a quantidade restante depende da estrutura de itens recebidos. Não alterado.
+- EST-16: NÃO alterado, decisão do dono. Estender o limite de aprovação (hoje só perda/vencimento, `tenants.settings.perda_aprovacao_acima_de`) para ajuste e doação passaria a bloquear lançamentos de clientes que já configuraram esse limite; e definir um limite padrão é regra de negócio.
+- FIN-06: NÃO alterado. O `EXCEPTION WHEN OTHERS` em `registrar_nota_saida` é de propósito (o pedido do romaneio é acessório e não pode derrubar a nota). Melhorar (avisar na tela quando o pedido não nasce) exige mexer numa função financeira de 250 linhas e na tela; baixo ganho.
+- FIN-18: NÃO alterado, decisão do dono. Impedir baixa maior que o saldo da conta depende de a fazenda aceitar conta negativa (cheque especial).
