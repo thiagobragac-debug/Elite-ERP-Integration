@@ -188,3 +188,7 @@ Triagem por leitura de código (3 agentes, só leitura; não confirmada ao vivo)
 ## LIVE-15 e LIVE-13 (2026-12-21)
 - LIVE-15 FALSO ALARME: `estornar_conclusao_romaneio` só estorna título SEM recebimento/baixa/compensação; apaga porque a nova conclusão cria outro (cancelar duplicaria); a exclusão passa por check_periodo_aberto e é gravada pela auditoria (tr_audit_elite dispara em DELETE). Nada a mudar.
 - LIVE-13: migration 20270421120000 (testada com ROLLBACK, NÃO aplicada): gatilho em tenants semeia as 27 categorias financeiras do plano rural padrão em todo cliente NOVO (idempotente; teste: 27 categorias classificadas, 2ª rodada cria 0). Não altera clientes existentes (continuam com o botão).
+
+## LIVE-20 (2026-12-21)
+NÃO É BUG: a compra tem o campo opcional "lote de destino" (PurchaseForm `lote_destino_id`; coluna lotes_compra.lote_destino_id) e grava o lote nos animais na criação. `rpc_identificar_animais_compra` só troca brinco/RFID/sexo/peso e cria a pesagem; não mexe em lote. No teste do ZZ o campo foi deixado em branco. Quem não escolhe lote na compra aloca depois na tela de Lotes.
+Estado final da triagem LIVE-01..21: abertos só LIVE-02 (aviso de animal sem custo no acerto/DRE) e LIVE-11 (Funrural bruto x líquido no LCDPR, depende do contador); parciais 01, 04, 10, 12, 19, 21 (cada um com um detalhe de regra a decidir).
