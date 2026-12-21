@@ -52,6 +52,25 @@ interface HealthFormProps {
   actionId?: number;
 }
 
+/** Pesagem mais velha que isso deixa a dose por kg duvidosa (BOV-B-14). */
+const LIMITE_DIAS_PESAGEM = 60;
+
+/** Quantos animais estão com a última pesagem acima do limite e a maior defasagem (em dias). */
+const diasDefasagemPesagem = (datas: unknown[]): { qtd: number; diasMax: number } | null => {
+  const hoje = Date.now();
+  let qtd = 0;
+  let diasMax = 0;
+  datas.forEach((d) => {
+    const t = d ? new Date(String(d)).getTime() : NaN;
+    const dias = Number.isFinite(t) ? Math.floor((hoje - t) / 86400000) : Infinity;
+    if (dias > LIMITE_DIAS_PESAGEM) {
+      qtd += 1;
+      diasMax = Math.max(diasMax, dias);
+    }
+  });
+  return qtd > 0 ? { qtd, diasMax } : null;
+};
+
 export const HealthForm: React.FC<HealthFormProps> = ({
   isOpen,
   onClose,
@@ -182,7 +201,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const { data: animalData } = await applyFarmFilter(
         supabase
           .from('animais')
-          .select('id, brinco, raca, categoria, sexo, peso_atual')
+          .select('id, brinco, raca, categoria, sexo, peso_atual, data_ultima_pesagem')
           .eq('tenant_id', activeTenantId)
           // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
           .or('status.ilike.ativo,status.ilike.quarentena')
@@ -354,6 +373,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   // Alvo coletivo: nº de animais e peso vivo total (animal escolhido ou lote). O carrinho usa
   // isso para mostrar "dose por animal × N = total", custo total e saldo do depósito.
   const [targetInfo, setTargetInfo] = useState<ConsumptionTarget | null>(null);
+  // BOV-B-14: a dose por kg usa o peso_atual; avisa quando a última pesagem do alvo está velha.
+  const [pesoDefasado, setPesoDefasado] = useState<{ qtd: number; diasMax: number } | null>(null);
   useEffect(() => {
     if (!isOpen || !activeTenantId) {
       return;
@@ -362,6 +383,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const a = animals.find((x) => x.id === formData.animal_id);
       const peso = Number(a?.peso_atual) || 0;
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPesoDefasado(diasDefasagemPesagem([a?.data_ultima_pesagem]));
       setTargetInfo({
         count: 1,
         totalWeightKg: peso,
@@ -372,10 +394,12 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     }
     if (!formData.lote_id) {
       setTargetInfo(null);
+      setPesoDefasado(null);
       return;
     }
     let cancelado = false;
     (async () => {
+      const datas: unknown[] = [];
       let count = 0;
       let peso = 0;
       let semPeso = 0;
@@ -384,7 +408,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         // eslint-disable-next-line no-await-in-loop
         const { data, error } = await supabase
           .from('animais')
-          .select('id, peso_atual')
+          .select('id, peso_atual, data_ultima_pesagem')
           .eq('tenant_id', activeTenantId)
           .eq('lote_id', formData.lote_id)
           .in('status', ['ATIVO', 'QUARENTENA'])
@@ -396,6 +420,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         }
         data.forEach((r: any) => {
           count += 1;
+          datas.push(r.data_ultima_pesagem);
           const w = Number(r.peso_atual) || 0;
           peso += w;
           if (w <= 0) {
@@ -407,6 +432,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         }
       }
       if (!cancelado) {
+        setPesoDefasado(diasDefasagemPesagem(datas));
         setTargetInfo({ count, totalWeightKg: peso, semPeso, label: loteSelected?.nome });
       }
     })();
@@ -1830,6 +1856,29 @@ export const HealthForm: React.FC<HealthFormProps> = ({
               ) : (
                 /* ── NOVO REGISTRO: ConsumptionCart multi-produto ── */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  {pesoDefasado && (
+                    <div
+                      role="status"
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: '10px',
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        fontSize: '13px',
+                      }}
+                    >
+                      ⚠️{' '}
+                      {pesoDefasado.qtd === 1
+                        ? '1 animal está'
+                        : `${pesoDefasado.qtd} animais estão`}{' '}
+                      sem pesagem há mais de {LIMITE_DIAS_PESAGEM} dias (a mais antiga:{' '}
+                      {Number.isFinite(pesoDefasado.diasMax)
+                        ? `${pesoDefasado.diasMax} dias`
+                        : 'nunca pesado'}
+                      ). A dose por kg usa o último peso registrado e pode ficar abaixo do real:
+                      pese antes ou confira a dose.
+                    </div>
+                  )}
                   <ConsumptionCart
                     items={produtosAplicados}
                     onChange={setProdutosAplicados}

@@ -214,11 +214,13 @@ export const LeadFormSection: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label
+                  htmlFor="lead-nome"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
                   Nome Completo <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
+                  id="lead-nome"
                   type="text"
                   required
                   placeholder="Seu nome"
@@ -241,11 +243,13 @@ export const LeadFormSection: React.FC = () => {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label
+                  htmlFor="lead-fazenda"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
                   E-mail <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
+                  id="lead-fazenda"
                   type="email"
                   required
                   placeholder="seu@email.com"
@@ -300,11 +304,13 @@ export const LeadFormSection: React.FC = () => {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label
+                  htmlFor="lead-email"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
                   Nome da Fazenda ou Empresa
                 </label>
                 <input
+                  id="lead-email"
                   type="text"
                   placeholder="Ex: Fazenda Santa Maria"
                   value={companyName}
@@ -327,11 +333,13 @@ export const LeadFormSection: React.FC = () => {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label
+                htmlFor="lead-mensagem"
                 style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
               >
                 Como podemos ajudar? (Mensagem)
               </label>
               <textarea
+                id="lead-mensagem"
                 rows={3}
                 placeholder="Conte-nos brevemente o tamanho da sua propriedade ou os desafios principais atuais..."
                 value={notes}
@@ -390,6 +398,7 @@ export const LeadFormSection: React.FC = () => {
             />
 
             <label
+              htmlFor="lead-aceite"
               style={{
                 display: 'flex',
                 gap: 10,
@@ -401,6 +410,7 @@ export const LeadFormSection: React.FC = () => {
               }}
             >
               <input
+                id="lead-aceite"
                 type="checkbox"
                 checked={aceite}
                 onChange={(e) => setAceite(e.target.checked)}

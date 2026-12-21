@@ -578,11 +578,11 @@ export const PurchaseManagement: React.FC = () => {
         if (!ok) {
           return;
         }
-        const { error } = await supabase
-          .from('lotes_compra')
-          .update({ status: novo })
-          .eq('id', item.id)
-          .eq('tenant_id', activeTenantId);
+        // Embarque por RPC (BOV-A-16): permissão, tenant e situação pendente conferidos no servidor.
+        const { error } = await supabase.rpc('rpc_embarcar_compra_animais', {
+          p_tenant_id: activeTenantId,
+          p_lote_id: item.id,
+        });
         if (error) {
           throw error;
         }
