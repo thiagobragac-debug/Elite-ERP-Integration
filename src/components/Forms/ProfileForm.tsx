@@ -255,6 +255,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.bovinocultura_romaneios = [];
       newPerms.logistica = ['read', 'write'];
       newPerms.frota = ['read', 'write'];
+      newPerms.frota_fretes = [];
     } else if (templateId === 'veterinario') {
       newPerms.bovinocultura = ['read', 'write'];
       newPerms.bovinocultura_compras = [];
