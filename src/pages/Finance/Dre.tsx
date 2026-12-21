@@ -67,7 +67,7 @@ export const Dre: React.FC = () => {
   });
 
   // Segunda fase: depreciação das máquinas e variação do valor do rebanho. Se falhar, o DRE segue sem elas.
-  const { data: economico } = useQuery({
+  const { data: economico, isError: economicoFalhou } = useQuery({
     queryKey: ['financeiro_dre_economico', activeTenantId, activeFarmId, inicio, fim, centro],
     enabled: !!activeTenantId && periodoValido && regime === 'COMPETENCIA',
     queryFn: async () => {
@@ -78,7 +78,8 @@ export const Dre: React.FC = () => {
         p_centro_custo: centro || null,
       });
       if (erro) {
-        return [] as LinhaServidorDre[];
+        // FIN-12: a falha precisa aparecer na tela (antes o DRE saía sem depreciação nem rebanho, sem aviso).
+        throw erro;
       }
       return (linhas || []) as LinhaServidorDre[];
     },
@@ -234,6 +235,13 @@ export const Dre: React.FC = () => {
         </p>
       )}
 
+      {economicoFalhou && !caixa && (
+        <p role="alert" style={{ fontSize: 13, color: '#b45309' }}>
+          Atenção: este DRE está incompleto. Não foi possível calcular a depreciação das máquinas e
+          a variação do valor do rebanho. Atualize a página antes de usar o resultado.
+        </p>
+      )}
+
       {dre && !error && (
         <>
           <div className="next-gen-kpi-grid">
@@ -328,7 +336,9 @@ export const Dre: React.FC = () => {
                         </th>
                       ))}
                     <th style={{ padding: '12px 16px' }}>Total</th>
-                    <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>% da receita líquida</th>
+                    <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>
+                      % da receita líquida
+                    </th>
                   </tr>
                 </thead>
                 <tbody>

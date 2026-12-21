@@ -55,6 +55,9 @@ export const pedidosVenda: ReportHandler = async (
         supabase.rpc('get_sales_performance', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
+          // FIN-10: o resumo respeita o mesmo período do relatório.
+          p_inicio: filters.dateStart ? String(filters.dateStart).slice(0, 10) : null,
+          p_fim: filters.dateEnd ? String(filters.dateEnd).slice(0, 10) : null,
         }) as unknown as Promise<any>
       ),
     ]);
