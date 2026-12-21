@@ -30,6 +30,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { AlcadaModelos } from './components/AlcadaModelos';
 import { RuleFormModal } from './components/RuleFormModal';
 import { ApprovalFilterModal } from './components/ApprovalFilterModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -1131,6 +1132,7 @@ export const ApprovalCenter: React.FC = () => {
                   Salvar
                 </button>
               </div>
+              <AlcadaModelos regras={rules} />
               {viewMode === 'list' ? (
                 <ModernTable
                   data={filteredRules}
