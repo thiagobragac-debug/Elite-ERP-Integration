@@ -45,3 +45,24 @@ Perguntas complementares:
 **Situação atual do sistema:** liberação não lançada; só o juro da parcela entra no livro, com aviso de que está pendente do contador. Ajustamos conforme a sua resposta.
 
 Obrigado.
+
+---
+
+# Pergunta ao contador: Funrural e retenções no LCDPR (FIN-02)
+
+Olá,
+
+Quando o produtor vende gado e o frigorífico retém o Funrural, o Tauze registra o título a receber já **líquido** (bruto + bonificações − descontos − Funrural). Hoje o LCDPR sai assim: a receita do livro é o valor **líquido recebido**, e o Funrural retido **não aparece** no livro.
+
+Exemplo: venda de R$ 100.000, Funrural retido de R$ 1.500, recebido R$ 98.500.
+
+Perguntas:
+
+1. No LCDPR, a receita deve ser lançada pelo **valor bruto (R$ 100.000)**, com o Funrural retido lançado à parte como **despesa** (R$ 1.500)? Ou pelo líquido recebido (R$ 98.500), como está hoje?
+2. Sendo bruto + despesa: qual **natureza** (código de 2 dígitos) usar para a contribuição retida, e o **participante** da despesa é o comprador (frigorífico) ou a Receita?
+3. As demais retenções que aparecem nas notas (SENAR, outras) seguem a mesma regra?
+4. A data do lançamento é a da baixa (recebimento), como hoje?
+
+**Situação atual do sistema:** o LCDPR usa sempre o valor líquido recebido. Podemos incluir uma opção em Administração › Configuração fiscal (modo "líquido" ou "bruto + despesa") e ajustar conforme a sua resposta.
+
+Obrigado.

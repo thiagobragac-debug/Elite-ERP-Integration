@@ -85,7 +85,7 @@ const KpiCard: React.FC<{
         marginBottom: 6,
       }}
     >
-      {label}
+      {label} <span style={{ opacity: 0.7 }}>· EXEMPLO</span>
     </div>
     <div
       style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}
@@ -160,11 +160,43 @@ export const TenantRegistration: React.FC = () => {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [aguardaConfirmacao, setAguardaConfirmacao] = useState(false);
+  const [reenvio, setReenvio] = useState<'idle' | 'enviando' | 'enviado' | 'erro'>('idle');
+
+  const reenviarConfirmacao = async () => {
+    setReenvio('enviando');
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim().toLowerCase(),
+    });
+    setReenvio(error ? 'erro' : 'enviado');
+  };
   const [tick, setTick] = useState(0);
   const { isAuthenticated, loginWithGoogle, registerTenant } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const planParam = searchParams.get('plan');
+  // Origem da conta: parâmetros utm_* do link e o site de onde o visitante veio (LAN-22).
+  const origem = (() => {
+    const o: Record<string, string> = {};
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'].forEach((k) => {
+      const v = searchParams.get(k);
+      if (v) {
+        o[k] = v.slice(0, 100);
+      }
+    });
+    try {
+      if (document.referrer) {
+        o.referrer = new URL(document.referrer).hostname.slice(0, 100);
+      }
+    } catch {
+      // referrer inválido: ignora
+    }
+    if (planParam) {
+      o.plano_link = planParam.slice(0, 100);
+    }
+    return o;
+  })();
   // `?plan=` leva o id do plano (estável, LAN-06); links antigos com o nome continuam valendo.
   const [requestedPlan, setRequestedPlan] = useState<string | null>(
     planParam && !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(planParam) ? planParam : null
@@ -244,6 +276,7 @@ export const TenantRegistration: React.FC = () => {
         fullName: fullName.trim(),
         companyName: companyName.trim(),
         planName: requestedPlan || undefined,
+        origem,
         termsVersion: TERMS_VERSION,
         telefone: soDigitos(whatsapp),
         estado,
@@ -261,7 +294,7 @@ export const TenantRegistration: React.FC = () => {
         ) {
           errorMsg = 'Este e-mail já está cadastrado em nosso sistema.';
         } else if (lowerMsg.includes('password should be at least 6 characters')) {
-          errorMsg = 'A senha deve conter pelo menos 6 caracteres.';
+          errorMsg = 'A senha é curta demais. Siga as regras de senha indicadas abaixo do campo.';
         } else if (
           lowerMsg.includes('rate limit exceeded') ||
           lowerMsg.includes('too many requests')
@@ -278,6 +311,7 @@ export const TenantRegistration: React.FC = () => {
 
         setErrorMessage(errorMsg);
       } else if (needsEmailConfirmation) {
+        setAguardaConfirmacao(true);
         setSuccessMessage(
           `Enviamos um link para ${email.trim().toLowerCase()}. Abra-o para ativar a conta e entrar.`
         );
@@ -793,6 +827,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               {/* Nome Completo */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
                 <label
+                  htmlFor="reg-nome"
                   style={{
                     fontSize: 11,
                     fontWeight: 700,
@@ -803,6 +838,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   SEU NOME
                 </label>
                 <input
+                  id="reg-nome"
                   type="text"
                   className="login-input"
                   placeholder="Nome Completo"
@@ -815,6 +851,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               {/* Empresa */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
                 <label
+                  htmlFor="reg-empresa"
                   style={{
                     fontSize: 11,
                     fontWeight: 700,
@@ -825,6 +862,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   FAZENDA / EMPRESA
                 </label>
                 <input
+                  id="reg-empresa"
                   type="text"
                   className="login-input"
                   placeholder="Nome da Fazenda"
@@ -839,6 +877,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             <div style={{ display: 'flex', gap: 14 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 2 }}>
                 <label
+                  htmlFor="reg-whatsapp"
                   style={{
                     fontSize: 11,
                     fontWeight: 700,
@@ -849,6 +888,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   WHATSAPP
                 </label>
                 <input
+                  id="reg-whatsapp"
                   type="tel"
                   inputMode="tel"
                   className="login-input"
@@ -861,6 +901,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
                 <label
+                  htmlFor="reg-uf"
                   style={{
                     fontSize: 11,
                     fontWeight: 700,
@@ -871,6 +912,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   ESTADO
                 </label>
                 <select
+                  id="reg-uf"
                   className="login-input"
                   value={estado}
                   onChange={(e) => setEstado(e.target.value)}
@@ -890,6 +932,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             {/* E-mail */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <label
+                htmlFor="reg-email"
                 style={{
                   fontSize: 11,
                   fontWeight: 700,
@@ -911,6 +954,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   }}
                 />
                 <input
+                  id="reg-email"
                   type="email"
                   className="login-input with-icon"
                   placeholder="seu@email.com.br"
@@ -925,6 +969,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             {/* Senha */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <label
+                htmlFor="reg-senha"
                 style={{
                   fontSize: 11,
                   fontWeight: 700,
@@ -946,6 +991,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   }}
                 />
                 <input
+                  id="reg-senha"
                   type={showPass ? 'text' : 'password'}
                   className="login-input with-icon"
                   placeholder="••••••••••"
@@ -1007,6 +1053,35 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               >
                 <span>✓</span> {successMessage}
               </motion.div>
+            )}
+
+            {aguardaConfirmacao && (
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>
+                Não chegou? Veja a caixa de spam ou{' '}
+                <button
+                  type="button"
+                  onClick={reenviarConfirmacao}
+                  disabled={reenvio === 'enviando' || reenvio === 'enviado'}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#00b865',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  reenviar o e-mail de confirmação
+                </button>
+                .{reenvio === 'enviado' && <span> E-mail reenviado.</span>}
+                {reenvio === 'erro' && (
+                  <span style={{ color: '#ef4444' }}>
+                    {' '}
+                    Não foi possível reenviar agora. Tente de novo em alguns minutos.
+                  </span>
+                )}
+              </div>
             )}
 
             <label

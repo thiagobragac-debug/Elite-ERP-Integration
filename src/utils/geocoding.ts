@@ -12,8 +12,10 @@ export const geocodeAddress = async (
     const response = await fetch(url, {
       headers: {
         'Accept-Language': 'pt-BR,pt;q=0.9',
-        // O Nominatim exige um User-Agent descritivo
-        'User-Agent': 'TauzeERP/1.0 (admin@eliteerp.com)',
+        // O Nominatim pede um identificador do aplicativo. Navegadores ignoram o cabeçalho User-Agent em fetch
+        // (é proibido alterá-lo) e enviam o Referer, que é o que a política do serviço aceita para apps web;
+        // por isso não colocamos e-mail de contato aqui.
+        'User-Agent': 'TauzeERP/1.0',
       },
     });
 

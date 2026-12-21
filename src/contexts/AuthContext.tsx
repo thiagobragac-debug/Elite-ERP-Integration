@@ -31,6 +31,7 @@ interface AuthContextType {
     /** WhatsApp com DDD e UF da fazenda (SAAS-14): contato do período de teste. */
     telefone?: string;
     estado?: string;
+    origem?: Record<string, string>;
   }) => Promise<{
     error: Error | AuthError | null;
     /** O Supabase exige confirmar o e-mail antes de entrar: não há sessão, a empresa é criada no primeiro acesso. */
@@ -181,6 +182,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     termsVersion?: string;
     telefone?: string;
     estado?: string;
+    origem?: Record<string, string>;
   }) => {
     try {
       // 1. Criar usuário no auth auth (gera o UUID)
@@ -192,6 +194,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             full_name: payload.fullName,
             ...(payload.termsVersion
               ? { terms_version: payload.termsVersion, terms_accepted_at: new Date().toISOString() }
+              : {}),
+            // origem da conta (UTM e site de referência), para saber de onde vêm os cadastros
+            ...(payload.origem && Object.keys(payload.origem).length > 0
+              ? { origem: payload.origem }
               : {}),
           },
         },
