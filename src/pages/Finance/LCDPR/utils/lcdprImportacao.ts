@@ -18,6 +18,8 @@ export const ORIGEM_PAGAR = 'CONTAS_PAGAR';
 export const ORIGEM_ADIANTAMENTO = 'ADIANTAMENTO';
 /** Despesa do insumo recebido em barter (a receita do grão usa ORIGEM_ADIANTAMENTO). origem_id = id da contrapartida. */
 export const ORIGEM_BARTER_INSUMO = 'BARTER_INSUMO';
+/** Despesa do valor retido pelo comprador na venda (Funrural etc.). origem_id = id da baixa/título da receita. */
+export const ORIGEM_RETENCAO = 'RETENCAO_VENDA';
 
 /**
  * TIPO_DOC do registro Q100 (leiaute 1.3): 1 nota fiscal, 2 fatura, 3 recibo, 4 contrato,
@@ -104,6 +106,11 @@ export interface ImportacaoParams {
    * valor_baixado = 0 e é ignorado acima). Omitir = empresa escolheu não lançar adiantamentos.
    */
   adiantamentos?: Row[];
+  /**
+   * Retenção do comprador por título de venda (Funrural etc.): fator = retido ÷ valor líquido do título (id do título).
+   * Só vale com opcoes.retencao = BRUTO_E_DESPESA (padrão, orientação da Receita, P&R nº 29 e 30).
+   */
+  retencoesPorTitulo?: Map<string, { fator: number; documento?: string | null }>;
   /** Decisões do contador (Configuração fiscal). Sem isto valem os padrões abaixo. */
   opcoes?: OpcoesImportacao;
 }
@@ -121,6 +128,10 @@ export interface OpcoesImportacao {
    * (numerário em trânsito) na data do recebimento. A despesa usa a natureza de adiantamento pago (padrão 29).
    */
   barter?: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
+  /** BRUTO_E_DESPESA (padrão, Receita nº 29/30): receita pelo bruto e a retenção como despesa na conta 999; LIQUIDO: só o recebido. */
+  retencao?: 'BRUTO_E_DESPESA' | 'LIQUIDO';
+  /** natureza (2 dígitos) da despesa de retenção (padrão 20: taxas, impostos e contribuições) */
+  naturezaRetencao?: string;
   /**
    * Parcela de financiamento (decisão do contador, padrão provisório): SO_JUROS lança só o juro (amortização
    * de principal não é despesa); PARCELA_INTEIRA lança tudo; NAO_LANCAR deixa as parcelas fora.
@@ -140,6 +151,8 @@ export interface ImportacaoResultado {
   financiamentoSoJuros: number;
   /** parcelas de financiamento deixadas de fora */
   financiamentoOmitido: number;
+  /** vendas com retenção do comprador lançadas como receita bruta + despesa (Receita nº 29/30) */
+  retencoesLancadas?: number;
 }
 
 /** Valor da parcela de financiamento que vai para o livro, conforme a opção do contador. */
@@ -281,6 +294,32 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
         tipo_documento: tipoDocumentoDoTitulo(x),
         tipo_lanc: tipo === 'R' ? 1 : 2,
       });
+
+      // Retenção do comprador (Funrural etc.): a receita sobe para o valor bruto da nota e o retido vira despesa na conta 999.
+      const ret =
+        tipo === 'R' && op.retencao !== 'LIQUIDO'
+          ? p.retencoesPorTitulo?.get(String(x.titulo_id ?? x.id))
+          : undefined;
+      if (ret && ret.fator > 0) {
+        const retido = Math.round(valor * ret.fator * 100) / 100;
+        if (retido > 0) {
+          const receita = r.linhas[r.linhas.length - 1];
+          receita.valor = Math.round((valor + retido) * 100) / 100;
+          r.linhas.push({
+            ...receita,
+            cod_conta_bancaria: '999',
+            tipo: 'D',
+            cod_natureza: op.naturezaRetencao || '20',
+            descricao: `Retenção do comprador na venda${x.descricao ? `: ${x.descricao}` : ''}`,
+            num_documento: numeroDocumento(ret.documento || x.documento),
+            valor: retido,
+            origem: ORIGEM_RETENCAO,
+            origem_id: x.id,
+            tipo_lanc: 2,
+          });
+          r.retencoesLancadas = (r.retencoesLancadas ?? 0) + 1;
+        }
+      }
     });
   };
 

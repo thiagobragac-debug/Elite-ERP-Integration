@@ -17,6 +17,7 @@ import {
   ORIGEM_BARTER_INSUMO,
   ORIGEM_PAGAR,
   ORIGEM_RECEBER,
+  ORIGEM_RETENCAO,
 } from './lcdprImportacao';
 
 export const ORIGENS_SINCRONIZAVEIS = [
@@ -24,6 +25,7 @@ export const ORIGENS_SINCRONIZAVEIS = [
   ORIGEM_PAGAR,
   ORIGEM_ADIANTAMENTO,
   ORIGEM_BARTER_INSUMO,
+  ORIGEM_RETENCAO,
 ];
 
 export interface Divergencia {
@@ -43,6 +45,9 @@ export interface PlanoSincronizacao {
 
 const dia = (v: unknown) => String(v ?? '').slice(0, 10);
 const texto = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+// A chave é origem + origem_id (índice único do banco): a receita da venda e a despesa da retenção do comprador
+// nascem do mesmo título e só se distinguem pela origem.
+const chaveDe = (r: Row) => `${String(r.origem)}:${String(r.origem_id)}`;
 const mesmoValor = (a: unknown, b: unknown) =>
   Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.005;
 
@@ -56,12 +61,12 @@ export const planejarSincronizacao = (p: {
   const existentes = p.existentes.filter(
     (e) => ORIGENS_SINCRONIZAVEIS.includes(String(e.origem)) && e.origem_id
   );
-  const porOrigem = new Map<string, Row>(existentes.map((e) => [String(e.origem_id), e]));
-  const chaves = new Set(p.desejados.map((d) => String(d.origem_id)));
+  const porOrigem = new Map<string, Row>(existentes.map((e) => [chaveDe(e), e]));
+  const chaves = new Set(p.desejados.map((d) => chaveDe(d)));
   const plano: PlanoSincronizacao = { novos: [], iguais: 0, divergentes: [], orfaos: [] };
 
   for (const d of p.desejados) {
-    const e = porOrigem.get(String(d.origem_id));
+    const e = porOrigem.get(chaveDe(d));
     if (!e) {
       plano.novos.push(d);
       continue;
@@ -99,7 +104,7 @@ export const planejarSincronizacao = (p: {
     }
   }
   plano.orfaos = existentes.filter(
-    (e) => Number(e.ano_calendario) === p.ano && !chaves.has(String(e.origem_id))
+    (e) => Number(e.ano_calendario) === p.ano && !chaves.has(chaveDe(e))
   );
   return plano;
 };

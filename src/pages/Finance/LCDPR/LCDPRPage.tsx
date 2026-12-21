@@ -635,6 +635,60 @@ export const LCDPRPage: React.FC = () => {
       const naturezaPorCategoria = new Map<string, string>(
         (cats || []).map((c: any) => [String(c.id), String(c.natureza_lcdpr)])
       );
+      // Retenção do comprador (Funrural): receita pelo bruto + despesa do retido (Receita, P&R nº 29 e 30).
+      // fator do título = retido da venda ÷ soma dos títulos (líquidos) da mesma nota/romaneio.
+      const retencoesPorTitulo = new Map<string, { fator: number; documento?: string | null }>();
+      if (cfgFiscal?.lcdpr_retencao_modo !== 'LIQUIDO') {
+        const unicos = (v: any[]) => [...new Set(v.filter(Boolean).map(String))];
+        const idsNota = unicos(combinados.receber.map((t) => t.nota_saida_id));
+        const idsRom = unicos(combinados.receber.map((t) => t.romaneio_id));
+        const notas = await porLotes<any>(idsNota, (lote) =>
+          supabase.from('notas_saida').select('id, numero_nota, funrural_retido').in('id', lote)
+        );
+        const roms = await porLotes<any>(idsRom, (lote) =>
+          supabase.from('romaneios').select('id, codigo, valor_funrural').in('id', lote)
+        );
+        const irmaosNota = await porLotes<any>(idsNota, (lote) =>
+          supabase
+            .from('contas_receber')
+            .select('id, nota_saida_id, romaneio_id, valor_total, status')
+            .in('nota_saida_id', lote)
+        );
+        const irmaosRom = await porLotes<any>(idsRom, (lote) =>
+          supabase
+            .from('contas_receber')
+            .select('id, nota_saida_id, romaneio_id, valor_total, status')
+            .in('romaneio_id', lote)
+        );
+        const somaPor = (rows: any[], campo: 'nota_saida_id' | 'romaneio_id') => {
+          const m = new Map<string, number>();
+          rows
+            .filter((t) => !/cancel/i.test(String(t.status)))
+            .forEach((t) => {
+              const k = String(t[campo]);
+              m.set(k, (m.get(k) || 0) + (Number(t.valor_total) || 0));
+            });
+          return m;
+        };
+        const somaNota = somaPor(irmaosNota, 'nota_saida_id');
+        const somaRom = somaPor(irmaosRom, 'romaneio_id');
+        const notaPorId = new Map<string, any>(notas.map((n) => [String(n.id), n]));
+        const romPorId = new Map<string, any>(roms.map((r) => [String(r.id), r]));
+        combinados.receber.forEach((t) => {
+          const rom = t.romaneio_id ? romPorId.get(String(t.romaneio_id)) : undefined;
+          const nota = t.nota_saida_id ? notaPorId.get(String(t.nota_saida_id)) : undefined;
+          const retido = Number(rom ? rom.valor_funrural : nota?.funrural_retido) || 0;
+          const soma = rom
+            ? somaRom.get(String(t.romaneio_id)) || 0
+            : somaNota.get(String(t.nota_saida_id)) || 0;
+          if (retido > 0 && soma > 0) {
+            retencoesPorTitulo.set(String(t.titulo_id ?? t.id), {
+              fator: retido / soma,
+              documento: nota?.numero_nota ?? t.documento ?? null,
+            });
+          }
+        });
+      }
       const resultado = montarLancamentosImportados({
         tenantId,
         ano: anoCalendario,
@@ -645,7 +699,9 @@ export const LCDPRPage: React.FC = () => {
         codImovelPorFazenda: codPorFazenda,
         jaImportados: new Set<string>(),
         adiantamentos: adiRes.data || [],
+        retencoesPorTitulo,
         opcoes: {
+          retencao: cfgFiscal?.lcdpr_retencao_modo,
           naturezaAdiantReceita: cfgFiscal?.lcdpr_natureza_adiant_receita,
           naturezaAdiantDespesa: cfgFiscal?.lcdpr_natureza_adiant_despesa,
           valorBase: cfgFiscal?.lcdpr_valor_base,

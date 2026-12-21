@@ -114,6 +114,7 @@ export const FiscalSettings: React.FC = () => {
       lcdpr_natureza_adiant_despesa: String(form.lcdpr_natureza_adiant_despesa || '').trim(),
       lcdpr_valor_base: form.lcdpr_valor_base,
       barter_lcdpr: form.barter_lcdpr,
+      lcdpr_retencao_modo: form.lcdpr_retencao_modo || 'BRUTO_E_DESPESA',
       financiamento_lcdpr: form.financiamento_lcdpr || 'SO_JUROS',
       contador_nome: String(form.contador_nome || '').trim() || null,
       contador_email: String(form.contador_email || '').trim() || null,
@@ -551,7 +552,7 @@ export const FiscalSettings: React.FC = () => {
             </Campo>
             <Campo
               rotulo="Barter recebido"
-              ajuda="Não houve dinheiro: por padrão não é lançado. Ao lançar, segue a orientação da Receita: a entrega do grão entra como receita e o insumo recebido como despesa, na data do recebimento, na conta 999 (numerário em trânsito)."
+              ajuda="Orientação da Receita (Perguntas e Respostas do LCDPR, nº 34): a entrega do grão entra como receita e o insumo recebido como despesa, na data do recebimento, na conta 999 (numerário em trânsito)."
             >
               <select
                 className="tauze-input"
@@ -559,10 +560,26 @@ export const FiscalSettings: React.FC = () => {
                 value={form.barter_lcdpr}
                 onChange={(e) => set('barter_lcdpr', e.target.value)}
               >
-                <option value="NAO_LANCAR">Não lançar (padrão)</option>
                 <option value="NA_RECEBIMENTO">
-                  Receita e despesa na data do recebimento (conta 999)
+                  Receita e despesa na data do recebimento, conta 999 (padrão)
                 </option>
+                <option value="NAO_LANCAR">Não lançar</option>
+              </select>
+            </Campo>
+            <Campo
+              rotulo="Valor retido pelo comprador (Funrural)"
+              ajuda="Orientação da Receita (nº 29 e 30): a receita da venda entra pelo valor bruto da nota e o valor retido pelo comprador entra como despesa, na conta 999, com o CPF/CNPJ do comprador e o número da nota. A opção 'só o líquido' deixa o Funrural fora do livro."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.lcdpr_retencao_modo || 'BRUTO_E_DESPESA'}
+                onChange={(e) => set('lcdpr_retencao_modo', e.target.value)}
+              >
+                <option value="BRUTO_E_DESPESA">
+                  Receita bruta e retenção como despesa (padrão)
+                </option>
+                <option value="LIQUIDO">Só o valor líquido recebido</option>
               </select>
             </Campo>
             <Campo

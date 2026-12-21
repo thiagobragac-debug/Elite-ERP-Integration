@@ -31,6 +31,8 @@ export interface ConfigFiscal {
   lcdpr_natureza_adiant_despesa: string;
   lcdpr_valor_base: 'PAGO' | 'TITULO';
   barter_lcdpr: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
+  /** FIN-02: receita pelo bruto + retenção do comprador como despesa (Receita nº 29/30) ou só o líquido recebido */
+  lcdpr_retencao_modo: 'BRUTO_E_DESPESA' | 'LIQUIDO';
   financiamento_lcdpr: 'SO_JUROS' | 'PARCELA_INTEIRA' | 'NAO_LANCAR';
   contador_nome: string | null;
   contador_email: string | null;
@@ -63,7 +65,8 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   lcdpr_natureza_adiant_receita: '01',
   lcdpr_natureza_adiant_despesa: '29',
   lcdpr_valor_base: 'PAGO',
-  barter_lcdpr: 'NAO_LANCAR',
+  barter_lcdpr: 'NA_RECEBIMENTO',
+  lcdpr_retencao_modo: 'BRUTO_E_DESPESA',
   financiamento_lcdpr: 'SO_JUROS',
   contador_nome: null,
   contador_email: null,

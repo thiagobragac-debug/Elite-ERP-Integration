@@ -76,3 +76,35 @@ describe('sincronização do LCDPR com o Financeiro', () => {
     expect(plano.novos).toHaveLength(1);
   });
 });
+
+describe('chave de sincronização = origem + origem_id (retenção do comprador)', () => {
+  it('receita e despesa de retenção do mesmo título não se confundem', () => {
+    const existente = {
+      id: 'e1',
+      origem: 'CONTAS_RECEBER',
+      origem_id: 'b1',
+      ano_calendario: 2026,
+      data_lancamento: '2026-06-10',
+      valor: 98500,
+      num_documento: null,
+      tipo_documento: 1,
+    };
+    const receita = { ...existente, id: undefined, valor: 100000 };
+    const retencao = {
+      ...receita,
+      origem: 'RETENCAO_VENDA',
+      tipo: 'D',
+      valor: 1500,
+    };
+    const plano = planejarSincronizacao({
+      ano: 2026,
+      existentes: [existente],
+      desejados: [receita, retencao],
+    });
+    expect(plano.divergentes).toHaveLength(1);
+    expect(plano.divergentes[0].patch.valor).toBe(100000);
+    expect(plano.novos).toHaveLength(1);
+    expect(plano.novos[0].origem).toBe('RETENCAO_VENDA');
+    expect(plano.orfaos).toHaveLength(0);
+  });
+});

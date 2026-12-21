@@ -34,6 +34,9 @@ export const combinarTitulosEBaixas = (e: EntradaBaixas): { receber: Row[]; paga
     }
     const linha: Row = {
       id: b.id,
+      titulo_id: b.titulo_id,
+      titulo_valor_total: t.valor_total,
+      romaneio_id: t.romaneio_id,
       descricao: t.descricao,
       categoria_id: t.categoria_id,
       fazenda_id: t.fazenda_id,
@@ -63,6 +66,6 @@ export const combinarTitulosEBaixas = (e: EntradaBaixas): { receber: Row[]; paga
 export const colunasTituloDaBaixa = (tabela: 'contas_pagar' | 'contas_receber'): string =>
   `id, descricao, categoria_id, fazenda_id, conta_bancaria_id, documento, ${
     tabela === 'contas_pagar'
-      ? 'fornecedor_id, nota_entrada_id, financiamento_id, valor_juros, valor_original'
-      : 'cliente_id, nota_saida_id'
+      ? 'fornecedor_id, nota_entrada_id, financiamento_id, valor_juros, valor_original, valor_total'
+      : 'cliente_id, nota_saida_id, romaneio_id, valor_total'
   }`;

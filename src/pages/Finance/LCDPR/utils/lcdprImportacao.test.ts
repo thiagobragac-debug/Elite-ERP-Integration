@@ -96,3 +96,81 @@ describe('parcela de financiamento no LCDPR (padrão provisório até o contador
     expect(r.linhas[0].valor).toBe(1120);
   });
 });
+
+describe('Funrural retido pelo comprador (FIN-02; Receita, P&R nº 29 e 30)', () => {
+  const venda = (extra: Record<string, unknown> = {}) => ({
+    id: 'b1',
+    titulo_id: 't1',
+    descricao: 'Boi gordo',
+    fazenda_id: null,
+    cliente_id: null,
+    data_recebimento: '2026-06-10',
+    valor_total: 98500,
+    valor_baixado: 98500,
+    documento: '1234',
+    categoria_id: 'c',
+    ...extra,
+  });
+  const comRetencao = new Map([['t1', { fator: 1500 / 98500, documento: '1234' }]]);
+  const naturezas = new Map([['c', '01']]);
+
+  it('padrão: receita pelo valor bruto (100.000) e retenção como despesa (1.500) na conta 999', () => {
+    const r = montarLancamentosImportados({
+      ...base,
+      receber: [venda()],
+      pagar: [],
+      naturezaPorCategoria: naturezas,
+      retencoesPorTitulo: comRetencao,
+    });
+    const receita = r.linhas.find((l) => l.tipo === 'R');
+    const despesa = r.linhas.find((l) => l.tipo === 'D');
+    expect(receita?.valor).toBe(100000);
+    expect(despesa).toMatchObject({
+      valor: 1500,
+      cod_conta_bancaria: '999',
+      cod_natureza: '20',
+      num_documento: '1234',
+      origem: 'RETENCAO_VENDA',
+      origem_id: 'b1',
+      tipo_lanc: 2,
+    });
+    expect(r.retencoesLancadas).toBe(1);
+  });
+
+  it('recebimento parcial: a retenção é proporcional ao que entrou', () => {
+    const r = montarLancamentosImportados({
+      ...base,
+      receber: [venda({ valor_baixado: 49250 })],
+      pagar: [],
+      naturezaPorCategoria: naturezas,
+      retencoesPorTitulo: comRetencao,
+    });
+    expect(r.linhas.find((l) => l.tipo === 'R')?.valor).toBe(50000);
+    expect(r.linhas.find((l) => l.tipo === 'D')?.valor).toBe(750);
+  });
+
+  it('modo LIQUIDO mantém só o valor recebido, sem despesa', () => {
+    const r = montarLancamentosImportados({
+      ...base,
+      receber: [venda()],
+      pagar: [],
+      naturezaPorCategoria: naturezas,
+      retencoesPorTitulo: comRetencao,
+      opcoes: { retencao: 'LIQUIDO' },
+    });
+    expect(r.linhas).toHaveLength(1);
+    expect(r.linhas[0].valor).toBe(98500);
+  });
+
+  it('venda sem retenção não gera despesa', () => {
+    const r = montarLancamentosImportados({
+      ...base,
+      receber: [venda()],
+      pagar: [],
+      naturezaPorCategoria: naturezas,
+      retencoesPorTitulo: new Map(),
+    });
+    expect(r.linhas).toHaveLength(1);
+    expect(r.linhas[0].valor).toBe(98500);
+  });
+});
