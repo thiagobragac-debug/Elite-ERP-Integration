@@ -394,12 +394,14 @@ export const FleetManagement: React.FC = () => {
     return [
       {
         label: 'Frota Cadastrada',
-        value: total > 0 ? total : '0',
+        value: frotaUtil,
         icon: Truck,
         color: total > 0 ? 'hsl(var(--brand))' : '#94a3b8',
         progress: 100,
         trend: 'none' as const,
-        change: total > 0 ? `${emOperacao} em operação` : 'Sem máquinas',
+        change:
+          `${emOperacao} em operação` +
+          (baixadas > 0 ? ` · ${formatPlural(baixadas, 'baixada', 'baixadas')}` : ''),
         periodLabel: 'Frota Geral',
         sparkline: [],
       },
@@ -428,12 +430,17 @@ export const FleetManagement: React.FC = () => {
       },
       {
         label: 'Disponibilidade',
-        value: total > 0 ? `${disponibilidade.toFixed(1)}%` : '0%',
+        value: frotaUtil > 0 ? `${disponibilidade.toFixed(1)}%` : '---',
         icon: CheckCircle,
-        color: total > 0 ? '#10b981' : '#94a3b8',
+        color: frotaUtil > 0 ? '#10b981' : '#94a3b8',
         progress: disponibilidade,
-        trend: disponibilidade >= 80 ? ('up' as const) : ('down' as const),
-        change: total > 0 ? 'Aptas a trabalhar agora' : 'Sem dados',
+        trend:
+          frotaUtil === 0
+            ? ('none' as const)
+            : disponibilidade >= 80
+              ? ('up' as const)
+              : ('down' as const),
+        change: frotaUtil > 0 ? 'Aptas a trabalhar agora' : 'Nenhuma máquina ativa',
         periodLabel: 'Situação atual',
         sparkline: [],
       },
@@ -1317,6 +1324,24 @@ export const FleetManagement: React.FC = () => {
                             <Edit3 size={14} />
                           </button>
                         )}
+                        {podeEscrever &&
+                          (m.data_baixa ? (
+                            <button
+                              className="action-icon-btn info"
+                              onClick={() => desfazerBaixa(m)}
+                              title="Desfazer baixa"
+                            >
+                              <Undo2 size={14} />
+                            </button>
+                          ) : (
+                            <button
+                              className="action-icon-btn edit"
+                              onClick={() => setMaquinaBaixa({ id: m.id, nome: m.nome })}
+                              title="Dar baixa (venda, sucata, perda)"
+                            >
+                              <PackageX size={14} />
+                            </button>
+                          ))}
                         {podeExcluir && (
                           <button
                             className="action-icon-btn delete"

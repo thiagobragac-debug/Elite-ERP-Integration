@@ -105,9 +105,7 @@ const getMachineSchema = (unidadeMedida: string, ehImplemento = false) => {
         : z.string().optional(),
     chassi:
       unidadeMedida === 'horas' && !ehImplemento
-        ? z
-            .string()
-            .min(3, 'Chassi/Série é altamente recomendado para maquinário (mín 3 caracteres).')
+        ? z.string().min(3, 'Informe o chassi ou número de série (mín. 3 caracteres).')
         : z.string().optional(),
     status: z.enum(['active', 'maintenance', 'broken', 'inactive', 'reforming']),
     propriedade: z.string().min(1, 'A Propriedade é obrigatória.'),
