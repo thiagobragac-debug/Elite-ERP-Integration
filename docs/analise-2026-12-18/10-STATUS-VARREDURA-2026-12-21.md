@@ -272,3 +272,10 @@ Sem sinal foi simulado no navegador do computador, não em celular no campo; Apa
 - Baixa por abate, roubo e doação conferidas pela tela; nascimento com data, lote e pasto conferido no banco; nomes de lote no Mover sem sinal; aviso "Sem sinal" na lista de animais (não reproduzido na tela); ícone da janela de baixa.
 - Varredura de funções com permissão do usuário: um caso (`tenants_reativa_apos_pagamento`). Migração `20270422200000_reativacao_grava_auditoria.sql` testada com ROLLBACK e **não aplicada**.
 - Para publicar: definir `VITE_PRIVACY_EMAIL` (o build de produção recusa sem ele).
+
+### Sexta rodada (22/12)
+
+- Migração `20270422200000` (gatilho de reativação) **aplicada** e conferida com ROLLBACK.
+- A conta guardada no aparelho é relida quando o sinal volta (teste automático).
+- Sete ações do Modo Campo conferidas em tela de 375 px (simulada); aviso "Sem sinal" da lista de animais reproduzido.
+- Teste em celular real: roteiro em `11-ROTEIRO-CELULAR-E-PUBLICACAO.md`; depende de publicar.

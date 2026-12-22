@@ -20,6 +20,7 @@ import React, {
   useContext,
   useState,
   useCallback,
+  useRef,
   useMemo,
   type ReactNode,
   useEffect,
@@ -184,13 +185,19 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     [setGlobalMode]
   );
 
+  // a conta na tela veio da cópia do aparelho: reler quando o sinal voltar
+  const daCopia = useRef(false);
+
   // ── Data fetching ──────────────────────────────────────────────────────────
   const fetchData = useCallback(
     async (signal?: AbortSignal) => {
       if (!user) {
         return;
       }
-      setLoading(true);
+      // relendo por cima da cópia: sem spinner, para não fechar o que a pessoa está preenchendo
+      if (!daCopia.current) {
+        setLoading(true);
+      }
 
       const acessoSuporte = lerAcessoSuporte();
 
@@ -216,6 +223,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             : null
         );
         setLoading(false);
+        daCopia.current = true;
         return true;
       };
       if (semRede() && (await restaurar())) {
@@ -507,6 +515,8 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           setActiveFarmState(null);
         }
       }
+      // eslint-disable-next-line require-atomic-updates -- chegou dado do servidor: a tela deixa de ser cópia
+      daCopia.current = false;
       setLoading(false);
     },
     // Depende só do ID: o objeto `user` é recriado a cada renovação de token/foco da janela, e isso
@@ -538,6 +548,17 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
     });
     return () => controller.abort();
+  }, [fetchData]);
+
+  // voltou o sinal: troca a cópia do aparelho pelos dados atuais (permissões, plano, fazendas)
+  useEffect(() => {
+    const aoVoltarSinal = () => {
+      if (daCopia.current) {
+        fetchData();
+      }
+    };
+    window.addEventListener('online', aoVoltarSinal);
+    return () => window.removeEventListener('online', aoVoltarSinal);
   }, [fetchData]);
 
   // Sincroniza a simulação de inquilino entre abas em tempo real
