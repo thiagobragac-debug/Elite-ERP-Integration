@@ -169,7 +169,20 @@ export const TransferenciasEmTransito: React.FC = () => {
             </div>
           ),
         },
-        { header: 'Situação', accessor: (d: Transferencia) => ROTULO_STATUS[d.status] },
+        {
+          header: 'Situação',
+          accessor: (d: Transferencia) => {
+            // EST-26: transferência parada em trânsito precisa chamar atenção
+            const dias = Math.floor((Date.now() - new Date(d.enviado_em).getTime()) / 86400000);
+            return d.status === 'EM_TRANSITO' && dias >= 3 ? (
+              <span style={{ color: '#b45309', fontWeight: 600 }}>
+                {ROTULO_STATUS[d.status]} há {dias} dias
+              </span>
+            ) : (
+              ROTULO_STATUS[d.status]
+            );
+          },
+        },
         {
           header: 'Ações',
           accessor: (d: Transferencia) => (

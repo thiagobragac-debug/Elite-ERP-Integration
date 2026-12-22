@@ -1,3 +1,4 @@
+import { fetchAllRows } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -490,15 +491,24 @@ export const MovementManagement: React.FC = () => {
       }
     }
 
-    const { data, error } = await query
+    // EST-28: o servidor entrega no máximo 1.000 linhas por vez; percorre todas as páginas
+    const ordenada = query
       .order('data_movimentacao', { ascending: false })
       .order('created_at', { ascending: false })
-      .limit(5000);
-    toast.dismiss(loadingToast);
-
-    if (error) {
+      .order('id');
+    let data: any[];
+    try {
+      data = await fetchAllRows<any>((de, ate) => ordenada.range(de, ate), 1000, 50000);
+    } catch {
+      toast.dismiss(loadingToast);
       toast.error('Erro ao buscar dados para exportação');
       return;
+    }
+    toast.dismiss(loadingToast);
+    if (data.length >= 50000) {
+      toast('A exportação traz só as primeiras 50.000 linhas. Reduza o período.', {
+        duration: 8000,
+      });
     }
 
     const exportData = (data || []).map((item: any) => ({

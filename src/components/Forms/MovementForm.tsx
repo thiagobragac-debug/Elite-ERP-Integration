@@ -416,6 +416,17 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         );
         return;
       }
+      // EST-22: sem lote/animal o custo não chega a ninguém; só passa como despesa geral explicada.
+      if (
+        formData.centro_custo === 'bovinocultura' &&
+        !formData.apropriar_custo &&
+        String(formData.observacao || '').trim().length < 10
+      ) {
+        showValidationAlert(
+          'Escolha o lote ou o animal que recebeu o material. Se for despesa geral da fazenda, explique nas observações (mínimo de 10 caracteres).'
+        );
+        return;
+      }
       if (formData.centro_custo === 'frota' && !formData.maquina_id) {
         showValidationAlert('Escolha a máquina que consumiu o material.');
         return;

@@ -1,3 +1,4 @@
+import { useConfirm } from '../../contexts/ConfirmContext';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -64,6 +65,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 }) => {
   const { activeTenantId, activeCompany, activeFarm, companies } = useTenant();
   const centrosCusto = useCentrosCusto();
+  const { confirm } = useConfirm();
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [funruralAtivo, setFunruralAtivo] = useState(false);
@@ -737,9 +739,12 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             docsCliente.size > 0 &&
             !docsCliente.has(destDoc0) &&
             !emitidaPelaEmpresa &&
-            !window.confirm(
-              `Esta nota é destinada a ${nfe.dest?.xNome || ''} (${destDoc0}), não à sua empresa. Importar mesmo assim?`
-            )
+            !(await confirm({
+              title: 'Nota de outro destinatário',
+              description: `Esta nota é destinada a ${nfe.dest?.xNome || ''} (${destDoc0}), não à sua empresa. Importar mesmo assim?`,
+              confirmText: 'Importar',
+              cancelText: 'Cancelar',
+            }))
           ) {
             toast.dismiss(loadingToast);
             return;
@@ -748,7 +753,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
         // Avisa sobre warnings não-fatais
         if (nfe.warnings?.length) {
-          nfe.warnings.forEach((w) => toast(w, { icon: 'âš ï¸' }));
+          nfe.warnings.forEach((w) => toast(w, { icon: '⚠️' }));
         }
 
         // Preenche os campos do formulário com dados reais da NF-e
@@ -934,9 +939,12 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       if (
         !isServiceInvoice &&
         Math.abs(totalNota - esperado) > 0.05 &&
-        !window.confirm(
-          `O total da nota (R$ ${totalNota.toFixed(2)}) não fecha com os itens (R$ ${esperado.toFixed(2)}). Lançar assim mesmo?`
-        )
+        !(await confirm({
+          title: 'Total não confere',
+          description: `O total da nota (R$ ${totalNota.toFixed(2)}) não fecha com os itens (R$ ${esperado.toFixed(2)}). Lançar assim mesmo?`,
+          confirmText: 'Lançar',
+          cancelText: 'Revisar',
+        }))
       ) {
         return;
       }

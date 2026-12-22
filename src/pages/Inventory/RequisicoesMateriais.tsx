@@ -241,26 +241,28 @@ export const RequisicoesMateriais: React.FC = () => {
             {(r.itens || []).map((i: any) => (
               <li key={i.produto_id}>
                 {i.nome}: {i.quantidade} {i.unidade}
-                {r.status !== 'ABERTA' ? ` (atendido ${i.quantidade_atendida})` : ''}
+                {r.status !== 'ABERTA' ? ` (atendido ${i.quantidade_atendida ?? 0})` : ''}
               </li>
             ))}
           </ul>
-          {podeAtender && r.status === 'ABERTA' && (
+          {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 className="tauze-btn tauze-btn-primary"
                 disabled={!depositoAtend || decidir.isPending}
                 onClick={() => decidir.mutate({ id: r.id, recusar: false })}
               >
-                Atender
+                {r.status === 'PARCIAL' ? 'Atender o restante' : 'Atender'}
               </button>
-              <button
-                className="tauze-btn tauze-btn-secondary"
-                disabled={decidir.isPending}
-                onClick={() => decidir.mutate({ id: r.id, recusar: true })}
-              >
-                Recusar
-              </button>
+              {r.status === 'ABERTA' && (
+                <button
+                  className="tauze-btn tauze-btn-secondary"
+                  disabled={decidir.isPending}
+                  onClick={() => decidir.mutate({ id: r.id, recusar: true })}
+                >
+                  Recusar
+                </button>
+              )}
             </div>
           )}
         </div>
