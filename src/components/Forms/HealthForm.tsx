@@ -698,6 +698,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       };
       await onSubmit(payload);
       clearDraft();
+    } catch {
+      // o erro já foi mostrado por quem grava: o formulário fica aberto com tudo preenchido
     } finally {
       setLoading(false);
     }

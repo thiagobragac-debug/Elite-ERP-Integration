@@ -190,7 +190,8 @@ export const CampoReceituario: React.FC<{
       </datalist>
       {exigem.length > 0 && (
         <span style={{ fontSize: 11, color: faltando ? '#dc2626' : '#64748b' }}>
-          Exige receita veterinária cadastrada: {exigem.map((p) => p.nome).join(', ')}.
+          Exige receita veterinária cadastrada: {exigem.map((p) => p.nome).join(', ')}. Cadastre em
+          Sanidade, no botão Reservas e receitas.
         </span>
       )}
     </div>

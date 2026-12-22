@@ -451,6 +451,16 @@ export const InventoryManagement: React.FC = () => {
         fabricante: data.tipo === 'servico' ? null : String(data.fabricante || '').trim() || null,
         armazenagem: data.tipo === 'servico' ? null : data.armazenagem || null,
         exige_receita: data.tipo === 'servico' ? false : !!data.exige_receita,
+        proibido_lactacao: data.tipo === 'servico' ? false : !!data.proibido_lactacao,
+        // só as vias preenchidas: { "SC": { "abate": 35 } }
+        carencias_via:
+          data.tipo === 'servico'
+            ? {}
+            : Object.fromEntries(
+                Object.entries((data.carencias_via ?? {}) as Record<string, { abate?: unknown }>)
+                  .filter(([, v]) => Number(v?.abate) > 0)
+                  .map(([via, v]) => [via, { abate: Math.trunc(Number(v.abate)) }])
+              ),
         tipo_combustivel: data.tipo === 'servico' ? null : data.tipo_combustivel || null,
       };
 
@@ -514,6 +524,8 @@ export const InventoryManagement: React.FC = () => {
           'fabricante',
           'armazenagem',
           'exige_receita',
+          'proibido_lactacao',
+          'carencias_via',
           'tipo_combustivel',
         ]) {
           delete campos[campo];

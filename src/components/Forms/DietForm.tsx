@@ -495,6 +495,15 @@ export const DietForm: React.FC<DietFormProps> = ({
       return;
     }
     setStepError(null);
+    // Formulação que não fecha 100% fica bloqueada: salva o rascunho, mas não entra no trato.
+    const somaPct = preenchidos.reduce((t, i) => t + (Number(i.quantidade) || 0), 0);
+    const incompleta = form.tipo !== 'Sal Mineral' && Math.abs(somaPct - 100) > 0.5;
+    if (incompleta && form.status === 'active') {
+      toast(
+        `A formulação soma ${somaPct.toFixed(1)}%: a dieta foi salva como Bloqueada até fechar 100%.`,
+        { icon: '⚠️', duration: 8000 }
+      );
+    }
     onSubmit({
       nome: form.nome,
       tipo: form.tipo,
@@ -502,7 +511,7 @@ export const DietForm: React.FC<DietFormProps> = ({
       custo_por_kg: form.custo_por_kg,
       percentual_ms: form.percentual_ms,
       descricao: form.descricao,
-      status: form.status,
+      status: incompleta ? 'inactive' : form.status,
       data_vigencia: form.data_vigencia || null,
       vigencia_bloqueante: form.vigencia_bloqueante,
       pb: form.pb,

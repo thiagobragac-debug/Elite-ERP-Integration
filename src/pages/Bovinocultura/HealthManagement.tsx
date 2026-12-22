@@ -863,7 +863,7 @@ export const HealthManagement: React.FC = () => {
           status: data.status,
         };
       });
-      saveHealthMutation.mutate(comReforco(data, payload));
+      await saveHealthMutation.mutateAsync(comReforco(data, payload));
     } else {
       const payload = {
         tipo: data.tipo,
@@ -890,7 +890,7 @@ export const HealthManagement: React.FC = () => {
         observacao: data.observacao,
         status: data.status,
       };
-      saveHealthMutation.mutate(payload);
+      await saveHealthMutation.mutateAsync(payload);
     }
   };
 

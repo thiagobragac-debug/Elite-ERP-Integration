@@ -136,6 +136,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       fabricante: '',
       armazenagem: '',
       exige_receita: false,
+      proibido_lactacao: false,
+      carencias_via: {} as Record<string, { abate?: string | number }>,
       tipo_combustivel: '',
       categoria_mercado: '',
       codigo_servico_lc116: '',
@@ -412,6 +414,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         fabricante: initialData.fabricante || '',
         armazenagem: initialData.armazenagem || '',
         exige_receita: !!initialData.exige_receita,
+        proibido_lactacao: !!initialData.proibido_lactacao,
+        carencias_via: initialData.carencias_via ?? {},
         tipo_combustivel: initialData.tipo_combustivel || '',
         categoria_mercado: initialData.categoria_mercado || '',
         codigo_servico_lc116: initialData.codigo_servico_lc116 || '',
@@ -1040,6 +1044,43 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       {formData.tipo === 'produto' && (
         <section className="tauze-form-section" data-testid="produto-farmacia-sanidade">
           <div className="tauze-input-grid">
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                Carência de abate por via (se maior que a geral)
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
+                {['IM', 'SC', 'IV', 'ORAL', 'TOPICO'].map((via) => (
+                  <input
+                    key={via}
+                    className="tauze-input"
+                    type="number"
+                    min={0}
+                    aria-label={`Carência de abate pela via ${via}`}
+                    placeholder={via}
+                    value={formData.carencias_via?.[via]?.abate ?? ''}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        carencias_via: {
+                          ...formData.carencias_via,
+                          [via]: { abate: e.target.value },
+                        },
+                      })
+                    }
+                  />
+                ))}
+              </div>
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={!!formData.proibido_lactacao}
+                  onChange={(e) =>
+                    setFormData({ ...formData, proibido_lactacao: e.target.checked })
+                  }
+                />{' '}
+                Não usar em vaca em lactação
+              </label>
+            </div>
             <div className="tauze-field-group">
               <label className="tauze-label">
                 <input

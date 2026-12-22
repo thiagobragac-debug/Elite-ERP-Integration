@@ -341,7 +341,7 @@ export const NutritionManagement: React.FC = () => {
         });
         if (ok) {
           ({ data, error, status } = await enviar(
-            payloads.map((p) => ({ ...p, confirmar_desvio: true }))
+            payloads.map((p) => ({ ...p, confirmar_desvio: true, confirmar_ms: true }))
           ));
         }
       }

@@ -268,7 +268,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       // Um depósito por insumo (NUT-06): agrupa os produtos por depósito e consulta cada grupo.
       const porDeposito: Record<string, string[]> = {};
       produtoIds.forEach((pid) => {
-        const dep = depositoPorInsumo[pid] || ultimoDeposito[pid] || depositoId;
+        const dep = depositoPorInsumo[pid] || depositoId || ultimoDeposito[pid];
         (porDeposito[dep] = porDeposito[dep] || []).push(pid);
       });
       const next: Record<string, SaldoInsumo> = {};
@@ -1042,8 +1042,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               quantidade: isNaN(qtdInsumo) ? 0 : qtdInsumo,
               deposito_id:
                 depositoPorInsumo[String(comp.produto_id)] ||
-                ultimoDeposito[String(comp.produto_id)] ||
                 depositoId ||
+                ultimoDeposito[String(comp.produto_id)] ||
                 comp.deposito_id ||
                 null,
               custo_medio: comp.custo_medio || 0,

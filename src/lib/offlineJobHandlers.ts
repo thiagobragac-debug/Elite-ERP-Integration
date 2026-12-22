@@ -298,6 +298,7 @@ export const executarTratoNutricao: JobHandler = async (job) => {
           motivo_repeticao: 'lançado sem sinal',
           ...(item as object),
           confirmar_desvio: true,
+          confirmar_ms: true,
         })),
         p_tenant_id: p.tenantId,
         p_fazenda_id: p.fazendaId,
