@@ -11,6 +11,8 @@ export interface DadosChegada {
   peso_chegada_kg: number | null;
   animais_mortos: string[];
   observacao: string | null;
+  /** Prazo do recebimento em dias (venda/abate). */
+  prazo_dias?: number;
 }
 
 interface RomaneioChegadaModalProps {
@@ -43,6 +45,7 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
   const [data, setData] = useState(hojeISO());
   const [peso, setPeso] = useState('');
   const [obs, setObs] = useState('');
+  const [prazo, setPrazo] = useState('30');
   const [mortos, setMortos] = useState<Set<string>>(new Set());
 
   const { data: animais = [], isLoading } = useQuery({
@@ -270,6 +273,23 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
           </span>
         </div>
 
+        {romaneio.tipo_destino !== 'TRANSFERENCIA' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <label htmlFor="chegada-prazo" style={rotulo}>
+              Prazo para receber (dias)
+            </label>
+            <input
+              id="chegada-prazo"
+              className="tauze-input"
+              type="number"
+              min={0}
+              max={720}
+              value={prazo}
+              onChange={(e) => setPrazo(e.target.value)}
+            />
+          </div>
+        )}
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <label htmlFor="chegada-obs" style={rotulo}>
             Observações <span style={{ fontWeight: 500 }}>(opcional)</span>
@@ -306,6 +326,9 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
                 peso_chegada_kg: pesoNum,
                 animais_mortos: [...mortos],
                 observacao: obs.trim() || null,
+                ...(romaneio.tipo_destino !== 'TRANSFERENCIA' && prazo.trim()
+                  ? { prazo_dias: Math.max(0, parseInt(prazo, 10) || 0) }
+                  : {}),
               })
             }
             style={{ textTransform: 'none', fontWeight: 700, opacity: !valido || saving ? 0.6 : 1 }}

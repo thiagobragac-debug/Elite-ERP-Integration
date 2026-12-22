@@ -123,6 +123,25 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           return;
         }
       }
+      // Abate/venda: o gado sai por romaneio antes de encerrar o curral (o servidor exige).
+      if ((destination === 'ABATE' || destination === 'VENDA') && selectedPen?.lote_id) {
+        const { count } = await supabase
+          .from('animais')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('lote_id', selectedPen.lote_id)
+          .is('deleted_at', null)
+          .or('status.ilike.ativo,status.ilike.quarentena');
+        if (count) {
+          toast(
+            `O lote ainda tem ${count} animal(is): monte o romaneio antes de encerrar o curral.`,
+            { icon: '🚚', duration: 8000 }
+          );
+          onClose();
+          navigate(`/bovinocultura/romaneios?lote=${selectedPen.lote_id}`);
+          return;
+        }
+      }
       await onCheckOut({
         id: selectedPenId,
         lote_id: selectedPen?.lote_id ?? null,
@@ -650,7 +669,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   {destination === 'PASTO'
                     ? 'Os animais saem do lote e voltam ao rebanho ativo (sem lote).'
                     : destination === 'ABATE'
-                      ? 'Os animais continuam no lote até o romaneio de embarque. O abate é bloqueado se houver animal em carência.'
+                      ? 'Primeiro monte o romaneio de embarque; o curral só encerra depois que os animais saírem. O abate é bloqueado se houver animal em carência.'
                       : 'Os animais não são alterados; atualize o status deles no módulo de animais.'}
                 </div>
                 {bloqueioCarencia && (

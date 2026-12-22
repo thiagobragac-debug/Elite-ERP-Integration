@@ -61,6 +61,16 @@ function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
   return s !== 'MACHO';
 }
 
+/** Cobertura em fêmea abaixo da idade mínima da fazenda: nem aparece na lista (o servidor recusaria). */
+function abaixoDaIdade(animal: any, tipo: string, minimoMeses: number): boolean {
+  if ((tipo !== 'IATF' && tipo !== 'Monta') || !animal.data_nascimento || !(minimoMeses > 0)) {
+    return false;
+  }
+  const limite = new Date(`${animal.data_nascimento}T12:00:00`);
+  limite.setMonth(limite.getMonth() + minimoMeses);
+  return limite > new Date(`${hojeBrasilia()}T12:00:00`);
+}
+
 /**
  * Motivo pelo qual a matriz NÃO deve entrar por padrão no manejo. Só vale para
  * rodadas de cobertura (IATF/Monta): fêmea prenha, ou parida há menos que o
@@ -90,7 +100,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 }) => {
   const { applyFarmFilter } = useFarmFilter();
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
-  const { diasMinimosPosParto, diasGestacao } = useParametrosPecuaria();
+  const { diasMinimosPosParto, diasGestacao, idadeMinimaCoberturaMeses } = useParametrosPecuaria();
   // BOV-B-02: uma dose de sêmen e os fármacos aplicados, por matriz, com baixa no estoque.
   const [semen, setSemen] = useState({ produtoId: '', depositoId: '' });
   const [itens, setItens] = useState<ItemDoLote[]>([]);
@@ -204,7 +214,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 (parte) =>
                   supabase
                     .from('animais')
-                    .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
+                    .select('id, brinco, raca, categoria, fase_atual, aptidao_id, data_nascimento')
                     .in('id', parte)
                     .eq('sexo', 'F')
                     .eq('tenant_id', tenantId)
@@ -217,7 +227,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
             (from, to) =>
               supabase
                 .from('animais')
-                .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
+                .select('id, brinco, raca, categoria, fase_atual, aptidao_id, data_nascimento')
                 .eq('lote_id', lotId)
                 .ilike('status', 'ativo')
                 .eq('sexo', 'F')
@@ -360,7 +370,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       return;
     }
 
-    const selectedAnimals = lotAnimals.filter((a) => a.selected);
+    const selectedAnimals = lotAnimals.filter(
+      (a) => a.selected && !abaixoDaIdade(a, eventType, idadeMinimaCoberturaMeses)
+    );
     if (selectedAnimals.length === 0) {
       toast.error('Nenhuma matriz selecionada para o lote.');
       return;
@@ -508,7 +520,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
         ? animaisAlerta?.rotulo || 'alerta'
         : lots.find((l) => l.id === selectedLotId)?.nome || 'Lote';
 
-    const selectedCount = lotAnimals.filter((a) => a.selected).length;
+    const selectedCount = lotAnimals.filter(
+      (a) => a.selected && !abaixoDaIdade(a, eventType, idadeMinimaCoberturaMeses)
+    ).length;
 
     if (eventType === 'IATF') {
       summary = `Você está prestes a aplicar IATF${protocolo ? ` (${protocolo})` : ''} em ${selectedCount} matrizes selecionadas do ${lotName}${touro ? ` usando sêmen ${touro}` : ''}.`;
@@ -524,6 +538,14 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
     return { summary, predictedDate };
   }, [eventType, eventDate, protocolo, touro, inseminador, lots, lotAnimals]);
+
+  // Abaixo da idade mínima não entra em cobertura: sai da lista e vira um aviso só.
+  const visiveis = lotAnimals.filter(
+    (a) => !abaixoDaIdade(a, eventType, idadeMinimaCoberturaMeses)
+  );
+  const foraDaIdade = lotAnimals.filter((a) =>
+    abaixoDaIdade(a, eventType, idadeMinimaCoberturaMeses)
+  );
 
   return (
     <SidePanel
@@ -549,7 +571,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
             ? `Configurar para ${lotAnimalCount} Animais`
             : 'Selecione um lote'
           : step === 2
-            ? `Lançar para ${lotAnimals.filter((a) => a.selected).length} matrizes selecionadas`
+            ? `Lançar para ${visiveis.filter((a) => a.selected).length} matrizes selecionadas`
             : 'Concluir e Fechar'
       }
       hideSubmit={step === 1 && !selectedLotId}
@@ -611,7 +633,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                         padding: '16px',
                         borderRadius: '16px',
                         border: `1.5px solid ${isSelected ? 'hsl(var(--brand))' : 'hsl(var(--border))'}`,
-                        background: isSelected ? 'hsl(var(--brand)/0.05)' : 'white',
+                        background: isSelected ? 'hsl(var(--brand)/0.05)' : 'hsl(var(--bg-card))',
                         display: 'flex',
                         alignItems: 'center',
                         gap: '16px',
@@ -720,7 +742,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                           padding: '10px',
                           borderRadius: '10px',
                           border: `1px solid ${eventType === type ? 'hsl(var(--brand))' : 'hsl(var(--border))'}`,
-                          background: eventType === type ? 'hsl(var(--brand))' : 'white',
+                          background:
+                            eventType === type ? 'hsl(var(--brand))' : 'hsl(var(--bg-card))',
                           color: eventType === type ? 'white' : 'hsl(var(--text-muted))',
                           fontSize: '11px',
                           fontWeight: 800,
@@ -1018,6 +1041,15 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 )}
 
                 {/* TABELA DE CHECKLIST INDIVIDUAL */}
+                {foraDaIdade.length > 0 && (
+                  <div
+                    role="status"
+                    style={{ gridColumn: 'span 4', fontSize: 12, color: '#b45309' }}
+                  >
+                    {foraDaIdade.length} fêmea(s) abaixo de {idadeMinimaCoberturaMeses} meses fora
+                    da lista: {foraDaIdade.map((a) => a.brinco).join(', ')}
+                  </div>
+                )}
                 {lotAnimals.length > 0 && (
                   <div style={{ gridColumn: 'span 2', marginTop: '16px' }}>
                     <div
@@ -1030,7 +1062,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     >
                       <label className="tauze-label">
                         <Target size={14} /> Lista de Matrizes (
-                        {lotAnimals.filter((a) => a.selected).length} de {lotAnimals.length}{' '}
+                        {visiveis.filter((a) => a.selected).length} de {visiveis.length}{' '}
                         selecionadas)
                       </label>
                       <button
@@ -1048,9 +1080,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                           cursor: 'pointer',
                         }}
                       >
-                        {lotAnimals.every((a) => a.selected)
-                          ? 'Desmarcar Todas'
-                          : 'Selecionar Todas'}
+                        {visiveis.every((a) => a.selected) ? 'Desmarcar Todas' : 'Selecionar Todas'}
                       </button>
                     </div>
 
@@ -1071,7 +1101,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                         style={{ flex: 1 }}
                       />
                       <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                        Lidas {lidos.size} de {lotAnimals.filter((a) => a.selected).length}
+                        Lidas {lidos.size} de {visiveis.filter((a) => a.selected).length}
                       </span>
                     </div>
                     {leituraMsg && (
@@ -1088,7 +1118,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                       }}
                     >
                       <ModernTable
-                        data={lotAnimals}
+                        data={visiveis}
                         hideHeader={false}
                         emptyState={<></>}
                         columns={[

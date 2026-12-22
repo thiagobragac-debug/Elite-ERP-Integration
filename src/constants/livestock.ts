@@ -521,7 +521,7 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     diasMinimosPosParto: Math.round(
       numEntre(c.diasMinimosPosParto, 0, 120, DIAS_MINIMOS_POS_PARTO_PADRAO)
     ),
-    idadeMinimaCoberturaMeses: Math.round(numEntre(c.idadeMinimaCoberturaMeses, 0, 48, 12)),
+    idadeMinimaCoberturaMeses: Math.round(numEntre(c.idadeMinimaCoberturaMeses, 0, 48, 14)),
     pesoMinimoCoberturaKg: numEntre(c.pesoMinimoCoberturaKg, 0, 700, 0),
     vendaVivaCarenciaBloqueia: Math.round(numEntre(c.vendaVivaCarenciaBloqueia, 0, 1, 0)) === 1,
     diasMinDiagnosticoUltrassom: Math.round(numEntre(c.diasMinDiagnosticoUltrassom, 14, 60, 28)),
