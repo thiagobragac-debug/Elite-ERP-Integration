@@ -22,7 +22,7 @@ const depositos = [
 const ctx = {
   produtos,
   depositos,
-  saldosLancados: new Set<string>(['p4|d1|']),
+  saldosLancados: new Set<string>(['p4|d2|']),
   data: '2026-12-01',
   hoje: '2026-12-18',
 };
