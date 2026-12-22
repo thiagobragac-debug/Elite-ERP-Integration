@@ -245,6 +245,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const [destinos, setDestinos] = useState<{ value: string; label: string }[]>([]);
   const [destinoCusto, setDestinoCusto] = useState('');
   const fazendaDaNota = activeFarm?.id;
+  // o destino do custo vale só para a nota em que foi escolhido
+  useEffect(() => {
+    setDestinoCusto('');
+  }, [isOpen, fazendaDaNota, initialData]);
   useEffect(() => {
     if (!podeApropriar || !fazendaDaNota) {
       return;

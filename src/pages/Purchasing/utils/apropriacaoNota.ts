@@ -30,7 +30,9 @@ export async function apropriarNota(notaId: string, destino: string): Promise<st
   const { data: titulos, error } = await supabase
     .from('contas_pagar')
     .select('id')
-    .eq('nota_entrada_id', notaId);
+    .eq('nota_entrada_id', notaId)
+    // o título de imposto retido não é rateável (mesma regra do rateio no financeiro)
+    .is('tipo_retencao', null);
   if (error) {
     return error.message;
   }
@@ -43,6 +45,7 @@ export async function apropriarNota(notaId: string, destino: string): Promise<st
       .from('contas_pagar')
       .update({ maquina_id: id } as any)
       .eq('nota_entrada_id', notaId)
+      .is('tipo_retencao', null)
       .select('id');
     return r.error?.message ?? (r.data?.length ? null : 'sem permissão para alterar o título');
   }

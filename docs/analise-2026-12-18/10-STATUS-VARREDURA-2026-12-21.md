@@ -176,3 +176,19 @@ lançamentos por produto e depósito).
 
 Não conferido ao vivo: campo do custo do bezerro, custo do operador, limite de segunda contagem, apropriação da nota,
 condenação e validade da GTA (as quatro últimas dependem das migrations ou de lançar dados).
+
+## Fechamento das sobras (2026-12-21) — substitui as três listas "não aplicadas / fica de fora / não conferido" acima
+
+- Feito: manejo grava o lote consumido (EST-21); razão de estoque incremental (EST-25); inventário rotativo agendado (EST-27);
+  apropriação de nota a máquina, pasto ou lote (EST-29).
+- Migrations 20270421350000 a 20270421490000 **APLICADAS** no banco em 21/12 (ensaiadas antes em transação desfeita).
+- Revisão independente do código achou 5 problemas, corrigidos (20270421490000 e tela): segunda contagem podia ser pulada;
+  destino do custo passava para a nota seguinte; apropriação falhava em nota com retenção; rastreabilidade listava consumo
+  estornado; detalhe do custo do animal não somava o custo de formação (fechamento do confinamento também passou a somar).
+- Conferido ao vivo (tenant ZZ): custo do bezerro, custo do operador, limite de segunda contagem, contagem rotativa, saldo
+  inicial com lote, apropriação a máquina e a lote, campos de condenação no acerto e validade da GTA no embarque.
+- Testes: 2432 passando, tipos sem erro, build ok.
+
+Limites que ficam: apropriação a pasto com animais foi testada só na regra de divisão (no tenant de teste o pasto estava
+vazio); título de imposto retido não entra na apropriação (mesma regra do rateio do Financeiro). Seguem para "um segundo
+momento", por decisão do dono: emissão de NF-e, cobrança e Open Finance.
