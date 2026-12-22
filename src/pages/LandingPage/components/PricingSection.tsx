@@ -50,7 +50,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           <p
             style={{
               fontSize: 16,
-              color: 'var(--landing-glass-45)',
+              color: 'var(--landing-glass-60)',
               maxWidth: 500,
               margin: '0 auto',
             }}
@@ -340,7 +340,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                         <span
                           style={{
                             fontSize: 14,
-                            color: 'var(--landing-glass-40)',
+                            color: 'var(--landing-glass-60)',
                             textDecoration: 'line-through',
                             fontWeight: 600,
                           }}
@@ -368,7 +368,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                           <span
                             style={{
                               fontSize: 13,
-                              color: 'var(--landing-glass-40)',
+                              color: 'var(--landing-glass-60)',
                               fontWeight: 600,
                             }}
                           >
@@ -527,7 +527,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     <div
                       style={{
                         fontSize: 11,
-                        color: 'var(--landing-glass-40)',
+                        color: 'var(--landing-glass-60)',
                         textAlign: 'center',
                         fontWeight: 600,
                       }}

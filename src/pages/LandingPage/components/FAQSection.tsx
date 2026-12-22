@@ -162,7 +162,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                     >
                       {t.name}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--landing-glass-35)', marginTop: 3 }}>
+                    <div style={{ fontSize: 11, color: 'var(--landing-glass-60)', marginTop: 3 }}>
                       {t.role}
                     </div>
                   </div>
@@ -221,7 +221,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                     <span
                       style={{
                         fontSize: 20,
-                        color: 'var(--landing-glass-30)',
+                        color: 'var(--landing-glass-60)',
                         flexShrink: 0,
                         transform: faqOpen === i ? 'rotate(45deg)' : 'none',
                         transition: 'transform 0.3s',
@@ -302,7 +302,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
           <p
             style={{
               fontSize: 16,
-              color: 'var(--landing-glass-50)',
+              color: 'var(--landing-glass-60)',
               lineHeight: 1.7,
               marginBottom: 40,
               maxWidth: 500,
@@ -345,7 +345,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                 key={t}
                 style={{
                   fontSize: 12,
-                  color: 'var(--landing-glass-30)',
+                  color: 'var(--landing-glass-60)',
                   fontWeight: 600,
                   display: 'flex',
                   alignItems: 'center',

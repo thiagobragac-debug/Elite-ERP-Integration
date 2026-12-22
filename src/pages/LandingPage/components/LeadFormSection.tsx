@@ -130,7 +130,7 @@ export const LeadFormSection: React.FC = () => {
           >
             Pronto para impulsionar seus resultados?
           </h2>
-          <p style={{ fontSize: 14, color: 'var(--landing-glass-50)', lineHeight: 1.6 }}>
+          <p style={{ fontSize: 14, color: 'var(--landing-glass-60)', lineHeight: 1.6 }}>
             Preencha os campos abaixo e nosso especialista entrará em contato para agendar uma
             demonstração exclusiva com base nas necessidades da sua fazenda.
           </p>

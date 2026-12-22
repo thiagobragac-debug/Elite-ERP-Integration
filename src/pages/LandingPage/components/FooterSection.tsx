@@ -100,7 +100,7 @@ export const FooterSection: React.FC = () => {
             <div style={{ fontSize: 16, fontWeight: 900, color: 'rgb(var(--landing-text-main))' }}>
               {settings.system_name}
             </div>
-            <div style={{ fontSize: 10, color: 'var(--landing-glass-30)', fontWeight: 600 }}>
+            <div style={{ fontSize: 10, color: 'var(--landing-glass-60)', fontWeight: 600 }}>
               Sistemas de Gestão Rural
             </div>
           </div>
@@ -112,7 +112,7 @@ export const FooterSection: React.FC = () => {
               to="/login"
               style={{
                 fontSize: 13,
-                color: 'var(--landing-glass-35)',
+                color: 'var(--landing-glass-60)',
                 fontWeight: 600,
                 textDecoration: 'none',
                 transition: 'color 0.2s',
@@ -135,7 +135,7 @@ export const FooterSection: React.FC = () => {
               aria-label="Instagram (abre em nova aba)"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--landing-glass-35)', transition: 'color 0.2s' }}
+              style={{ color: 'var(--landing-glass-60)', transition: 'color 0.2s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'rgb(var(--landing-text-main))')}
               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-35)')}
             >
@@ -148,7 +148,7 @@ export const FooterSection: React.FC = () => {
               aria-label="LinkedIn (abre em nova aba)"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--landing-glass-35)', transition: 'color 0.2s' }}
+              style={{ color: 'var(--landing-glass-60)', transition: 'color 0.2s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'rgb(var(--landing-text-main))')}
               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-35)')}
             >
@@ -161,7 +161,7 @@ export const FooterSection: React.FC = () => {
               aria-label="YouTube (abre em nova aba)"
               target="_blank"
               rel="noopener noreferrer"
-              style={{ color: 'var(--landing-glass-35)', transition: 'color 0.2s' }}
+              style={{ color: 'var(--landing-glass-60)', transition: 'color 0.2s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'rgb(var(--landing-text-main))')}
               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-35)')}
             >
@@ -170,25 +170,25 @@ export const FooterSection: React.FC = () => {
           )}
           <Link
             to="/termos"
-            style={{ fontSize: 12, color: 'var(--landing-glass-35)', textDecoration: 'none' }}
+            style={{ fontSize: 12, color: 'var(--landing-glass-60)', textDecoration: 'none' }}
           >
             Termos de Uso
           </Link>
           <Link
             to="/privacidade"
-            style={{ fontSize: 12, color: 'var(--landing-glass-35)', textDecoration: 'none' }}
+            style={{ fontSize: 12, color: 'var(--landing-glass-60)', textDecoration: 'none' }}
           >
             Privacidade
           </Link>
           {settings.landing_contact_email && (
             <a
               href={`mailto:${settings.landing_contact_email}`}
-              style={{ fontSize: 12, color: 'var(--landing-glass-35)', textDecoration: 'none' }}
+              style={{ fontSize: 12, color: 'var(--landing-glass-60)', textDecoration: 'none' }}
             >
               {settings.landing_contact_email}
             </a>
           )}
-          <span style={{ fontSize: 12, color: 'var(--landing-glass-20)', marginLeft: '8px' }}>
+          <span style={{ fontSize: 12, color: 'var(--landing-glass-60)', marginLeft: '8px' }}>
             © {new Date().getFullYear()} {settings.system_name} · Todos os direitos reservados
           </span>
         </div>

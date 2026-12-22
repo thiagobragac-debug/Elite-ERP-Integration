@@ -89,7 +89,7 @@ const FloatCard: React.FC<{
     <div
       style={{
         fontSize: 11,
-        color: 'var(--landing-glass-45)',
+        color: 'var(--landing-glass-60)',
         fontWeight: 700,
         letterSpacing: '0.06em',
         marginBottom: 6,
@@ -200,7 +200,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                 style={{
                   fontSize: 9,
                   fontWeight: 700,
-                  color: 'var(--landing-glass-30)',
+                  color: 'var(--landing-glass-60)',
                   letterSpacing: '0.1em',
                   marginTop: -2,
                 }}
@@ -467,7 +467,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                     alignItems: 'center',
                     gap: 7,
                     fontSize: 13,
-                    color: 'var(--landing-glass-50)',
+                    color: 'var(--landing-glass-60)',
                     fontWeight: 600,
                   }}
                 >

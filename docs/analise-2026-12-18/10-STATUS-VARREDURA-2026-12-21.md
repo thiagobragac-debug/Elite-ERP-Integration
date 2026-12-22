@@ -147,3 +147,12 @@ Ainda por fazer das decisões: FIN-08 (parcelas no acerto de gado: a tabela só 
 - FRO-15 (parcial): aviso de CNH vencida e sugestão de operadores no Campo. Faltam `operador_id` e restrição de leitura do custo/hora.
 - FRO-16 (parcial): leitura obrigatória no abastecimento do Campo. Faltam checklist de saída e OS de defeito pelo celular.
 - FRO-17 (parcial): relatórios 29 e 30 respeitam o período. Faltam relatórios novos e a propagação de erro ao visualizador.
+
+## Pendências do lado do sistema — segunda rodada 2026-12-21
+Conferido no navegador (tenant ZZ): cadastro de máquina, baixa e desfazer, trato sem/com lote, aviso de defeito no Campo, conciliação da DRE, contraste da landing.
+- Frota: baixa nos cartões; indicadores ignoram máquina baixada; FRO-15 (custo do operador só para Financeiro, migration `20270421350000` NÃO aplicada); FRO-16 (aviso de defeito; checklist de saída é a aba existente); FRO-17 (falha de relatório aparece como erro). Faltam: `operador_id` no apontamento, relatórios novos, overflow horizontal da tela de máquinas em 1280 px.
+- FIN-12: (a) feito; (c) já estava; (b) custo de formação do bezerro depende de regra do dono.
+- Estoque: EST-22, 24 (sem o botão "gerar solicitação"), 26 (alerta após 3 dias; sem trava remetente=recebedor), 28, 30 (sem a embalagem órfã), 31, 32 (tela removida). Migration `20270421360000` NÃO aplicada. Não feitos: EST-21, 23, 25, 27, 29, 33.
+- Bovinocultura: BOV-A-10 (migration `20270421370000` NÃO aplicada), A-11 parcial (busca por chip/brinco exato), A-14. Não feitos: A-07, 08, 09 (indicador de lotação), 12, 13.
+- Landing: contraste dos textos fracos. `hreflang` não se aplica (não há versão em outro idioma neste app; o item do documento 12 estava errado). Não feitos: pré-renderização; cor do botão verde (branco sobre #00b865 = 2,6:1) é escolha de marca.
+- Cadastro (LAN-22): sem sobras além do reenvio de e-mail, não exercitável sem confirmação por e-mail ligada.

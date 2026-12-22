@@ -31,7 +31,7 @@ export const WorkflowSection: React.FC = () => {
             <p
               style={{
                 fontSize: 16,
-                color: 'var(--landing-glass-45)',
+                color: 'var(--landing-glass-60)',
                 maxWidth: 500,
                 margin: '0 auto',
               }}
@@ -107,7 +107,7 @@ export const WorkflowSection: React.FC = () => {
                     style={{
                       fontSize: 10,
                       fontWeight: 800,
-                      color: 'var(--landing-glass-25)',
+                      color: 'var(--landing-glass-60)',
                       letterSpacing: '0.08em',
                       marginBottom: 6,
                     }}
@@ -124,7 +124,7 @@ export const WorkflowSection: React.FC = () => {
                   >
                     {s.label}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--landing-glass-40)', lineHeight: 1.65 }}>
+                  <div style={{ fontSize: 12, color: 'var(--landing-glass-60)', lineHeight: 1.65 }}>
                     {s.desc}
                   </div>
                 </div>
@@ -178,7 +178,7 @@ export const WorkflowSection: React.FC = () => {
             <p
               style={{
                 fontSize: 16,
-                color: 'var(--landing-glass-50)',
+                color: 'var(--landing-glass-60)',
                 lineHeight: 1.75,
                 marginBottom: 36,
               }}
@@ -235,7 +235,7 @@ export const WorkflowSection: React.FC = () => {
                       {t}
                     </div>
                     <div
-                      style={{ fontSize: 13, color: 'var(--landing-glass-45)', lineHeight: 1.6 }}
+                      style={{ fontSize: 13, color: 'var(--landing-glass-60)', lineHeight: 1.6 }}
                     >
                       {d}
                     </div>
@@ -279,7 +279,7 @@ export const WorkflowSection: React.FC = () => {
               >
                 <div style={{ fontSize: 28, marginBottom: 12 }}>{c.icon}</div>
                 <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 6 }}>{c.title}</div>
-                <div style={{ fontSize: 12, color: 'var(--landing-glass-40)', lineHeight: 1.6 }}>
+                <div style={{ fontSize: 12, color: 'var(--landing-glass-60)', lineHeight: 1.6 }}>
                   {c.desc}
                 </div>
               </div>

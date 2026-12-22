@@ -49,7 +49,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
             <div
               style={{
                 fontSize: 10,
-                color: 'var(--landing-glass-40)',
+                color: 'var(--landing-glass-60)',
                 fontWeight: 700,
                 letterSpacing: '0.08em',
                 marginBottom: 8,
@@ -70,11 +70,11 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
               <span style={{ color: weighing ? '#f59e0b' : 'rgb(var(--landing-brand))' }}>
                 {weight.toFixed(1)}
               </span>
-              <span style={{ fontSize: 16, color: 'var(--landing-glass-40)', fontWeight: 600 }}>
+              <span style={{ fontSize: 16, color: 'var(--landing-glass-60)', fontWeight: 600 }}>
                 kg
               </span>
             </div>
-            <div style={{ fontSize: 11, color: 'var(--landing-glass-40)', marginTop: 4 }}>
+            <div style={{ fontSize: 11, color: 'var(--landing-glass-60)', marginTop: 4 }}>
               Animal #BR-212 · Lote Pasto B · GMD: +1,22 kg/dia
             </div>
           </div>
@@ -99,7 +99,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 <div
                   style={{
                     fontSize: 10,
-                    color: 'var(--landing-glass-35)',
+                    color: 'var(--landing-glass-60)',
                     fontWeight: 700,
                     marginBottom: 4,
                   }}
@@ -207,7 +207,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 <div
                   style={{
                     fontSize: 10,
-                    color: 'var(--landing-glass-35)',
+                    color: 'var(--landing-glass-60)',
                     fontWeight: 700,
                     marginBottom: 4,
                   }}
@@ -308,7 +308,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 >
                   {r.desc}
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--landing-glass-35)', marginTop: 2 }}>
+                <div style={{ fontSize: 10, color: 'var(--landing-glass-60)', marginTop: 2 }}>
                   {r.date}
                 </div>
               </div>
@@ -432,7 +432,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
             <div
               style={{
                 fontSize: 11,
-                color: 'var(--landing-glass-35)',
+                color: 'var(--landing-glass-60)',
                 fontWeight: 700,
                 marginBottom: 8,
               }}
@@ -488,7 +488,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                       style={{
                         fontSize: 13,
                         fontWeight: 900,
-                        color: best ? 'rgb(var(--landing-brand))' : 'var(--landing-glass-40)',
+                        color: best ? 'rgb(var(--landing-brand))' : 'var(--landing-glass-60)',
                       }}
                     >
                       {v as string}
@@ -572,7 +572,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
           <p
             style={{
               fontSize: 16,
-              color: 'var(--landing-glass-45)',
+              color: 'var(--landing-glass-60)',
               maxWidth: 480,
               margin: '0 auto',
             }}
@@ -627,7 +627,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   textAlign: 'center',
                   fontSize: 11,
                   fontWeight: 700,
-                  color: 'var(--landing-glass-30)',
+                  color: 'var(--landing-glass-60)',
                   letterSpacing: '0.04em',
                 }}
               >
@@ -674,7 +674,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   style={{
                     fontSize: 10,
                     fontWeight: 800,
-                    color: 'var(--landing-glass-30)',
+                    color: 'var(--landing-glass-60)',
                     letterSpacing: '0.08em',
                     marginBottom: 20,
                   }}
@@ -716,7 +716,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 <p
                   style={{
                     fontSize: 14,
-                    color: 'var(--landing-glass-50)',
+                    color: 'var(--landing-glass-60)',
                     lineHeight: 1.75,
                     marginBottom: 24,
                   }}

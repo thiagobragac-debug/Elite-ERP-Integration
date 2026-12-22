@@ -79,7 +79,7 @@ export const FeaturesSection: React.FC = () => {
             <p
               style={{
                 fontSize: 16,
-                color: 'var(--landing-glass-45)',
+                color: 'var(--landing-glass-60)',
                 maxWidth: 520,
                 margin: '0 auto',
                 lineHeight: 1.7,
@@ -104,7 +104,7 @@ export const FeaturesSection: React.FC = () => {
                 >
                   {f.title}
                 </h3>
-                <p style={{ fontSize: 13, color: 'var(--landing-glass-45)', lineHeight: 1.65 }}>
+                <p style={{ fontSize: 13, color: 'var(--landing-glass-60)', lineHeight: 1.65 }}>
                   {f.desc}
                 </p>
               </div>
