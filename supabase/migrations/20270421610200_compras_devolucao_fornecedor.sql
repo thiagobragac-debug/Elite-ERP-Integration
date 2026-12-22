@@ -83,8 +83,31 @@ BEGIN
             RETURNING id INTO v_adiant;
         END IF;
     END IF;
+
+    -- Sobrou valor que não abateu nem virou crédito porque há parcela paga em parte: recusa tudo,
+    -- para a parcela não continuar cobrando mercadoria devolvida.
+    IF v_resto - v_credito > 0.01 AND EXISTS (
+        SELECT 1 FROM contas_pagar c
+         WHERE c.tenant_id = p_tenant AND c.nota_entrada_id = p_nota AND c.tipo_retencao IS NULL
+           AND upper(coalesce(c.status, '')) NOT IN ('PAGO', 'CANCELADO')
+           AND (coalesce(c.valor_pago, 0) > 0
+             OR EXISTS (SELECT 1 FROM titulos_baixas b WHERE b.titulo_tipo = 'PAGAR' AND b.titulo_id = c.id AND NOT b.estornada)
+             OR EXISTS (SELECT 1 FROM adiantamentos_compensacoes x WHERE x.titulo_tipo = 'PAGAR' AND x.titulo_id = c.id AND NOT x.estornada))) THEN
+        RAISE EXCEPTION 'PAGAMENTO_PARCIAL: a nota tem parcela paga em parte. Estorne esse pagamento no Financeiro, faça a devolução e lance o pagamento de novo.';
+    END IF;
     RETURN jsonb_build_object('abatido', v_abatido, 'credito', v_credito, 'adiantamento_id', v_adiant);
 END $function$;
+
+-- Parte do preço dos itens que sobra depois do desconto da nota.
+CREATE OR REPLACE FUNCTION public.fn_nota_fator_desconto(p_tenant uuid, p_nota uuid)
+ RETURNS numeric LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
+AS $function$
+    SELECT coalesce((SELECT greatest(1 - coalesce(n.desconto, 0)
+                     / nullif((SELECT sum(i.valor_total) FROM notas_entrada_itens i WHERE i.nota_id = n.id AND i.tenant_id = p_tenant), 0), 0)
+                       FROM notas_entrada n WHERE n.id = p_nota AND n.tenant_id = p_tenant), 1);
+$function$;
+REVOKE ALL ON FUNCTION public.fn_nota_fator_desconto(uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fn_nota_fator_desconto(uuid, uuid) TO authenticated;
 
 -- Quanto de um item da nota ainda pode ser devolvido (unidade base).
 CREATE OR REPLACE FUNCTION public.fn_compra_devolvivel(p_tenant uuid, p_item uuid)
@@ -160,7 +183,7 @@ BEGIN
             PERFORM set_config('tauze.manter_custo', '', true);
         END IF;
         -- crédito pelo preço da nota (frete e despesas rateados não voltam)
-        v_valor := v_valor + v_q * v_item.valor_total / v_item.quantidade_estoque;
+        v_valor := v_valor + v_q * v_item.valor_total / v_item.quantidade_estoque * public.fn_nota_fator_desconto(v_tenant, p_nota_id);
         v_lista := v_lista || jsonb_build_object('item_id', v_item.id, 'produto_id', v_item.produto_id,
             'descricao', v_item.descricao, 'quantidade', v_q, 'lote', v_lote,
             'custo_unitario', v_item.custo_unitario_estoque);

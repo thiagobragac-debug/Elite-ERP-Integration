@@ -208,7 +208,7 @@ AS $function$
     SELECT coalesce(jsonb_agg(jsonb_build_object(
              'produto_id', nf.produto_id, 'nome', nf.nome, 'nota', nf.qtd, 'recebido', coalesce(rec.qtd, 0),
              'avaria', coalesce(rec.avaria, 0), 'falta', nf.qtd - coalesce(rec.qtd, 0),
-             'valor', round((nf.qtd - coalesce(rec.qtd, 0)) * nf.preco, 2), 'custo', round(nf.custo, 6))), '[]'::jsonb)
+             'valor', round((nf.qtd - coalesce(rec.qtd, 0)) * nf.preco * public.fn_nota_fator_desconto(p_tenant, p_nota), 2), 'custo', round(nf.custo, 6))), '[]'::jsonb)
       FROM nf LEFT JOIN rec ON rec.produto_id = nf.produto_id
      WHERE abs(nf.qtd - coalesce(rec.qtd, 0)) > 0.0001 OR coalesce(rec.avaria, 0) > 0;
 $function$;
