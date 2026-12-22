@@ -242,25 +242,45 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     !!formData.generate_financial &&
     items.length > 0 &&
     items.every((i) => i.is_storable === false || i.tipo === 'servico');
-  const [lotesPecuarios, setLotesPecuarios] = useState<{ id: string; nome: string }[]>([]);
-  const [loteApropriacao, setLoteApropriacao] = useState('');
+  const [destinos, setDestinos] = useState<{ value: string; label: string }[]>([]);
+  const [destinoCusto, setDestinoCusto] = useState('');
   const fazendaDaNota = activeFarm?.id;
   useEffect(() => {
     if (!podeApropriar || !fazendaDaNota) {
       return;
     }
     let ativo = true;
-    supabase
-      .from('lotes')
+    const buscar = (tabela: 'lotes' | 'pastos') =>
+      supabase
+        .from(tabela)
+        .select('id, nome')
+        .eq('fazenda_id', fazendaDaNota)
+        .is('deleted_at', null)
+        .order('nome');
+    // máquinas não têm exclusão lógica: a baixada fica com status inactive
+    const maquinasAtivas = supabase
+      .from('maquinas')
       .select('id, nome')
       .eq('fazenda_id', fazendaDaNota)
-      .is('deleted_at', null)
-      .order('nome')
-      .then(({ data }) => {
-        if (ativo) {
-          setLotesPecuarios((data as { id: string; nome: string }[]) || []);
+      .neq('status', 'inactive')
+      .order('nome');
+    Promise.all([buscar('lotes'), buscar('pastos'), maquinasAtivas]).then(
+      ([lotes, pastos, maquinas]) => {
+        if (!ativo) {
+          return;
         }
-      });
+        const opcoes = (tipo: string, rotulo: string, r: { data: unknown }) =>
+          ((r.data as { id: string; nome: string }[] | null) || []).map((x) => ({
+            value: `${tipo}:${x.id}`,
+            label: `${rotulo}: ${x.nome}`,
+          }));
+        setDestinos([
+          ...opcoes('lote', 'Lote', lotes),
+          ...opcoes('pasto', 'Pasto', pastos),
+          ...opcoes('maquina', 'Máquina', maquinas),
+        ]);
+      }
+    );
     return () => {
       ativo = false;
     };
@@ -1019,7 +1039,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         // O servidor recalcula a retenção; aqui só vai a alíquota (e o valor, p/ a parcela à vista).
         funrural_aliquota: funruralValor > 0 ? funruralPct : 0,
         funrural_valor: funruralValor,
-        lote_apropriacao: podeApropriar ? loteApropriacao || null : null,
+        destino_custo: podeApropriar ? destinoCusto || null : null,
       });
       clearDraft();
       onClose();
@@ -1805,16 +1825,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     ]}
                   />
                 </div>
-                {podeApropriar && lotesPecuarios.length > 0 && (
+                {podeApropriar && destinos.length > 0 && (
                   <div className="tauze-field-group">
-                    <label className="tauze-label">Apropriar o custo ao lote pecuário</label>
+                    <label className="tauze-label">Apropriar o custo a</label>
                     <SearchableSelect
-                      value={loteApropriacao}
-                      onChange={(val: any) => setLoteApropriacao(val)}
-                      options={[
-                        { value: '', label: 'Não apropriar' },
-                        ...lotesPecuarios.map((l) => ({ value: l.id, label: l.nome })),
-                      ]}
+                      value={destinoCusto}
+                      onChange={(val: any) => setDestinoCusto(val)}
+                      options={[{ value: '', label: 'Não apropriar' }, ...destinos]}
                     />
                   </div>
                 )}

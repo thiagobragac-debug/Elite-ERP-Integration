@@ -70,6 +70,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { EntryInvoiceForm } from '../../components/Forms/EntryInvoiceForm';
+import { apropriarNota } from './utils/apropriacaoNota';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ReformaCreditoModal } from '../../components/Modals/ReformaCreditoModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -498,25 +499,11 @@ export const EntryInvoice: React.FC = () => {
       if (error) {
         throw error;
       }
-      // EST-29: a nota já está gravada; falha no rateio só avisa (dá para ratear no Financeiro).
-      if (data.lote_apropriacao) {
-        const { data: titulos, error: erroTitulos } = await supabase
-          .from('contas_pagar')
-          .select('id')
-          .eq('nota_entrada_id', notaId);
-        let falha = erroTitulos?.message;
-        for (const t of titulos || []) {
-          const r = await supabase.rpc('financeiro_ratear_titulo' as any, {
-            p_tipo: 'PAGAR',
-            p_id: t.id,
-            p_rateio: [{ lote_id: data.lote_apropriacao, percentual: 100 }],
-          });
-          falha = falha || r.error?.message;
-        }
-        if (falha || !titulos?.length) {
-          toast.error(
-            'A nota foi lançada, mas o custo não foi apropriado ao lote. Faça o rateio em Contas a Pagar.'
-          );
+      // EST-29: a nota já está gravada; falha na apropriação só avisa (dá para ratear no Financeiro).
+      if (data.destino_custo) {
+        const falha = await apropriarNota(notaId, data.destino_custo);
+        if (falha) {
+          toast.error(`A nota foi lançada, mas o custo não foi apropriado: ${falha}.`);
         }
       }
       return resultado as {
