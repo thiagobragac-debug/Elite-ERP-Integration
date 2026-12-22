@@ -265,3 +265,10 @@ Sem sinal foi simulado no navegador do computador, não em celular no campo; Apa
 - **Resolvido (crítico):** baixa, estorno, descarte e indenização falhavam para qualquer cliente (RLS de `audit_logs`). Migração `20270422100000_auditoria_das_baixas_por_funcao.sql` **aplicada em 22/12**; as cinco operações testadas com ROLLBACK e a baixa presa do ZZ-MORRE reenviada pela tela com sucesso.
 - Também: ícones do Modo Campo trocados e nome do menu alinhado à esquerda.
 - Sem sinal foi simulado no navegador do computador, não em celular no campo.
+
+### Quinta rodada (22/12): sobras do modo sem sinal e varredura de permissões
+
+- App sem internet: não abria (service worker sem rota de navegação; login, conta e fazenda dependiam do servidor). Corrigido e conferido em Chromium com sessão e conta fictícias no aparelho (abre em ~3 s). Falta celular real com o site publicado.
+- Baixa por abate, roubo e doação conferidas pela tela; nascimento com data, lote e pasto conferido no banco; nomes de lote no Mover sem sinal; aviso "Sem sinal" na lista de animais (não reproduzido na tela); ícone da janela de baixa.
+- Varredura de funções com permissão do usuário: um caso (`tenants_reativa_apos_pagamento`). Migração `20270422200000_reativacao_grava_auditoria.sql` testada com ROLLBACK e **não aplicada**.
+- Para publicar: definir `VITE_PRIVACY_EMAIL` (o build de produção recusa sem ele).

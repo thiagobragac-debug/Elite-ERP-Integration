@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
+import { semRede } from '../../lib/contaOffline';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
@@ -29,7 +30,8 @@ export const OnboardingGuard: React.FC<OnboardingGuardProps> = ({ children }) =>
   }
 
   // Usuário logado sem empresas vai para onboarding
-  if (companies.length === 0) {
+  // (sem rede a lista pode só não ter chegado: não mandar quem já tem conta para o cadastro inicial)
+  if (companies.length === 0 && !semRede()) {
     return <Navigate to="/onboarding" replace />;
   }
 

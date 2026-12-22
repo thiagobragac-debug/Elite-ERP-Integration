@@ -7,8 +7,12 @@
 
 /// <reference lib="webworker" />
 import { clientsClaim } from 'workbox-core';
-import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
-import { registerRoute } from 'workbox-routing';
+import {
+  cleanupOutdatedCaches,
+  createHandlerBoundToURL,
+  precacheAndRoute,
+} from 'workbox-precaching';
+import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { NetworkFirst, CacheFirst, StaleWhileRevalidate, NetworkOnly } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { ExpirationPlugin } from 'workbox-expiration';
@@ -20,6 +24,14 @@ precacheAndRoute(self.__WB_MANIFEST);
 
 // Clean up outdated caches automatically
 cleanupOutdatedCaches();
+
+// Qualquer tela do app abre sem internet (ex.: /bovinocultura/campo): devolve o index.html guardado.
+// Fora ficam a API e os endereços com extensão (arquivos como sitemap.xml).
+registerRoute(
+  new NavigationRoute(createHandlerBoundToURL('index.html'), {
+    denylist: [/^\/api\//, /\/[^/?]+\.[a-z0-9]+(\?|$)/i],
+  })
+);
 
 // Assume o controle das abas já abertas quando ativar. NÃO chamamos skipWaiting() aqui: a versão
 // nova espera até o usuário aceitar a atualização (mensagem SKIP_WAITING, tratada mais abaixo).

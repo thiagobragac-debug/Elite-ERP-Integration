@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
+import { lerSessaoGuardada, semRede } from '../lib/contaOffline';
 import { decidirMfa, type DecisaoMfa, type NivelAal } from '../utils/acessoMfa';
 
 interface Estado {
@@ -32,8 +33,12 @@ export const useExigenciaMfa = () => {
     }
     let atual: NivelAal = null;
     let proximo: NivelAal = null;
+    // sem rede o cliente passaria ~30 s tentando renovar o token: decide pela sessão do aparelho
+    const guardada = semRede() ? lerSessaoGuardada() : null;
     try {
-      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data } = guardada
+        ? { data: { currentLevel: guardada.aal, nextLevel: guardada.proximoAal } }
+        : await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       atual = (data?.currentLevel as NivelAal) ?? null;
       proximo = (data?.nextLevel as NivelAal) ?? null;
     } catch {
@@ -41,7 +46,7 @@ export const useExigenciaMfa = () => {
     }
     let organizacaoExige = false;
     const eAdmin = ['ADMIN', 'ADMINISTRADOR'].includes(String(papel ?? '').toUpperCase());
-    if (eAdmin && proximo !== 'aal2' && tenantId) {
+    if (eAdmin && proximo !== 'aal2' && tenantId && !guardada) {
       const { data } = await supabase
         .from('tenant_security_settings')
         .select('mfa_required')

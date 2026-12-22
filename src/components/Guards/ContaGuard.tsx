@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { useSecurityEnforcer } from '../../hooks/useSecurityEnforcer';
 import { useExigenciaMfa } from '../../hooks/useExigenciaMfa';
+import { semRede } from '../../lib/contaOffline';
 
 // Fica dentro do MFAGuard, em volta do app do cliente. Faz duas coisas:
 //  1. aplica a política de segurança da organização (inatividade, manutenção, sessão única);
@@ -183,7 +184,8 @@ export const ContaGuard: React.FC<{ children: React.ReactNode }> = ({ children }
     };
   }, [user, userProfile, eDonoSaas]);
 
-  if (varias === null && user && userProfile && !eDonoSaas) {
+  // sem rede não há como perguntar quantas organizações a pessoa tem: segue na que já estava
+  if (varias === null && user && userProfile && !eDonoSaas && !semRede()) {
     return null;
   }
 

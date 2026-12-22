@@ -218,6 +218,19 @@ export const AnimalManagement: React.FC = () => {
   const [selectedAnimal, setSelectedAnimal] = useState<any>(null);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [nasceuHoje, setNasceuHoje] = useState(false);
+  // sem rede a lista vem vazia: dizer "nenhum animal cadastrado" assustaria quem está no pasto
+  const vazio =
+    typeof navigator !== 'undefined' && navigator.onLine === false
+      ? {
+          titulo: 'Sem sinal',
+          texto:
+            'A lista de animais precisa de conexão. Os lançamentos do Modo Campo continuam funcionando.',
+        }
+      : {
+          titulo: 'Nenhum animal cadastrado',
+          texto:
+            'Não há animais registrados para esta unidade. Inicie o controle do rebanho cadastrando o primeiro animal.',
+        };
   const [isManejoModalOpen, setIsManejoModalOpen] = useState(false);
   const [manejoAnimals, setManejoAnimals] = useState<any[]>([]);
   // Seleção guardada como mapa id → animal: sobrevive à troca de página e alimenta o Manejo/Baixa
@@ -1656,8 +1669,8 @@ export const AnimalManagement: React.FC = () => {
           <ModernTable
             emptyState={
               <EmptyState
-                title="Nenhum animal cadastrado"
-                description="Não há animais registrados para esta unidade. Inicie o controle do rebanho cadastrando o primeiro animal."
+                title={vazio.titulo}
+                description={vazio.texto}
                 actionLabel={podeEscrever ? 'Novo Animal' : undefined}
                 onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Beef}
@@ -1791,7 +1804,7 @@ export const AnimalManagement: React.FC = () => {
                     margin: 0,
                   }}
                 >
-                  Nenhum animal cadastrado
+                  {vazio.titulo}
                 </h3>
                 <p
                   style={{
@@ -1802,8 +1815,7 @@ export const AnimalManagement: React.FC = () => {
                     maxWidth: '260px',
                   }}
                 >
-                  Não há animais registrados para esta unidade. Inicie o controle do rebanho
-                  cadastrando o primeiro animal.
+                  {vazio.texto}
                 </p>
                 {podeEscrever && (
                   <button

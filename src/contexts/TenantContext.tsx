@@ -25,6 +25,7 @@ import React, {
   useEffect,
 } from 'react';
 import { supabase } from '../lib/supabase';
+import { guardarConta, lerConta, semRede } from '../lib/contaOffline';
 import { useAuth } from './AuthContext';
 import { podeVisaoGlobal } from '../utils/farmAccess';
 import { escolherFazendaInicial, lembrarFazenda, porNome } from '../utils/fazendaLembrada';
@@ -86,6 +87,21 @@ const TenantFarmContext = createContext<TenantFarmContextType | undefined>(undef
 const TenantProfileContext = createContext<TenantProfileContextType | undefined>(undefined);
 
 // Contexto legado mantido para retrocompatibilidade com useTenant()
+interface ContaGuardada {
+  perfil: UserProfile;
+  tenant: Tenant;
+  empresas: Company[];
+  fazendas: Farm[];
+}
+
+const paraEmpresa = (u: any): Company => ({
+  id: u.id,
+  name: u.nome,
+  document: u.documento,
+  type: u.tipo?.toLowerCase() || 'matriz',
+  razao_social: u.razao_social,
+});
+
 const TenantContext = createContext<TenantContextType | undefined>(undefined);
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
@@ -182,6 +198,30 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return;
       }
 
+      // sem rede: usa a cópia da conta guardada na última abertura com sinal
+      const restaurar = async () => {
+        const conta = await lerConta<ContaGuardada>(user.id);
+        if (!conta) {
+          return false;
+        }
+        setUserProfile(conta.perfil);
+        setTenant(conta.tenant);
+        setTenantContext(conta.tenant.id as string, conta.tenant.nome as string);
+        setCompanies(conta.empresas);
+        setActiveCompany(conta.empresas[0] ?? null);
+        setFarms(conta.fazendas);
+        setActiveFarmState(
+          conta.fazendas.length > 0 && !globalModeSalvo
+            ? escolherFazendaInicial(conta.tenant.id as string, conta.fazendas)
+            : null
+        );
+        setLoading(false);
+        return true;
+      };
+      if (semRede() && (await restaurar())) {
+        return;
+      }
+
       const { data: profileData } = await supabase
         .from('profiles')
         .select(
@@ -191,6 +231,11 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         .single();
 
       if (signal?.aborted) {
+        return;
+      }
+
+      // servidor inalcançável (rede caiu sem o aparelho perceber)
+      if (!profileData && (await restaurar())) {
         return;
       }
 
@@ -416,13 +461,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const farmData = farmResult.data;
 
         if (unidadesData) {
-          const mappedCompanies: Company[] = unidadesData.map((u) => ({
-            id: u.id,
-            name: u.nome,
-            document: u.documento,
-            type: u.tipo?.toLowerCase() || 'matriz',
-            razao_social: u.razao_social,
-          }));
+          const mappedCompanies: Company[] = unidadesData.map(paraEmpresa);
           setCompanies(mappedCompanies);
           setActiveCompany(mappedCompanies.length > 0 ? mappedCompanies[0] : null);
         } else {
@@ -446,6 +485,16 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
           // Filtragem de permissão por fazenda é gerenciada pelas RLS policies do Supabase
           setFarms(mappedFarms);
+
+          // cópia para abrir sem sinal (acesso de suporte não fica no aparelho)
+          if (finalProfile && !impersonateId) {
+            void guardarConta(user.id, {
+              perfil: finalProfile,
+              tenant: tenantData as Tenant,
+              empresas: (unidadesData ?? []).map(paraEmpresa),
+              fazendas: mappedFarms,
+            } satisfies ContaGuardada);
+          }
 
           // Auto-seleciona a primeira fazenda do tenant (se não estiver em visão global)
           if (mappedFarms.length > 0 && !globalModeSalvo) {

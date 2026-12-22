@@ -608,6 +608,18 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       );
       if (guardado) {
         setAnimals(guardado.data);
+        // nomes dos lotes (filtro e aviso de lote inteiro) vêm da lista preparada
+        const lotesGuardados = await cacheGet<any[]>(
+          CHAVES_CAMPO.lotes(activeTenantId || '', escopoCampo)
+        );
+        const doPasto = new Set(guardado.data.map((x: any) => x.lote_id));
+        setLotesInfo(
+          Object.fromEntries(
+            (lotesGuardados?.data || [])
+              .filter((l: any) => doPasto.has(l.id))
+              .map((l: any) => [l.id, { nome: l.nome, pasto_id: l.pasto_id }])
+          )
+        );
         toast('Sem sinal: lista de animais do pasto guardada neste aparelho.', { icon: '📴' });
       } else {
         toast.error('Não foi possível carregar os animais do pasto.');

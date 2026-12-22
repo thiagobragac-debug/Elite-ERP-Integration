@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { semRede } from '../lib/contaOffline';
 
 interface UseSuperAdminReturn {
   isSuperAdmin: boolean | null;
@@ -19,7 +20,7 @@ export function useSuperAdmin(): UseSuperAdminReturn {
 
   const { data, isLoading, isError } = useQuery<boolean>({
     queryKey: ['is-super-admin', user?.id],
-    enabled: !authLoading && !!user,
+    enabled: !authLoading && !!user && !semRede(),
     staleTime: 5 * 60 * 1000,
     retry: 2,
     queryFn: async () => {
@@ -34,7 +35,8 @@ export function useSuperAdmin(): UseSuperAdminReturn {
   if (authLoading) {
     return { isSuperAdmin: null, loading: true };
   }
-  if (!user) {
+  // sem rede o painel do dono não funciona: nega sem esperar o servidor (~30 s com token vencido)
+  if (!user || (semRede() && data === undefined)) {
     return { isSuperAdmin: false, loading: false };
   }
   if (isError && data === undefined) {

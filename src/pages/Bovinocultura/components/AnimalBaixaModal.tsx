@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Skull, Calendar, AlertTriangle } from 'lucide-react';
+import { Calendar, AlertTriangle, type LucideIcon } from 'lucide-react';
+import { IconeObito } from './IconesCampo';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import {
@@ -14,6 +15,9 @@ import {
   animalPodeReceberBaixa,
   type TipoBaixa,
 } from '../../../utils/animalUtils';
+
+// o painel pede um ícone do lucide; o nosso aceita o mesmo `size`
+const icone = IconeObito as unknown as LucideIcon;
 
 interface AnimalBaixaModalProps {
   isOpen: boolean;
@@ -175,8 +179,8 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       onSubmit={handleSubmit}
       title="Registrar baixa"
       subtitle={`${elegiveis.length} animal(is) · ${tipoInfo.label}`}
-      icon={Skull}
-      iconSubmit={Skull}
+      icon={icone}
+      iconSubmit={icone}
       submitLabel="Confirmar baixa"
       loading={salvando}
       submitDisabled={bloqueado}

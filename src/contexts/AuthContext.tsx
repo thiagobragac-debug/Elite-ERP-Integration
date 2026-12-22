@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, type ReactNode, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { lerSessaoGuardada, semRede } from '../lib/contaOffline';
 import { AuthError, type User as SupabaseUser } from '@supabase/supabase-js';
 import { setUserContext, clearSentryContext, isSentryEnabled, loadSentry } from '../lib/sentry';
 import { resetUser } from '../lib/analytics';
@@ -50,7 +51,28 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   useEffect(() => {
     // Check active sessions and sets the user
+    // sem rede: entra com a sessão que já está no aparelho (devolve true se entrou)
+    const entrarSemRede = () => {
+      const guardada = semRede() ? lerSessaoGuardada() : null;
+      if (!guardada) {
+        return false;
+      }
+      const u = guardada.user;
+      setUser({
+        id: u.id,
+        name: u.user_metadata.full_name || u.email?.split('@')[0] || 'User',
+        email: u.email || '',
+        role: (u.user_metadata.role as 'admin' | 'user') || 'user',
+      });
+      setAal(guardada.aal);
+      setLoading(false);
+      return true;
+    };
+
     const getSession = async () => {
+      if (entrarSemRede()) {
+        return;
+      }
       try {
         const {
           data: { session },
@@ -117,6 +139,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           console.error(e);
           setAal('aal1');
         }
+      } else if (entrarSemRede()) {
+        return;
       } else {
         setUser(null);
         setAal(null);
