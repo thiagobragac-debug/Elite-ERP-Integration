@@ -663,6 +663,7 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     { header: 'Combustível', accessor: 'combustivel' },
     { header: 'Manutenção', accessor: 'manutencao' },
     { header: 'Depreciação', accessor: 'depreciacao' },
+    { header: 'Notas apropriadas', accessor: 'notas' },
     { header: 'Custo total', accessor: 'total' },
     { header: 'Uso medido', accessor: 'uso' },
     { header: 'Custo por hora/km', accessor: 'unitario' },
@@ -702,6 +703,7 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
         combustivel: brlN(m.combustivel),
         manutencao: brlN(m.manutencao),
         depreciacao: brlN(m.depreciacao),
+        notas: brlN(m.despesas_notas),
         total: brlN(m.custo_total),
         uso: m.uso ? `${numN(m.uso)} ${m.usa_km ? 'km' : 'h'}` : 'Sem 2 leituras',
         unitario:

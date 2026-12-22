@@ -11,6 +11,8 @@ export interface CustoMaquinaLinha {
   combustivel?: number | string | null;
   manutencao?: number | string | null;
   depreciacao?: number | string | null;
+  /** Despesas de nota apropriadas à máquina. */
+  despesas_notas?: number | string | null;
   depreciacao_por_unidade?: number | string | null;
   depreciada?: boolean | null;
   uso?: number | string | null;
@@ -64,5 +66,5 @@ export function dicaCustoMaquina(c: CustoMaquinaLinha | undefined, unidade: 'h' 
   if (!temCusto(c)) {
     return textoMotivoSemCusto(c, unidade);
   }
-  return `Entre ${diaMes(c.data_ini_trecho)} e ${diaMes(c.data_fim_trecho)}: combustível ${brl(c.combustivel)} + oficina ${brl(c.manutencao)} + depreciação ${brl(c.depreciacao)} (${brl(c.depreciacao_por_unidade)} por ${unidade}${c.depreciada ? ' — já passou da vida útil, não deprecia mais' : ''}) sobre ${numBR(c.uso)} ${unidade} de uso (medido pelos abastecimentos). Sem operador nem seguro.`;
+  return `Entre ${diaMes(c.data_ini_trecho)} e ${diaMes(c.data_fim_trecho)}: combustível ${brl(c.combustivel)} + oficina ${brl(c.manutencao)} ${Number(c.despesas_notas) > 0 ? `+ notas ${brl(c.despesas_notas)} ` : ''}+ depreciação ${brl(c.depreciacao)} (${brl(c.depreciacao_por_unidade)} por ${unidade}${c.depreciada ? ' — já passou da vida útil, não deprecia mais' : ''}) sobre ${numBR(c.uso)} ${unidade} de uso (medido pelos abastecimentos). Sem operador nem seguro.`;
 }
