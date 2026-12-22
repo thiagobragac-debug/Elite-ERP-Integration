@@ -40,7 +40,12 @@ interface Indicadores {
     rebanho_medio: number;
     taxa_pct: number | null;
   };
-  lotacao: { ua_media: number | null; area_ha: number; ua_por_ha: number | null };
+  lotacao: {
+    ua_media: number | null;
+    ua_confinada_media?: number | null;
+    area_ha: number;
+    ua_por_ha: number | null;
+  };
   arrobas: {
     ganho_kg: number;
     total: number;
@@ -303,7 +308,10 @@ export const RebanhoIndicadores: React.FC = () => {
               data.lotacao.ua_por_ha === null
                 ? SEM_DADOS
                 : `${num(data.lotacao.ua_por_ha, 2)} UA/ha`,
-              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto`
+              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto` +
+                (Number(data.lotacao.ua_confinada_media) > 0
+                  ? ` · ${num(data.lotacao.ua_confinada_media!, 1)} UA em confinamento ficam de fora`
+                  : '')
             )}
             {cartao(
               'Arrobas produzidas',

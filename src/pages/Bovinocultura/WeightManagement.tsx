@@ -324,6 +324,14 @@ const LotPerformanceView: React.FC<{
                 </span>
               )}
             </div>
+            {(Number(data.gmdComEntrada) > 0 || Number(data.gmdDescartados) > 0) && (
+              <p style={{ fontSize: 11, color: '#b45309', margin: '4px 0 0' }}>
+                {Number(data.gmdComEntrada) > 0 &&
+                  `Em ${data.gmdComEntrada} animal(is) o ganho parte da pesagem de entrada e inclui a recuperação da quebra de viagem. `}
+                {Number(data.gmdDescartados) > 0 &&
+                  `${data.gmdDescartados} animal(is) fora da média por variação acima de 3 kg/dia.`}
+              </p>
+            )}
           </div>
           <div
             style={{
