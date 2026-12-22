@@ -83,6 +83,8 @@ import {
   Activity,
   Calendar,
   Trash2,
+  PackageX,
+  Undo2,
   Edit3,
   History,
   FileText,
@@ -118,6 +120,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { dicaCustoMaquina, textoCustoMaquina } from './utils/custoMaquina';
 import { MaintenanceBoard } from './components/MaintenanceBoard';
+import { BaixaMaquinaModal } from './components/BaixaMaquinaModal';
 import {
   MEDIDOR_HORAS,
   MEDIDOR_KM,
@@ -148,6 +151,8 @@ export const FleetManagement: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('frota', 'write');
   const podeExcluir = can('frota', 'delete');
+  // FRO-04: baixa de máquina
+  const [maquinaBaixa, setMaquinaBaixa] = useState<{ id: string; nome: string } | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const abaParam = searchParams.get('aba');
   const ABAS = [
@@ -439,6 +444,28 @@ export const FleetManagement: React.FC = () => {
     setSelectedMachine(null);
     setFormActionId(Date.now());
     setIsModalOpen(true);
+  };
+
+  const atualizarMaquinas = () =>
+    queryClient.invalidateQueries({
+      queryKey: ['machines', activeFarmId, activeTenantId, isGlobalMode],
+    });
+
+  const desfazerBaixa = async (machine: any) => {
+    if (
+      !window.confirm(
+        `Desfazer a baixa de "${machine.nome}"? O título a receber da venda será cancelado.`
+      )
+    ) {
+      return;
+    }
+    const { error } = await supabase.rpc('frota_desfazer_baixa', { p_id: machine.id });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Baixa desfeita.');
+    atualizarMaquinas();
   };
 
   const handleOpenEdit = (machine: any) => {
@@ -1144,6 +1171,24 @@ export const FleetManagement: React.FC = () => {
                       <Edit3 size={18} />
                     </button>
                   )}
+                  {podeEscrever &&
+                    (item.data_baixa ? (
+                      <button
+                        className="action-dot info"
+                        onClick={() => desfazerBaixa(item)}
+                        title="Desfazer baixa"
+                      >
+                        <Undo2 size={18} />
+                      </button>
+                    ) : (
+                      <button
+                        className="action-dot edit"
+                        onClick={() => setMaquinaBaixa({ id: item.id, nome: item.nome })}
+                        title="Dar baixa (venda, sucata, perda)"
+                      >
+                        <PackageX size={18} />
+                      </button>
+                    ))}
                   {podeExcluir && (
                     <button
                       className="action-dot delete"
@@ -1585,6 +1630,17 @@ export const FleetManagement: React.FC = () => {
           color: hsl(var(--text-main));
         }
       `}</style>
+
+      {maquinaBaixa && (
+        <BaixaMaquinaModal
+          maquina={maquinaBaixa}
+          onClose={() => setMaquinaBaixa(null)}
+          onDone={() => {
+            setMaquinaBaixa(null);
+            atualizarMaquinas();
+          }}
+        />
+      )}
 
       <MachineForm
         isOpen={isModalOpen}
