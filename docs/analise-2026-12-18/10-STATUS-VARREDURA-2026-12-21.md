@@ -254,4 +254,6 @@ Corrigido (b90fd24e):
 
 Segunda rodada: importação de produtos, pastos, contas a pagar e a receber (criar, recusar linha errada, desfazer); protocolo IATF de novilhas completo (4 etapas, baixa de hormônio e sêmen, regra dos 28 dias com lançamento forçado, conclusão); Modo Campo: Vacinar/Tratar, Apartar e nota de cocho.
 Corrigido: a lista de protocolos mostrava "0 matrizes" logo após criar, até recarregar.
-Não testado: envio sem sinal do Modo Campo e "Lançar trato" a partir do Cocho.
+Terceira rodada: envio sem sinal (tratamento, sobra e nota de cocho guardados e enviados uma única vez; também com "rede ruim", aparelho achando que tem sinal) e trato lançado a partir do Cocho.
+Corrigido: "Lançar trato" no Cocho do Modo Campo só trocava de tela (agora abre o formulário); aviso "0 operação(ões)" sem sinal.
+Sem sinal foi simulado no navegador do computador, não em celular no campo; Apartar, Pesar, Mover, Nasceu e Morreu não foram testados sem sinal.

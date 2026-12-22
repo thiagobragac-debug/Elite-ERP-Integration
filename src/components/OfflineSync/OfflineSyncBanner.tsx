@@ -62,7 +62,9 @@ export const OfflineSyncBanner: React.FC = () => {
       <span>
         {isOnline
           ? `Você está online. ${pendingCount} operação(ões) pendente(s) de sincronização.`
-          : `Você está offline. ${pendingCount} operação(ões) serão sincronizadas quando voltar online.`}
+          : pendingCount > 0
+            ? `Você está offline. ${pendingCount} operação(ões) serão sincronizadas quando voltar online.`
+            : 'Você está offline.'}
       </span>
       {isOnline && pendingCount > 0 && (
         <button
