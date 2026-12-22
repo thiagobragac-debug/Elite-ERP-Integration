@@ -475,6 +475,7 @@ export const validarEntradaAnimais = (f: {
   quantidade_cabecas: string;
   qtd_machos: string;
   qtd_femeas: string;
+  qtd_castrados?: string;
   animais_grid: LinhaGrid[];
   peso_total_kg: string;
 }): ValidacaoCompra | null => {
@@ -493,6 +494,10 @@ export const validarEntradaAnimais = (f: {
     const d = distribuirSexo(qtd, f.qtd_machos, f.qtd_femeas);
     if (!d.ok) {
       return { etapa, mensagem: d.mensagem };
+    }
+    const castrados = num(f.qtd_castrados);
+    if (castrados < 0 || castrados > num(f.qtd_machos)) {
+      return { etapa, mensagem: 'Os castrados não podem passar da quantidade de machos.' };
     }
     const peso = num(f.peso_total_kg);
     if (peso > 0 && !pesoNaFaixa(peso / qtd)) {

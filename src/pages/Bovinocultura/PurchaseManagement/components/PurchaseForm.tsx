@@ -86,6 +86,7 @@ interface GridAnimal {
   rfid: string;
   sexo: string;
   peso: string;
+  castrado?: boolean;
 }
 
 type DesmMode = 'media' | 'grid' | 'excel';
@@ -158,6 +159,7 @@ const INITIAL_FORM = {
   // Lote fechado: divisão por sexo (exigida; antes os animais ficavam sem sexo)
   qtd_machos: '' as string,
   qtd_femeas: '' as string,
+  qtd_castrados: '' as string,
 };
 
 const ETAPAS = [
@@ -530,6 +532,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         dias_quarentena: d.dias_quarentena ? String(d.dias_quarentena) : '14',
         desm_mode: 'media',
         animais_grid: [],
+        qtd_castrados: '',
       });
       setFornSearch(d.parceiro?.nome || '');
       setVinculos({ animais: 0, contas: 0, carregado: false });
@@ -1175,11 +1178,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       // (antes toda fêmea de um lote "Garrote" era gravada como Garrote).
       const idadeMeses = parseInt(formData.idade_media_meses) || 0;
       const nascimento = nascimentoEstimado(formData.data_compra, idadeMeses);
-      const categoriaDe = (sexo: string | null | undefined, peso: number | null) => {
+      const categoriaDe = (
+        sexo: string | null | undefined,
+        peso: number | null,
+        castrado = false
+      ) => {
         const s = String(sexo || '').toUpperCase();
         if (nascimento && (s === 'M' || s === 'F')) {
           const calc = calculateAnimalCategory(s, peso || 0, idadeMeses, limitesCategoria, {
             finalidade: formData.finalidade,
+            castrado,
           });
           if (calc && calc !== 'N/I') {
             return calc;
@@ -1209,6 +1217,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               formData.forma_negociacao
             )
           : [];
+      // Lote fechado: os primeiros N machos são os castrados informados.
+      const qtdCastrados = parseInt(formData.qtd_castrados) || 0;
       const animaisPayload =
         formData.desm_mode === 'grid'
           ? gridRows.map((a, i) => ({
@@ -1217,7 +1227,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               brinco: a.brinco.trim(),
               brinco_eletronico: a.rfid.trim() || null,
               sexo: a.sexo || null,
-              categoria: categoriaDe(a.sexo, parseFloat(a.peso) || pesoMedio || null),
+              castrado: a.sexo === 'M' && !!a.castrado,
+              categoria: categoriaDe(
+                a.sexo,
+                parseFloat(a.peso) || pesoMedio || null,
+                a.sexo === 'M' && !!a.castrado
+              ),
               peso_inicial: parseFloat(a.peso) || pesoMedio || null,
               peso_atual: parseFloat(a.peso) || pesoMedio || null,
             }))
@@ -1226,7 +1241,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               brinco: `COMPRA-${loteCompraId.slice(0, 8).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
               // validarEntradaAnimais já garantiu machos + fêmeas = quantidade
               sexo: sexosLoteFechado[i],
-              categoria: categoriaDe(sexosLoteFechado[i], pesoMedio || null),
+              castrado: sexosLoteFechado[i] === 'M' && i < qtdCastrados,
+              categoria: categoriaDe(
+                sexosLoteFechado[i],
+                pesoMedio || null,
+                sexosLoteFechado[i] === 'M' && i < qtdCastrados
+              ),
               peso_inicial: pesoMedio || null,
               peso_atual: pesoMedio || null,
             }));
@@ -3413,6 +3433,21 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           />
                         </div>
                       </div>
+                      {(parseInt(formData.qtd_machos) || 0) > 0 && (
+                        <div className="tauze-field-group" style={{ marginTop: '12px' }}>
+                          <label className="tauze-label">Dos machos, quantos são castrados?</label>
+                          <input
+                            type="number"
+                            className="tauze-input"
+                            min="0"
+                            max={formData.qtd_machos}
+                            step="1"
+                            placeholder="0"
+                            value={formData.qtd_castrados}
+                            onChange={(e) => set('qtd_castrados', e.target.value)}
+                          />
+                        </div>
+                      )}
                       {(() => {
                         const qtd = parseInt(formData.quantidade_cabecas) || 0;
                         const soma =
@@ -4096,6 +4131,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                               'Brinco Visual *',
                               'RFID (Eletrônico)',
                               'Sexo',
+                              'Castrado',
                               'Peso (kg)',
                               '',
                             ].map((h) => (
@@ -4185,6 +4221,19 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                   <option value="M">♂ M</option>
                                   <option value="F">♀ F</option>
                                 </select>
+                              </td>
+                              <td style={{ padding: '4px', textAlign: 'center' }}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Castrado, linha ${idx + 1}`}
+                                  checked={row.sexo === 'M' && !!row.castrado}
+                                  disabled={row.sexo !== 'M'}
+                                  onChange={(e) => {
+                                    const g = [...formData.animais_grid];
+                                    g[idx] = { ...g[idx], castrado: e.target.checked };
+                                    set('animais_grid', g);
+                                  }}
+                                />
                               </td>
                               <td style={{ padding: '4px', width: '90px' }}>
                                 <input
