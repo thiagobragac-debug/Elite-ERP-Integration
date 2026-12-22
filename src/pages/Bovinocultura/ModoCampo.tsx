@@ -4,18 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import {
-  Scale,
-  MapPin,
-  Baby,
-  Skull,
   Wifi,
   WifiOff,
   Clock3,
   Search,
   ArrowLeft,
   Syringe,
-  Split,
-  Utensils,
   CheckSquare,
   Square,
 } from 'lucide-react';
@@ -23,6 +17,14 @@ import { resumoFila } from '../../lib/resumoFila';
 import { CampoTratar } from './components/CampoTratar';
 import { CampoApartar } from './components/CampoApartar';
 import { CampoCocho } from './components/CampoCocho';
+import {
+  IconeBalancaGado,
+  IconeBezerro,
+  IconeCocho,
+  IconeMoverPasto,
+  IconeObito,
+  IconePorteira,
+} from './components/IconesCampo';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useOfflineJobs } from '../../contexts/OfflineJobsContext';
 import { supabase } from '../../lib/supabase';
@@ -301,11 +303,11 @@ export const ModoCampo: React.FC = () => {
       {tarefa === null ? (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <button type="button" style={botaoGrande} onClick={() => setPesar(true)}>
-            <Scale size={34} />
+            <IconeBalancaGado size={46} />
             Pesar
           </button>
           <button type="button" style={botaoGrande} onClick={() => setMover(true)}>
-            <MapPin size={34} />
+            <IconeMoverPasto size={46} />
             Mover de pasto
           </button>
           <button
@@ -313,23 +315,23 @@ export const ModoCampo: React.FC = () => {
             style={botaoGrande}
             onClick={() => navigate('/bovinocultura/animal?novo=nascimento')}
           >
-            <Baby size={34} />
+            <IconeBezerro size={46} />
             Nasceu
           </button>
           <button type="button" style={botaoGrande} onClick={() => setTarefa('morreu')}>
-            <Skull size={34} />
+            <IconeObito size={46} />
             Morreu
           </button>
           <button type="button" style={botaoGrande} onClick={() => setTarefa('tratar')}>
-            <Syringe size={34} />
+            <Syringe size={42} />
             Vacinar / Tratar
           </button>
           <button type="button" style={botaoGrande} onClick={() => setTarefa('apartar')}>
-            <Split size={34} />
+            <IconePorteira size={46} />
             Apartar
           </button>
           <button type="button" style={botaoGrande} onClick={() => setTarefa('cocho')}>
-            <Utensils size={34} />
+            <IconeCocho size={46} />
             Cocho
           </button>
         </div>
@@ -429,7 +431,7 @@ export const ModoCampo: React.FC = () => {
                   }}
                 >
                   {tarefa === 'morreu' ? (
-                    <Skull size={20} />
+                    <IconeObito size={22} />
                   ) : escolhidos.some((x) => x.id === a.id) ? (
                     <CheckSquare size={20} />
                   ) : (
