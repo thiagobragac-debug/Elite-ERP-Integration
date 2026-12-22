@@ -1163,6 +1163,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
           <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px' }}>
             <input
               type="checkbox"
+              style={{ width: 16, height: 16, flex: '0 0 auto' }}
               checked={parcelar}
               onChange={(e) => setParcelar(e.target.checked)}
             />
@@ -1170,7 +1171,13 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
           </label>
           {parcelar && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                  gap: '10px',
+                }}
+              >
                 <div style={campo}>
                   <label htmlFor="acerto-entrada" style={rotulo}>
                     Entrada (R$)

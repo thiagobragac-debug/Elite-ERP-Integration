@@ -132,7 +132,7 @@ export const AlcadaModelos: React.FC<{ regras: { module: string; active?: boolea
           <strong>Pedidos de compra sem controle de alçada.</strong> Hoje qualquer pedido é liberado
           sem aprovação, seja qual for o valor.
         </span>
-        <button type="button" className="btn-secondary" onClick={() => setAberto((v) => !v)}>
+        <button type="button" className="glass-btn secondary" onClick={() => setAberto((v) => !v)}>
           {aberto ? 'Fechar' : 'Aplicar um modelo'}
         </button>
       </div>
@@ -191,7 +191,7 @@ export const AlcadaModelos: React.FC<{ regras: { module: string; active?: boolea
           </div>
           <button
             type="button"
-            className="btn-primary"
+            className="primary-btn"
             style={{ alignSelf: 'flex-start' }}
             disabled={salvando}
             onClick={aplicar}
