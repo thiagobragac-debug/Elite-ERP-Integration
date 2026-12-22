@@ -10,6 +10,7 @@ import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { useMaquinasOpcoes } from './hooks/useFleetControls';
 import { useUsageLog } from './hooks/useUsageLog';
 import { useOperators } from './hooks/useOperators';
+import { DefeitoCampo } from './components/DefeitoCampo';
 import { LeitorCodigoBarras } from '../../components/Forms/LeitorCodigoBarras';
 import { maquinaPeloCodigo } from './utils/maquinaPorCodigo';
 import { criarFilaOffline, deveGuardarNaFila, novoId } from './utils/filaOffline';
@@ -47,7 +48,7 @@ const grande: React.CSSProperties = {
   width: '100%',
 };
 
-type Modo = 'menu' | 'abastecer' | 'apontar';
+type Modo = 'menu' | 'abastecer' | 'apontar' | 'defeito';
 
 /** Tela de campo (FRO-21): poucos toques, botões grandes, listas guardadas para abrir sem sinal. */
 export const CampoFrota: React.FC = () => {
@@ -317,13 +318,26 @@ export const CampoFrota: React.FC = () => {
           <button className="primary-btn" style={grande} onClick={() => setModo('apontar')}>
             <Timer size={22} /> Apontar horas
           </button>
+          <button className="glass-btn secondary" style={grande} onClick={() => setModo('defeito')}>
+            Avisar defeito ou quebra
+          </button>
           <a
             className="glass-btn secondary"
             style={{ ...grande, display: 'grid', placeItems: 'center' }}
-            href="/frota/maquina"
+            href="/frota/maquina?aba=checklist"
           >
-            <Gauge size={22} /> Checklist e pendências
+            <Gauge size={22} /> Checklist de saída
           </a>
+        </div>
+      )}
+      {modo === 'defeito' && (
+        <div>
+          {campoMaquina}
+          <DefeitoCampo
+            maquinaId={maquina}
+            responsavel={responsavel}
+            onVoltar={() => setModo('menu')}
+          />
         </div>
       )}
       {modo === 'abastecer' && (

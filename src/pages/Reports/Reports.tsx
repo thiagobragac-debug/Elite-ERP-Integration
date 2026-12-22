@@ -134,7 +134,11 @@ export const Reports: React.FC = () => {
             periodoEfetivo(selectedPeriod, RELATORIOS_PERIODO_OBRIGATORIO.has(report.id))
           )
         : {};
-      const { data, columns } = await fetchReportDataById(
+      const {
+        data,
+        columns,
+        error: erroDados,
+      } = await fetchReportDataById(
         report.id,
         activeTenantId || '',
         activeFarmId || undefined,
@@ -143,7 +147,9 @@ export const Reports: React.FC = () => {
         { dateStart: (periodoRel as any).dateStart, dateEnd: (periodoRel as any).dateEnd }
       );
 
-      if (data && data.length > 0) {
+      if (erroDados) {
+        toast.error(`Não foi possível gerar o relatório: ${erroDados}`);
+      } else if (data && data.length > 0) {
         exportToBrazilianCSV(data, columns, report.title);
 
         // Atualizar timestamp de geração

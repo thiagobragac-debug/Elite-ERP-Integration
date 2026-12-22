@@ -60,12 +60,14 @@ export const useOperators = () => {
       if (error) {
         throw error;
       }
-      // o custo/hora fica na tabela (a visão da CNH não traz a coluna nova)
-      const { data: custos } = await supabase
-        .from('frota_operadores')
-        .select('id, custo_hora')
-        .eq('tenant_id', activeTenantId);
-      const porId = new Map((custos || []).map((c: any) => [c.id, c.custo_hora]));
+      // FRO-15: o custo/hora só volta para quem tem acesso ao Financeiro (o servidor decide)
+      const { data: custos } = await supabase.rpc('frota_operadores_custos');
+      const porId = new Map<string, number | null>(
+        ((custos || []) as { id: string; custo_hora: number | null }[]).map((c) => [
+          c.id,
+          c.custo_hora,
+        ])
+      );
       return ((data || []) as Operador[]).map((o) => ({
         ...o,
         custo_hora: porId.get(o.id) ?? null,
@@ -84,7 +86,8 @@ export const useOperators = () => {
         cnh_validade: d.cnh_validade,
         telefone: d.telefone,
         observacao: d.observacao,
-        custo_hora: d.custo_hora ?? null,
+        // sem o campo na tela, não apaga o valor gravado
+        ...(d.custo_hora !== undefined ? { custo_hora: d.custo_hora } : {}),
       };
       const { error } = d.id
         ? await supabase

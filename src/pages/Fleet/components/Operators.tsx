@@ -202,6 +202,8 @@ const OperatorForm: React.FC<{
   onClose: () => void;
   onSubmit: (d: import('../hooks/useOperators').DadosOperador) => void;
 }> = ({ isOpen, item, isSaving, onClose, onSubmit }) => {
+  const { can } = usePermissions();
+  const veCusto = can('financeiro', 'read');
   const [nome, setNome] = useState(item?.nome || '');
   const [categoria, setCategoria] = useState(item?.cnh_categoria || '');
   const [validade, setValidade] = useState(item?.cnh_validade || '');
@@ -232,7 +234,7 @@ const OperatorForm: React.FC<{
       cnh_validade: validade || null,
       telefone: telefone || null,
       observacao: observacao || null,
-      custo_hora: custoHora === '' ? null : Number(custoHora),
+      custo_hora: veCusto ? (custoHora === '' ? null : Number(custoHora)) : undefined,
     });
   };
 
@@ -288,20 +290,22 @@ const OperatorForm: React.FC<{
               placeholder="(00) 00000-0000"
             />
           </div>
-          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="tauze-label">
-              Custo por hora (R$) — salário e encargos ÷ horas do mês
-            </label>
-            <input
-              className="tauze-input"
-              type="number"
-              min="0"
-              step="0.01"
-              value={custoHora}
-              onChange={(e) => setCustoHora(e.target.value)}
-              placeholder="Opcional: entra no custo por hora da máquina"
-            />
-          </div>
+          {veCusto && (
+            <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+              <label className="tauze-label">
+                Custo por hora (R$) — salário e encargos ÷ horas do mês
+              </label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="0.01"
+                value={custoHora}
+                onChange={(e) => setCustoHora(e.target.value)}
+                placeholder="Opcional: entra no custo por hora da máquina"
+              />
+            </div>
+          )}
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Observações</label>
             <textarea

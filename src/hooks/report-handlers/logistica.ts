@@ -148,7 +148,9 @@ export const consumoFrotas: ReportHandler = async (
     };
   } catch (error) {
     console.warn('[ConsumoFrotas] Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };
 
@@ -301,7 +303,9 @@ export const manutencoesFrota: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };
 
@@ -494,7 +498,9 @@ export const suprimentosInventario: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };
 
@@ -628,7 +634,9 @@ export const pedidosCompra: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };
 
@@ -740,7 +748,9 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     };
   } catch (error) {
     console.warn('[TCOFrota] Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };
 
@@ -841,7 +851,9 @@ export const planoPreventivoFrota: ReportHandler = async (
     };
   } catch (error) {
     console.warn('[PlanoPreventivoFrota] Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };
 
@@ -994,6 +1006,8 @@ export const eficienciaDiesel: ReportHandler = async (
     };
   } catch (error) {
     console.warn('[EficienciaDiesel] Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // FRO-17: falha não é o mesmo que relatório vazio
+    const mensagem = error instanceof Error ? error.message : 'não foi possível consultar os dados';
+    return { data: [], stats: [], columns, totalCount: 0, error: mensagem };
   }
 };

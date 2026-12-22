@@ -33,6 +33,7 @@ export const fetchReportDataById = async (
       columns: result.columns || [],
       totalCount: result.totalCount || result.data?.length || 0,
       meta: result.meta,
+      error: result.error,
     };
   })();
 
