@@ -49,7 +49,7 @@ export const CampoCocho: React.FC<Props> = ({ tenantId, fazendaId }) => {
         fazendaId={fazendaId}
         podeEscrever
         onSobra={setAlvo}
-        onLancarTrato={() => navigate('/bovinocultura/nutricao')}
+        onLancarTrato={() => navigate('/bovinocultura/nutricao?tab=COCHO&lancar=1')}
       />
       <SobraTratoModal
         alvo={alvo}

@@ -156,7 +156,16 @@ export const NutritionManagement: React.FC = () => {
     );
   };
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
+  // ?lancar=1: quem vem do Cocho do Modo Campo já chega com o lançamento aberto
+  const [isFeedModalOpen, setIsFeedModalOpen] = useState(() => searchParams.get('lancar') === '1');
+  // usado uma vez: fica fora do endereço para recarregar ou voltar não reabrirem o formulário
+  useEffect(() => {
+    if (searchParams.has('lancar')) {
+      const resto = new URLSearchParams(searchParams);
+      resto.delete('lancar');
+      setSearchParams(resto, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [selectedDiet, setSelectedDiet] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -1671,7 +1680,7 @@ export const NutritionManagement: React.FC = () => {
       />
 
       <BatchFeedForm
-        isOpen={isFeedModalOpen}
+        isOpen={isFeedModalOpen && podeEscrever}
         onClose={() => {
           feedAttemptRef.current = null;
           setIsFeedModalOpen(false);
