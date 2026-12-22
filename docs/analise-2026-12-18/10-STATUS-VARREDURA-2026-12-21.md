@@ -139,3 +139,11 @@ Ainda por fazer das decisões: FIN-08 (parcelas no acerto de gado: a tabela só 
 - **FIN-08 (entrada + parcelas no acerto de gado)**: adiado — exige redesenho da regra "um título por romaneio" e do estorno.
 
 - **FIN-08 (entrada + parcelas no acerto de gado)**: migration `20270421300000` (NÃO aplicada). O romaneio pode ter vários títulos; o índice único passa a cobrir só a parcela 1 (conclude_romaneio ajustada). `fn_romaneio_parcelar_titulo` é chamada pelo acerto quando vem `parcelas` (entrada, nº, 1º vencimento, intervalo); a última parcela absorve o centavo. Refazer o acerto junta as parcelas abertas e reaplica; parcela recebida bloqueia. Testado em rollback (entrada+3, refazer, entrada ≥ líquido recusada, parcela recebida bloqueia). Tela: "Receber em entrada + parcelas" no modal do acerto, com prévia.
+
+## Frota — rodada 2026-12-21
+- FRO-02/03: trato/silagem/distribuição exigem lote ou pasto; custo de referência por máquina (estimado) com recálculo mensal. Migration `20270421330000` (NÃO aplicada; testada em rollback). Não foi criada tabela de referência por classe.
+- FRO-04: baixa de máquina (valor contábil, resultado, título na venda, desfazer). Migration `20270421340000` (NÃO aplicada; testada em rollback). Não foi feito o travamento de `valor_compra`/`data_aquisicao` após o primeiro uso.
+- FRO-14: plano padrão pergunta se os serviços foram feitos; "não sei" nasce vencido. Modelos por classe não foram feitos.
+- FRO-15 (parcial): aviso de CNH vencida e sugestão de operadores no Campo. Faltam `operador_id` e restrição de leitura do custo/hora.
+- FRO-16 (parcial): leitura obrigatória no abastecimento do Campo. Faltam checklist de saída e OS de defeito pelo celular.
+- FRO-17 (parcial): relatórios 29 e 30 respeitam o período. Faltam relatórios novos e a propagação de erro ao visualizador.
