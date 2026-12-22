@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { CampoTecnico } from './CampoTecnico';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { motion } from 'framer-motion';
 
@@ -1040,12 +1041,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                     <label className="tauze-label">
                       <Activity size={14} /> Técnico / Inseminador Responsável
                     </label>
-                    <input
-                      className="tauze-input"
-                      type="text"
-                      placeholder="Nome do profissional..."
+                    <CampoTecnico
                       value={formData.tecnico}
-                      onChange={(e) => setFormData({ ...formData, tecnico: e.target.value })}
+                      onChange={(tecnico) => setFormData({ ...formData, tecnico })}
                     />
                   </div>
                   <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>

@@ -13,6 +13,7 @@ import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { EstacaoMatrizes } from './estacao/EstacaoMatrizes';
 import { EstacaoTouros } from './estacao/EstacaoTouros';
 import { EstacaoIndicadores } from './estacao/EstacaoIndicadores';
+import { EstacaoCiclos } from './estacao/EstacaoCiclos';
 import { pct, type Estacao, type FatosEstacao } from './estacao/tipos';
 import './estacao/Estacao.css';
 
@@ -340,12 +341,15 @@ export const EstacaoMontaPanel: React.FC = () => {
               aoMudar={recarregar}
             />
           ) : aba === 'INDICADORES' ? (
-            <EstacaoIndicadores
-              estacao={estacao}
-              fatos={fatos}
-              podeEscrever={podeEscrever}
-              aoMudar={recarregar}
-            />
+            <>
+              <EstacaoIndicadores
+                estacao={estacao}
+                fatos={fatos}
+                podeEscrever={podeEscrever}
+                aoMudar={recarregar}
+              />
+              <EstacaoCiclos estacaoId={estacao.id} />
+            </>
           ) : (
             <>
               <div className="estacao-cartoes">

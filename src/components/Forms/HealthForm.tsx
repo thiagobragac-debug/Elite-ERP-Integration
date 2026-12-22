@@ -36,6 +36,7 @@ import { useQuery } from '@tanstack/react-query';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
 import { CampoReceituario, useExigeVeterinario } from './ReservaReceitaCampos';
+import { CampoTecnico } from './CampoTecnico';
 import { CasoClinicoBloco, CASO_VAZIO, type CasoClinicoValor } from './CasoClinicoBloco';
 import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
@@ -1611,12 +1612,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         <UserCheck size={14} /> Veterinário Responsável
                         {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                       </label>
-                      <input
-                        className="tauze-input"
-                        type="text"
-                        placeholder="Nome do Médico Veterinário"
+                      <CampoTecnico
                         value={formData.veterinario}
-                        onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                        onChange={(veterinario) => setFormData({ ...formData, veterinario })}
                       />
                     </div>
 
@@ -1863,12 +1861,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <UserCheck size={14} /> Veterinário responsável
                       {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                     </label>
-                    <input
-                      className="tauze-input"
-                      type="text"
-                      placeholder="Nome do Médico Veterinário"
+                    <CampoTecnico
                       value={formData.veterinario}
-                      onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                      onChange={(veterinario) => setFormData({ ...formData, veterinario })}
                     />
                   </div>
                   <div className="tauze-field-group">
@@ -2044,12 +2039,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         <UserCheck size={14} /> Veterinário responsável
                         {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                       </label>
-                      <input
-                        className="tauze-input"
-                        type="text"
-                        placeholder="Nome do Médico Veterinário"
+                      <CampoTecnico
                         value={formData.veterinario}
-                        onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                        onChange={(veterinario) => setFormData({ ...formData, veterinario })}
                       />
                     </div>
                     <div className="tauze-field-group">

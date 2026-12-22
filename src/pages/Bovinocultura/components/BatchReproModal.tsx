@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { CampoTecnico } from '../../../components/Forms/CampoTecnico';
 import {
   ClipboardCheck,
   Layers,
@@ -847,12 +848,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                       <label className="tauze-label">
                         <Users size={14} /> Inseminador / Técnico
                       </label>
-                      <input
-                        className="tauze-input"
-                        placeholder="Nome do responsável pelo procedimento..."
-                        value={inseminador}
-                        onChange={(e) => setInseminador(e.target.value)}
-                      />
+                      <CampoTecnico value={inseminador} onChange={setInseminador} />
                     </div>
                   </>
                 )}
@@ -879,12 +875,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     <label className="tauze-label">
                       <Users size={14} /> Técnico / Responsável
                     </label>
-                    <input
-                      className="tauze-input"
-                      placeholder="Nome do responsável pelo procedimento..."
-                      value={inseminador}
-                      onChange={(e) => setInseminador(e.target.value)}
-                    />
+                    <CampoTecnico value={inseminador} onChange={setInseminador} />
                   </div>
                 )}
 
@@ -935,7 +926,14 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                         id="lote-semen"
                         className="tauze-input"
                         value={semen.produtoId}
-                        onChange={(e) => setSemen({ ...semen, produtoId: e.target.value })}
+                        onChange={(e) => {
+                          setSemen({ ...semen, produtoId: e.target.value });
+                          // o touro do evento vem do cadastro do sêmen, se ainda não foi informado
+                          const escolhido = estoque.semens.find((s) => s.id === e.target.value);
+                          if (escolhido && !touro.trim()) {
+                            setTouro(escolhido.nome);
+                          }
+                        }}
                       >
                         <option value="">Sem baixa de estoque</option>
                         {estoque.semens.map((s) => (
