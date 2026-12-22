@@ -124,12 +124,24 @@ serve(async (req) => {
     if (perfilId) {
       const { data } = await admin
         .from('perfis_usuario')
-        .select('id')
+        .select('id, permissoes')
         .eq('id', perfilId)
         .eq('tenant_id', tenantId)
         .maybeSingle();
       if (!data) {
         return json({ error: 'Perfil de acesso inválido.' }, 400);
+      }
+      // Quem não é administrador só concede o que já tem. A gravação abaixo usa a chave de serviço,
+      // que o gatilho do banco não barra, por isso a conferência é feita aqui.
+      const { data: dentro, error: dentroErr } = await asUser.rpc(
+        'fn_permissoes_dentro_das_minhas',
+        { p_novas: data.permissoes }
+      );
+      if (dentroErr || dentro !== true) {
+        return json(
+          { error: 'Você não pode atribuir um perfil com permissões que você mesmo não tem.' },
+          403
+        );
       }
     }
     if (cargoId) {

@@ -293,7 +293,8 @@ export const executarTratoNutricao: JobHandler = async (job) => {
   try {
     const res = (await withTimeout(
       supabase.rpc('apply_nutrition_feed', {
-        p_payload: p.payloads,
+        // lançado sem sinal: não há quem confirmar depois; grava e o desvio fica registrado
+        p_payload: p.payloads.map((item) => ({ ...(item as object), confirmar_desvio: true })),
         p_tenant_id: p.tenantId,
         p_fazenda_id: p.fazendaId,
         p_idempotency_key: p.chave,

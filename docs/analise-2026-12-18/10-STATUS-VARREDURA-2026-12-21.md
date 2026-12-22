@@ -224,3 +224,8 @@ Rastreabilidade (20270421500000): manejo em grupo passou a listar cada animal, e
   login no Supabase (ADM-02); ECC mínimo e vínculo do calendário sanitário (BOV-B-19); limite para compra sem cotação;
   subir `TERMS_VERSION` após o texto de privacidade novo.
 - Testes: 2.480 passando, lint, tipos, formato e build ok; testes de tela públicos 9/9.
+
+Revisão independente da rodada: cancelamento de pedido falhando para quem não aprova, brinco de outra organização na
+mensagem do lote de reprodução e limite do formulário de contato corrigidos na migration 20270421560000 (ensaiada,
+aguarda autorização). Convite de usuário agora confere as permissões do perfil (vale após publicar a função); trato
+lançado sem sinal não fica mais preso por desvio.
