@@ -184,7 +184,9 @@ export function montarDre(
       .filter((l): l is typeof l & { i: number } => l.i !== undefined)
       // LIVE-32: a variação do rebanho não vale em meses anteriores ao primeiro lançamento real do tenant
       // (tenant criado hoje não pode mostrar variação de jan–set).
-      .filter((l) => l.grupo !== 'VAR_REBANHO' || primeiroMesComDado === null || l.i >= primeiroMesComDado);
+      .filter(
+        (l) => l.grupo !== 'VAR_REBANHO' || primeiroMesComDado === null || l.i >= primeiroMesComDado
+      );
     const secoes = [
       {
         grupo: 'DEPRECIACAO',
