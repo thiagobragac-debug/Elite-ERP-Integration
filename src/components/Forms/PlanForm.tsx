@@ -70,7 +70,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
   });
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
 
     setFormData({
       name: initialData.name || '',
@@ -420,8 +422,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 onChange={(val: any) => setFormData({ ...formData, billingCycle: val })}
                 options={[
                   { value: 'monthly', label: 'Mensal' },
-                  { value: 'quarterly', label: 'Trimestral' },
-                  { value: 'yearly', label: 'Anual' },
+                  { value: 'annual', label: 'Anual' },
                 ]}
               />
             </div>
@@ -455,9 +456,13 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                   );
                 } else {
                   // Marca o pai e TODOS os filhos
-                  if (!nextModules.includes(module.id)) nextModules.push(module.id);
+                  if (!nextModules.includes(module.id)) {
+                    nextModules.push(module.id);
+                  }
                   module.submodules.forEach((sub) => {
-                    if (!nextModules.includes(sub.id)) nextModules.push(sub.id);
+                    if (!nextModules.includes(sub.id)) {
+                      nextModules.push(sub.id);
+                    }
                   });
                 }
                 setFormData({ ...formData, modules: nextModules });

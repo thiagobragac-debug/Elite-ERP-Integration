@@ -7,10 +7,10 @@ export const TERMS_VERSION = '2026-12-14';
 
 /**
  * Canal do titular / encarregado (LGPD art. 41). Defina `VITE_PRIVACY_EMAIL` no ambiente.
- * Enquanto não definido, as páginas mostram um aviso em vez de um e-mail inventado.
+ * Sem a variável, vale o contato já publicado no site.
  */
-export const PRIVACY_CONTACT_EMAIL: string | null =
-  (import.meta.env.VITE_PRIVACY_EMAIL as string | undefined)?.trim() || null;
+export const PRIVACY_CONTACT_EMAIL: string =
+  (import.meta.env.VITE_PRIVACY_EMAIL as string | undefined)?.trim() || 'contato@tauze.com.br';
 
 /** Operadores/subprocessadores que tratam dados em nome do Tauze (conferir antes de publicar). */
 export const SUBPROCESSADORES: { nome: string; finalidade: string; dados: string }[] = [

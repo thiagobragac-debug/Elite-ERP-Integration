@@ -32,7 +32,16 @@ export const OnboardingWizard = () => {
   const [aceitaTermos, setAceitaTermos] = useState(false);
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
-      setAceitouAntes(!!data?.user?.user_metadata?.terms_version);
+      const meta = data?.user?.user_metadata ?? {};
+      setAceitouAntes(!!meta.terms_version);
+      // O que já foi digitado na tela de cadastro não se pergunta de novo.
+      if (meta.company_name) {
+        setRazaoSocial((v) => v || String(meta.company_name));
+        setFarmName((v) => v || String(meta.company_name));
+      }
+      if (meta.telefone) {
+        setTelefone((v) => v || String(meta.telefone).replace(/\D/g, ''));
+      }
     });
   }, []);
 
@@ -65,7 +74,8 @@ export const OnboardingWizard = () => {
         toast.error('CNPJ inválido.');
         return;
       }
-    } else {
+    } else if (cleanDoc.length > 0) {
+      // o documento é opcional aqui: só é exigido na hora de gerar a cobrança
       toast.error('Digite um CPF ou CNPJ válido.');
       return;
     }
@@ -99,7 +109,7 @@ export const OnboardingWizard = () => {
     try {
       const { data, error } = await supabase.rpc('create_initial_tenant_and_farm', {
         p_user_id: user?.id,
-        p_cpf_cnpj: documento.replace(/\D/g, ''),
+        p_cpf_cnpj: documento.replace(/\D/g, '') || (null as unknown as string),
         p_razao_social: razaoSocial,
         p_nome_fantasia: nomeFantasia || razaoSocial,
         p_telefone: telefone,
@@ -109,6 +119,13 @@ export const OnboardingWizard = () => {
 
       if (error) {
         throw error;
+      }
+
+      const { error: aceiteErr } = await supabase.rpc('registrar_aceite_termos', {
+        p_versao: TERMS_VERSION,
+      });
+      if (aceiteErr) {
+        console.error('Não consegui registrar o aceite dos termos:', aceiteErr);
       }
 
       if (!aceitouAntes) {
@@ -362,7 +379,7 @@ export const OnboardingWizard = () => {
                     fontWeight: 600,
                   }}
                 >
-                  CPF ou CNPJ *
+                  CPF ou CNPJ (opcional)
                 </label>
                 <div style={{ position: 'relative' }}>
                   <User

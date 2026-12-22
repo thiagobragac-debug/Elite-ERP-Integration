@@ -240,6 +240,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         options: {
           data: {
             full_name: payload.fullName,
+            // usados pelo assistente quando a conta só é criada depois de confirmar o e-mail
+            company_name: payload.companyName,
+            ...(payload.telefone ? { telefone: payload.telefone } : {}),
+            ...(payload.estado ? { estado: payload.estado } : {}),
             ...(payload.termsVersion
               ? { terms_version: payload.termsVersion, terms_accepted_at: new Date().toISOString() }
               : {}),
@@ -288,6 +292,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       if (rpcError) {
         throw rpcError;
+      }
+
+      // Prova do aceite no banco: sem ela o app pedia o aceite de novo no primeiro acesso.
+      if (payload.termsVersion) {
+        const { error: aceiteErr } = await supabase.rpc('registrar_aceite_termos', {
+          p_versao: payload.termsVersion,
+        });
+        if (aceiteErr) {
+          console.error('Não consegui registrar o aceite dos termos:', aceiteErr);
+        }
       }
 
       return { error: null };

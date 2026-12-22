@@ -58,12 +58,14 @@ export const useSaaSAdminPlans = (
       setIsSaving(true);
       const planData = {
         name: data.name,
+        // "1.297,50" (pt-BR) ou "99.9" (número já gravado): o ponto só é milhar quando há vírgula
         price: parseFloat(
-          data.price
-            ?.toString()
-            .replace(/[^0-9,]/g, '')
-            .replace(',', '.') || '0'
+          (String(data.price ?? '').includes(',')
+            ? String(data.price).replace(/\./g, '').replace(',', '.')
+            : String(data.price ?? '')
+          ).replace(/[^0-9.]/g, '') || '0'
         ),
+        farms_limit: parseInt(data.farmsLimit || '0'),
         users_limit: parseInt(data.usersLimit || '0'),
         storage_gb: parseInt(data.storageLimit || '0'),
         features: data.features || [],

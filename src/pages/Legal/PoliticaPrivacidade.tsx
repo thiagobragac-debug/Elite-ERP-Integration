@@ -102,11 +102,7 @@ export const PoliticaPrivacidade: React.FC = () => (
       </p>
       <p>
         <strong>Canal do titular / encarregado:</strong>{' '}
-        {PRIVACY_CONTACT_EMAIL ? (
-          <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>
-        ) : (
-          <em>canal ainda não configurado (defina VITE_PRIVACY_EMAIL antes de publicar)</em>
-        )}
+        <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`}>{PRIVACY_CONTACT_EMAIL}</a>
       </p>
     </Secao>
     <Secao titulo="8. Segurança e incidentes">
