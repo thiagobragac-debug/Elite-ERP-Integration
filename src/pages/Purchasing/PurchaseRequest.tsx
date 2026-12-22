@@ -88,9 +88,9 @@ const currentTimeMs = () => Date.now();
 export const PurchaseRequest: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
   const { can } = usePermissions();
-  const podeEscrever = can('compras', 'write');
-  const podeExcluir = can('compras', 'delete');
-  const podeAprovar = can('compras', 'approve');
+  const podeEscrever = can('compras_pedidos', 'write');
+  const podeExcluir = can('compras_pedidos', 'delete');
+  const podeAprovar = can('compras_pedidos', 'approve');
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, canCreate, insertPayload } =

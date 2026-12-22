@@ -93,8 +93,8 @@ const STATUS_ENCERRADOS = ['received', 'cancelled'];
 export const PurchaseOrder: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
   const { can } = usePermissions();
-  const podeEscrever = can('compras', 'write');
-  const podeExcluir = can('compras', 'delete');
+  const podeEscrever = can('compras_pedidos', 'write');
+  const podeExcluir = can('compras_pedidos', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,

@@ -101,8 +101,8 @@ import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 export const SupplierManagement: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
   const { can } = usePermissions();
-  const podeEscrever = can('compras', 'write');
-  const podeExcluir = can('compras', 'delete');
+  const podeEscrever = can('compras_fornecedores', 'write');
+  const podeExcluir = can('compras_fornecedores', 'delete');
   // Dados bancários ficam em tabela própria (COM-11); o servidor aplica a mesma regra.
   const podeVerBanco = can('financeiro', 'read') || can('compras_fornecedores', 'write');
   const podeGravarBanco = can('compras_fornecedores', 'write') || can('financeiro', 'write');
