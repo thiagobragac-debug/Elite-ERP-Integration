@@ -124,6 +124,10 @@ export const ModoCampo: React.FC = () => {
     try {
       let vivos: AnimalVivo[] | null = null;
       try {
+        // sem rede, vai direto à cópia do aparelho (o cliente repetiria a chamada por ~15 s)
+        if (navigator.onLine === false) {
+          throw new Error('sem rede');
+        }
         vivos = await fetchAllRows<AnimalVivo>(
           (from, to) =>
             applyFarmFilter(

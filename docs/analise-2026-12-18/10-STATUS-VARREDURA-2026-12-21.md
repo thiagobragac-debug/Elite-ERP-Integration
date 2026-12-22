@@ -257,3 +257,11 @@ Corrigido: a lista de protocolos mostrava "0 matrizes" logo após criar, até re
 Terceira rodada: envio sem sinal (tratamento, sobra e nota de cocho guardados e enviados uma única vez; também com "rede ruim", aparelho achando que tem sinal) e trato lançado a partir do Cocho.
 Corrigido: "Lançar trato" no Cocho do Modo Campo só trocava de tela (agora abre o formulário); aviso "0 operação(ões)" sem sinal.
 Sem sinal foi simulado no navegador do computador, não em celular no campo; Apartar, Pesar, Mover, Nasceu e Morreu não foram testados sem sinal.
+
+### Quarta rodada (22/12): sem sinal em Apartar, Pesar, Mover, Nasceu e Morreu
+
+- Apartar, Pesar, Mover de pasto e Nasceu: guardados sem sinal e enviados uma vez cada (conferido no banco).
+- Corrigido: Mover de pasto não listava pastos sem sinal; Nasceu não carregava fazenda e raça (obrigatórias) e abria sem data de nascimento; listas demoravam ~15 s; aviso de pendências cobria o botão Salvar.
+- **Aberto (crítico):** baixa, estorno, descarte e indenização falham para qualquer cliente (RLS de `audit_logs`). Migração `20270422100000_auditoria_das_baixas_por_funcao.sql` testada com ROLLBACK (descarte, baixa, estorno) e **não aplicada**; indenização não exercitada.
+- Também: ícones do Modo Campo trocados e nome do menu alinhado à esquerda.
+- Sem sinal foi simulado no navegador do computador, não em celular no campo.

@@ -29,3 +29,13 @@ export const chaveListaCampo = (
   tenantId: string | null | undefined,
   ...extras: (string | null | undefined)[]
 ): string => ['campo', nome, tenantId ?? '-', ...extras.map((e) => e ?? '-')].join(':');
+
+/** Entre duas cópias guardadas no aparelho, a mais nova (cada tela e o preparo gravam a sua). */
+export function copiaMaisRecente<T extends { savedAt: string }>(
+  ...copias: (T | null | undefined)[]
+): T | null {
+  return copias.reduce<T | null>(
+    (melhor, c) => (c && (!melhor || c.savedAt > melhor.savedAt) ? c : melhor),
+    null
+  );
+}

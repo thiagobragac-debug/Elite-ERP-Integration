@@ -217,6 +217,7 @@ export const AnimalManagement: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedAnimal, setSelectedAnimal] = useState<any>(null);
   const [formActionId, setFormActionId] = useState<number>(0);
+  const [nasceuHoje, setNasceuHoje] = useState(false);
   const [isManejoModalOpen, setIsManejoModalOpen] = useState(false);
   const [manejoAnimals, setManejoAnimals] = useState<any[]>([]);
   // Seleção guardada como mapa id → animal: sobrevive à troca de página e alimenta o Manejo/Baixa
@@ -432,7 +433,10 @@ export const AnimalManagement: React.FC = () => {
     // Modo Campo > Nasceu: abre o cadastro (origem Nascido é o padrão do formulário)
     if (searchParams.get('novo') === 'nascimento' && podeEscrever) {
       window.history.replaceState({}, '', window.location.pathname);
-      queueMicrotask(() => handleOpenCreate());
+      queueMicrotask(() => {
+        handleOpenCreate();
+        setNasceuHoje(true);
+      });
       return;
     }
     const id = searchParams.get('id');
@@ -2308,7 +2312,11 @@ export const AnimalManagement: React.FC = () => {
 
       <AnimalForm
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setNasceuHoje(false);
+        }}
+        nascimentoHoje={nasceuHoje}
         actionId={formActionId}
         onSubmit={handleSubmit}
         initialData={selectedAnimal}

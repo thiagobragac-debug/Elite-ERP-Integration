@@ -285,6 +285,22 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     });
   }
 
+  // Nascimento: fazenda e raça são obrigatórias no cadastro do animal
+  out.push(
+    await baixar('Nascimento', 'Fazendas', chaveListaCampo('animal_fazendas', t), () =>
+      supabase.from('fazendas').select('id, nome').eq('tenant_id', t).order('nome')
+    ),
+    await baixar('Nascimento', 'Raças', chaveListaCampo('animal_racas', t), () =>
+      supabase
+        .from('categorias_sistema')
+        .select('id, nome')
+        .eq('tenant_id', t)
+        .eq('modulo', 'racas')
+        .eq('is_active', true)
+        .order('nome')
+    )
+  );
+
   // 4) Baixa (morte), troca de pasto e associação (REB-45): lotes, pastos e animais vivos
   //    (cada animal traz lote_id e pasto_id: dá para filtrar por lote ou pasto sem sinal).
   const escopoFazenda = isGlobalMode ? 'global' : farmId;
@@ -312,7 +328,9 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         applyFarmFilter(
           supabase
             .from('animais')
-            .select('id, brinco, status, data_nascimento, lote_id, pasto_id, fazenda_id')
+            .select(
+              'id, brinco, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, categoria, sexo, peso_atual'
+            )
             .eq('tenant_id', t)
             .in('status', ['ATIVO', 'QUARENTENA'])
             .is('deleted_at', null)

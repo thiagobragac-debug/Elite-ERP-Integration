@@ -26,6 +26,9 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
+import { cacheGet } from '../../lib/offlineCache';
+import { chaveListaCampo, copiaMaisRecente, listaComCache } from '../../lib/listaComCache';
+import { CHAVES_CAMPO } from '../../lib/modoCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import {
@@ -149,6 +152,8 @@ interface AnimalFormProps {
   loading?: boolean;
   /** @deprecated — mantido por compatibilidade com chamadores existentes */
   actionId?: number;
+  /** Modo Campo > Nasceu: abre com a data de nascimento de hoje (pode ser trocada). */
+  nascimentoHoje?: boolean;
 }
 
 // ─── Section Badge with progress indicator ───────────────────────────────────
@@ -179,6 +184,7 @@ const SectionBadge = ({
 // ─── Component ────────────────────────────────────────────────────────────────
 export const AnimalForm: React.FC<AnimalFormProps> = ({
   isOpen,
+  nascimentoHoje,
   onClose,
   onSubmit,
   initialData,
@@ -417,10 +423,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     }
 
     // Sem rascunho: iniciar form limpo
-    setFormData(getInitialForm(tenant?.settings));
+    setFormData({
+      ...getInitialForm(tenant?.settings),
+      ...(nascimentoHoje ? { data_nascimento: getTodayStr(), idade_meses: '0' } : {}),
+    });
     setCategoriaEditadaManualmente(false);
     setDuplicateBrinco(false);
-  }, [isOpen, initialData, draftKey]);
+  }, [isOpen, initialData, draftKey, nascimentoHoje]);
 
   // ── Data Fetchers ─────────────────────────────────────────────────────────
   const fetchFazendas = async () => {
@@ -429,14 +438,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     }
     setLoadingFazendas(true);
     try {
-      const { data, error } = await supabase
-        .from('fazendas')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .order('nome');
-      if (error) {
-        throw error;
-      }
+      // sem sinal, usa a cópia do aparelho (senão o nascimento não passa da fazenda)
+      const { data } = await listaComCache<any>(
+        chaveListaCampo('animal_fazendas', activeTenantId),
+        () =>
+          supabase.from('fazendas').select('id, nome').eq('tenant_id', activeTenantId).order('nome')
+      );
       setFazendas(data || []);
     } catch (err) {
       console.error('[AnimalForm] Erro ao buscar fazendas:', err);
@@ -445,18 +452,40 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     }
   };
 
+  /** Lotes ou pastos da fazenda; sem sinal, vale a cópia mais nova guardada no aparelho. */
+  const listaDaFazenda = async (
+    tipo: 'lotes' | 'pastos',
+    fazendaId: string,
+    buscar: () => PromiseLike<{ data: any[] | null; error?: unknown }>
+  ): Promise<any[]> => {
+    const chave = chaveListaCampo(`animal_${tipo}`, activeTenantId, fazendaId);
+    const res = await listaComCache<any>(chave, buscar);
+    if (res.data && !res.doCache) {
+      return res.data;
+    }
+    const prontas = await Promise.all(
+      [fazendaId, 'global'].map((escopo) =>
+        cacheGet<any[]>(CHAVES_CAMPO[tipo](activeTenantId || '', escopo))
+      )
+    );
+    const copia = copiaMaisRecente(await cacheGet<any[]>(chave), ...prontas);
+    return (copia?.data || []).filter((x) => !x.fazenda_id || x.fazenda_id === fazendaId);
+  };
+
   const fetchPastos = async (fazendaId: string) => {
     setLoadingPastos(true);
     try {
       // FIX #7 — adicionar filtro tenant_id para evitar vazamento multi-tenant
-      const { data } = await supabase
-        .from('pastos')
-        .select('id, nome, status, data_ultima_fertilizacao, carencia_ate')
-        .eq('tenant_id', activeTenantId)
-        .eq('fazenda_id', fazendaId)
-        .is('deleted_at', null)
-        .order('nome');
-      setPastos(data || []);
+      const data = await listaDaFazenda('pastos', fazendaId, () =>
+        supabase
+          .from('pastos')
+          .select('id, nome, status, data_ultima_fertilizacao, carencia_ate')
+          .eq('tenant_id', activeTenantId)
+          .eq('fazenda_id', fazendaId)
+          .is('deleted_at', null)
+          .order('nome')
+      );
+      setPastos(data);
     } finally {
       setLoadingPastos(false);
     }
@@ -465,15 +494,17 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   const fetchLotes = async (fazendaId: string) => {
     setLoadingLotes(true);
     try {
-      const { data } = await supabase
-        .from('lotes')
-        .select('id, nome, pasto_id, status')
-        .eq('tenant_id', activeTenantId)
-        .eq('fazenda_id', fazendaId)
-        .is('deleted_at', null)
-        .in('status', ['ATIVO', 'Ativo'])
-        .order('nome');
-      setLotes(data || []);
+      const data = await listaDaFazenda('lotes', fazendaId, () =>
+        supabase
+          .from('lotes')
+          .select('id, nome, pasto_id, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('fazenda_id', fazendaId)
+          .is('deleted_at', null)
+          .in('status', ['ATIVO', 'Ativo'])
+          .order('nome')
+      );
+      setLotes(data.filter((l) => String(l.status).toUpperCase() === 'ATIVO'));
     } catch {
       setLotes([]);
     } finally {
@@ -485,13 +516,15 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (!activeTenantId) {
       return;
     }
-    const { data } = await supabase
-      .from('categorias_sistema')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('modulo', 'racas')
-      .eq('is_active', true)
-      .order('nome');
+    const { data } = await listaComCache<any>(chaveListaCampo('animal_racas', activeTenantId), () =>
+      supabase
+        .from('categorias_sistema')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('modulo', 'racas')
+        .eq('is_active', true)
+        .order('nome')
+    );
     if (data) {
       setRacas(data);
       // Auto-preencher a raça padrão

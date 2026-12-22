@@ -32,7 +32,8 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { cacheGet, cacheSet } from '../../lib/offlineCache';
-import { chaveListaCampo, listaComCache } from '../../lib/listaComCache';
+import { chaveListaCampo, copiaMaisRecente, listaComCache } from '../../lib/listaComCache';
+import { CHAVES_CAMPO } from '../../lib/modoCampo';
 import {
   erroDeRede,
   guardarNoAparelho,
@@ -469,6 +470,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
+  // mesmo escopo que o "Preparar para o campo" usa nas chaves
+  const escopoCampo = isGlobalMode ? 'global' : activeFarmId;
   const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const { user } = useAuth();
   const { confirm } = useConfirm();
@@ -539,20 +542,29 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       console.error('[PastureRelocateForm] fetchPastures error:', res.error);
     }
     // REB-45: sem sinal, usa a última cópia guardada no aparelho ("Preparar para o campo" / última abertura).
-    const { data } = await listaComCache<any>(
-      chaveListaCampo('pastos_form', activeTenantId, activeFarmId),
-      () => Promise.resolve(res)
-    );
-    if (data) {
+    const chave = chaveListaCampo('pastos_form', activeTenantId, activeFarmId);
+    const { data, doCache } = await listaComCache<any>(chave, () => Promise.resolve(res));
+    if (data && !doCache) {
       setPastures(data);
+      return;
     }
-  }, [applyFarmFilter, activeTenantId, activeFarmId]);
+    // sem sinal: vale o que for mais novo entre a última abertura e o "Preparar para o campo"
+    const copia = copiaMaisRecente(
+      await cacheGet<any[]>(chave),
+      await cacheGet<any[]>(CHAVES_CAMPO.pastos(activeTenantId || '', escopoCampo))
+    );
+    if (copia) {
+      setPastures(copia.data);
+    }
+  }, [applyFarmFilter, activeTenantId, activeFarmId, escopoCampo]);
 
   const fetchAnimals = async (pastureId: string) => {
     setLoading(true);
     setSelectedAnimals([]);
     try {
       // ATIVO + QUARENTENA, sem excluídos, paginado (o PostgREST corta em 1.000 linhas).
+      // sem rede, vai direto à cópia do aparelho (o cliente repetiria a chamada por ~15 s)
+      if (navigator.onLine === false) throw new Error('sem rede');
       const data = await fetchAllRows<any>(
         (from, to) =>
           supabase
@@ -587,8 +599,12 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       }
     } catch (err) {
       console.error('[PastureRelocateForm] fetchAnimals error:', err);
-      const guardado = await cacheGet<any[]>(
-        chaveListaCampo('animais_do_pasto', activeTenantId, pastureId)
+      const prontos = await cacheGet<any[]>(
+        CHAVES_CAMPO.animaisVivos(activeTenantId || '', escopoCampo)
+      );
+      const guardado = copiaMaisRecente(
+        await cacheGet<any[]>(chaveListaCampo('animais_do_pasto', activeTenantId, pastureId)),
+        prontos && { ...prontos, data: prontos.data.filter((a) => a.pasto_id === pastureId) }
       );
       if (guardado) {
         setAnimals(guardado.data);

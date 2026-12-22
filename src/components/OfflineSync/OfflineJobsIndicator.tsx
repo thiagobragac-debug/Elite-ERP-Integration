@@ -71,7 +71,8 @@ export const OfflineJobsIndicator: React.FC = () => {
       style={{
         position: 'fixed',
         right: 20,
-        bottom: 20,
+        // acima da barra de botões dos painéis: embaixo ele cobria o "Salvar"
+        bottom: 96,
         zIndex: 2147483000,
         maxWidth: 'min(420px, 92vw)',
       }}
