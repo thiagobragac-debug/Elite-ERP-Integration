@@ -97,6 +97,7 @@ interface FormData {
   municipio_destino?: string;
   gta_numero: string;
   gta_serie: string;
+  gta_validade: string;
   nfe_numero: string;
   placa_veiculo: string;
   tipo_veiculo: string;
@@ -493,6 +494,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       fazenda_destino_id: '',
       gta_numero: '',
       gta_serie: '',
+      gta_validade: '',
       nfe_numero: '',
       placa_veiculo: '',
       tipo_veiculo: 'TRUCK',
@@ -786,6 +788,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         fazenda_destino_id: '',
         gta_numero: '',
         gta_serie: '',
+        gta_validade: '',
         nfe_numero: '',
         placa_veiculo: '',
         tipo_veiculo: 'TRUCK',
@@ -813,6 +816,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         (initialData.tipo_destino === 'TRANSFERENCIA' ? DESTINO_EXTERNO : ''),
       gta_numero: initialData.gta_numero || '',
       gta_serie: initialData.gta_serie || '',
+      gta_validade: initialData.gta_validade || '',
       nfe_numero: initialData.nfe || '',
       placa_veiculo: initialData.placa || '',
       tipo_veiculo: initialData.tipo_veiculo || 'TRUCK',
@@ -1093,6 +1097,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               motorista: formData.motorista.trim() || null,
               gta_numero: formData.gta_numero.trim(),
               gta_serie: formData.gta_serie.trim() || null,
+              gta_validade: formData.gta_validade || null,
               nfe_numero: formData.nfe_numero.trim() || null,
               // O servidor guarda um preço médio; a composição por categoria vai junto nas observações.
               observacoes:
@@ -1212,6 +1217,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           data_embarque: formData.data_embarque,
           gta_numero: formData.gta_numero.trim(),
           gta_serie: formData.gta_serie.trim() || null,
+          gta_validade: formData.gta_validade || null,
           nfe_numero: formData.nfe_numero.trim() || null,
           placa_veiculo: formData.placa_veiculo.trim() || null,
           tipo_veiculo: formData.tipo_veiculo || 'TRUCK',
@@ -2826,6 +2832,21 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           placeholder="Ex: A"
                           value={formData.gta_serie}
                           onChange={(e) => setFormData({ ...formData, gta_serie: e.target.value })}
+                          disabled={emTransito}
+                        />
+                      </div>
+                      <div className="tauze-field-group">
+                        <label className="tauze-label" htmlFor="gta-validade">
+                          Validade da GTA
+                        </label>
+                        <input
+                          id="gta-validade"
+                          className="tauze-input"
+                          type="date"
+                          value={formData.gta_validade}
+                          onChange={(e) =>
+                            setFormData({ ...formData, gta_validade: e.target.value })
+                          }
                           disabled={emTransito}
                         />
                       </div>

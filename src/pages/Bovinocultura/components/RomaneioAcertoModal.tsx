@@ -210,6 +210,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const [aniPreco, setAniPreco] = useState<Record<string, string>>({});
   const [aniDesc, setAniDesc] = useState<Record<string, string>>({});
   const [aniAcab, setAniAcab] = useState<Record<string, string>>({});
+  const [aniCondKg, setAniCondKg] = useState<Record<string, string>>({});
+  const [aniCondMot, setAniCondMot] = useState<Record<string, string>>({});
   const [aniDent, setAniDent] = useState<Record<string, string>>({});
   const [precoPadrao, setPrecoPadrao] = useState('');
   const [colar, setColar] = useState('');
@@ -332,6 +334,14 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
         setAniKg(Object.fromEntries(rows.map((r) => [r.animal_id, txt(r.peso_carcaca_kg)])));
         setAniPreco(Object.fromEntries(rows.map((r) => [r.animal_id, txt(r.preco_arroba)])));
         setAniDesc(Object.fromEntries(rows.map((r) => [r.animal_id, txt(r.desconto)])));
+        setAniCondKg(
+          Object.fromEntries(rows.map((r) => [r.animal_id, txt(r.classificacao?.condenado_kg)]))
+        );
+        setAniCondMot(
+          Object.fromEntries(
+            rows.map((r) => [r.animal_id, r.classificacao?.condenado_motivo ?? ''])
+          )
+        );
         setAniAcab(
           Object.fromEntries(rows.map((r) => [r.animal_id, r.classificacao?.acabamento ?? '']))
         );
@@ -610,6 +620,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               preco_arroba: aniLinhas[i].precoArroba ?? 0,
               acabamento: aniAcab[an.id]?.trim() || undefined,
               denticao: aniDent[an.id]?.trim() || undefined,
+              condenado_kg: parseValorBR(aniCondKg[an.id]) || undefined,
+              condenado_motivo: aniCondMot[an.id]?.trim() || undefined,
               desconto: aniLinhas[i].descontoProprio || undefined,
             })),
           }
@@ -801,7 +813,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
                 maxHeight: '240px',
                 overflowY: 'auto',
                 display: 'grid',
-                gridTemplateColumns: '0.9fr 0.8fr 0.9fr 0.9fr 0.8fr 0.8fr 0.8fr',
+                gridTemplateColumns: '0.9fr 0.8fr 0.9fr 0.9fr 0.8fr 0.8fr 0.8fr 0.8fr 1.1fr',
                 gap: '6px',
                 alignItems: 'center',
                 fontSize: '11px',
@@ -815,6 +827,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               <span>Acab.</span>
               <span>Dentição</span>
               <span>Desc. (R$)</span>
+              <span>Cond. (kg)</span>
+              <span>Motivo cond.</span>
               {lista.map((an) => {
                 const kg = parseValorBR(aniKg[an.id]);
                 const rend = kg && an.pesoEmbarque > 0 ? (kg / an.pesoEmbarque) * 100 : null;
@@ -863,6 +877,19 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
                       inputMode="decimal"
                       value={aniDesc[an.id] ?? ''}
                       onChange={(e) => setAniDesc((p) => ({ ...p, [an.id]: e.target.value }))}
+                    />
+                    <input
+                      aria-label={`Kg condenados ${an.brinco}`}
+                      className="tauze-input"
+                      inputMode="decimal"
+                      value={aniCondKg[an.id] ?? ''}
+                      onChange={(e) => setAniCondKg((p) => ({ ...p, [an.id]: e.target.value }))}
+                    />
+                    <input
+                      aria-label={`Motivo da condenação ${an.brinco}`}
+                      className="tauze-input"
+                      value={aniCondMot[an.id] ?? ''}
+                      onChange={(e) => setAniCondMot((p) => ({ ...p, [an.id]: e.target.value }))}
                     />
                   </React.Fragment>
                 );
