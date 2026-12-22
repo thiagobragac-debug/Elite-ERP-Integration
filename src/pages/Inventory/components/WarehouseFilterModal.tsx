@@ -158,7 +158,14 @@ export const WarehouseFilterModal: React.FC<WarehouseFilterModalProps> = ({
               Tipo de Estrutura <Boxes size={14} />
             </label>
             <div className="tauze-tag-cloud">
-              {['Galpão', 'Silo', 'Tanque', 'Câmara Fria', 'Defensivos'].map((type) => (
+              {[
+                'Galpão',
+                'Silo',
+                'Tanque',
+                'Câmara Fria',
+                'Defensivos',
+                'Farmácia veterinária',
+              ].map((type) => (
                 <button
                   key={type}
                   className={`tauze-tag-chip ${filters.types?.includes(type) ? 'active' : ''}`}

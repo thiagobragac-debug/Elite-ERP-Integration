@@ -284,11 +284,12 @@ export const FleetDashboard: React.FC = () => {
     const { fuelKpi } = dashboardData;
     const availability = Number(consumption?.availability || 0);
 
-    // Custo lançado = combustível + oficina (todo o histórico). A depreciação é mensal e fica
-    // de fora desta soma para não misturar períodos.
+    // FRO-01: com a função nova, custo = o mesmo do relatório (12 meses, total_tco); antes dela,
+    // combustível + oficina de todo o histórico.
+    const doze = Number(consumption?.periodo_meses) === 12;
     const totalFuelCost = Number(consumption?.fuel_cost || 0);
     const totalMaintCost = Number(consumption?.maint_cost || 0);
-    const totalTCO = totalFuelCost + totalMaintCost;
+    const totalTCO = doze ? Number(consumption?.total_tco || 0) : totalFuelCost + totalMaintCost;
 
     const mtbf = Number(consumption?.mtbf || 0);
     const precoLitro = Number(fuelKpi?.preco_medio || 0);
@@ -321,8 +322,13 @@ export const FleetDashboard: React.FC = () => {
         color: '#ef4444',
         progress: 0,
         trend: 'none' as const,
-        change: totalTCO > 0 ? 'Combustível + Oficina' : 'Sem custos registrados',
-        periodLabel: 'Custo Acumulado',
+        change:
+          totalTCO === 0
+            ? 'Sem custos registrados'
+            : doze
+              ? 'Combustível, oficina, peças, notas e depreciação'
+              : 'Combustível + Oficina',
+        periodLabel: doze ? 'Últimos 12 meses' : 'Custo Acumulado',
         sparkline: [],
         isEmpty: totalTCO === 0,
       },

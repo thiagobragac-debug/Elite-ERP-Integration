@@ -21,6 +21,10 @@ export const EstoqueParametrosTab: React.FC = () => {
     recebimento?: boolean;
     tolQtd?: string;
     tolPreco?: string;
+    semCotacao?: string;
+    entradaLimite?: string;
+    minPropostas?: string;
+    justNaoMenor?: boolean;
   }>({});
   const [salvando, setSalvando] = useState(false);
 
@@ -49,6 +53,12 @@ export const EstoqueParametrosTab: React.FC = () => {
   const recebimento = edit.recebimento ?? settings?.transferencia_com_recebimento !== false;
   const tolQtd = edit.tolQtd ?? String(Number(settings?.compras_tolerancia_qtd_pct ?? 5));
   const tolPreco = edit.tolPreco ?? String(Number(settings?.compras_tolerancia_preco_pct ?? 0));
+  const semCotacao = edit.semCotacao ?? String(Number(settings?.compras_sem_cotacao_ate || 0));
+  const entradaLimite =
+    edit.entradaLimite ?? String(Number(settings?.estoque_entrada_aprovacao_acima_de || 0));
+  const minPropostas = edit.minPropostas ?? String(Number(settings?.cotacao_min_propostas || 1));
+  const justNaoMenor =
+    edit.justNaoMenor ?? settings?.cotacao_exige_justificativa_nao_menor === true;
   const setDias = (v: string) => setEdit((e) => ({ ...e, dias: v }));
   const setNegativo = (v: boolean) => setEdit((e) => ({ ...e, negativo: v }));
   const setVencido = (v: boolean) => setEdit((e) => ({ ...e, vencido: v }));
@@ -81,6 +91,21 @@ export const EstoqueParametrosTab: React.FC = () => {
       toast.error('As tolerâncias de recebimento devem ser porcentagens de 0 a 100.');
       return;
     }
+    const semCotacaoN = Number(semCotacao.replace(',', '.'));
+    if (!(semCotacaoN >= 0)) {
+      toast.error('O limite de compra sem cotação deve ser um valor em reais, zero ou maior.');
+      return;
+    }
+    const entradaLimiteN = Number(entradaLimite.replace(',', '.'));
+    if (!(entradaLimiteN >= 0)) {
+      toast.error('O limite de entrada manual deve ser um valor em reais, zero ou maior.');
+      return;
+    }
+    const minPropostasN = Number(minPropostas);
+    if (!Number.isInteger(minPropostasN) || minPropostasN < 1 || minPropostasN > 5) {
+      toast.error('O mínimo de propostas deve ser um número inteiro de 1 a 5.');
+      return;
+    }
     setSalvando(true);
     const { error } = await supabase.rpc('atualizar_parametros_estoque', {
       p_settings: {
@@ -93,6 +118,15 @@ export const EstoqueParametrosTab: React.FC = () => {
         transferencia_com_recebimento: recebimento,
         compras_tolerancia_qtd_pct: tolQtdN,
         compras_tolerancia_preco_pct: tolPrecoN,
+        // só quando alterado: banco sem a migration recusa a chave desconhecida
+        ...(edit.semCotacao !== undefined ? { compras_sem_cotacao_ate: semCotacaoN } : {}),
+        ...(edit.entradaLimite !== undefined
+          ? { estoque_entrada_aprovacao_acima_de: entradaLimiteN }
+          : {}),
+        ...(edit.minPropostas !== undefined ? { cotacao_min_propostas: minPropostasN } : {}),
+        ...(edit.justNaoMenor !== undefined
+          ? { cotacao_exige_justificativa_nao_menor: justNaoMenor }
+          : {}),
       },
     });
     setSalvando(false);
@@ -239,6 +273,64 @@ export const EstoqueParametrosTab: React.FC = () => {
           Diferença aceita entre o preço da nota e o do pedido (padrão 0: qualquer diferença é
           apontada).
         </small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Compra sem cotação: exigir justificativa acima de (R$)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          step="0.01"
+          value={semCotacao}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, semCotacao: e.target.value }))}
+        />
+        <small>Zero (padrão): não exige.</small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Entrada manual no estoque: exigir aprovador acima de (R$)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          step="0.01"
+          value={entradaLimite}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, entradaLimite: e.target.value }))}
+        />
+        <small>
+          Zero (padrão): não exige. Acima de zero: entrada sem nota com valor maior só é lançada por
+          quem aprova o estoque.
+        </small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Cotação: mínimo de propostas sem justificar</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="1"
+          max="5"
+          step="1"
+          value={minPropostas}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, minPropostas: e.target.value }))}
+        />
+      </label>
+      <label style={linha}>
+        <input
+          type="checkbox"
+          checked={justNaoMenor}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, justNaoMenor: e.target.checked }))}
+        />
+        <span>
+          <strong>Exigir justificativa ao contratar proposta que não é a mais barata</strong>
+          <br />
+          <small>Compara o custo total (preço × quantidade + frete).</small>
+        </span>
       </label>
       <label style={linha}>
         <input

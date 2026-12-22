@@ -3,6 +3,12 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { dietaDoPlanoNoDia } from './ConfinementExtras';
 import { supabase } from '../../lib/supabase';
+import { useNutricaoParametros } from '../../hooks/useNutricaoParametros';
+import {
+  cronogramaAdaptacao,
+  diaDoCiclo,
+  ultimoDepositoPorProduto,
+} from '../../utils/dietaNutricao';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -187,6 +193,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // NUT-06: depósito próprio de um insumo (produto_id -> depósito). Sem entrada vale o do cabeçalho.
   const [depositoPorInsumo, setDepositoPorInsumo] = useState<Record<string, string>>({});
   const [loadingSaldos, setLoadingSaldos] = useState(false);
+  // BOV-B-18: depósito usado da última vez em cada insumo, e motivo do trato repetido.
+  const [ultimoDeposito, setUltimoDeposito] = useState<Record<string, string>>({});
+  const [motivoRepeticao, setMotivoRepeticao] = useState('');
+  /** BOV-B-17: início do ciclo de confinamento de cada lote (para a adaptação). */
+  const [inicioPorLote, setInicioPorLote] = useState<Record<string, string>>({});
+  const { limites, exigirMotivoRepetido } = useNutricaoParametros();
   const submittingRef = useRef(false);
 
   // ─── Derived ───────────────────────────────────────────────────────────────
@@ -213,6 +225,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setItems([]);
     setSaldos({});
     setDepositoPorInsumo({});
+    setUltimoDeposito({});
+    setMotivoRepeticao('');
     setMode('LOTE');
     setDataTrato(hojeLocal());
     setHorario(agoraHHMM());
@@ -254,7 +268,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       // Um depósito por insumo (NUT-06): agrupa os produtos por depósito e consulta cada grupo.
       const porDeposito: Record<string, string[]> = {};
       produtoIds.forEach((pid) => {
-        const dep = depositoPorInsumo[pid] || depositoId;
+        const dep = depositoPorInsumo[pid] || ultimoDeposito[pid] || depositoId;
         (porDeposito[dep] = porDeposito[dep] || []).push(pid);
       });
       const next: Record<string, SaldoInsumo> = {};
@@ -296,7 +310,47 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, etapa, dietaId, depositoId, depositoPorInsumo]);
+  }, [isOpen, etapa, dietaId, depositoId, depositoPorInsumo, ultimoDeposito]);
+
+  // BOV-B-18: cada insumo começa no depósito do seu último trato.
+  useEffect(() => {
+    const ids = (selectedDieta?.ingredientes || [])
+      .map((c: any) => String(c?.produto_id ?? ''))
+      .filter(Boolean);
+    if (!isOpen || ids.length === 0 || depositos.length === 0) {
+      return;
+    }
+    let cancelado = false;
+    (async () => {
+      try {
+        const { data, error } = await applyFarmFilter(
+          supabase
+            .from('movimentacoes_estoque')
+            .select('produto_id, deposito_id')
+            .eq('tenant_id', activeTenantId)
+            .eq('tipo', 'SAIDA')
+            .like('origem_destino', 'Trato Animal%')
+            .in('produto_id', ids)
+            .order('data_movimentacao', { ascending: false })
+            .limit(200)
+        );
+        if (!cancelado && !error) {
+          setUltimoDeposito(
+            ultimoDepositoPorProduto(
+              (data as any[]) || [],
+              depositos.map((d) => String(d.id))
+            )
+          );
+        }
+      } catch {
+        // sem o histórico vale o depósito do cabeçalho
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, selectedDieta, depositos, activeTenantId]);
 
   // Trocou a dieta ou o depósito do cabeçalho: os depósitos por insumo voltam ao padrão.
   useEffect(() => {
@@ -405,7 +459,13 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               .neq('status', 'archived')
               .is('deleted_at', null)
               .not('lote_id', 'is', null)
-              .not('plano_dietas', 'is', null)
+          );
+          setInicioPorLote(
+            Object.fromEntries(
+              (ciclos || [])
+                .filter((c: any) => c.data_inicio)
+                .map((c: any) => [String(c.lote_id), String(c.data_inicio)])
+            )
           );
           setPlanoPorLote(
             Object.fromEntries(
@@ -459,9 +519,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         applyFarmFilter(
           supabase
             .from('dietas')
-            .select(
-              'id, nome, tipo, consumo_esperado, consumo_unidade, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante, versao'
-            )
+            .select('*')
             .eq('tenant_id', activeTenantId)
             .eq('status', 'active')
             .is('deleted_at', null)
@@ -832,6 +890,32 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     [items]
   );
 
+  // BOV-B-17: lote novo no confinamento sugere o passo de adaptação da dieta escolhida.
+  const avisosAdaptacao =
+    mode !== 'LOTE' || !selectedDieta || ehSal
+      ? []
+      : items.flatMap((i) => {
+          const dia = diaDoCiclo(inicioPorLote[String(i.lote_id)], dataTrato);
+          if (dia === null || planoPorLote[String(i.lote_id)]) {
+            return [];
+          }
+          const nome = lotes.find((l) => String(l.id) === String(i.lote_id))?.nome ?? 'Lote';
+          const passos = (selectedDieta as any).nutricao?.adaptacao ?? [];
+          if (passos.length === 0) {
+            return limites.diasAdaptacao !== null && dia <= limites.diasAdaptacao
+              ? [`${nome}: dia ${dia} de confinamento. Planeje a adaptação antes da dieta final.`]
+              : [];
+          }
+          const passo = cronogramaAdaptacao(passos, dietaId).find(
+            (c) => dia >= c.do_dia && (c.ate_dia === null || dia <= c.ate_dia)
+          );
+          if (!passo || passo.dieta_id === dietaId) {
+            return [];
+          }
+          const sugerida = dietas.find((d) => String(d.id) === passo.dieta_id)?.nome ?? 'do passo';
+          return [`${nome}: dia ${dia} de adaptação, o cronograma sugere a dieta "${sugerida}".`];
+        });
+
   const dietaSemIngredientes = !!selectedDieta && stockBreakdown.length === 0 && items.length > 0;
 
   // ─── Stepper validation ────────────────────────────────────────────────────
@@ -927,6 +1011,10 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       );
       return;
     }
+    if (exigirMotivoRepetido && repetidos.length > 0 && !motivoRepeticao.trim()) {
+      toast.error('Informe o motivo para repetir o trato.');
+      return;
+    }
     if (loadingSaldos) {
       toast('Aguarde a conferência do saldo de estoque.', { icon: '⏳' });
       return;
@@ -954,6 +1042,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               quantidade: isNaN(qtdInsumo) ? 0 : qtdInsumo,
               deposito_id:
                 depositoPorInsumo[String(comp.produto_id)] ||
+                ultimoDeposito[String(comp.produto_id)] ||
                 depositoId ||
                 comp.deposito_id ||
                 null,
@@ -972,6 +1061,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             numero_trato: ehSal ? null : numeroTrato,
             tratos_no_dia: ehSal ? null : tratosNoDia,
             horario: horario || null,
+            ...(motivoRepeticao.trim() ? { motivo_repeticao: motivoRepeticao.trim() } : {}),
             previsto_kg:
               mode === 'LOTE' && parseFloat(item.previsto_kg) > 0
                 ? parseFloat(item.previsto_kg)
@@ -1976,6 +2066,27 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               </div>
 
               {avisoRepetido}
+              {exigirMotivoRepetido && (
+                <label className="tauze-label">
+                  Motivo para repetir o trato{repetidos.length > 0 ? ' (obrigatório)' : ''}
+                  <input
+                    className="tauze-input"
+                    maxLength={300}
+                    value={motivoRepeticao}
+                    onChange={(e) => setMotivoRepeticao(e.target.value)}
+                  />
+                </label>
+              )}
+              {avisosAdaptacao.length > 0 && (
+                <ul
+                  role="alert"
+                  style={{ margin: 0, paddingLeft: 18, color: '#b45309', fontSize: 13 }}
+                >
+                  {avisosAdaptacao.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+              )}
 
               {/* Alerta de saldo insuficiente */}
               {hasStockIssue && (
@@ -2140,7 +2251,11 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               {b.produtoId && depositos.length > 1 && (
                                 <select
                                   aria-label={`Depósito de ${b.nome}`}
-                                  value={depositoPorInsumo[b.produtoId] || depositoId}
+                                  value={
+                                    depositoPorInsumo[b.produtoId] ||
+                                    ultimoDeposito[b.produtoId] ||
+                                    depositoId
+                                  }
                                   onChange={(e) =>
                                     setDepositoPorInsumo((prev) => ({
                                       ...prev,

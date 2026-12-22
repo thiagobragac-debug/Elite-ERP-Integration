@@ -361,7 +361,7 @@ export const WarehouseManagement: React.FC = () => {
     }
     const tipo = String(formData.get('tipo') || 'Galpão');
     const responsavelTecnico = String(formData.get('responsavel_tecnico') || '').trim();
-    if (tipo === 'Defensivos' && !responsavelTecnico) {
+    if ((tipo === 'Defensivos' || tipo === 'Farmácia veterinária') && !responsavelTecnico) {
       toast.error('Depósito de defensivos exige o responsável técnico (nome e CREA).');
       return;
     }
@@ -409,9 +409,10 @@ export const WarehouseManagement: React.FC = () => {
       tipo,
       localizacao_tecnica: formData.get('localizacao_tecnica'),
       categorias_permitidas: selectedCats.length > 0 ? selectedCats : null,
-      responsavel_tecnico: tipo === 'Defensivos' ? responsavelTecnico : null,
+      responsavel_tecnico:
+        tipo === 'Defensivos' || tipo === 'Farmácia veterinária' ? responsavelTecnico : null,
       possui_termometria:
-        tipo === 'Silo' || tipo === 'Câmara Fria'
+        tipo === 'Silo' || tipo === 'Câmara Fria' || tipo === 'Farmácia veterinária'
           ? formData.get('possui_termometria') === 'on'
           : false,
       custo_operacional: tipo === 'Silo' || tipo === 'Câmara Fria' ? custoOperacional : null,
@@ -754,7 +755,15 @@ export const WarehouseManagement: React.FC = () => {
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
-          {['Todos', 'Galpão', 'Silo', 'Tanque', 'Câmara Fria', 'Defensivos'].map((type) => (
+          {[
+            'Todos',
+            'Galpão',
+            'Silo',
+            'Tanque',
+            'Câmara Fria',
+            'Defensivos',
+            'Farmácia veterinária',
+          ].map((type) => (
             <button
               key={type}
               className={`tauze-tab-item ${activeTab === type ? 'active' : ''}`}
@@ -895,7 +904,9 @@ export const WarehouseManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {(item.tipo === 'Câmara Fria' || item.possui_termometria) && (
+                {(item.tipo === 'Câmara Fria' ||
+                  item.tipo === 'Farmácia veterinária' ||
+                  item.possui_termometria) && (
                   <button
                     className="action-dot info"
                     title="Temperatura"
@@ -1482,10 +1493,11 @@ export const WarehouseManagement: React.FC = () => {
               <option value="Câmara Fria">Câmara Fria</option>
               <option value="Tanque">Tanque de Líquidos</option>
               <option value="Defensivos">Defensivos (Controlado)</option>
+              <option value="Farmácia veterinária">Farmácia veterinária</option>
             </select>
           </div>
 
-          {selectedType === 'Defensivos' && (
+          {(selectedType === 'Defensivos' || selectedType === 'Farmácia veterinária') && (
             <div
               style={{
                 gridColumn: 'span 2',
@@ -1532,7 +1544,9 @@ export const WarehouseManagement: React.FC = () => {
             </div>
           )}
 
-          {(selectedType === 'Silo' || selectedType === 'Câmara Fria') && (
+          {(selectedType === 'Silo' ||
+            selectedType === 'Câmara Fria' ||
+            selectedType === 'Farmácia veterinária') && (
             <div
               style={{
                 gridColumn: 'span 2',

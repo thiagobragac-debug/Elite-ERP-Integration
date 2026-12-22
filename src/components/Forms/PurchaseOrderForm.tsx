@@ -26,6 +26,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { normalizarPropostas, brl } from '../../pages/Purchasing/utils/cotacao';
 import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
+import { exigeJustificativaSemCotacao } from '../../pages/Purchasing/utils/devolucao';
 
 const todayLocalISO = () => hojeBrasilia();
 
@@ -55,6 +56,23 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>(initialData?.itens || []);
+  // EST-04: limite da empresa para comprar sem cotação (0 = desligado)
+  const [limiteSemCotacao, setLimiteSemCotacao] = useState(0);
+  const [justificativa, setJustificativa] = useState('');
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    queueMicrotask(() => setJustificativa(initialData?.justificativa_sem_cotacao || ''));
+    supabase
+      .from('tenants')
+      .select('settings')
+      .eq('id', activeTenantId)
+      .maybeSingle()
+      .then(({ data }) =>
+        setLimiteSemCotacao(Number((data?.settings as any)?.compras_sem_cotacao_ate) || 0)
+      );
+  }, [isOpen, activeTenantId, initialData]);
 
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `purchase_order_form_${activeTenantId}`,
@@ -99,9 +117,8 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const fetchCotacoes = async () => {
     const { data: mapas } = await supabase
       .from('mapas_cotacao')
-      .select(
-        'id, produto_id, quantidade, unidade, dados_fornecedores, solicitacao_id, grupo_id, produtos(nome, unidade_medida, tipo, is_storable)'
-      )
+      // '*' traz embalagem_id quando a coluna existir, sem quebrar antes da migration
+      .select('*, produtos(nome, unidade_medida, tipo, is_storable)')
       .eq('tenant_id', activeTenantId)
       .eq('status', 'closed')
       .order('created_at', { ascending: false })
@@ -195,7 +212,9 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         const emb = (embs || []).find(
           (e: any) =>
             String(e.produto_id) === String(m.produto_id) &&
-            String(e.descricao) === String(m.unidade)
+            (m.embalagem_id
+              ? String(e.id) === String(m.embalagem_id)
+              : String(e.descricao) === String(m.unidade))
         );
         return {
           id: Math.random().toString(36).slice(2, 11),
@@ -321,6 +340,12 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     setFormData((prev) => ({ ...prev, total_value: totalLiquido.toString() }));
   }, [totalLiquido]);
 
+  const precisaJustificar = exigeJustificativaSemCotacao(
+    limiteSemCotacao,
+    totalLiquido,
+    formData.quotation_id || initialData?.cotacao_id
+  );
+
   const generateInstallments = () => {
     const count = formData.installments;
     const valuePerInstallment = parseFloat((totalLiquido / count).toFixed(2));
@@ -395,10 +420,15 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       toast.error('O total do pedido deve ser maior que zero.');
       return;
     }
+    if (precisaJustificar && justificativa.trim().length < 15) {
+      toast.error('Compra sem cotação acima do limite: justifique com ao menos 15 caracteres.');
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit({
         ...formData,
+        justificativa_sem_cotacao: precisaJustificar ? justificativa.trim() : '',
         itens: itensValidos,
         installmentsList,
         total_value: totalLiquido,
@@ -585,6 +615,18 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         <div className="tauze-input-grid grid-col-1">
           <InsumoEntryTable items={items} onChange={setItems} companyId={formData.company_id} />
         </div>
+
+        {precisaJustificar && (
+          <label className="tauze-label" style={{ marginTop: 16, display: 'block' }}>
+            Justificativa da compra sem cotação (obrigatória acima de {brl(limiteSemCotacao)})
+            <textarea
+              className="tauze-input"
+              rows={2}
+              value={justificativa}
+              onChange={(e) => setJustificativa(e.target.value)}
+            />
+          </label>
+        )}
 
         {/* MEGA RESUMO FINANCEIRO */}
         <div

@@ -695,7 +695,7 @@ export function useUserManagementState() {
       toast.success(
         (resp as any)?.ja_tinha_login
           ? `${data.email} já tem login no Tauze: esta organização passa a aparecer na lista dela no próximo acesso.`
-          : `Convite enviado para ${data.email}.`
+          : `Convite registrado para ${data.email}. Conta nova recebe o acesso por e-mail; quem já usa o Tauze aceita o convite ao entrar.`
       );
       setIsUserModalOpen(false);
       fetchData();

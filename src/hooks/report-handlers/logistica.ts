@@ -662,6 +662,7 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     { header: 'Equipamento', accessor: 'maq' },
     { header: 'Combustível', accessor: 'combustivel' },
     { header: 'Manutenção', accessor: 'manutencao' },
+    { header: 'Peças do estoque', accessor: 'insumos' },
     { header: 'Depreciação', accessor: 'depreciacao' },
     { header: 'Notas apropriadas', accessor: 'notas' },
     { header: 'Custo total', accessor: 'total' },
@@ -672,21 +673,29 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
-    const res: any = await withTimeout(
-      supabase
-        .from('vw_frota_custo_maquina')
-        .select('*', { count: 'exact' })
-        .match(scope)
-        .neq('maquina_status', 'inactive')
-        .order('custo_total', { ascending: false })
-        .range(from, to) as unknown as Promise<any>
-    );
+    // FRO-01: custo realizado em 12 meses; sem a visão nova no banco, usa a antiga (só o trecho medido)
+    let visao = 'vw_frota_custo_realizado';
+    const consultar = () =>
+      withTimeout(
+        supabase
+          .from(visao as any)
+          .select('*', { count: 'exact' })
+          .match(scope)
+          .neq('maquina_status', 'inactive')
+          .order('custo_total', { ascending: false })
+          .range(from, to) as unknown as Promise<any>
+      ) as Promise<any>;
+    let res: any = await consultar();
+    if (res.error && ['42P01', 'PGRST205'].includes(res.error.code)) {
+      visao = 'vw_frota_custo_maquina';
+      res = await consultar();
+    }
     if (res.error) {
       throw res.error;
     }
     const all: any = await withTimeout(
       supabase
-        .from('vw_frota_custo_maquina')
+        .from(visao as any)
         .select('maquina_nome, combustivel, manutencao, depreciacao, custo_total')
         .match(scope)
         .neq('maquina_status', 'inactive')
@@ -702,6 +711,7 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
         maq: m.maquina_nome,
         combustivel: brlN(m.combustivel),
         manutencao: brlN(m.manutencao),
+        insumos: brlN(m.insumos_estoque),
         depreciacao: brlN(m.depreciacao),
         notas: brlN(m.despesas_notas),
         total: brlN(m.custo_total),
@@ -715,7 +725,10 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
       stats: [
         {
           label: 'Custo total da frota',
-          subtitle: 'Últimos 12 meses (ou desde o cadastro)',
+          subtitle:
+            visao === 'vw_frota_custo_realizado'
+              ? 'Realizado nos últimos 12 meses'
+              : 'Entre a 1ª e a última leitura (12 meses)',
           sparkline: [],
           value: soma('custo_total') > 0 ? brlN(soma('custo_total')) : '---',
           change: `${linhas.length} máquinas`,

@@ -369,6 +369,10 @@ export const PurchaseOrder: React.FC = () => {
         forma_pagamento: data.payment_method,
         valor_total: Number(data.total_value) || 0,
         observacoes: data.description || null,
+        // EST-04: só é enviada quando o limite da empresa existe (e a coluna também)
+        ...(data.justificativa_sem_cotacao
+          ? { justificativa_sem_cotacao: data.justificativa_sem_cotacao }
+          : {}),
       };
       // Itens, frete e desconto dependem da migration 20261211100000. Enquanto ela não for
       // aplicada, grava-se o cabeçalho e o usuário é avisado.

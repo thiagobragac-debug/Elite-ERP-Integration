@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useSystemSettings } from '../../../contexts/SystemSettingsContext';
+import { CTA_TESTE, textoCtaHeroi } from '../cta';
 
 // ─── TAUZE SVG LOGO ──────────────────────────────────────────────────────────
 export const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -318,7 +319,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               className="btn-primary"
               style={{ padding: '10px 20px', fontSize: 13 }}
             >
-              Teste Gratuito
+              {CTA_TESTE}
             </Link>
           </div>
         </div>
@@ -451,11 +452,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 48 }}
             >
               <Link to="/cadastro" className="btn-primary">
-                <span>{settings.landing_hero_cta}</span>
+                <span>{textoCtaHeroi(settings.landing_hero_cta)}</span>
                 <span style={{ fontSize: 18 }}>→</span>
-              </Link>
-              <Link to="/login" className="btn-ghost">
-                <span>Acessar o ERP</span>
               </Link>
             </div>
 
@@ -464,7 +462,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 'Sem fidelidade',
                 'Suporte em PT-BR',
                 'Pesagem e manejo sem sinal',
-                'Teste grátis de 14 dias',
+                'Sem cartão de crédito',
               ].map((f) => (
                 <div
                   key={f}

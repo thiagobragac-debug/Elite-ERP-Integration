@@ -11,6 +11,14 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { chunk } from '../../../utils/supabasePaging';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { formatDateBR } from '../../../utils/date';
+import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import {
+  erroDepositoIA,
+  montarIA,
+  usaSemenDoEstoque,
+  type DadosIA,
+} from '../../../utils/estoqueRepro';
+import { exigirBaixaDeEstoqueNoServidor, useEstoqueRepro } from './useEstoqueRepro';
 
 interface ProtocolStepExecutorProps {
   isOpen: boolean;
@@ -81,10 +89,22 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   const [dataRealizada, setDataRealizada] = useState(hojeLocal());
   const [notas, setNotas] = useState('');
   const [reagendar, setReagendar] = useState(true);
-  // Inseminação: touro, partida do sêmen e inseminador (gravados em cada matriz inseminada).
-  const [iaTouro, setIaTouro] = useState('');
-  const [iaPartida, setIaPartida] = useState('');
-  const [iaTecnico, setIaTecnico] = useState('');
+  // Inseminação: padrão da etapa (touro, sêmen do estoque, partida, inseminador) e exceções por matriz.
+  const [ia, setIa] = useState<DadosIA>({});
+  const [excecoesIa, setExcecoesIa] = useState<Record<string, DadosIA>>({});
+  const updIa = (patch: DadosIA) => setIa((prev) => ({ ...prev, ...patch }));
+  const updExcecao = (animalId: string, patch: DadosIA) =>
+    setExcecoesIa((prev) => ({ ...prev, [animalId]: { ...prev[animalId], ...patch } }));
+  const alternarExcecao = (animalId: string) =>
+    setExcecoesIa((prev) => {
+      const next = { ...prev };
+      if (next[animalId]) {
+        delete next[animalId];
+      } else {
+        next[animalId] = {};
+      }
+      return next;
+    });
   // Estado individual de cada animal: 'aplicado' | 'pulado'
   const [animalStatus, setAnimalStatus] = useState<
     Record<string, { status: 'aplicado' | 'pulado'; motivo?: string }>
@@ -188,6 +208,36 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     },
   });
 
+  const { semens, depositos: depositosIa } = useEstoqueRepro(
+    activeTenantId,
+    protocolo?.fazenda_id || activeFarmId,
+    isOpen && isIA
+  );
+
+  const { data: touros = [] } = useQuery<{ id: string; brinco: string }[]>({
+    queryKey: ['protocolo_exec_touros', activeTenantId, protocolo?.fazenda_id],
+    enabled: !!activeTenantId && isOpen && isIA,
+    queryFn: async () => {
+      let q = supabase
+        .from('animais')
+        .select('id, brinco')
+        .eq('tenant_id', activeTenantId!)
+        .eq('sexo', 'M')
+        .or(FILTRO_CATEGORIA_TOURO)
+        .is('deleted_at', null)
+        .order('brinco')
+        .limit(100);
+      if (protocolo?.fazenda_id) {
+        q = q.eq('fazenda_id', protocolo.fazenda_id);
+      }
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; brinco: string }[];
+    },
+  });
+
   // O componente fica montado entre etapas: sem este reset, o "pulado" de uma etapa
   // (e as notas/data) vazava para a seguinte e descartava eventos sem o usuário pedir.
   useEffect(() => {
@@ -199,9 +249,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
         setIdadePadrao('');
         setNotas('');
         setReagendar(true);
-        setIaTouro('');
-        setIaPartida('');
-        setIaTecnico('');
+        setIa({});
+        setExcecoesIa({});
         setDataRealizada(hojeLocal());
         const planejados: any[] = Array.isArray(etapa?.farmacos) ? etapa.farmacos : [];
         setFarmacos(
@@ -350,16 +399,35 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     return null;
   })();
 
+  const erroSemen = isIA
+    ? erroDepositoIA(
+        ia,
+        excecoesIa,
+        aplicados.map((pa) => pa.animal_id),
+        semens
+      )
+    : null;
+
   const bloqueio = dataFutura
     ? 'A data de realização não pode ser futura.'
     : dataAntesDoInicio
       ? 'A data não pode ser anterior ao início do protocolo.'
-      : erroFarmacos || erroDiag;
+      : erroFarmacos || erroDiag || erroSemen;
 
   const executeMutation = useMutation({
     mutationFn: async (forcar: boolean) => {
       if (!etapa || !protocolo) {
         return null;
+      }
+      const dadosIa = isIA
+        ? montarIA(
+            ia,
+            excecoesIa,
+            aplicados.map((pa) => pa.animal_id)
+          )
+        : null;
+      if (dadosIa && usaSemenDoEstoque(dadosIa)) {
+        await exigirBaixaDeEstoqueNoServidor();
       }
       const { data, error } = await supabase.rpc('executar_etapa_protocolo', {
         p_etapa_id: etapa.id,
@@ -399,13 +467,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             }))
           : null,
         p_reagendar: podeReagendar && reagendar,
-        p_ia: isIA
-          ? {
-              touro: iaTouro.trim() || null,
-              partida: iaPartida.trim() || null,
-              tecnico: iaTecnico.trim() || null,
-            }
-          : null,
+        p_ia: dadosIa as never,
       });
       if (error) {
         throw error;
@@ -546,6 +608,65 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
               <div className="form-section" style={{ marginTop: '12px' }}>
                 <div className="tauze-input-grid grid-col-2" style={{ gap: '12px' }}>
                   <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="ia-semen">
+                      Sêmen do estoque (1 dose por matriz)
+                    </label>
+                    <select
+                      id="ia-semen"
+                      className="tauze-input"
+                      value={ia.semen_produto_id ?? ''}
+                      onChange={(e) => updIa({ semen_produto_id: e.target.value })}
+                    >
+                      <option value="">Sem baixa de estoque</option>
+                      {semens.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="ia-deposito">
+                      Depósito do sêmen
+                    </label>
+                    <select
+                      id="ia-deposito"
+                      className="tauze-input"
+                      value={ia.deposito_id ?? ''}
+                      onChange={(e) => updIa({ deposito_id: e.target.value })}
+                    >
+                      <option value="">Depósito...</option>
+                      {depositosIa.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="ia-touro-cadastrado">
+                      Touro cadastrado
+                    </label>
+                    <select
+                      id="ia-touro-cadastrado"
+                      className="tauze-input"
+                      value={ia.touro_animal_id ?? ''}
+                      onChange={(e) =>
+                        updIa({
+                          touro_animal_id: e.target.value,
+                          touro: touros.find((t) => t.id === e.target.value)?.brinco ?? ia.touro,
+                        })
+                      }
+                    >
+                      <option value="">Não está no rebanho</option>
+                      {touros.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.brinco}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="tauze-field-group">
                     <label className="tauze-label" htmlFor="ia-touro">
                       Touro / sêmen
                     </label>
@@ -554,8 +675,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                       className="tauze-input"
                       maxLength={80}
                       placeholder="Nome ou registro do touro"
-                      value={iaTouro}
-                      onChange={(e) => setIaTouro(e.target.value)}
+                      value={ia.touro ?? ''}
+                      onChange={(e) => updIa({ touro: e.target.value })}
                     />
                   </div>
                   <div className="tauze-field-group">
@@ -567,8 +688,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                       className="tauze-input"
                       maxLength={60}
                       placeholder="Ex.: P-998"
-                      value={iaPartida}
-                      onChange={(e) => setIaPartida(e.target.value)}
+                      value={ia.partida ?? ''}
+                      onChange={(e) => updIa({ partida: e.target.value })}
                     />
                   </div>
                   <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
@@ -580,14 +701,14 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                       className="tauze-input"
                       maxLength={80}
                       placeholder={protocolo?.tecnico_resp || 'Quem inseminou'}
-                      value={iaTecnico}
-                      onChange={(e) => setIaTecnico(e.target.value)}
+                      value={ia.tecnico ?? ''}
+                      onChange={(e) => updIa({ tecnico: e.target.value })}
                     />
                   </div>
                 </div>
                 <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-                  Vale para todas as matrizes inseminadas nesta etapa. O touro informado vira o pai
-                  do bezerro no parto.
+                  Vale para todas as matrizes inseminadas nesta etapa; use "Outro sêmen" na matriz
+                  que foi diferente. O touro informado vira o pai do bezerro no parto.
                 </span>
               </div>
             )}
@@ -892,6 +1013,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     key={pa.id}
                     style={{
                       display: 'flex',
+                      flexWrap: 'wrap',
                       alignItems: 'center',
                       gap: '10px',
                       padding: '8px 12px',
@@ -976,6 +1098,85 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                           <option value="Duvidosa">Duvidosa</option>
                         </select>
                       </>
+                    )}
+
+                    {isIA && !isPulado && (
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        style={{ padding: '2px 8px', fontSize: '11px' }}
+                        aria-expanded={!!excecoesIa[pa.animal_id]}
+                        onClick={() => alternarExcecao(pa.animal_id)}
+                      >
+                        {excecoesIa[pa.animal_id] ? 'Usar o padrão' : 'Outro sêmen'}
+                      </button>
+                    )}
+                    {isIA && !isPulado && excecoesIa[pa.animal_id] && (
+                      <div
+                        style={{
+                          flexBasis: '100%',
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                          gap: '6px',
+                        }}
+                      >
+                        <select
+                          className="form-input"
+                          aria-label={`Sêmen da ${animal?.brinco}`}
+                          value={excecoesIa[pa.animal_id]?.semen_produto_id ?? ''}
+                          onChange={(e) =>
+                            updExcecao(pa.animal_id, { semen_produto_id: e.target.value })
+                          }
+                        >
+                          <option value="">Sêmen: igual ao padrão</option>
+                          {semens.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="form-input"
+                          aria-label={`Depósito da ${animal?.brinco}`}
+                          value={excecoesIa[pa.animal_id]?.deposito_id ?? ''}
+                          onChange={(e) =>
+                            updExcecao(pa.animal_id, { deposito_id: e.target.value })
+                          }
+                        >
+                          <option value="">Depósito: igual ao padrão</option>
+                          {depositosIa.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="form-input"
+                          aria-label={`Touro da ${animal?.brinco}`}
+                          value={excecoesIa[pa.animal_id]?.touro_animal_id ?? ''}
+                          onChange={(e) =>
+                            updExcecao(pa.animal_id, {
+                              touro_animal_id: e.target.value,
+                              touro: touros.find((t) => t.id === e.target.value)?.brinco ?? '',
+                            })
+                          }
+                        >
+                          <option value="">Touro: igual ao padrão</option>
+                          {touros.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.brinco}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className="form-input"
+                          maxLength={60}
+                          placeholder="Partida"
+                          aria-label={`Partida da ${animal?.brinco}`}
+                          value={excecoesIa[pa.animal_id]?.partida ?? ''}
+                          onChange={(e) => updExcecao(pa.animal_id, { partida: e.target.value })}
+                        />
+                      </div>
                     )}
 
                     {/* Motivo se pulado */}

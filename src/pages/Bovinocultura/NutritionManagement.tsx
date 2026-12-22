@@ -37,6 +37,7 @@ import { chaveCochoDia, comSobraNoQuadro } from '../../lib/cochoOffline';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { supabase } from '../../lib/supabase';
 import { DietForm } from '../../components/Forms/DietForm';
+import { NutricaoParametrosModal } from './components/NutricaoParametrosModal';
 import { BatchFeedForm } from '../../components/Forms/BatchFeedForm';
 import { usePermissions } from '../../hooks/usePermissions';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -162,6 +163,7 @@ export const NutritionManagement: React.FC = () => {
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [limitesAbertos, setLimitesAbertos] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'NutritionManagement_showAdvancedFilters',
     false
@@ -226,20 +228,37 @@ export const NutritionManagement: React.FC = () => {
   };
 
   const saveDietMutation = useMutation({
-    mutationFn: async (payload: any) => {
-      if (selectedDiet) {
-        const { error } = await supabase
-          .from('dietas')
-          .update(payload)
-          .eq('id', selectedDiet.id)
-          .eq('tenant_id', activeTenantId);
-        if (error) {
-          throw error;
+    mutationFn: async (dados: any) => {
+      const gravar = async (payload: any) => {
+        if (selectedDiet) {
+          const { error } = await supabase
+            .from('dietas')
+            .update(payload)
+            .eq('id', selectedDiet.id)
+            .eq('tenant_id', activeTenantId);
+          if (error) {
+            throw error;
+          }
+        } else {
+          const { error } = await supabase
+            .from('dietas')
+            .insert([{ ...payload, ...insertPayload }]);
+          if (error) {
+            throw error;
+          }
         }
-      } else {
-        const { error } = await supabase.from('dietas').insert([{ ...payload, ...insertPayload }]);
-        if (error) {
-          throw error;
+      };
+      try {
+        await gravar(dados);
+      } catch (e: any) {
+        // Banco ainda sem a coluna `nutricao`: grava o restante, como antes.
+        if (!('nutricao' in dados) || !/nutricao/i.test(String(e?.message))) {
+          throw e;
+        }
+        const { nutricao, ...semExtras } = dados;
+        await gravar(semExtras);
+        if (nutricao) {
+          toast('Dieta salva sem o alvo e a adaptação: atualização do banco pendente.');
         }
       }
     },
@@ -391,6 +410,10 @@ export const NutritionManagement: React.FC = () => {
       ndt: data.ndt ? parseFloat(data.ndt) : null,
       consumo_esperado: data.consumo_esperado ? parseFloat(data.consumo_esperado) : null,
       consumo_unidade: data.consumo_unidade || 'PCT_PV',
+      // só vai quando há dado, ou na edição (para poder limpar)
+      ...(data.nutricao || (selectedDiet && data.nutricao === null)
+        ? { nutricao: data.nutricao }
+        : {}),
     };
     saveDietMutation.mutate(payload);
   };
@@ -1196,6 +1219,11 @@ export const NutritionManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          {podeEscrever && (
+            <button className="glass-btn secondary" onClick={() => setLimitesAbertos(true)}>
+              LIMITES
+            </button>
+          )}
           <button className="glass-btn secondary" onClick={() => setIsSimulatorOpen(true)}>
             <Scale size={18} />
             SIMULADOR
@@ -1629,6 +1657,12 @@ export const NutritionManagement: React.FC = () => {
         loading={historyLoading}
       />
 
+      <NutricaoParametrosModal
+        aberto={limitesAbertos}
+        tenantId={(activeTenantId as string) ?? ''}
+        fazendaId={(activeFarmId as string | null) ?? null}
+        onClose={() => setLimitesAbertos(false)}
+      />
       <NutritionSimulatorModal
         isOpen={isSimulatorOpen}
         onClose={() => setIsSimulatorOpen(false)}

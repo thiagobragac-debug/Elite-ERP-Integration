@@ -321,6 +321,7 @@ export const Contracts: React.FC = () => {
       product_unit: p.get('unidade') === '@' ? '@' : undefined,
       prazo_pagamento_dias: p.get('prazo') || '',
       praca: p.get('praca') || '',
+      oferta_id: p.get('oferta') || undefined,
     };
     // permissões e fazenda ativa chegam depois do primeiro desenho: espera, em vez de recusar à toa
     if (!podeEscrever || !canCreate) {
@@ -332,7 +333,7 @@ export const Contracts: React.FC = () => {
       return;
     }
     const limpo = new URLSearchParams(searchParams);
-    ['novo', 'produto', 'preco', 'unidade', 'prazo', 'cliente', 'praca'].forEach((c) =>
+    ['novo', 'produto', 'preco', 'unidade', 'prazo', 'cliente', 'praca', 'oferta'].forEach((c) =>
       limpo.delete(c)
     );
     setSearchParams(limpo, { replace: true });
@@ -466,6 +467,18 @@ export const Contracts: React.FC = () => {
         .single();
       if (error) {
         throw error;
+      }
+
+      // FRO-19: contrato aberto por "Fechar negócio" marca a oferta como aceita. O contrato já está salvo: uma
+      // falha aqui só avisa.
+      if (selectedContract?.oferta_id && newRecord?.id) {
+        const { error: erroOferta } = await supabase.rpc('mercado_aceitar_oferta' as any, {
+          p_oferta: selectedContract.oferta_id,
+          p_contrato: newRecord.id,
+        });
+        if (erroOferta) {
+          toast.error('Contrato salvo, mas a oferta não foi marcada como aceita.');
+        }
       }
 
       // A alçada do contrato é decidida pelo servidor (valor de corte em Vendas): ele marca o contrato como

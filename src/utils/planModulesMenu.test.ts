@@ -25,6 +25,7 @@ const ACOMPANHAM_O_MODULO = new Set([
   'Máquina & Frota:Tela de campo (celular)',
   'Estoque:Lotes e validades',
   'Estoque:Requisições de materiais',
+  'Estoque:Recebimento de compras',
   'Estoque:Ficha do item',
   'Estoque:Posição em data',
   'Estoque:Rastreabilidade de lote',

@@ -26,6 +26,16 @@ export const FeaturesSection: React.FC = () => {
       desc: 'Contas a pagar e a receber, conciliação por extrato (OFX), fluxo de caixa, DRE e custo por @',
     },
     {
+      icon: '🤝',
+      title: 'Vendas & Embarques',
+      desc: 'Clientes, pedidos e contratos de venda, registro de notas de saída e romaneios de embarque de animais',
+    },
+    {
+      icon: '📈',
+      title: 'Mercado',
+      desc: 'Indicadores de preço, alertas, sazonalidade, ofertas dos compradores lançadas pela equipe e ponto de equilíbrio do lote',
+    },
+    {
       icon: '🛡️',
       title: 'Segurança & Auditoria',
       desc: 'Acessos por cargo e fazenda, log de auditoria e autenticação em dois fatores (MFA)',
@@ -85,12 +95,12 @@ export const FeaturesSection: React.FC = () => {
                 lineHeight: 1.7,
               }}
             >
-              Da pesagem no curral ao extrato bancário, 7 módulos integrados em um fluxo contínuo
-              para a operação rural.
+              Da pesagem no curral ao extrato bancário, {features.length} módulos integrados em um
+              fluxo contínuo para a operação rural.
             </p>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16 }}>
+          <div className="lp-features-grid">
             {features.map((f, i) => (
               <div key={i} className="feature-card">
                 <div style={{ fontSize: 28, marginBottom: 14 }}>{f.icon}</div>

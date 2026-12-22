@@ -7,6 +7,7 @@
  */
 import { supabase } from '../../lib/supabase';
 import { getTodayStr, somarDiasData } from '../../utils/date';
+import { lerLinhaDigitavel } from '../../lib/boletoPix';
 
 export type TipoTitulo = 'payable' | 'receivable';
 
@@ -49,6 +50,8 @@ export interface TituloFormData {
   modoParcelas?: 'DIVIDIR' | 'REPETIR';
   /** FIN-19: "0/30/60" = entrada e dias a partir da emissão; preenchido, substitui as parcelas mensais */
   condicaoDias?: string;
+  /** FIN-14 (só contas a pagar): linha digitável do boleto; null = apagar a que estava gravada */
+  linhaDigitavel?: string | null;
 }
 
 /** Dias da condição ("0/30/60", "30, 60, 90"). Null = texto inválido; vazio = []. */
@@ -106,6 +109,15 @@ export function validarTitulo(d: TituloFormData, tipo: TipoTitulo, emEdicao = fa
   if (!emEdicao && (parcelas > 1 || (dias?.length ?? 0) > 0) && d.jaBaixado) {
     erros.push('Lançamento parcelado nasce em aberto: baixe cada parcela quando for paga.');
   }
+  if (tipo === 'payable' && d.linhaDigitavel?.trim()) {
+    if (!lerLinhaDigitavel(d.linhaDigitavel)) {
+      erros.push('Linha digitável do boleto inválida: o dígito verificador não confere.');
+    } else if (!emEdicao && (parcelas > 1 || (dias?.length ?? 0) > 0)) {
+      erros.push(
+        'Cada parcela tem o seu boleto: informe a linha digitável depois, em cada título.'
+      );
+    }
+  }
   if (!emEdicao && d.jaBaixado) {
     if (!d.contaBancariaId) {
       erros.push(
@@ -133,8 +145,20 @@ export function montarPayloadTitulo(d: TituloFormData, tipo: TipoTitulo) {
     centro_custo: String(d.costCenter || '').trim() || null,
     lote_id: d.loteId || null,
   };
+  // a coluna só vai no payload quando há o que gravar (funciona antes da migração do FIN-14)
+  const boleto =
+    d.linhaDigitavel === null
+      ? { linha_digitavel: null }
+      : d.linhaDigitavel?.trim()
+        ? { linha_digitavel: d.linhaDigitavel.replace(/\D/g, '') }
+        : {};
   return tipo === 'payable'
-    ? { ...base, fornecedor_id: d.entityId || null, metodo_pagamento: d.paymentMethod || null }
+    ? {
+        ...base,
+        ...boleto,
+        fornecedor_id: d.entityId || null,
+        metodo_pagamento: d.paymentMethod || null,
+      }
     : { ...base, cliente_id: d.entityId || null, metodo_recebimento: d.paymentMethod || null };
 }
 
@@ -154,6 +178,12 @@ export function traduzirErroFinanceiro(err: unknown): string {
   }
   if (msg.includes('TITULO_JA_E_CUSTO')) {
     return 'Este título já entra no custo do lote por outro caminho (compra de animais, consumo de estoque, máquina ou frete) e não pode ser rateado.';
+  }
+  if (msg.includes('linha_digitavel_chk')) {
+    return 'Linha digitável do boleto inválida: o dígito verificador não confere.';
+  }
+  if (msg.includes('linha_digitavel')) {
+    return 'Gravar a linha digitável ainda não está disponível neste banco: apague o campo para salvar.';
   }
   if (msg.includes('SOMA:')) {
     return msg.replace(/^.*?SOMA:\s*/s, '');
@@ -483,6 +513,25 @@ export async function carregarDossieTitulo(tipo: TipoTitulo, t: any): Promise<It
       value: `${m.tipo === 'DEBITO' ? '−' : '+'} ${brl(Number(m.valor))}`,
       status: m.origem === 'ESTORNO' ? 'warning' : 'success',
     });
+  }
+  // prorrogações (FIN-14); antes da migração a consulta falha e a lista fica vazia
+  if (tipo === 'payable') {
+    const { data: adiamentos } = await supabase
+      .from('contas_pagar_prorrogacoes' as any)
+      .select('id, vencimento_anterior, vencimento_novo, juros, motivo, created_at')
+      .eq('conta_pagar_id', t.id)
+      .order('created_at', { ascending: true });
+    for (const p of (adiamentos as any[]) || []) {
+      const data = (d: string) => d.split('-').reverse().join('/');
+      itens.push({
+        id: p.id,
+        date: dia(p.created_at),
+        title: `Prorrogado de ${data(p.vencimento_anterior)} para ${data(p.vencimento_novo)}`,
+        subtitle: p.motivo,
+        value: Number(p.juros) > 0 ? `+ ${brl(Number(p.juros))}` : undefined,
+        status: 'warning',
+      });
+    }
   }
   if (Number(t.juros_multa) > 0 || Number(t.desconto) > 0) {
     itens.push({

@@ -60,6 +60,7 @@ const INITIAL_TRANSACTION_FORM = {
   parcelas: 1,
   modoParcelas: 'DIVIDIR' as 'DIVIDIR' | 'REPETIR',
   condicaoDias: '',
+  linhaDigitavel: '',
 };
 
 export const TransactionForm: React.FC<TransactionFormProps> = ({
@@ -98,27 +99,32 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   const [loading, setLoading] = useState(false);
   const { opcoes: opcoesCentro, criar: criarCentro } = useCentrosCusto();
   const [criandoCentro, setCriandoCentro] = useState(false);
-  const [linhaBoleto, setLinhaBoleto] = useState('');
 
   /** FIN-18: colar a linha digitável preenche valor, vencimento e o documento (só despesa). */
   const aplicarLinhaDigitavel = (texto: string) => {
-    setLinhaBoleto(texto);
+    setFormData((f) => ({ ...f, linhaDigitavel: texto }));
     const digitos = texto.replace(/\D/g, '');
     if (digitos.length < 47) {
       return;
     }
     const b = lerLinhaDigitavel(texto);
     if (!b) {
-      toast.error(
-        'Linha digitável inválida: confira os números. (Boletos de água, luz e impostos, com 48 dígitos, ainda não são lidos.)'
-      );
+      // 47 dígitos de um boleto de 48 ainda incompleto: espera o último
+      if (digitos[0] !== '8' || digitos.length >= 48) {
+        toast.error('Linha digitável inválida: confira os números.');
+      }
       return;
+    }
+    if (travado || initialData) {
+      return; // na edição só grava o código; não sobrescreve valor e vencimento
     }
     setFormData((f) => ({
       ...f,
       value: b.valor !== null ? String(b.valor) : f.value,
       dueDate: b.vencimento || f.dueDate,
-      documentNumber: f.documentNumber || `Boleto ${b.codigoBarras.slice(-14, -10)}`,
+      documentNumber:
+        f.documentNumber ||
+        (digitos.length === 47 ? `Boleto ${b.codigoBarras.slice(-14, -10)}` : ''),
       paymentMethod: 'Boleto',
     }));
     toast.success(
@@ -292,6 +298,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       entityId: (isPayable ? initialData.fornecedor_id : initialData.cliente_id) || '',
       paymentMethod: initialData.metodo_pagamento || initialData.metodo_recebimento || 'Boleto',
       loteId: initialData.lote_id || '',
+      linhaDigitavel: initialData.linha_digitavel || '',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, isOpen, actionId]);
@@ -312,6 +319,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
     const dados: TituloFormData = { ...formData };
+    if (initialData?.linha_digitavel && !dados.linhaDigitavel?.trim()) {
+      dados.linhaDigitavel = null;
+    }
     const erros = validarTitulo(dados, type, !!initialData);
     if (erros.length > 0) {
       showValidationAlert(erros);
@@ -439,18 +449,19 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
           </div>
         </div>
 
-        {isPayable && !initialData && (
+        {isPayable && (
           <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
             <div className="tauze-field-group">
               <label className="tauze-label">
-                <Receipt size={14} /> Linha digitável do boleto (opcional: cole para preencher)
+                <Receipt size={14} /> Linha digitável do boleto (opcional
+                {initialData ? '' : ': cole para preencher'})
               </label>
               <input
                 className="tauze-input"
                 type="text"
                 inputMode="numeric"
                 placeholder="00000.00000 00000.000000 00000.000000 0 00000000000000"
-                value={linhaBoleto}
+                value={formData.linhaDigitavel || ''}
                 onChange={(e) => aplicarLinhaDigitavel(e.target.value)}
                 maxLength={70}
               />

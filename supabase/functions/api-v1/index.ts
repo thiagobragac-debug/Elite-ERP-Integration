@@ -78,6 +78,19 @@ serve(async (req) => {
       : json({ error: 'Chave inválida ou revogada.' }, 401);
   }
 
+  // ADM-07: conta suspensa não lê dados pela API (a exportação continua no sistema).
+  const { data: org } = await admin
+    .from('tenants')
+    .select('status')
+    .eq('id', v.tenant_id)
+    .maybeSingle();
+  if (org?.status === 'suspenso') {
+    return json(
+      { error: 'Conta suspensa. Regularize a assinatura para voltar a usar a API.' },
+      403
+    );
+  }
+
   const caminho = new URL(req.url).pathname.split('/').filter(Boolean);
   const recurso = caminho[caminho.length - 1];
   const def = RECURSOS[recurso];

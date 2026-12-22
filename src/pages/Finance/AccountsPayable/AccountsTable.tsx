@@ -16,6 +16,7 @@ import {
   Paperclip,
   Layers,
   Link2,
+  CalendarClock,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -44,6 +45,7 @@ interface AccountsTableProps {
   onReverse: (bill: Account) => void;
   onAttach: (bill: Account) => void;
   onSplit: (bill: Account) => void;
+  onPostpone?: (bill: Account) => void;
   /** perfil sem permissão de escrita no Financeiro: só consulta, dossiê e anexos (leitura) */
   readOnly?: boolean;
   onViewDetails: (bill: Account) => void;
@@ -65,6 +67,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onReverse,
   onAttach,
   onSplit,
+  onPostpone,
   readOnly = false,
   onViewDetails,
   onEdit,
@@ -321,6 +324,16 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
           {!readOnly && estaEmAberto(item.status) && (
             <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">
               <Edit3 size={18} />
+            </button>
+          )}
+          {!readOnly && onPostpone && estaEmAberto(item.status) && (
+            <button
+              className="action-dot edit"
+              onClick={() => onPostpone(item)}
+              title="Prorrogar vencimento"
+              aria-label="Prorrogar vencimento"
+            >
+              <CalendarClock size={18} />
             </button>
           )}
           {!readOnly && !estaBaixado(item.status) && !temOrigem(item) && (

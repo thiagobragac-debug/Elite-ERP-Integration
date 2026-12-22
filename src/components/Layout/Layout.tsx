@@ -16,6 +16,7 @@ import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/T
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 import { ReaceiteTermos } from '../Lgpd/ReaceiteTermos';
+import { ConvitesPendentes } from './ConvitesPendentes';
 import './Layout.css';
 import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
@@ -126,6 +127,7 @@ export const Layout: React.FC = () => {
         <ProfileSidebar isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
         <div className="page-container">
+          <ConvitesPendentes ativo={!!userProfile?.id && !isSuporte} />
           {isGlobalMode && (
             <div
               role="note"

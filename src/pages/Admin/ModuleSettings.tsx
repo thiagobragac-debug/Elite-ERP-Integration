@@ -10,6 +10,7 @@ import { CertificateSettingsTab } from './CertificateSettingsTab';
 import { PeriodManagementTab } from './PeriodManagementTab';
 import { RebanhoPeriodTab } from './RebanhoPeriodTab';
 import { BovinoculturaSettingsTab } from './BovinoculturaSettingsTab';
+import { ImportarPlanilhasTab } from './ImportarPlanilhasTab';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
 export const ModuleSettings: React.FC = () => {
@@ -71,6 +72,7 @@ export const ModuleSettings: React.FC = () => {
           { id: 'certificados', label: 'Certificados Fiscais' },
           { id: 'bi', label: 'BI' },
           { id: 'canvas', label: 'Canvas' },
+          { id: 'importacao', label: 'Importar planilhas' },
         ];
       case 'estoque':
         return [
@@ -127,6 +129,7 @@ export const ModuleSettings: React.FC = () => {
     activeSetting === 'planos' ||
     activeSetting === 'regras' ||
     activeSetting === 'parametros_estoque' ||
+    activeSetting === 'importacao' ||
     activeSetting === 'manutencao';
 
   const getActionLabel = () => {
@@ -305,7 +308,8 @@ export const ModuleSettings: React.FC = () => {
           {/* Settings Content */}
           {activeModule === 'sistema' &&
             activeSetting !== 'cargos' &&
-            activeSetting !== 'certificados' && (
+            activeSetting !== 'certificados' &&
+            activeSetting !== 'importacao' && (
               <SystemSettingsTab
                 activeTab={activeSetting}
                 triggerSave={triggerCreate}
@@ -315,6 +319,7 @@ export const ModuleSettings: React.FC = () => {
                 }}
               />
             )}
+          {activeSetting === 'importacao' && <ImportarPlanilhasTab />}
           {activeSetting === 'cargos' && (
             <RoleSettingsTab searchTerm={searchTerm} triggerCreate={triggerCreate} />
           )}

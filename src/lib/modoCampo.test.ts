@@ -24,7 +24,7 @@ vi.mock('./supabase', () => {
           : () => cadeia,
     }
   );
-  return { supabase: { from: () => cadeia } };
+  return { supabase: { from: () => cadeia, rpc: () => cadeia } };
 });
 
 import { CHAVES_CAMPO, prepararParaCampo } from './modoCampo';

@@ -6,8 +6,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // chave de serviço, porque o navegador não pode criar contas.
 //
 // - e-mail novo: cria o login, envia o convite e vincula à organização (papel USER ou ADMIN);
-// - e-mail que já tem login (veterinário, contador, consultor): só acrescenta a organização, que
-//   passa a aparecer no seletor de organização dele (tabela tenant_membros);
+// - e-mail que já pertence a outra organização (veterinário, contador, consultor): fica um convite
+//   pendente (tabela tenant_convites) que a própria pessoa aceita ou recusa ao entrar no sistema.
+//   A resposta é a mesma do e-mail novo, para não revelar quais e-mails existem na plataforma;
+// - login sem nenhuma organização: vinculado direto;
 // - `resend: true`: reenvia o convite de quem ainda nunca entrou.
 
 const corsHeaders = {
@@ -211,7 +213,39 @@ serve(async (req) => {
         return json({ error: 'Esta pessoa já faz parte desta organização.' }, 409);
       }
 
-      // Já tem login (em outra organização ou sem nenhuma): acrescenta esta organização.
+      // Já pertence a outra organização: só entra nesta depois de aceitar (ADM-15).
+      const { data: outras } = await admin
+        .from('tenant_membros')
+        .select('tenant_id')
+        .eq('user_id', existente.id)
+        .limit(1);
+      if (outras && outras.length > 0) {
+        const { error: convErr } = await admin.from('tenant_convites').upsert(
+          {
+            tenant_id: tenantId,
+            user_id: existente.id,
+            role: papelPedido,
+            perfil_id: perfilId,
+            cargo_id: cargoId,
+            fazendas_permitidas: fazendas,
+            convidado_por: userData.user.id,
+            expira_em: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+          },
+          { onConflict: 'tenant_id,user_id' }
+        );
+        // Antes da migration 20270421650100 a tabela não existe: segue o vínculo direto de antes.
+        if (!convErr) {
+          if (pendente) {
+            await enviarConvite();
+          }
+          return json({ ok: true });
+        }
+        if (!['42P01', 'PGRST205'].includes(convErr.code ?? '')) {
+          return json({ error: convErr.message }, 400);
+        }
+      }
+
+      // Sem organização (ou sem a tabela de convites): vincula direto.
       const { error: membroErr } = await admin.from('tenant_membros').insert({
         user_id: existente.id,
         tenant_id: tenantId,
@@ -243,7 +277,7 @@ serve(async (req) => {
       if (pendente) {
         await enviarConvite();
       }
-      return json({ ok: true, user_id: existente.id, ja_tinha_login: !pendente });
+      return json({ ok: true });
     }
 
     if (reenviar) {
@@ -277,7 +311,7 @@ serve(async (req) => {
       return json({ error: vincErr.message }, 400);
     }
 
-    return json({ ok: true, user_id: convite.user.id });
+    return json({ ok: true });
   } catch (err) {
     return json({ error: (err as Error).message || 'Erro inesperado.' }, 500);
   }

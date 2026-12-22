@@ -1,6 +1,10 @@
 /** Traduz as mensagens técnicas do razão de estoque para algo que o usuário entenda. */
 export function traduzErroEstoque(mensagem?: string): string {
   const m = mensagem || 'Erro desconhecido';
+  const regraNova = /(?:AUTORECEBIMENTO|ENTRADA_ACIMA_DO_LIMITE): (.*)$/s.exec(m);
+  if (regraNova) {
+    return regraNova[1].trim();
+  }
   const saldo =
     /NEGATIVE_STOCK_PREVENTION:.*?Saldo atual: ([\d.,-]+).*?Quantidade solicitada: ([\d.,-]+)/.exec(
       m

@@ -94,7 +94,7 @@ export const QuotationMap: React.FC = () => {
   const podeExcluir = can('compras_pedidos', 'delete');
   const podeAprovar = can('compras_pedidos', 'approve');
   const { activeTenantId } = useTenant();
-  const { confirm } = useConfirm();
+  const { confirm, askText } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, canCreate, insertPayload } =
     useFarmFilter();
   const navigate = useNavigate();
@@ -471,6 +471,39 @@ export const QuotationMap: React.FC = () => {
       { duration: 12000 }
     );
 
+  // EST-03: o servidor pede justificativa (poucas propostas ou não é a mais barata); pergunta e repete
+  const fecharMapa = async (mapaId: string, fornecedores: unknown, titulo?: string) => {
+    const gravar = (justificativa?: string) =>
+      supabase
+        .from('mapas_cotacao')
+        .update({
+          status: 'closed',
+          dados_fornecedores: fornecedores,
+          ...(justificativa ? { justificativa } : {}),
+        } as never)
+        .eq('id', mapaId)
+        .eq('tenant_id', activeTenantId);
+    let { error } = await gravar();
+    const pedido = error && /JUSTIFICATIVA_COTACAO: (.*)$/s.exec(error.message);
+    if (pedido) {
+      const texto = await askText({
+        title: titulo ? `Justifique a escolha: ${titulo}` : 'Justifique a escolha',
+        description: pedido[1],
+        confirmText: 'Contratar',
+        cancelText: 'Voltar',
+        variant: 'warning',
+        input: { label: 'Justificativa', minLength: 15 },
+      });
+      if (texto === null) {
+        throw new Error('Contratação cancelada: sem justificativa.');
+      }
+      ({ error } = await gravar(texto.trim()));
+    }
+    if (error) {
+      throw new Error(error.message.replace(/^(PROPOSTA_VENCIDA|JUSTIFICATIVA_COTACAO): /, ''));
+    }
+  };
+
   const approveSupplierMutation = useMutation({
     mutationFn: async ({
       quotationId,
@@ -500,18 +533,7 @@ export const QuotationMap: React.FC = () => {
         vencedor: i === indiceEscolhido,
       }));
 
-      const { error } = await supabase
-        .from('mapas_cotacao')
-        .update({
-          status: 'closed',
-          dados_fornecedores: updatedSuppliers,
-        })
-        .eq('id', quotationId)
-        .eq('tenant_id', activeTenantId);
-
-      if (error) {
-        throw error;
-      }
+      await fecharMapa(quotationId, updatedSuppliers);
       return { quotationId, updatedSuppliers };
     },
     onSuccess: (res) => {
@@ -562,14 +584,7 @@ export const QuotationMap: React.FC = () => {
           isWinner: i === e.indice,
           vencedor: i === e.indice,
         }));
-        const { error } = await supabase
-          .from('mapas_cotacao')
-          .update({ status: 'closed', dados_fornecedores: atualizados })
-          .eq('id', m.id)
-          .eq('tenant_id', activeTenantId);
-        if (error) {
-          throw error;
-        }
+        await fecharMapa(m.id, atualizados, m.titulo);
       }
       queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
       avisarContratado(itens[0].e.mapaId, 'Itens contratados e mapas encerrados.');

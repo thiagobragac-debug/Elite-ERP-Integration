@@ -5,6 +5,8 @@ export interface OfertaConta {
   preco: number;
   prazo_dias: number;
   distancia_km?: number | null;
+  /** bonificação (+) ou desconto (−) por unidade, pago junto com o preço */
+  bonificacao?: number | null;
   /** false = preço sujeito à retenção de Funrural/Senar */
   livre_de_retencao?: boolean | null;
 }
@@ -24,6 +26,11 @@ export function freteDaArroba(
   return (km * rkm) / arr;
 }
 
+/** Preço combinado: preço da oferta mais a bonificação (ou menos o desconto). */
+export function precoComBonificacao(o: OfertaConta): number {
+  return Math.round((Number(o.preco) + (Number(o.bonificacao) || 0)) * 100) / 100;
+}
+
 /** Valor líquido na fazenda: à vista menos o frete por @. Sem dados de frete, é o próprio à vista. */
 export function valorLiquido(
   o: OfertaConta,
@@ -35,7 +42,8 @@ export function valorLiquido(
 ): number {
   const frete = freteDaArroba(o.distancia_km, reaisPorKm, arrobasDaCarga);
   const retencao = o.livre_de_retencao === false ? Number(retencaoPct) || 0 : 0;
-  return valorAVista(o, taxaMensalPct) * (1 - retencao / 100) - (frete ?? 0);
+  const aVista = valorAVista({ ...o, preco: precoComBonificacao(o) }, taxaMensalPct);
+  return aVista * (1 - retencao / 100) - (frete ?? 0);
 }
 
 export interface OfertaHistorico extends OfertaConta {

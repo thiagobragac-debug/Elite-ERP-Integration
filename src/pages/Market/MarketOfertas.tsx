@@ -19,6 +19,7 @@ import {
 import {
   diferencialPorComprador,
   freteDaArroba,
+  precoComBonificacao,
   valorLiquido,
   type OfertaHistorico,
 } from '../../lib/ofertasMercado';
@@ -39,6 +40,7 @@ interface OfertaRow extends OfertaHistorico {
   padrao: string | null;
   livre_de_retencao: boolean;
   escala_dias: number | null;
+  contrato_id?: string | null;
 }
 
 const CATEGORIAS: { id: string; rotulo: string; unidade: string }[] = [
@@ -110,9 +112,10 @@ export const MarketOfertas: React.FC = () => {
   const [distanciaTxt, setDistanciaTxt] = useState('');
   const [escalaTxt, setEscalaTxt] = useState('');
   const [obs, setObs] = useState('');
+  const [bonusTxt, setBonusTxt] = useState('');
   const [soVigentes, setSoVigentes] = useState(true);
 
-  // frete para o valor líquido: fica no aparelho (é do dia a dia do comprador de gado, não do cadastro)
+  // frete para o valor líquido: padrão da empresa; o aparelho guarda o último valor digitado
   const { config } = useConfigFiscal();
   const chaveFrete = `mercado_ofertas_frete_${activeTenantId}`;
   const [reaisKmTxt, setReaisKmTxt] = useState(() => lerFrete(`${chaveFrete}_km`));
@@ -125,6 +128,44 @@ export const MarketOfertas: React.FC = () => {
       // sem armazenamento: o frete só vale nesta tela
     }
   }, [chaveFrete, reaisKmTxt, arrobasCargaTxt]);
+  // padrão da empresa (some sem erro enquanto a tabela não existir no banco)
+  const { data: fretePadrao } = useQuery({
+    queryKey: ['mercado_frete_padrao', activeTenantId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('mercado_frete_padrao')
+        .select('reais_por_km, arrobas_por_carga')
+        .eq('tenant_id', activeTenantId!)
+        .maybeSingle();
+      return { disponivel: !error, linha: error ? null : data };
+    },
+  });
+  // aplica o padrão quando ele chega (ou muda), ajustando o estado durante o render
+  const [padraoAplicado, setPadraoAplicado] = useState('');
+  const l = fretePadrao?.linha;
+  const chavePadrao = l ? `${l.reais_por_km}|${l.arrobas_por_carga}` : '';
+  if (l && chavePadrao !== padraoAplicado) {
+    setPadraoAplicado(chavePadrao);
+    if (l.reais_por_km) {
+      setReaisKmTxt(String(l.reais_por_km).replace('.', ','));
+    }
+    if (l.arrobas_por_carga) {
+      setArrobasCargaTxt(String(l.arrobas_por_carga).replace('.', ','));
+    }
+  }
+
+  // colunas novas (bonificação, oferta aceita): só aparecem quando já existem no banco
+  const { data: temExtras = false } = useQuery({
+    queryKey: ['market_ofertas_extras'],
+    queryFn: async () => {
+      const { error } = await supabase
+        .from('market_ofertas')
+        .select('bonificacao, contrato_id')
+        .limit(1);
+      return !error;
+    },
+  });
   const reaisKm = reaisKmTxt ? lerNumeroBR(reaisKmTxt) : null;
   const arrobasCarga = arrobasCargaTxt ? lerNumeroBR(arrobasCargaTxt) : null;
   const temFrete = !!reaisKm && !!arrobasCarga;
@@ -197,6 +238,7 @@ export const MarketOfertas: React.FC = () => {
     setDistanciaTxt('');
     setEscalaTxt('');
     setObs('');
+    setBonusTxt('');
   };
 
   const editar = (o: OfertaRow & { parceiro_id?: string | null }) => {
@@ -216,6 +258,7 @@ export const MarketOfertas: React.FC = () => {
       o.escala_dias !== null && o.escala_dias !== undefined ? String(o.escala_dias) : ''
     );
     setObs(o.observacao ?? '');
+    setBonusTxt(o.bonificacao ? String(o.bonificacao).replace('.', ',') : '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -243,7 +286,12 @@ export const MarketOfertas: React.FC = () => {
       if (escala !== null && (!Number.isInteger(escala) || escala < 0 || escala > 180)) {
         throw new Error('A escala de abate deve ser de 0 a 180 dias.');
       }
+      const bonus = bonusTxt.trim() ? lerNumeroBR(bonusTxt) : null;
+      if (bonus !== null && !(bonus >= -100 && bonus <= 100)) {
+        throw new Error('A bonificação ou desconto deve ficar entre −100 e 100.');
+      }
       const corpo = {
+        ...(temExtras ? { bonificacao: bonus } : {}),
         comprador: comprador.trim(),
         parceiro_id: parceiroId || null,
         praca: praca.trim() || null,
@@ -275,6 +323,28 @@ export const MarketOfertas: React.FC = () => {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const salvarFrete = useMutation({
+    mutationFn: async () => {
+      if ((reaisKm !== null && !(reaisKm > 0)) || (arrobasCarga !== null && !(arrobasCarga > 0))) {
+        throw new Error('Informe valores de frete maiores que zero.');
+      }
+      const { error } = await supabase.from('mercado_frete_padrao').upsert({
+        tenant_id: activeTenantId!,
+        reais_por_km: reaisKm,
+        arrobas_por_carga: arrobasCarga,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      toast.success('Frete padrão da empresa salvo.');
+      qc.invalidateQueries({ queryKey: ['mercado_frete_padrao'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const excluir = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from('market_ofertas').delete().eq('id', id);
@@ -302,7 +372,7 @@ export const MarketOfertas: React.FC = () => {
   const melhor = useMemo(
     () =>
       ofertas
-        .filter((o) => o.categoria === 'BOI_GORDO' && estaVigente(o, hoje))
+        .filter((o) => o.categoria === 'BOI_GORDO' && !o.contrato_id && estaVigente(o, hoje))
         .sort((a, b) => liquidoDe(b) - liquidoDe(a))[0],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ofertas, hoje, taxaMes, reaisKm, arrobasCarga, retencaoPct]
@@ -322,10 +392,13 @@ export const MarketOfertas: React.FC = () => {
     const p = new URLSearchParams({
       novo: '1',
       produto: rotuloCategoria(o.categoria),
-      preco: String(o.preco),
+      preco: String(precoComBonificacao(o)),
       unidade: o.unidade.replace('R$/', ''),
       prazo: String(o.prazo_dias),
     });
+    if (temExtras) {
+      p.set('oferta', o.id);
+    }
     if (o.parceiro_id) {
       p.set('cliente', o.parceiro_id);
     }
@@ -447,6 +520,17 @@ export const MarketOfertas: React.FC = () => {
               aria-label="Arrobas por carga"
             />
           </label>
+          {podeCriar && fretePadrao?.disponivel && (
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ alignSelf: 'flex-end' }}
+              disabled={salvarFrete.isPending}
+              onClick={() => salvarFrete.mutate()}
+            >
+              Salvar como padrão da empresa
+            </button>
+          )}
         </div>
       </section>
 
@@ -540,6 +624,18 @@ export const MarketOfertas: React.FC = () => {
               onChange={(e) => setPrecoTxt(e.target.value)}
             />
           </label>
+          {temExtras && (
+            <label style={campo}>
+              Bonificação (+) ou desconto (−)
+              <input
+                style={entrada}
+                inputMode="decimal"
+                placeholder="Ex.: 5,00"
+                value={bonusTxt}
+                onChange={(e) => setBonusTxt(e.target.value)}
+              />
+            </label>
+          )}
           <label style={{ ...campo, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <input
               type="checkbox"
@@ -672,6 +768,10 @@ export const MarketOfertas: React.FC = () => {
                     o.livre_de_retencao === false ? 'com retenção' : '',
                     o.distancia_km ? `${String(o.distancia_km).replace('.', ',')} km` : '',
                     o.escala_dias ? `escala ${o.escala_dias} d` : '',
+                    o.bonificacao
+                      ? `${Number(o.bonificacao) > 0 ? 'bonificação' : 'desconto'} ${formatarCotacao(Math.abs(Number(o.bonificacao)))}`
+                      : '',
+                    o.contrato_id ? 'aceita' : '',
                   ].filter(Boolean);
                   const unidadeArroba = o.unidade === 'R$/@';
                   return (
@@ -691,7 +791,9 @@ export const MarketOfertas: React.FC = () => {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         {unidadeArroba &&
-                        (frete !== null || (o.livre_de_retencao === false && !!retencaoPct))
+                        (frete !== null ||
+                          !!o.bonificacao ||
+                          (o.livre_de_retencao === false && !!retencaoPct))
                           ? formatarCotacao(liquidoDe(o))
                           : '—'}
                         {unidadeArroba && o.livre_de_retencao === false && retencaoPct === null && (
@@ -714,7 +816,7 @@ export const MarketOfertas: React.FC = () => {
                               <Pencil size={16} />
                             </button>
                           )}
-                          {podeVender && o.categoria !== 'MILHO' && (
+                          {podeVender && !o.contrato_id && o.categoria !== 'MILHO' && (
                             <button
                               type="button"
                               aria-label={`Fechar negócio com ${o.comprador}`}

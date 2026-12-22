@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { TauzeLogo } from './HeroSection';
 import { useSystemSettings } from '../../../contexts/SystemSettingsContext';
 import { LeadFormSection } from './LeadFormSection';
+import { CTA_TESTE } from '../cta';
 
 interface FAQSectionProps {
   faqOpen: number | null;
@@ -309,26 +310,29 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
               margin: '0 auto 40px',
             }}
           >
-            Agende uma demonstração de 30 minutos com nossa equipe técnica e veja o sistema
-            funcionando com dados reais do seu negócio.
+            Teste o sistema por 14 dias com todos os módulos, sem cartão de crédito.
           </p>
 
           <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link
+              to="/cadastro"
+              className="btn-primary"
+              style={{ fontSize: 16, padding: '17px 36px' }}
+            >
+              {CTA_TESTE}
+            </Link>
             {numeroWhatsapp && (
               <a
                 href={`https://wa.me/${numeroWhatsapp}?text=Olá!%20Tenho%20interesse%20em%20conhecer%20o%20${encodeURIComponent(settings.system_name || 'Tauze ERP')}.`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="btn-primary"
+                className="btn-ghost"
                 style={{ fontSize: 16, padding: '17px 36px' }}
               >
                 <span aria-hidden="true">💬</span>
                 <span>Falar no WhatsApp</span>
               </a>
             )}
-            <Link to="/login" className="btn-ghost" style={{ fontSize: 16, padding: '17px 36px' }}>
-              Acessar o ERP agora →
-            </Link>
           </div>
 
           <div
@@ -340,7 +344,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
               flexWrap: 'wrap',
             }}
           >
-            {['Sem cartão de crédito', 'Demo gratuita', 'Dados reais da sua fazenda'].map((t) => (
+            {['Sem cartão de crédito', 'Sem fidelidade'].map((t) => (
               <span
                 key={t}
                 style={{

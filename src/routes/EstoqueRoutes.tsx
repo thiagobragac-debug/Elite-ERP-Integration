@@ -35,6 +35,10 @@ const RequisicoesMateriais = React.lazy(() =>
   }))
 );
 
+const RecebimentoCompras = React.lazy(() =>
+  import('../pages/Inventory/RecebimentoCompras').then((m) => ({ default: m.RecebimentoCompras }))
+);
+
 const FichaItem = React.lazy(() =>
   import('../pages/Inventory/FichaItem').then((m) => ({ default: m.FichaItem }))
 );
@@ -75,6 +79,14 @@ export const estoqueRoutes = (
       element={
         <React.Suspense fallback={S('Carregando requisições...', 'form')}>
           <RequisicoesMateriais />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="recebimento"
+      element={
+        <React.Suspense fallback={S('Carregando recebimentos...', 'form')}>
+          <RecebimentoCompras />
         </React.Suspense>
       }
     />

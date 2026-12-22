@@ -91,6 +91,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     key: `entry_invoice_form_${activeTenantId}`,
     initialState: {
       purchase_order_id: initialData?.purchase_order_id || '',
+      recebimento_id: '',
       storage_location_id: initialData?.storage_location_id || '',
       is_xml_imported: initialData?.is_xml_imported || false,
       company_id: initialData?.company_id || activeCompany?.id || '',
@@ -656,7 +657,33 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       .then(({ data }) => setPedidosAbertos(data || []));
   }, [isOpen, activeTenantId, initialData]);
 
+  // EST-06: conferências físicas do pedido ainda sem nota (vazio se o recurso não existe no banco)
+  const [recebimentos, setRecebimentos] = useState<any[]>([]);
+  useEffect(() => {
+    const pedidoId = formData.purchase_order_id;
+    let vivo = true;
+    const buscar = async () => {
+      const { data } = pedidoId
+        ? await supabase
+            .from('recebimentos_compra' as any)
+            .select('id, data_recebimento, observacao')
+            .eq('tenant_id', activeTenantId)
+            .eq('pedido_id', pedidoId)
+            .eq('status', 'PENDENTE')
+            .order('created_at')
+        : { data: [] };
+      if (vivo) {
+        setRecebimentos((data || []) as any[]);
+      }
+    };
+    void buscar();
+    return () => {
+      vivo = false;
+    };
+  }, [formData.purchase_order_id, activeTenantId]);
+
   const vincularPedido = async (id: string) => {
+    setFormData((prev) => ({ ...prev, recebimento_id: '' }));
     const pedido = pedidosAbertos.find((pd) => String(pd.id) === String(id));
     if (!pedido) {
       setFormData((prev) => ({ ...prev, purchase_order_id: '' }));
@@ -1718,6 +1745,32 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   ]}
                 />
               </div>
+
+              {!isEdit && recebimentos.length > 0 && (
+                <div className="tauze-field-group" style={{ minWidth: 0 }}>
+                  <label className="tauze-label">
+                    <ClipboardList size={14} /> Recebimento conferido
+                  </label>
+                  <SearchableSelect
+                    value={formData.recebimento_id}
+                    onChange={(val: any) =>
+                      setFormData((prev) => ({ ...prev, recebimento_id: String(val || '') }))
+                    }
+                    options={[
+                      { value: '', label: 'Recebimento direto (entra o que está na nota)' },
+                      ...recebimentos.map((r) => ({
+                        value: String(r.id),
+                        label: `${new Date(`${r.data_recebimento}T12:00:00`).toLocaleDateString('pt-BR')} ${r.observacao || ''}`,
+                      })),
+                    ]}
+                  />
+                  {formData.recebimento_id && (
+                    <small>
+                      O estoque entra pelo que foi contado, no depósito e lote conferidos.
+                    </small>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </section>

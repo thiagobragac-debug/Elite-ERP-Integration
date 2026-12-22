@@ -107,27 +107,29 @@ export const FooterSection: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-          {['Bovinocultura', 'Frota', 'Finanças', 'Compras', 'Estoque', 'Vendas'].map((l) => (
-            <Link
-              key={l}
-              to="/login"
-              style={{
-                fontSize: 13,
-                color: 'var(--landing-glass-60)',
-                fontWeight: 600,
-                textDecoration: 'none',
-                transition: 'color 0.2s',
-              }}
-              onMouseEnter={(e) =>
-                ((e.target as HTMLElement).style.color = 'rgb(var(--landing-text-main))')
-              }
-              onMouseLeave={(e) =>
-                ((e.target as HTMLElement).style.color = 'var(--landing-glass-60)')
-              }
-            >
-              {l}
-            </Link>
-          ))}
+          {['Bovinocultura', 'Frota', 'Finanças', 'Compras', 'Estoque', 'Vendas', 'Mercado'].map(
+            (l) => (
+              <a
+                key={l}
+                href="#modulos"
+                style={{
+                  fontSize: 13,
+                  color: 'var(--landing-glass-60)',
+                  fontWeight: 600,
+                  textDecoration: 'none',
+                  transition: 'color 0.2s',
+                }}
+                onMouseEnter={(e) =>
+                  ((e.target as HTMLElement).style.color = 'rgb(var(--landing-text-main))')
+                }
+                onMouseLeave={(e) =>
+                  ((e.target as HTMLElement).style.color = 'var(--landing-glass-60)')
+                }
+              >
+                {l}
+              </a>
+            )
+          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           {settings.landing_social_instagram && (

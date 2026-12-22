@@ -136,11 +136,11 @@ export const LeadFormSection: React.FC = () => {
               marginBottom: 12,
             }}
           >
-            Pronto para impulsionar seus resultados?
+            Fale com um especialista
           </h2>
           <p style={{ fontSize: 14, color: 'var(--landing-glass-60)', lineHeight: 1.6 }}>
-            Preencha os campos abaixo e nosso especialista entrará em contato para agendar uma
-            demonstração exclusiva com base nas necessidades da sua fazenda.
+            Para operações maiores, redes de fazendas ou dúvidas sobre planos e implantação:
+            preencha os campos abaixo e nossa equipe entrará em contato.
           </p>
         </div>
 
@@ -190,9 +190,8 @@ export const LeadFormSection: React.FC = () => {
                 marginBottom: 20,
               }}
             >
-              Agradecemos seu contato. Nossa equipe técnica de consultoria agrícola e bovinocultura
-              está analisando suas informações e entrará em contato por telefone ou e-mail muito em
-              breve.
+              Agradecemos seu contato. Nossa equipe vai analisar suas informações e entrar em
+              contato por telefone ou e-mail.
             </p>
             <button
               onClick={() => setSuccess(false)}
@@ -460,7 +459,7 @@ export const LeadFormSection: React.FC = () => {
                 cursor: loading ? 'not-allowed' : 'pointer',
               }}
             >
-              {loading ? 'ENVIANDO INFORMAÇÕES...' : 'SOLICITAR DEMONSTRAÇÃO GRATUITA'}
+              {loading ? 'ENVIANDO INFORMAÇÕES...' : 'FALAR COM ESPECIALISTA'}
             </button>
           </motion.form>
         )}

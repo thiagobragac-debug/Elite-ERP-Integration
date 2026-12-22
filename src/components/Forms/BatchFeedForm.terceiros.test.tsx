@@ -8,6 +8,14 @@ vi.mock('../../contexts/ConfirmContext', () => ({ useConfirm: () => ({ confirm: 
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({ activeFarmId: 'f1', applyFarmFilter: (q: any) => q }),
 }));
+vi.mock('../../hooks/useNutricaoParametros', () => ({
+  useNutricaoParametros: () => ({
+    disponivel: false,
+    limites: { ureiaMaxPctMs: 1, fdnMinPctMs: 20, volumosoMinPctMs: 10, diasAdaptacao: 14 },
+    exigencias: [],
+    exigirMotivoRepetido: false,
+  }),
+}));
 vi.mock('./SearchableSelect', () => ({
   SearchableSelect: ({ options, onChange, placeholder }: any) => (
     <select aria-label={placeholder} onChange={(e) => onChange(e.target.value)}>

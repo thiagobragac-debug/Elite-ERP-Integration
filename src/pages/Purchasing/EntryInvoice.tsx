@@ -62,6 +62,7 @@ import {
   Edit3,
   History,
   Printer,
+  Undo2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -71,6 +72,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { EntryInvoiceForm } from '../../components/Forms/EntryInvoiceForm';
 import { apropriarNota } from './utils/apropriacaoNota';
+import { DevolucaoModal } from './components/DevolucaoModal';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ReformaCreditoModal } from '../../components/Modals/ReformaCreditoModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -88,6 +90,21 @@ export const EntryInvoice: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('compras', 'write');
   const podeExcluir = can('compras', 'delete');
+  const podeDevolver = can('compras', 'approve');
+  const [notaDevolucao, setNotaDevolucao] = useState<any>(null);
+  // EST-07: o botão só aparece quando o banco já tem a devolução
+  const { data: temDevolucao = false } = useQuery({
+    queryKey: ['tem_devolucao_compra'],
+    retry: false,
+    enabled: podeDevolver,
+    queryFn: async () => {
+      const { error } = await supabase
+        .from('compras_devolucoes' as any)
+        .select('id')
+        .limit(1);
+      return !error;
+    },
+  });
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -366,7 +383,8 @@ export const EntryInvoice: React.FC = () => {
       // Item de estoque sem depósito não gera saldo (o razão passou a recusar): barra antes de
       // gravar a nota, para não ficar nota sem entrada de estoque.
       if (!selectedInvoice) {
-        const semDeposito = (data.itens || []).filter(
+        // com recebimento conferido, o depósito é o da conferência
+        const semDeposito = (data.recebimento_id ? [] : data.itens || []).filter(
           (item: any) =>
             item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
         );
@@ -475,6 +493,7 @@ export const EntryInvoice: React.FC = () => {
           valor_total: payload.valor_total,
           valor_liquido: payload.valor_liquido,
           pedido_id: data.purchase_order_id || null,
+          recebimento_id: data.recebimento_id || undefined,
           centro_custo: data.cost_center || null,
           categoria_id: data.financial_category_id || null,
           frete: data.frete || 0,
@@ -507,6 +526,7 @@ export const EntryInvoice: React.FC = () => {
         }
       }
       return resultado as {
+        divergencias_recebimento?: unknown[];
         divergencia?: number;
         pedido_status?: string;
         aviso_parcelas?: { soma: number; esperado: number; diferenca: number } | null;
@@ -524,6 +544,12 @@ export const EntryInvoice: React.FC = () => {
             duration: 7000,
           }
         );
+      }
+      if (res?.divergencias_recebimento?.length) {
+        toast('A nota diverge do que foi recebido. Resolva em Estoque > Recebimento de compras.', {
+          icon: '⚠️',
+          duration: 9000,
+        });
       }
       // INT-30: a soma das parcelas não bate com o valor líquido da nota (só aviso; a nota já foi gravada)
       const avisoParcelas = res?.aviso_parcelas;
@@ -609,11 +635,13 @@ export const EntryInvoice: React.FC = () => {
     onError: (err: any) => {
       const msg = String(err?.message || '');
       toast.error(
-        msg.includes('NOTA_COM_COMPENSACAO')
-          ? 'Há adiantamento compensado nas parcelas desta nota. Estorne a compensação em Financeiro > Adiantamentos antes de excluir.'
-          : msg.includes('NOTA_DE_COMPRA_DE_ANIMAIS')
-            ? 'Esta nota foi gerada por uma compra de animais. Para desfazê-la, exclua (ou cancele) a compra em Bovinocultura > Compras.'
-            : `Erro ao excluir nota fiscal: ${msg}`
+        msg.includes('NOTA_COM_DEVOLUCAO')
+          ? 'Esta nota tem devolução ou crédito do fornecedor registrado e não pode ser excluída.'
+          : msg.includes('NOTA_COM_COMPENSACAO')
+            ? 'Há adiantamento compensado nas parcelas desta nota. Estorne a compensação em Financeiro > Adiantamentos antes de excluir.'
+            : msg.includes('NOTA_DE_COMPRA_DE_ANIMAIS')
+              ? 'Esta nota foi gerada por uma compra de animais. Para desfazê-la, exclua (ou cancele) a compra em Bovinocultura > Compras.'
+              : `Erro ao excluir nota fiscal: ${msg}`
       );
     },
   });
@@ -1067,6 +1095,15 @@ export const EntryInvoice: React.FC = () => {
                   <Edit3 size={18} />
                 </button>
               )}
+              {podeDevolver && temDevolucao && (
+                <button
+                  className="action-dot info"
+                  onClick={() => setNotaDevolucao(item)}
+                  title="Devolver ao fornecedor"
+                >
+                  <Undo2 size={18} />
+                </button>
+              )}
               {podeExcluir && (
                 <button
                   className="action-dot delete"
@@ -1080,6 +1117,10 @@ export const EntryInvoice: React.FC = () => {
           )}
         />
       </div>
+
+      {notaDevolucao && (
+        <DevolucaoModal nota={notaDevolucao} onClose={() => setNotaDevolucao(null)} />
+      )}
 
       <EntryInvoiceForm
         isOpen={isModalOpen}

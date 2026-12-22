@@ -18,6 +18,7 @@ const LIMITES = {
   diasMinimosPosParto: { min: 0, max: 120, nome: 'Dias mínimos pós-parto' },
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
+  eccMinimoProtocolo: { min: 0, max: 5, nome: 'ECC mínimo para entrar em protocolo' },
   relacaoTouroVaca: { min: 5, max: 100, nome: 'Fêmeas por touro' },
   diasMinDiagnosticoUltrassom: { min: 14, max: 60, nome: 'Mínimo de dias para ultrassom' },
   diasMinDiagnosticoPalpacao: { min: 30, max: 90, nome: 'Mínimo de dias para palpação' },
@@ -89,6 +90,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     diasMinimosPosParto: 30,
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
+    eccMinimoProtocolo: 0,
     relacaoTouroVaca: 30,
     diasMinDiagnosticoUltrassom: 28,
     diasMinDiagnosticoPalpacao: 45,
@@ -154,6 +156,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           diasMinimosPosParto: configBovinocultura.diasMinimosPosParto ?? 30,
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
+          eccMinimoProtocolo: configBovinocultura.eccMinimoProtocolo ?? 0,
           relacaoTouroVaca: configBovinocultura.relacaoTouroVaca ?? 30,
           diasMinDiagnosticoUltrassom: configBovinocultura.diasMinDiagnosticoUltrassom ?? 28,
           diasMinDiagnosticoPalpacao: configBovinocultura.diasMinDiagnosticoPalpacao ?? 45,
@@ -1019,6 +1022,23 @@ export const BovinoculturaSettingsTab: React.FC<{
                 value={formData.pesoMinimoCoberturaKg}
                 onChange={(e) =>
                   setFormData({ ...formData, pesoMinimoCoberturaKg: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-ecc-protocolo">
+                ECC mínimo para protocolo (0 = desligado)
+              </label>
+              <input
+                id="cfg-ecc-protocolo"
+                type="number"
+                min={0}
+                max={5}
+                step={0.25}
+                className="tauze-input"
+                value={formData.eccMinimoProtocolo}
+                onChange={(e) =>
+                  setFormData({ ...formData, eccMinimoProtocolo: Number(e.target.value) })
                 }
               />
             </div>

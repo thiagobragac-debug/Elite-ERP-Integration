@@ -47,13 +47,49 @@ export function vencimentoDoFator(fator: number, hoje: Date = new Date()): strin
   return escolhido.toISOString().slice(0, 10);
 }
 
+/** Módulo 11 dos boletos de arrecadação (resto 0 ou 1 = DV 0; resto 10 = DV 1). */
+function dvModulo11Arrecadacao(campo: string): number {
+  let soma = 0;
+  let peso = 2;
+  for (let i = campo.length - 1; i >= 0; i--) {
+    soma += Number(campo[i]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto < 2 ? 0 : resto === 10 ? 1 : 11 - resto;
+}
+
+/** 48 dígitos (água, luz, impostos): 4 blocos de 11 + DV. O vencimento não vem no código. */
+function lerArrecadacao(d: string): BoletoLido | null {
+  if (d[0] !== '8' || !'6789'.includes(d[2])) {
+    return null;
+  }
+  const dv = d[2] === '6' || d[2] === '7' ? dvModulo10 : dvModulo11Arrecadacao;
+  let barras = '';
+  for (let i = 0; i < 48; i += 12) {
+    const bloco = d.slice(i, i + 11);
+    if (dv(bloco) !== Number(d[i + 11])) {
+      return null;
+    }
+    barras += bloco;
+  }
+  if (dv(barras.slice(0, 3) + barras.slice(4)) !== Number(barras[3])) {
+    return null;
+  }
+  // identificador 6 e 8: valor em reais; 7 e 9: quantidade de referência (não é o valor)
+  const cent = d[2] === '6' || d[2] === '8' ? Number(barras.slice(4, 15)) : 0;
+  return { valor: cent > 0 ? cent / 100 : null, vencimento: null, codigoBarras: barras };
+}
+
 /**
- * Lê a linha digitável de 47 dígitos (boleto bancário). Devolve null se não tiver 47 dígitos ou se
- * algum dígito verificador não bater (evita preencher valor e vencimento com um número digitado errado).
- * Boletos de arrecadação (48 dígitos: água, luz, impostos) não são lidos nesta fase.
+ * Lê a linha digitável: 47 dígitos (boleto bancário) ou 48 (arrecadação). Devolve null se o tamanho
+ * ou algum dígito verificador não bater (evita gravar um número digitado errado).
  */
 export function lerLinhaDigitavel(texto: string, hoje: Date = new Date()): BoletoLido | null {
   const d = soDigitos(texto);
+  if (d.length === 48) {
+    return lerArrecadacao(d);
+  }
   if (d.length !== 47) {
     return null;
   }

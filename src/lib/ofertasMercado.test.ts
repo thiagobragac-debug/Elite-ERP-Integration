@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { diferencialPorComprador, freteDaArroba, valorLiquido } from './ofertasMercado';
+import {
+  diferencialPorComprador,
+  freteDaArroba,
+  precoComBonificacao,
+  valorLiquido,
+} from './ofertasMercado';
 import { valorAVista } from './precoPraca';
 
 describe('ofertas de compradores', () => {
@@ -66,5 +71,14 @@ describe('oferta com retenção (FRO-19)', () => {
     expect(valorLiquido(com, 1, null, null, 1.5)).toBeCloseTo(
       valorLiquido(livre, 1, null, null, 1.5)
     );
+  });
+});
+
+describe('bonificação da oferta (FRO-19)', () => {
+  it('soma a bonificação antes de descontar retenção e frete', () => {
+    const o = { preco: 300, bonificacao: 5, prazo_dias: 0, livre_de_retencao: false };
+    expect(precoComBonificacao(o)).toBe(305);
+    expect(valorLiquido(o, 1, null, null, 2)).toBeCloseTo(298.9);
+    expect(precoComBonificacao({ preco: 300, bonificacao: -3, prazo_dias: 0 })).toBe(297);
   });
 });

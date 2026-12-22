@@ -35,6 +35,9 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { addDaysISO } from '../../../utils/zootecnia';
+import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
+import { useEstoqueRepro } from './useEstoqueRepro';
 
 const LOTE_ALERTA = '__alerta__';
 
@@ -87,7 +90,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 }) => {
   const { applyFarmFilter } = useFarmFilter();
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
-  const { diasMinimosPosParto } = useParametrosPecuaria();
+  const { diasMinimosPosParto, diasGestacao } = useParametrosPecuaria();
+  // BOV-B-02: uma dose de sêmen e os fármacos aplicados, por matriz, com baixa no estoque.
+  const [semen, setSemen] = useState({ produtoId: '', depositoId: '' });
+  const [itens, setItens] = useState<ItemDoLote[]>([]);
+  const estoque = useEstoqueRepro(tenantId, activeFarmId, isOpen);
+  const updItem = (indice: number, patch: Partial<ItemDoLote>) =>
+    setItens((prev) => prev.map((item, i) => (i === indice ? { ...item, ...patch } : item)));
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLotId, setSelectedLotId] = useState('');
   const [eventType, setEventType] = useState('IATF');
@@ -281,6 +290,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       queueMicrotask(() => {
+        setSemen({ produtoId: '', depositoId: '' });
+        setItens([]);
         fetchLots();
         if (animaisAlerta && animaisAlerta.ids.length > 0) {
           setEventType(animaisAlerta.tipo);
@@ -390,6 +401,21 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       }
     }
 
+    const semenDoLote = eventType === 'IATF' ? semen : { produtoId: '', depositoId: '' };
+    const itensDoLote = eventType === 'Parto' ? [] : itens;
+    const erroEstoque = erroProdutosDoLote(
+      [...(semenDoLote.produtoId ? [{ ...semenDoLote, quantidade: '1' }] : []), ...itensDoLote],
+      [...estoque.semens, ...estoque.farmacos]
+    );
+    if (erroEstoque) {
+      toast.error(erroEstoque);
+      return;
+    }
+    const produtos = produtosDoLote(semenDoLote, itensDoLote);
+    // Previsão de parto pela raça, como no lançamento individual.
+    const previsaoParto = (animal: any, cobertura: string | null) =>
+      cobertura ? addDaysISO(cobertura, diasGestacao(animal.raca)) : null;
+
     setLoading(true);
 
     try {
@@ -402,6 +428,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           resultado_diagnostico: animal.diagnostico,
           dias_gestacao: animal.dias_gestacao,
           metodo_diagnostico: metodo,
+          data_parto_previsto:
+            animal.diagnostico === 'Prenha' && animal.dias_gestacao
+              ? previsaoParto(animal, addDaysISO(eventDate, -Number(animal.dias_gestacao)))
+              : null,
           ecc: animal.ecc ? Number(animal.ecc) : undefined,
           tecnico: inseminador,
           status: 'completed',
@@ -436,6 +466,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 partida_semen: partida.trim(),
                 metodo_cobertura: metodoCobertura,
                 touro_animal_id: touros.find((t) => t.brinco === touro)?.id,
+                data_parto_previsto: previsaoParto(animal, eventDate),
+                semen_produto_id: semenDoLote.produtoId || undefined,
               }
             : {}),
           ecc: eventType === 'IATF' && animal.ecc ? Number(animal.ecc) : undefined,
@@ -445,6 +477,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           fazenda_id: activeFarmId,
           tenant_id: tenantId,
         }));
+      }
+
+      if (produtos.length > 0) {
+        batchData = batchData.map((d) => ({ ...d, produtos }));
       }
 
       if (batchData.length > 0) {
@@ -864,6 +900,121 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     Cadastrar as crias no rebanho (sem brinco recebem um provisório). Parto de
                     gêmeos: lance pelo Novo registro.
                   </label>
+                )}
+
+                {eventType === 'IATF' && (
+                  <>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label" htmlFor="lote-semen">
+                        Sêmen do estoque (1 dose por matriz)
+                      </label>
+                      <select
+                        id="lote-semen"
+                        className="tauze-input"
+                        value={semen.produtoId}
+                        onChange={(e) => setSemen({ ...semen, produtoId: e.target.value })}
+                      >
+                        <option value="">Sem baixa de estoque</option>
+                        {estoque.semens.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.nome}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label" htmlFor="lote-semen-deposito">
+                        Depósito do sêmen
+                      </label>
+                      <select
+                        id="lote-semen-deposito"
+                        className="tauze-input"
+                        value={semen.depositoId}
+                        onChange={(e) => setSemen({ ...semen, depositoId: e.target.value })}
+                      >
+                        <option value="">Depósito...</option>
+                        {estoque.depositos.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.nome}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {eventType !== 'Parto' && (
+                  <div style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label">
+                      <Syringe size={14} /> Hormônio / fármaco do lote (por matriz)
+                    </label>
+                    {itens.map((item, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1.6fr 90px 1.2fr 32px',
+                          gap: 6,
+                          marginBottom: 6,
+                        }}
+                      >
+                        <select
+                          className="tauze-input"
+                          aria-label={`Produto ${i + 1}`}
+                          value={item.produtoId}
+                          onChange={(e) => updItem(i, { produtoId: e.target.value })}
+                        >
+                          <option value="">Produto do estoque...</option>
+                          {estoque.farmacos.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          className="tauze-input"
+                          inputMode="decimal"
+                          placeholder="Qtd."
+                          aria-label={`Quantidade por matriz do produto ${i + 1}`}
+                          value={item.quantidade}
+                          onChange={(e) => updItem(i, { quantidade: e.target.value })}
+                        />
+                        <select
+                          className="tauze-input"
+                          aria-label={`Depósito do produto ${i + 1}`}
+                          value={item.depositoId}
+                          onChange={(e) => updItem(i, { depositoId: e.target.value })}
+                        >
+                          <option value="">Depósito...</option>
+                          {estoque.depositos.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          aria-label={`Remover produto ${i + 1}`}
+                          onClick={() => setItens((prev) => prev.filter((_, j) => j !== i))}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() =>
+                        setItens((prev) => [
+                          ...prev,
+                          { produtoId: '', depositoId: '', quantidade: '' },
+                        ])
+                      }
+                    >
+                      <Plus size={12} /> Adicionar produto
+                    </button>
+                  </div>
                 )}
 
                 {/* TABELA DE CHECKLIST INDIVIDUAL */}

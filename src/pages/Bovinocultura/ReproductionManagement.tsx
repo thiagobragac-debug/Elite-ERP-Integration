@@ -56,6 +56,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { salvarLoteReprodutivo } from '../../lib/reproducaoLote';
+import { exigirBaixaDeEstoqueNoServidor } from './components/useEstoqueRepro';
 import { abrirInvestigacaoDeAborto, contarAbortosRecentes } from '../../lib/abortoSanitario';
 
 interface ReproductionRecord {
@@ -474,19 +475,22 @@ export const ReproductionManagement: React.FC = () => {
           ...(d.partida_semen ? { partida_semen: d.partida_semen } : {}),
           ...(d.metodo_cobertura ? { metodo_cobertura: d.metodo_cobertura } : {}),
           ...(d.touro_animal_id ? { touro_animal_id: d.touro_animal_id } : {}),
+          ...(d.data_parto_previsto ? { data_parto_previsto: d.data_parto_previsto } : {}),
+          ...(d.semen_produto_id ? { semen_produto_id: d.semen_produto_id } : {}),
+          ...(d.produtos ? { produtos: d.produtos } : {}),
         };
       });
 
       // Sem rede: cada matriz vai para a fila do aparelho, com chave própria.
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const lote = crypto.randomUUID();
-        for (const { animal_id, brinco, ...reproPayload } of eventos) {
+        for (const { animal_id, brinco, produtos, ...reproPayload } of eventos) {
           await guardarEventoReprodutivo(
             {
               reproPayload,
               animalId: animal_id,
               resultado: reproPayload.resultado ?? '',
-              produtos: [],
+              produtos: produtos ?? [],
               insertPayload: insertPayload as Record<string, unknown>,
               chave: `repro-lote:${lote}:${animal_id}`,
             },
@@ -501,6 +505,9 @@ export const ReproductionManagement: React.FC = () => {
         return { queued: true, total: eventos.length };
       }
 
+      if (eventos.some((e) => 'produtos' in e)) {
+        await exigirBaixaDeEstoqueNoServidor();
+      }
       const total = await salvarLoteReprodutivo(eventos, {
         insertPayload,
         chaveDaTentativa,

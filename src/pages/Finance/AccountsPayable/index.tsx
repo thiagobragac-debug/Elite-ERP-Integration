@@ -14,6 +14,7 @@ import {
   FileText,
   Hourglass,
   Zap as ZapIcon,
+  Repeat,
 } from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -37,6 +38,8 @@ import { AccountsTable } from './AccountsTable';
 import { FilterPanel } from './FilterPanel';
 import { PaymentModal } from './PaymentModal';
 import { AccountForm } from './AccountForm';
+import { ProrrogarPanel } from './ProrrogarPanel';
+import { RecorrentesPanel, useGerarRecorrentes } from './RecorrentesPanel';
 import { useAccountsData } from './useAccountsData';
 import { usePaymentMutation } from './usePaymentMutation';
 import { useFilters } from './useFilters';
@@ -69,6 +72,9 @@ export const AccountsPayable: React.FC = () => {
   const [isAgingOpen, setIsAgingOpen] = useState(false);
   const { can } = usePermissions();
   const canWrite = can('financeiro', 'write');
+  const [billToPostpone, setBillToPostpone] = useState<Account | null>(null);
+  const [isRecurringOpen, setIsRecurringOpen] = useState(false);
+  useGerarRecorrentes(canWrite ? activeTenantId : null);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -260,6 +266,10 @@ export const AccountsPayable: React.FC = () => {
             <Hourglass size={18} />
             POR IDADE
           </button>
+          <button className="glass-btn secondary" onClick={() => setIsRecurringOpen(true)}>
+            <Repeat size={18} />
+            RECORRENTES
+          </button>
           {canWrite && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
@@ -328,6 +338,7 @@ export const AccountsPayable: React.FC = () => {
           onReverse={setBillToReverse}
           onAttach={setBillToAttach}
           onSplit={setBillToSplit}
+          onPostpone={setBillToPostpone}
           readOnly={!canWrite}
           onViewDetails={handleViewDetails}
           onEdit={handleOpenEdit}
@@ -365,6 +376,12 @@ export const AccountsPayable: React.FC = () => {
         onSubmit={handleSubmit}
       />
 
+      <ProrrogarPanel titulo={billToPostpone} onClose={() => setBillToPostpone(null)} />
+      <RecorrentesPanel
+        isOpen={isRecurringOpen}
+        onClose={() => setIsRecurringOpen(false)}
+        readOnly={!canWrite}
+      />
       <RatearLotesPanel
         tipo="payable"
         titulo={billToSplit}

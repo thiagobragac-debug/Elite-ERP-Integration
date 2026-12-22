@@ -44,6 +44,14 @@ import {
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import { custoPorKg } from '../../utils/zootecnia';
 import { hojeBrasilia } from '../../utils/date';
+import { useNutricaoParametros } from '../../hooks/useNutricaoParametros';
+import { avisosDaDieta, limparNutricao } from '../../utils/dietaNutricao';
+import {
+  DietaNutricaoCampos,
+  NUTRICAO_VAZIA,
+  paraForm,
+  type NutricaoForm,
+} from './DietaNutricaoCampos';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -141,6 +149,44 @@ export const DietForm: React.FC<DietFormProps> = ({
   const [etapaAtual, setEtapaAtual] = useState<Etapa>(0);
   const [stepError, setStepError] = useState<string | null>(null);
 
+  // ─── Alvo nutricional e adaptação (BOV-B-17) ──────────────────────────────
+  const [nutricao, setNutricao] = useState<NutricaoForm>(NUTRICAO_VAZIA);
+  // false = a edição não conseguiu ler a coluna (sem sinal ou banco sem ela): não grava por cima.
+  const [nutricaoLida, setNutricaoLida] = useState(true);
+  const { limites, exigencias } = useNutricaoParametros();
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset ao abrir/trocar registro
+    setNutricao(paraForm(initialData?.nutricao));
+    setNutricaoLida(!initialData);
+    if (!initialData?.id) {
+      return;
+    }
+    let cancelado = false;
+    (async () => {
+      try {
+        const { data, error } = await (supabase as any)
+          .from('dietas')
+          .select('nutricao')
+          .eq('id', initialData.id)
+          .maybeSingle();
+        if (!cancelado && !error && data) {
+          setNutricao(paraForm(data.nutricao));
+          setNutricaoLida(true);
+        }
+      } catch {
+        // segue sem os dados extras
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, actionId]);
+
   // ─── Reset ao abrir / mudar registro ──────────────────────────────────────
   useEffect(() => {
     if (!isOpen) {
@@ -229,7 +275,16 @@ export const DietForm: React.FC<DietFormProps> = ({
   // ─── Composição pelos ingredientes (NUT-04) ───────────────────────────────
   // MS, PB e NDT de cada insumo vêm do cadastro (sempre o valor atual, não a foto da dieta).
   const [teoresInsumos, setTeoresInsumos] = useState<
-    Record<string, { ms_pct: number | null; pb_pct_ms: number | null; ndt_pct_ms: number | null }>
+    Record<
+      string,
+      {
+        ms_pct: number | null;
+        pb_pct_ms: number | null;
+        ndt_pct_ms: number | null;
+        principio_ativo?: string | null;
+        carencia_dias?: number;
+      }
+    >
   >({});
   const idsIngredientes = useMemo(
     () =>
@@ -247,7 +302,9 @@ export const DietForm: React.FC<DietFormProps> = ({
       try {
         const { data } = await (supabase as any)
           .from('produtos')
-          .select('id, ms_pct, pb_pct_ms, ndt_pct_ms')
+          .select(
+            'id, ms_pct, pb_pct_ms, ndt_pct_ms, principio_ativo, carencia_abate_dias, carencia_leite_dias'
+          )
           .in('id', idsIngredientes.split(','));
         if (cancelado || !Array.isArray(data)) {
           return;
@@ -258,6 +315,11 @@ export const DietForm: React.FC<DietFormProps> = ({
             ms_pct: r.ms_pct == null ? null : Number(r.ms_pct),
             pb_pct_ms: r.pb_pct_ms == null ? null : Number(r.pb_pct_ms),
             ndt_pct_ms: r.ndt_pct_ms == null ? null : Number(r.ndt_pct_ms),
+            principio_ativo: r.principio_ativo ?? null,
+            carencia_dias: Math.max(
+              Number(r.carencia_abate_dias) || 0,
+              Number(r.carencia_leite_dias) || 0
+            ),
           };
         });
         setTeoresInsumos(mapa);
@@ -296,6 +358,24 @@ export const DietForm: React.FC<DietFormProps> = ({
       ndt: composicao.ndt != null ? composicao.ndt.toFixed(1) : p.ndt,
     }));
   }, [msAuto, composicao]);
+
+  const avisosNutricao = useMemo(
+    () =>
+      avisosDaDieta({
+        pb: form.pb,
+        ndt: form.ndt,
+        nutricao: limparNutricao(nutricao),
+        ingredientes: ingredients.map((i, idx) => ({
+          nome: i.nome,
+          principio_ativo: teoresInsumos[i.produto_id]?.principio_ativo,
+          carencia_dias: teoresInsumos[i.produto_id]?.carencia_dias,
+          inclusaoMsPct: composicao.inclusaoMsPct[idx],
+        })),
+        limites,
+        exigencias,
+      }),
+    [form.pb, form.ndt, nutricao, ingredients, teoresInsumos, composicao, limites, exigencias]
+  );
 
   // ─── Engine nutricional ──────────────────────────────────────────────────
   const dietStats = useMemo(() => {
@@ -429,6 +509,8 @@ export const DietForm: React.FC<DietFormProps> = ({
       ndt: form.ndt,
       consumo_esperado: form.consumo_esperado,
       consumo_unidade: form.consumo_unidade,
+      // undefined = não mexer na coluna
+      nutricao: nutricaoLida ? limparNutricao(nutricao) : undefined,
     });
   };
 
@@ -1010,6 +1092,13 @@ export const DietForm: React.FC<DietFormProps> = ({
                   </select>
                 </div>
               </div>
+
+              <DietaNutricaoCampos
+                valor={nutricao}
+                onChange={setNutricao}
+                dietaId={initialData?.id}
+                avisos={avisosNutricao}
+              />
 
               <div className="tauze-field-group" style={{ gridColumn: 'span 3' }}>
                 <label className="tauze-label">

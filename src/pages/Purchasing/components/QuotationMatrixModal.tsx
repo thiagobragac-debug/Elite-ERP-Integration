@@ -457,6 +457,15 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                             <Clock size={12} />
                             {bid.parsedDeliveryDays} {bid.parsedDeliveryDays === 1 ? 'dia' : 'dias'}
                           </span>
+                          {(bid.condicao || bid.validade) && (
+                            <small style={{ display: 'block', color: 'hsl(var(--text-muted))' }}>
+                              {bid.condicao}
+                              {bid.condicao && bid.validade ? ' · ' : ''}
+                              {bid.validade
+                                ? `válida até ${bid.validade.slice(0, 10).split('-').reverse().join('/')}`
+                                : ''}
+                            </small>
+                          )}
                         </div>
 
                         {/* Botão de Decisão */}

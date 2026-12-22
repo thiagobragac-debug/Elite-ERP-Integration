@@ -295,7 +295,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         }
         const { data: movs } = await supabase
           .from('movimentacoes_estoque')
-          .select('id, produto_id, deposito_id, tipo, origem_destino')
+          .select(
+            'id, produto_id, deposito_id, tipo, origem_destino, quantidade, custo_unitario, produtos(nome)'
+          )
           .eq('tenant_id', activeTenantId)
           .like('origem_destino', ref);
         const estornadas = new Set(
@@ -322,6 +324,24 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
             deposito_id: depositoPorProduto[s.produto_id] || '',
           };
         });
+        // Sêmen sai do estoque sem linha de sanidade: entra na lista para não ser estornado ao salvar.
+        const comSanidade = new Set(itens.map((i: any) => i.produto_id));
+        (movs || [])
+          .filter(
+            (m: any) =>
+              m.tipo === 'SAIDA' && !estornadas.has(m.id) && !comSanidade.has(m.produto_id)
+          )
+          .forEach((m: any) => {
+            itens.push({
+              id: `existente-mov-${m.id}`,
+              produto_id: m.produto_id,
+              nome: m.produtos?.nome || 'Produto',
+              quantidade: Number(m.quantidade) || 1,
+              unidade: 'un',
+              custo_medio: Number(m.custo_unitario) || 0,
+              deposito_id: m.deposito_id || '',
+            });
+          });
         if (!cancelado) {
           setProdutosAplicados(itens);
           setProdutosCarregados(true);

@@ -8,6 +8,8 @@ import { supabase } from './supabase';
 import { fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import { chaveCochoDia } from './cochoOffline';
+import { hojeBrasilia } from '../utils/date';
 import {
   buscarHistoricoAbastecimento,
   chaveHistoricoAbastecimento,
@@ -187,6 +189,34 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     out.push({
       tarefa: 'Sanidade, trato e abastecimento',
       lista: 'Saldos por depósito',
+      ok: false,
+      quantidade: 0,
+      erro: String((e as Error)?.message ?? e),
+    });
+  }
+
+  // 2c) Quadro do cocho de hoje (Modo Campo > Cocho)
+  try {
+    const hoje = hojeBrasilia();
+    const { data, error } = await (supabase as any).rpc('get_cocho_dia', {
+      p_tenant_id: t,
+      p_fazenda_id: farmId || null,
+      p_data: hoje,
+    });
+    if (error || !data) {
+      throw new Error(error?.message ?? 'sem resposta do servidor');
+    }
+    await cacheSet(chaveCochoDia(t, farmId || null, hoje), data);
+    out.push({
+      tarefa: 'Leitura de cocho',
+      lista: 'Lotes do dia',
+      ok: true,
+      quantidade: data.lotes?.length ?? 0,
+    });
+  } catch (e) {
+    out.push({
+      tarefa: 'Leitura de cocho',
+      lista: 'Lotes do dia',
       ok: false,
       quantidade: 0,
       erro: String((e as Error)?.message ?? e),

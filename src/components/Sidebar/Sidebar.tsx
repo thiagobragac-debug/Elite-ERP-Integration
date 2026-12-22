@@ -211,6 +211,7 @@ export const menuItems: NavItem[] = [
       { title: 'Movimentações', href: '/estoque/movimentacao' },
       { title: 'Lotes e validades', href: '/estoque/lotes' },
       { title: 'Requisições de materiais', href: '/estoque/requisicoes' },
+      { title: 'Recebimento de compras', href: '/estoque/recebimento' },
       { title: 'Ficha do item', href: '/estoque/ficha' },
       { title: 'Posição em data', href: '/estoque/posicao' },
       { title: 'Rastreabilidade de lote', href: '/estoque/rastreabilidade' },

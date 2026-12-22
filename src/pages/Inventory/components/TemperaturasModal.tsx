@@ -46,6 +46,39 @@ export const TemperaturasModal: React.FC<{
     },
   });
 
+  // lotes em análise por leitura fora da faixa (vazio se o recurso não existe no banco)
+  const { data: emAnalise = [] } = useQuery({
+    queryKey: ['deposito_analise', deposito.id],
+    retry: false,
+    queryFn: async () => {
+      const r = await supabase
+        .from('estoque_lotes_analise' as any)
+        .select('id, lote, temperatura, produtos(nome)')
+        .eq('deposito_id', deposito.id)
+        .is('liberado_em', null)
+        .order('aberto_em');
+      return (r.data || []) as any[];
+    },
+  });
+  const [parecer, setParecer] = useState('');
+  const liberar = useMutation({
+    mutationFn: async () => {
+      const r = await supabase.rpc('rpc_liberar_analise' as any, {
+        p_ids: emAnalise.map((a) => a.id),
+        p_parecer: parecer,
+      });
+      if (r.error) {
+        throw r.error;
+      }
+    },
+    onSuccess: () => {
+      toast.success('Estoque liberado.');
+      setParecer('');
+      qc.invalidateQueries({ queryKey: ['deposito_analise', deposito.id] });
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   const salvar = useMutation({
     mutationFn: async () => {
       const faixa = { temp_min: num(min), temp_max: num(max) };
@@ -84,6 +117,7 @@ export const TemperaturasModal: React.FC<{
       toast.success('Salvo.');
       setLeitura('');
       setObs('');
+      qc.invalidateQueries({ queryKey: ['deposito_analise', deposito.id] });
       qc.invalidateQueries({ queryKey: ['deposito_temperaturas', deposito.id] });
     },
     onError: (e: any) => toast.error(e.message),
@@ -131,6 +165,36 @@ export const TemperaturasModal: React.FC<{
             Observação
             <input className="tauze-input" value={obs} onChange={(e) => setObs(e.target.value)} />
           </label>
+          {emAnalise.length > 0 && (
+            <div role="alert" className="tauze-alert warning">
+              <strong>Em análise (não pode ser consumido):</strong>
+              <ul>
+                {emAnalise.map((a) => (
+                  <li key={a.id}>
+                    {a.produtos?.nome}
+                    {a.lote ? ` · lote ${a.lote}` : ''} · leitura de {a.temperatura} °C
+                  </li>
+                ))}
+              </ul>
+              <label className="tauze-label">
+                Parecer da avaliação
+                <input
+                  className="tauze-input"
+                  value={parecer}
+                  onChange={(e) => setParecer(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="secondary-btn"
+                disabled={liberar.isPending || parecer.trim().length < 10}
+                onClick={() => liberar.mutate()}
+              >
+                Liberar para uso
+              </button>
+              <small> Exige permissão de aprovação no Estoque.</small>
+            </div>
+          )}
           <ul>
             {(data || []).map((l) => (
               <li key={l.id}>

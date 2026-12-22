@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { CountdownTimer } from '../../../components/UI/CountdownTimer';
 import { campanhaValeParaPlano, precoComDesconto, seloDaCampanha } from '../../../utils/campanha';
+import { CTA_TESTE } from '../cta';
 
 interface PricingSectionProps {
   plans: any[];
@@ -249,7 +250,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     boxShadow: '0 10px 25px rgba(var(--landing-brand),0.4)',
                   }}
                 >
-                  COMEÇAR TESTE COMPLETO
+                  {CTA_TESTE}
                 </Link>
               </div>
 
@@ -524,7 +525,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                         textAlign: 'center',
                       }}
                     >
-                      TESTE GRATUITO
+                      {CTA_TESTE}
                     </Link>
                     <div
                       style={{

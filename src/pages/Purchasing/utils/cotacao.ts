@@ -111,6 +111,17 @@ export function resumirCotacao(
 }
 
 /** Motivo pelo qual a proposta não pode ser aprovada (null = pode). */
+/** Validade (AAAA-MM-DD) anterior a hoje; sem data informada a proposta não vence. */
+export function propostaVencida(validade: string | undefined, hoje = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(validade || '')) {
+    return false;
+  }
+  const dia = [hoje.getFullYear(), hoje.getMonth() + 1, hoje.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('-');
+  return (validade as string).slice(0, 10) < dia;
+}
+
 export function motivoNaoAprovar(p: Proposta): string | null {
   if (!(p.preco > 0)) {
     return 'Proposta sem preço válido.';
@@ -123,6 +134,9 @@ export function motivoNaoAprovar(p: Proposta): string | null {
   }
   if (p.statusFornecedor === 'INATIVO') {
     return 'Fornecedor inativo: reative o cadastro antes de contratar.';
+  }
+  if (propostaVencida(p.validade)) {
+    return 'Proposta vencida: peça ao fornecedor uma nova validade.';
   }
   return null;
 }

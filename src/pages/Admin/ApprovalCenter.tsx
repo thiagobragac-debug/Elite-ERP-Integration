@@ -28,6 +28,7 @@ import {
   Archive,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { LimitesOperacaoCard } from './components/LimitesOperacaoCard';
 import { useTenant } from '../../contexts/TenantContext';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { AlcadaModelos } from './components/AlcadaModelos';
@@ -1132,6 +1133,7 @@ export const ApprovalCenter: React.FC = () => {
                   Salvar
                 </button>
               </div>
+              <LimitesOperacaoCard tenantId={activeTenantId} />
               <AlcadaModelos regras={rules} />
               {viewMode === 'list' ? (
                 <ModernTable

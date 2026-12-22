@@ -3,6 +3,14 @@ import '@testing-library/jest-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { DietForm } from './DietForm';
 
+vi.mock('../../hooks/useNutricaoParametros', () => ({
+  useNutricaoParametros: () => ({
+    disponivel: false,
+    limites: { ureiaMaxPctMs: 1, fdnMinPctMs: 20, volumosoMinPctMs: 10, diasAdaptacao: 14 },
+    exigencias: [],
+    exigirMotivoRepetido: false,
+  }),
+}));
 vi.mock('./ConsumptionCart', () => ({ ConsumptionCart: () => <div data-testid="carrinho" /> }));
 const erro = vi.hoisted(() => vi.fn());
 vi.mock('react-hot-toast', () => ({ default: Object.assign(vi.fn(), { error: erro }) }));
