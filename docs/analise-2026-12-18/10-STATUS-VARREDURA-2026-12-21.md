@@ -229,3 +229,14 @@ Revisão independente da rodada: cancelamento de pedido falhando para quem não 
 mensagem do lote de reprodução e limite do formulário de contato corrigidos na migration 20270421560000 (ensaiada,
 aguarda autorização). Convite de usuário agora confere as permissões do perfil (vale após publicar a função); trato
 lançado sem sinal não fica mais preso por desvio.
+
+## Itens grandes, parciais e restantes (22/12) — código no GitHub (52a849b7); migrations 202704216[0-9]* (exceto 560000) NÃO aplicadas
+
+- Feitos ou avançados: BOV-B-01/02/17/18/19, BOV-A-11, EST-03/04/06/07/15/20/26, FIN-14, ADM-06/07/12/14/15, FRO-01/19/24,
+  LAN-11/20.
+- Sobras: ADM-14 (desconto/preço abaixo da tabela, reabertura de período, fila de pedir e aprovar); ADM-06 (plano_id,
+  recontagem na reativação, restrição de módulo com plano desconhecido); ADM-07 (algumas RPCs e arquivos ainda legíveis);
+  EST-03 (reabrir cotação); EST-06/07 (fotos, estorno de frete e retenções); EST-20; BOV-B-17 (exigências vêm vazias);
+  BOV-B-03; recorrência só em contas a pagar.
+- Publicar após aplicar: funções `admin-invite-user` e `api-v1`.
+- Testes: 2.497 passando, lint, tipos, formato e build ok; telas com login não conferidas.
