@@ -36,6 +36,7 @@ import { getTodayStr, formatDateBR } from '../../utils/date';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { pontoPedidoSugerido } from '../../lib/pontoSugerido';
 import { ProductForm } from '../../components/Forms/ProductForm';
 import { CATEGORIAS_SEMEN } from '../../constants/livestock';
 import { MovementForm } from '../../components/Forms/MovementForm';
@@ -220,6 +221,24 @@ export const InventoryManagement: React.FC = () => {
       Number(r.em_aberto) > 0 && Number(r.falta) <= 0,
     ])
   );
+
+  // EST-19: consumo dos últimos 30 dias, para a cobertura e o ponto de pedido sugerido.
+  const { data: cobertura = {} } = useQuery({
+    queryKey: ['inventory_coverage', activeTenantId, activeFarmId, isGlobalMode],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_stock_coverage', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
+      });
+      if (error) {
+        return {};
+      }
+      return Object.fromEntries(
+        (Array.isArray(data) ? data : []).map((r: any) => [r.produto_id, r])
+      ) as Record<string, { days: number; dailyConsumption: number }>;
+    },
+    enabled: isReady,
+  });
 
   const { data: dashboardData } = useQuery({
     queryKey: ['inventory_dashboard_stats', activeTenantId, activeFarmId, isGlobalMode],
@@ -598,6 +617,19 @@ export const InventoryManagement: React.FC = () => {
               .eq('tenant_id', activeTenantId);
             throw movErr || new Error(mov?.error || 'Falha ao lançar o estoque inicial.');
           }
+        }
+      }
+
+      // FRO-23: categoria de mercado. Gravada à parte para o cadastro não falhar sem a coluna.
+      const categoriaMercado = data.categoria_mercado || null;
+      if (productId && categoriaMercado !== (selectedProduct?.categoria_mercado || null)) {
+        const { error: catErr } = await supabase
+          .from('produtos')
+          .update({ categoria_mercado: categoriaMercado })
+          .eq('id', productId)
+          .eq('tenant_id', activeTenantId);
+        if (catErr) {
+          toast.error('A categoria de mercado não foi gravada (atualização pendente no banco).');
         }
       }
 
@@ -1164,6 +1196,8 @@ export const InventoryManagement: React.FC = () => {
         const isCritical = min > 0 && atual < min;
         // EST-28: sem estoque máximo cadastrado não há o que medir: a barra some em vez de mostrar 50%.
         const capacityPercent = max > 0 ? Math.min(100, (atual / max) * 100) : null;
+        const cob = (cobertura as Record<string, any>)[item.id];
+        const sugerido = pontoPedidoSugerido(cob?.dailyConsumption, item.prazo_reposicao_dias);
 
         return (
           <div
@@ -1218,6 +1252,13 @@ export const InventoryManagement: React.FC = () => {
                   }}
                 />
               </div>
+            )}
+            {cob && (
+              <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#64748b' }}>
+                Cobertura: {cob.days} d
+                {sugerido !== null &&
+                  ` · ponto sugerido ${sugerido} (informado ${item.ponto_pedido ?? '—'})`}
+              </span>
             )}
           </div>
         );

@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
 
+/** rótulo, valor, variação, alta?, fonte/praça/data (dica ao passar o mouse). */
+export type ItemTicker = [string, string, string, boolean, string];
+
 export function useLandingPageData() {
   const [scrolled, setScrolled] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
@@ -15,7 +18,7 @@ export function useLandingPageData() {
   const [activeCampaign, setActiveCampaign] = useState<any>(null);
 
   // Faixa de cotações: só dado real. Sem dado, a faixa some (nunca valor fixo no código).
-  const [tickerData, setTickerData] = useState<[string, string, string, boolean][]>([]);
+  const [tickerData, setTickerData] = useState<ItemTicker[]>([]);
 
   const fmtVar = (pct: number) => `${pct >= 0 ? '+' : ''}${pct.toFixed(2).replace('.', ',')}%`;
   const fmtBRL = (n: number) =>
@@ -26,16 +29,16 @@ export function useLandingPageData() {
   };
 
   const fetchRealTimeTicker = async () => {
-    const itens: [string, string, string, boolean][] = [];
+    const itens: ItemTicker[] = [];
 
     // Cotações CEPEA (mesma fonte do módulo Mercado), via função pública sem dados de cliente.
     try {
       const { data, error } = await supabase.rpc('get_cotacoes_publicas');
       if (!error && Array.isArray(data)) {
-        const rotulos: Record<string, [string, string]> = {
-          boi_gordo_cepea: ['🐂 BOI GORDO CEPEA', '/@'],
-          milho_cepea: ['🌽 MILHO CEPEA', '/sc'],
-          bezerro_ms_cepea: ['🐄 BEZERRO MS CEPEA', '/cab'],
+        const rotulos: Record<string, [string, string, string]> = {
+          boi_gordo_cepea: ['BOI GORDO CEPEA/SP', '/@', 'praça São Paulo, @ de 15 kg de carcaça'],
+          milho_cepea: ['MILHO CEPEA', '/sc', 'praça Campinas/SP, saca de 60 kg'],
+          bezerro_ms_cepea: ['BEZERRO CEPEA/MS', '/cab', 'praça Mato Grosso do Sul, por cabeça'],
         };
         for (const r of data as Array<{
           indicator: string;
@@ -55,6 +58,7 @@ export function useLandingPageData() {
             `${fmtBRL(valor)}${rot[1]}`,
             pct === null ? '' : fmtVar(pct),
             pct === null ? true : pct >= 0,
+            `Fonte: CEPEA/Esalq, ${rot[2]}. Data: ${String(r.data).slice(0, 10).split('-').reverse().join('/')}`,
           ]);
         }
       }
@@ -63,26 +67,31 @@ export function useLandingPageData() {
     }
 
     // Câmbio (AwesomeAPI, aceita chamada direta do navegador).
-    for (const [par, chave, rot] of [
-      ['USD-BRL', 'USDBRL', '💵 DÓLAR COMERCIAL'],
-      ['EUR-BRL', 'EURBRL', '💶 EURO COMERCIAL'],
-    ] as const) {
-      try {
-        const res = await fetch(`https://economia.awesomeapi.com.br/last/${par}`);
-        if (!res.ok) {
-          continue;
+    const cambio = await Promise.all(
+      (
+        [
+          ['USD-BRL', 'USDBRL', 'DÓLAR COMERCIAL'],
+          ['EUR-BRL', 'EURBRL', 'EURO COMERCIAL'],
+        ] as const
+      ).map(async ([par, chave, rot]): Promise<ItemTicker | null> => {
+        try {
+          const res = await fetch(`https://economia.awesomeapi.com.br/last/${par}`);
+          if (!res.ok) {
+            return null;
+          }
+          const q = (await res.json())?.[chave];
+          if (!q) {
+            return null;
+          }
+          const pct = parseFloat(q.pctChange);
+          const fonte = `Fonte: AwesomeAPI (câmbio comercial). Data: ${new Date().toLocaleDateString('pt-BR')}`;
+          return [rot, fmtBRL(parseFloat(q.bid)), fmtVar(pct), pct >= 0, fonte];
+        } catch {
+          return null; // câmbio indisponível: não mostra
         }
-        const json = await res.json();
-        const q = json?.[chave];
-        if (!q) {
-          continue;
-        }
-        const pct = parseFloat(q.pctChange);
-        itens.push([rot, fmtBRL(parseFloat(q.bid)), fmtVar(pct), pct >= 0]);
-      } catch {
-        // câmbio indisponível: não mostra
-      }
-    }
+      })
+    );
+    itens.push(...cambio.filter((c): c is ItemTicker => c !== null));
 
     setTickerData(itens);
   };

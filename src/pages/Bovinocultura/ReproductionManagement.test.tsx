@@ -282,7 +282,7 @@ describe('ReproductionManagement', () => {
     // Quem fecha o modal de lote é o próprio modal; aqui o que importa é o lançamento ir ao servidor.
     await waitFor(() => {
       expect(supabase.rpc).toHaveBeenCalledWith(
-        'register_reproduction_events_batch',
+        'register_reproduction_events_batch_idem',
         expect.anything()
       );
     });

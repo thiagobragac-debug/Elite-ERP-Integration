@@ -2413,6 +2413,8 @@ interface ResumoRepro {
   atrasadas: number;
   iep: { dias: number; amostra: number } | null;
   expostas: { expostas: number; prenhas: number; taxaPct: number | null };
+  /** Cálculo local, usado só quando o painel do servidor não responde. */
+  aproximado?: boolean;
 }
 
 /** Cartões do topo da Reprodução: os mesmos números venham do servidor (REP-19) ou do cálculo local. */
@@ -2434,9 +2436,10 @@ function montarStatsRepro(r: ResumoRepro) {
     {
       label: 'Taxa de Prenhez',
       subtitle:
-        expostas.taxaPct !== null
+        (expostas.taxaPct !== null
           ? 'Prenhas ÷ matrizes expostas (cobertas nos últimos 12 meses, há 30+ dias)'
-          : 'Prenhas ÷ matrizes com diagnóstico (último toque)',
+          : 'Prenhas ÷ matrizes com diagnóstico (último toque)') +
+        (r.aproximado ? ' · cálculo aproximado' : ''),
       sparkline: buildSparkline(historico, 'data_evento', null),
       value: taxaPrenhez,
       change:
@@ -2978,6 +2981,7 @@ export const reproducao: ReportHandler = async (
         atrasadas: analise.ativas.filter((a) => a.atrasada).length,
         iep: analiseCompleta.intervaloEntrePartos,
         expostas,
+        aproximado: true,
       }),
       totalCount: totalLinhas,
     };

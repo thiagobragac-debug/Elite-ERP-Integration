@@ -1,18 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-
-export type ConsentValue = 'all' | 'essential' | null;
-
-export const CONSENT_KEY = '@tauze_cookie_consent';
-
-export const lerConsentimento = (): ConsentValue => {
-  try {
-    const v = localStorage.getItem(CONSENT_KEY);
-    return v === 'all' || v === 'essential' ? v : null;
-  } catch {
-    return null;
-  }
-};
+import { gravarConsentimento, type ConsentValue } from '../../../lib/consent';
 
 interface CookieConsentProps {
   onChange: (value: ConsentValue) => void;
@@ -20,17 +8,19 @@ interface CookieConsentProps {
 
 /** Aviso de cookies: analytics e pixel só são carregados depois do "Aceitar" (LGPD). */
 export const CookieConsent: React.FC<CookieConsentProps> = ({ onChange }) => {
+  const caixa = useRef<HTMLDivElement>(null);
+  // leitor de tela e teclado começam no aviso, sem rolar a página
+  useEffect(() => caixa.current?.focus({ preventScroll: true }), []);
+
   const escolher = (v: 'all' | 'essential') => {
-    try {
-      localStorage.setItem(CONSENT_KEY, v);
-    } catch {
-      // armazenamento bloqueado: vale só para esta visita
-    }
+    gravarConsentimento(v);
     onChange(v);
   };
 
   return (
     <div
+      ref={caixa}
+      tabIndex={-1}
       role="dialog"
       aria-label="Aviso de cookies"
       style={{

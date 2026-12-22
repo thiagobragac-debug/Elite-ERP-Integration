@@ -39,6 +39,7 @@ import {
   type LCDPRPendencia,
 } from './utils/lcdprFileBuilder';
 import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
+import { SeloLcdpr } from './SeloLcdpr';
 import { LCDPRTerceiros } from './LCDPRTerceiros';
 import { colunasTituloDaBaixa, combinarTitulosEBaixas } from './utils/lcdprBaixas';
 import {
@@ -1673,6 +1674,9 @@ export const LCDPRPage: React.FC = () => {
                   ? 'Gerando...'
                   : `Baixar pré-visualização LCDPR_${anoCalendario}.txt`}
               </button>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <SeloLcdpr ano={anoCalendario} tenantId={tenant?.id} />
             </div>
             <p
               style={{

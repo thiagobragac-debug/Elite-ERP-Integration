@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, type ReactNode, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { AuthError, type User as SupabaseUser } from '@supabase/supabase-js';
-import { setUserContext, clearSentryContext } from '../lib/sentry';
+import { setUserContext, clearSentryContext, isSentryEnabled, loadSentry } from '../lib/sentry';
 import { resetUser } from '../lib/analytics';
 import { limparCachesDeLeitura } from '../lib/limparCachesDeLeitura';
 
@@ -128,14 +128,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const login = async (email: string, password: string) => {
-    // Entra pela função `secure-login` (conta tentativas por e-mail e IP). Se ela estiver fora do ar,
-    // cai no login direto para ninguém ficar sem acesso por falha de infraestrutura.
-    let dados: any;
+    // Entra pela função `secure-login` (conta tentativas por e-mail e IP). O login direto só vale
+    // quando ela não existe ou não responde; se respondeu com erro ou resposta estranha, recusa.
+    let dados: any = null;
+    let indisponivel = false;
+    let status: number | undefined;
     try {
       const resp = await supabase.functions.invoke('secure-login', { body: { email, password } });
-      dados = resp.error ? null : resp.data;
+      if (resp.error) {
+        status = (resp.error as { context?: { status?: number } }).context?.status;
+        indisponivel =
+          resp.error.name === 'FunctionsFetchError' ||
+          resp.error.name === 'FunctionsRelayError' ||
+          [404, 502, 503, 504].includes(status ?? 0);
+      } else {
+        dados = resp.data;
+      }
     } catch {
-      dados = null;
+      indisponivel = true;
     }
     if (dados?.error) {
       return { error: new AuthError(String(dados.error), 400) };
@@ -146,6 +156,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         refresh_token: dados.session.refresh_token,
       });
       return { error };
+    }
+    if (!indisponivel) {
+      return {
+        error: new AuthError(
+          'Não foi possível entrar agora. Tente de novo em instantes.',
+          status ?? 500
+        ),
+      };
+    }
+    // fica registrado: o login direto não conta tentativas (ADM-02)
+    if (isSentryEnabled()) {
+      void loadSentry().then((s) =>
+        s.captureMessage('secure-login indisponível: entrada pelo login direto', 'warning')
+      );
     }
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error };

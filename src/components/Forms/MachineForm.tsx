@@ -180,6 +180,32 @@ export const MachineForm: React.FC<MachineFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  // FRO-24: com OS aberta a máquina não volta a Operacional pela edição do cadastro.
+  const [osAberta, setOsAberta] = useState(false);
+  useEffect(() => {
+    let vale = true;
+    const consultar = async () => {
+      if (!isOpen || !initialData?.id || !activeTenantId) {
+        setOsAberta(false);
+        return;
+      }
+      const { data } = await supabase
+        .from('manutencao_frota')
+        .select('id')
+        .eq('tenant_id', activeTenantId)
+        .eq('maquina_id', initialData.id)
+        .in('status', ['open', 'in_progress', 'waiting_parts'])
+        .limit(1);
+      if (vale) {
+        setOsAberta(!!data?.length);
+      }
+    };
+    consultar().catch(() => setOsAberta(false));
+    return () => {
+      vale = false;
+    };
+  }, [isOpen, initialData?.id, activeTenantId]);
+
   const [categories, setCategories] = useState<any[]>([]);
   const [farms, setFarms] = useState<any[]>([]);
   const [marcasOptions, setMarcasOptions] = useState<{ value: string; label: string }[]>([]);
@@ -1086,13 +1112,28 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           >
             <Activity size={14} /> Status Atual da Máquina
           </h4>
+          {osAberta && (
+            <p className="tauze-field-hint" role="note">
+              Há ordem de serviço aberta para esta máquina: conclua a OS ou use "Liberar máquina"
+              para voltar a Operacional.
+            </p>
+          )}
           <div
             className="tauze-form-radio-group"
             style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginTop: 0 }}
           >
             <div
               className={`tauze-form-radio-item ${formData.status === 'active' ? 'active-operacional' : ''}`}
-              onClick={() => setFormData({ ...formData, status: 'active' })}
+              aria-disabled={osAberta && initialData?.status !== 'active'}
+              onClick={() => {
+                if (osAberta && initialData?.status !== 'active') {
+                  toast.error(
+                    'Há ordem de serviço aberta: a máquina não volta a Operacional por aqui.'
+                  );
+                  return;
+                }
+                setFormData({ ...formData, status: 'active' });
+              }}
             >
               Operacional
             </div>

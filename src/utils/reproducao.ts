@@ -259,9 +259,7 @@ export function analisarCiclo(
     const dDuvidosa = duvidosa ? parseLocalDate(duvidosa.data_evento) : null;
     const pedeRetoque =
       !!dDuvidosa &&
-      (!ultimoConclusivo ||
-        (ultimoConclusivo.e.data_evento ?? '') < (duvidosa?.data_evento ?? '')) &&
-      diffDias(dDuvidosa, hoje) <= 120;
+      (!ultimoConclusivo || (ultimoConclusivo.e.data_evento ?? '') < (duvidosa?.data_evento ?? ''));
     if (pedeRetoque && dDuvidosa) {
       alertas.push({
         tipo: 'RETOQUE',
@@ -278,7 +276,8 @@ export function analisarCiclo(
       (!ultimoConclusivo || (ultimoConclusivo.e.data_evento ?? '') < (ultimaCob?.data_evento ?? ''))
     ) {
       const desde = diffDias(dUltimaCob, hoje);
-      if (desde >= lim.diagnosticoPendente && desde <= 120) {
+      // BOV-B-05: sem teto de dias; quanto mais antiga a cobertura sem toque, mais grave.
+      if (desde >= lim.diagnosticoPendente) {
         alertas.push({
           tipo: 'DIAGNOSTICO_PENDENTE',
           animal_id: animalId,
@@ -417,3 +416,8 @@ export function taxaPrenhezSobreExpostas(
  */
 export const FILTRO_CATEGORIA_TOURO =
   'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.is.null';
+
+/** BOV-B-02: o servidor prefixa "Matriz <brinco>: " quando uma matriz barra o lançamento em lote. */
+export function matrizQueBarrou(mensagem: string): string | null {
+  return /^Matriz (.+?): /.exec(mensagem)?.[1] ?? null;
+}

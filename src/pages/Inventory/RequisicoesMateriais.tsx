@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { itensDaEntrega, saldoRequisicao } from './requisicaoSaldo';
 
 interface ProdutoBusca {
   id: string;
@@ -42,6 +43,8 @@ export const RequisicoesMateriais: React.FC = () => {
   const [obs, setObs] = useState('');
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const [depositoAtend, setDepositoAtend] = useState('');
+  // EST-24: quanto entregar agora (em branco = tudo o que falta), por "requisição:produto"
+  const [entrega, setEntrega] = useState<Record<string, string>>({});
 
   const { data: achados = [] } = useQuery({
     queryKey: ['req_busca', busca],
@@ -123,6 +126,7 @@ export const RequisicoesMateriais: React.FC = () => {
         : await supabase.rpc('atender_requisicao_estoque', {
             p_id: id,
             p_deposito_id: depositoAtend,
+            p_itens: itensDaEntrega(id, reqs.find((r) => r.id === id)?.itens || [], entrega) as any,
           });
       if (error || !data?.success) {
         throw error || new Error(data?.error);
@@ -132,6 +136,30 @@ export const RequisicoesMateriais: React.FC = () => {
       toast.success('Requisição atualizada.');
       queryClient.invalidateQueries({ queryKey: ['requisicoes_estoque'] });
     },
+    onError: (e: any) => toast.error(traduzErroEstoque(e?.message)),
+  });
+
+  // EST-24: o que não foi atendido vira solicitação de compra.
+  const comprar = useMutation({
+    mutationFn: async (r: any) => {
+      const itensFalta = saldoRequisicao(r);
+      const { error } = await supabase.from('solicitacoes_compra').insert({
+        tenant_id: activeTenantId,
+        fazenda_id: r.fazenda_id,
+        titulo: `Faltou na requisição ${String(r.id).slice(0, 8)}`,
+        departamento: 'Estoque',
+        prioridade: 'high',
+        status: 'pending',
+        solicitante: 'Estoque (requisição de materiais)',
+        descricao: 'Saldo não atendido de requisição de materiais.',
+        valor_estimado: 0,
+        itens: itensFalta,
+      } as any);
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => toast.success('Solicitação de compra criada com o que faltou.'),
     onError: (e: any) => toast.error(traduzErroEstoque(e?.message)),
   });
 
@@ -242,6 +270,19 @@ export const RequisicoesMateriais: React.FC = () => {
               <li key={i.produto_id}>
                 {i.nome}: {i.quantidade} {i.unidade}
                 {r.status !== 'ABERTA' ? ` (atendido ${i.quantidade_atendida ?? 0})` : ''}
+                {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
+                  <input
+                    className="tauze-input"
+                    style={{ width: 90, marginLeft: 8 }}
+                    inputMode="decimal"
+                    aria-label={`Entregar agora de ${i.nome}`}
+                    placeholder="tudo"
+                    value={entrega[`${r.id}:${i.produto_id}`] ?? ''}
+                    onChange={(e) =>
+                      setEntrega({ ...entrega, [`${r.id}:${i.produto_id}`]: e.target.value })
+                    }
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -254,6 +295,15 @@ export const RequisicoesMateriais: React.FC = () => {
               >
                 {r.status === 'PARCIAL' ? 'Atender o restante' : 'Atender'}
               </button>
+              {r.status === 'PARCIAL' && (
+                <button
+                  className="tauze-btn tauze-btn-secondary"
+                  disabled={comprar.isPending}
+                  onClick={() => comprar.mutate(r)}
+                >
+                  Faltou? Gerar solicitação de compra
+                </button>
+              )}
               {r.status === 'ABERTA' && (
                 <button
                   className="tauze-btn tauze-btn-secondary"

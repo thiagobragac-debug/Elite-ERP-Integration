@@ -435,3 +435,9 @@ html {
     scroll-behavior: auto !important;
   }
 }
+
+/* LAN-24: letreiro pausável (botão ou mouse em cima) */
+.lp-ticker:hover .lp-ticker-trilho,
+.lp-ticker.pausado .lp-ticker-trilho {
+  animation-play-state: paused !important;
+}

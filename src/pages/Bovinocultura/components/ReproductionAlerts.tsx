@@ -15,7 +15,8 @@ const ROTULOS: Record<TipoAlertaRepro, { titulo: string; detalhe: (dias: number)
   },
   DIAGNOSTICO_PENDENTE: {
     titulo: 'Diagnóstico pendente',
-    detalhe: (d) => `coberta há ${d} dias, sem toque`,
+    detalhe: (d) =>
+      d > 120 ? `CRÍTICO: diagnóstico atrasado há ${d} dias` : `coberta há ${d} dias, sem toque`,
   },
   RETOQUE: {
     titulo: 'Repetir o toque',

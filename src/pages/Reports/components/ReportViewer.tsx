@@ -267,16 +267,19 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
       return fullData;
     }
     const result = await import('../../../hooks/useReportData').then((m) =>
-      m.fetchReportDataById(
+      m.fetchReportForExport(
         report.id,
         // o mesmo tenant e a mesma fazenda que a tela está mostrando (e não os do perfil de quem exporta)
         activeTenantId || '',
         activeFarmId || undefined,
-        1,
-        LIMITE_EXPORTACAO,
-        filtrosPeriodo
+        filtrosPeriodo,
+        LIMITE_EXPORTACAO
       )
     );
+    if (result.error) {
+      toast.error(`Não foi possível exportar: ${result.error}`);
+      return [];
+    }
     setFullData(result.data);
     return result.data;
   };

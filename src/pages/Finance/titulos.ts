@@ -6,7 +6,7 @@
  * seu próprio payload (e três delas erravam: categoria por nome, parceiro perdido na edição, etc.).
  */
 import { supabase } from '../../lib/supabase';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, somarDiasData } from '../../utils/date';
 
 export type TipoTitulo = 'payable' | 'receivable';
 
@@ -47,6 +47,30 @@ export interface TituloFormData {
   /** 1 = à vista; 2 ou mais = parcelado (DIVIDIR) ou repetido todo mês (REPETIR) */
   parcelas?: number;
   modoParcelas?: 'DIVIDIR' | 'REPETIR';
+  /** FIN-19: "0/30/60" = entrada e dias a partir da emissão; preenchido, substitui as parcelas mensais */
+  condicaoDias?: string;
+}
+
+/** Dias da condição ("0/30/60", "30, 60, 90"). Null = texto inválido; vazio = []. */
+export function lerCondicaoDias(texto: string | undefined): number[] | null {
+  const partes = String(texto || '')
+    .split(/[/,;\s]+/)
+    .filter(Boolean);
+  if (partes.some((p) => !/^\d{1,4}$/.test(p))) {
+    return null;
+  }
+  const dias = partes.map(Number);
+  return dias.some((d, i) => i > 0 && d <= dias[i - 1]) || dias.length > 120 ? null : dias;
+}
+
+/** Lista de vencimentos e valores; os centavos que sobram vão na última. */
+export function parcelasPorCondicao(total: number, base: string, dias: number[]) {
+  const centavos = Math.round(total * 100);
+  const cada = Math.floor(centavos / dias.length);
+  return dias.map((d, i) => ({
+    vencimento: somarDiasData(base, d),
+    valor: (cada + (i === dias.length - 1 ? centavos - cada * dias.length : 0)) / 100,
+  }));
 }
 
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -75,7 +99,11 @@ export function validarTitulo(d: TituloFormData, tipo: TipoTitulo, emEdicao = fa
   if (!emEdicao && (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > 120)) {
     erros.push('O número de parcelas deve ser de 1 a 120.');
   }
-  if (!emEdicao && parcelas > 1 && d.jaBaixado) {
+  const dias = lerCondicaoDias(d.condicaoDias);
+  if (!emEdicao && dias === null) {
+    erros.push('Condição de pagamento inválida. Use dias em ordem crescente, ex.: 0/30/60.');
+  }
+  if (!emEdicao && (parcelas > 1 || (dias?.length ?? 0) > 0) && d.jaBaixado) {
     erros.push('Lançamento parcelado nasce em aberto: baixe cada parcela quando for paga.');
   }
   if (!emEdicao && d.jaBaixado) {
@@ -203,13 +231,22 @@ export async function salvarTitulo(args: {
     return { id };
   }
 
-  if (Number(dados.parcelas || 1) > 1) {
+  const dias = lerCondicaoDias(dados.condicaoDias) || [];
+  if (dias.length > 0 || Number(dados.parcelas || 1) > 1) {
     const p = payload as Record<string, unknown>;
-    const { data: r, error: eParc } = await supabase.rpc('financeiro_criar_parcelado_idem', {
+    const lista = dias.length
+      ? parcelasPorCondicao(
+          Number(p.valor_total),
+          String(p.data_emissao || p.data_vencimento),
+          dias
+        )
+      : null;
+    const args = {
       p_chave: chaveIdem ?? crypto.randomUUID(),
       p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
-      p_parcelas: Number(dados.parcelas),
-      p_modo: dados.modoParcelas || 'DIVIDIR',
+      ...(lista
+        ? { p_lista: lista }
+        : { p_parcelas: Number(dados.parcelas), p_modo: dados.modoParcelas || 'DIVIDIR' }),
       p_dados: {
         descricao: p.descricao,
         valor_total: p.valor_total,
@@ -223,11 +260,21 @@ export async function salvarTitulo(args: {
         parceiro_id: p.fornecedor_id ?? p.cliente_id,
         fazenda_id: (insertPayload as Record<string, unknown> | undefined)?.fazenda_id,
       },
-    });
+    };
+    const { data: r, error: eParc } = await supabase.rpc(
+      (lista ? 'financeiro_criar_parcelado_lista' : 'financeiro_criar_parcelado_idem') as any,
+      args as any
+    );
     if (eParc) {
+      if (eParc.code === 'PGRST202' && lista) {
+        throw new Error(
+          'Condição por dias ainda não disponível neste banco: use parcelas mensais.'
+        );
+      }
       throw eParc;
     }
-    return { id: (r as { ids: string[] }).ids[0], parcelasCriadas: Number(dados.parcelas) };
+    const ids = (r as unknown as { ids: string[] }).ids;
+    return { id: ids[0], parcelasCriadas: ids.length };
   }
 
   const { data, error } = await supabase

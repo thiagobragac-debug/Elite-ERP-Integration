@@ -5,6 +5,8 @@ import type { ReportData } from '../types/reports';
 import { handlers } from './report-handlers';
 import { withTimeoutResilience, getGenericMockData } from '../utils/resilience';
 
+import { paginarExportacao } from './report-handlers/paginarExportacao';
+
 export const fetchReportDataById = async (
   reportId: string,
   tenantId: string,
@@ -44,6 +46,19 @@ export const fetchReportDataById = async (
     10000
   );
 };
+
+/** Todas as linhas do relatório, página a página, para exportar/imprimir (FRO-18). */
+export const fetchReportForExport = (
+  reportId: string,
+  tenantId: string,
+  fazendaId: string | undefined,
+  filters: Record<string, unknown>,
+  limite = 10000
+): Promise<ReportData> =>
+  paginarExportacao(
+    (page, pageSize) => fetchReportDataById(reportId, tenantId, fazendaId, page, pageSize, filters),
+    limite
+  );
 
 interface UseReportOptions {
   page?: number;

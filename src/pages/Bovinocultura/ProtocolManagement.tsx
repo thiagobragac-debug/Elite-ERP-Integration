@@ -33,6 +33,7 @@ import { ProtocolFilterModal } from './components/ProtocolFilterModal';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { temImplanteNoCorpo, type EtapaDeImplante } from '../../utils/implante';
 import { TemplateForm } from './TemplateForm';
 import toast from 'react-hot-toast';
 import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
@@ -512,13 +513,24 @@ export const ProtocolManagement: React.FC<{
 
   // ── Cancelar protocolo ────────────────────────────────────────────────────
   const cancelMutation = useMutation({
-    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
+    mutationFn: async ({
+      id,
+      motivo,
+      retirada,
+    }: {
+      id: string;
+      motivo: string;
+      retirada: boolean;
+    }) => {
       // Cascata no servidor: etapas, agenda reprodutiva e manejos sanitários pendentes.
-      const { data, error } = await supabase.rpc('cancelar_protocolo_reprodutivo', {
-        p_protocolo_id: id,
-        p_tenant_id: activeTenantId,
-        p_motivo: motivo,
-      });
+      const args = { p_protocolo_id: id, p_tenant_id: activeTenantId, p_motivo: motivo };
+      const rpc = (extra: Record<string, unknown>) =>
+        (supabase as any).rpc('cancelar_protocolo_reprodutivo', { ...args, ...extra });
+      let { data, error } = await rpc(retirada ? { p_retirada_confirmada: true } : {});
+      // Banco sem a migration do implante: cancela como antes.
+      if (retirada && error?.code === 'PGRST202') {
+        ({ data, error } = await rpc({}));
+      }
       if (error) {
         throw error;
       }
@@ -546,6 +558,32 @@ export const ProtocolManagement: React.FC<{
       toast.error('Informe o motivo para cancelar o protocolo.');
       return;
     }
+    // BOV-B-10: com implante no corpo, o cancelamento exige confirmar a retirada.
+    let retirada = false;
+    const [etapas, animais] = await Promise.all([
+      supabase
+        .from('protocolo_etapas')
+        .select('nome_etapa, instrucao, farmacos, tipo_acao, status, dia_relativo')
+        .eq('protocolo_id', id),
+      supabase
+        .from('protocolo_animais')
+        .select('animais(brinco)')
+        .eq('protocolo_id', id)
+        .eq('status', 'ativo'),
+    ]);
+    const matrizes = (animais.data ?? []) as any[];
+    if (matrizes.length > 0 && temImplanteNoCorpo((etapas.data ?? []) as EtapaDeImplante[])) {
+      retirada = await confirm({
+        title: `${matrizes.length} matriz(es) com implante`,
+        description: `O implante/dispositivo ainda não foi retirado de: ${matrizes
+          .map((m) => m.animais?.brinco ?? '?')
+          .join(', ')}. Confirme que a retirada será feita; ela fica agendada na Sanidade.`,
+        confirmText: 'Retirar o dispositivo',
+      });
+      if (!retirada) {
+        return;
+      }
+    }
     const ok = await confirm({
       title: 'Cancelar Protocolo',
       description:
@@ -554,7 +592,7 @@ export const ProtocolManagement: React.FC<{
       variant: 'danger',
     });
     if (ok) {
-      cancelMutation.mutate({ id, motivo });
+      cancelMutation.mutate({ id, motivo, retirada });
     }
   };
 

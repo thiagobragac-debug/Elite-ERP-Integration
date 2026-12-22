@@ -1,3 +1,4 @@
+import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -112,6 +113,7 @@ export const MarketOfertas: React.FC = () => {
   const [soVigentes, setSoVigentes] = useState(true);
 
   // frete para o valor líquido: fica no aparelho (é do dia a dia do comprador de gado, não do cadastro)
+  const { config } = useConfigFiscal();
   const chaveFrete = `mercado_ofertas_frete_${activeTenantId}`;
   const [reaisKmTxt, setReaisKmTxt] = useState(() => lerFrete(`${chaveFrete}_km`));
   const [arrobasCargaTxt, setArrobasCargaTxt] = useState(() => lerFrete(`${chaveFrete}_arr`));
@@ -295,14 +297,15 @@ export const MarketOfertas: React.FC = () => {
   );
 
   // Melhor oferta vigente de boi gordo: a de maior valor líquido na fazenda (à vista, menos o frete).
-  const liquidoDe = (o: OfertaRow) => valorLiquido(o, taxaMes, reaisKm, arrobasCarga);
+  const retencaoPct = config?.funrural_aliquota_venda ?? null;
+  const liquidoDe = (o: OfertaRow) => valorLiquido(o, taxaMes, reaisKm, arrobasCarga, retencaoPct);
   const melhor = useMemo(
     () =>
       ofertas
         .filter((o) => o.categoria === 'BOI_GORDO' && estaVigente(o, hoje))
         .sort((a, b) => liquidoDe(b) - liquidoDe(a))[0],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ofertas, hoje, taxaMes, reaisKm, arrobasCarga]
+    [ofertas, hoje, taxaMes, reaisKm, arrobasCarga, retencaoPct]
   );
   const referencia = referenciaDaPraca(precoPraca);
   const temBase = precoPraca?.base !== null && precoPraca?.base !== undefined;
@@ -687,7 +690,13 @@ export const MarketOfertas: React.FC = () => {
                         {formatarCotacao(valorAVista(o, taxaMes))}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        {unidadeArroba && frete !== null ? formatarCotacao(liquidoDe(o)) : '—'}
+                        {unidadeArroba &&
+                        (frete !== null || (o.livre_de_retencao === false && !!retencaoPct))
+                          ? formatarCotacao(liquidoDe(o))
+                          : '—'}
+                        {unidadeArroba && o.livre_de_retencao === false && retencaoPct === null && (
+                          <small> (sem descontar retenção: alíquota não informada)</small>
+                        )}
                       </td>
                       <td>{condicoes.join(' · ') || '—'}</td>
                       <td>{o.validade ? dataBR(o.validade) : '—'}</td>

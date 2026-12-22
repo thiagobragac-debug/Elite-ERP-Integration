@@ -34,13 +34,15 @@ import { getTodayStr, formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
+import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
 
 const LOTE_ALERTA = '__alerta__';
 
 interface BatchReproModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onBatchSubmit: (data: any) => void;
+  /** Devolve quantas matrizes foram gravadas (pode ser menos que o enviado). */
+  onBatchSubmit: (data: any) => void | Promise<number | void>;
   activeFarmId: string;
   tenantId: string;
   /** REP-17: matrizes vindas de um grupo de alerta (pula a escolha do lote). */
@@ -96,6 +98,40 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const [periodoSecagem, setPeriodoSecagem] = useState('60');
   const [totalLancado, setTotalLancado] = useState(0);
   const [touro, setTouro] = useState('');
+  const [partida, setPartida] = useState('');
+  const [metodoCobertura, setMetodoCobertura] = useState('');
+  const [touros, setTouros] = useState<Array<{ id: string; brinco: string }>>([]);
+  // Touros cadastrados: ligam o evento ao animal (mesma lista do lançamento individual).
+  useEffect(() => {
+    if (!isOpen || !tenantId) {
+      return;
+    }
+    let cancelado = false;
+    let q = supabase
+      .from('animais')
+      .select('id, brinco')
+      .eq('tenant_id', tenantId)
+      .eq('sexo', 'M')
+      .or(FILTRO_CATEGORIA_TOURO)
+      .is('deleted_at', null);
+    if (activeFarmId) {
+      q = q.eq('fazenda_id', activeFarmId);
+    }
+    void q
+      .order('brinco')
+      .limit(100)
+      .then(
+        ({ data }) => {
+          if (!cancelado) {
+            setTouros((data as Array<{ id: string; brinco: string }>) || []);
+          }
+        },
+        () => undefined
+      );
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, tenantId, activeFarmId]);
   const [inseminador, setInseminador] = useState('');
   const [metodo, setMetodo] = useState('Ultrassonografia');
   const [cadastrarCrias, setCadastrarCrias] = useState(true);
@@ -395,6 +431,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           data_evento: eventDate,
           resultado: eventType === 'IATF' ? protocolo : '',
           touro: eventType === 'IATF' || eventType === 'Monta' ? touro : '',
+          ...(eventType === 'IATF' || eventType === 'Monta'
+            ? {
+                partida_semen: partida.trim(),
+                metodo_cobertura: metodoCobertura,
+                touro_animal_id: touros.find((t) => t.brinco === touro)?.id,
+              }
+            : {}),
           ecc: eventType === 'IATF' && animal.ecc ? Number(animal.ecc) : undefined,
           periodo_secagem: eventType === 'Secagem' ? periodoSecagem : undefined,
           tecnico: inseminador,
@@ -405,8 +448,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       }
 
       if (batchData.length > 0) {
-        await onBatchSubmit(batchData);
-        setTotalLancado(batchData.length);
+        const brincos = new Map(selectedAnimals.map((a) => [a.id, a.brinco]));
+        const gravadas = await onBatchSubmit(
+          batchData.map((d) => ({ ...d, brinco: brincos.get(d.animal_id) }))
+        );
+        setTotalLancado(typeof gravadas === 'number' ? gravadas : batchData.length);
         setStep(3);
       }
     } catch (error: any) {
@@ -644,7 +690,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                           fontWeight: 800,
                           cursor: 'pointer',
                         }}
-                        onClick={() => setEventType(type)}
+                        onClick={() => {
+                          setEventType(type);
+                          setMetodoCobertura('');
+                        }}
                       >
                         {type}
                       </button>
@@ -684,14 +733,56 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     <div className="tauze-field-group">
                       <label className="tauze-label">
                         <Hash size={14} />{' '}
-                        {eventType === 'IATF' ? 'Partida de Sêmen / Touro' : 'Touro (reprodutor)'}
+                        {eventType === 'IATF' ? 'Touro do sêmen' : 'Touro (reprodutor)'}
                       </label>
                       <input
                         className="tauze-input"
                         placeholder="Ex: Angus 123"
+                        list="repro-lote-touros"
                         value={touro}
                         onChange={(e) => setTouro(e.target.value)}
                       />
+                      <datalist id="repro-lote-touros">
+                        {touros.map((t) => (
+                          <option key={t.id} value={t.brinco} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">Partida do sêmen</label>
+                      <input
+                        className="tauze-input"
+                        aria-label="Partida do sêmen"
+                        value={partida}
+                        onChange={(e) => setPartida(e.target.value)}
+                      />
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">Método da cobertura</label>
+                      <select
+                        className="tauze-input"
+                        aria-label="Método da cobertura"
+                        value={metodoCobertura}
+                        onChange={(e) => setMetodoCobertura(e.target.value)}
+                      >
+                        <option value="">
+                          {eventType === 'IATF' ? 'IATF (padrão)' : 'Monta natural (padrão)'}
+                        </option>
+                        {(eventType === 'IATF'
+                          ? [
+                              ['IA', 'Inseminação por cio observado (IA)'],
+                              ['IATF', 'IATF'],
+                            ]
+                          : [
+                              ['MONTA_NATURAL', 'Monta natural'],
+                              ['MONTA_CONTROLADA', 'Monta controlada'],
+                            ]
+                        ).map(([valor, rotulo]) => (
+                          <option key={valor} value={valor}>
+                            {rotulo}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                       <label className="tauze-label">

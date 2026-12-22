@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
+import { razaoSeries, posicaoNaFaixa } from '../../lib/casarSeries';
 
 import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
@@ -120,34 +122,16 @@ export const MarketAdvancedAnalytics: React.FC = () => {
           fetchHistoricalQuotes('bezerro_ms_cepea', startStr, endDate, true),
         ]);
 
-        const boiMap = new Map(boiData.map((d) => [d.date, Number(d.value)]));
-        rawData = bezerroData
-          .map((bz) => {
-            const boiVal = boiMap.get(bz.date);
-            // Ratio: Bezerro Price / Boi Gordo Price (How many @ of Boi to buy 1 Bezerro)
-            if (boiVal && boiVal > 0) {
-              return { date: bz.date, value: Number(bz.value) / boiVal };
-            }
-            return null;
-          })
-          .filter(Boolean);
+        // Quantas @ de boi compram um bezerro
+        rawData = razaoSeries(bezerroData, boiData);
       } else if (indicator === 'relacao_boi_milho') {
         const [boiData, milhoData] = await Promise.all([
           fetchHistoricalQuotes('boi_gordo_cepea', startStr, endDate, true),
           fetchHistoricalQuotes('milho_cepea', startStr, endDate, true),
         ]);
 
-        const milhoMap = new Map(milhoData.map((d) => [d.date, Number(d.value)]));
-        rawData = boiData
-          .map((boi) => {
-            const milhoVal = milhoMap.get(boi.date);
-            // Ratio: Boi Price / Milho Price (How many sacas of Milho to buy 1 @ of Boi)
-            if (milhoVal && milhoVal > 0) {
-              return { date: boi.date, value: Number(boi.value) / milhoVal };
-            }
-            return null;
-          })
-          .filter(Boolean);
+        // Quantas sacas de milho compram 1 @ de boi
+        rawData = razaoSeries(boiData, milhoData);
       } else {
         rawData = await fetchHistoricalQuotes(indicator, startStr, endDate, true);
       }
@@ -199,6 +183,10 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       setExtremePoints({ max: maxPoint, min: minPoint });
     } catch (err) {
       console.error('Failed to fetch market data:', err);
+      // não deixa dados do indicador anterior na tela como se fossem os pedidos
+      setData([]);
+      setExtremePoints({ max: null, min: null });
+      toast.error('Não foi possível carregar as cotações. Verifique a conexão e tente de novo.');
     } finally {
       setLoading(false);
     }
@@ -264,10 +252,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       value: fmtVal(currentValue),
       icon: DollarSign,
       color: '#10b981',
-      progress:
-        maxValue && minValue && currentValue
-          ? ((currentValue - minValue) / (maxValue - minValue)) * 100
-          : 0,
+      progress: posicaoNaFaixa(currentValue, minValue, maxValue),
       change:
         periodChange !== null
           ? `${periodChange >= 0 ? '+' : ''}${periodChange.toFixed(1)}% no período`

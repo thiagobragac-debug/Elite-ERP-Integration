@@ -50,7 +50,7 @@ export const FeaturesSection: React.FC = () => {
   return (
     <>
       {/* ──── ALL FEATURES GRID ──── */}
-      <section style={{ padding: '100px 40px' }}>
+      <section id="modulos" style={{ padding: '100px 40px' }}>
         <div style={{ maxWidth: 1280, margin: '0 auto' }}>
           <div style={{ textAlign: 'center', marginBottom: 64 }}>
             <div

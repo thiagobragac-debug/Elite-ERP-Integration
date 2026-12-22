@@ -129,9 +129,15 @@ interface HeroSectionProps {
   scrolled: boolean;
   theme?: 'light' | 'dark';
   setTheme?: (t: 'light' | 'dark') => void;
+  temDemonstrativo?: boolean;
 }
 
-export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dark', setTheme }) => {
+export const HeroSection: React.FC<HeroSectionProps> = ({
+  scrolled,
+  theme = 'dark',
+  setTheme,
+  temDemonstrativo = false,
+}) => {
   const { settings } = useSystemSettings();
   const [menuAberto, setMenuAberto] = useState(false);
   const [menuTop, setMenuTop] = useState(68);
@@ -221,7 +227,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
           >
             {[
               ['Módulos', '#modulos'],
-              ['Demonstrativo', '#demo'],
+              ...(temDemonstrativo ? [['Demonstrativo', '#demo']] : []),
               ['Planos', '#planos'],
               // sem a seção FAQ na página, o link ficaria morto
               ...(settings.landing_show_faq ? [['FAQ', '#faq']] : []),
@@ -471,7 +477,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                     fontWeight: 600,
                   }}
                 >
-                  <span style={{ color: 'rgb(var(--landing-brand))', fontSize: 16 }}>✓</span> {f}
+                  <span
+                    aria-hidden="true"
+                    style={{ color: 'rgb(var(--landing-brand))', fontSize: 16 }}
+                  >
+                    ✓
+                  </span>{' '}
+                  {f}
                 </div>
               ))}
             </div>

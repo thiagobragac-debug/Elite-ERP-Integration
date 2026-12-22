@@ -59,6 +59,7 @@ const INITIAL_TRANSACTION_FORM = {
   loteId: '',
   parcelas: 1,
   modoParcelas: 'DIVIDIR' as 'DIVIDIR' | 'REPETIR',
+  condicaoDias: '',
 };
 
 export const TransactionForm: React.FC<TransactionFormProps> = ({
@@ -625,7 +626,14 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
                   </div>
                 )}
               </div>
-              {Number(formData.parcelas) > 1 && (
+              <input
+                className="tauze-input"
+                aria-label="Condição em dias"
+                placeholder="Ou em dias: 0/30/60 (0 = entrada)"
+                value={formData.condicaoDias || ''}
+                onChange={(e) => setFormData({ ...formData, condicaoDias: e.target.value })}
+              />
+              {Number(formData.parcelas) > 1 && !formData.condicaoDias && (
                 <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
                   {formData.modoParcelas === 'DIVIDIR'
                     ? 'Uma parcela por mês a partir do vencimento informado; os centavos que sobram vão na última.'

@@ -37,6 +37,7 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { WarehouseFilterModal } from './components/WarehouseFilterModal';
 import { WarehouseStockModal } from './components/WarehouseStockModal';
+import { TemperaturasModal } from './components/TemperaturasModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useViewMode } from '../../hooks/useViewMode';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -83,6 +84,7 @@ export const WarehouseManagement: React.FC = () => {
   // Rascunho aberto persistido de uma sessão anterior não deve aparecer para quem só lê.
   const isModalOpen = isModalOpenRaw && podeEscrever;
   const [selectedWarehouse, setSelectedWarehouse] = useState<any>(null);
+  const [depositoTemperatura, setDepositoTemperatura] = useState<any>(null);
   const [viewMode, setViewMode] = useViewMode('inventory-warehouse-management', 'grid');
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'WarehouseManagement_showAdvancedFilters',
@@ -893,6 +895,15 @@ export const WarehouseManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
+                {(item.tipo === 'Câmara Fria' || item.possui_termometria) && (
+                  <button
+                    className="action-dot info"
+                    title="Temperatura"
+                    onClick={() => setDepositoTemperatura(item)}
+                  >
+                    <Thermometer size={18} />
+                  </button>
+                )}
                 {podeExcluir && (
                   <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
                     <Trash2 size={18} />
@@ -1419,6 +1430,14 @@ export const WarehouseManagement: React.FC = () => {
         .add-warehouse-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
 
       `}</style>
+
+      {depositoTemperatura && (
+        <TemperaturasModal
+          deposito={depositoTemperatura}
+          podeEscrever={podeEscrever}
+          onClose={() => setDepositoTemperatura(null)}
+        />
+      )}
 
       <SidePanel
         isOpen={isModalOpen}

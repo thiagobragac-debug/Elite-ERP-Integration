@@ -56,7 +56,7 @@ export const WorkflowSection: React.FC = () => {
               }}
             />
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
               {[
                 {
                   step: '01',
@@ -78,8 +78,8 @@ export const WorkflowSection: React.FC = () => {
                 },
                 {
                   step: '04',
-                  icon: '🤖',
-                  label: 'IA + BI',
+                  icon: '📊',
+                  label: 'Indicadores',
                   desc: 'Painel executivo, alertas de manejo e indicadores de desempenho do rebanho',
                 },
               ].map((s, i) => (
@@ -199,7 +199,7 @@ export const WorkflowSection: React.FC = () => {
                 ],
                 [
                   'Sem telas desnecessárias',
-                  'Interface projetada para o gerente de fazenda usar no celular ou tablet.',
+                  'Os lançamentos de campo funcionam no celular ou tablet; financeiro e relatórios ficam melhores no computador.',
                 ],
               ].map(([t, d]) => (
                 <div key={t} style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>

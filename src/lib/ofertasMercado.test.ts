@@ -58,3 +58,13 @@ describe('ofertas de compradores', () => {
     ]);
   });
 });
+
+describe('oferta com retenção (FRO-19)', () => {
+  it('desconta a alíquota só quando há retenção', () => {
+    const com = { preco: 300, prazo_dias: 0, livre_de_retencao: false };
+    const livre = { preco: 295.5, prazo_dias: 0, livre_de_retencao: true };
+    expect(valorLiquido(com, 1, null, null, 1.5)).toBeCloseTo(
+      valorLiquido(livre, 1, null, null, 1.5)
+    );
+  });
+});

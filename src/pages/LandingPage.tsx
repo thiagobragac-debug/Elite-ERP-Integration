@@ -10,11 +10,14 @@ import { FAQSection } from './LandingPage/components/FAQSection';
 import { FooterSection } from './LandingPage/components/FooterSection';
 import { FloatingWhatsApp } from './LandingPage/components/FloatingWhatsApp';
 import { trackLanding, eventoDoLink } from '../lib/landingTrack';
+import { CookieConsent } from './LandingPage/components/CookieConsent';
 import {
-  CookieConsent,
+  ABRIR_COOKIES_EVENT,
   lerConsentimento,
+  temRastreador,
   type ConsentValue,
-} from './LandingPage/components/CookieConsent';
+} from '../lib/consent';
+import { temaInicial, TEMA_LANDING_KEY, type TemaLanding } from '../lib/temaLanding';
 import { useSystemSettings } from '../contexts/SystemSettingsContext';
 import './LandingPage/LandingPage.css';
 
@@ -34,7 +37,22 @@ const urlVideoSegura = (bruto: string | null | undefined): string | null => {
 export const LandingPage: React.FC = () => {
   const { settings } = useSystemSettings();
   const [consent, setConsent] = useState<ConsentValue>(() => lerConsentimento());
-  const temRastreio = !!(settings.landing_analytics_id || settings.landing_pixel_id);
+  const temRastreio = temRastreador(settings);
+  const [reabrirAviso, setReabrirAviso] = useState(false);
+  useEffect(() => {
+    const abrir = () => setReabrirAviso(true);
+    window.addEventListener(ABRIR_COOKIES_EVENT, abrir);
+    return () => window.removeEventListener(ABRIR_COOKIES_EVENT, abrir);
+  }, []);
+  const mostrarAviso = temRastreio && (consent === null || reabrirAviso);
+  const escolherCookies = (v: ConsentValue) => {
+    setConsent(v);
+    setReabrirAviso(false);
+    // quem revoga precisa descarregar os scripts já injetados
+    if (v !== 'all' && document.querySelector('#ga-script, #fb-pixel')) {
+      window.location.reload();
+    }
+  };
   const {
     scrolled,
     activeTab,
@@ -53,17 +71,12 @@ export const LandingPage: React.FC = () => {
     handleWeigh,
   } = useLandingPageData();
 
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    const saved = localStorage.getItem('@tauze_landing_theme');
-    if (saved === 'light' || saved === 'dark') {
-      return saved;
-    }
-    return 'dark';
-  });
-
-  useEffect(() => {
-    localStorage.setItem('@tauze_landing_theme', theme);
-  }, [theme]);
+  const [theme, setTheme] = useState<TemaLanding>(temaInicial);
+  // só grava quando a pessoa escolhe: sem isso o padrão viraria "escolha" na primeira visita
+  const escolherTema = (t: TemaLanding) => {
+    localStorage.setItem(TEMA_LANDING_KEY, t);
+    setTheme(t);
+  };
 
   useEffect(() => {
     if (settings.landing_seo_description) {
@@ -136,6 +149,15 @@ export const LandingPage: React.FC = () => {
     consent,
   ]);
 
+  // o link "Demonstrativo" só existe se alguma das três variações for renderizada
+  const temDemonstrativo =
+    !!settings.landing_show_mockup &&
+    (settings.landing_mockup_type === 'video'
+      ? !!urlVideoSegura(settings.landing_mockup_video_embed)
+      : settings.landing_mockup_type === 'imagem'
+        ? !!settings.landing_mockup_image_url
+        : !settings.landing_mockup_type || settings.landing_mockup_type === 'simulador');
+
   return (
     <div
       data-theme={theme}
@@ -164,7 +186,12 @@ export const LandingPage: React.FC = () => {
         Pular para o conteúdo
       </a>
 
-      <HeroSection scrolled={scrolled} theme={theme} setTheme={setTheme} />
+      <HeroSection
+        scrolled={scrolled}
+        theme={theme}
+        setTheme={escolherTema}
+        temDemonstrativo={temDemonstrativo}
+      />
 
       <main id="conteudo" tabIndex={-1} style={{ outline: 'none' }}>
         <FeaturesSection />
@@ -198,6 +225,7 @@ export const LandingPage: React.FC = () => {
           settings.landing_mockup_type === 'video' &&
           urlVideoSegura(settings.landing_mockup_video_embed) && (
             <section
+              id="demo"
               style={{
                 padding: '80px 40px',
                 background: 'var(--landing-glass-01)',
@@ -265,6 +293,7 @@ export const LandingPage: React.FC = () => {
           settings.landing_mockup_type === 'imagem' &&
           settings.landing_mockup_image_url && (
             <section
+              id="demo"
               style={{
                 padding: '80px 40px',
                 background: 'var(--landing-glass-01)',
@@ -311,6 +340,7 @@ export const LandingPage: React.FC = () => {
                     src={settings.landing_mockup_image_url ?? undefined}
                     alt="Captura de tela do sistema"
                     loading="lazy"
+                    decoding="async"
                     style={{
                       width: '100%',
                       height: 'auto',
@@ -337,9 +367,10 @@ export const LandingPage: React.FC = () => {
       <FooterSection />
 
       {/* Botão de Contato Rápido (Exibido apenas se o número for cadastrado no Admin) */}
-      <FloatingWhatsApp phoneNumber={settings.landing_whatsapp || ''} />
+      {/* escondido enquanto o aviso de cookies ocupa o mesmo canto */}
+      {!mostrarAviso && <FloatingWhatsApp phoneNumber={settings.landing_whatsapp || ''} />}
 
-      {temRastreio && consent === null && <CookieConsent onChange={setConsent} />}
+      {mostrarAviso && <CookieConsent onChange={escolherCookies} />}
     </div>
   );
 };

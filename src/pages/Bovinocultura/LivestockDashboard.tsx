@@ -33,6 +33,7 @@ import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
+import { PrevisaoRebanhoCards } from './components/PrevisaoRebanhoCards';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
 // Último dia bloqueado = `liberacao` (inclusive); devolve dd/mm/aaaa do dia seguinte, o 1º dia livre.
@@ -217,6 +218,11 @@ export const LivestockDashboard: React.FC = () => {
         animais_perdas?: number;
         margem_cabeca: number | null;
         animais_engorda?: number;
+        // BOV-A-03 (migration 20270421540001): custo/@ só de engorda; cria separada por cabeça
+        base_engorda?: boolean;
+        custo_cabeca_cria?: number | null;
+        animais_cria?: number;
+        rendimento_pct?: number;
       };
     },
     enabled: isReady && !!activeTenantId && podeVerFinanceiro,
@@ -509,14 +515,24 @@ export const LivestockDashboard: React.FC = () => {
               })}
             {mostrarCusto && (
               <TauzeStatCard
-                label="Custo da @ em estoque (carcaça)"
+                label={
+                  custeio?.base_engorda
+                    ? 'Custo da @ em estoque, engorda (carcaça)'
+                    : 'Custo da @ em estoque (carcaça)'
+                }
                 value={
                   custoArroba !== null ? fmtReais(custoArroba) : custeioCarregando ? '...' : '---'
                 }
                 icon={TrendingUp}
                 color="#6366f1"
                 isEmpty={custoArroba === null}
-                subtitle={custeioErro ? 'Cálculo indisponível no momento' : baseCusteio}
+                subtitle={
+                  custeioErro
+                    ? 'Cálculo indisponível no momento'
+                    : custeio?.custo_cabeca_cria != null
+                      ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
+                      : baseCusteio
+                }
                 change={
                   custoArroba !== null
                     ? (textoPerdas ?? 'Compra + nutrição + sanidade + maquinário do lote')
@@ -591,7 +607,7 @@ export const LivestockDashboard: React.FC = () => {
                     ? 'Cálculo indisponível no momento'
                     : precoArroba === null
                       ? `Sem ${fonteMercado.rotuloCurto} para estimar`
-                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
+                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
                 }
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"
@@ -600,6 +616,8 @@ export const LivestockDashboard: React.FC = () => {
           </>
         )}
       </div>
+
+      <PrevisaoRebanhoCards />
 
       <div className="dashboard-main-grid">
         {hasPesagens && (

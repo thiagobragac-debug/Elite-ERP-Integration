@@ -31,7 +31,6 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
   }
 
   const categories = ['Peças', 'Insumos', 'Combustíveis', 'Serviços', 'Maquinário', 'Logística'];
-  const ratingOptions = [1, 2, 3, 4, 5];
 
   const toggleCategory = (cat: string) => {
     const newCats = filters.categories?.includes(cat)
@@ -104,39 +103,6 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
         </div>
 
         <div className="tauze-sidebar-body">
-          <div className="tauze-filter-section">
-            <label className="tauze-filter-label">
-              Rating Mínimo <Star size={14} />
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {ratingOptions.map((r) => (
-                <button
-                  key={r}
-                  style={{
-                    flex: 1,
-                    padding: '12px 8px',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    color: filters.minRating >= r ? '#f59e0b' : 'hsl(var(--text-muted))',
-                    background: filters.minRating >= r ? '#fffbeb' : 'transparent',
-                    borderRadius: '10px',
-                    border: '1px solid',
-                    borderColor: filters.minRating >= r ? '#f59e0b' : 'hsl(var(--border))',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '4px',
-                  }}
-                  onClick={() => setFilters({ ...filters, minRating: r })}
-                >
-                  <Star size={12} fill={filters.minRating >= r ? 'currentColor' : 'none'} />
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
               Categorias de Serviço <Briefcase size={14} />

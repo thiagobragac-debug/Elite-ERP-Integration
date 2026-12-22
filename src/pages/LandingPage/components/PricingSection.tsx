@@ -150,10 +150,12 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     borderRadius: 100,
                     letterSpacing: '0.08em',
                     textTransform: 'uppercase',
-                    whiteSpace: 'nowrap',
+                    width: 'max-content',
+                    maxWidth: '90%',
+                    textAlign: 'center',
                   }}
                 >
-                  🚀 TESTE TODAS AS FUNCIONALIDADES
+                  <span aria-hidden="true">🚀</span> TESTE TODAS AS FUNCIONALIDADES
                 </span>
 
                 <div style={{ marginBottom: 28 }}>

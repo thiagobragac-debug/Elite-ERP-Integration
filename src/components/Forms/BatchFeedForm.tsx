@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { desvioDoPrevisto } from '../../utils/desvioTrato';
 import { hojeBrasilia } from '../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -982,7 +983,22 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       if (payloads.length === 0) {
         throw new Error('Nenhum lote preenchido corretamente.');
       }
-      await onSubmit(payloads);
+      // BOV-B-16: fora de ±30% do previsto, só segue com confirmação (vale também para o trato guardado sem rede).
+      const desviados = payloads.map(desvioDoPrevisto).filter((d): d is number => d !== null);
+      if (desviados.length > 0) {
+        const maior = desviados.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+        const ok = await confirm({
+          title: 'Trato fora do previsto',
+          description: `${desviados.length} linha(s) com mais de 30% de diferença do previsto (maior: ${maior > 0 ? '+' : ''}${Math.round(maior * 100)}%). Confira os quilos; lançar assim mesmo?`,
+          confirmText: 'Lançar mesmo assim',
+        });
+        if (!ok) {
+          return;
+        }
+      }
+      await onSubmit(
+        payloads.map((p) => (desvioDoPrevisto(p) === null ? p : { ...p, confirmar_desvio: true }))
+      );
     } catch (err: any) {
       // Erros do servidor já são exibidos por quem recebeu o onSubmit; aqui só
       // as validações locais (ex.: nenhum lote preenchido).

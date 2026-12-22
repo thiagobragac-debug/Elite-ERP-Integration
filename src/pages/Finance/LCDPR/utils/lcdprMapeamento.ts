@@ -119,15 +119,26 @@ const toTerceiro = (t: Row): LCDPRTerceiro => ({
   percentual: Number(t.percentual) || 0,
 });
 
-/** O código do imóvel é a posição (1..N) da fazenda ordenada por criação: estável e sequencial. */
+/**
+ * Código do imóvel: o gravado na fazenda (FIN-17, não muda ao excluir outra). Sem ele (atualização
+ * pendente), a primeira posição livre na ordem de criação.
+ */
 export const mapearImoveis = (
   fazendas: Row[],
   terceiros: Row[]
 ): { imoveis: LCDPRImovel[]; codPorFazenda: Map<string, number>; avisos: string[] } => {
   const codPorFazenda = new Map<string, number>();
   const avisos: string[] = [];
-  const imoveis = ordenar(fazendas).map((f, idx): LCDPRImovel => {
-    const cod = idx + 1;
+  const usados = new Set(fazendas.map((f) => Number(f.lcdpr_cod_imovel) || 0));
+  let livre = 0;
+  const imoveis = ordenar(fazendas).map((f): LCDPRImovel => {
+    let cod = Number(f.lcdpr_cod_imovel) || 0;
+    if (!cod) {
+      do {
+        livre++;
+      } while (usados.has(livre));
+      cod = livre;
+    }
     codPorFazenda.set(String(f.id), cod);
     const expl = Number(f.tipo_exploracao ?? 1);
     const endereco = txt(f.endereco);

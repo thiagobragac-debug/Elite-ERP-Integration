@@ -295,12 +295,28 @@ export const NutritionManagement: React.FC = () => {
       }
 
       // RPC transacional (ACID): tudo ou nada.
-      const { data, error, status } = await (supabase as any).rpc('apply_nutrition_feed', {
-        p_payload: payloads,
-        p_tenant_id: activeTenantId,
-        p_fazenda_id: activeFarmId,
-        p_idempotency_key: idempotencyKey,
-      });
+      const enviar = (itens: any[]) =>
+        (supabase as any).rpc('apply_nutrition_feed', {
+          p_payload: itens,
+          p_tenant_id: activeTenantId,
+          p_fazenda_id: activeFarmId,
+          p_idempotency_key: idempotencyKey,
+        });
+      let { data, error, status } = await enviar(payloads);
+
+      // BOV-B-16: o servidor barra consumo implausível (% do peso vivo); com confirmação, grava o desvio.
+      if (error && String(error.message).includes('confirme o desvio')) {
+        const ok = await confirm({
+          title: 'Trato fora do esperado',
+          description: error.message,
+          confirmText: 'Lançar mesmo assim',
+        });
+        if (ok) {
+          ({ data, error, status } = await enviar(
+            payloads.map((p) => ({ ...p, confirmar_desvio: true }))
+          ));
+        }
+      }
 
       if (error) {
         // Rede ou sessão: não perde o trato; a chave de idempotência impede baixar o estoque 2x.

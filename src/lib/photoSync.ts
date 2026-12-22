@@ -28,6 +28,8 @@ export interface QueuedPhotoData {
   entityType: string;
   entityId: string;
   timestamp: number;
+  /** Quem tirou a foto: só a sessão dessa pessoa envia. */
+  userId?: string;
 }
 
 /**
@@ -61,6 +63,7 @@ export async function queuePhotoForSync(options: PhotoUploadOptions): Promise<vo
       entityType: options.entityType,
       entityId: options.entityId,
       timestamp: Date.now(),
+      userId: (await supabase.auth.getSession()).data.session?.user.id,
     };
 
     // Send photo to service worker for queueing
@@ -150,27 +153,88 @@ export async function uploadPhotoWithFallback(
 /**
  * Manually trigger photo sync
  *
- * This function requests the service worker to sync all pending photos.
- *
  * @returns Promise that resolves when sync is complete
  */
 export async function triggerPhotoSync(): Promise<void> {
-  try {
-    if (!('serviceWorker' in navigator)) {
-      throw new Error('Service Worker not supported');
-    }
+  await enviarFotosPendentes();
+}
 
-    const registration = await navigator.serviceWorker.ready;
+let envioEmAndamento: Promise<void> | null = null;
 
-    await sendMessageToServiceWorker(registration, {
-      type: 'TRIGGER_PHOTO_SYNC',
-    });
+/**
+ * Envia a fila de fotos com a sessão do usuário logado (nunca com a chave anônima).
+ * Sem sessão nada é enviado e a fila é mantida.
+ */
+export function enviarFotosPendentes(): Promise<void> {
+  envioEmAndamento ??= enviarFila().finally(() => {
+    envioEmAndamento = null;
+  });
+  return envioEmAndamento;
+}
 
-    console.log('[PhotoSync] Manual photo sync triggered');
-  } catch (error) {
-    console.error('[PhotoSync] Failed to trigger photo sync:', error);
-    throw error;
+async function enviarFila(): Promise<void> {
+  if (typeof caches === 'undefined' || !navigator.onLine) {
+    return;
   }
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) {
+    return;
+  }
+  const cache = await caches.open('pending-photos');
+  let successCount = 0;
+  let failedCount = 0;
+
+  for (const request of await cache.keys()) {
+    try {
+      const resposta = await cache.match(request);
+      if (!resposta) {
+        continue;
+      }
+      const foto = (await resposta.json()) as QueuedPhotoData;
+      if (foto.userId && foto.userId !== userId) {
+        continue; // foto de outra pessoa no mesmo aparelho: espera ela entrar
+      }
+      const arquivo = dataUrlToBlob(foto.blob);
+      const { error } = await supabase.storage
+        .from(foto.bucket)
+        .upload(foto.path, arquivo, { contentType: arquivo.type, upsert: false });
+      // "já existe" = um envio anterior chegou ao servidor
+      if (error && !/already exists|duplicate/i.test(error.message)) {
+        throw error;
+      }
+      await cache.delete(request);
+      successCount++;
+    } catch (error) {
+      failedCount++;
+      console.error('[PhotoSync] Failed to upload queued photo:', error);
+    }
+  }
+
+  if ((successCount > 0 || failedCount > 0) && 'serviceWorker' in navigator) {
+    // mesmo canal que a tela já escuta para avisar o resultado
+    navigator.serviceWorker.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'PHOTO_SYNC_COMPLETE', successCount, failedCount },
+      })
+    );
+  }
+}
+
+/** Liga o envio: pedido do service worker, volta da rede e abertura do app. */
+export function iniciarEnvioDeFotos(): () => void {
+  const enviar = () => void enviarFotosPendentes().catch((e) => console.error(e));
+  const parar = listenToServiceWorkerMessages((m) => {
+    if (m.type === 'PHOTO_SYNC_REQUEST') {
+      enviar();
+    }
+  });
+  window.addEventListener('online', enviar);
+  enviar();
+  return () => {
+    parar();
+    window.removeEventListener('online', enviar);
+  };
 }
 
 /**
@@ -205,6 +269,13 @@ export async function clearPendingPhotos(): Promise<void> {
 }
 
 // Helper Functions
+
+/** data URL -> Blob sem fetch (a CSP pode barrar `data:`). */
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [cabecalho, base64] = dataUrl.split(',');
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: /data:([^;]*)/.exec(cabecalho)?.[1] ?? '' });
+}
 
 /**
  * Convert a Blob to a base64 data URL

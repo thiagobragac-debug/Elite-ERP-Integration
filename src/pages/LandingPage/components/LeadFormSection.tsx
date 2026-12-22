@@ -4,6 +4,7 @@ import { supabase } from '../../../lib/supabase';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { trackLanding } from '../../../lib/landingTrack';
+import { PRIVACY_CONTACT_EMAIL, TERMS_VERSION } from '../../../lib/legal';
 
 const COOLDOWN_KEY = '@tauze_lead_enviado_em';
 const COOLDOWN_MS = 60_000;
@@ -58,18 +59,22 @@ export const LeadFormSection: React.FC = () => {
 
     try {
       setLoading(true);
-      const { error } = await supabase.from('saas_leads').insert([
-        {
-          name,
-          email,
-          phone: phone || null,
-          company_name: companyName || null,
-          notes:
-            [cabecas ? `Rebanho: ${cabecas} cabeças` : '', notes].filter(Boolean).join('\n') ||
-            null,
-          status: 'Pendente',
-        },
-      ]);
+      const lead = {
+        name,
+        email,
+        phone: phone || null,
+        company_name: companyName || null,
+        notes:
+          [cabecas ? `Rebanho: ${cabecas} cabeças` : '', notes].filter(Boolean).join('\n') || null,
+        status: 'Pendente',
+      };
+      let { error } = await supabase
+        .from('saas_leads')
+        .insert([{ ...lead, consent_version: TERMS_VERSION } as typeof lead]);
+      // banco ainda sem a coluna de consentimento (migration não aplicada): grava sem ela
+      if (error?.code === 'PGRST204') {
+        ({ error } = await supabase.from('saas_leads').insert([lead]));
+      }
 
       if (error) {
         throw error;
@@ -89,7 +94,10 @@ export const LeadFormSection: React.FC = () => {
     } catch (err: any) {
       console.error('Erro ao enviar lead:', err);
       toast.error(
-        'Não foi possível enviar agora. Tente novamente em instantes ou fale pelo WhatsApp.'
+        // P0001 = recusa da proteção do banco (limite de envios ou dado inválido)
+        err?.code === 'P0001'
+          ? err.message
+          : 'Não foi possível enviar agora. Tente novamente em instantes ou fale pelo WhatsApp.'
       );
     } finally {
       setLoading(false);
@@ -221,6 +229,7 @@ export const LeadFormSection: React.FC = () => {
                 </label>
                 <input
                   id="lead-nome"
+                  maxLength={120}
                   type="text"
                   required
                   placeholder="Seu nome"
@@ -243,13 +252,14 @@ export const LeadFormSection: React.FC = () => {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label
-                  htmlFor="lead-fazenda"
+                  htmlFor="lead-email"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
                   E-mail <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
-                  id="lead-fazenda"
+                  id="lead-email"
+                  maxLength={160}
                   type="email"
                   required
                   placeholder="seu@email.com"
@@ -304,13 +314,14 @@ export const LeadFormSection: React.FC = () => {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label
-                  htmlFor="lead-email"
+                  htmlFor="lead-fazenda"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
                   Nome da Fazenda ou Empresa
                 </label>
                 <input
-                  id="lead-email"
+                  id="lead-fazenda"
+                  maxLength={160}
                   type="text"
                   placeholder="Ex: Fazenda Santa Maria"
                   value={companyName}
@@ -340,6 +351,7 @@ export const LeadFormSection: React.FC = () => {
               </label>
               <textarea
                 id="lead-mensagem"
+                maxLength={2000}
                 rows={3}
                 placeholder="Conte-nos brevemente o tamanho da sua propriedade ou os desafios principais atuais..."
                 value={notes}
@@ -425,6 +437,14 @@ export const LeadFormSection: React.FC = () => {
                 .
               </span>
             </label>
+            <p
+              style={{ fontSize: 11, color: 'var(--landing-glass-60)', lineHeight: 1.5, margin: 0 }}
+            >
+              Usamos nome, contato e mensagem apenas para responder a este pedido e apresentar o
+              sistema. Não vendemos nem repassamos para publicidade. Você pode pedir acesso,
+              correção ou exclusão a qualquer momento
+              {PRIVACY_CONTACT_EMAIL ? ` pelo e-mail ${PRIVACY_CONTACT_EMAIL}` : ''}.
+            </p>
 
             <button
               type="submit"

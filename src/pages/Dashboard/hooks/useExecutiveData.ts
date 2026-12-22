@@ -1,3 +1,4 @@
+import { descreverPrecoPraca, type PrecoPraca } from '../../../lib/precoPraca';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
@@ -97,6 +98,8 @@ export interface HomeData {
     anterior: number | null;
     serie: { date: string; value: number }[];
   } | null;
+  /** preço da @ na praça do cliente; ausente = usa a cotação CEPEA/SP */
+  precoPraca?: { valor: number; semBase: boolean; descricao: string } | null;
   sanidade: { atrasados: number; hoje: number; proximos7: number } | null;
   atividades: Atividade[];
   ecc: { avaliados: number; baixo: number } | null;
@@ -525,7 +528,21 @@ export function useExecutiveData() {
     },
   });
 
-  const cotacaoValor = cotacao.data?.value ?? null;
+  // FRO-08: preço da @ na praça do cliente (base/ofertas); sem resposta, cai na CEPEA/SP.
+  const precoPraca = useQuery({
+    queryKey: ['home', 'preco_praca', tenantId, sc.chaveEscopo],
+    staleTime: 5 * 60_000,
+    enabled: !!tenantId && sc.pronto,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_preco_boi_praca', {
+        p_tenant_id: tenantId,
+        p_fazenda_id: sc.escopos.length === 1 ? sc.escopos[0] : null,
+      } as any);
+      return error ? null : (data as PrecoPraca | null);
+    },
+  });
+
+  const cotacaoValor = precoPraca.data?.valor ?? cotacao.data?.value ?? null;
   const custeio = useQuery({
     ...base,
     enabled: base.enabled && podeFinanceiro,
@@ -789,6 +806,14 @@ export function useExecutiveData() {
     custeio: custeio.data ?? null,
     valorRebanho: valorRebanho.data ?? null,
     cotacao: cotacao.data ?? null,
+    precoPraca:
+      precoPraca.data?.valor != null
+        ? {
+            valor: Number(precoPraca.data.valor),
+            semBase: precoPraca.data.origem === 'INDICADOR_SP_SEM_BASE',
+            descricao: descreverPrecoPraca(precoPraca.data),
+          }
+        : null,
     sanidade: sanidade.data ?? null,
     atividades: atividades.data ?? [],
     ecc: ecc.data ?? null,

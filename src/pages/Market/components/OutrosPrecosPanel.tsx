@@ -6,7 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
-import { getTodayStr } from '../../../utils/date';
+import { getTodayStr, hojeMaisDiasBrasilia } from '../../../utils/date';
 import { useMarketIndicadores } from '../../../hooks/useMarketIndicadores';
 import {
   custoMedioEstoque,
@@ -42,7 +42,15 @@ function useIndicadoresInternos(tenantId: string | null | undefined) {
     enabled: !!tenantId,
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      const desde = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+      const desde = hojeMaisDiasBrasilia(-30);
+      const estoque = (colunas: string) =>
+        supabase
+          .from('produtos')
+          .select(colunas)
+          .eq('tenant_id', tenantId as string)
+          .is('deleted_at', null)
+          .gt('estoque_atual', 0)
+          .limit(2000);
       const [ab, est] = await Promise.all([
         supabase
           .from('abastecimentos')
@@ -50,13 +58,10 @@ function useIndicadoresInternos(tenantId: string | null | undefined) {
           .eq('tenant_id', tenantId as string)
           .gte('data', desde)
           .limit(1000),
-        supabase
-          .from('produtos')
-          .select('nome, unidade_medida, custo_medio, estoque_atual')
-          .eq('tenant_id', tenantId as string)
-          .is('deleted_at', null)
-          .gt('estoque_atual', 0)
-          .limit(2000),
+        estoque('nome, unidade_medida, custo_medio, estoque_atual, categoria_mercado').then((r) =>
+          // coluna ainda não existe no banco: segue só pelo nome
+          r.error ? estoque('nome, unidade_medida, custo_medio, estoque_atual') : r
+        ),
       ]);
       if (ab.error) {
         throw ab.error;
@@ -64,12 +69,12 @@ function useIndicadoresInternos(tenantId: string | null | undefined) {
       if (est.error) {
         throw est.error;
       }
-      const itens = (est.data ?? []) as Parameters<typeof custoMedioEstoque>[0];
+      const itens = (est.data ?? []) as unknown as Parameters<typeof custoMedioEstoque>[0];
       const diesel = precoMedioDiesel(ab.data ?? []);
       return {
         diesel_cliente: diesel === null ? null : { valor: diesel, unidade: 'R$/L' },
-        milho_cliente: custoMedioEstoque(itens, /milho/i),
-        racao_cliente: custoMedioEstoque(itens, /ra[cç][aã]o/i),
+        milho_cliente: custoMedioEstoque(itens, /milho/i, 'MILHO_GRAO'),
+        racao_cliente: custoMedioEstoque(itens, /ra[cç][aã]o/i, 'RACAO'),
       } as Record<string, { valor: number; unidade: string } | null>;
     },
   });

@@ -71,6 +71,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { acharMesmoDocumento, padraoDocumento } from './utils/documento';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { SupplierForm } from '../../components/Forms/SupplierForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -272,7 +273,6 @@ export const SupplierManagement: React.FC = () => {
           categoria_nome: s.categoria_rel?.nome || '',
           totalSpend: spendMap[s.id] || 0,
           adiantamento: adiantMap[s.id] || 0,
-          rating: spendMap[s.id] ? Math.min(5, 3 + spendMap[s.id] / 100000) : 0,
         }));
 
         const computedStats = [
@@ -282,7 +282,7 @@ export const SupplierManagement: React.FC = () => {
             icon: Building2,
             color: '#10b981',
             progress: 100,
-            change: 'Homologados',
+            change: 'Cadastros',
             sparkline: buildSparkline(supplierData || [], 'created_at', null),
           },
           {
@@ -318,29 +318,13 @@ export const SupplierManagement: React.FC = () => {
             sparkline: buildSparkline(supplierData || [], 'created_at', null),
           },
           {
-            label: 'Rating Médio Rede',
-            value: (() => {
-              const withRating = processedSuppliers.filter((s: any) => s.rating > 0);
-              if (withRating.length === 0) {
-                return '---';
-              }
-              const avg =
-                withRating.reduce((a: number, s: any) => a + s.rating, 0) / withRating.length;
-              return avg.toFixed(1);
-            })(),
+            label: 'Avaliação da Rede',
+            value: 'Sem avaliação',
             icon: Star,
             color: '#166534',
-            progress: (() => {
-              const withRating = processedSuppliers.filter((s: any) => s.rating > 0);
-              if (withRating.length === 0) {
-                return 0;
-              }
-              const avg =
-                withRating.reduce((a: number, s: any) => a + s.rating, 0) / withRating.length;
-              return Math.min(100, avg * 20);
-            })(),
-            change: 'Rating Eficiência',
-            sparkline: buildSparkline(supplierData || [], 'created_at', null),
+            progress: 0,
+            change: 'Ainda não há avaliações',
+            sparkline: [],
           },
         ];
 
@@ -383,7 +367,7 @@ export const SupplierManagement: React.FC = () => {
             sparkline: [],
           },
           {
-            label: 'Rating Médio Rede',
+            label: 'Avaliação da Rede',
             value: '---',
             icon: Star,
             color: '#166534',
@@ -518,12 +502,15 @@ export const SupplierManagement: React.FC = () => {
         // Verificar se já existe um parceiro com esse CNPJ/CPF
         const cleanCnpj = formData.cnpj?.replace(/\D/g, '');
         if (cleanCnpj && cleanCnpj.length > 0) {
-          const { data: existing } = await supabase
+          const { data: candidatos, error: eDoc } = await supabase
             .from('parceiros')
-            .select('id, nome, is_supplier, is_customer')
+            .select('id, nome, is_supplier, is_customer, cnpj_cpf')
             .eq('tenant_id', activeTenantId)
-            .eq('cnpj_cpf', formData.cnpj)
-            .maybeSingle();
+            .ilike('cnpj_cpf', padraoDocumento(formData.cnpj));
+          if (eDoc) {
+            throw eDoc;
+          }
+          const existing = acharMesmoDocumento(candidatos || [], formData.cnpj);
 
           if (existing) {
             if (existing.is_supplier) {
@@ -758,7 +745,7 @@ export const SupplierManagement: React.FC = () => {
         (activeFarm && sup.fazendas_vinculadas?.includes(activeFarm.id));
 
       const matchesStatus = filterValues.status === 'all' || sup.status === filterValues.status;
-      const matchesRating = (sup.rating || 0) >= filterValues.minRating;
+
       const matchesSpend =
         filterValues.maxSpend >= 1000000 || (sup.totalSpend || 0) <= filterValues.maxSpend;
       const matchesCategories =
@@ -769,7 +756,6 @@ export const SupplierManagement: React.FC = () => {
         matchesTab &&
         matchesFarm &&
         matchesStatus &&
-        matchesRating &&
         matchesSpend &&
         matchesCategories
       );
@@ -785,7 +771,7 @@ export const SupplierManagement: React.FC = () => {
       Estado: item.estado || '-',
       Gasto_Total: item.totalSpend || 0,
       Adiantamento_Disponivel: item.adiantamento || 0,
-      Rating: item.rating?.toFixed(1) || '0.0',
+
       Status: item.status,
     }));
 
@@ -794,7 +780,7 @@ export const SupplierManagement: React.FC = () => {
     } else if (format === 'excel') {
       exportToExcel(exportData, 'fornecedores');
     } else if (format === 'pdf') {
-      exportToPDF(exportData, 'fornecedores', 'Relatório de Parceiroes Homologados');
+      exportToPDF(exportData, 'fornecedores', 'Relatório de Fornecedores');
     }
   };
 
@@ -908,38 +894,6 @@ export const SupplierManagement: React.FC = () => {
             }}
           >
             Insumos
-          </span>
-        </div>
-      ),
-      align: 'left' as const,
-    },
-    {
-      header: 'Rating & Performance',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', textAlign: 'left' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              color: '#f59e0b',
-              fontSize: '12px',
-              fontWeight: 800,
-            }}
-          >
-            <Star size={14} fill="currentColor" />
-            <span>{item.rating?.toFixed(1) || '0.0'}</span>
-          </div>
-          <span
-            className="sub-meta"
-            style={{
-              color: '#94a3b8',
-              fontSize: '9px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-            }}
-          >
-            Eficiência Rede
           </span>
         </div>
       ),

@@ -238,10 +238,10 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
             }}
           >
             <div style={{ fontSize: 11, fontWeight: 800, color: '#f59e0b', marginBottom: 4 }}>
-              ⚠ Alerta Preditivo
+              ⚠ Alerta de Manutenção
             </div>
             <div style={{ fontSize: 12, color: 'var(--landing-glass-60)' }}>
-              Revisão de filtros de ar em 38h. OS gerada automaticamente.
+              Revisão de filtros de ar em 38h, conforme o plano de manutenção.
             </div>
           </div>
         </div>
@@ -361,10 +361,10 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
       label: 'Compras',
       tag: 'Cotações',
       title: 'Cotações inteligentes sem planilhas manuais',
-      desc: 'Da requisição à nota de entrada em um fluxo contínuo. O sistema consulta fornecedores cadastrados, compara preços e gera a ordem de compra aprovada automaticamente.',
+      desc: 'Da requisição à nota de entrada no mesmo fluxo: registre as cotações dos fornecedores, compare os preços lado a lado e aprove a compra.',
       bullets: [
         'Pipeline: Requisição → Cotação → Aprovação → NF-e entrada',
-        'Importação automática de XML de NF-e',
+        'Importação do XML da NF-e de entrada',
         'Controle de estoque mínimo com alertas de reposição',
       ],
       color: '#8b5cf6',
@@ -506,7 +506,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   marginTop: 8,
                 }}
               >
-                ✓ Ordem de Compra Gerada — NF-e importada
+                ✓ Compra aprovada — NF-e importada
               </div>
             )}
           </div>
@@ -527,7 +527,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
             }}
           >
             {purchaseStep === 0
-              ? '🔍 Buscar Fornecedores'
+              ? '🔍 Ver Cotações'
               : purchaseStep === 1
                 ? '✅ Aprovar Menor Preço'
                 : '🔄 Reiniciar Demo'}
@@ -582,7 +582,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
           </p>
         </div>
 
-        <div id="modulos" style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 24 }}>
           {/* Sidebar */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {modules.map((m, i) => (
@@ -591,7 +591,9 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 className={`mod-tab ${activeTab === i ? 'active' : ''}`}
                 onClick={() => setActiveTab(i)}
               >
-                <span style={{ fontSize: 20 }}>{m.emoji}</span>
+                <span aria-hidden="true" style={{ fontSize: 20 }}>
+                  {m.emoji}
+                </span>
                 <div>
                   <div style={{ fontWeight: 800 }}>{m.label}</div>
                   <div style={{ fontSize: 10, opacity: 0.6, marginTop: 2 }}>{m.tag}</div>

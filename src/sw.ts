@@ -131,106 +131,16 @@ self.addEventListener('sync', (event: any) => {
 });
 
 /**
- * Synchronize all pending photos from the cache
+ * Pede à página que envie as fotos pendentes (ADM-09): só ela tem a sessão do usuário.
+ * O service worker nunca grava no Storage com a chave anônima.
  */
 async function syncPhotos(): Promise<void> {
-  console.log('[SW] Starting photo sync...');
-
-  try {
-    const cache = await caches.open('pending-photos');
-    const requests = await cache.keys();
-
-    console.log(`[SW] Found ${requests.length} pending photos to sync`);
-
-    let successCount = 0;
-    let failedCount = 0;
-
-    for (const request of requests) {
-      try {
-        const response = await cache.match(request);
-
-        if (!response) {
-          console.warn('[SW] No response found for request:', request.url);
-          continue;
-        }
-
-        const photoData = await response.json();
-        const { blob, bucket, path } = photoData;
-
-        // Convert base64 data URL back to Blob
-        const photoBlob = await dataUrlToBlob(blob);
-
-        // Upload to Supabase Storage
-        const uploadSuccess = await uploadPhotoToSupabase(photoBlob, bucket, path);
-
-        if (uploadSuccess) {
-          // Remove from cache on success
-          await cache.delete(request);
-          successCount++;
-          console.log('[SW] Successfully uploaded photo:', path);
-        } else {
-          failedCount++;
-          console.error('[SW] Failed to upload photo:', path);
-        }
-      } catch (error) {
-        failedCount++;
-        console.error('[SW] Error syncing photo:', error);
-      }
-    }
-
-    console.log(`[SW] Photo sync complete. Success: ${successCount}, Failed: ${failedCount}`);
-
-    // Notify clients about sync completion
-    if (successCount > 0 || failedCount > 0) {
-      await notifyClients({
-        type: 'PHOTO_SYNC_COMPLETE',
-        successCount,
-        failedCount,
-      });
-    }
-  } catch (error) {
-    console.error('[SW] Failed to sync photos:', error);
-    throw error;
+  const abas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (abas.length === 0) {
+    // sem app aberto: rejeita para o navegador tentar de novo (a fila continua no aparelho)
+    throw new Error('Nenhuma aba aberta para enviar as fotos');
   }
-}
-
-/**
- * Upload a photo to Supabase Storage
- */
-async function uploadPhotoToSupabase(blob: Blob, bucket: string, path: string): Promise<boolean> {
-  try {
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-    const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-    if (!supabaseUrl || !supabaseKey) {
-      console.error('[SW] Missing Supabase credentials in environment');
-      return false;
-    }
-
-    // Upload to Supabase Storage using the REST API
-    const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${path}`;
-
-    const response = await fetch(uploadUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${supabaseKey}`,
-        'Content-Type': blob.type || 'application/octet-stream',
-      },
-      body: blob,
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[SW] Upload failed:', response.status, errorText);
-      return false;
-    }
-
-    console.log('[SW] Photo uploaded successfully to:', path);
-    return true;
-  } catch (error) {
-    console.error('[SW] Error uploading photo to Supabase:', error);
-    return false;
-  }
+  await notifyClients({ type: 'PHOTO_SYNC_REQUEST' });
 }
 
 /**
@@ -246,14 +156,6 @@ async function notifyClients(message: any): Promise<void> {
   } catch (error) {
     console.error('[SW] Error notifying clients:', error);
   }
-}
-
-/**
- * Convert base64 data URL to Blob
- */
-async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  const response = await fetch(dataUrl);
-  return response.blob();
 }
 
 // ===========================
@@ -277,17 +179,6 @@ self.addEventListener('message', (event) => {
       })
       .catch((error) => {
         console.error('[SW] Error queueing photo:', error);
-        event.ports[0]?.postMessage({ success: false, error: error.message });
-      });
-  }
-
-  if (event.data.type === 'TRIGGER_PHOTO_SYNC') {
-    syncPhotos()
-      .then(() => {
-        event.ports[0]?.postMessage({ success: true });
-      })
-      .catch((error) => {
-        console.error('[SW] Error triggering sync:', error);
         event.ports[0]?.postMessage({ success: false, error: error.message });
       });
   }

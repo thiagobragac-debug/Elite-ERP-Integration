@@ -44,6 +44,7 @@ import { ReproductionAlerts } from './components/ReproductionAlerts';
 import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
 import { ConcepcaoPorPainel } from './components/ConcepcaoPorPainel';
 import { DesmamaModal } from './components/DesmamaModal';
+import { CarenciaLeiteAviso } from './components/CarenciaLeiteAviso';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
@@ -54,6 +55,8 @@ import { ProtocolForm } from './ProtocolForm';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { salvarLoteReprodutivo } from '../../lib/reproducaoLote';
+import { abrirInvestigacaoDeAborto, contarAbortosRecentes } from '../../lib/abortoSanitario';
 
 interface ReproductionRecord {
   id: string;
@@ -227,6 +230,39 @@ export const ReproductionManagement: React.FC = () => {
 
   const tentativaRef = useRef<string>(crypto.randomUUID());
 
+  // BOV-B-06: aborto é suspeita sanitária (brucelose é de notificação obrigatória).
+  const oferecerInvestigacao = async (variaveis: any) => {
+    const fazendaId = variaveis.reproPayload?.fazenda_id || activeFarmId;
+    if (!fazendaId || !can('bovinocultura_sanidade', 'write')) {
+      return;
+    }
+    const data = variaveis.reproPayload.data_evento as string;
+    const recentes = await contarAbortosRecentes(activeTenantId as string, fazendaId, data);
+    const ok = await confirm({
+      title: 'Investigar o aborto?',
+      description:
+        (recentes >= 2
+          ? `ATENÇÃO: ${recentes} abortos nesta fazenda em 30 dias (possível surto). `
+          : '') +
+        'Abrir um caso clínico e agendar o exame (brucelose e leptospirose) na Sanidade? Considere colocar a matriz em quarentena (tela Animais).',
+      confirmText: 'Abrir caso e agendar exame',
+    });
+    if (!ok) {
+      return;
+    }
+    try {
+      await abrirInvestigacaoDeAborto({
+        tenantId: activeTenantId as string,
+        fazendaId,
+        animalId: variaveis.animalId,
+        data,
+      });
+      toast.success('Caso clínico aberto e exame pendente agendado na Sanidade.');
+    } catch (err: any) {
+      toast.error(`Não foi possível abrir a investigação: ${err.message}`);
+    }
+  };
+
   const saveReproMutation = useMutation({
     mutationFn: async ({ reproPayload, animalId, resultado, produtos }: any) => {
       // Evento NOVO: chave de idempotência por abertura do formulário + fila offline (reenviar não duplica).
@@ -289,8 +325,11 @@ export const ReproductionManagement: React.FC = () => {
       }
       return data;
     },
-    onSuccess: (resultado: any) => {
+    onSuccess: (resultado: any, variaveis: any) => {
       tentativaRef.current = crypto.randomUUID();
+      if (!resultado?.queued && !selectedEvent && variaveis?.resultado === 'Aborto') {
+        void oferecerInvestigacao(variaveis);
+      }
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
       setIsModalOpen(false);
@@ -395,6 +434,15 @@ export const ReproductionManagement: React.FC = () => {
     });
   };
 
+  // BOV-B-02: a mesma tentativa de lote reenvia a mesma chave (resposta perdida não duplica).
+  const tentativaLoteRef = useRef<{ conteudo: string; chave: string } | null>(null);
+  const chaveDaTentativa = (conteudo: string) => {
+    if (tentativaLoteRef.current?.conteudo !== conteudo) {
+      tentativaLoteRef.current = { conteudo, chave: `repro-lote:${crypto.randomUUID()}` };
+    }
+    return tentativaLoteRef.current.chave;
+  };
+
   const batchSaveReproMutation = useMutation({
     mutationFn: async (batchData: any[]) => {
       // UMA chamada, UMA transação: se qualquer matriz falhar, nada é gravado
@@ -410,6 +458,7 @@ export const ReproductionManagement: React.FC = () => {
         const prenha = ehPalpacao && resultado === 'Prenha';
         return {
           animal_id: d.animal_id,
+          brinco: d.brinco,
           tipo_evento: d.tipo_evento,
           data_evento: d.data_evento,
           resultado,
@@ -422,32 +471,64 @@ export const ReproductionManagement: React.FC = () => {
           ...(d.crias ? { crias: d.crias, cadastrar_crias: d.cadastrar_crias !== false } : {}),
           numero_fetos: null,
           periodo_secagem: d.tipo_evento === 'Secagem' ? (d.periodo_secagem ?? null) : null,
+          ...(d.partida_semen ? { partida_semen: d.partida_semen } : {}),
+          ...(d.metodo_cobertura ? { metodo_cobertura: d.metodo_cobertura } : {}),
+          ...(d.touro_animal_id ? { touro_animal_id: d.touro_animal_id } : {}),
         };
       });
-      const { error } = await supabase.rpc('register_reproduction_events_batch', {
-        p_eventos: eventos,
-        p_insert_payload: insertPayload,
-      });
-      if (error) {
-        throw error;
+
+      // Sem rede: cada matriz vai para a fila do aparelho, com chave própria.
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const lote = crypto.randomUUID();
+        for (const { animal_id, brinco, ...reproPayload } of eventos) {
+          await guardarEventoReprodutivo(
+            {
+              reproPayload,
+              animalId: animal_id,
+              resultado: reproPayload.resultado ?? '',
+              produtos: [],
+              insertPayload: insertPayload as Record<string, unknown>,
+              chave: `repro-lote:${lote}:${animal_id}`,
+            },
+            {
+              tenantId: activeTenantId as string,
+              label: `Evento reprodutivo · ${reproPayload.tipo_evento} · ${brinco ?? animal_id}`,
+              sentOnce: false,
+              motivo: 'Sem conexão',
+            }
+          );
+        }
+        return { queued: true, total: eventos.length };
       }
+
+      const total = await salvarLoteReprodutivo(eventos, {
+        insertPayload,
+        chaveDaTentativa,
+        podeForcar: can('bovinocultura_reproducao', 'approve'),
+        confirmar: (opcoes) => confirm(opcoes),
+      });
+      return { queued: false, total };
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
+      tentativaLoteRef.current = null;
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
       // O modal permanece aberto na etapa "Concluído" (o usuário fecha).
-      toast.success('✅ Lançamento em lote salvo!');
+      toast.success(
+        r.queued
+          ? 'Sem conexão: lote guardado no aparelho. Será enviado quando a rede voltar.'
+          : `✅ Lançamento em lote salvo (${r.total} matriz(es))!`
+      );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar lote reprodutivo: ${err.message}`);
+      toast.error(`❌ Erro ao salvar lote reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
 
   // Aguarda de verdade: o modal só mostra "Concluído" se o lote foi gravado e
-  // exibe erro (mantendo-se aberto) se falhou.
-  const handleBatchSubmit = async (batchData: any[]) => {
-    await batchSaveReproMutation.mutateAsync(batchData);
-  };
+  // exibe erro (mantendo-se aberto) se falhou. Devolve quantas matrizes entraram.
+  const handleBatchSubmit = async (batchData: any[]) =>
+    (await batchSaveReproMutation.mutateAsync(batchData)).total;
 
   const deleteReproMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -684,6 +765,23 @@ export const ReproductionManagement: React.FC = () => {
 
   // Busca, filtros e aba "Previsão de Partos" já vêm resolvidos do servidor
   // (paginados): `events` é exatamente o que deve ser exibido.
+
+  // BOV-B-19: a desmama se corrige na ficha do bezerro, não no evento da mãe.
+  const corrigirDesmama = async (item: any) => {
+    const { data } = await supabase
+      .from('animais')
+      .select('id')
+      .eq('tenant_id', activeTenantId as string)
+      .eq('brinco', item.id_cria)
+      .is('deleted_at', null)
+      .limit(1)
+      .maybeSingle();
+    if (data?.id) {
+      navigate(`/animal/${data.id}`);
+    } else {
+      toast.error(`Bezerro ${item.id_cria} não encontrado no cadastro.`);
+    }
+  };
 
   const resultadoCelula = (item: any) => {
     if (item.tipo_evento === 'Palpação' && item.resultado === 'Prenha') {
@@ -1007,6 +1105,8 @@ export const ReproductionManagement: React.FC = () => {
         />
       )}
 
+      <CarenciaLeiteAviso tenantId={activeTenantId} />
+
       <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
 
       {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
@@ -1171,6 +1271,15 @@ export const ReproductionManagement: React.FC = () => {
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
                     title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {item.tipo_evento === 'Desmama' && !!item.id_cria && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => void corrigirDesmama(item)}
+                    title="Corrigir desmama (abre o bezerro)"
                   >
                     <Edit3 size={18} />
                   </button>

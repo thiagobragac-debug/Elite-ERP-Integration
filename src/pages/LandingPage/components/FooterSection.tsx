@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { TauzeLogo } from './HeroSection';
+import { ABRIR_COOKIES_EVENT, temRastreador } from '../../../lib/consent';
 import { useSystemSettings } from '../../../contexts/SystemSettingsContext';
 
 const InstagramIcon: React.FC<{ size?: number }> = ({ size = 24 }) => (
@@ -121,7 +122,7 @@ export const FooterSection: React.FC = () => {
                 ((e.target as HTMLElement).style.color = 'rgb(var(--landing-text-main))')
               }
               onMouseLeave={(e) =>
-                ((e.target as HTMLElement).style.color = 'var(--landing-glass-35)')
+                ((e.target as HTMLElement).style.color = 'var(--landing-glass-60)')
               }
             >
               {l}
@@ -137,7 +138,7 @@ export const FooterSection: React.FC = () => {
               rel="noopener noreferrer"
               style={{ color: 'var(--landing-glass-60)', transition: 'color 0.2s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'rgb(var(--landing-text-main))')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-35)')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-60)')}
             >
               <InstagramIcon size={18} />
             </a>
@@ -150,7 +151,7 @@ export const FooterSection: React.FC = () => {
               rel="noopener noreferrer"
               style={{ color: 'var(--landing-glass-60)', transition: 'color 0.2s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'rgb(var(--landing-text-main))')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-35)')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-60)')}
             >
               <LinkedinIcon size={18} />
             </a>
@@ -163,7 +164,7 @@ export const FooterSection: React.FC = () => {
               rel="noopener noreferrer"
               style={{ color: 'var(--landing-glass-60)', transition: 'color 0.2s' }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'rgb(var(--landing-text-main))')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-35)')}
+              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--landing-glass-60)')}
             >
               <YoutubeIcon size={18} />
             </a>
@@ -180,6 +181,22 @@ export const FooterSection: React.FC = () => {
           >
             Privacidade
           </Link>
+          {temRastreador(settings) && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(ABRIR_COOKIES_EVENT))}
+              style={{
+                fontSize: 12,
+                color: 'var(--landing-glass-60)',
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+              }}
+            >
+              Preferências de cookies
+            </button>
+          )}
           {settings.landing_contact_email && (
             <a
               href={`mailto:${settings.landing_contact_email}`}

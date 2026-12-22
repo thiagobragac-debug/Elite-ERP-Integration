@@ -206,7 +206,7 @@ async function runAudit() {
   }
 
   // Generate report
-  const reportDir = path.join(__dirname, 'src', 'database', 'audit-reports');
+  const reportDir = path.join(__dirname, '..', 'src', 'database', 'audit-reports');
   if (!fs.existsSync(reportDir)) {
     fs.mkdirSync(reportDir, { recursive: true });
   }

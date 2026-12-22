@@ -64,6 +64,7 @@ import {
   Zap,
   Tag,
   History,
+  Ban,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -348,7 +349,17 @@ export const PurchaseOrder: React.FC = () => {
 
   const saveOrderMutation = useMutation({
     mutationFn: async (data: any) => {
-      const numeroPedido = String(data.order_number || '').trim();
+      let numeroPedido = String(data.order_number || '').trim();
+      // EST-04: número em branco num pedido novo é gerado pelo servidor, sem repetição.
+      if (!numeroPedido && !selectedOrder) {
+        const { data: proximo, error: eNum } = await supabase.rpc('rpc_pedido_proximo_numero');
+        if (eNum) {
+          throw eNum.code === 'PGRST202'
+            ? new Error('Informe o número do pedido (numeração automática ainda não disponível).')
+            : eNum;
+        }
+        numeroPedido = String(proximo);
+      }
       const payload = {
         numero_pedido: numeroPedido,
         fornecedor_id: data.supplier_id || null,
@@ -543,6 +554,42 @@ export const PurchaseOrder: React.FC = () => {
     deleteOrderMutation.mutate(id);
   };
 
+  // EST-05: encerrar o saldo de um pedido parcial ou cancelar um pedido sem nota, sempre com motivo.
+  const handleEncerrar = async (order: any) => {
+    const parcial = order.status === 'partial';
+    const motivo = window
+      .prompt(
+        parcial
+          ? 'Encerrar o saldo não entregue. Informe o motivo:'
+          : 'Cancelar o pedido. Informe o motivo:'
+      )
+      ?.trim();
+    if (!motivo) {
+      return;
+    }
+    let { error } = await supabase.rpc(
+      parcial ? 'rpc_pedido_encerrar_saldo' : 'rpc_pedido_cancelar',
+      { p_pedido: order.id, p_motivo: motivo }
+    );
+    if (error?.code === 'PGRST202') {
+      if (parcial) {
+        toast.error('Encerrar saldo ainda não está disponível neste banco (atualização pendente).');
+        return;
+      }
+      ({ error } = await supabase
+        .from('pedidos_compra')
+        .update({ status: 'cancelled' })
+        .eq('id', order.id)
+        .eq('tenant_id', activeTenantId));
+    }
+    if (error) {
+      toast.error(traduzErroAlcada(error.message) || error.message);
+      return;
+    }
+    toast.success(parcial ? 'Saldo encerrado.' : 'Pedido cancelado.');
+    queryClient.invalidateQueries({ queryKey: ['purchasing_orders'] });
+  };
+
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = orders.map((item) => ({
       Numero_Ordem: item.numero_pedido || '-',
@@ -664,7 +711,7 @@ export const PurchaseOrder: React.FC = () => {
         id: 'cancelado',
         date: order.created_at,
         title: 'Pedido cancelado',
-        subtitle: 'Aprovação recusada na Central de Aprovações',
+        subtitle: order.motivo_encerramento || 'Aprovação recusada na Central de Aprovações',
         value: 'CANCELADO',
         status: 'warning',
       });
@@ -697,17 +744,6 @@ export const PurchaseOrder: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
             {item.parceiros?.nome || 'N/A'}
-          </span>
-          <span
-            className="sub-meta"
-            style={{
-              color: '#94a3b8',
-              fontSize: '9px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-            }}
-          >
-            Homologado
           </span>
         </div>
       ),
@@ -1034,6 +1070,16 @@ export const PurchaseOrder: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              {((item.status === 'partial' && can('compras_pedidos', 'approve')) ||
+                (['ordered', 'pending_approval'].includes(item.status) && podeEscrever)) && (
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleEncerrar(item)}
+                  title={item.status === 'partial' ? 'Encerrar saldo' : 'Cancelar pedido'}
+                >
+                  <Ban size={18} />
+                </button>
+              )}
               {podeEscrever && (
                 <button
                   className="action-dot edit"

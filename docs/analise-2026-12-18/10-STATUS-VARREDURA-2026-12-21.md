@@ -204,3 +204,23 @@ Rastreabilidade (20270421500000): manejo em grupo passou a listar cada animal, e
 - Avisos de ganho de peso: conferidos no banco (entrada = 1, descartado = 1) e o texto coberto por teste.
 - Retenção de serviço: passou a ser rateável (20270421510000, aplicada). Nota de R$ 1.000 com ISS de R$ 50 leva
   R$ 1.000 ao custo, não R$ 950. Funrural segue fora. Não havia título de retenção lançado, então nenhum custo antigo muda.
+
+## Pendências de 22/12 — travas de servidor (APLICADAS com autorização do dono)
+
+- 20270421520000: solicitação de compra aprovada ou recusada volta para aprovação se for editada (EST-01); quem abriu não
+  aprova, exceto administrador (EST-02); lote com animais não é excluído nem encerrado pela API (BOV-A-04); parcelas da
+  nota de saída têm de fechar com o líquido (FIN-06); quem administra usuários sem ser administrador só concede o que tem
+  (ADM-05). Falta no ADM-05 a mesma conferência na função de convite (`admin-invite-user`).
+- 20270421530000: formulário de contato com consentimento registrado e limite de envios (LAN-13).
+
+## Rodada de pendências 22/12 — migrations 20270421520000 a 20270421550500 APLICADAS (autorizado pelo dono)
+
+- Feitos: BOV-A-02/03/06/17, BOV-B-02/05/06/07/08/09/10/11/15/16/19; EST-05/08/09/10/19/24, FIN-17/19,
+  FRO-05/08/18/20/22/23; LAN-04/05/10/13/17/18/19/24/25; ADM-02/09/11.
+- Parciais: EST-04 (falta justificar compra sem cotação), EST-20 (sem quarentena de lote), FRO-19 (sem botão de fechar
+  negócio), FRO-24, BOV-B-02 (hormônio/sêmen em lote depende do B-01).
+- Grandes, não iniciados: BOV-B-01, EST-06, EST-07, FIN-14, ADM-12.
+- Dependem do dono: publicar as funções `market-push-alerta` (FRO-20) e `admin-invite-user` (ADM-05); CAPTCHA ou hook de
+  login no Supabase (ADM-02); ECC mínimo e vínculo do calendário sanitário (BOV-B-19); limite para compra sem cotação;
+  subir `TERMS_VERSION` após o texto de privacidade novo.
+- Testes: 2.480 passando, lint, tipos, formato e build ok; testes de tela públicos 9/9.

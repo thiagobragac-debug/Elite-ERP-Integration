@@ -40,6 +40,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
 import { hojeBrasilia } from '../../utils/date';
+import { useConfirm } from '../../contexts/ConfirmContext';
 
 interface ReproductionFormProps {
   isOpen: boolean;
@@ -62,6 +63,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
+  const { confirm } = useConfirm();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const { diasGestacao, diasMinimosPosParto, idadeMinimaCoberturaMeses, pesoMinimoCoberturaKg } =
@@ -90,33 +92,22 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO")'
         );
 
-      query = applyFarmFilter(query);
+      // BOV-B-07: o sexo é filtrado NO SERVIDOR, antes do limite (senão os machos ocupam a lista).
+      query = applyFarmFilter(query).or(
+        'sexo.ilike.f%,sexo.ilike.misto,categoria.ilike.vaca,categoria.ilike.novilha'
+      );
 
       if (inputValue) {
         query = query.ilike('brinco', `%${inputValue}%`);
       }
 
-      const { data, error } = await query.limit(50);
+      const { data, error } = await query.order('brinco').limit(50);
       if (error) {
         throw error;
       }
 
       if (data) {
-        const females = data.filter((a) => {
-          if (!a.sexo) {
-            return false;
-          }
-          const s = a.sexo.toLowerCase();
-          return (
-            s.includes('femea') ||
-            s.includes('fêmea') ||
-            s === 'f' ||
-            s === 'misto' ||
-            a.categoria?.toLowerCase() === 'vaca' ||
-            a.categoria?.toLowerCase() === 'novilha'
-          );
-        });
-        return females.map((a) => ({
+        return data.map((a) => ({
           value: a.id,
           label: `${a.brinco} - ${a.raca || 'Sem Raça Especificada'}`,
         }));
@@ -604,9 +595,12 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         }
         if (
           faseAnimal !== 'Prenha' &&
-          !window.confirm(
-            'Esta matriz não consta como Prenha (sem toque positivo registrado). Registrar o parto mesmo assim?'
-          )
+          !(await confirm({
+            title: 'Matriz sem toque positivo',
+            description:
+              'Esta matriz não consta como Prenha (sem toque positivo registrado). Registrar o parto mesmo assim?',
+            confirmText: 'Registrar o parto',
+          }))
         ) {
           return;
         }
@@ -620,9 +614,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg;
       if (
         (jovem || leve) &&
-        !window.confirm(
-          `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${pesoAnimal} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`
-        )
+        !(await confirm({
+          title: 'Matriz abaixo do mínimo para cobertura',
+          description: `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${pesoAnimal} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`,
+          confirmText: 'Registrar a monta',
+        }))
       ) {
         return;
       }

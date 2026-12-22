@@ -2,6 +2,7 @@
 // Chamada só pelo banco (gatilho trg_market_alerts_push via pg_net), com o segredo no x-cron-key.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { podeReceber } from './permissao.ts';
 
 const NOMES: Record<string, string> = {
   boi_gordo_cepea: 'Boi Gordo (CEPEA)',
@@ -64,11 +65,31 @@ Deno.serve(async (req) => {
     return json({ success: false, error: 'alerta_nao_disparado' }, 404);
   }
 
-  // Avisa todos os navegadores inscritos do cliente (regra do dono: todos com aviso ativo; o criador entra junto).
-  const { data: inscricoes } = await supabase
+  // Avisa os navegadores inscritos de quem, hoje, pode ver o conteúdo (FRO-20): usuário ativo do cliente
+  // com acesso ao Mercado (e ao Financeiro no alerta de margem). Removido ou bloqueado não recebe.
+  const { data: todas } = await supabase
     .from('push_subscriptions')
-    .select('id, endpoint, p256dh, auth')
+    .select('id, user_id, endpoint, p256dh, auth')
     .eq('tenant_id', alerta.tenant_id);
+  const { data: perfis, error: errPerfis } = await supabase
+    .from('profiles')
+    .select('id, role, perfis_usuario(permissoes)')
+    .eq('tenant_id', alerta.tenant_id);
+  if (errPerfis) {
+    return json({ success: false, error: 'perfis_indisponiveis' }, 500);
+  }
+  const permitidos = new Set<string>();
+  for (const p of perfis ?? []) {
+    if (!podeReceber(p, alerta.tipo)) {
+      continue;
+    }
+    const { data: u } = await supabase.auth.admin.getUserById(p.id);
+    const bloqueadoAte = (u?.user as { banned_until?: string } | undefined)?.banned_until;
+    if (u?.user && !(bloqueadoAte && new Date(bloqueadoAte) > new Date())) {
+      permitidos.add(p.id);
+    }
+  }
+  const inscricoes = (todas ?? []).filter((s) => permitidos.has(s.user_id));
 
   const nome = NOMES[alerta.indicator] ?? alerta.indicator;
   const carga = JSON.stringify({

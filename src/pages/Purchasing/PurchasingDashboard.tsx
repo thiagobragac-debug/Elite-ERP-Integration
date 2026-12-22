@@ -61,6 +61,8 @@ import { supabase } from '../../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { fetchAllRows } from '../../utils/supabasePaging';
+import { economiaContratada, exposicaoCaixa, serieMensal } from './utils/dashboard';
 
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import {
@@ -74,6 +76,8 @@ import {
   Cell,
 } from 'recharts';
 
+const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export const PurchasingDashboard: React.FC = () => {
   const { activeFarm, activeTenantId, isGlobalMode, activeFarmId, applyFarmFilter } =
     useFarmFilter();
@@ -86,146 +90,115 @@ export const PurchasingDashboard: React.FC = () => {
   } = useQuery({
     queryKey: ['purchasing_dashboard_data', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let requestsQuery = supabase
-        .from('solicitacoes_compra')
-        .select('id, titulo, departamento, valor_estimado, status, prioridade')
-        .eq('tenant_id', activeTenantId)
-        .order('created_at', { ascending: false })
-        .limit(500);
-      let quotationsQuery = supabase
-        .from('mapas_cotacao')
-        .select('dados_fornecedores')
-        .eq('tenant_id', activeTenantId)
-        .order('created_at', { ascending: false })
-        .limit(500);
-      let ordersQuery = supabase
-        .from('pedidos_compra')
-        .select('valor_total, status, fornecedor_id, parceiros(nome)')
-        .eq('tenant_id', activeTenantId)
-        .order('created_at', { ascending: false })
-        .limit(500);
-      let invoicesQuery = supabase
-        .from('notas_entrada')
-        .select('id')
-        .eq('tenant_id', activeTenantId)
-        .limit(500);
+      const tabela = (nome: string, colunas: string) =>
+        fetchAllRows<any>((from, to) =>
+          applyFarmFilter(supabase.from(nome).select(colunas).eq('tenant_id', activeTenantId))
+            .order('created_at', { ascending: false })
+            .range(from, to)
+        );
 
-      requestsQuery = applyFarmFilter(requestsQuery);
-      quotationsQuery = applyFarmFilter(quotationsQuery);
-      ordersQuery = applyFarmFilter(ordersQuery);
-      invoicesQuery = applyFarmFilter(invoicesQuery);
-
-      const [requestsRes, quotationsRes, ordersRes, invoicesRes] = await Promise.all([
-        requestsQuery,
-        quotationsQuery,
-        ordersQuery,
-        invoicesQuery,
+      const [requests, quotations, orders, invoices, titulos, aprovacoes] = await Promise.all([
+        tabela(
+          'solicitacoes_compra',
+          'id, titulo, departamento, valor_estimado, status, prioridade, created_at'
+        ),
+        tabela('mapas_cotacao', 'dados_fornecedores, quantidade, created_at'),
+        tabela(
+          'pedidos_compra',
+          'id, valor_total, status, fornecedor_id, created_at, parceiros(nome)'
+        ),
+        tabela('notas_entrada', 'id, pedido_id, valor_total, divergencias, created_at'),
+        fetchAllRows<any>((from, to) =>
+          supabase
+            .from('contas_pagar')
+            .select('nota_entrada_id')
+            .eq('tenant_id', activeTenantId)
+            .not('nota_entrada_id', 'is', null)
+            .range(from, to)
+        ),
+        fetchAllRows<any>((from, to) =>
+          supabase
+            .from('approval_queue')
+            .select('created_at, approved_at')
+            .eq('tenant_id', activeTenantId)
+            .eq('reference_table', 'pedidos_compra')
+            .not('approved_at', 'is', null)
+            .range(from, to)
+        ),
       ]);
-
-      if (requestsRes.error) {
-        throw requestsRes.error;
-      }
-      if (quotationsRes.error) {
-        throw quotationsRes.error;
-      }
-      if (ordersRes.error) {
-        throw ordersRes.error;
-      }
-      if (invoicesRes.error) {
-        throw invoicesRes.error;
-      }
-
-      const requests = requestsRes.data || [];
-      const quotations = quotationsRes.data || [];
-      const orders = ordersRes.data || [];
-      const invoices = invoicesRes.data || [];
+      const pedidosValidos = orders.filter(
+        (o: any) => !['cancelled', 'canceled', 'rejected'].includes(o.status)
+      );
 
       // Funnel
       const funnel = [
         { name: 'Requisições', value: requests.length, color: '#6366f1' },
         { name: 'Cotações', value: quotations.length, color: '#3b82f6' },
-        { name: 'Pedidos (OC)', value: orders.length, color: '#10b981' },
+        { name: 'Pedidos (OC)', value: pedidosValidos.length, color: '#10b981' },
         { name: 'Recebidos', value: invoices.length, color: '#166534' },
       ];
 
-      // Saving
-      let totalSaving = 0;
-      quotations.forEach((q: any) => {
-        const bids = q.dados_fornecedores || q.suppliers || [];
-        if (bids.length > 1) {
-          const prices = bids
-            .map((b: any) => Number(b.price || b.preco || 0))
-            .filter((p: number) => p > 0);
-          totalSaving += Math.max(...prices) - Math.min(...prices);
-        }
-      });
-
-      const totalSpend = orders.reduce(
-        (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
-        0
+      const totalSaving = quotations.reduce((s: number, q: any) => s + economiaContratada(q), 0);
+      const pendingValue = exposicaoCaixa(orders, invoices);
+      const comTitulo = new Set(titulos.map((t: any) => t.nota_entrada_id));
+      const semTitulo = invoices.filter((n: any) => !comTitulo.has(n.id));
+      const comPedido = invoices.filter((n: any) => n.pedido_id);
+      const semDivergencia = comPedido.filter(
+        (n: any) => !n.divergencias || Object.keys(n.divergencias).length === 0
       );
-      const pendingValue = orders
-        .filter((o: any) => o.status !== 'received')
-        .reduce((acc: number, curr: any) => acc + Number(curr.valor_total || 0), 0);
+      const horas = aprovacoes.map(
+        (a: any) => (new Date(a.approved_at).getTime() - new Date(a.created_at).getTime()) / 3600000
+      );
+      const sla = horas.length ? horas.reduce((s, h) => s + h, 0) / horas.length : null;
 
       const computedStats = [
         {
-          label: 'Saving Acumulado',
-          value: totalSaving > 0 ? `R$ ${totalSaving.toLocaleString('pt-BR')}` : '---',
+          label: 'Saving Contratado',
+          value: totalSaving !== 0 ? moeda(totalSaving) : '---',
           icon: TrendingDown,
           color: '#10b981',
           progress: totalSaving > 0 ? 100 : 0,
-          change: 'Economia Real',
+          change: 'Média das propostas x contratada',
           trend: 'down' as const,
-          sparkline:
-            totalSaving > 0
-              ? [
-                  { value: Math.round(totalSaving * 0.45) },
-                  { value: Math.round(totalSaving * 0.55) },
-                  { value: Math.round(totalSaving * 0.65) },
-                  { value: Math.round(totalSaving * 0.75) },
-                  { value: Math.round(totalSaving * 0.85) },
-                  { value: Math.round(totalSaving * 0.92) },
-                  { value: Math.round(totalSaving), label: 'Hoje' },
-                ]
-              : [],
+          sparkline: serieMensal(quotations, (q: any) => q.created_at, economiaContratada),
         },
         {
           label: 'Exposição de Caixa',
-          value: pendingValue > 0 ? `R$ ${(pendingValue / 1000).toFixed(1)}k` : '---',
+          value: pendingValue > 0 ? moeda(pendingValue) : '---',
           icon: DollarSign,
           color: '#3b82f6',
-          progress: totalSpend > 0 ? (pendingValue / totalSpend) * 100 : 0,
-          change: 'Pedidos Abertos',
-          sparkline:
-            pendingValue > 0
-              ? [
-                  { value: Math.round(pendingValue * 0.5) },
-                  { value: Math.round(pendingValue * 0.6) },
-                  { value: Math.round(pendingValue * 0.7) },
-                  { value: Math.round(pendingValue * 0.78) },
-                  { value: Math.round(pendingValue * 0.86) },
-                  { value: Math.round(pendingValue * 0.93) },
-                  { value: Math.round(pendingValue), label: 'Hoje' },
-                ]
-              : [],
-        },
-        {
-          label: 'Agilidade de Fluxo',
-          value: '---',
-          icon: Clock,
-          color: '#f59e0b',
-          progress: 0,
-          change: 'SLA Aprovação',
+          progress: pendingValue > 0 ? 100 : 0,
+          change: 'Saldo a receber dos pedidos',
           sparkline: [],
         },
         {
-          label: 'Acuracidade Orç.',
-          value: '---',
+          label: 'Agilidade de Fluxo',
+          value:
+            sla === null ? '---' : sla < 48 ? `${sla.toFixed(0)} h` : `${(sla / 24).toFixed(1)} d`,
+          icon: Clock,
+          color: '#f59e0b',
+          progress: 0,
+          change: 'Tempo médio de aprovação',
+          sparkline: [],
+        },
+        {
+          label: 'Acuracidade NF x Pedido',
+          value: comPedido.length
+            ? `${((semDivergencia.length / comPedido.length) * 100).toFixed(0)}%`
+            : '---',
           icon: Target,
           color: '#166534',
-          progress: 0,
-          change: 'Real vs Planejado',
+          progress: comPedido.length ? (semDivergencia.length / comPedido.length) * 100 : 0,
+          change: 'Notas sem divergência',
+          sparkline: [],
+        },
+        {
+          label: 'Notas sem Título a Pagar',
+          value: invoices.length ? semTitulo.length : '---',
+          icon: FileText,
+          color: '#ef4444',
+          progress: invoices.length ? (semTitulo.length / invoices.length) * 100 : 0,
+          change: moeda(semTitulo.reduce((s: number, n: any) => s + Number(n.valor_total || 0), 0)),
           sparkline: [],
         },
       ];
@@ -242,7 +215,7 @@ export const PurchasingDashboard: React.FC = () => {
 
       // Top Suppliers - using data from JOIN
       const supMap: Record<string, number> = {};
-      orders.forEach((o: any) => {
+      pedidosValidos.forEach((o: any) => {
         const name = o.parceiros?.nome || 'N/A';
         supMap[name] = (supMap[name] || 0) + Number(o.valor_total || 0);
       });
@@ -337,7 +310,7 @@ export const PurchasingDashboard: React.FC = () => {
       <style>{`
         .next-gen-kpi-grid {
           display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
+          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
           gap: 20px !important;
           margin-bottom: 32px !important;
         }
@@ -371,9 +344,6 @@ export const PurchasingDashboard: React.FC = () => {
                 <BarChart2 size={20} className="section-icon" style={{ color: '#6366f1' }} />
                 <h3>Funil de Suprimentos</h3>
               </div>
-              <span className="header-meta" style={{ color: '#10b981', background: '#10b98115' }}>
-                SAÚDE: ÓTIMA
-              </span>
             </div>
 
             <div

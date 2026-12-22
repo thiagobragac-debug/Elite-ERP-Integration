@@ -2,14 +2,14 @@
  * Eventos de funil da landing (cadastro, plano escolhido, WhatsApp, lead).
  * Só dispara depois do aceite de cookies de medição, e só se houver Analytics/Pixel configurado.
  */
-const CONSENT_KEY = '@tauze_cookie_consent';
+import { lerConsentimento } from './consent';
 
 type GtagFn = (cmd: 'event', nome: string, params?: Record<string, unknown>) => void;
 type FbqFn = (cmd: 'trackCustom', nome: string, params?: Record<string, unknown>) => void;
 
 export const trackLanding = (evento: string, params: Record<string, unknown> = {}): void => {
   try {
-    if (localStorage.getItem(CONSENT_KEY) !== 'all') {
+    if (lerConsentimento() !== 'all') {
       return;
     }
     const w = window as unknown as { gtag?: GtagFn; fbq?: FbqFn };

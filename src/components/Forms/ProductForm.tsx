@@ -137,6 +137,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       armazenagem: '',
       exige_receita: false,
       tipo_combustivel: '',
+      categoria_mercado: '',
       codigo_servico_lc116: '',
       codigo_tributacao_nacional: '',
       cnae_associado: '',
@@ -412,6 +413,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         armazenagem: initialData.armazenagem || '',
         exige_receita: !!initialData.exige_receita,
         tipo_combustivel: initialData.tipo_combustivel || '',
+        categoria_mercado: initialData.categoria_mercado || '',
         codigo_servico_lc116: initialData.codigo_servico_lc116 || '',
         codigo_tributacao_nacional: initialData.codigo_tributacao_nacional || '',
         cnae_associado: initialData.cnae_associado || '',
@@ -1184,6 +1186,22 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 No abastecimento, Arla e lubrificante não entram na média de consumo, e o
                 combustível é conferido com o cadastro da máquina.
               </span>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="categoria-mercado">
+                Categoria para o Mercado
+              </label>
+              <select
+                id="categoria-mercado"
+                className="tauze-input"
+                value={formData.categoria_mercado}
+                onChange={(e) => setFormData({ ...formData, categoria_mercado: e.target.value })}
+              >
+                <option value="">Deduzir pelo nome</option>
+                <option value="MILHO_GRAO">Milho em grão</option>
+                <option value="RACAO">Ração</option>
+                <option value="OUTRO">Não entra nos indicadores</option>
+              </select>
             </div>
           </div>
         </section>

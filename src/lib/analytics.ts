@@ -1,8 +1,42 @@
 import type { PostHog } from 'posthog-js';
+import { CONSENT_EVENT, lerConsentimento } from './consent';
 
 // posthog-js (~200 KB) sai do bundle inicial: é carregado sob demanda em initAnalytics().
 let posthog: PostHog | null = null;
 let pendingIdentity: { id: string; email: string; tenant_id: string } | null = null;
+
+/** Opt-in feito dentro do sistema (Perfil), para quem não passou pelo aviso da landing. */
+const OPT_IN_KEY = 'analytics_opted_in';
+let ouvindoConsentimento = false;
+
+/** Só há análise de uso com aceite explícito e sem opt-out posterior. */
+const analiseAutorizada = (): boolean =>
+  localStorage.getItem('analytics_opted_out') !== 'true' &&
+  (lerConsentimento() === 'all' || localStorage.getItem(OPT_IN_KEY) === 'true');
+
+/** Liga ou desliga o PostHog quando a escolha no aviso de cookies muda. */
+function ouvirConsentimento(): void {
+  if (ouvindoConsentimento) {
+    return;
+  }
+  ouvindoConsentimento = true;
+  window.addEventListener(CONSENT_EVENT, (e) => {
+    if ((e as CustomEvent).detail === 'all') {
+      localStorage.removeItem('analytics_opted_out');
+      if (posthog?.__loaded) {
+        posthog.opt_in_capturing();
+      } else {
+        void initAnalytics();
+      }
+    } else {
+      localStorage.removeItem(OPT_IN_KEY);
+      pendingIdentity = null;
+      if (posthog?.__loaded) {
+        posthog.opt_out_capturing();
+      }
+    }
+  });
+}
 
 /**
  * PostHog Analytics Configuration
@@ -56,10 +90,9 @@ export async function initAnalytics(): Promise<void> {
     return;
   }
 
-  // Check if user has opted out
-  const hasOptedOut = localStorage.getItem('analytics_opted_out') === 'true';
-  if (hasOptedOut) {
-    // User opted out - silent skip
+  // LGPD: nada é carregado sem aceite; se a pessoa aceitar depois, o ouvinte inicia.
+  ouvirConsentimento();
+  if (!analiseAutorizada()) {
     return;
   }
 
@@ -235,6 +268,7 @@ export function identifyUser(user: { id: string; email: string; tenant_id: strin
  * resetUser();
  */
 export function resetUser(): void {
+  pendingIdentity = null;
   if (!posthog?.__loaded) {
     return;
   }
@@ -256,6 +290,7 @@ export function resetUser(): void {
  */
 export function optOutAnalytics(): void {
   localStorage.setItem('analytics_opted_out', 'true');
+  localStorage.removeItem(OPT_IN_KEY);
 
   if (posthog?.__loaded) {
     try {
@@ -276,6 +311,7 @@ export function optOutAnalytics(): void {
  */
 export function optInAnalytics(): void {
   localStorage.removeItem('analytics_opted_out');
+  localStorage.setItem(OPT_IN_KEY, 'true');
 
   if (posthog?.__loaded) {
     try {
@@ -283,13 +319,15 @@ export function optInAnalytics(): void {
     } catch (error) {
       console.error('[PostHog] Failed to opt in:', error);
     }
+  } else {
+    void initAnalytics();
   }
 }
 
 /**
- * Check if user has opted out of analytics
- * @returns true if user has opted out
+ * Check if analytics is off for this browser
+ * @returns true if the user opted out or never consented
  */
 export function hasOptedOut(): boolean {
-  return localStorage.getItem('analytics_opted_out') === 'true';
+  return !analiseAutorizada();
 }

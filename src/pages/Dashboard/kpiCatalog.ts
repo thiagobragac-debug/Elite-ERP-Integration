@@ -423,7 +423,7 @@ export const KPI_CATALOGO: KpiDef[] = [
       if (produzida === null) {
         return SEM_DADO('Sem @ produzida ainda: pesar os lotes', '#16a34a', emEstoque);
       }
-      const cot = d.cotacao?.value ?? null;
+      const cot = d.precoPraca?.valor ?? d.cotacao?.value ?? null;
       return {
         value: fmtMoeda(produzida),
         subtitle: emEstoque ?? 'Custo sem a compra do animal ÷ @ ganhas',
@@ -461,7 +461,13 @@ export const KPI_CATALOGO: KpiDef[] = [
       }
       return {
         value: fmtMoeda(v.valor),
-        subtitle: `${fmtNum(v.arrobas)} @ de carcaça × ${fmtMoeda(d.cotacao?.value ?? 0)}`,
+        subtitle: `${fmtNum(v.arrobas)} @ de carcaça × ${fmtMoeda(d.precoPraca?.valor ?? d.cotacao?.value ?? 0)}${
+          d.precoPraca
+            ? d.precoPraca.semBase
+              ? ' (CEPEA SP, sem base cadastrada)'
+              : ' (preço da praça)'
+            : ''
+        }`,
         change:
           v.semPeso > 0
             ? `Faltam ${v.semPeso} ${v.semPeso === 1 ? 'animal' : 'animais'} sem peso`

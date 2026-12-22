@@ -157,6 +157,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     };
   }, [isOpen, activeTenantId]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
+  const [motivoSemTitulo, setMotivoSemTitulo] = useState('');
   // Parcelas e vencimentos que o emitente informou no XML (<cobr><dup>).
   const [duplicatasXml, setDuplicatasXml] = useState<{ dVenc: string; vDup: number }[]>([]);
   // Impostos destacados no XML (ICMS, IPI, PIS, COFINS, ST e, se houver, CBS/IBS).
@@ -977,6 +978,16 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       toast.error('Informe a data de emissão.');
       return;
     }
+    // EST-08: nota sem título a pagar precisa dizer por quê (já paga ou outro meio).
+    if (
+      !isEdit &&
+      !formData.generate_financial &&
+      !isFinancialDisabledByOrder &&
+      !motivoSemTitulo.trim()
+    ) {
+      toast.error('Sem título a pagar: informe o motivo (já paga ou outro meio).');
+      return;
+    }
     if (!isEdit) {
       if (items.some((i) => i.unidade_pendente)) {
         toast.error(
@@ -1035,6 +1046,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         desconto: parseFloat(formData.discount) || 0,
         itens: items,
         installmentsList,
+        ...(!formData.generate_financial && motivoSemTitulo.trim()
+          ? {
+              description: [formData.description, `Sem título a pagar: ${motivoSemTitulo.trim()}`]
+                .filter(Boolean)
+                .join(' | '),
+            }
+          : {}),
         impostos_xml: impostosXml,
         iss_retido: isServiceInvoice ? parseFloat(formData.iss_retido) || 0 : 0,
         irrf_retido: isServiceInvoice ? federal(formData.irrf_retido) : 0,
@@ -2418,6 +2436,21 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   </span>
                 </label>
               </div>
+
+              {!formData.generate_financial && !isFinancialDisabledByOrder && !isEdit && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="motivo-sem-titulo">
+                    Motivo de não gerar título *
+                  </label>
+                  <input
+                    id="motivo-sem-titulo"
+                    className="tauze-input"
+                    placeholder="Ex.: já paga em dinheiro, adiantamento..."
+                    value={motivoSemTitulo}
+                    onChange={(e) => setMotivoSemTitulo(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
             {formData.payment_condition === 'prazo' && installmentsList.length > 0 && (

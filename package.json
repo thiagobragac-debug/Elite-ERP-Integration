@@ -25,7 +25,7 @@
     "test:e2e:debug": "playwright test --debug",
     "clean": "rimraf dist coverage node_modules/.vite",
     "healthcheck": "node scripts/healthcheck.js",
-    "audit:rls": "node audit-rls.cjs",
+    "audit:rls": "node scripts/audit-rls.cjs",
     "audit:rls:manual": "echo 'See: src/database/audit-manual-steps.md for manual audit instructions'",
     "optimize:images": "node scripts/optimize-images.cjs",
     "check:a11y": "node scripts/accessibility-checker.cjs",

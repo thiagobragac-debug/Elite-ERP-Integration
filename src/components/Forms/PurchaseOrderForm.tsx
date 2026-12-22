@@ -359,7 +359,8 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // O botão do painel não dispara a validação nativa (`required`): confere aqui.
-    if (!String(formData.order_number || '').trim()) {
+    // Pedido novo sem número: o servidor numera (EST-04). Na edição o número é obrigatório.
+    if (initialData && !String(formData.order_number || '').trim()) {
       toast.error('Informe o número do pedido.');
       return;
     }
@@ -507,10 +508,10 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
             <input
               className="tauze-input"
               type="text"
-              placeholder="Ex: OC-2024-001..."
+              placeholder="Automático se vazio"
               value={formData.order_number}
               onChange={(e) => setFormData({ ...formData, order_number: e.target.value })}
-              required
+              required={!!initialData}
             />
           </div>
         </div>

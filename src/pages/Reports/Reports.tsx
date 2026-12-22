@@ -25,7 +25,7 @@ import { ReportViewer } from './components/ReportViewer';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
-import { fetchReportDataById } from '../../hooks/useReportData';
+import { fetchReportForExport } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
@@ -138,14 +138,10 @@ export const Reports: React.FC = () => {
         data,
         columns,
         error: erroDados,
-      } = await fetchReportDataById(
-        report.id,
-        activeTenantId || '',
-        activeFarmId || undefined,
-        1,
-        10000,
-        { dateStart: (periodoRel as any).dateStart, dateEnd: (periodoRel as any).dateEnd }
-      );
+      } = await fetchReportForExport(report.id, activeTenantId || '', activeFarmId || undefined, {
+        dateStart: (periodoRel as any).dateStart,
+        dateEnd: (periodoRel as any).dateEnd,
+      });
 
       if (erroDados) {
         toast.error(`Não foi possível gerar o relatório: ${erroDados}`);

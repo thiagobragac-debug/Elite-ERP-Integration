@@ -322,7 +322,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                 className="btn-primary"
                 style={{ fontSize: 16, padding: '17px 36px' }}
               >
-                <span>💬</span>
+                <span aria-hidden="true">💬</span>
                 <span>Falar no WhatsApp</span>
               </a>
             )}
@@ -352,7 +352,10 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                   gap: 6,
                 }}
               >
-                <span style={{ color: 'rgb(var(--landing-brand))' }}>✓</span> {t}
+                <span aria-hidden="true" style={{ color: 'rgb(var(--landing-brand))' }}>
+                  ✓
+                </span>{' '}
+                {t}
               </span>
             ))}
           </div>

@@ -581,7 +581,7 @@ export const FleetManagement: React.FC = () => {
     const isConfirmed = await confirm({
       title: 'Atenção',
       description:
-        'Excluir este ativo? Abastecimentos, ordens de serviço e apontamentos ligados a ele deixam de aparecer na máquina. Não dá para desfazer.',
+        'Só é possível excluir máquina sem nenhum registro. Máquinas com histórico não podem ser excluídas: dê baixa (Inativa). A exclusão não pode ser desfeita.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',

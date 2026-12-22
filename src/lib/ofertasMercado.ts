@@ -5,6 +5,8 @@ export interface OfertaConta {
   preco: number;
   prazo_dias: number;
   distancia_km?: number | null;
+  /** false = preço sujeito à retenção de Funrural/Senar */
+  livre_de_retencao?: boolean | null;
 }
 
 /** Frete em R$ por arroba: distância × R$/km ÷ @ da carga. Null sem os três dados. */
@@ -27,10 +29,13 @@ export function valorLiquido(
   o: OfertaConta,
   taxaMensalPct: number,
   reaisPorKm: number | null | undefined,
-  arrobasDaCarga: number | null | undefined
+  arrobasDaCarga: number | null | undefined,
+  /** alíquota (%) de Funrural/Senar da empresa na venda; só incide em oferta com retenção (FRO-19) */
+  retencaoPct?: number | null
 ): number {
   const frete = freteDaArroba(o.distancia_km, reaisPorKm, arrobasDaCarga);
-  return valorAVista(o, taxaMensalPct) - (frete ?? 0);
+  const retencao = o.livre_de_retencao === false ? Number(retencaoPct) || 0 : 0;
+  return valorAVista(o, taxaMensalPct) * (1 - retencao / 100) - (frete ?? 0);
 }
 
 export interface OfertaHistorico extends OfertaConta {

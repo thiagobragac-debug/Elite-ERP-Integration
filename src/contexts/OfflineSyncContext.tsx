@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import toast from 'react-hot-toast';
 import { get, set, createStore } from 'idb-keyval';
 import { supabase } from '../lib/supabase';
-import { listenToServiceWorkerMessages } from '../lib/photoSync';
+import { iniciarEnvioDeFotos, listenToServiceWorkerMessages } from '../lib/photoSync';
 
 interface QueuedOperation {
   id: string;
@@ -313,6 +313,9 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
     }
   }, [queuedOperations.length]);
+
+  // Fotos tiradas sem sinal sobem com a sessão do usuário (ADM-09)
+  useEffect(() => iniciarEnvioDeFotos(), []);
 
   // Listen for service worker photo sync messages
   useEffect(() => {

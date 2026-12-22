@@ -1,20 +1,44 @@
-import React from 'react';
+import React, { useState } from 'react';
+import type { ItemTicker } from '../hooks/useLandingPageData';
 
 interface TickerSectionProps {
-  tickerData: [string, string, string, boolean][];
+  tickerData: ItemTicker[];
 }
 
 export const TickerSection: React.FC<TickerSectionProps> = ({ tickerData }) => {
+  const [pausado, setPausado] = useState(false);
   return (
     <div
+      className={`lp-ticker${pausado ? ' pausado' : ''}`}
       style={{
+        position: 'relative',
         background: 'rgba(var(--landing-brand),0.07)',
         borderBottom: '1px solid rgba(var(--landing-brand),0.12)',
         overflow: 'hidden',
         height: 36,
       }}
     >
+      <button
+        type="button"
+        onClick={() => setPausado((p) => !p)}
+        aria-label={pausado ? 'Retomar o letreiro de cotações' : 'Pausar o letreiro de cotações'}
+        style={{
+          position: 'absolute',
+          right: 0,
+          top: 0,
+          height: '100%',
+          width: 36,
+          zIndex: 1,
+          border: 'none',
+          background: 'rgb(var(--landing-bg-main))',
+          color: 'rgb(var(--landing-text-main))',
+          cursor: 'pointer',
+        }}
+      >
+        {pausado ? '▶' : '❚❚'}
+      </button>
       <div
+        className="lp-ticker-trilho"
         style={{
           display: 'flex',
           animation: 'ticker-scroll 28s linear infinite',
@@ -26,6 +50,8 @@ export const TickerSection: React.FC<TickerSectionProps> = ({ tickerData }) => {
         {[...Array(2)].map((_, r) => (
           <div
             key={r}
+            // a segunda cópia existe só para a rolagem contínua
+            aria-hidden={r === 1 ? true : undefined}
             style={{
               display: 'flex',
               gap: 40,
@@ -34,9 +60,10 @@ export const TickerSection: React.FC<TickerSectionProps> = ({ tickerData }) => {
               height: '100%',
             }}
           >
-            {tickerData.map(([label, val, chg, up], i) => (
+            {tickerData.map(([label, val, chg, up, fonte], i) => (
               <span
                 key={i}
+                title={fonte}
                 style={{
                   fontSize: 11,
                   fontWeight: 700,

@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useConfirm } from '../../../contexts/ConfirmContext';
 import { chunk } from '../../../utils/supabasePaging';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { formatDateBR } from '../../../utils/date';
@@ -75,6 +76,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
 }) => {
   const { activeTenantId, activeFarmId } = useFarmFilter();
   const { can } = usePermissions();
+  const { confirm } = useConfirm();
   const podeEscrever = can('bovinocultura_reproducao', 'write');
   const [dataRealizada, setDataRealizada] = useState(hojeLocal());
   const [notas, setNotas] = useState('');
@@ -355,7 +357,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
       : erroFarmacos || erroDiag;
 
   const executeMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (forcar: boolean) => {
       if (!etapa || !protocolo) {
         return null;
       }
@@ -381,6 +383,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     dias_gestacao: d.resultado === 'Prenha' && d.dias ? Number(d.dias) : null,
                     metodo,
                     tecnico: tecnicoDiag.trim() || null,
+                    ...(forcar ? { forcar: true } : {}),
                   },
                 ];
               })
@@ -418,7 +421,23 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
       }
       onSuccess();
     },
-    onError: (err: any) => {
+    onError: async (err: any, forcado: boolean) => {
+      // BOV-B-09: toque antes do mínimo do método; quem tem aprovação pode forçar.
+      if (
+        !forcado &&
+        String(err?.message ?? '').includes('lançar forçado') &&
+        can('bovinocultura_reproducao', 'approve')
+      ) {
+        const ok = await confirm({
+          title: 'Lançar fora da regra?',
+          description: `${err.message}\n\nVocê tem permissão de aprovação. Confira o brinco e a data antes de forçar.`,
+          confirmText: 'Lançar mesmo assim',
+        });
+        if (ok) {
+          executeMutation.mutate(true);
+        }
+        return;
+      }
       console.error('Erro ao executar etapa:', err);
       toast.error(`Não foi possível registrar a etapa: ${err?.message || 'erro desconhecido'}`);
     },
@@ -997,7 +1016,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
               className="primary-btn"
               style={{ flex: 1 }}
               disabled={executeMutation.isPending || !!bloqueio}
-              onClick={() => executeMutation.mutate()}
+              onClick={() => executeMutation.mutate(false)}
             >
               {executeMutation.isPending
                 ? 'Salvando...'

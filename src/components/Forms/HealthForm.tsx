@@ -41,6 +41,7 @@ import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 
@@ -199,19 +200,21 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         return;
       }
 
-      // 1. Fetch Animals
-      const { data: animalData } = await applyFarmFilter(
-        supabase
-          .from('animais')
-          .select('id, brinco, raca, categoria, sexo, peso_atual, data_ultima_pesagem')
-          .eq('tenant_id', activeTenantId)
-          // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
-          .or('status.ilike.ativo,status.ilike.quarentena')
-          .is('deleted_at', null)
+      // 1. Fetch Animals — BOV-B-11: todas as páginas (o PostgREST corta em 1.000 linhas).
+      const animalData = await fetchAllRows<any>((from, to) =>
+        applyFarmFilter(
+          supabase
+            .from('animais')
+            .select('id, brinco, raca, categoria, sexo, peso_atual, data_ultima_pesagem')
+            .eq('tenant_id', activeTenantId)
+            // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
+            .or('status.ilike.ativo,status.ilike.quarentena')
+            .is('deleted_at', null)
+        )
+          .order('id')
+          .range(from, to)
       );
-      if (animalData) {
-        setAnimals(animalData);
-      }
+      setAnimals(animalData);
 
       // 2. Fetch Lots
       const { data: loteData } = await applyFarmFilter(
@@ -809,9 +812,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     setLoteSearchQuery('');
   };
 
-  const filteredAnimals = animals.filter((a) =>
-    a.brinco?.toLowerCase().includes(animalSearchQuery.toLowerCase())
-  );
+  const filteredAnimals = animals
+    .filter((a) => a.brinco?.toLowerCase().includes(animalSearchQuery.toLowerCase()))
+    .slice(0, 100);
 
   const filteredLots = lots.filter((l) =>
     l.nome?.toLowerCase().includes(loteSearchQuery.toLowerCase())

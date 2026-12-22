@@ -384,3 +384,21 @@ describe('importação do Financeiro (regime de caixa)', () => {
     expect(erroColunaAusente({ code: '23505', message: 'duplicate key' })).toBe(false);
   });
 });
+
+describe('código do imóvel fixo (FIN-17)', () => {
+  it('excluir uma fazenda não renumera as demais', () => {
+    const { codPorFazenda } = mapearImoveis(
+      [
+        { id: 'b', created_at: '2026-02-01', lcdpr_cod_imovel: 2 },
+        { id: 'c', created_at: '2026-03-01', lcdpr_cod_imovel: 3 },
+        { id: 'novo', created_at: '2026-04-01' },
+      ],
+      []
+    );
+    expect([...codPorFazenda.entries()]).toEqual([
+      ['b', 2],
+      ['c', 3],
+      ['novo', 1],
+    ]);
+  });
+});

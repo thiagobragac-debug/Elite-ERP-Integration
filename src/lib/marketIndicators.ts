@@ -370,7 +370,12 @@ export interface ItemEstoquePreco {
   unidade_medida: string | null;
   custo_medio: number | null;
   estoque_atual: number | null;
+  /** FRO-23: informada no cadastro do item; quando vazia, deduz pelo nome. */
+  categoria_mercado?: string | null;
 }
+
+/** Itens que têm o nome parecido mas são outro produto. Só vale para item sem categoria informada. */
+const NOME_ENGANOSO = /semente|silagem|bezerr/i;
 
 /**
  * Custo médio ponderado pelo saldo (R$ por unidade de estoque) dos itens cujo nome casa com `padrao` (milho, ração).
@@ -379,13 +384,17 @@ export interface ItemEstoquePreco {
  */
 export function custoMedioEstoque(
   itens: ItemEstoquePreco[],
-  padrao: RegExp
+  padrao: RegExp,
+  categoria?: 'MILHO_GRAO' | 'RACAO'
 ): { valor: number; unidade: string; itens: number } | null {
   const porUnidade = new Map<string, { custo: number; saldo: number; n: number }>();
   for (const it of itens) {
     const saldo = Number(it.estoque_atual);
     const custo = Number(it.custo_medio);
-    if (!it.nome || !padrao.test(it.nome) || !(saldo > 0) || !(custo > 0)) {
+    const casa = it.categoria_mercado
+      ? it.categoria_mercado === categoria
+      : !!it.nome && padrao.test(it.nome) && !(categoria && NOME_ENGANOSO.test(it.nome));
+    if (!casa || !(saldo > 0) || !(custo > 0)) {
       continue;
     }
     const un = (it.unidade_medida ?? '').trim() || 'un.';

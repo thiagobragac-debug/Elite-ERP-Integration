@@ -62,6 +62,7 @@ async function comPaginas<T>(
 export const FleetDashboard: React.FC = () => {
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, activeTenantId } =
     useFarmFilter();
+  const { userProfile } = useTenant();
   const navigate = useNavigate();
 
   const { data: dashboardData, isLoading: loading } = useQuery({
@@ -373,6 +374,11 @@ export const FleetDashboard: React.FC = () => {
           <p className="page-subtitle">
             Disponibilidade da frota, custos lançados e máquinas que pedem atenção.
           </p>
+          {isGlobalMode && (userProfile as any)?.fazendas_permitidas?.length > 0 && (
+            <p className="page-subtitle" role="note">
+              Os totais consideram apenas as fazendas liberadas para o seu usuário.
+            </p>
+          )}
         </div>
         <div className="page-actions">
           <button className="glass-btn primary" onClick={() => navigate('/relatorios')}>

@@ -9,6 +9,7 @@ import {
   optInAnalytics,
   hasOptedOut,
 } from './analytics';
+import { gravarConsentimento } from './consent';
 
 // Mock PostHog module
 vi.mock('posthog-js', () => ({
@@ -29,6 +30,7 @@ describe('PostHog Analytics Configuration', () => {
   beforeAll(async () => {
     import.meta.env.VITE_POSTHOG_KEY = 'phc_test_key_123';
     import.meta.env.PROD = true;
+    localStorage.setItem('@tauze_cookie_consent', 'all');
     await initAnalytics();
   });
 
@@ -87,9 +89,31 @@ describe('PostHog Analytics Configuration', () => {
       expect(posthog.init).not.toHaveBeenCalled();
     });
 
+    it('não inicia sem consentimento, nem com "só essenciais" (LAN-04)', async () => {
+      import.meta.env.VITE_POSTHOG_KEY = 'phc_test_key_123';
+      import.meta.env.PROD = true;
+
+      await initAnalytics();
+      localStorage.setItem('@tauze_cookie_consent', 'essential');
+      await initAnalytics();
+
+      expect(posthog.init).not.toHaveBeenCalled();
+    });
+
+    it('inicia quando a pessoa aceita no aviso depois do carregamento', async () => {
+      import.meta.env.VITE_POSTHOG_KEY = 'phc_test_key_123';
+      import.meta.env.PROD = true;
+      await initAnalytics();
+
+      gravarConsentimento('all');
+
+      await vi.waitFor(() => expect(posthog.init).toHaveBeenCalled());
+    });
+
     it('should initialize in production with correct configuration', async () => {
       import.meta.env.VITE_POSTHOG_KEY = 'phc_test_key_123';
       import.meta.env.PROD = true;
+      localStorage.setItem('@tauze_cookie_consent', 'all');
 
       await initAnalytics();
 
@@ -330,11 +354,17 @@ describe('PostHog Analytics Configuration', () => {
       expect(hasOptedOut()).toBe(true);
     });
 
+    it('should return true when there was no consent', () => {
+      expect(hasOptedOut()).toBe(true);
+    });
+
     it('should return false when user has not opted out', () => {
+      localStorage.setItem('@tauze_cookie_consent', 'all');
       expect(hasOptedOut()).toBe(false);
     });
 
     it('should return false when localStorage value is not "true"', () => {
+      localStorage.setItem('@tauze_cookie_consent', 'all');
       localStorage.setItem('analytics_opted_out', 'false');
 
       expect(hasOptedOut()).toBe(false);
