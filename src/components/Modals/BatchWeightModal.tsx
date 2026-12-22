@@ -177,9 +177,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         : date && row.entrada && date < row.entrada
           ? `Anterior à entrada (${fmtDia(row.entrada)})`
           : null;
-    const limits = limitesDePesagem(row.categoria, row.lastWeight);
     const lastDay = row.lastDate ? String(row.lastDate).split('T')[0] : null;
     const isTimeTravel = !!lastDay && !!date && date < lastDay;
+    // Pesagem antiga (histórico) não é comparada com o peso de uma data posterior.
+    const limits = limitesDePesagem(row.categoria, isTimeTravel ? 0 : row.lastWeight);
     const hasLast = row.lastWeight > 0;
     const diff = hasLast ? w - row.lastWeight : 0;
     // REB-34: par que mistura peso cheio e peso em jejum → converte o cheio (GMD "ajustado").
@@ -198,7 +199,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           )
         : { gmd: null, ajustado: false };
     const gmdVal = par.gmd;
-    const variation = hasLast ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
+    const variation =
+      hasLast && !isTimeTravel ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
     // Meta de abate: a mesma da lista e do dossiê (Configurações, ajustada por sexo e raça)
     const target = metaAbateKg(row.raca, row.sexo, pesoBoiGordo);
     const days = projectDaysToTarget(w, target, gmdVal);
@@ -904,15 +906,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       return;
     }
 
-    // Check Time Travel
-    const hasTimeTravel = typedRows.some((r) => r.isTimeTravelWarning);
-    if (hasTimeTravel) {
-      toast.error(
-        '❌ Erro Zootécnico: Existem animais com Data de Pesagem inferior à última pesagem registrada. Corrija a data padrão ou remova a pesagem desses animais.'
-      );
-      return;
-    }
-
     // Check Nutrition Warning (Safra)
     const loosingWeightCount = typedRows.filter((r) => r.gmd < 0).length;
     if (typedRows.length > 0 && loosingWeightCount / typedRows.length >= 0.3) {
@@ -1060,9 +1053,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     return null;
   }
 
-  // Linha digitada mas que NÃO pode ser salva (peso fora da faixa ou data anterior à última
-  // pesagem): não conta como "pesada", não entra nas médias e o clique em Salvar explica o motivo.
-  const rowBloqueada = (r: WeightRow) => r.outOfRange || r.isTimeTravelWarning || !!r.dateError;
+  // Linha digitada mas que NÃO pode ser salva (peso fora da faixa ou data anterior à entrada):
+  // não conta como "pesada", não entra nas médias e o clique em Salvar explica o motivo.
+  const rowBloqueada = (r: WeightRow) => r.outOfRange || !!r.dateError;
   const filledCount = rows.filter((r) => {
     const v = parsePeso(r.newWeight);
     return !isNaN(v) && v > 0 && !rowBloqueada(r);
@@ -2239,23 +2232,22 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                                 background: isFocused
                                   ? 'hsl(var(--brand) / 0.05)'
                                   : 'hsl(var(--bg-card))',
-                                border:
-                                  row.isTimeTravelWarning || row.outOfRange
-                                    ? '1.5px solid #ef4444'
-                                    : row.isTypoWarning
-                                      ? '1.5px solid hsl(38 92% 50%)'
-                                      : isFocused
-                                        ? '1.5px solid hsl(var(--brand))'
-                                        : isPesado
-                                          ? '1.5px solid hsl(142 71% 45% / 0.4)'
-                                          : '1px solid hsl(var(--border))',
+                                border: row.outOfRange
+                                  ? '1.5px solid #ef4444'
+                                  : row.isTypoWarning
+                                    ? '1.5px solid hsl(38 92% 50%)'
+                                    : isFocused
+                                      ? '1.5px solid hsl(var(--brand))'
+                                      : isPesado
+                                        ? '1.5px solid hsl(142 71% 45% / 0.4)'
+                                        : '1px solid hsl(var(--border))',
                                 borderRadius: '8px',
                                 color: 'hsl(var(--text-main))',
                                 fontSize: '14px',
                                 fontWeight: 800,
                                 textAlign: 'center',
                                 outline: 'none',
-                                boxShadow: row.isTimeTravelWarning
+                                boxShadow: row.outOfRange
                                   ? '0 0 0 3px rgba(239, 68, 68, 0.15)'
                                   : row.isTypoWarning
                                     ? '0 0 0 3px hsl(38 92% 50% / 0.15)'
@@ -2286,8 +2278,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                             )}
                           </div>
                           {row.isTimeTravelWarning && (
-                            <div style={{ fontSize: '10px', fontWeight: 800, color: '#ef4444' }}>
-                              Data Retroativa!
+                            <div style={{ fontSize: '10px', fontWeight: 800, color: '#b45309' }}>
+                              Histórica: não muda o peso atual
                             </div>
                           )}
                           {row.dateError && (
@@ -2298,13 +2290,26 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               {row.dateError}
                             </div>
                           )}
-                          {row.outOfRange && !row.isTimeTravelWarning && (
+                          {row.outOfRange && (
                             <div
                               role="alert"
                               style={{ fontSize: '10px', fontWeight: 800, color: '#ef4444' }}
                             >
-                              Use entre {limitesDePesagem(row.categoria, row.lastWeight).min} e{' '}
-                              {limitesDePesagem(row.categoria, row.lastWeight).max} kg
+                              Use entre{' '}
+                              {
+                                limitesDePesagem(
+                                  row.categoria,
+                                  row.isTimeTravelWarning ? 0 : row.lastWeight
+                                ).min
+                              }{' '}
+                              e{' '}
+                              {
+                                limitesDePesagem(
+                                  row.categoria,
+                                  row.isTimeTravelWarning ? 0 : row.lastWeight
+                                ).max
+                              }{' '}
+                              kg
                             </div>
                           )}
                         </div>
@@ -2412,7 +2417,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           >
                             Pendente
                           </span>
-                        ) : row.isTimeTravelWarning || row.dateError ? (
+                        ) : row.dateError ? (
                           <span
                             style={{
                               fontSize: '11px',

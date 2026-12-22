@@ -56,7 +56,7 @@ export interface WeightRow {
 }
 
 export const COLUNAS_ANIMAL_PESAGEM =
-  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama';
+  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada';
 
 export interface EscopoPesagem {
   tenantId: string;
@@ -120,7 +120,10 @@ export async function montarLinhasPesagem(
       )
     )
   );
+  const primeiraPesagem: Record<string, string> = {};
   blocks.flat().forEach((w: any) => {
+    // ordem decrescente: a última atribuição é a pesagem mais antiga
+    primeiraPesagem[w.animal_id] = String(w.data_pesagem).split('T')[0];
     // ordem decrescente: a 1ª ocorrência de cada animal é a mais recente
     if (!lastWeighingsMap[w.animal_id]) {
       lastWeighingsMap[w.animal_id] = w;
@@ -165,11 +168,16 @@ export async function montarLinhasPesagem(
           .toISOString()
           .split('T')[0]
       : null;
-    let entrada: string | null = (a.lote_compra_id && dataCompra[a.lote_compra_id]) || cadastroDia;
-    // Histórico já existente nunca vira "inválido" (o servidor faz o mesmo).
-    const ultimoDia = lastDate ? String(lastDate).split('T')[0] : null;
-    if (ultimoDia && (!entrada || ultimoDia < entrada)) {
-      entrada = ultimoDia;
+    // Mesma regra do gatilho do servidor: a menor entre data de entrada e compra (ou o cadastro)...
+    const informadas = [
+      a.data_entrada ? String(a.data_entrada).split('T')[0] : null,
+      a.lote_compra_id ? dataCompra[a.lote_compra_id] : null,
+    ].filter(Boolean) as string[];
+    let entrada: string | null = informadas.sort()[0] ?? cadastroDia;
+    // ...e a 1ª pesagem já existente, para o histórico nunca virar "inválido".
+    const primeiroDia = primeiraPesagem[a.id];
+    if (primeiroDia && (!entrada || primeiroDia < entrada)) {
+      entrada = primeiroDia;
     }
     return {
       animal_id: a.id,

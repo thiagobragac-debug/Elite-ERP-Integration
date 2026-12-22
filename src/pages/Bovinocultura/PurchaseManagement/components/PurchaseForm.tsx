@@ -1244,7 +1244,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                 tipo_documento: formData.nota_tipo_documento || null,
                 chave_acesso: formData.nota_chave.replace(/\D/g, '') || null,
                 data_emissao: formData.data_compra,
-                data_entrada: formData.data_chegada || formData.data_compra,
+                // previsão de chegada no futuro ainda não é entrada
+                data_entrada:
+                  formData.data_chegada && formData.data_chegada <= todayISO()
+                    ? formData.data_chegada
+                    : formData.data_compra,
                 // o servidor recalcula o líquido (bruto − desconto); aqui vai só o bruto
                 valor_total: valorBrutoNota,
                 observacoes: '📦 [Origem: Pecuária / Recepção de Gado]',

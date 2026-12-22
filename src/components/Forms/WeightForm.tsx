@@ -222,7 +222,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           let q = supabase
             .from('animais')
             .select(
-              'id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento'
+              'id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento, data_entrada'
             )
             .eq('tenant_id', activeTenantId)
             // Animais excluídos (soft-delete) não podem receber pesagem.
@@ -424,21 +424,18 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   };
 
   const minDate = useMemo(() => {
-    let min = '';
-    if (animalSelected?.data_nascimento) {
-      min = animalSelected.data_nascimento.split('T')[0];
-    }
-    // Na EDIÇÃO, "última pesagem" é a mais recente das OUTRAS: corrigir uma pesagem antiga
-    // (peso/observação) ficava bloqueado por "anterior à última pesagem". O servidor só barra
-    // data futura e anterior à entrada do animal.
-    if (!initialData && lastWeighing?.data_pesagem && !lastWeighing.isInitial) {
-      const lwDate = lastWeighing.data_pesagem.split('T')[0];
-      if (lwDate > min) {
-        min = lwDate;
-      }
-    }
-    return min;
-  }, [animalSelected, lastWeighing, initialData]);
+    // O servidor só barra data futura e anterior à entrada: pesagem histórica (anterior à última) é válida.
+    const min = animalSelected?.data_entrada || animalSelected?.data_nascimento || '';
+    return String(min).split('T')[0];
+  }, [animalSelected]);
+
+  /** Pesagem anterior à última já registrada: entra no histórico e não muda o peso atual. */
+  const historica =
+    !initialData &&
+    !!lastWeighing?.data_pesagem &&
+    !lastWeighing.isInitial &&
+    !!formData.data_pesagem &&
+    formData.data_pesagem < String(lastWeighing.data_pesagem).split('T')[0];
 
   const handleSubmit = async (e: React.FormEvent, saveAndNext = false) => {
     e.preventDefault();
@@ -451,15 +448,16 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 2: data mínima
     if (minDate && formData.data_pesagem < minDate) {
-      toast.error(
-        '⚠️ A data da pesagem não pode ser anterior à data de nascimento ou à última pesagem registrada.'
-      );
+      toast.error('⚠️ A data da pesagem não pode ser anterior à entrada do animal na fazenda.');
       return;
     }
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
+    const limits = limitesDePesagem(
+      animalSelected?.categoria,
+      historica ? null : Number(lastWeighing?.peso) || null
+    );
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
         `⚠️ Peso ${pesoNum} kg fora do intervalo esperado para esta categoria (${limits.min}–${limits.max} kg). Verifique o valor.`
@@ -621,8 +619,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const percentChange = hasWeight && lastWeightVal > 0 ? (diff / lastWeightVal) * 100 : 0;
   // Limiares únicos (utils/zootecnia): >15% alerta, >30% exige confirmação
   const variationLevel = hasWeight && lastWeightVal > 0 ? classifyVariation(percentChange) : 'ok';
-  const isTypoWarning = variationLevel === 'confirm';
-  const isMildWarning = variationLevel === 'warn';
+  const isTypoWarning = !historica && variationLevel === 'confirm';
+  const isMildWarning = !historica && variationLevel === 'warn';
 
   // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
   const slaughterTarget = getSlaughterTarget(animalSelected?.raca, animalSelected?.sexo);
@@ -638,19 +636,20 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
   // GMD só existe com pesagem anterior em dia DIFERENTE (mesmo dia => sem GMD)
   // REB-34: par que mistura peso cheio e peso em jejum converte o cheio (GMD "ajustado").
-  const parGmd = hasWeight
-    ? gmdDoPar(
-        {
-          pesoAtual: newWeightVal,
-          jejumAtual: !!formData.em_jejum,
-          pesoAnterior: lastWeightVal,
-          jejumAnterior: lastWeighing?.em_jejum === true,
-          dataAtual: formData.data_pesagem,
-          dataAnterior: lastDateStr,
-        },
-        quebraJejumPct
-      )
-    : { gmd: null, ajustado: false };
+  const parGmd =
+    hasWeight && !historica
+      ? gmdDoPar(
+          {
+            pesoAtual: newWeightVal,
+            jejumAtual: !!formData.em_jejum,
+            pesoAnterior: lastWeightVal,
+            jejumAnterior: lastWeighing?.em_jejum === true,
+            dataAtual: formData.data_pesagem,
+            dataAnterior: lastDateStr,
+          },
+          quebraJejumPct
+        )
+      : { gmd: null, ajustado: false };
   const gmdRaw = lastWeightVal > 0 ? parGmd.gmd : null;
   const gmdAjustado = parGmd.ajustado;
   const gmd = gmdRaw ?? 0;
@@ -1286,6 +1285,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 max={getTodayStr()}
                 required
               />
+              {historica && (
+                <span style={{ fontSize: '11px', color: '#b45309' }}>
+                  Pesagem histórica: não muda o peso atual do animal.
+                </span>
+              )}
             </div>
           </div>
         </section>

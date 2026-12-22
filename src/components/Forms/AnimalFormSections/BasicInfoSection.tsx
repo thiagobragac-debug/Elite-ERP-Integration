@@ -361,6 +361,21 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
             disabled={isEdit}
           />
         </div>
+        {!isEdit && Number(formData.peso_inicial) > 0 && (
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Calendar size={14} /> Data da pesagem
+            </label>
+            <input
+              type="date"
+              className="tauze-input"
+              value={formData.data_pesagem_entrada || getTodayStr()}
+              min={formData.data_entrada || undefined}
+              max={getTodayStr()}
+              onChange={(e) => setFormData({ ...formData, data_pesagem_entrada: e.target.value })}
+            />
+          </div>
+        )}
       </div>
     </>
   );

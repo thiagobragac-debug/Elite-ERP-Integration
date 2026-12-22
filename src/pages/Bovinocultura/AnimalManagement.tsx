@@ -99,7 +99,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 
 interface Animal {
   id: string;
@@ -474,7 +474,7 @@ export const AnimalManagement: React.FC = () => {
   }, [searchParams, animals]);
 
   const saveAnimalMutation = useMutation({
-    mutationFn: async (payload: any) => {
+    mutationFn: async ({ _dataPesagem: dataPesagemEntrada, ...payload }: any) => {
       if (selectedAnimal) {
         // Edição não reenvia campos que o formulário não carrega: `valor_venda` (sempre 0 → apagava
         // a receita de animal vendido), `status`, `peso_inicial` e `tenant_id`.
@@ -526,7 +526,7 @@ export const AnimalManagement: React.FC = () => {
             fazenda_id: (payload.fazenda_id ?? insertPayload.fazenda_id) as string,
             animal_id: novoId,
             peso: pesoEntradaOff,
-            data_pesagem: dataEntradaOff || hoje0,
+            data_pesagem: dataPesagemEntrada || dataEntradaOff || hoje0,
             observacao: 'Pesagem de entrada — cadastro',
             tipo: 'ENTRADA',
           };
@@ -561,7 +561,7 @@ export const AnimalManagement: React.FC = () => {
             fazenda_id: criado.fazenda_id,
             animal_id: criado.id,
             peso: pesoEntrada,
-            data_pesagem: hoje,
+            data_pesagem: dataPesagemEntrada || hoje,
             observacao: 'Pesagem de entrada — cadastro',
             tipo: 'ENTRADA',
           },
@@ -727,7 +727,12 @@ export const AnimalManagement: React.FC = () => {
       aptidao_id: formData.aptidao_id || 'corte',
     };
 
-    await saveAnimalMutation.mutateAsync(payload);
+    // A data da pesagem não é coluna de animais: viaja à parte.
+    delete (payload as Record<string, unknown>).data_pesagem_entrada;
+    await saveAnimalMutation.mutateAsync({
+      ...payload,
+      _dataPesagem: formData.data_pesagem_entrada || getTodayStr(),
+    });
   };
 
   const isSubmitting = saveAnimalMutation.isPending;

@@ -113,6 +113,7 @@ const getInitialForm = (tenantSettings?: any) => ({
   status: 'ATIVO',
   quarentena_ate: '',
   peso_inicial: '',
+  data_pesagem_entrada: getTodayStr(),
   pelagem: '',
   origem: 'Nascido',
   // Nascido na Fazenda
@@ -279,6 +280,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         idade_meses: initialData.idade_meses || '',
         // Animal anterior ao PCT-20 pode ter a coluna vazia: a leitura cai no dia do cadastro
         data_entrada: String(initialData.data_entrada || initialData.created_at || '').slice(0, 10),
+        data_pesagem_entrada: getTodayStr(),
         castrado: !!initialData.castrado,
         data_castracao: String(initialData.data_castracao || '').slice(0, 10),
         fazenda_id: initialData.fazenda_id || '',
@@ -861,6 +863,15 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (formData.data_nascimento && formData.data_entrada < formData.data_nascimento) {
       showValidationAlert('A data de entrada não pode ser anterior ao nascimento.');
       return;
+    }
+    const dataPesagem = formData.data_pesagem_entrada || getTodayStr();
+    if (!initialData && Number(formData.peso_inicial) > 0) {
+      if (dataPesagem > getTodayStr() || dataPesagem < formData.data_entrada) {
+        showValidationAlert(
+          'A data da pesagem deve ficar entre a data de entrada do animal e hoje.'
+        );
+        return;
+      }
     }
 
     // Validação de Regras de Negócio via Zod

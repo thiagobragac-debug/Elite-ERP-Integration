@@ -1117,8 +1117,9 @@ export const WeightManagement: React.FC = () => {
         .eq('id', a.lote_compra_id)
         .eq('tenant_id', activeTenantId)
         .maybeSingle();
-      if (lc?.data_compra) {
-        entrada = String(lc.data_compra).split('T')[0];
+      const compra = lc?.data_compra ? String(lc.data_compra).split('T')[0] : null;
+      if (compra && (!a.data_entrada || compra < entrada!)) {
+        entrada = compra;
       }
     }
     let q = supabase
