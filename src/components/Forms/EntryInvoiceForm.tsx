@@ -235,6 +235,37 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialData]);
 
+  // EST-29: despesa sem item de estoque pode ir para o custo de um lote (item estocável já vira
+  // custo na baixa; apropriar aqui contaria duas vezes).
+  const podeApropriar =
+    !isEdit &&
+    !!formData.generate_financial &&
+    items.length > 0 &&
+    items.every((i) => i.is_storable === false || i.tipo === 'servico');
+  const [lotesPecuarios, setLotesPecuarios] = useState<{ id: string; nome: string }[]>([]);
+  const [loteApropriacao, setLoteApropriacao] = useState('');
+  const fazendaDaNota = activeFarm?.id;
+  useEffect(() => {
+    if (!podeApropriar || !fazendaDaNota) {
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('lotes')
+      .select('id, nome')
+      .eq('fazenda_id', fazendaDaNota)
+      .is('deleted_at', null)
+      .order('nome')
+      .then(({ data }) => {
+        if (ativo) {
+          setLotesPecuarios((data as { id: string; nome: string }[]) || []);
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [podeApropriar, fazendaDaNota]);
+
   const isServiceInvoice =
     formData.modelo_fiscal === '00' || items.some((item) => item.tipo === 'servico');
 
@@ -988,6 +1019,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         // O servidor recalcula a retenção; aqui só vai a alíquota (e o valor, p/ a parcela à vista).
         funrural_aliquota: funruralValor > 0 ? funruralPct : 0,
         funrural_valor: funruralValor,
+        lote_apropriacao: podeApropriar ? loteApropriacao || null : null,
       });
       clearDraft();
       onClose();
@@ -1773,6 +1805,19 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     ]}
                   />
                 </div>
+                {podeApropriar && lotesPecuarios.length > 0 && (
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Apropriar o custo ao lote pecuário</label>
+                    <SearchableSelect
+                      value={loteApropriacao}
+                      onChange={(val: any) => setLoteApropriacao(val)}
+                      options={[
+                        { value: '', label: 'Não apropriar' },
+                        ...lotesPecuarios.map((l) => ({ value: l.id, label: l.nome })),
+                      ]}
+                    />
+                  </div>
+                )}
               </div>
               {adiantFornecedor > 0 && (
                 <div

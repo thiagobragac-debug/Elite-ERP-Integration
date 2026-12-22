@@ -457,12 +457,13 @@ export const EntryInvoice: React.FC = () => {
         }
       }
 
+      const notaId = crypto.randomUUID();
       const { data: resultado, error } = await supabase.rpc('rpc_registrar_nota_entrada', {
         p_tenant_id: activeFarm?.tenantId || activeTenantId,
         p_nota: {
           // id gerado aqui: a origem do razão e o estorno usam o id da nota (fornecedores
           // diferentes repetem o número da NF).
-          id: crypto.randomUUID(),
+          id: notaId,
           fazenda_id: activeFarm?.id || activeFarmId,
           numero_nota: payload.numero_nota,
           serie: payload.serie,
@@ -496,6 +497,27 @@ export const EntryInvoice: React.FC = () => {
       });
       if (error) {
         throw error;
+      }
+      // EST-29: a nota já está gravada; falha no rateio só avisa (dá para ratear no Financeiro).
+      if (data.lote_apropriacao) {
+        const { data: titulos, error: erroTitulos } = await supabase
+          .from('contas_pagar')
+          .select('id')
+          .eq('nota_entrada_id', notaId);
+        let falha = erroTitulos?.message;
+        for (const t of titulos || []) {
+          const r = await supabase.rpc('financeiro_ratear_titulo' as any, {
+            p_tipo: 'PAGAR',
+            p_id: t.id,
+            p_rateio: [{ lote_id: data.lote_apropriacao, percentual: 100 }],
+          });
+          falha = falha || r.error?.message;
+        }
+        if (falha || !titulos?.length) {
+          toast.error(
+            'A nota foi lançada, mas o custo não foi apropriado ao lote. Faça o rateio em Contas a Pagar.'
+          );
+        }
       }
       return resultado as {
         divergencia?: number;
