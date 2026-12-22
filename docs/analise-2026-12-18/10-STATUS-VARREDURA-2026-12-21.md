@@ -240,3 +240,5 @@ lançado sem sinal não fica mais preso por desvio.
   BOV-B-03; recorrência só em contas a pagar.
 - Publicar após aplicar: funções `admin-invite-user` e `api-v1`.
 - Testes: 2.497 passando, lint, tipos, formato e build ok; telas com login não conferidas.
+
+**APLICADO em 22/12** com autorização do dono: as 17 migrations 202704216*, e publicadas `admin-invite-user` (v22) e `api-v1` (v4). Conferido: uso diário (em transação desfeita), funções recusando sem login, CI verde.
