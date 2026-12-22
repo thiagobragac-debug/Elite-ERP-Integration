@@ -104,6 +104,39 @@ export const AuditManagement: React.FC = () => {
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter } =
     useFarmFilter();
   const queryClient = useQueryClient();
+  const { data: limiteSegunda } = useQuery({
+    queryKey: ['limite_segunda_contagem', activeFarmId],
+    enabled: !!activeFarmId && !isGlobalMode && podeAprovar,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('fazendas')
+        .select('configuracoes')
+        .eq('id', activeFarmId as string)
+        .single();
+      if (error) {
+        throw error;
+      }
+      return Number((data?.configuracoes as any)?.estoque?.inventarioSegundaContagemPct ?? 0);
+    },
+  });
+  const salvarLimite = async (texto: string) => {
+    const pct = Number(texto.replace(',', '.') || 0);
+    if (pct === limiteSegunda) {
+      return;
+    }
+    const { error } = await supabase.rpc('salvar_limite_segunda_contagem' as any, {
+      p_fazenda_id: activeFarmId,
+      p_pct: pct,
+    });
+    if (error) {
+      toast.error(traduzErroEstoque(error.message));
+      return;
+    }
+    toast.success(
+      pct > 0 ? `Segunda contagem exigida acima de ${pct}%.` : 'Segunda contagem desligada.'
+    );
+    queryClient.invalidateQueries({ queryKey: ['limite_segunda_contagem'] });
+  };
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -743,6 +776,25 @@ export const AuditManagement: React.FC = () => {
         </div>
 
         <div className="tauze-filter-group">
+          {podeAprovar && !isGlobalMode && limiteSegunda !== undefined && (
+            <label
+              style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}
+              title="Item com divergência acima deste percentual precisa ser recontado por outra pessoa antes da aprovação. Zero desliga."
+            >
+              2ª contagem acima de
+              <input
+                key={limiteSegunda}
+                type="number"
+                min={0}
+                max={100}
+                className="tauze-input"
+                style={{ width: 72 }}
+                defaultValue={limiteSegunda}
+                onBlur={(e) => salvarLimite(e.target.value)}
+              />
+              %
+            </label>
+          )}
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
             title="Filtros Avançados"

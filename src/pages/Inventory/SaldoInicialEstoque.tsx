@@ -11,6 +11,7 @@ import { getTodayStr } from '../../utils/date';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import {
   MODELO_CSV,
+  chaveSaldo,
   gravarSaldoInicial,
   lerTextoDeSaldo,
   linhaEstaVazia,
@@ -62,7 +63,7 @@ export const SaldoInicialEstoque: React.FC = () => {
           .order('nome'),
         supabase
           .from('movimentacoes_estoque')
-          .select('produto_id')
+          .select('produto_id, deposito_id, lote')
           .eq('tenant_id', activeTenantId as string)
           .eq('tipo', 'ENTRADA')
           .eq('motivo', 'ESTOQUE_INICIAL')
@@ -76,7 +77,12 @@ export const SaldoInicialEstoque: React.FC = () => {
       return {
         produtos: (prod.data ?? []) as ProdutoConhecido[],
         depositos: (dep.data ?? []) as { id: string; nome: string }[],
-        comSaldo: new Set((ini.data ?? []).map((m: { produto_id: string }) => m.produto_id)),
+        comSaldo: new Set(
+          (ini.data ?? []).map(
+            (m: { produto_id: string; deposito_id: string; lote: string | null }) =>
+              chaveSaldo(m.produto_id, m.deposito_id, m.lote === 'GERAL' ? '' : m.lote)
+          )
+        ),
       };
     },
   });
@@ -87,7 +93,7 @@ export const SaldoInicialEstoque: React.FC = () => {
         ? validarLinhas(linhas, {
             produtos: base.produtos,
             depositos: base.depositos,
-            produtosComSaldoInicial: base.comSaldo,
+            saldosLancados: base.comSaldo,
             data,
             hoje,
           })
@@ -298,6 +304,8 @@ export const SaldoInicialEstoque: React.FC = () => {
                 <th style={{ ...celula, width: 110 }}>Quantidade</th>
                 <th style={{ ...celula, width: 120 }}>Custo unitário</th>
                 <th style={{ ...celula, width: 80 }}>Unidade</th>
+                <th style={{ ...celula, width: 110 }}>Lote</th>
+                <th style={{ ...celula, width: 140 }}>Validade</th>
                 <th style={{ ...celula, width: 36 }} />
               </tr>
             </thead>
@@ -353,6 +361,23 @@ export const SaldoInicialEstoque: React.FC = () => {
                           disabled={!novo}
                           onChange={(e) => alterar(l.chave, 'unidade', e.target.value)}
                           aria-label="Unidade"
+                        />
+                      </td>
+                      <td style={celula}>
+                        <input
+                          className="tauze-input"
+                          value={l.lote ?? ''}
+                          onChange={(e) => alterar(l.chave, 'lote', e.target.value)}
+                          aria-label="Lote"
+                        />
+                      </td>
+                      <td style={celula}>
+                        <input
+                          className="tauze-input"
+                          placeholder="DD/MM/AAAA"
+                          value={l.validade ?? ''}
+                          onChange={(e) => alterar(l.chave, 'validade', e.target.value)}
+                          aria-label="Validade"
                         />
                       </td>
                       <td style={celula}>

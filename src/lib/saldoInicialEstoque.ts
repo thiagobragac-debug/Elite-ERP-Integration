@@ -14,6 +14,9 @@ export interface LinhaSaldo {
   custo: string;
   /** Só usada quando o produto ainda não existe. */
   unidade: string;
+  /** Obrigatórios para itens que controlam lote; num produto novo, o lote liga o controle. */
+  lote?: string;
+  validade?: string;
 }
 
 export interface ProdutoConhecido {
@@ -40,7 +43,29 @@ export interface LinhaValidada {
   depositoId: string | null;
   quantidade: number;
   custo: number;
+  lote: string | null;
+  validade: string | null;
 }
+
+/** Aceita AAAA-MM-DD ou DD/MM/AAAA; vazio = sem validade; ilegível = undefined. */
+export const lerData = (v: string | undefined): string | null | undefined => {
+  const t = String(v ?? '').trim();
+  if (!t) {
+    return null;
+  }
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);
+  const iso = br ? `${br[3]}-${br[2]}-${br[1]}` : t;
+  const d = new Date(`${iso}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) &&
+    !Number.isNaN(d.getTime()) &&
+    d.toISOString().startsWith(iso)
+    ? iso
+    : undefined;
+};
+
+/** Chave de duplicidade do saldo inicial: produto, depósito e lote. */
+export const chaveSaldo = (produto: string, deposito: string, lote?: string | null) =>
+  `${produto}|${deposito}|${normalizarNome(lote ?? '')}`;
 
 export const UNIDADE_PADRAO = 'un';
 
@@ -81,13 +106,15 @@ export const linhaVazia = (): LinhaSaldo => ({
   quantidade: '',
   custo: '',
   unidade: '',
+  lote: '',
+  validade: '',
 });
 
 export const linhaEstaVazia = (l: LinhaSaldo) =>
   !l.produto.trim() && !l.deposito.trim() && !l.quantidade.trim() && !l.custo.trim();
 
 /**
- * Lê o texto colado ou o CSV: produto;deposito;quantidade;custo[;unidade].
+ * Lê o texto colado ou o CSV: produto;deposito;quantidade;custo[;unidade;lote;validade].
  * Separa por ponto e vírgula ou tabulação (planilha); sem eles, tenta a vírgula.
  * A primeira linha é ignorada quando parece cabeçalho.
  */
@@ -111,19 +138,21 @@ export function lerTextoDeSaldo(texto: string): LinhaSaldo[] {
       quantidade: c[2] ?? '',
       custo: c[3] ?? '',
       unidade: c[4] ?? '',
+      lote: c[5] ?? '',
+      validade: c[6] ?? '',
     });
   });
   return saida;
 }
 
 export const MODELO_CSV =
-  'produto;deposito;quantidade;custo;unidade\nZZ Milho grão;Galpão principal;1500;1,35;kg\n';
+  'produto;deposito;quantidade;custo;unidade;lote;validade\nZZ Milho grão;Galpão principal;1500;1,35;kg;;\nZZ Vacina;Galpão principal;10;4,50;dose;L123;31/12/2027\n';
 
 interface ContextoValidacao {
   produtos: ProdutoConhecido[];
   depositos: DepositoConhecido[];
-  /** Produtos que já têm entrada de saldo inicial (um segundo lançamento duplicaria o estoque). */
-  produtosComSaldoInicial: Set<string>;
+  /** Chaves (chaveSaldo) já lançadas: repetir duplicaria o estoque daquele depósito e lote. */
+  saldosLancados: Set<string>;
   data: string;
   hoje: string;
 }
@@ -157,6 +186,8 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
         depositoId: dep?.id ?? null,
         quantidade,
         custo,
+        lote: l.lote?.trim() || null,
+        validade: lerData(l.validade) ?? null,
       };
       const erro = (() => {
         if (dataErro) {
@@ -168,11 +199,14 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
         if (existente && existente.is_storable === false) {
           return 'Este item é um serviço e não tem estoque.';
         }
-        if (existente?.controla_lote) {
-          return 'Este item controla lote e validade: lance o saldo pela tela de Movimentações.';
+        if (lerData(l.validade) === undefined) {
+          return 'Validade inválida: use DD/MM/AAAA.';
         }
-        if (existente && ctx.produtosComSaldoInicial.has(existente.id)) {
-          return 'Este produto já tem saldo inicial lançado. Para corrigir, use o Inventário.';
+        if (existente?.controla_lote && (!base.lote || !base.validade)) {
+          return 'Este item controla lote: informe o lote e a validade.';
+        }
+        if (existente && !existente.controla_lote && base.lote) {
+          return 'Este produto não controla lote: deixe o lote em branco.';
         }
         if (!l.deposito.trim()) {
           return 'Informe o depósito.';
@@ -187,7 +221,10 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
         if (!Number.isFinite(custo) || custo <= 0) {
           return 'Informe o custo unitário (maior que zero): o saldo entra por esse valor.';
         }
-        const chaveDup = `${normalizarNome(nome)}|${dep.id}`;
+        if (existente && ctx.saldosLancados.has(chaveSaldo(existente.id, dep.id, base.lote))) {
+          return 'O saldo inicial deste produto já foi lançado neste depósito. Para corrigir, use o Inventário.';
+        }
+        const chaveDup = chaveSaldo(normalizarNome(nome), dep.id, base.lote);
         const antes = vistos.get(chaveDup);
         if (antes !== undefined) {
           return `Repetido: este produto já aparece neste depósito na linha ${antes}.`;
@@ -200,11 +237,19 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
 }
 
 /** Mesmo produto novo em dois depósitos: cria um só produto. */
-export function produtosNovos(linhas: LinhaValidada[]): { nome: string; unidade: string }[] {
-  const mapa = new Map<string, { nome: string; unidade: string }>();
+export function produtosNovos(
+  linhas: LinhaValidada[]
+): { nome: string; unidade: string; controlaLote: boolean }[] {
+  const mapa = new Map<string, { nome: string; unidade: string; controlaLote: boolean }>();
   for (const l of linhas) {
     if (!l.produtoId && !mapa.has(normalizarNome(l.nomeProduto))) {
-      mapa.set(normalizarNome(l.nomeProduto), { nome: l.nomeProduto, unidade: l.unidade });
+      mapa.set(normalizarNome(l.nomeProduto), {
+        nome: l.nomeProduto,
+        unidade: l.unidade,
+        controlaLote: linhas.some(
+          (x) => !!x.lote && normalizarNome(x.nomeProduto) === normalizarNome(l.nomeProduto)
+        ),
+      });
     }
   }
   return [...mapa.values()];
@@ -227,8 +272,8 @@ export function montarPayloadsSaldo(
     origem_destino: ORIGEM_SALDO_INICIAL,
     motivo: MOTIVO_SALDO_INICIAL,
     responsavel: 'Sistema',
-    lote: null,
-    data_validade: null,
+    lote: l.lote,
+    data_validade: l.validade,
   }));
 }
 
@@ -261,7 +306,7 @@ export async function gravarSaldoInicial(
           custo_medio: 0,
           custo_padrao: 0,
           estoque_minimo: 0,
-          controla_lote: false,
+          controla_lote: n.controlaLote,
         }))
       )
       .select('id, nome');

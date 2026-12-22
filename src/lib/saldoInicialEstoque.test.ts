@@ -22,7 +22,7 @@ const depositos = [
 const ctx = {
   produtos,
   depositos,
-  produtosComSaldoInicial: new Set<string>(['p4']),
+  saldosLancados: new Set<string>(['p4|d1|']),
   data: '2026-12-01',
   hoje: '2026-12-18',
 };
@@ -85,7 +85,7 @@ describe('validarLinhas', () => {
     const v = validarLinhas([l('ZZ Novo', 'Almoxarifado', '2', '5')], ctx);
     expect(v[0].erro).toBeNull();
     expect(v[0].produtoId).toBeNull();
-    expect(produtosNovos(v)).toEqual([{ nome: 'ZZ Novo', unidade: 'un' }]);
+    expect(produtosNovos(v)).toEqual([{ nome: 'ZZ Novo', unidade: 'un', controlaLote: false }]);
   });
   it('recusa quantidade, custo, depósito e data inválidos com mensagem clara', () => {
     expect(validarLinhas([l('ZZ Milho Grão', 'Almoxarifado', '0', '1')], ctx)[0].erro).toMatch(
@@ -113,7 +113,7 @@ describe('validarLinhas', () => {
     );
     expect(validarLinhas([l('ZZ Vacina', 'Almoxarifado', '1', '1')], ctx)[0].erro).toMatch(/lote/);
     expect(validarLinhas([l('ZZ Sal', 'Almoxarifado', '1', '1')], ctx)[0].erro).toMatch(
-      /já tem saldo inicial/
+      /já foi lançado/
     );
   });
   it('acusa duplicidade do mesmo produto no mesmo depósito, mas aceita em outro depósito', () => {

@@ -59,6 +59,10 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (m.includes('MOTIVO_OBRIGATORIO')) {
     return 'informe o motivo da divergência de cada item que será ajustado.';
   }
+  const segunda = /SEGUNDA_CONTAGEM: (.*)$/s.exec(m);
+  if (segunda) {
+    return segunda[1].trim();
+  }
   if (m.includes('AUTOAPROVACAO')) {
     return 'quem fez a contagem não pode aprovar o próprio inventário. Peça a outro aprovador.';
   }
