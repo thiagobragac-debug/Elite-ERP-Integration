@@ -242,3 +242,14 @@ lançado sem sinal não fica mais preso por desvio.
 - Testes: 2.497 passando, lint, tipos, formato e build ok; telas com login não conferidas.
 
 **APLICADO em 22/12** com autorização do dono: as 17 migrations 202704216*, e publicadas `admin-invite-user` (v22) e `api-v1` (v4). Conferido: uso diário (em transação desfeita), funções recusando sem login, CI verde.
+
+## Teste de gravação pela tela (22/12, tenant ZZ)
+
+Passaram: recorrência (3 títulos) e prorrogação com juros; importação de parceiros com prévia, erro por linha e desfazer; recebimento de compra, nota, abatimento da falta e devolução; lançamento em lote com baixa de sêmen (e recusa de matriz recém-parida, sem baixa); limites de nutrição e de operação (salvos e restaurados).
+
+Corrigido (b90fd24e):
+- A nota não usava o recebimento conferido a menos que a pessoa o escolhesse: entrava no estoque a quantidade da nota e o recebimento ficava "aguardando nota". Agora vem selecionado.
+- A devolução mostrava como disponível a quantidade da nota, e não o que chegou (o banco já barrava).
+- O pedido recém-criado não aparecia na lista do recebimento até recarregar.
+
+Não testado pela tela: protocolo IATF passo a passo, Modo Campo, importação de produtos, pastos e títulos.
