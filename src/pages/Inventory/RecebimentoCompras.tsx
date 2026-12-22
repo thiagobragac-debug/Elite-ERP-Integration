@@ -37,6 +37,8 @@ export const RecebimentoCompras: React.FC = () => {
     queryKey: ['pedidos_a_receber', activeTenantId, activeFarm?.id],
     enabled: !!activeTenantId && podeConferir,
     retry: false,
+    // pedido criado há pouco tem de aparecer ao voltar para a tela
+    refetchOnMount: 'always',
     queryFn: async () => {
       const r = await supabase.rpc('rpc_pedidos_a_receber' as any, {
         p_fazenda_id: activeFarm?.id || null,

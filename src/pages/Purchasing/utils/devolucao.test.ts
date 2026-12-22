@@ -22,3 +22,21 @@ describe('exigeJustificativaSemCotacao', () => {
     expect(exigeJustificativaSemCotacao(500, 500, null)).toBe(false);
   });
 });
+
+describe('devolução de nota com recebimento', () => {
+  const itens = [{ id: 'a', produto_id: 'p', quantidade_estoque: 10 }];
+  const rec = (resolucao: string | null) => ({
+    resolucao,
+    recebimentos_compra_itens: [{ produto_id: 'p', quantidade: 9 }],
+  });
+
+  it('limita ao que chegou na descarga', () => {
+    expect(restanteDevolucao(itens, [], rec('credito')).a).toBe(9);
+    const dev = [{ tipo: 'DEVOLUCAO', itens: [{ item_id: 'a', quantidade: 3 }] }];
+    expect(restanteDevolucao(itens, dev, rec(null)).a).toBe(6);
+  });
+
+  it('libera o total quando a falta foi entregue depois', () => {
+    expect(restanteDevolucao(itens, [], rec('entregue')).a).toBe(10);
+  });
+});

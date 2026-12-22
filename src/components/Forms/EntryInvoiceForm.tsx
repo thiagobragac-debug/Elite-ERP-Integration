@@ -673,7 +673,12 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             .order('created_at')
         : { data: [] };
       if (vivo) {
-        setRecebimentos((data || []) as any[]);
+        const pendentes = (data || []) as any[];
+        setRecebimentos(pendentes);
+        // o que foi contado na descarga é o padrão; "recebimento direto" fica a um clique
+        if (pendentes.length > 0) {
+          setFormData((prev) => ({ ...prev, recebimento_id: String(pendentes[0].id) }));
+        }
       }
     };
     void buscar();

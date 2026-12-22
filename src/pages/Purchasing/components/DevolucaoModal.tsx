@@ -23,10 +23,10 @@ export const DevolucaoModal: React.FC<{
     queryKey: ['devolucao_nota', nota.id],
     retry: false,
     queryFn: async () => {
-      const [itens, devs] = await Promise.all([
+      const [itens, devs, rec] = await Promise.all([
         supabase
           .from('notas_entrada_itens')
-          .select('id, descricao, quantidade_estoque, lote, is_storable')
+          .select('id, produto_id, descricao, quantidade_estoque, lote, is_storable')
           .eq('tenant_id', nota.tenant_id)
           .eq('nota_id', nota.id),
         supabase
@@ -35,14 +35,25 @@ export const DevolucaoModal: React.FC<{
           .eq('tenant_id', nota.tenant_id)
           .eq('nota_id', nota.id)
           .order('created_at'),
+        supabase
+          .from('recebimentos_compra' as any)
+          .select('resolucao, recebimentos_compra_itens(produto_id, quantidade)')
+          .eq('tenant_id', nota.tenant_id)
+          .eq('nota_id', nota.id)
+          .limit(1),
       ]);
       if (itens.error || devs.error) {
         throw itens.error || devs.error;
       }
-      return { itens: (itens.data || []) as any[], devs: (devs.data || []) as any[] };
+      return {
+        itens: (itens.data || []) as any[],
+        devs: (devs.data || []) as any[],
+        // sem o recurso no banco, o servidor continua sendo quem limita
+        recebimento: ((rec.data || []) as any[])[0] || null,
+      };
     },
   });
-  const restante = restanteDevolucao(data?.itens || [], data?.devs || []);
+  const restante = restanteDevolucao(data?.itens || [], data?.devs || [], data?.recebimento);
 
   const devolver = useMutation({
     mutationFn: async () => {
