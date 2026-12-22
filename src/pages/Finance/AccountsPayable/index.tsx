@@ -81,7 +81,7 @@ export const AccountsPayable: React.FC = () => {
     if (!activeTenantId || isModalOpen) {
       return;
     }
-    if (hasDraftForKey(`transaction_form_${activeTenantId}`)) {
+    if (hasDraftForKey(`transaction_form_payable_${activeTenantId}`)) {
       queueMicrotask(() => setIsModalOpen(true));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -328,6 +328,8 @@ export const AccountsPayable: React.FC = () => {
         <AccountsTable
           bills={bills}
           loading={loading}
+          error={error}
+          onRetry={refresh}
           totalCount={totalCount}
           currentPage={page}
           onPageChange={setPage}

@@ -101,6 +101,18 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const [avisoMedidor, setAvisoMedidor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  // O formulário fica montado: os itens do lançamento anterior não podem voltar num novo.
+  useEffect(() => {
+    if (!isOpen || initialData) {
+      return;
+    }
+    queueMicrotask(() => {
+      setItems([]);
+      setActiveEtapa('contexto');
+      setContaPagar(contaPagarInicial());
+    });
+  }, [isOpen, initialData, actionId]);
+
   useEffect(() => {
     if (!isOpen || !initialData) {
       return;

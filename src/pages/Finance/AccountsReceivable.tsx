@@ -123,7 +123,7 @@ export const AccountsReceivable: React.FC = () => {
     if (!activeTenantId || isModalOpen) {
       return;
     }
-    if (hasDraftForKey(`charge_form_${activeTenantId}`)) {
+    if (hasDraftForKey(`transaction_form_receivable_${activeTenantId}`)) {
       queueMicrotask(() => setIsModalOpen(true));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,6 +140,7 @@ export const AccountsReceivable: React.FC = () => {
     totalCount,
     loading,
     error,
+    refresh,
   } = useReportData('contas-receber', {
     page,
     pageSize,
@@ -672,13 +673,23 @@ export const AccountsReceivable: React.FC = () => {
       <div className="management-content">
         <ModernTable
           emptyState={
-            <EmptyState
-              title="Nenhum título nesta visão"
-              description="Não há contas a receber para a aba e os filtros atuais. Troque de aba, ajuste os filtros ou adicione uma nova venda ou fatura."
-              actionLabel="Adicionar Receita"
-              onAction={handleOpenCreate}
-              icon={HandCoins}
-            />
+            error ? (
+              <EmptyState
+                title="Não foi possível carregar"
+                description={error}
+                actionLabel="Tentar de novo"
+                onAction={refresh}
+                icon={HandCoins}
+              />
+            ) : (
+              <EmptyState
+                title="Nenhum título nesta visão"
+                description="Não há contas a receber para a aba e os filtros atuais. Troque de aba, ajuste os filtros ou adicione uma nova venda ou fatura."
+                actionLabel="Adicionar Receita"
+                onAction={handleOpenCreate}
+                icon={HandCoins}
+              />
+            )
           }
           data={invoices}
           columns={columns}

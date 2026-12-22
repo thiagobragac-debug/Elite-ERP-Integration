@@ -34,7 +34,6 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
   relatoriosDisponiveis,
@@ -56,15 +55,9 @@ export const Reports: React.FC = () => {
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [viewMode, setViewMode] = useViewMode('reports-overview', 'grid');
-  const [isPeriodModalOpen, setIsPeriodModalOpen] = usePersistentState(
-    'Reports_isPeriodModalOpen',
-    false
-  );
+  const [isPeriodModalOpen, setIsPeriodModalOpen] = useState(false);
   const [selectedPeriod, setSelectedPeriod] = useState('todos');
-  const [isFilterModalOpen, setIsFilterModalOpen] = usePersistentState(
-    'Reports_isFilterModalOpen',
-    false
-  );
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState({
     tags: [] as string[],
     onlyFavorites: false,

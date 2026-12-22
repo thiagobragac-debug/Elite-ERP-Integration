@@ -240,7 +240,13 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
       return { data: bills, columns: colunas, stats, totalCount: billsRes.count || 0 };
     } catch (error: any) {
       console.error(`[Financeiro] Erro ao listar ${tabela}:`, error);
-      return { data: [], stats: [], columns: colunas, totalCount: 0 };
+      return {
+        data: [],
+        stats: [],
+        columns: colunas,
+        totalCount: 0,
+        error: 'Não foi possível carregar os dados. Tente de novo.',
+      };
     }
   };
 };

@@ -239,8 +239,12 @@ export const CashFlow: React.FC = () => {
     if (!activeTenantId || isModalOpen) {
       return;
     }
-    if (hasDraftForKey(`transaction_form_${activeTenantId}`)) {
+    const rascunho = (['payable', 'receivable'] as const).find((t) =>
+      hasDraftForKey(`transaction_form_${t}_${activeTenantId}`)
+    );
+    if (rascunho) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTransactionType(rascunho);
       setIsModalOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -963,8 +967,10 @@ export const CashFlow: React.FC = () => {
           <ModernTable
             emptyState={
               <EmptyState
-                title="Nenhum registro encontrado"
-                description="Sua busca não retornou resultados."
+                title={error ? 'Não foi possível carregar' : 'Nenhum registro encontrado'}
+                description={error || 'Sua busca não retornou resultados.'}
+                actionLabel={error ? 'Tentar de novo' : undefined}
+                onAction={error ? refresh : undefined}
                 icon={Search}
               />
             }

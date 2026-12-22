@@ -52,6 +52,9 @@ interface AccountsTableProps {
   onEdit: (bill: Account) => void;
   onDelete: (id: string) => void;
   onCreateNew: () => void;
+  /** Falha de carga: mostra o erro no lugar de "nenhuma conta" (que levava a relançar títulos). */
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export const AccountsTable: React.FC<AccountsTableProps> = ({
@@ -73,6 +76,8 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onEdit,
   onDelete,
   onCreateNew,
+  error,
+  onRetry,
 }) => {
   const navigate = useNavigate();
   const columns = [
@@ -260,13 +265,23 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   return (
     <ModernTable
       emptyState={
-        <EmptyState
-          title="Nenhuma conta a pagar"
-          description="Não há obrigações financeiras registradas para esta unidade. Registre uma nova conta para iniciar o controle de pagamentos."
-          actionLabel="Nova Conta"
-          onAction={onCreateNew}
-          icon={CreditCard}
-        />
+        error ? (
+          <EmptyState
+            title="Não foi possível carregar"
+            description={error}
+            actionLabel="Tentar de novo"
+            onAction={onRetry}
+            icon={CreditCard}
+          />
+        ) : (
+          <EmptyState
+            title="Nenhuma conta a pagar"
+            description="Não há obrigações financeiras registradas para esta unidade. Registre uma nova conta para iniciar o controle de pagamentos."
+            actionLabel="Nova Conta"
+            onAction={onCreateNew}
+            icon={CreditCard}
+          />
+        )
       }
       data={bills}
       columns={columns}

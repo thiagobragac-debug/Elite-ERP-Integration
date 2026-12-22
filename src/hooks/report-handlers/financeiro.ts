@@ -191,7 +191,13 @@ export const fluxoCaixa: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return {
+      data: [],
+      stats: [],
+      columns,
+      totalCount: 0,
+      error: 'Não foi possível carregar os dados. Tente de novo.',
+    };
   }
 };
 
@@ -332,7 +338,13 @@ export const extratoBancario: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return {
+      data: [],
+      stats: [],
+      columns,
+      totalCount: 0,
+      error: 'Não foi possível carregar os dados. Tente de novo.',
+    };
   }
 };
 
@@ -569,6 +581,12 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     };
   } catch (error) {
     console.error('[FinanceOverview] Critical Failure:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return {
+      data: [],
+      stats: [],
+      columns,
+      totalCount: 0,
+      error: 'Não foi possível carregar os dados. Tente de novo.',
+    };
   }
 };

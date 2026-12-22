@@ -78,7 +78,8 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     setFormData,
     clearDraft,
   } = useFormDraft({
-    key: `transaction_form_${activeTenantId}`,
+    // uma chave por tipo: rascunho de receita não pode abrir como despesa
+    key: `transaction_form_${type}_${activeTenantId}`,
     initialState: INITIAL_TRANSACTION_FORM,
     isOpen,
     isEditMode: !!initialData,
