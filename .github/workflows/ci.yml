@@ -53,6 +53,9 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # O build de produção exige o e-mail do encarregado (LGPD). No CI o pacote não é publicado:
+          # vale a variável do repositório ou, sem ela, um endereço de exemplo.
+          VITE_PRIVACY_EMAIL: ${{ vars.VITE_PRIVACY_EMAIL || 'ci@example.com' }}
       
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -210,6 +213,7 @@ jobs:
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
           VITE_ENVIRONMENT: production
+          VITE_PRIVACY_EMAIL: ${{ vars.VITE_PRIVACY_EMAIL }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           CI: true
