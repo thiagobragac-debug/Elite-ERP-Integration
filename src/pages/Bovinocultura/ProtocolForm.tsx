@@ -433,6 +433,8 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['protocolos'] });
+      // contagem de matrizes da lista vem de outra consulta
+      queryClient.invalidateQueries({ queryKey: ['protocolos_resumo'] });
       queryClient.invalidateQueries({ queryKey: ['protocolo_animais_em_uso'] });
       queryClient.invalidateQueries({ queryKey: ['report'] });
       const total = selectedAnimais.length * etapas.length;

@@ -252,4 +252,6 @@ Corrigido (b90fd24e):
 - A devolução mostrava como disponível a quantidade da nota, e não o que chegou (o banco já barrava).
 - O pedido recém-criado não aparecia na lista do recebimento até recarregar.
 
-Não testado pela tela: protocolo IATF passo a passo, Modo Campo, importação de produtos, pastos e títulos.
+Segunda rodada: importação de produtos, pastos, contas a pagar e a receber (criar, recusar linha errada, desfazer); protocolo IATF de novilhas completo (4 etapas, baixa de hormônio e sêmen, regra dos 28 dias com lançamento forçado, conclusão); Modo Campo: Vacinar/Tratar, Apartar e nota de cocho.
+Corrigido: a lista de protocolos mostrava "0 matrizes" logo após criar, até recarregar.
+Não testado: envio sem sinal do Modo Campo e "Lançar trato" a partir do Cocho.
