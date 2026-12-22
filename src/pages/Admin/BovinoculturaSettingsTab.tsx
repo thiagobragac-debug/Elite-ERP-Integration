@@ -85,6 +85,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeBoiGordo: 36,
     pesoVaca: 450,
     idadeVaca: 36,
+    custoFormacaoBezerro: 0,
     diasMinimosPosParto: 30,
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
@@ -149,6 +150,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           idadeBoiGordo: configBovinocultura.idadeBoiGordo ?? 36,
           pesoVaca: configBovinocultura.pesoVaca ?? 450,
           idadeVaca: configBovinocultura.idadeVaca ?? 36,
+          custoFormacaoBezerro: configBovinocultura.custoFormacaoBezerro ?? 0,
           diasMinimosPosParto: configBovinocultura.diasMinimosPosParto ?? 30,
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
@@ -348,6 +350,36 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa
               aceita: 40 a 65%)
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: 16 }}>
+            <label className="tauze-label" htmlFor="cfg-custo-bezerro">
+              Custo de formação por bezerro nascido (R$)
+            </label>
+            <input
+              id="cfg-custo-bezerro"
+              type="number"
+              className="tauze-input"
+              min={0}
+              step={1}
+              value={formData.custoFormacaoBezerro}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  custoFormacaoBezerro: Math.max(0, Number(e.target.value)),
+                })
+              }
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Custo anual da cria dividido pelos bezerros desmamados. Entra na margem do animal e do
+              lote a partir da desmama; não altera a DRE nem o LCDPR. Zero = não usar.
             </span>
           </div>
         </div>
