@@ -9,6 +9,7 @@ import { getTodayStr } from '../../utils/date';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { useMaquinasOpcoes } from './hooks/useFleetControls';
 import { useUsageLog } from './hooks/useUsageLog';
+import { useOperators } from './hooks/useOperators';
 import { LeitorCodigoBarras } from '../../components/Forms/LeitorCodigoBarras';
 import { maquinaPeloCodigo } from './utils/maquinaPorCodigo';
 import { criarFilaOffline, deveGuardarNaFila, novoId } from './utils/filaOffline';
@@ -53,6 +54,7 @@ export const CampoFrota: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
   const { motorizadas } = useMaquinasOpcoes();
+  const { operadores } = useOperators();
   const { saveEntry, isSaving, opcoes } = useUsageLog();
   // destino no formato "lote:<id>" ou "pasto:<id>", lembrado no aparelho
   const [destino, setDestino] = useState(lembrar('destino'));
@@ -140,7 +142,12 @@ export const CampoFrota: React.FC = () => {
       toast.error('Escolha a máquina, o tanque, o combustível e os litros.');
       return;
     }
-    if (leitura !== '' && Number(leitura) < 0) {
+    // FRO-16: sem leitura não há custo por hora, depreciação nem plano preventivo.
+    if (leitura === '') {
+      toast.error(`Informe a leitura do ${emKm ? 'odômetro' : 'horímetro'}.`);
+      return;
+    }
+    if (Number(leitura) < 0) {
       toast.error('A leitura não pode ser negativa.');
       return;
     }
@@ -157,7 +164,7 @@ export const CampoFrota: React.FC = () => {
       fazenda_id: fazenda,
       maquina_id: maquina,
       data: getTodayStr(),
-      valor_medidor: leitura === '' ? null : Number(leitura),
+      valor_medidor: Number(leitura),
       responsavel: responsavel.trim() || null,
       is_interno: true,
       fornecedor_id: null,
@@ -212,6 +219,14 @@ export const CampoFrota: React.FC = () => {
     }
   };
 
+  // FRO-15: CNH vencida do operador cadastrado gera aviso (não bloqueia).
+  const avisarCnh = (nome: string) => {
+    const op = operadores.find((o) => o.nome.trim().toLowerCase() === nome.trim().toLowerCase());
+    if (op?.situacao_cnh === 'VENCIDA') {
+      toast(`Atenção: a CNH de ${op.nome} está vencida.`, { icon: '⚠️', duration: 8000 });
+    }
+  };
+
   const apontar = () => {
     const h = Number(horas);
     if (!maquina || !(h > 0)) {
@@ -223,6 +238,7 @@ export const CampoFrota: React.FC = () => {
       toast.error('Escolha o lote ou o pasto onde o trato foi feito.');
       return;
     }
+    avisarCnh(responsavel);
     lembrar('responsavel', responsavel);
     lembrar('destino', destino);
     saveEntry(
@@ -285,6 +301,13 @@ export const CampoFrota: React.FC = () => {
 
   return (
     <div style={{ maxWidth: 480, margin: '0 auto', padding: 16 }} data-testid="campo-frota">
+      <datalist id="campo-operadores">
+        {operadores
+          .filter((o) => o.ativo)
+          .map((o) => (
+            <option key={o.id} value={o.nome} />
+          ))}
+      </datalist>
       <h2 style={{ marginTop: 0 }}>Frota no campo</h2>
       {modo === 'menu' && (
         <div style={{ display: 'grid', gap: 12 }}>
@@ -450,6 +473,7 @@ export const CampoFrota: React.FC = () => {
           <label style={{ display: 'block', marginBottom: 12 }}>
             <span className="tauze-label">Operador</span>
             <input
+              list="campo-operadores"
               className="tauze-input"
               style={{ minHeight: 52, fontSize: 18 }}
               value={responsavel}

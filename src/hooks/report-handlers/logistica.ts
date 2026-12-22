@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import type { ReportHandler } from '../../types/reports';
 import {
   todayBR,
@@ -30,7 +31,8 @@ export const consumoFrotas: ReportHandler = async (
   tenantId,
   fazendaId,
   page = 1,
-  pageSize = 20
+  pageSize = 20,
+  filters = {}
 ) => {
   const columns = [
     { header: 'Equipamento', accessor: 'maquina' },
@@ -45,6 +47,9 @@ export const consumoFrotas: ReportHandler = async (
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
+    // FRO-17: lista e totais olham o mesmo período.
+    const ini = filters.dateStart ? String(filters.dateStart).slice(0, 10) : '1900-01-01';
+    const fim = filters.dateEnd ? String(filters.dateEnd).slice(0, 10) : '2999-12-31';
 
     const [frotaRes, summaryRes, maquinasRes] = await Promise.all([
       withTimeout(
@@ -52,14 +57,22 @@ export const consumoFrotas: ReportHandler = async (
           .from('abastecimentos')
           .select('*, maquinas(nome, tipo_medidor)', { count: 'exact' })
           .match(scope)
+          .gte('data', ini)
+          .lte('data', fim)
           .order('data', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
-        supabase.rpc('calculate_fleet_consumption', {
-          p_tenant_id: tenantId,
-          p_fazenda_id: fazendaId,
-        }) as unknown as Promise<any>
+        fetchAllRows<{ litros: number | null; valor_total: number | null }>((de, ate) =>
+          supabase
+            .from('abastecimentos')
+            .select('litros, valor_total')
+            .match(scope)
+            .gte('data', ini)
+            .lte('data', fim)
+            .order('id')
+            .range(de, ate)
+        )
       ),
       withTimeout(
         supabase
@@ -75,9 +88,9 @@ export const consumoFrotas: ReportHandler = async (
     }
 
     const _lastFuelDate = frotaRes.data?.length > 0 ? fmtDateBR(frotaRes.data[0].data) : null;
-    const totalLitros = Number(summaryRes.data?.total_litros || 0);
-    const totalCusto = Number(summaryRes.data?.total_custo || 0);
-    const mediaLitros = Number(summaryRes.data?.media_litros || 0);
+    const totalLitros = summaryRes.reduce((t, l) => t + Number(l.litros || 0), 0);
+    const totalCusto = summaryRes.reduce((t, l) => t + Number(l.valor_total || 0), 0);
+    const mediaLitros = summaryRes.length > 0 ? totalLitros / summaryRes.length : 0;
     const frotaCount = maquinasRes.count || 0;
 
     return {
@@ -146,7 +159,8 @@ export const manutencoesFrota: ReportHandler = async (
   tenantId,
   fazendaId,
   page = 1,
-  pageSize = 20
+  pageSize = 20,
+  filters = {}
 ) => {
   const columns = [
     { header: 'Equipamento', accessor: 'maq' },
@@ -161,6 +175,8 @@ export const manutencoesFrota: ReportHandler = async (
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
+    const ini = filters.dateStart ? String(filters.dateStart).slice(0, 10) : '1900-01-01';
+    const fim = filters.dateEnd ? String(filters.dateEnd).slice(0, 10) : '2999-12-31';
 
     const [manutRes, statsRes, maquinasTotalRes, maquinasEmManutRes] = await Promise.all([
       withTimeout(
@@ -168,6 +184,8 @@ export const manutencoesFrota: ReportHandler = async (
           .from('manutencao_frota')
           .select('*, maquinas(nome)', { count: 'exact' })
           .match(scope)
+          .gte('data_inicio', ini)
+          .lte('data_inicio', fim)
           .order('data_inicio', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),
@@ -177,6 +195,8 @@ export const manutencoesFrota: ReportHandler = async (
           .from('manutencao_frota')
           .select('custo, status')
           .match(scope)
+          .gte('data_inicio', ini)
+          .lte('data_inicio', fim)
           .neq('status', 'cancelled')
           .limit(10000) as unknown as Promise<any>
       ),

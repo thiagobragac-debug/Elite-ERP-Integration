@@ -291,6 +291,9 @@ export const RELATORIOS_COM_PERIODO = new Set([
   'vendas-por-comprador',
   'funrural-periodo',
   'fluxo-previsto-realizado',
+  // FRO-17: ordens de serviço e abastecimentos respeitam o período escolhido.
+  '29',
+  '30',
 ]);
 
 /** Relatórios que só fazem sentido com período: sem escolha na tela, abrem no mês atual. */
