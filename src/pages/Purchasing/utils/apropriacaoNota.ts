@@ -21,6 +21,8 @@ export function rateioPorCabeca(lotesDosAnimais: string[]) {
   });
 }
 
+const SEM_FUNRURAL = 'tipo_retencao.is.null,tipo_retencao.not.like.FUNRURAL*';
+
 /**
  * Leva o custo das parcelas de uma nota de despesa para um destino ("lote:id", "pasto:id" ou
  * "maquina:id"). Devolve a mensagem da falha, ou null quando deu certo.
@@ -31,8 +33,8 @@ export async function apropriarNota(notaId: string, destino: string): Promise<st
     .from('contas_pagar')
     .select('id')
     .eq('nota_entrada_id', notaId)
-    // o título de imposto retido não é rateável (mesma regra do rateio no financeiro)
-    .is('tipo_retencao', null);
+    // retenção de serviço faz parte do custo; Funrural não é rateável (mesma regra do financeiro)
+    .or(SEM_FUNRURAL);
   if (error) {
     return error.message;
   }
@@ -45,7 +47,7 @@ export async function apropriarNota(notaId: string, destino: string): Promise<st
       .from('contas_pagar')
       .update({ maquina_id: id } as any)
       .eq('nota_entrada_id', notaId)
-      .is('tipo_retencao', null)
+      .or(SEM_FUNRURAL)
       .select('id');
     return r.error?.message ?? (r.data?.length ? null : 'sem permissão para alterar o título');
   }

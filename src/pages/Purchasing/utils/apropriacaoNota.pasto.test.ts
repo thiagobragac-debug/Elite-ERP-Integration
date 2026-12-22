@@ -9,7 +9,7 @@ vi.mock('../../../lib/supabase', () => {
     const q: any = {
       then: (ok: (r: unknown) => unknown) => ok({ data: tabelas[tabela], error: null }),
     };
-    for (const m of ['select', 'eq', 'is', 'in', 'not', 'update']) {
+    for (const m of ['select', 'eq', 'is', 'in', 'not', 'or', 'update']) {
       q[m] = () => q;
     }
     return q;

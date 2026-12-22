@@ -202,6 +202,5 @@ Rastreabilidade (20270421500000): manejo em grupo passou a listar cada animal, e
 - Site: **não está publicado**. O repositório não publica sozinho e os domínios app/www.tauze.com.br não têm endereço no DNS.
 - Apropriação a pasto: conferida no banco em transação desfeita (3 e 1 cabeças = 75% e 25%) e coberta por teste.
 - Avisos de ganho de peso: conferidos no banco (entrada = 1, descartado = 1) e o texto coberto por teste.
-- Retenção de serviço: hoje só o líquido vai ao custo do lote. Correção escrita em 20270421510000 (ensaiada: nota de
-  R$ 1.000 com ISS de R$ 50 soma R$ 1.000), **NÃO aplicada**. Depois de aplicar, a tela de apropriação precisa passar a
-  incluir o título da retenção (exceto Funrural).
+- Retenção de serviço: passou a ser rateável (20270421510000, aplicada). Nota de R$ 1.000 com ISS de R$ 50 leva
+  R$ 1.000 ao custo, não R$ 950. Funrural segue fora. Não havia título de retenção lançado, então nenhum custo antigo muda.
