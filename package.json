@@ -120,5 +120,9 @@
     "*.{json,css,md}": [
       "prettier --write"
     ]
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
   }
 }

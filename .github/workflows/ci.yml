@@ -121,12 +121,15 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
       
-      - name: Run E2E tests (aviso, nao bloqueia ate haver secrets de teste)
-        continue-on-error: true
-        run: npm run test:e2e
+      # Sem segredos: rodam as telas publicas contra um endereco ficticio e os testes com login se pulam.
+      # Com VITE_SUPABASE_* e E2E_TEST_* cadastrados, os testes com login passam a rodar.
+      - name: Run E2E tests
+        run: npx playwright test --project=chromium
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://placeholder.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'placeholder-anon-key' }}
+          E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
+          E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
       
       - name: Upload test results
         if: failure()

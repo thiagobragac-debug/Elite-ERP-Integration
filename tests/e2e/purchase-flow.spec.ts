@@ -14,7 +14,12 @@ import { test, expect, Page } from '@playwright/test';
  * **Validates: Requirements 4.4**
  */
 
+// Este fluxo grava dados: só roda com um usuário de teste informado.
+const HAS_TEST_CREDENTIALS = !!(process.env.E2E_TEST_EMAIL && process.env.E2E_TEST_PASSWORD);
+
 test.describe('Fluxo Completo: Compra → Estoque → Pagamento', () => {
+  test.skip(!HAS_TEST_CREDENTIALS, 'sem usuário de teste (E2E_TEST_EMAIL/PASSWORD)');
+
   let testSupplierName: string;
   let testProductName: string;
   let testOrderNumber: string;
@@ -419,6 +424,7 @@ test.describe('Fluxo Completo: Compra → Estoque → Pagamento', () => {
 });
 
 test.describe('Validações e Edge Cases', () => {
+  test.skip(!HAS_TEST_CREDENTIALS, 'sem usuário de teste (E2E_TEST_EMAIL/PASSWORD)');
   test.beforeEach(async ({ page }) => {
     // Login
     await page.goto('/login');

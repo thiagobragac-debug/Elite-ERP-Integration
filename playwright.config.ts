@@ -8,7 +8,8 @@ export default defineConfig({
   testDir: './tests/e2e',
   
   /* Timeout por teste */
-  timeout: 30 * 1000,
+  // no CI o primeiro acesso compila o app no servidor de desenvolvimento e passa de 30 s
+  timeout: (process.env.CI ? 90 : 30) * 1000,
   
   /* Executar testes em paralelo */
   fullyParallel: true,
