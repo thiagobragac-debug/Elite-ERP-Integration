@@ -3143,6 +3143,8 @@ textarea.tauze-input {
   border-radius: 16px;
   border: 1px solid hsl(var(--border));
   gap: 4px;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .tauze-tab-item {
