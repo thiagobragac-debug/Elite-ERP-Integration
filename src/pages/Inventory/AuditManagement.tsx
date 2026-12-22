@@ -75,6 +75,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { AuditForm } from '../../components/Forms/AuditForm';
+import { InventarioRotativo } from './InventarioRotativo';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { AuditExecutionModal } from '../../components/Modals/AuditExecutionModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -152,6 +153,7 @@ export const AuditManagement: React.FC = () => {
     );
   };
   const [selectedAudit, setSelectedAudit] = useState<any>(null);
+  const [depositoRotativo, setDepositoRotativo] = useState<string | null>(null);
   const [executionAudit, setExecutionAudit] = useState<any>(null);
   const [isExecutionModalOpen, setIsExecutionModalOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
@@ -333,6 +335,7 @@ export const AuditManagement: React.FC = () => {
       semPermissao('abrir');
       return;
     }
+    setDepositoRotativo(null);
     setSelectedAudit(null);
     setIsModalOpen(true);
   };
@@ -853,6 +856,18 @@ export const AuditManagement: React.FC = () => {
       </div>
 
       <div className="management-content">
+        {!isGlobalMode && activeFarmId && (
+          <InventarioRotativo
+            fazendaId={activeFarmId}
+            contagens={audits as any[]}
+            podeEditar={podeEscrever}
+            onIniciar={(depositoId) => {
+              setSelectedAudit(null);
+              setDepositoRotativo(depositoId);
+              setIsModalOpen(true);
+            }}
+          />
+        )}
         <ModernTable
           mobileCards
           emptyState={
@@ -995,6 +1010,7 @@ export const AuditManagement: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedAudit}
+        depositoInicial={depositoRotativo}
       />
 
       <HistoryModal

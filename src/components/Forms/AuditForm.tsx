@@ -30,6 +30,8 @@ interface AuditFormProps {
   onSubmit: (data: any) => void;
   initialData?: any;
   actionId?: number;
+  /** Depósito já escolhido ao abrir pela contagem rotativa. */
+  depositoInicial?: string | null;
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
@@ -41,6 +43,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
   onSubmit,
   initialData,
   actionId,
+  depositoInicial,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
@@ -163,6 +166,12 @@ export const AuditForm: React.FC<AuditFormProps> = ({
       travar_deposito: !!initialData.travar_deposito,
     });
   }, [isOpen, initialData]);
+
+  useEffect(() => {
+    if (isOpen && !initialData && depositoInicial) {
+      setFormData((prev) => ({ ...prev, deposito_id: depositoInicial }));
+    }
+  }, [isOpen, initialData, depositoInicial]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
