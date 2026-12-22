@@ -156,3 +156,24 @@ Conferido no navegador (tenant ZZ): cadastro de máquina, baixa e desfazer, trat
 - Bovinocultura: BOV-A-10 (migration `20270421370000` NÃO aplicada), A-11 parcial (busca por chip/brinco exato), A-14. Não feitos: A-07, 08, 09 (indicador de lotação), 12, 13.
 - Landing: contraste dos textos fracos. `hreflang` não se aplica (não há versão em outro idioma neste app; o item do documento 12 estava errado). Não feitos: pré-renderização; cor do botão verde (branco sobre #00b865 = 2,6:1) é escolha de marca.
 - Cadastro (LAN-22): sem sobras além do reenvio de e-mail, não exercitável sem confirmação por e-mail ligada.
+
+## Rodada "todas as demais correções" (2026-12-21)
+
+Feito e commitado (sem push):
+- Custo de formação do bezerro nascido, por fazenda (só margem; não altera DRE nem LCDPR). Vazio = como antes.
+- BOV-A-07/08/09: avisos no GMD (pesagem de entrada, pares descartados), abate por sexo e raça, confinados fora da lotação.
+- BOV-A-12/13: kg condenados e motivo por animal no acerto; validade da GTA (vencida recusa o embarque).
+- Frota: relatórios de rateio, fretes, vencimentos, máquinas paradas e consumo por operador; vínculo com o cadastro de operadores; abas quebram linha em 1280.
+- EST-21 (rastreabilidade inclui saídas do estoque), EST-23 (saldo inicial com lote e por depósito), EST-27 (segunda contagem acima de X%, desligada por padrão), EST-29 (nota de despesa apropriada a um lote), EST-25 (só índice).
+- EST-33: permissões das telas de compras. Landing pré-renderizada no build.
+
+Migrations ainda NÃO aplicadas: 20270421350000 a 20270421430000 (350000 a 370000, 380000, 390000, 400000, 410000, 420000, 430000).
+Aplicar ANTES de publicar o front (custo do operador, validade da GTA e limite de contagem dependem delas).
+
+Fica de fora: gravar no manejo o lote que a baixa consumiu (resto do EST-21); inventário rotativo agendado (resto do EST-27);
+apropriação a máquina/pasto na nota (resto do EST-29); razão incremental (EST-25, sem necessidade no volume atual: até 30
+lançamentos por produto e depósito); a origem "Nascimento na fazenda" ainda não é reconhecida no rateio de despesas
+(vw_custo_despesa_animal).
+
+Não conferido ao vivo: campo do custo do bezerro, custo do operador, limite de segunda contagem, apropriação da nota,
+condenação e validade da GTA (as quatro últimas dependem das migrations ou de lançar dados).
