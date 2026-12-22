@@ -3,6 +3,7 @@ import type { ReportHandler } from '../../types/reports';
 import * as bovinocultura from './bovinocultura';
 import * as financeiro from './financeiro';
 import * as logistica from './logistica';
+import * as frota from './frota';
 import * as governanca from './governanca';
 import * as comercial from './comercial';
 import { livestockOverview } from './livestockOverview';
@@ -72,5 +73,10 @@ export const handlers: Record<string, ReportHandler> = {
   // listagens da Frota que os relatórios 10-12 deixaram de ser
   '29': logistica.manutencoesFrota,
   '30': logistica.consumoFrotas,
+  'frota-rateio': frota.rateioFrota,
+  'frota-fretes': frota.fretesFrota,
+  'frota-vencimentos': frota.vencimentosFrota,
+  'frota-paradas': frota.paradasFrota,
+  'frota-operadores': frota.consumoPorOperador,
   '31': dreCompetencia,
 };

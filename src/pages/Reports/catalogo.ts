@@ -210,6 +210,46 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     tags: ['Logística', 'Operacional'],
   },
   {
+    ...FROTA,
+    id: 'frota-rateio',
+    title: 'Rateio do Uso das Máquinas',
+    icon: Settings,
+    desc: 'Custo de cada apontamento e o lote ou pasto que o recebeu.',
+    tags: ['Operacional'],
+  },
+  {
+    ...FROTA,
+    id: 'frota-fretes',
+    title: 'Fretes',
+    icon: Truck,
+    desc: 'Fretes próprios e de terceiros, custo por cabeça e valor cobrado.',
+    tags: ['Operacional'],
+  },
+  {
+    ...FROTA,
+    id: 'frota-vencimentos',
+    title: 'Vencimentos da Frota',
+    icon: Settings,
+    desc: 'Documentos das máquinas e CNH dos operadores, vencidos e a vencer.',
+    tags: ['Operacional'],
+  },
+  {
+    ...FROTA,
+    id: 'frota-paradas',
+    title: 'Máquinas Paradas',
+    icon: Settings,
+    desc: 'Horas paradas por ordem de serviço e paradas ainda em aberto.',
+    tags: ['Operacional'],
+  },
+  {
+    ...FROTA,
+    id: 'frota-operadores',
+    title: 'Consumo por Operador',
+    icon: Truck,
+    desc: 'Litros e custo de abastecimento por operador.',
+    tags: ['Operacional'],
+  },
+  {
     ...SUPRIMENTOS,
     id: '13',
     title: 'Posição de Estoque',
@@ -294,6 +334,10 @@ export const RELATORIOS_COM_PERIODO = new Set([
   // FRO-17: ordens de serviço e abastecimentos respeitam o período escolhido.
   '29',
   '30',
+  'frota-rateio',
+  'frota-fretes',
+  'frota-paradas',
+  'frota-operadores',
 ]);
 
 /** Relatórios que só fazem sentido com período: sem escolha na tela, abrem no mês atual. */
