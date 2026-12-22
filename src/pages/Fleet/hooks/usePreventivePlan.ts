@@ -1,3 +1,4 @@
+import { ultimaDataDoPlano, ultimoMedidorDoPlano } from '../utils/planoPadrao';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -174,6 +175,10 @@ export const usePreventivePlan = () => {
       const ja = new Set(
         itens.filter((i) => i.maquina_id === maquinaId).map((i) => i.descricao.trim().toLowerCase())
       );
+      // FRO-14: máquina com uso acumulado não pode nascer "em dia" sem ninguém ter conferido.
+      const vencido = !window.confirm(
+        `Os serviços do plano padrão de "${maq.nome}" foram feitos recentemente?\n\nOK = sim, contar a partir de hoje.\nCancelar = não sei: considerar vencidos.`
+      );
       const novos = PLANO_PADRAO[usaKm(maq.tipo_medidor) ? 'km' : 'h']
         .filter((p) => !ja.has(p.descricao.toLowerCase()))
         .map((p) => ({
@@ -182,8 +187,8 @@ export const usePreventivePlan = () => {
           descricao: p.descricao,
           intervalo_medidor: p.intervalo_medidor ?? null,
           intervalo_dias: p.intervalo_dias ?? null,
-          ultimo_medidor: medidorAtual(maq),
-          ultima_data: getTodayStr(),
+          ultimo_medidor: ultimoMedidorDoPlano(medidorAtual(maq), p.intervalo_medidor, vencido),
+          ultima_data: ultimaDataDoPlano(getTodayStr(), p.intervalo_dias, vencido),
         }));
       if (novos.length === 0) {
         return 0;
@@ -198,7 +203,7 @@ export const usePreventivePlan = () => {
       invalidar();
       toast.success(
         n > 0
-          ? `${n} ${n === 1 ? 'serviço incluído' : 'serviços incluídos'}, contando a partir de hoje. Ajuste os intervalos pelo manual da máquina.`
+          ? `${n} ${n === 1 ? 'serviço incluído' : 'serviços incluídos'}. Ajuste os intervalos e a última realização pelo manual e pelo histórico da máquina.`
           : 'Esta máquina já tem todos os serviços do plano padrão.'
       );
     },
