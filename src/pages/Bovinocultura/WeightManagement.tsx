@@ -52,7 +52,8 @@ import {
   arrobaPriceStorageKey,
   arrobasCarcaca,
   getCarcassYield,
-  getSlaughterTarget,
+  metaAbateKg,
+  elegivelAbate,
   gmdLevel,
   normalizeBreedKey,
   parseLocalDate,
@@ -86,6 +87,7 @@ const LotPerformanceView: React.FC<{
   lotId: string;
   fazendaId?: string | null;
 }> = ({ tenantId, lotId, fazendaId }) => {
+  const { pesoBoiGordo } = useParametrosPecuaria();
   // ── Preço da @ (R$/@ de CARCAÇA): por tenant, persistido no localStorage ──
   const priceKey = arrobaPriceStorageKey(tenantId);
   const { live: cepea } = useCepea();
@@ -249,7 +251,7 @@ const LotPerformanceView: React.FC<{
     : 'Raça padrão';
   const carcassYield = getCarcassYield(rawDominantBreed);
   // Meta pela raça dominante (macho). O banco não devolve o sexo agregado do lote.
-  const targetWeight = getSlaughterTarget(rawDominantBreed, 'M');
+  const targetWeight = metaAbateKg(rawDominantBreed, 'M', pesoBoiGordo);
 
   // @ de CARCAÇA = peso vivo × rendimento da raça ÷ 15 (o preço da @ de mercado é de carcaça)
   const avgArroba = arrobasCarcaca(avgWeight, carcassYield);
@@ -884,7 +886,7 @@ export const WeightManagement: React.FC = () => {
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const { state: scaleState } = useScale();
 
-  const { quebraJejumPct } = useParametrosPecuaria();
+  const { quebraJejumPct, pesoBoiGordo } = useParametrosPecuaria();
   const [selectedLotId, setSelectedLotId] = useState<string>('all');
   const [page, setPage] = useState(1);
   const pageSize = 12;
@@ -1510,8 +1512,11 @@ export const WeightManagement: React.FC = () => {
         header: 'Projeção Abate',
         accessor: (item: any) => {
           const peso = Number(item.peso);
-          // Meta por raça E sexo do animal (mesma regra do formulário e do lote)
-          const targetWeight = getSlaughterTarget(item.animais?.raca, item.animais?.sexo);
+          // Mesma meta da lista de animais e do dossiê (Configurações, por sexo e raça)
+          const targetWeight = metaAbateKg(item.animais?.raca, item.animais?.sexo, pesoBoiGordo);
+          if (item.animais && !elegivelAbate(item.animais)) {
+            return <div style={{ textAlign: 'center' }}>—</div>;
+          }
           const days = projectDaysToTarget(peso, targetWeight, item.gmd);
           const title = `Meta de abate: ${targetWeight} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
 

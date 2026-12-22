@@ -35,6 +35,7 @@ import {
   STATUS_REBANHO_VIVO,
   animalNoRebanho,
   calculateAnimalCategory,
+  calculateIdadeMeses,
 } from '../../utils/animalUtils';
 import { DateInput } from '../../components/Form/DateInput';
 import { getTodayStr } from '../../utils/date';
@@ -686,12 +687,16 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     // Mesma regra do resto do sistema (calculateAnimalCategory + limites das Configurações).
     // Antes o formulário tinha uma regra própria: macho >36 meses virava "Boi Gordo" só pela
     // idade e fêmea >24 meses virava "Vaca" sem considerar peso nem os limites configurados.
-    const months = parseInt(formData.idade_meses) || 0;
-    const peso = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
+    // Na edição o campo de idade vem vazio e o peso de hoje não é o de entrada.
+    const months = parseInt(formData.idade_meses) || calculateIdadeMeses(formData.data_nascimento);
+    const peso =
+      Number(initialData?.peso_atual) ||
+      parseFloat(String(formData.peso_inicial).replace(',', '.')) ||
+      0;
     const calculada = calculateAnimalCategory(formData.sexo, peso, months, limitesCategoria, {
       finalidade: formData.finalidade,
       castrado: formData.castrado,
-      partos: initialData?.partos,
+      partos: initialData?.numero_partos,
     });
     const suggestedCat = calculada === 'N/I' ? '' : calculada;
 
@@ -702,6 +707,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     formData.idade_meses,
+    formData.data_nascimento,
     formData.sexo,
     formData.peso_inicial,
     formData.finalidade,
@@ -901,15 +907,19 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     setLoading(true);
     try {
       // Categoria escolhida à mão que difere da regra vale como manual (REB-11); senão a regra recalcula.
-      const meses = parseInt(formData.idade_meses) || 0;
-      const pesoCat = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
+      const meses = parseInt(formData.idade_meses) || calculateIdadeMeses(formData.data_nascimento);
+      const pesoCat =
+        Number(initialData?.peso_atual) ||
+        parseFloat(String(formData.peso_inicial).replace(',', '.')) ||
+        0;
       const regra = calculateAnimalCategory(formData.sexo, pesoCat, meses, limitesCategoria, {
         finalidade: formData.finalidade,
         castrado: formData.castrado,
-        partos: initialData?.partos,
+        partos: initialData?.numero_partos,
       });
+      // Só é manual quando o usuário escolheu (ou já estava assim): categoria velha não trava a regra.
       const categoriaManual =
-        !!formData.categoria && regra !== 'N/I' && formData.categoria !== regra;
+        categoriaEditadaManualmente && !!formData.categoria && formData.categoria !== regra;
       await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
       toast.dismiss('draft-restore-animal');

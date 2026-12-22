@@ -70,6 +70,7 @@ import {
   classifyVariation,
   getCarcassYield,
   metaAbateKg,
+  elegivelAbate,
   limitesDePesagem,
   isGmdImplausivel,
   parseLocalDate,
@@ -218,7 +219,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       outOfRange: w < limits.min || w > limits.max,
       arrobas: arrobasCarcaca(w, getCarcassYield(row.raca)),
       diasParaAbate: days,
-      isAbate: days === 0,
+      isAbate: days === 0 && elegivelAbate(row),
     };
   };
 

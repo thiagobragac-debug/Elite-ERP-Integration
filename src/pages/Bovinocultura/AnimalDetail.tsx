@@ -65,6 +65,7 @@ import {
   computeGmd,
   getCarcassYield,
   metaAbateKg,
+  elegivelAbate,
   parseLocalDate,
   pesoAjustado205,
 } from '../../utils/zootecnia';
@@ -651,7 +652,7 @@ export const AnimalDetail: React.FC = () => {
     const meta = animal
       ? metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo)
       : Infinity;
-    const ehCorte = !/repro|leite|matriz/i.test(String(animal?.finalidade ?? ''));
+    const ehCorte = !!animal && elegivelAbate(animal);
     if (statusAnimal === 'ATIVO' && ehCorte && ultimoPeso >= meta) {
       return {
         status: 'liberado',
@@ -1349,7 +1350,7 @@ export const AnimalDetail: React.FC = () => {
                 : 0
           }
           change={
-            currentWeight >= targetWeight
+            currentWeight >= targetWeight && elegivelAbate(animal)
               ? 'Pronto para Abate'
               : daysToTarget > 0
                 ? `${daysToTarget} dias restantes`

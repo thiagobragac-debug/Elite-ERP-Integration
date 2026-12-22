@@ -3049,7 +3049,7 @@ export const pesagens: ReportHandler = async (
     // Filtros que dependem do animal exigem INNER JOIN (senão o PostgREST só "esconde" o embed)
     // INNER sempre: pesagem de animal excluído (soft-delete) e pesagem excluída não aparecem
     // na lista nem no "total de pesagens" (antes apareciam: o banco tinha 0 e a tela, 10).
-    const selectStr = `*, animais!inner(id, brinco, lote_id, raca, sexo, categoria, data_ultima_pesagem)`;
+    const selectStr = `*, animais!inner(id, brinco, lote_id, raca, sexo, categoria, finalidade, situacao_reprodutiva, data_ultima_pesagem)`;
 
     let listQuery: any = applyScope(
       supabase.from('pesagens').select(selectStr, { count: 'exact' }) as any,

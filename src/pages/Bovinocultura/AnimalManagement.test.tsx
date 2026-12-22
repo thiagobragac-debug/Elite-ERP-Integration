@@ -127,6 +127,8 @@ const mockAnimals = [
     // categoria escolhida à mão: a tela não pode recalcular por cima
     categoria: 'Matriz Especial',
     categoria_manual: true,
+    // fêmea só é "pronta" quando está em engorda ou descarte
+    finalidade: 'Engorda',
     isSanitaryBlocked: false,
   },
 ];

@@ -38,7 +38,7 @@ import {
   computeGmd,
   daysBetween,
   getCarcassYield,
-  getSlaughterTarget,
+  metaAbateKg,
   limitesDePesagem,
   gmdLevel,
   isGmdImplausivel,
@@ -139,7 +139,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   actionId,
 }) => {
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
-  const { quebraJejumPct } = useParametrosPecuaria();
+  const { quebraJejumPct, pesoBoiGordo } = useParametrosPecuaria();
   const [animals, setAnimals] = useState<any[]>([]);
   const [lastWeighing, setLastWeighing] = useState<any>(null);
   const [weightHistory, setWeightHistory] = useState<any[]>([]);
@@ -623,7 +623,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const isMildWarning = !historica && variationLevel === 'warn';
 
   // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
-  const slaughterTarget = getSlaughterTarget(animalSelected?.raca, animalSelected?.sexo);
+  const slaughterTarget = metaAbateKg(animalSelected?.raca, animalSelected?.sexo, pesoBoiGordo);
   const carcassYield = getCarcassYield(animalSelected?.raca);
   const isSlaughterTargetReached = hasWeight && newWeightVal >= slaughterTarget;
   // Arrobas de peso vivo (informativo): pesoVivo / 30

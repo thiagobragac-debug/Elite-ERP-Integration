@@ -34,6 +34,8 @@ export interface WeightRow {
   raca?: string | null;
   sexo?: string | null;
   categoria?: string | null;
+  finalidade?: string | null;
+  situacao_reprodutiva?: string | null;
   /** Lote em que o animal está agora (origem do remanejamento da sessão de curral). */
   lote_id?: string | null;
   /** REB-34: a pesagem anterior foi em jejum? (par que mistura jejum e cheio tem GMD ajustado). */
@@ -56,7 +58,7 @@ export interface WeightRow {
 }
 
 export const COLUNAS_ANIMAL_PESAGEM =
-  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada';
+  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada, finalidade, situacao_reprodutiva';
 
 export interface EscopoPesagem {
   tenantId: string;
@@ -206,6 +208,8 @@ export async function montarLinhasPesagem(
       raca: a.raca,
       sexo: a.sexo,
       categoria: a.categoria,
+      finalidade: a.finalidade ?? null,
+      situacao_reprodutiva: a.situacao_reprodutiva ?? null,
     };
   });
   linhas.sort((a, b) => a.brinco.localeCompare(b.brinco, undefined, { numeric: true }));

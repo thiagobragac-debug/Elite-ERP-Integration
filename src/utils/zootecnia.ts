@@ -462,3 +462,24 @@ export const pesoAjustado205 = (
   }
   return ((pesoNoDiaKg - nascer) / idadeDias) * IDADE_AJUSTE_DESMAMA_DIAS + nascer;
 };
+
+/**
+ * Animal que faz sentido chamar de "pronto para abate" (o peso é conferido à parte): fora ficam
+ * bezerro(a), reprodutor, matriz prenha e fêmea que não está em engorda ou descarte.
+ */
+export const elegivelAbate = (a: {
+  sexo?: string | null;
+  categoria?: string | null;
+  finalidade?: string | null;
+  situacao_reprodutiva?: string | null;
+}): boolean => {
+  const categoria = String(a.categoria ?? '');
+  const finalidade = String(a.finalidade ?? '');
+  if (/^bezerr|^touro/i.test(categoria) || /repro|leite|matriz/i.test(finalidade)) {
+    return false;
+  }
+  if (String(a.situacao_reprodutiva ?? '').toUpperCase() === 'PRENHA') {
+    return false;
+  }
+  return !isFemale(a.sexo) || /engorda|descarte/i.test(finalidade);
+};

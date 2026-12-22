@@ -5,7 +5,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
-import { metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
+import { elegivelAbate, metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
 
 /**
  * Projeção de abate da lista: mesma meta do selo "PRONTO" e do dossiê (metaAbateKg), com o GMD
@@ -1112,9 +1112,9 @@ export const AnimalManagement: React.FC = () => {
                     {item.nome}
                   </span>
                 )}
-                {/* REB-27: "PRONTO" só para animal de corte, no rebanho, fora de quarentena e acima da meta */}
+                {/* REB-27: "PRONTO" só para animal elegível ao abate, no rebanho, fora de quarentena e acima da meta */}
                 {statusDoAnimal(item.status) === 'ATIVO' &&
-                  !/repro|leite|matriz/i.test(String(item.finalidade ?? '')) &&
+                  elegivelAbate({ ...item, categoria: item.computedCategory }) &&
                   item.computedWeight >= metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
                     <span
                       className="status-pill warning"
