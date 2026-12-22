@@ -138,6 +138,15 @@ export const CurralSelect: React.FC<CurralSelectProps> = ({
           </option>
         ))}
       </select>
+      {sel &&
+        sel.capacidade &&
+        ((sel.area_m2 && sel.area_m2 / sel.capacidade < 10) ||
+          (sel.cocho_m && (sel.cocho_m * 100) / sel.capacidade < 40)) && (
+          <p role="alert" style={{ fontSize: 12, color: '#b45309', margin: '4px 0 0' }}>
+            Curral apertado na lotação máxima: a referência é de pelo menos 10 m² e 40 cm de cocho
+            por cabeça.
+          </p>
+        )}
       {sel && (sel.area_m2 || sel.cocho_m) && (
         <small style={{ opacity: 0.75 }}>
           {sel.area_m2 && sel.capacidade

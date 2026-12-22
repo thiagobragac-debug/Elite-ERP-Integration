@@ -105,12 +105,6 @@ const traduzirErroBanco = (err: any): string => {
 
 // Colunas que podem não existir ainda no banco (migration 20260908100000). Se não
 // existirem, o app grava sem elas e avisa, em vez de falhar o ciclo inteiro.
-const COLUNAS_OPCIONAIS = ['categoria', 'gmd_projetado', 'observacoes'] as const;
-const isColunaAusente = (err: any) =>
-  err?.code === 'PGRST204' ||
-  err?.code === '42703' ||
-  COLUNAS_OPCIONAIS.some((c) => String(err?.message || '').includes(c));
-
 interface ConfinementLot {
   id: string;
   nome_curral: string;
@@ -280,18 +274,7 @@ export const ConfinementManagement: React.FC = () => {
       editId
         ? supabase.from('confinamento').update(p).eq('id', editId).eq('tenant_id', activeTenantId)
         : supabase.from('confinamento').insert([p]);
-    let { error } = await run(payload);
-    if (error && isColunaAusente(error)) {
-      const semOpcionais = { ...payload };
-      COLUNAS_OPCIONAIS.forEach((c) => delete semOpcionais[c]);
-      ({ error } = await run(semOpcionais));
-      if (!error) {
-        toast(
-          'Categoria, GMD projetado e observações não foram salvos: falta aplicar a migration no banco.',
-          { icon: '⚠️' }
-        );
-      }
-    }
+    const { error } = await run(payload);
     if (error) {
       throw new Error(traduzirErroBanco(error));
     }

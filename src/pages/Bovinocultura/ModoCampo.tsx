@@ -1,3 +1,4 @@
+import { pesoDaBusca } from './buscaAnimal';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import { AnimalBaixaModal } from './components/AnimalBaixaModal';
 interface AnimalVivo {
   id: string;
   brinco?: string;
+  brinco_eletronico?: string | null;
   status?: string;
   data_nascimento?: string | null;
   lote_id?: string | null;
@@ -103,7 +105,7 @@ export const ModoCampo: React.FC = () => {
             applyFarmFilter(
               supabase
                 .from('animais')
-                .select('id, brinco, status, data_nascimento, lote_id, pasto_id')
+                .select('id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id')
                 .eq('tenant_id', activeTenantId)
                 .in('status', ['ATIVO', 'QUARENTENA'])
                 .is('deleted_at', null)
@@ -145,11 +147,15 @@ export const ModoCampo: React.FC = () => {
 
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    return animais
-      .filter(
-        (a) =>
-          (!loteId || a.lote_id === loteId) && (!t || (a.brinco ?? '').toLowerCase().includes(t))
-      )
+    const doLote = animais.filter((a) => !loteId || a.lote_id === loteId);
+    if (!t) {
+      return doLote.slice(0, MAX_NA_LISTA);
+    }
+    return doLote
+      .map((a) => ({ a, peso: pesoDaBusca(a, t) }))
+      .filter((x) => x.peso > 0)
+      .sort((x, y) => y.peso - x.peso)
+      .map((x) => x.a)
       .slice(0, MAX_NA_LISTA);
   }, [animais, busca, loteId]);
 
@@ -300,7 +306,7 @@ export const ModoCampo: React.FC = () => {
             <input
               className="tauze-input"
               inputMode="search"
-              placeholder="Digite o brinco"
+              placeholder="Digite o brinco ou leia o chip"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               aria-label="Brinco do animal"
