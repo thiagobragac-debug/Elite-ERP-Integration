@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from './AuthContext';
 
 export interface CepeaLiveData {
   valor: string; // ex: "348,30"
@@ -25,6 +26,7 @@ const INDICATOR = 'boi_gordo_cepea';
 export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [live, setLive] = useState<CepeaLiveData | null>(null);
   const [loading, setLoading] = useState(true);
+  const { isAuthenticated } = useAuth();
 
   // 1. Fetch initial latest quote
   const fetchLatestQuote = async () => {
@@ -60,6 +62,10 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   useEffect(() => {
+    // visitante não tem acesso à cotação: só consulta depois do login
+    if (!isAuthenticated) {
+      return;
+    }
     // adiado p/ microtask: evita setState síncrono no effect
     queueMicrotask(() => {
       fetchLatestQuote();
@@ -84,7 +90,11 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [isAuthenticated]);
 
-  return <CepeaContext.Provider value={{ live, loading }}>{children}</CepeaContext.Provider>;
+  return (
+    <CepeaContext.Provider value={{ live, loading: isAuthenticated && loading }}>
+      {children}
+    </CepeaContext.Provider>
+  );
 };
