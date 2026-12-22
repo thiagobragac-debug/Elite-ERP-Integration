@@ -25,6 +25,7 @@ export interface Apontamento {
   observacao: string | null;
   custo_unitario: number | null;
   custo_total: number | null;
+  custo_origem?: 'MEDIDO' | 'REFERENCIA' | 'MANUAL' | null;
   maquinas?: { nome: string; tipo_medidor: string | null } | null;
   pastos?: { nome: string } | null;
   lotes?: { nome: string } | null;

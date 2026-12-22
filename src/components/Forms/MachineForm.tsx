@@ -161,6 +161,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     peso_operacional: '',
     intervalo_revisao: '250',
     consumo_estimado: '',
+    custo_hora_referencia: '',
     consumo_alerta_atencao_pct: '',
     consumo_alerta_alto_pct: '',
     data_proxima_revisao: '',
@@ -298,6 +299,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         peso_operacional: initialData.peso_operacional?.toString() || '',
         intervalo_revisao: initialData.intervalo_revisao?.toString() || '250',
         consumo_estimado: initialData.consumo_estimado?.toString() || '',
+        custo_hora_referencia: initialData.custo_hora_referencia?.toString() || '',
         consumo_alerta_atencao_pct: initialData.consumo_alerta_atencao_pct?.toString() || '',
         consumo_alerta_alto_pct: initialData.consumo_alerta_alto_pct?.toString() || '',
         data_proxima_revisao: initialData.data_proxima_revisao || '',
@@ -997,6 +999,22 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               placeholder={`Padrão: ${padraoDepreciacao(formData.categoria, formData.unidade_medida === 'km').vidaUtil.toLocaleString('pt-BR')}`}
               value={formData.vida_util_uso}
               onChange={(e) => setFormData({ ...formData, vida_util_uso: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="maq-custo-ref">
+              <DollarSign size={14} /> Custo de referência por{' '}
+              {formData.unidade_medida === 'km' ? 'km' : 'hora'} (R$)
+            </label>
+            <input
+              id="maq-custo-ref"
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Usado só enquanto não há custo medido"
+              value={formData.custo_hora_referencia}
+              onChange={(e) => setFormData({ ...formData, custo_hora_referencia: e.target.value })}
             />
           </div>
           <div className="tauze-field-group">

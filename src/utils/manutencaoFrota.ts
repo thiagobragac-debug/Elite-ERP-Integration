@@ -331,6 +331,11 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     observacoes: f.observacoes,
     propriedade: f.propriedade || 'Próprio',
   };
+  // FRO-03: custo por hora (ou km) usado enquanto não há custo medido.
+  if (f.custo_hora_referencia !== undefined) {
+    const c = parseFloat(String(f.custo_hora_referencia ?? '').replace(',', '.'));
+    campos.custo_hora_referencia = Number.isFinite(c) && c >= 0 ? c : null;
+  }
   // Depreciação por uso (PCT-28 · FRO-03): só quando o formulário traz os campos (o editor da
   // Auditoria não traz); vazio = padrão do tipo.
   if (f.vida_util_uso !== undefined || f.valor_residual_pct !== undefined) {

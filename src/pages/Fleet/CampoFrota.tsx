@@ -23,6 +23,9 @@ const filaAbastecimento = criarFilaOffline<{
 
 const ATIVIDADES = ['Roçada', 'Adubação', 'Plantio', 'Transporte', 'Trato de gado', 'Manutenção'];
 
+/** FRO-02: serviço de trato precisa dizer o lote ou o pasto (o servidor recusa sem isso). */
+const exigeDestino = (a: string) => /(trato|silagem|distribui)/i.test(a);
+
 /** O que o aparelho lembra entre um uso e outro (tanque, combustível, responsável). */
 const lembrar = (k: string, v?: string) => {
   try {
@@ -50,7 +53,9 @@ export const CampoFrota: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
   const { motorizadas } = useMaquinasOpcoes();
-  const { saveEntry, isSaving } = useUsageLog();
+  const { saveEntry, isSaving, opcoes } = useUsageLog();
+  // destino no formato "lote:<id>" ou "pasto:<id>", lembrado no aparelho
+  const [destino, setDestino] = useState(lembrar('destino'));
   const [modo, setModo] = useState<Modo>('menu');
   const [params] = useSearchParams();
   // QR da máquina abre esta tela já com a máquina escolhida
@@ -213,15 +218,21 @@ export const CampoFrota: React.FC = () => {
       toast.error('Escolha a máquina e informe as horas trabalhadas.');
       return;
     }
+    const [tipoDestino, idDestino] = destino.split(':');
+    if (exigeDestino(atividade) && !idDestino) {
+      toast.error('Escolha o lote ou o pasto onde o trato foi feito.');
+      return;
+    }
     lembrar('responsavel', responsavel);
+    lembrar('destino', destino);
     saveEntry(
       {
         maquina_id: maquina,
         data: getTodayStr(),
         uso: h,
         atividade,
-        pasto_id: null,
-        lote_id: null,
+        pasto_id: tipoDestino === 'pasto' ? idDestino : null,
+        lote_id: tipoDestino === 'lote' ? idDestino : null,
         operador: responsavel.trim() || null,
         observacao: null,
       },
@@ -397,6 +408,33 @@ export const CampoFrota: React.FC = () => {
               </button>
             ))}
           </div>
+          <label style={{ display: 'block', marginBottom: 12 }}>
+            <span className="tauze-label">
+              Onde foi feito{exigeDestino(atividade) ? '' : ' (opcional)'}
+            </span>
+            <select
+              className="tauze-input"
+              style={{ minHeight: 52, fontSize: 18 }}
+              value={destino}
+              onChange={(e) => setDestino(e.target.value)}
+            >
+              <option value="">Sem lote ou pasto</option>
+              <optgroup label="Lotes">
+                {opcoes.lotes.map((l: any) => (
+                  <option key={l.id} value={`lote:${l.id}`}>
+                    {l.nome}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Pastos">
+                {opcoes.pastos.map((p: any) => (
+                  <option key={p.id} value={`pasto:${p.id}`}>
+                    {p.nome}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
           <label style={{ display: 'block', marginBottom: 12 }}>
             <span className="tauze-label">Horas trabalhadas</span>
             <input

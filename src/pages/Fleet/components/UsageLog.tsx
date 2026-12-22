@@ -313,6 +313,7 @@ export const UsageLog: React.FC = () => {
                   title={`${brl(Number(a.custo_unitario))} por ${usaKm(a.maquinas?.tipo_medidor) ? 'km' : 'hora'}`}
                 >
                   {brl(Number(a.custo_total))}
+                  {a.custo_origem === 'REFERENCIA' && <span className="sub-meta"> estimado</span>}
                 </span>
               ),
             align: 'center' as const,
