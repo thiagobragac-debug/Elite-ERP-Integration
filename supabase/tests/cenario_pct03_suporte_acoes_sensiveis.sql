@@ -20,7 +20,7 @@ BEGIN
   INSERT INTO parceiros (id, tenant_id, nome) VALUES (v_parc, v_t_cli, 'ZZ03 Titular de teste');
 
   ------------------------------------------------ super admin SEM sessão: age só no próprio tenant, sem registro de suporte
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated')::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   SET LOCAL ROLE authenticated;
   v_ok := false;
   BEGIN PERFORM periodo_contabil_reabrir(v_per, 'ZZ03 sem sessão de suporte não pode');

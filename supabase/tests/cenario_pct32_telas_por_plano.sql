@@ -24,7 +24,7 @@ BEGIN
   -- 4) módulo que não é tela de Bovinocultura mapeada não é afetado
   INSERT INTO _r(ok,teste,detalhe) VALUES (fn_pode_modulo('admin_usuarios','write') IS TRUE,'T6 admin_* segue liberado', fn_pode_modulo('admin_usuarios','write')::text);
   -- 5) SAAS_ADMIN (super admin do dono) nunca é restringido
-  PERFORM set_config('request.jwt.claims', json_build_object('sub',SA,'role','authenticated')::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub',SA,'role','authenticated', 'aal', 'aal2')::text, true);
   UPDATE saas_plans SET modules = (SELECT modules FROM saas_plans WHERE name = 'Plano Recria') WHERE name = 'Plano Cria';
   INSERT INTO _r(ok,teste,detalhe) VALUES (fn_pode_modulo('bovinocultura_confinamento','write') IS TRUE,'T7 super admin do suporte (SAAS_ADMIN) nunca é restringido', fn_pode_modulo('bovinocultura_confinamento','write')::text);
 END $t$;

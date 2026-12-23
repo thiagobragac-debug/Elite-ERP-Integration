@@ -21,6 +21,7 @@ BEGIN
            (v_u2, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'zz02.can2@example.com', 'x', now(), now(), now(), '{}'::jsonb, '{}'::jsonb),
            (v_u3, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'zz02.can3@example.com', 'x', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
   DELETE FROM profiles WHERE id IN (v_u1, v_u2, v_u3);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);   -- o cadastro só aceita o serviço ou o próprio usuário
   PERFORM register_new_tenant(v_u1, 'zz02.can1@example.com', 'ZZ02 Um', 'ZZ02 Fazenda Cancelavel', NULL, NULL, NULL, NULL, NULL);
   SELECT tenant_id INTO v_t FROM profiles WHERE id = v_u1;
   PERFORM register_new_tenant(v_u3, 'zz02.can3@example.com', 'ZZ02 Tres', 'ZZ02 Fazenda Trial', NULL, NULL, NULL, NULL, NULL);
@@ -133,13 +134,12 @@ BEGIN
   v_res := v_res || E'\nDesistir da exclusão limpa o agendamento: '
         || CASE WHEN (v_r ->> 'cancelada')::boolean AND (SELECT exclusao_agendada_para IS NULL FROM tenants WHERE id = v_t) THEN 'OK' ELSE 'FALHA' END;
 
-  -- só com a assinatura cancelada
+  -- conta em teste grátis encerra sem cancelar nada (SAAS-08, 23/12/2026); a recusa da conta paga está no cenário do Lote 4
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u3, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   SET LOCAL ROLE authenticated;
-  v_ok := false;
-  BEGIN PERFORM tenant_agendar_exclusao('ZZ02 Fazenda Trial'); EXCEPTION WHEN OTHERS THEN v_ok := SQLERRM ILIKE '%Cancele a assinatura%'; END;
+  v_ok := (tenant_agendar_exclusao('ZZ02 Fazenda Trial') ->> 'exclusao_agendada_para') IS NOT NULL AND (tenant_cancelar_exclusao() ->> 'cancelada')::boolean;
   RESET ROLE;
-  v_res := v_res || E'\nConta que não está cancelada não pode ser encerrada: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
+  v_res := v_res || E'\nConta em teste grátis agenda o encerramento e desiste: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
 
   PERFORM set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
   SET LOCAL ROLE anon;

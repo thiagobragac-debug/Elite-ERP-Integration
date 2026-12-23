@@ -1,0 +1,184 @@
+# Plano de implementação para a Sonnet
+
+Feito para gastar poucos tokens: **um lote por sessão**, cada um com arquivos próprios. A sessão lê só os achados do lote, não os relatórios inteiros.
+
+## Como usar
+
+Abra uma sessão nova na pasta `C:\Saas`, modelo Sonnet, e cole:
+
+```
+Execute o LOTE <N> de docs/analise-2026-12-23/02-PLANO-IMPLEMENTACAO.md.
+Leia só as "Regras" e o seu lote. Para cada ID, leia apenas o trecho dele com o comando da seção "Ler um achado".
+Não releia relatórios inteiros nem outros lotes. Ao terminar, rode as verificações do lote e me dê um resumo curto.
+```
+
+### Ler um achado
+
+Bash, trocando o ID (funciona para todos, menos os V-):
+
+```
+awk '/^#+ REB-01 /{f=1;print;next} f&&/^#/{exit} f' docs/analise-2026-12-23/levantamento/*.md
+```
+
+Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-2026-12-23/levantamento/*.md`
+
+## Regras (valem para todo lote)
+
+1. **O achado é pista, não verdade.** Antes de alterar, confirme no código atual. Se já estiver corrigido, registre e siga.
+2. **Funções do banco:** siga `docs/convencoes-de-migrations.md`: ler a definição viva, recriar a função inteira e colocar a guarda de md5. Nome de arquivo maior que `20270425200000`.
+3. **Nunca aplicar migration no banco real sem o OK do dono.** Entregue o arquivo e o ensaio.
+4. **Ensaio de SQL sempre em `BEGIN; … ROLLBACK;`.** Os arquivos `supabase/tests/cenario_*.sql` não têm rollback próprio: rodar direto grava em cliente real.
+5. Teste na tela só no tenant **ZZ FAZENDA ANALISE 1223** (já tem fazenda, pasto, lote, animais, estoque, romaneio e compra). Acesso: "Esqueci minha senha" ou peça ao dono.
+6. Regra de negócio vai no servidor (RPC, gatilho ou CHECK) **e** na tela, com mensagem que diga o que fazer.
+7. Mensagens em português simples, sem status técnico (`EM_TRANSITO` → "em trânsito").
+8. Cada correção ganha um teste (Vitest para lógica, cenário SQL para função). Ao final: `npm run type-check`, `npx eslint <arquivos alterados>` e `npx vitest run <pastas alteradas>`.
+9. Um commit por ID ou grupo pequeno. Não fazer push.
+10. Preserve o que funciona (tabela em `levantamento/05-testes-ao-vivo.md`): são as travas que dão valor ao produto.
+
+## Decisões do dono (não bloqueiam os lotes 1 a 4)
+
+| #    | Decisão                                                                         | Minha recomendação                                                                                         |
+| ---- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| D-01 | Texto final de Termos e Privacidade: razão social, CNPJ, foro (LAND-02, **P0**) | Advogado revisar; é pré-requisito para vender                                                              |
+| D-02 | Para onde vai o aviso de novo contato do site (LAND-07)                         | E-mail e WhatsApp do comercial                                                                             |
+| D-03 | Uso comercial do indicador CEPEA (MER-01)                                       | Pedir autorização ou contratar; até lá, cotação própria do cliente como padrão                             |
+| D-04 | O que cada plano inclui (V-08, SAAS-06)                                         | Diferenciar por cabeças e por módulo; financeiro básico em todos; Confinamento e Frota a partir do Engorda |
+| D-05 | Funrural na compra para recria e LCDPR por CPF (CPG-01, FIN-15)                 | Contador rural validar antes de mexer                                                                      |
+| D-06 | Copilot (UX-10): remover ou fazer de verdade                                    | Remover agora; é fachada                                                                                   |
+
+---
+
+## LOTE 1 — Dinheiro e estoque que não fecham (P0)
+
+**IDs:** EST-01, FIN-01 (= ADM-02), FIN-03, FIN-16
+
+> **Situação (23/12/2026): implementado e aplicado no banco (65 verificações); telas ainda não publicadas.** Migration: `supabase/migrations/20270426100000_transferencia_e_alcada_sem_furo.sql`. Cenário: `supabase/tests/cenario_lote1_transferencia_e_alcada.sql`.
+
+- EST-01: em `estornar_movimentacao`, transferência com status diferente de `RECEBIDA` recusa e manda usar "Cancelar transferência". Se `RECEBIDA`, marcar o documento como estornado.
+- FIN-01 e FIN-03: função única `fn_titulo_exigir_aprovado`, chamada em baixa total, parcial, em lote, compensação de adiantamento, conciliação e liquidação de financiamento. Parcelas somam o grupo; trocar valor ou favorecido reabre a aprovação.
+- **Pronto quando:** (a) enviar 100, tentar estornar: recusa, e saldo A + B + trânsito não muda; (b) título acima da alçada não recebe nem R$ 0,01 pendente ou recusado; (c) dividir em 3 parcelas não escapa da alçada.
+
+## LOTE 2 — LCDPR e contabilidade completos (P0)
+
+**IDs:** FIN-02, FIN-05, FIN-11, EST-07, REL-11
+
+> **Situação (23/12/2026): implementado, testado e aplicado no banco; telas ainda não publicadas.** Migration: `supabase/migrations/20270426200000_livro_caixa_sem_corte.sql` (livro caixa parava em 20.000 movimentos).
+>
+> **Regra para os próximos lotes:** `.limit(5000)` não funciona, o servidor entrega no máximo 1.000 linhas. Tudo o que soma, exporta ou compara usa `lerTudo` (`src/utils/supabasePaging.ts`), com `.order('id')` no fim; o que é fiscal usa `{ completo: true }`.
+
+- Trocar as leituras por `fetchAllRows` (`src/utils/supabasePaging.ts`), com ordenação estável. "Sincronizar" aborta se alguma fonte vier incompleta.
+- Varrer `src` por consultas que somam ou exportam sem paginar.
+- **Pronto quando:** com 1.200 baixas simuladas (mock no teste), o arquivo tem 1.200 linhas e a conferência aponta 0 órfãos.
+
+## LOTE 3 — Sanidade e reprodução confiáveis (P0/P1)
+
+**IDs, nesta ordem:** SAN-01 (+ V-05), SAN-02, SAN-03, SAN-04, REP-01, REP-02, V-06, V-15, SAN-08
+
+> **Situação (23/12/2026): implementado e ensaiado com rollback (32 verificações novas e 76 de regressão), com SAN-05 incluído, e aplicado no banco; telas ainda não publicadas.** Migration: `supabase/migrations/20270427100000_sanidade_agendamento_e_dose.sql`. Cenário: `supabase/tests/cenario_lote3_sanidade_reproducao.sql`.
+
+- SAN-01 primeiro: `sanidade.alvo_animais uuid[]` gravado no agendamento e usado na confirmação. A tela de edição deve aceitar "Seleção (N animais)" como alvo válido.
+- SAN-02 depende dele: o calendário agenda só os animais do grupo.
+- SAN-04: "1 ml/50 kg", "1 ml por 50 kg" e "0,02 ml/kg" calculam pelo peso; texto não entendido é recusado, nunca vira dose fixa.
+- REP-02: diagnóstico começa sem marcação e exige escolha por animal.
+- **Pronto quando:** lote misto com 2 bezerras pendentes de B19: agendar, confirmar, e só as 2 constam; "Nasceu" no Modo Campo cria o parto e tira a matriz de prenha.
+
+## LOTE 4 — Cobrança, limites e acesso (P0/P1)
+
+> **Situação (23/12/2026): implementado, ensaiado com rollback e aplicado no banco (31 de 31 verificações, antes e depois de aplicar); as 8 Edge Functions que usam o código alterado foram publicadas; telas ainda não publicadas.** Migration: `supabase/migrations/20270427200000_cobranca_limites_e_acesso.sql`; cenário: `supabase/tests/cenario_lote4_cobranca_limites_acesso.sql`. Ordem: banco, depois Edge Functions (`saas-*` e `tenant-export`), depois telas. Achado extra corrigido: quem aprovou solicitação de compra também não podia ser desligado. Testado ao vivo na conta ZZ com o Asaas de testes: contratação por Pix, segunda cobrança substituindo a primeira ainda não vencida, "Pagar agora", exportação da própria conta e recusa (403) para outra empresa. No Pagar.me de testes: contratação por cartão na tela, aviso real de pagamento recebido, fatura paga e plano trocado (a conta ZZ ficou no Plano Cria, com assinatura de teste ativa). **Falta testar ao vivo:** recusa de nova contratação com mensalidade vencida (409) e super admin sem sessão de suporte (403). `saas-webhook-receiver`, `saas-purge-tenants` e `saas-gateway-health` não usam os trechos alterados e não foram republicadas.
+
+**IDs:** SAAS-01, SAAS-02, SAAS-03, SEG-01, ADM-01, SAAS-05, SAAS-08
+
+- SAAS-01: evento de atraso sem fatura local cria a fatura; rede de segurança no job diário.
+- Testar em transação com rollback e no sandbox do gateway. Nunca com cliente real.
+- **Pronto quando:** tenant simulado com 40 dias de atraso vira `suspenso`; tolerância digitada pelo cliente não aumenta o limite; super admin sem segundo fator recebe 403 nas funções; usuário com histórico pode ser desligado sem apagar o histórico.
+
+## LOTE 5 — LGPD e promessas do site (P0/P1)
+
+**IDs:** LAND-01, LAND-05, LAND-06, LAND-07 (após D-02), LAND-21, UX-10 (após D-06)
+
+- **Pronto quando:** com "Só essenciais", nenhuma chamada a `googletagmanager.com` ou `facebook.net` no site nem em `/painel`; nenhum texto público fala em colheita; bastão e balança dizem em que aparelho funcionam.
+
+## LOTE 6 — Entrada de dados segura em todo o sistema (P1)
+
+**IDs:** V-03, V-01, V-02, V-07, V-04, V-10, UX-01, UX-02, UX-03
+
+- Começar pelo V-03: um arquivo corrige 67 telas.
+- UX-01: com algo digitado, Esc ou clique fora pergunta antes de fechar.
+- UX-02: `SearchableSelect` e `AsyncSearchableSelect` com setas, Enter, Esc e `role="combobox"`.
+- **Pronto quando:** 31/02 é recusado; pasto maior que a fazenda pede confirmação; lote com saída menor que entrada é recusado; depósito novo aparece na hora no cadastro do produto.
+
+## LOTE 7 — Custo e resultado do gado (P1)
+
+**IDs:** V-11, V-12, REB-01, REB-02, REB-03, CONF-01, CONF-02, CONF-03, NUT-01, PAS-03, V-18
+
+- V-12 antes dos demais: levante todos os pontos que leem `QUARENTENA`.
+- CONF-03: custo da arroba produzida = (custo total do ciclo − custo do boi magro) ÷ arrobas ganhas, com arroba = 15 kg de carcaça. Mostrar ao lado do preço de venda.
+- REB-01: arrobas produzidas não contam morte, roubo e doação como produção; mostrar a perda à parte.
+- **Pronto quando:** estoque final de cada categoria num mês é o inicial do mês seguinte; venda sem custo de origem mostra o aviso.
+
+## LOTE 8 — Financeiro ligado às origens (P1)
+
+**IDs:** FIN-06, FIN-07, FIN-04, CMP-01, CMP-02, CMP-03, PAS-01, ROM-01, FIN-09, EST-06
+
+- Regra: título com origem só muda valor, favorecido ou existência na origem. No Financeiro, permitir vencimento, conta e anexo, com o botão "Abrir origem".
+- CMP-01: período confere a data de **entrada**, não a de emissão.
+- **FIN-17 (novo, achado no Lote 1):** adiantamento a fornecedor (`registrar_adiantamento`) tira dinheiro do banco sem passar pela alçada, qualquer que seja o valor. Decidir com o dono se entra na regra "Contas a Pagar".
+- **FIN-18 (novo, achado no Lote 1):** quem altera valor ou fornecedor depois da aprovação reabre o item, mas, se também for aprovador, pode aprovar a própria alteração (`fn_approval_queue_prepara` mantém o solicitante original). Gravar quem reabriu e impedir que decida em `aprovacao_decidir` e `fn_aprovacao_avalia`.
+- **Pronto quando:** cada origem do FIN-06 recusa exclusão pelo Financeiro; devolução reduz a compra no DRE, não vira consumo.
+
+## LOTE 9 — Frota: medidor e campo (P0/P1)
+
+**IDs:** FRO-01, FRO-02, FRO-03, FRO-04, FRO-11, FRO-12, FRO-13
+
+- **Pronto quando:** caminhão no celular pede km; leitura 10× maior pede confirmação com motivo; abastecimento sem sinal sobe sozinho; "1.250,00" grava 1.250.
+
+## LOTE 10 — Frota: custo até o animal (P1)
+
+**IDs:** FRO-05, FRO-06, FRO-07, FRO-08, FRO-09, FRO-10, FRO-14
+
+- **Pronto quando:** custo do operador aparece no custo do animal uma única vez; depreciação não salta na troca de medidor; máquina reativada respeita o limite do plano.
+
+## LOTE 11 — Painel e relatórios (P1)
+
+**IDs:** PNL-01 a PNL-05, REL-01 a REL-05
+
+- Ordem do painel: caixa e contas da semana; cabeças e arrobas em estoque com valor a mercado; GMD × meta; alertas sanitários e de estoque; próximo lote a fechar.
+- REL-05: inventário por categoria, movimentação do rebanho, GMD por lote, sanitário com carência e fechamento de confinamento, com fazenda, produtor, período e totais.
+- **Pronto quando:** falha de consulta mostra "não foi possível carregar", nunca R$ 0; PDF tem texto selecionável e páginas numeradas.
+
+## LOTE 12 — Landing que vende (P1/P2)
+
+**IDs:** LAND-03, LAND-04, LAND-08, LAND-09, LAND-10 a LAND-20
+
+- O dono quer página rica em conteúdo e **sem cara de IA**. Validar em rota separada antes de trocar a atual.
+- Título sugerido: "Gestão de gado de corte, do curral ao caixa". Apoio: "Pesagem, sanidade, custo por arroba, compra, venda e LCDPR num sistema só. Funciona sem sinal no curral."
+- Bloco "Para quem é", com um número concreto por perfil: cria (taxa de prenhez e desmama), recria (GMD e lotação), engorda e confinamento (custo da arroba), ciclo completo (resultado por fase). Telas reais no lugar do simulador.
+- **Pronto quando:** em celular com 3G lento, a página não some nem pisca ao carregar.
+
+## LOTE 13 — Rotina com menos cliques (P1/P2)
+
+**IDs:** UX-04, UX-05, V-09, V-13, V-14, V-16, V-17, UX-06, UX-07, UX-09, UX-11
+
+- **UX-23 (corrigido no Lote 4, 23/12/2026):** quando a tela não era baixada (servidor fora, internet ou versão nova publicada com a aba aberta), "Tentar Novamente" repetia o erro para sempre. Agora o botão recarrega a página e a mensagem explica (`ModuleErrorBoundary`).
+- **UX-24 (corrigido, 23/12/2026):** no tema escuro, o cartão "Lote selecionado" (`BatchReproModal`) e o "Finalizando ciclo" (`CheckOutModal`) ficavam com letra branca em fundo branco.
+- **UX-25 (corrigido, 23/12/2026):** a janela de pagamento (`EmbeddedCheckoutModal`) não rolava; no celular, o botão Pagar do cartão ficava fora da tela.
+- **UX-26 (novo, a fazer):** em Assinatura & Planos, no teste grátis com uma cobrança pendente, "Vigência do plano" mostra os dias até o vencimento da cobrança (3 dias) e não até o fim do teste (14 dias). Origem: `TenantBilling.tsx`, cálculo de `daysLeft`.
+- **UX-22 (novo, visto ao vivo no Lote 3; causa a confirmar):** abrir ou recarregar um endereço interno (ex.: `/bovinocultura/campo`) às vezes termina em `/painel`. Suspeita: com a sessão vencida, o app passa por `/login` antes de renovar e perde o destino. Guardar o endereço pedido e voltar a ele.
+- Menu por função: capataz vê Pesar, Manejo, Nasceu, Morreu, Mudar lote, Trato e Abastecer a um toque.
+- **Pronto quando:** cadastrar insumo mostra até 8 campos iniciais, e a compra rápida até 10.
+
+## LOTE 14 — Restante P2/P3
+
+**Achado no Lote 2 (UX-21):** listas de seleção de produtos e parceiros (`ProductForm`, `HealthForm`, `MovementForm`, `SalesOrderForm`, `EntryInvoiceForm` e outras) carregam só os 1.000 primeiros nomes; o item seguinte não aparece na busca. Trocar por busca no servidor (`AsyncSearchableSelect`). Só afeta cadastros grandes: o plano Arroba vende até 30.000 produtos.
+
+Um módulo por sessão, só depois dos lotes 1 a 13. Listar com `grep -n "P2" docs/analise-2026-12-23/levantamento/<arquivo>.md`. Prioridade: REB-06, REB-10, CONF-04, CPG-02, ROM-03, ROM-05, FIN-08, EST-04, EST-05, VEN-02 e MER-02.
+
+---
+
+## Ordem e paralelismo
+
+1. Lotes **1 a 5**, mais D-01: mínimo para vender.
+2. Lotes **6 a 9**: confiança no dia a dia.
+3. Lotes **10 a 14**: diferencial.
+
+Podem rodar ao mesmo tempo, em pastas de trabalho separadas: **1 + 3 + 5** e **4 + 9**. Não rodar juntos **1 e 8** (funções do financeiro), **6 e 13** (formulários) nem **3 e 7** (rebanho).

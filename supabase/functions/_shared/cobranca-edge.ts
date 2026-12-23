@@ -91,7 +91,10 @@ export function adaptadoresDoAmbiente(cfg = configGatewaysDoAmbiente()) {
   };
 }
 
-/** Quem chama é SAAS_ADMIN? (só a conferência do perfil; a autorização já passou por exigirAdminDoTenant) */
+/**
+ * Quem chama é SAAS_ADMIN com 2º fator? fn_pode_modulo só responde sim ao super admin em sessão aal2 (SEG-01); olhar só o
+ * papel no perfil deixava a senha sozinha ajustar a recorrência de qualquer cliente.
+ */
 export async function chamadorEhSaasAdmin(req: Request): Promise<boolean> {
   const url = Deno.env.get('SUPABASE_URL') ?? '';
   const anon = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -99,6 +102,13 @@ export async function chamadorEhSaasAdmin(req: Request): Promise<boolean> {
   const asUser = createClient(url, anon, { global: { headers: { Authorization: auth } } });
   const { data: u } = await asUser.auth.getUser();
   if (!u?.user) {
+    return false;
+  }
+  const { data: pode } = await asUser.rpc('fn_pode_modulo', {
+    p_modulo: 'admin_billing',
+    p_acao: 'write',
+  });
+  if (pode !== true) {
     return false;
   }
   const { data: perfil } = await clienteServico()
@@ -156,7 +166,7 @@ export function portaSupabase(supabase: ReturnType<typeof clienteServico>): Port
     async faturasAbertas(tenantId, kinds, exceto) {
       const { data, error } = await supabase
         .from('saas_invoices')
-        .select('id, kind, gateway, gateway_payment_ids')
+        .select('id, kind, status, due_date, target_plan_id, gateway, gateway_payment_ids')
         .eq('tenant_id', tenantId)
         .in('status', ['pendente', 'atrasado'])
         .in('kind', kinds)
@@ -263,6 +273,22 @@ export async function iniciarCobrancaDePlano(
   const semDocumento = exigirDocumentoValido(tenant);
   if (semDocumento) {
     return semDocumento;
+  }
+
+  // SAAS-03: com mensalidade vencida não se abre cobrança nova (a troca de plano já fazia esta conferência).
+  const { data: atraso, error: erroAtraso } = await supabase.rpc('fn_tenant_dias_em_atraso', {
+    p_tenant: tenantId,
+  });
+  if (erroAtraso) {
+    console.error('Erro ao conferir mensalidade em atraso:', erroAtraso);
+    return respostaJson(
+      { error: 'Não foi possível conferir a assinatura agora. Tente de novo.' },
+      500
+    );
+  }
+  if (atraso != null) {
+    const bloqueio = 'Há mensalidade em atraso. Pague em Faturas antes de contratar outro plano.';
+    return respostaJson({ error: bloqueio, bloqueio }, 409);
   }
 
   // Quanto cobrar ao iniciar o ciclo: o banco decide (add-ons ativos continuam na mensalidade e a campanha vigente

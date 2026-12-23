@@ -28,6 +28,7 @@ BEGIN
            (v_u2, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'zz02.cad2@example.com', 'x', now(), now(), now(), '{}'::jsonb, '{}'::jsonb),
            (v_u3, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'zz02.cad3@example.com', 'x', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
   DELETE FROM profiles WHERE id IN (v_u1, v_u2, v_u3);
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);   -- o cadastro só aceita o serviço ou o próprio usuário
   PERFORM register_new_tenant(v_u1, 'zz02.cad1@example.com', 'ZZ02 Um', 'ZZ02 Fazenda Um', NULL, '529.982.247-25', '(11) 91234-5678', 'Goiânia', 'go');
   SELECT t.* INTO v_tt FROM tenants t JOIN profiles p ON p.tenant_id = t.id WHERE p.id = v_u1;
   v_res := v_res || E'\nO cadastro grava o e-mail da empresa: ' || CASE WHEN v_tt.email = 'zz02.cad1@example.com' THEN 'OK' ELSE 'FALHA ' || coalesce(v_tt.email, 'NULL') END;
