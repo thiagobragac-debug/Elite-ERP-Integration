@@ -40,11 +40,11 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 | #    | Decisão                                                                         | Minha recomendação                                                                                         |
 | ---- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | D-01 | Texto final de Termos e Privacidade: razão social, CNPJ, foro (LAND-02, **P0**) | Advogado revisar; é pré-requisito para vender                                                              |
-| D-02 | Para onde vai o aviso de novo contato do site (LAND-07)                         | E-mail e WhatsApp do comercial                                                                             |
+| D-02 | Para onde vai o aviso de novo contato do site (LAND-07)                         | **Decidido 23/12: notificação no celular e e-mail**                                                        |
 | D-03 | Uso comercial do indicador CEPEA (MER-01)                                       | Pedir autorização ou contratar; até lá, cotação própria do cliente como padrão                             |
 | D-04 | O que cada plano inclui (V-08, SAAS-06)                                         | Diferenciar por cabeças e por módulo; financeiro básico em todos; Confinamento e Frota a partir do Engorda |
 | D-05 | Funrural na compra para recria e LCDPR por CPF (CPG-01, FIN-15)                 | Contador rural validar antes de mexer                                                                      |
-| D-06 | Copilot (UX-10): remover ou fazer de verdade                                    | Remover agora; é fachada                                                                                   |
+| D-06 | Copilot (UX-10): remover ou fazer de verdade                                    | **Decidido 23/12: removido**                                                                               |
 
 ---
 
@@ -93,6 +93,8 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 - **Pronto quando:** tenant simulado com 40 dias de atraso vira `suspenso`; tolerância digitada pelo cliente não aumenta o limite; super admin sem segundo fator recebe 403 nas funções; usuário com histórico pode ser desligado sem apagar o histórico.
 
 ## LOTE 5 — LGPD e promessas do site (P0/P1)
+
+> **Situação (23/12/2026): telas prontas e testadas; falta aplicar no banco, publicar a função `lead-aviso` e publicar o site.** Migration (ensaiada com rollback, 5 de 5): `supabase/migrations/20270428100000_site_aviso_de_contato_e_texto_do_login.sql`; cenário: `supabase/tests/cenario_lote5_contato_do_site.sql`. Ordem: publicar `lead-aviso`, depois a migration. Prova no navegador com Analytics, Pixel e chat simulados: com "Só essenciais", nenhuma chamada no site nem em `/painel`; com "Aceitar", só no site, e ao sair dele a página recarrega sem os rastreadores. LAND-07: celular obrigatório, município, estado e sistema de produção no formulário, WhatsApp depois do envio (só com `landing_whatsapp` preenchido), contador no menu do painel SaaS. **O e-mail só sai com `EMAIL_API_KEY` e `EMAIL_FROM` configurados**; hoje nenhum e-mail do sistema sai por isso. A versão dos termos mudou para 2026-12-23: todos os usuários confirmam a leitura de novo no próximo acesso.
 
 **IDs:** LAND-01, LAND-05, LAND-06, LAND-07 (após D-02), LAND-21, UX-10 (após D-06)
 
