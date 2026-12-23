@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SugestoesDeMunicipio } from '../../../components/Forms/SugestoesDeMunicipio';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -149,7 +150,9 @@ const FormPraca: React.FC<{
             maxLength={120}
             placeholder="Ex.: Cáceres"
             onChange={(e) => setNome(e.target.value)}
+            list="municipios-da-praca"
           />
+          <SugestoesDeMunicipio id="municipios-da-praca" termo={nome} uf={uf} soNome />
         </label>
         <label style={{ maxWidth: 90 }}>
           Estado

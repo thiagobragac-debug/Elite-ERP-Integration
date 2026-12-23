@@ -1,4 +1,5 @@
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
+import { SugestoesDeMunicipio } from '../../components/Forms/SugestoesDeMunicipio';
 import { confirmar } from '../../lib/dialogos';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -591,18 +592,14 @@ export const MarketOfertas: React.FC = () => {
               list="pracas-conhecidas"
             />
             {/* sugestões evitam grafias diferentes da mesma praça, que ficariam fora do preço */}
-            <datalist id="pracas-conhecidas">
-              {[
-                ...new Set(
-                  [
-                    [precoPraca?.praca_nome, precoPraca?.praca_uf].filter(Boolean).join('-'),
-                    ...ofertas.map((o) => o.praca ?? ''),
-                  ].filter(Boolean)
-                ),
-              ].map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
+            <SugestoesDeMunicipio
+              id="pracas-conhecidas"
+              termo={praca}
+              extras={[
+                [precoPraca?.praca_nome, precoPraca?.praca_uf].filter(Boolean).join('-'),
+                ...ofertas.map((o) => o.praca),
+              ]}
+            />
           </label>
           <label style={campo}>
             Categoria
