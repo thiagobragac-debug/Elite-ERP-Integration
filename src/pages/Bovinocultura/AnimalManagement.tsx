@@ -143,6 +143,8 @@ const GRUPOS_STATUS: Record<string, string[] | undefined> = {
   NO_REBANHO: ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'],
   QUARENTENA: ['QUARENTENA'],
   EM_MOVIMENTO: ['EM_EMBARQUE', 'EM_TRANSITO'],
+  // V-12: comprado que ainda não chegou não é rebanho nem quarentena
+  A_CHEGAR: ['A_CHEGAR'],
   SAIDAS: ['VENDIDO', 'ABATIDO', 'MORTO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'],
   TODOS: undefined,
 };
@@ -158,6 +160,7 @@ function statusPillClass(status: unknown): 'active' | 'warning' | 'stopped' | 'n
     case 'QUARENTENA':
     case 'EM_EMBARQUE':
     case 'EM_TRANSITO':
+    case 'A_CHEGAR':
       return 'warning';
     case 'MORTO':
     case 'DESCARTADO':
@@ -248,8 +251,19 @@ export const AnimalManagement: React.FC = () => {
   // REB-20: a lista abre em "No rebanho" (quem está na fazenda); as saídas ficam em aba própria.
   // Chaves novas (_v2): a preferência antiga era "Todos" + só aptos e escondia animais sem aviso.
   const [activeTab, setActiveTab] = usePersistentState<
-    'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'SAIDAS' | 'TODOS'
+    'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'A_CHEGAR' | 'SAIDAS' | 'TODOS'
   >('AnimalManagement_activeTab_v2', 'NO_REBANHO');
+  // Aba ou busca sem resultado não é fazenda sem animais
+  const vazioDaTela =
+    vazio.titulo === 'Nenhum animal cadastrado' &&
+    (activeTab !== 'NO_REBANHO' || !!searchTerm.trim())
+      ? {
+          titulo: 'Nenhum animal aqui',
+          texto: searchTerm.trim()
+            ? 'Nenhum animal corresponde à busca nesta aba.'
+            : 'Não há animais nesta situação agora. Veja as outras abas.',
+        }
+      : vazio;
   const [showRomaneio, setShowRomaneio] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [filterValues, setFilterValues] = usePersistentState('AnimalManagement_filterValues_v2', {
@@ -1442,6 +1456,7 @@ export const AnimalManagement: React.FC = () => {
               { key: 'NO_REBANHO', label: 'No rebanho' },
               { key: 'QUARENTENA', label: 'Quarentena' },
               { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
+              { key: 'A_CHEGAR', label: 'A chegar' },
               { key: 'SAIDAS', label: 'Saídas' },
               { key: 'TODOS', label: 'Todos' },
             ] as const
@@ -1674,8 +1689,8 @@ export const AnimalManagement: React.FC = () => {
           <ModernTable
             emptyState={
               <EmptyState
-                title={vazio.titulo}
-                description={vazio.texto}
+                title={vazioDaTela.titulo}
+                description={vazioDaTela.texto}
                 actionLabel={podeEscrever ? 'Novo Animal' : undefined}
                 onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Beef}
@@ -1809,7 +1824,7 @@ export const AnimalManagement: React.FC = () => {
                     margin: 0,
                   }}
                 >
-                  {vazio.titulo}
+                  {vazioDaTela.titulo}
                 </h3>
                 <p
                   style={{
@@ -1820,7 +1835,7 @@ export const AnimalManagement: React.FC = () => {
                     maxWidth: '260px',
                   }}
                 >
-                  {vazio.texto}
+                  {vazioDaTela.texto}
                 </p>
                 {podeEscrever && (
                   <button

@@ -67,6 +67,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
     { id: 'all', label: 'Todos' },
     { id: 'ATIVO', label: 'Ativo' },
     { id: 'QUARENTENA', label: 'Quarentena' },
+    { id: 'A_CHEGAR', label: 'A chegar' },
     { id: 'EM_EMBARQUE', label: 'Em embarque' },
     { id: 'EM_TRANSITO', label: 'Em trânsito' },
     { id: 'VENDIDO', label: 'Vendido' },

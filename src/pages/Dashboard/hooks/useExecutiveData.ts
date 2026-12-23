@@ -491,7 +491,7 @@ export function useExecutiveData() {
             .from('animais')
             .select('id', { count: 'exact', head: true })
             .is('deleted_at', null)
-            .neq('status', 'EXCLUIDO')
+            .not('status', 'in', '("EXCLUIDO","A_CHEGAR")')
             .lte('created_at', `${d12}T23:59:59`)
             .or(`baixa_data.is.null,baixa_data.gt.${d12}`)
         ),

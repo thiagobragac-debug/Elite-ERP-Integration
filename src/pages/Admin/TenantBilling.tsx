@@ -567,7 +567,7 @@ export const TenantBilling: React.FC = () => {
           .eq('tenant_id', tenant.id)
           .is('deleted_at', null)
           .or(
-            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO)'
+            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO,A_CHEGAR)'
           );
         if (erroAnimais) {
           console.error('TenantBilling: animais não contados:', erroAnimais);

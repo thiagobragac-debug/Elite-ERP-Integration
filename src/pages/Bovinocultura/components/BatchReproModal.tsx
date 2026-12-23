@@ -32,6 +32,7 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
 import { useEstoqueRepro } from './useEstoqueRepro';
@@ -129,6 +130,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       .eq('tenant_id', tenantId)
       .eq('sexo', 'M')
       .or(FILTRO_CATEGORIA_TOURO)
+      .in('status', [...STATUS_REBANHO_VIVO])
       .is('deleted_at', null);
     if (activeFarmId) {
       q = q.eq('fazenda_id', activeFarmId);

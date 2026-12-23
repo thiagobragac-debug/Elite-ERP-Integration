@@ -479,7 +479,7 @@ export const PurchaseManagement: React.FC = () => {
       throw aErr;
     }
     const fora = (animais || []).filter(
-      (a: any) => !['ATIVO', 'QUARENTENA'].includes(String(a.status).toUpperCase())
+      (a: any) => !['ATIVO', 'QUARENTENA', 'A_CHEGAR'].includes(String(a.status).toUpperCase())
     );
     if (fora.length > 0) {
       throw new Error(

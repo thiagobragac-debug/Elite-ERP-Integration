@@ -116,7 +116,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
         .eq('tenant_id', compra.tenant_id)
         .eq('lote_compra_id', compra.id)
         .is('deleted_at', null)
-        .in('status', ['QUARENTENA', 'ATIVO'])
+        .in('status', ['A_CHEGAR', 'QUARENTENA', 'ATIVO'])
         .order('brinco')
         .limit(1000);
       if (error) {

@@ -373,7 +373,10 @@ export const PESO_MAX_KG = 1500;
 
 export const pesoNaFaixa = (kg: number): boolean => kg >= PESO_MIN_KG && kg <= PESO_MAX_KG;
 
-/** Status com que os animais de uma compra nascem: ainda não chegaram à fazenda. */
+/**
+ * Status enviado na compra. O servidor (rpc_registrar_compra_animais) grava A_CHEGAR enquanto a carga não chega
+ * (V-12) e só passa para QUARENTENA/ATIVO na chegada: gado na estrada não é rebanho nem quarentena.
+ */
 export const STATUS_INICIAL_ANIMAL_COMPRA = 'QUARENTENA';
 
 /** Texto do resumo da etapa 4: mostra o status REAL gravado e explica o porquê. */
@@ -383,10 +386,10 @@ export const descricaoStatusInicial = (
 ): { valor: string; explicacao: string } => {
   const dias = Math.floor(num(diasQuarentena)) || 14;
   return {
-    valor: STATUS_INICIAL_ANIMAL_COMPRA,
+    valor: 'A CHEGAR',
     explicacao: exigeQuarentena
-      ? `Em quarentena até a chegada e por mais ${dias} dia(s) depois dela; a liberação para ATIVO é automática no fim do prazo.`
-      : 'Em quarentena até a chegada: ao registrar a chegada da compra os animais viram ATIVO.',
+      ? `Fora do rebanho até a chegada; depois dela, ${dias} dia(s) em quarentena e liberação automática (ATIVO) no fim do prazo.`
+      : 'Fora do rebanho até a chegada: ao registrar a chegada da compra os animais viram ATIVO.',
   };
 };
 

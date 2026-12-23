@@ -41,7 +41,7 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
         query = query.not(
           'status',
           'in',
-          '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")'
+          '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO","A_CHEGAR")'
         );
       }
       const { data } = await query;

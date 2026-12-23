@@ -36,6 +36,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
+import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
 
@@ -86,7 +87,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         .not(
           'status',
           'in',
-          '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO")'
+          '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO","A_CHEGAR")'
         );
 
       // BOV-B-07: o sexo é filtrado NO SERVIDOR, antes do limite (senão os machos ocupam a lista).
@@ -400,7 +401,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .eq('tenant_id', activeTenantId)
       .eq('sexo', 'M')
       .or(FILTRO_CATEGORIA_TOURO)
-      .not('status', 'in', '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","TRANSFERIDO")')
+      .in('status', [...STATUS_REBANHO_VIVO])
       .is('deleted_at', null)
       .order('brinco')
       .limit(100);

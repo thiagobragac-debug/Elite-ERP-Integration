@@ -1924,6 +1924,7 @@ export const animais: ReportHandler = async (
     const totalAnimals = Number(statsRes.data?.total_live ?? filteredCount);
     const activeAnimals = Number(statsRes.data?.active || 0);
     const quarantineAnimals = Number(statsRes.data?.quarantine || 0);
+    const aChegar = Number(statsRes.data?.arriving || 0);
     const deadAnimals = Number(statsRes.data?.dead || 0);
     const soldAnimals = Number(statsRes.data?.sold || 0);
     const slaughteredAnimals = Number(statsRes.data?.slaughtered || 0);
@@ -2019,8 +2020,10 @@ export const animais: ReportHandler = async (
           value: totalAnimals > 0 ? totalAnimals.toLocaleString() : '---',
           change:
             activeAnimals > 0
-              ? `${activeAnimals} ativos${quarantineAnimals > 0 ? ` · ${quarantineAnimals} em quarentena` : ''}`
-              : 'Sem animais',
+              ? `${activeAnimals} ativos${quarantineAnimals > 0 ? ` · ${quarantineAnimals} em quarentena` : ''}${aChegar > 0 ? ` · ${aChegar} a chegar (fora do total)` : ''}`
+              : aChegar > 0
+                ? `${aChegar} a chegar (fora do total)`
+                : 'Sem animais',
           trend: 'neutral' as const,
           icon: Beef,
           color: 'hsl(var(--brand))',

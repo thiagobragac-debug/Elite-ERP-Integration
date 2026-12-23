@@ -125,7 +125,13 @@ export const CurralSessaoModal: React.FC<Props> = ({
       return;
     }
     if (STATUS_SEM_PESAGEM.includes(String(a.status ?? ''))) {
-      setAviso({ texto: `Brinco ${a.brinco}: animal baixado (${a.status}).`, erro: true });
+      setAviso({
+        texto:
+          a.status === 'A_CHEGAR'
+            ? `Brinco ${a.brinco}: comprado, mas ainda não chegou. Registre a chegada em Compras de animais.`
+            : `Brinco ${a.brinco}: animal baixado (${a.status}).`,
+        erro: true,
+      });
       volta();
       return;
     }

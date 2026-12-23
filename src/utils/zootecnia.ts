@@ -280,6 +280,7 @@ export const WEIGHT_CLASS_LABELS = {
  * (trigger de normalização + CHECK), mas há legados em minúsculas.
  */
 export const STATUS_SEM_PESAGEM = [
+  'A_CHEGAR', // comprado que ainda não chegou
   'VENDIDO',
   'MORTO',
   'ABATIDO',

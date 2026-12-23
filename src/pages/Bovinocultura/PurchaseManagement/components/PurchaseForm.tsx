@@ -1170,7 +1170,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       const fazendaId = formData.fazenda_destino_id || activeFarmId || null;
       const loteId = formData.lote_destino_id || null;
       const valorPorCabeca = custoCabeca ? Math.round(custoCabeca * 100) / 100 : null;
-      // Animais ainda nao chegaram (compra nasce PENDENTE): QUARENTENA ate a chegada (rpc_concluir_compra_animais).
+      // A compra nasce PENDENTE: o servidor grava A_CHEGAR e só a chegada põe o animal no rebanho.
       const statusAnimal = STATUS_INICIAL_ANIMAL_COMPRA;
       // Idade média informada → nascimento estimado. Com idade, a categoria sai da mesma regra
       // do cadastro (sexo + idade + peso); sem idade, usa a predominante trocada pelo sexo

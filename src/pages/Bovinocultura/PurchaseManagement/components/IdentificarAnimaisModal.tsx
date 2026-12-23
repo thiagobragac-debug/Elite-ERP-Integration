@@ -158,7 +158,7 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
           .eq('tenant_id', tenantId)
           .in('brinco', brincos)
           .is('deleted_at', null)
-          .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'])
+          .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO', 'A_CHEGAR'])
           .limit(20);
         const fazendaDaCompra = compra.fazenda_destino_id || compra.fazenda_id;
         const emOutra = ((outros as any[]) || []).filter(

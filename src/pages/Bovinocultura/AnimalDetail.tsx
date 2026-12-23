@@ -618,6 +618,14 @@ export const AnimalDetail: React.FC = () => {
 
   const carenciaStatus = React.useMemo(() => {
     const statusAnimal = String(animal?.status || '').toUpperCase();
+    if (statusAnimal === 'A_CHEGAR') {
+      return {
+        status: 'a_chegar',
+        text: 'Comprado, ainda não chegou',
+        color: '#64748b',
+        bg: 'rgba(100, 116, 139, 0.12)',
+      };
+    }
     if (statusAnimal === 'QUARENTENA') {
       return {
         status: 'quarentena',
@@ -1163,7 +1171,7 @@ export const AnimalDetail: React.FC = () => {
               #{animal.brinco}
             </h1>
             <div className="status-pill active" style={{ flexShrink: 0 }}>
-              {animal.status}
+              {String(animal.status ?? '').replace(/_/g, ' ')}
               {animal.status === 'QUARENTENA' && animal.quarentena_ate
                 ? ` até ${formatDateBR(animal.quarentena_ate)}`
                 : ''}

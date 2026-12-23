@@ -12,6 +12,7 @@ import { chunk } from '../../../utils/supabasePaging';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { formatDateBR } from '../../../utils/date';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import {
   erroDepositoIA,
   montarIA,
@@ -224,6 +225,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
         .eq('tenant_id', activeTenantId!)
         .eq('sexo', 'M')
         .or(FILTRO_CATEGORIA_TOURO)
+        .in('status', [...STATUS_REBANHO_VIVO])
         .is('deleted_at', null)
         .order('brinco')
         .limit(100);
