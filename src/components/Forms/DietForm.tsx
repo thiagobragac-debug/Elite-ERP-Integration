@@ -281,6 +281,8 @@ export const DietForm: React.FC<DietFormProps> = ({
         ms_pct: number | null;
         pb_pct_ms: number | null;
         ndt_pct_ms: number | null;
+        fdn_pct_ms?: number | null;
+        volumoso?: boolean;
         principio_ativo?: string | null;
         carencia_dias?: number;
       }
@@ -303,7 +305,7 @@ export const DietForm: React.FC<DietFormProps> = ({
         const { data } = await (supabase as any)
           .from('produtos')
           .select(
-            'id, ms_pct, pb_pct_ms, ndt_pct_ms, principio_ativo, carencia_abate_dias, carencia_leite_dias'
+            'id, ms_pct, pb_pct_ms, ndt_pct_ms, fdn_pct_ms, volumoso, principio_ativo, carencia_abate_dias, carencia_leite_dias'
           )
           .in('id', idsIngredientes.split(','));
         if (cancelado || !Array.isArray(data)) {
@@ -315,6 +317,8 @@ export const DietForm: React.FC<DietFormProps> = ({
             ms_pct: r.ms_pct == null ? null : Number(r.ms_pct),
             pb_pct_ms: r.pb_pct_ms == null ? null : Number(r.pb_pct_ms),
             ndt_pct_ms: r.ndt_pct_ms == null ? null : Number(r.ndt_pct_ms),
+            fdn_pct_ms: r.fdn_pct_ms == null ? null : Number(r.fdn_pct_ms),
+            volumoso: r.volumoso === true,
             principio_ativo: r.principio_ativo ?? null,
             carencia_dias: Math.max(
               Number(r.carencia_abate_dias) || 0,
@@ -356,6 +360,21 @@ export const DietForm: React.FC<DietFormProps> = ({
       percentual_ms: (composicao.ms as number).toFixed(1),
       pb: composicao.pb != null ? composicao.pb.toFixed(1) : p.pb,
       ndt: composicao.ndt != null ? composicao.ndt.toFixed(1) : p.ndt,
+    }));
+  }, [msAuto, composicao]);
+
+  // B-14: FDN e volumoso saem dos insumos quando cadastrados
+  useEffect(() => {
+    if (!msAuto || (composicao.fdn == null && composicao.volumosoPct == null)) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- derivado dos ingredientes
+    setNutricao((p) => ({
+      ...p,
+      ...(composicao.fdn != null ? { fdn_pct_ms: composicao.fdn.toFixed(1) } : {}),
+      ...(composicao.volumosoPct != null
+        ? { volumoso_pct_ms: composicao.volumosoPct.toFixed(1) }
+        : {}),
     }));
   }, [msAuto, composicao]);
 
@@ -981,6 +1000,20 @@ export const DietForm: React.FC<DietFormProps> = ({
                   )}
                 </div>
               </div>
+
+              {msAuto && ingredients.length > 1 && (
+                <p style={{ fontSize: '12px', margin: '0 0 8px' }}>
+                  Na matéria seca:{' '}
+                  {ingredients
+                    .map((i, idx) =>
+                      composicao.inclusaoMsPct[idx] == null
+                        ? null
+                        : `${i.nome} ${composicao.inclusaoMsPct[idx]!.toFixed(1)}%`
+                    )
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
 
               <ConsumptionCart
                 items={ingredients}

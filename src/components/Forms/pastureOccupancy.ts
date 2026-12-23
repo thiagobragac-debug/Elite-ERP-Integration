@@ -26,11 +26,15 @@ export async function fetchLotacaoPorPasto(
   const cabecas: Record<string, number> = {};
   for (const ids of chunk(pastoIds, 100)) {
     // eslint-disable-next-line no-await-in-loop
-    const linhas = await fetchAllRows<{ pasto_id: string; peso_atual: number | null }>(
+    const linhas = await fetchAllRows<{
+      pasto_id: string;
+      peso_atual: number | null;
+      categoria?: string | null;
+    }>(
       (from, to) =>
         supabase
           .from('animais')
-          .select('pasto_id, peso_atual')
+          .select('pasto_id, peso_atual, categoria')
           .eq('tenant_id', tenantId)
           .in('pasto_id', ids)
           .in('status', STATUS_OCUPA_PASTO as unknown as string[])
@@ -39,7 +43,7 @@ export async function fetchLotacaoPorPasto(
           .range(from, to) as any
     );
     linhas.forEach((row) => {
-      ua[row.pasto_id] = (ua[row.pasto_id] || 0) + uaFromPeso(row.peso_atual);
+      ua[row.pasto_id] = (ua[row.pasto_id] || 0) + uaFromPeso(row.peso_atual, row.categoria);
       cabecas[row.pasto_id] = (cabecas[row.pasto_id] || 0) + 1;
     });
   }

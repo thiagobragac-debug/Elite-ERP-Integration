@@ -30,6 +30,8 @@ export interface IngredienteComposicao {
   ms_pct?: number | null;
   pb_pct_ms?: number | null;
   ndt_pct_ms?: number | null;
+  fdn_pct_ms?: number | null;
+  volumoso?: boolean | null;
 }
 
 export interface ComposicaoDieta {
@@ -40,6 +42,10 @@ export interface ComposicaoDieta {
   /** PB, % da MS: Σ(q·ms·pb) ÷ Σ(q·ms). Só se todos têm PB. */
   pb: number | null;
   ndt: number | null;
+  /** FDN, % da MS: só com FDN em todos os ingredientes. */
+  fdn: number | null;
+  /** Volumoso, % da MS: só se algum ingrediente está marcado como volumoso. */
+  volumosoPct: number | null;
   /** Inclusão de cada ingrediente na MS da dieta (%), na ordem recebida; null sem MS. */
   inclusaoMsPct: (number | null)[];
   semMs: number;
@@ -59,6 +65,8 @@ export function composicaoDieta(ingredientes: IngredienteComposicao[]): Composic
     ms: null,
     pb: null,
     ndt: null,
+    fdn: null,
+    volumosoPct: null,
     inclusaoMsPct: ingredientes.map(() => null),
     semMs,
   };
@@ -67,7 +75,7 @@ export function composicaoDieta(ingredientes: IngredienteComposicao[]): Composic
   }
   const msTotal = lista.reduce((s, i) => s + Number(i.quantidade) * (num(i.ms_pct) as number), 0);
   const ms = msTotal / totalQ;
-  const ponderado = (campo: 'pb_pct_ms' | 'ndt_pct_ms'): number | null => {
+  const ponderado = (campo: 'pb_pct_ms' | 'ndt_pct_ms' | 'fdn_pct_ms'): number | null => {
     if (lista.some((i) => num(i[campo]) === null)) {
       return null;
     }
@@ -82,6 +90,15 @@ export function composicaoDieta(ingredientes: IngredienteComposicao[]): Composic
     ms,
     pb: ponderado('pb_pct_ms'),
     ndt: ponderado('ndt_pct_ms'),
+    fdn: ponderado('fdn_pct_ms'),
+    volumosoPct:
+      lista.some((i) => i.volumoso) && msTotal > 0
+        ? (lista
+            .filter((i) => i.volumoso)
+            .reduce((s, i) => s + Number(i.quantidade) * (num(i.ms_pct) as number), 0) /
+            msTotal) *
+          100
+        : null,
     inclusaoMsPct: ingredientes.map((i) =>
       (Number(i.quantidade) || 0) > 0 && msTotal > 0
         ? ((Number(i.quantidade) * (num(i.ms_pct) ?? 0)) / msTotal) * 100

@@ -564,7 +564,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     try {
       // ATIVO + QUARENTENA, sem excluídos, paginado (o PostgREST corta em 1.000 linhas).
       // sem rede, vai direto à cópia do aparelho (o cliente repetiria a chamada por ~15 s)
-      if (navigator.onLine === false) throw new Error('sem rede');
+      if (navigator.onLine === false) {
+        throw new Error('sem rede');
+      }
       const data = await fetchAllRows<any>(
         (from, to) =>
           supabase
@@ -755,7 +757,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     return doLoteNoPasto.length === sel.length ? { id: loteId, nome: info.nome } : null;
   }, [selectedAnimals, animals, lotesInfo, sourcePastureId]);
 
-  const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual);
+  const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual, animal.categoria);
 
   const selectedUaTotal = useMemo(
     () =>

@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fazendaFoiConfigurada, montarPassos } from './passosDeImplantacao';
+import { SistemaProducao } from './SistemaProducao';
 
 type TabelaContada = 'pastos' | 'lotes' | 'animais' | 'contas_bancarias' | 'depositos' | 'profiles';
 
@@ -44,6 +45,7 @@ async function contar(tabela: TabelaContada, tenantId: string, semExcluidos: boo
  * até concluir os oito passos ou ser dispensado. A dispensa vai em tenants.settings
  * (vale para todos os aparelhos e usuários da empresa), não em localStorage.
  */
+
 export const PrimeirosPassos: React.FC = () => {
   const { activeTenantId } = useFarmFilter();
   const { can } = usePermissions();
@@ -78,6 +80,8 @@ export const PrimeirosPassos: React.FC = () => {
       const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
       return {
         dispensado: settings.primeiros_passos_dispensado === true,
+        sistema: String(settings.sistema_producao ?? ''),
+        lotes,
         passos: montarPassos({
           fazendaConfigurada: fazendaFoiConfigurada(fazendasRes.data ?? []),
           pastos,
@@ -181,6 +185,7 @@ export const PrimeirosPassos: React.FC = () => {
           }}
         />
       </div>
+      <SistemaProducao tenantId={activeTenantId} atual={data.sistema} semLotes={data.lotes === 0} />
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {passos.map((p) => {
           const atual = p.id === proximo?.id;

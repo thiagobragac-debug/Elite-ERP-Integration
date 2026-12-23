@@ -362,6 +362,11 @@ export const InventoryManagement: React.FC = () => {
           data.tipo !== 'servico' && String(data.ndt_pct_ms ?? '') !== ''
             ? Number(data.ndt_pct_ms)
             : null,
+        fdn_pct_ms:
+          data.tipo !== 'servico' && String(data.fdn_pct_ms ?? '') !== ''
+            ? Number(data.fdn_pct_ms)
+            : null,
+        volumoso: data.tipo !== 'servico' && data.volumoso === true,
         estoque_minimo: data.tipo === 'servico' ? 0 : Number(data.estoque_minimo) || 0,
         estoque_maximo:
           data.tipo === 'servico' || String(data.estoque_maximo ?? '') === ''
@@ -469,7 +474,9 @@ export const InventoryManagement: React.FC = () => {
       }
       if (
         (campos.ms_pct != null && campos.ms_pct > 100) ||
-        [campos.pb_pct_ms, campos.ndt_pct_ms].some((v) => v != null && (v < 0 || v > 100))
+        [campos.pb_pct_ms, campos.ndt_pct_ms, campos.fdn_pct_ms].some(
+          (v) => v != null && (v < 0 || v > 100)
+        )
       ) {
         throw new Error('MS, PB e NDT devem ficar entre 0 e 100%.');
       }

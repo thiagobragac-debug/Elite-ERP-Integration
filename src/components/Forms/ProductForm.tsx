@@ -81,6 +81,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       ms_pct: '',
       pb_pct_ms: '',
       ndt_pct_ms: '',
+      fdn_pct_ms: '',
+      volumoso: false,
       estoque_minimo: '0',
       estoque_maximo: '',
       ponto_pedido: '',
@@ -356,6 +358,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         ms_pct: initialData.ms_pct?.toString() || '',
         pb_pct_ms: initialData.pb_pct_ms?.toString() || '',
         ndt_pct_ms: initialData.ndt_pct_ms?.toString() || '',
+        fdn_pct_ms: initialData.fdn_pct_ms?.toString() || '',
+        volumoso: initialData.volumoso === true,
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
         estoque_maximo: initialData.estoque_maximo?.toString() || '',
         ponto_pedido: initialData.ponto_pedido?.toString() || '',
@@ -1568,6 +1572,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         ['ms_pct', 'MS (% da matéria natural)', 'Ex: 88'],
                         ['pb_pct_ms', 'PB (% da MS)', 'Ex: 9'],
                         ['ndt_pct_ms', 'NDT (% da MS)', 'Ex: 85'],
+                        ['fdn_pct_ms', 'FDN (% da MS)', 'Ex: 12'],
                       ] as const
                     ).map(([campo, rotulo, exemplo]) => (
                       <label key={campo} style={{ fontSize: '11px' }}>
@@ -1586,6 +1591,14 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       </label>
                     ))}
                   </div>
+                  <label style={{ fontSize: '12px', display: 'flex', gap: 6, marginTop: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={!!(formData as any).volumoso}
+                      onChange={(e) => setFormData({ ...formData, volumoso: e.target.checked })}
+                    />
+                    É volumoso (silagem, feno, capim)
+                  </label>
                   <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                     Com a MS de todos os ingredientes, a dieta calcula sozinha a MS, a PB e o NDT.
                   </span>

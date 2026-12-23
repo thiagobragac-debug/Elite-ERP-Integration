@@ -4,6 +4,7 @@ import { applyScope, withTimeout, fmtDateBR } from '../../utils/report-utils';
 import { getTodayStr } from '../../utils/date';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { estacaoDoAno, fatorSeca } from '../../utils/pastagem';
 import { analisarCiclo } from '../../utils/reproducao';
 import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
 import {
@@ -241,6 +242,7 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...r
     return base;
   }
 
+  const parametros = await fetchParametrosPecuaria(tenantId).catch(() => null);
   const [resumo, fila, lotacao, ultimaPesagem, prenhez, gmdCard] = await Promise.all([
     buscarResumo(tenantId, fazendaId),
     buscarFila(tenantId, fazendaId),
@@ -280,7 +282,10 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...r
     }
 
     if (s.label === 'Taxa de Lotação' && lotacao && Number(lotacao.capacidade_total) > 0) {
-      const cap = Number(lotacao.capacidade_total);
+      // Na seca vale a capacidade reduzida (mesma regra do relatório e dos cards de pasto)
+      const cap =
+        Number(lotacao.capacidade_total) *
+        (parametros && estacaoDoAno(new Date(), parametros) === 'seca' ? fatorSeca(parametros) : 1);
       const ua = Number(lotacao.ua_total || 0);
       const media = Number(lotacao.media_lotacao || 0);
       const pct = (ua / cap) * 100;

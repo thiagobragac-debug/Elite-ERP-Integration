@@ -528,7 +528,9 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
           .from('pastos')
           // Lotação vem de animais.pasto_id (mesma fonte do Remanejar/Associar),
           // não de lotes.pasto_id. Pastos excluídos (deleted_at) ficam de fora.
-          .select('*, fazendas(nome), animais(peso_atual, status, deleted_at)', { count: 'exact' })
+          .select('*, fazendas(nome), animais(peso_atual, categoria, status, deleted_at)', {
+            count: 'exact',
+          })
           .match(scope)
           .is('deleted_at', null)
           .order('created_at', { ascending: false })
@@ -554,7 +556,10 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
         (a: any) =>
           !a.deleted_at && ['ATIVO', 'QUARENTENA'].includes(String(a.status || '').toUpperCase())
       );
-      const ua = ativos.reduce((acc: number, a: any) => acc + uaFromPeso(a.peso_atual), 0);
+      const ua = ativos.reduce(
+        (acc: number, a: any) => acc + uaFromPeso(a.peso_atual, a.categoria),
+        0
+      );
       return {
         ...rest,
         fazenda_nome: fazendas?.nome || null,

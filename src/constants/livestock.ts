@@ -309,10 +309,20 @@ export const RENDIMENTO_CARCACA_PADRAO = 52;
 /** 1 UA (Unidade Animal) = 450 kg de peso vivo. */
 export const UA_KG = 450;
 
-/** UA de um animal pelo peso vivo; sem peso informado conta 1 UA (estimativa conservadora). */
-export function uaFromPeso(peso: unknown): number {
+/** UA de um animal pelo peso vivo; sem peso, pela categoria (mesmos valores do servidor) ou 1 UA. */
+export function uaFromPeso(peso: unknown, categoria?: string | null): number {
   const p = typeof peso === 'number' ? peso : parseFloat(String(peso ?? ''));
-  return Number.isFinite(p) && p > 0 ? p / UA_KG : 1;
+  if (Number.isFinite(p) && p > 0) {
+    return p / UA_KG;
+  }
+  const c = (categoria || '').toLowerCase();
+  if (c.startsWith('bezerr')) {
+    return 0.3;
+  }
+  if (c.startsWith('garrote') || c.startsWith('novilh')) {
+    return 0.6;
+  }
+  return c.startsWith('touro') ? 1.25 : 1;
 }
 
 /** Capacidade de suporte total do pasto (UA) = área × UA/ha (padrão se não informado). */
