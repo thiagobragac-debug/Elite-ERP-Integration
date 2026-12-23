@@ -27,7 +27,10 @@ import {
   GitBranch,
   Clock,
 } from 'lucide-react';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
+import { avisosDoPasto } from '../../utils/limitesZootecnicos';
+import { confirmar } from '../../lib/dialogos';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { DateInput } from '../../components/Form/DateInput';
@@ -449,6 +452,61 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       // checagem de duplicidade é auxiliar: se a consulta falhar, o servidor segue valendo
     }
 
+    // Área acima da fazenda e lotação fora do comum: mostra os números e pede confirmação.
+    const mudouArea =
+      !initialData ||
+      Number(formData.area) !== Number(initialData.area) ||
+      formData.fazenda_id !== (initialData.fazenda_id || '');
+    const mudouCapacidade =
+      !initialData || Number(formData.capacidade_ua) !== Number(initialData.capacidade_ua);
+    if (mudouArea || mudouCapacidade) {
+      const fazendaId = formData.fazenda_id || activeFarmId || '';
+      let areaOutros = 0;
+      let fazenda = null;
+      if (mudouArea && fazendaId) {
+        const [resFazenda, resPastos] = await Promise.all([
+          supabase
+            .from('fazendas')
+            .select('nome, area_util, area_total')
+            .eq('tenant_id', activeTenantId)
+            .eq('id', fazendaId)
+            .maybeSingle(),
+          supabase
+            .from('pastos')
+            .select('id, area')
+            .eq('tenant_id', activeTenantId)
+            .eq('fazenda_id', fazendaId)
+            .is('deleted_at', null),
+        ]);
+        if (resFazenda.error || resPastos.error) {
+          toast(
+            'Não foi possível conferir a área da fazenda agora. O pasto será salvo assim mesmo.'
+          );
+        } else {
+          fazenda = resFazenda.data;
+          areaOutros = (resPastos.data || [])
+            .filter((p: any) => p.id !== initialData?.id)
+            .reduce((s: number, p: any) => s + (Number(p.area) || 0), 0);
+        }
+      }
+      const avisos = avisosDoPasto({
+        area: Number(formData.area),
+        capacidadeUaHa: mudouCapacidade ? Number(formData.capacidade_ua) : 0,
+        areaOutros,
+        fazenda,
+      });
+      if (
+        avisos.length > 0 &&
+        !(await confirmar(avisos.join('\n\n'), {
+          confirmText: 'Salvar mesmo assim',
+          cancelText: 'Corrigir',
+          variant: 'warning',
+        }))
+      ) {
+        return;
+      }
+    }
+
     // O que aparece na tela é o que grava: o descanso calculado vale quando o
     // campo foi deixado em branco, e campos de outro sistema de pastejo não vazam.
     const payload = {
@@ -574,12 +632,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               <Maximize size={14} /> Área (ha){' '}
               <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
             </label>
-            <input
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              type="number"
-              step="0.01"
-              min="0.01"
-              placeholder="0.00"
+              placeholder="0,00"
               value={formData.area}
               onChange={(e) => setFormData({ ...formData, area: e.target.value })}
               required
@@ -619,10 +675,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 </span>
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              type="number"
-              step="0.1"
               min="0.1"
               placeholder="1.0"
               value={formData.capacidade_ua}
@@ -762,24 +817,20 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           {/* Custos */}
           <div className="tauze-field-group">
             <label className="tauze-label">Custo de Formação (R$/ha)</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
-              placeholder="0.00"
+              placeholder="0,00"
               value={formData.custo_formacao_ha}
               onChange={(e) => setFormData({ ...formData, custo_formacao_ha: e.target.value })}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Custo de Manutenção (R$/ha/ano)</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
-              placeholder="0.00"
+              placeholder="0,00"
               value={formData.custo_manutencao_ha_ano}
               onChange={(e) =>
                 setFormData({ ...formData, custo_manutencao_ha_ano: e.target.value })

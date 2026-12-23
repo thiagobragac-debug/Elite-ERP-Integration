@@ -25,12 +25,15 @@ import {
   Package,
   FileText,
 } from 'lucide-react';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
+import { useRascunhoNoPainel } from '../Layout/painelContexto';
 import { SearchableSelect } from './SearchableSelect';
 import { ColorPicker } from './ColorPicker';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { DateInput } from '../../components/Form/DateInput';
+import { errosDasMetas, gmdAltoDemais } from '../../utils/limitesZootecnicos';
 import { SectionBadge } from './SectionBadge';
 
 const getToday = () => new Date().toLocaleDateString('en-CA');
@@ -175,6 +178,19 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       sessionStorage.removeItem(draftKey);
     }
   }, [draftKey]);
+
+  // Só no cadastro novo: na edição o formulário sempre recarrega do banco e o rascunho não volta.
+  useRascunhoNoPainel(isOpen && !!draftKey && !initialData, {
+    guardar: () => {
+      if (draftKey) {
+        sessionStorage.setItem(
+          draftKey,
+          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
+        );
+      }
+    },
+    descartar: clearDraft,
+  });
 
   useEffect(() => {
     if (!draftKey || !isOpen) {
@@ -470,6 +486,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     }
   }
 
+  const metasComErro = useMemo(() => errosDasMetas(formData), [formData]);
+
   const sectionProgress = useMemo(
     () => ({
       s1: !!(formData.nome && formData.finalidade),
@@ -498,12 +516,19 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       showValidationAlert(parsed.error); // Evita toast duplicado
       return;
     }
+    const errosMetas = errosDasMetas(formData);
+    if (errosMetas.length > 0) {
+      showValidationAlert(errosMetas);
+      return;
+    }
 
     setLoading(true);
     try {
       await onSubmit(formData);
       clearDraft();
       toast.dismiss('draft-restore-lot');
+    } catch {
+      // Quem salvou já mostrou o erro; o painel e o rascunho ficam.
     } finally {
       setLoading(false);
     }
@@ -748,9 +773,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '8px' }}>
               <div style={{ position: 'relative' }}>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   placeholder="0"
                   title="Duração em Dias"
@@ -922,9 +947,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <label className="tauze-label">
               <Scale size={14} /> Peso de Entrada (kg)
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
               placeholder="Ex: 300"
               value={formData.peso_entrada}
               onChange={(e) => setFormData({ ...formData, peso_entrada: e.target.value })}
@@ -934,11 +959,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <label className="tauze-label">
               <TrendingUp size={14} /> GMD Alvo (kg/dia)
             </label>
-            <input
+            <CampoNumero
+              casas={3}
               className="tauze-input"
-              type="number"
-              step="0.001"
-              placeholder="Ex: 1.200"
+              placeholder="Ex: 1,200"
               value={formData.gmd_alvo}
               onChange={(e) => setFormData({ ...formData, gmd_alvo: e.target.value })}
             />
@@ -957,9 +981,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 () => setPesoAlvoEditadoManualmente(false)
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
               placeholder="Ex: 420"
               value={formData.peso_alvo}
               onChange={(e) => {
@@ -974,11 +998,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <label className="tauze-label">
               <TrendingUp size={14} /> Meta de Rendimento (%)
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
-              step="0.1"
-              placeholder="Ex: 54.5"
+              placeholder="Ex: 54,5"
               value={formData.meta_rendimento_carcaca}
               onChange={(e) =>
                 setFormData({ ...formData, meta_rendimento_carcaca: e.target.value })
@@ -999,11 +1022,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 () => setPesoCarcacaEditadoManualmente(false)
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
-              step="0.1"
-              placeholder="Ex: 15.0"
+              placeholder="Ex: 15,0"
               value={formData.peso_carcaca_alvo}
               onChange={(e) => {
                 setPesoCarcacaEditadoManualmente(true);
@@ -1033,9 +1055,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 </span>
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               className={`tauze-input${capacidadeWarning ? ' tauze-input-error' : ''}`}
-              type="number"
               placeholder="Qtd. máxima"
               value={formData.capacidade}
               onChange={(e) => setFormData({ ...formData, capacidade: e.target.value })}
@@ -1067,17 +1089,31 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 </span>
               )}
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
-              placeholder="Ex: 15.50"
+              placeholder="Ex: 15,50"
               value={formData.custo_diario}
               onChange={(e) => setFormData({ ...formData, custo_diario: e.target.value })}
             />
           </div>
         </div>
       </section>
+
+      {/* Metas impossíveis: aparece ao digitar, não só ao salvar */}
+      {(metasComErro.length > 0 || gmdAltoDemais(formData.gmd_alvo)) && (
+        <div role="status" style={{ display: 'grid', gap: '4px' }}>
+          {metasComErro.map((m) => (
+            <span key={m} className="tauze-field-error">
+              {m}
+            </span>
+          ))}
+          {gmdAltoDemais(formData.gmd_alvo) && (
+            <span style={{ fontSize: '12px', color: '#b45309' }}>
+              GMD acima de 2 kg/dia só em confinamento intensivo. Confira o número.
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Smart Card */}
       {(formData.peso_entrada || formData.dias_ciclo || formData.custo_diario) && (
@@ -1244,9 +1280,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               <label className="tauze-label">
                 <Package size={14} /> Qtd. de Animais (NF)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min="1"
                 placeholder="Ex: 60"
                 value={formData.quantidade_nota}
@@ -1262,11 +1298,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                   <DollarSign size={14} /> Valor Total NF (R$)
                 </span>
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
-                placeholder="Ex: 90000.00"
+                placeholder="Ex: 90.000,00"
                 value={formData.custo_total_aquisicao}
                 onChange={(e) =>
                   setFormData({ ...formData, custo_total_aquisicao: e.target.value })

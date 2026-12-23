@@ -24,6 +24,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
+import { CampoNumero } from '../Form/CampoNumero';
+import { referenciaDaPesagem } from '../../utils/referenciaPesagem';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
@@ -141,8 +143,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
   const { quebraJejumPct, pesoBoiGordo } = useParametrosPecuaria();
   const [animals, setAnimals] = useState<any[]>([]);
-  const [lastWeighing, setLastWeighing] = useState<any>(null);
-  const [weightHistory, setWeightHistory] = useState<any[]>([]);
+  // Pesagens do animal, da mais recente para a mais antiga; null = ainda não carregou.
+  const [historico, setHistorico] = useState<any[] | null>(null);
+  const buscaHistoricoRef = useRef(0);
   const [todayCount, setTodayCount] = useState(0);
   const [animalSelected, setAnimalSelected] = useState<any>(null);
   // Smart Session History: animais pesados nesta sessão de trabalho (hoje)
@@ -166,6 +169,21 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     isOpen,
     isEditMode: !!initialData,
   });
+
+  // A comparação depende da DATA informada: trocar a data troca a pesagem de referência.
+  const lastWeighing = useMemo(
+    () =>
+      historico && animalSelected
+        ? referenciaDaPesagem(
+            historico,
+            formData.data_pesagem,
+            // Na edição, o peso atual do cadastro pode ser o desta mesma pesagem.
+            initialData ? { ...animalSelected, peso_atual: null } : animalSelected
+          )
+        : null,
+    [historico, animalSelected, formData.data_pesagem, initialData]
+  );
+  const weightHistory = useMemo(() => (historico ?? []).slice(0, 5).reverse(), [historico]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
@@ -201,8 +219,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       em_jejum: keepDate ? !!formData.em_jejum : false,
     });
     setSearchQuery('');
-    setLastWeighing(null);
-    setWeightHistory([]);
+    setHistorico(null);
     setAnimalSelected(null);
     setWeightConfirmed(false);
   };
@@ -296,6 +313,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   };
 
   const fetchLastWeight = async (animalId: string, excludeId?: string) => {
+    const busca = ++buscaHistoricoRef.current;
     try {
       let query = supabase
         .from('pesagens')
@@ -305,22 +323,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       if (excludeId) {
         query = query.neq('id', excludeId);
       }
-      const { data } = await query.order('data_pesagem', { ascending: false }).limit(5);
+      const { data } = await query.order('data_pesagem', { ascending: false }).limit(500);
 
-      if (data && data[0]) {
-        setLastWeighing(data[0]);
-        setWeightHistory([...data].reverse());
-      } else {
-        const animal = animals.find((a) => a.id === animalId);
-        if (animal) {
-          setLastWeighing({
-            // sem pesagem registrada: a referência é o peso ATUAL do cadastro (cai para o de entrada)
-            peso: animal.peso_atual || animal.peso_inicial,
-            data_pesagem: animal.created_at || null,
-            isInitial: true,
-          });
-          setWeightHistory([]);
-        }
+      // trocou de animal enquanto a consulta ia e voltava: a resposta velha não vale
+      if (data && busca === buscaHistoricoRef.current) {
+        setHistorico(data);
       }
     } catch (err) {
       console.error('Error fetching last weight:', err);
@@ -410,6 +417,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const handleAnimalChange = (animal: any) => {
     setFormData({ ...formData, animal_id: animal.id });
     setAnimalSelected(animal);
+    setHistorico(null);
     fetchLastWeight(animal.id);
     // #8 — focus peso after picking animal
     setTimeout(() => pesoInputRef.current?.focus(), 100);
@@ -419,8 +427,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     setFormData({ ...formData, animal_id: '' });
     setAnimalSelected(null);
     setSearchQuery('');
-    setLastWeighing(null);
-    setWeightHistory([]);
+    buscaHistoricoRef.current++;
+    setHistorico(null);
   };
 
   const minDate = useMemo(() => {
@@ -432,10 +440,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   /** Pesagem anterior à última já registrada: entra no histórico e não muda o peso atual. */
   const historica =
     !initialData &&
-    !!lastWeighing?.data_pesagem &&
-    !lastWeighing.isInitial &&
+    !!historico?.[0]?.data_pesagem &&
     !!formData.data_pesagem &&
-    formData.data_pesagem < String(lastWeighing.data_pesagem).split('T')[0];
+    formData.data_pesagem < String(historico[0].data_pesagem).split('T')[0];
 
   const handleSubmit = async (e: React.FormEvent, saveAndNext = false) => {
     e.preventDefault();
@@ -454,10 +461,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const limits = limitesDePesagem(
-      animalSelected?.categoria,
-      historica ? null : Number(lastWeighing?.peso) || null
-    );
+    const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
         `⚠️ Peso ${pesoNum} kg fora do intervalo esperado para esta categoria (${limits.min}–${limits.max} kg). Verifique o valor.`
@@ -619,8 +623,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const percentChange = hasWeight && lastWeightVal > 0 ? (diff / lastWeightVal) * 100 : 0;
   // Limiares únicos (utils/zootecnia): >15% alerta, >30% exige confirmação
   const variationLevel = hasWeight && lastWeightVal > 0 ? classifyVariation(percentChange) : 'ok';
-  const isTypoWarning = !historica && variationLevel === 'confirm';
-  const isMildWarning = !historica && variationLevel === 'warn';
+  const isTypoWarning = variationLevel === 'confirm';
+  const isMildWarning = variationLevel === 'warn';
 
   // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
   const slaughterTarget = metaAbateKg(animalSelected?.raca, animalSelected?.sexo, pesoBoiGordo);
@@ -631,25 +635,24 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   // Arrobas de carcaça (base de negócio): pesoVivo × rendimento% / 15
   const arrobasCarcacaVal = hasWeight ? arrobasCarcaca(newWeightVal, carcassYield) : 0;
 
-  const lastDateStr = lastWeighing?.data_pesagem || lastWeighing?.created_at;
+  const lastDateStr = lastWeighing?.data_pesagem;
   const currDateObj = parseLocalDate(formData.data_pesagem) ?? new Date();
 
   // GMD só existe com pesagem anterior em dia DIFERENTE (mesmo dia => sem GMD)
   // REB-34: par que mistura peso cheio e peso em jejum converte o cheio (GMD "ajustado").
-  const parGmd =
-    hasWeight && !historica
-      ? gmdDoPar(
-          {
-            pesoAtual: newWeightVal,
-            jejumAtual: !!formData.em_jejum,
-            pesoAnterior: lastWeightVal,
-            jejumAnterior: lastWeighing?.em_jejum === true,
-            dataAtual: formData.data_pesagem,
-            dataAnterior: lastDateStr,
-          },
-          quebraJejumPct
-        )
-      : { gmd: null, ajustado: false };
+  const parGmd = hasWeight
+    ? gmdDoPar(
+        {
+          pesoAtual: newWeightVal,
+          jejumAtual: !!formData.em_jejum,
+          pesoAnterior: lastWeightVal,
+          jejumAnterior: lastWeighing?.em_jejum === true,
+          dataAtual: formData.data_pesagem,
+          dataAnterior: lastDateStr,
+        },
+        quebraJejumPct
+      )
+    : { gmd: null, ajustado: false };
   const gmdRaw = lastWeightVal > 0 ? parGmd.gmd : null;
   const gmdAjustado = parGmd.ajustado;
   const gmd = gmdRaw ?? 0;
@@ -702,6 +705,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         onClose();
       }}
       onSubmit={handleSubmit}
+      // "Salvar e próximo" mantém o painel aberto: só há o que perder se houver peso ou observação.
+      dirty={initialData ? undefined : !!(formData.peso || formData.observacao)}
       title={initialData ? 'Editar Pesagem' : 'Nova Pesagem'}
       size="large"
       subtitle={
@@ -1199,12 +1204,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 <Scale size={14} /> Novo Peso (kg)
               </label>
               <div style={{ position: 'relative', width: '100%' }}>
-                <input
+                <CampoNumero
                   className="tauze-input no-spin"
                   ref={pesoInputRef}
-                  type="number"
-                  step="0.1"
-                  placeholder="0.0"
+                  casas={1}
+                  placeholder="0,0"
                   value={formData.peso}
                   onChange={(e) => setFormData({ ...formData, peso: e.target.value })}
                   required
@@ -1290,6 +1294,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   Pesagem histórica: não muda o peso atual do animal.
                 </span>
               )}
+              {historico && animalSelected && !lastWeighing && (
+                <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                  {historico.length > 0
+                    ? 'Este animal não tem pesagem antes desta data: não há com o que comparar.'
+                    : 'Primeira pesagem deste animal.'}
+                </span>
+              )}
             </div>
           </div>
         </section>
@@ -1352,7 +1363,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
               >
                 Intervalo:{' '}
                 {(() => {
-                  const lastDateStr = lastWeighing.data_pesagem || lastWeighing.created_at;
+                  const lastDateStr = lastWeighing.data_pesagem;
                   if (!lastDateStr) {
                     return '--';
                   }
@@ -1394,14 +1405,17 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     display: 'block',
                   }}
                 >
-                  {Number(lastWeighing.peso || 0).toFixed(2)} kg
+                  {Number(lastWeighing.peso || 0).toLocaleString('pt-BR', {
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  kg
                 </span>
                 <span
                   className="p-meta"
                   style={{ fontSize: '11px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}
                 >
                   {lastWeighing.isInitial
-                    ? 'Peso Inicial'
+                    ? 'Peso do cadastro'
                     : lastWeighing.data_pesagem
                       ? (parseLocalDate(lastWeighing.data_pesagem)?.toLocaleDateString('pt-BR') ??
                         'Sem data')

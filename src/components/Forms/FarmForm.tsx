@@ -30,7 +30,9 @@ import {
   validarCodMunIbge,
   validarParticipacao,
 } from '../../utils/lcdprCadastro';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
+import { erroAreaUtil } from '../../utils/limitesZootecnicos';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { FormSection } from './UI/FormSection';
@@ -185,6 +187,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const erros = [
+      erroAreaUtil(formData.totalArea, formData.area_util),
       validarCAEPF(formData.lcdpr_caepf),
       validarCEP(formData.cep),
       validarCodMunIbge(formData.cod_mun_ibge),
@@ -573,11 +576,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             <label className="tauze-label">
               <Maximize size={14} /> Área Total (ha)
             </label>
-            <input
-              type="number"
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              step="0.01"
-              placeholder="Ex: 1000.00"
+              placeholder="Ex: 1.000,00"
               value={formData.totalArea}
               onChange={(e) => setFormData({ ...formData, totalArea: e.target.value })}
               required
@@ -587,16 +589,21 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             <label className="tauze-label">
               <Leaf size={14} /> Área Útil / Produtiva (ha)
             </label>
-            <input
-              type="number"
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              step="0.01"
-              placeholder="Ex: 800.00"
+              placeholder="Ex: 800,00"
               value={formData.area_util}
               onChange={(e) => setFormData({ ...formData, area_util: e.target.value })}
             />
           </div>
         </div>
+
+        {erroAreaUtil(formData.totalArea, formData.area_util) && (
+          <span role="status" className="tauze-field-error">
+            {erroAreaUtil(formData.totalArea, formData.area_util)}
+          </span>
+        )}
 
         {parseFloat(formData.totalArea) > 0 && parseFloat(formData.area_util) > 0 && (
           <div
