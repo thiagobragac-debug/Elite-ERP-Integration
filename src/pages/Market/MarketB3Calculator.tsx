@@ -22,6 +22,7 @@ import { AVISO_SEM_BASE, descreverPrecoPraca } from '../../lib/precoPraca';
 import { useFonteMercado, usePrecoPraca } from '../../hooks/useMercado';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
+import { CarteiraHedge } from './components/CarteiraHedge';
 import { HedgePosicoes, type RascunhoPosicao } from './components/HedgePosicoes';
 import {
   ARROBAS_POR_CONTRATO_BGI as ARROBAS_POR_CONTRATO,
@@ -387,6 +388,8 @@ export const MarketB3Calculator: React.FC = () => {
           </table>
         </section>
       )}
+
+      <CarteiraHedge />
 
       <HedgePosicoes rascunho={rascunho} onRegistrada={() => setRascunho(null)} />
 
