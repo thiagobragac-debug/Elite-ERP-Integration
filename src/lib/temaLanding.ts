@@ -12,5 +12,9 @@ export const temaInicial = (): TemaLanding => {
   } catch {
     // armazenamento bloqueado: segue o sistema
   }
+  // na pré-renderização do build não existe janela: sai no tema escuro
+  if (typeof window === 'undefined') {
+    return 'dark';
+  }
   return window.matchMedia?.('(prefers-color-scheme: light)')?.matches ? 'light' : 'dark';
 };

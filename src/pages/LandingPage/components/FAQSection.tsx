@@ -329,7 +329,6 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
                 className="btn-ghost"
                 style={{ fontSize: 16, padding: '17px 36px' }}
               >
-                <span aria-hidden="true">💬</span>
                 <span>Falar no WhatsApp</span>
               </a>
             )}

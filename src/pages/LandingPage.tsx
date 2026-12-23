@@ -3,12 +3,21 @@ import { useLandingPageData } from './LandingPage/hooks/useLandingPageData';
 import { TickerSection } from './LandingPage/components/TickerSection';
 import { HeroSection } from './LandingPage/components/HeroSection';
 import { InteractiveAppMockup } from './LandingPage/components/InteractiveAppMockup';
-import { FeaturesSection } from './LandingPage/components/FeaturesSection';
-import { WorkflowSection } from './LandingPage/components/WorkflowSection';
 import { PricingSection } from './LandingPage/components/PricingSection';
 import { FAQSection } from './LandingPage/components/FAQSection';
 import { FooterSection } from './LandingPage/components/FooterSection';
 import { FloatingWhatsApp } from './LandingPage/components/FloatingWhatsApp';
+import { Icone } from './LandingPage/components/icones';
+import {
+  AntesDepois,
+  DemoMidia,
+  FaixaNumeros,
+  Fluxo,
+  Modulos,
+  PorQue,
+  urlVideoSegura,
+  useModulos,
+} from './LandingPage/components/Secoes';
 import { trackLanding, eventoDoLink } from '../lib/landingTrack';
 import { CookieConsent } from './LandingPage/components/CookieConsent';
 import {
@@ -20,19 +29,12 @@ import {
 import { temaInicial, TEMA_LANDING_KEY, type TemaLanding } from '../lib/temaLanding';
 import { useSystemSettings } from '../contexts/SystemSettingsContext';
 import './LandingPage/LandingPage.css';
+import './LandingPage/LandingVisual.css';
 
-/** Aceita só link do YouTube ou Vimeo (ou o iframe colado do admin) e devolve a URL de incorporação. */
-const urlVideoSegura = (bruto: string | null | undefined): string | null => {
-  if (!bruto) {
-    return null;
-  }
-  const yt = bruto.match(/(?:youtube\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([\w-]{6,})/);
-  if (yt) {
-    return `https://www.youtube.com/embed/${yt[1]}`;
-  }
-  const vm = bruto.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-  return vm ? `https://player.vimeo.com/video/${vm[1]}` : null;
-};
+// abas do demonstrativo: bovinocultura, frota, finanças e compras
+const ICONES_DEMO = ['boi', 'trator', 'financeiro', 'caixa'].map((nome) => (
+  <Icone key={nome} nome={nome} tamanho={22} />
+));
 
 export const LandingPage: React.FC = () => {
   const { settings } = useSystemSettings();
@@ -70,6 +72,7 @@ export const LandingPage: React.FC = () => {
     tickerData,
     handleWeigh,
   } = useLandingPageData();
+  const modulos = useModulos();
 
   const [theme, setTheme] = useState<TemaLanding>(temaInicial);
   // só grava quando a pessoa escolhe: sem isso o padrão viraria "escolha" na primeira visita
@@ -150,17 +153,16 @@ export const LandingPage: React.FC = () => {
   ]);
 
   // o link "Demonstrativo" só existe se alguma das três variações for renderizada
-  const temDemonstrativo =
-    !!settings.landing_show_mockup &&
-    (settings.landing_mockup_type === 'video'
-      ? !!urlVideoSegura(settings.landing_mockup_video_embed)
-      : settings.landing_mockup_type === 'imagem'
-        ? !!settings.landing_mockup_image_url
-        : !settings.landing_mockup_type || settings.landing_mockup_type === 'simulador');
+  const tipo = settings.landing_mockup_type;
+  const video = tipo === 'video' ? urlVideoSegura(settings.landing_mockup_video_embed) : null;
+  const imagem = tipo === 'imagem' ? settings.landing_mockup_image_url : null;
+  const simulador = !tipo || tipo === 'simulador';
+  const temDemonstrativo = !!settings.landing_show_mockup && (simulador || !!video || !!imagem);
 
   return (
     <div
       data-theme={theme}
+      className="lpv2"
       onClick={(e) => {
         const link = (e.target as HTMLElement).closest('a');
         const href = link?.getAttribute('href');
@@ -168,14 +170,6 @@ export const LandingPage: React.FC = () => {
         if (ev) {
           trackLanding(ev.nome, ev.params);
         }
-      }}
-      style={{
-        background: 'rgb(var(--landing-bg-main))',
-        minHeight: '100vh',
-        fontFamily: "'Inter', sans-serif",
-        color: 'rgb(var(--landing-text-main))',
-        overflowX: 'clip',
-        transition: 'background 0.3s ease, color 0.3s ease',
       }}
     >
       {settings.landing_show_ticker && tickerData.length > 0 && (
@@ -194,166 +188,30 @@ export const LandingPage: React.FC = () => {
       />
 
       <main id="conteudo" tabIndex={-1} style={{ outline: 'none' }}>
-        <FeaturesSection />
+        <FaixaNumeros modulos={modulos.length} />
 
-        <style>{`
-        .video-embed-container iframe {
-          position: absolute;
-          top: 0;
-          left: 0;
-          width: 100%;
-          height: 100%;
-          border: none;
-        }
-      `}</style>
+        <Modulos />
 
-        {settings.landing_show_mockup &&
-          (!settings.landing_mockup_type || settings.landing_mockup_type === 'simulador') && (
-            <InteractiveAppMockup
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-              weighing={weighing}
-              weight={weight}
-              handleWeigh={handleWeigh}
-              fuelPct={fuelPct}
-              purchaseStep={purchaseStep}
-              setPurchaseStep={setPurchaseStep}
-            />
-          )}
+        {temDemonstrativo && simulador && (
+          <InteractiveAppMockup
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            weighing={weighing}
+            weight={weight}
+            handleWeigh={handleWeigh}
+            fuelPct={fuelPct}
+            purchaseStep={purchaseStep}
+            setPurchaseStep={setPurchaseStep}
+            iconesAbas={ICONES_DEMO}
+          />
+        )}
+        {temDemonstrativo && !simulador && <DemoMidia video={video} imagem={imagem} />}
 
-        {settings.landing_show_mockup &&
-          settings.landing_mockup_type === 'video' &&
-          urlVideoSegura(settings.landing_mockup_video_embed) && (
-            <section
-              id="demo"
-              style={{
-                padding: '80px 40px',
-                background: 'var(--landing-glass-01)',
-                borderTop: '1px solid var(--landing-glass-05)',
-              }}
-            >
-              <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: 'rgb(var(--landing-brand))',
-                    letterSpacing: '0.1em',
-                    marginBottom: 14,
-                  }}
-                >
-                  DEMONSTRAÇÃO EM VÍDEO
-                </div>
-                <h2
-                  style={{
-                    fontSize: 'clamp(24px, 3.5vw, 38px)',
-                    fontWeight: 900,
-                    marginBottom: 30,
-                    letterSpacing: '-0.02em',
-                    color: 'rgb(var(--landing-text-main))',
-                  }}
-                >
-                  Conheça o sistema em ação
-                </h2>
-                <div
-                  className="glass-card"
-                  style={{
-                    padding: '16px',
-                    borderRadius: '24px',
-                    overflow: 'hidden',
-                    background: 'var(--landing-glass-03)',
-                    border: '1px solid var(--landing-glass-08)',
-                    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
-                  }}
-                >
-                  <div
-                    className="video-embed-container"
-                    style={{
-                      position: 'relative',
-                      paddingBottom: '56.25%',
-                      height: 0,
-                      overflow: 'hidden',
-                      borderRadius: '16px',
-                    }}
-                  >
-                    <iframe
-                      src={urlVideoSegura(settings.landing_mockup_video_embed) ?? undefined}
-                      title="Demonstração em vídeo"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                      loading="lazy"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+        <AntesDepois />
 
-        {settings.landing_show_mockup &&
-          settings.landing_mockup_type === 'imagem' &&
-          settings.landing_mockup_image_url && (
-            <section
-              id="demo"
-              style={{
-                padding: '80px 40px',
-                background: 'var(--landing-glass-01)',
-                borderTop: '1px solid var(--landing-glass-05)',
-              }}
-            >
-              <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-                <div
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: 'rgb(var(--landing-brand))',
-                    letterSpacing: '0.1em',
-                    marginBottom: 14,
-                  }}
-                >
-                  PREVIEW DA PLATAFORMA
-                </div>
-                <h2
-                  style={{
-                    fontSize: 'clamp(24px, 3.5vw, 38px)',
-                    fontWeight: 900,
-                    marginBottom: 30,
-                    letterSpacing: '-0.02em',
-                    color: 'rgb(var(--landing-text-main))',
-                  }}
-                >
-                  Interface moderna e intuitiva
-                </h2>
-                <div
-                  className="glass-card"
-                  style={{
-                    padding: '12px',
-                    borderRadius: '24px',
-                    background: 'var(--landing-glass-03)',
-                    border: '1px solid var(--landing-glass-08)',
-                    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
-                    display: 'flex',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                  }}
-                >
-                  <img
-                    src={settings.landing_mockup_image_url ?? undefined}
-                    alt="Captura de tela do sistema"
-                    loading="lazy"
-                    decoding="async"
-                    style={{
-                      width: '100%',
-                      height: 'auto',
-                      borderRadius: '16px',
-                      border: '1px solid var(--landing-glass-06)',
-                    }}
-                  />
-                </div>
-              </div>
-            </section>
-          )}
+        <Fluxo />
 
-        <WorkflowSection />
+        <PorQue />
 
         <PricingSection plans={plans} activeCampaign={activeCampaign} loadingPlans={loadingPlans} />
 

@@ -10,6 +10,8 @@ interface InteractiveAppMockupProps {
   fuelPct: number;
   purchaseStep: number;
   setPurchaseStep: React.Dispatch<React.SetStateAction<number>>;
+  /** Ícones das abas no lugar dos emojis (landing v2). Com eles, os botões também ficam sem emoji. */
+  iconesAbas?: React.ReactNode[];
 }
 
 export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
@@ -21,7 +23,9 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
   fuelPct,
   purchaseStep,
   setPurchaseStep,
+  iconesAbas,
 }) => {
+  const em = (emoji: string) => (iconesAbas ? '' : `${emoji} `);
   const modules = [
     {
       emoji: '🐄',
@@ -130,7 +134,9 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
               transition: 'all 0.3s',
             }}
           >
-            {weighing ? '⚡ Registrando pesagem...' : '📡 Simular leitura do brinco'}
+            {weighing
+              ? `${em('⚡')}Registrando pesagem...`
+              : `${em('📡')}Simular leitura do brinco`}
           </button>
         </div>
       ),
@@ -330,7 +336,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                     textAlign: 'right',
                   }}
                 >
-                  {r.status === 'paired' ? '✓ CASADO' : '⏳ PENDENTE'}
+                  {r.status === 'paired' ? '✓ CASADO' : `${em('⏳')}PENDENTE`}
                 </div>
               </div>
             </div>
@@ -527,10 +533,10 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
             }}
           >
             {purchaseStep === 0
-              ? '🔍 Ver Cotações'
+              ? `${em('🔍')}Ver Cotações`
               : purchaseStep === 1
-                ? '✅ Aprovar Menor Preço'
-                : '🔄 Reiniciar Demo'}
+                ? `${em('✅')}Aprovar Menor Preço`
+                : `${em('🔄')}Reiniciar Demo`}
           </button>
         </div>
       ),
@@ -592,7 +598,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 onClick={() => setActiveTab(i)}
               >
                 <span aria-hidden="true" style={{ fontSize: 20 }}>
-                  {m.emoji}
+                  {iconesAbas?.[i] ?? m.emoji}
                 </span>
                 <div>
                   <div style={{ fontWeight: 800 }}>{m.label}</div>

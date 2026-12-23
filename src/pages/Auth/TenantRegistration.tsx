@@ -69,23 +69,21 @@ const KpiCard: React.FC<{
 }> = ({ label, value, change, positive, spark, color }) => (
   <div
     style={{
-      background: 'rgba(255,255,255,0.04)',
-      border: '1px solid rgba(255,255,255,0.07)',
-      borderRadius: 16,
+      background: '#0f1729',
+      border: '1px solid rgba(248,250,252,0.1)',
+      borderRadius: 12,
       padding: '16px 18px',
-      backdropFilter: 'blur(12px)',
     }}
   >
     <div
       style={{
-        fontSize: 10,
-        color: 'rgba(255,255,255,0.38)',
-        fontWeight: 700,
-        letterSpacing: '0.07em',
+        fontSize: 12,
+        color: 'rgba(248,250,252,0.66)',
+        fontWeight: 500,
         marginBottom: 6,
       }}
     >
-      {label} <span style={{ opacity: 0.7 }}>· EXEMPLO</span>
+      {label} <span style={{ opacity: 0.7 }}>· exemplo</span>
     </div>
     <div
       style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}
@@ -104,9 +102,6 @@ const KpiCard: React.FC<{
             fontSize: 10,
             fontWeight: 800,
             color: positive ? '#00b865' : '#ef4444',
-            background: positive ? 'rgba(0,184,101,0.12)' : 'rgba(239,68,68,0.12)',
-            padding: '3px 7px',
-            borderRadius: 6,
           }}
         >
           {positive ? '▲' : '▼'} {change}
@@ -115,35 +110,6 @@ const KpiCard: React.FC<{
       <Sparkline data={spark} color={color} />
     </div>
   </div>
-);
-
-// ─── Floating pill ─────────────────────────────────────────────────────────────
-const Pill: React.FC<{ icon: string; text: string; delay?: number }> = ({
-  icon,
-  text,
-  delay = 0,
-}) => (
-  <motion.div
-    initial={{ opacity: 0, x: -20 }}
-    animate={{ opacity: 1, x: 0 }}
-    transition={{ delay: 0.8 + delay, duration: 0.5 }}
-    style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 8,
-      background: 'rgba(255,255,255,0.05)',
-      border: '1px solid rgba(255,255,255,0.08)',
-      borderRadius: 100,
-      padding: '7px 14px',
-      fontSize: 12,
-      fontWeight: 700,
-      color: 'rgba(255,255,255,0.6)',
-      backdropFilter: 'blur(10px)',
-    }}
-  >
-    <span>{icon}</span>
-    <span>{text}</span>
-  </motion.div>
 );
 
 // ─── MAIN COMPONENT ────────────────────────────────────────────────────────────
@@ -344,7 +310,7 @@ export const TenantRegistration: React.FC = () => {
 
   const kpis = [
     {
-      label: 'REBANHO ATIVO',
+      label: 'Rebanho ativo',
       value: '4.820 cab.',
       change: '+3,2% mês',
       positive: true,
@@ -352,15 +318,15 @@ export const TenantRegistration: React.FC = () => {
       spark: [42, 44, 41, 45, 48, 47, 50, 52],
     },
     {
-      label: 'GMD MÉDIO DO LOTE',
+      label: 'GMD médio do lote',
       value: '1,42 kg/dia',
-      change: 'Meta ✓',
+      change: 'Na meta',
       positive: true,
       color: '#3b82f6',
       spark: [1.1, 1.2, 1.15, 1.28, 1.3, 1.35, 1.4, 1.42],
     },
     {
-      label: 'CAIXA CONSOLIDADO',
+      label: 'Caixa consolidado',
       value: 'R$ 2,4M',
       change: '+12% mês',
       positive: true,
@@ -368,7 +334,7 @@ export const TenantRegistration: React.FC = () => {
       spark: [1.8, 1.9, 1.85, 2.0, 2.1, 2.2, 2.35, 2.4],
     },
     {
-      label: 'EFICIÊNCIA DIESEL',
+      label: 'Eficiência diesel',
       value: '14,8 L/h',
       change: '-2% consumo',
       positive: true,
@@ -384,7 +350,7 @@ export const TenantRegistration: React.FC = () => {
         width: '100%',
         display: 'flex',
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
-        background: '#080d14',
+        background: '#030711',
         overflowX: 'hidden',
         overflowY: 'auto',
         position: 'relative',
@@ -392,21 +358,15 @@ export const TenantRegistration: React.FC = () => {
     >
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-import { usePersistentState } from '../../hooks/usePersistentState';
         * { box-sizing: border-box; }
 
-        @keyframes glow-pulse { 0%,100%{opacity:.35} 50%{opacity:.65} }
-        @keyframes float-a { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
-        @keyframes float-b { 0%,100%{transform:translateY(-6px)} 50%{transform:translateY(4px)} }
-        @keyframes gradient-shift { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
-        @keyframes spin-slow { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
 
         .login-input {
           width: 100%;
           padding: 14px 16px 14px 16px;
           background: rgba(255,255,255,0.05);
           border: 1px solid rgba(255,255,255,0.09);
-          border-radius: 13px;
+          border-radius: 12px;
           font-size: 14px;
           color: #fff;
           outline: none;
@@ -417,11 +377,11 @@ import { usePersistentState } from '../../hooks/usePersistentState';
         .login-input.with-icon {
           padding-left: 46px;
         }
-        .login-input::placeholder { color: rgba(255,255,255,0.22); }
+        .login-input::placeholder { color: rgba(255,255,255,0.42); }
         .login-input:focus {
           background: rgba(255,255,255,0.07);
-          border-color: rgba(0,184,101,0.45);
-          box-shadow: 0 0 0 4px rgba(0,184,101,0.1);
+          border-color: #00b865;
+          box-shadow: 0 0 0 1px #00b865;
         }
         .login-input:-webkit-autofill,
         .login-input:-webkit-autofill:focus {
@@ -433,23 +393,19 @@ import { usePersistentState } from '../../hooks/usePersistentState';
         .submit-btn {
           width: 100%;
           padding: 15px;
-          border-radius: 13px;
+          border-radius: 12px;
           border: none;
           background: #00b865;
-          color: #fff;
+          color: #04140c;
           font-size: 15px;
-          font-weight: 800;
+          font-weight: 700;
           cursor: pointer;
-          letter-spacing: -0.01em;
-          transition: all 0.25s;
-          box-shadow: 0 8px 28px rgba(0,184,101,0.3);
+          transition: background 0.15s;
           display: flex; align-items: center; justify-content: center; gap: 10px;
           font-family: inherit;
         }
         .submit-btn:hover:not(:disabled) {
-          background: #00d474;
-          transform: translateY(-2px);
-          box-shadow: 0 12px 36px rgba(0,184,101,0.4);
+          background: #19c878;
         }
         .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
@@ -483,43 +439,6 @@ import { usePersistentState } from '../../hooks/usePersistentState';
           borderRight: '1px solid rgba(255,255,255,0.05)',
         }}
       >
-        {/* Background glows */}
-        <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          <div
-            style={{
-              position: 'absolute',
-              top: '-10%',
-              left: '-5%',
-              width: 600,
-              height: 600,
-              background: 'radial-gradient(circle, rgba(0,184,101,0.13) 0%, transparent 65%)',
-              animation: 'glow-pulse 6s ease-in-out infinite',
-            }}
-          />
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '-15%',
-              right: '-10%',
-              width: 500,
-              height: 500,
-              background: 'radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 65%)',
-              animation: 'glow-pulse 8s ease-in-out infinite 2s',
-            }}
-          />
-          {/* Grid */}
-          <svg
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.03 }}
-          >
-            <defs>
-              <pattern id="grid" width="56" height="56" patternUnits="userSpaceOnUse">
-                <path d="M 56 0 L 0 0 0 56" fill="none" stroke="white" strokeWidth="1" />
-              </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#grid)" />
-          </svg>
-        </div>
-
         {/* Logo */}
         <motion.div
           initial={{ opacity: 0, y: -20 }}
@@ -534,9 +453,6 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               style={{
                 width: 44,
                 height: 44,
-                background: 'rgba(0,184,101,0.1)',
-                border: '1px solid rgba(0,184,101,0.2)',
-                borderRadius: 13,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -552,13 +468,11 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               </div>
               <div
                 style={{
-                  fontSize: 9,
-                  fontWeight: 700,
-                  color: 'rgba(255,255,255,0.3)',
-                  letterSpacing: '0.08em',
+                  fontSize: 12,
+                  color: 'rgba(248,250,252,0.6)',
                 }}
               >
-                GESTÃO RURAL
+                Gestão rural
               </div>
             </div>
           </Link>
@@ -571,33 +485,9 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.7 }}
           >
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                background: 'rgba(0,184,101,0.1)',
-                border: '1px solid rgba(0,184,101,0.2)',
-                borderRadius: 100,
-                padding: '5px 13px',
-                marginBottom: 24,
-              }}
-            >
-              <div
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  background: '#00b865',
-                  boxShadow: '0 0 8px #00b865',
-                }}
-              />
-              <span
-                style={{ fontSize: 10, fontWeight: 800, color: '#00b865', letterSpacing: '0.07em' }}
-              >
-                NOVO CADASTRO
-              </span>
-            </div>
+            <p style={{ fontSize: 14, fontWeight: 600, color: '#00b865', marginBottom: 18 }}>
+              Novo cadastro
+            </p>
 
             <h2
               style={{
@@ -613,12 +503,8 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               <br />
               <span
                 style={{
-                  background: 'linear-gradient(135deg, #00b865, #34d399, #0ea5e9)',
-                  backgroundClip: 'text',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  backgroundSize: '200% auto',
-                  animation: 'gradient-shift 4s linear infinite',
+                  // mesmo grifo de marca-texto do título da página inicial
+                  background: 'linear-gradient(transparent 60%, rgba(245,158,11,0.55) 60%)',
                 }}
               >
                 sua fazenda.
@@ -627,7 +513,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             <p
               style={{
                 fontSize: 14,
-                color: 'rgba(255,255,255,0.4)',
+                color: 'rgba(248,250,252,0.66)',
                 lineHeight: 1.7,
                 maxWidth: 380,
                 marginBottom: 36,
@@ -653,16 +539,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 }}
           >
             {kpis.map((k, i) => (
-              <div
-                key={i}
-                style={{
-                  animation:
-                    i % 2 === 0
-                      ? 'float-a 6s ease-in-out infinite'
-                      : 'float-b 7s ease-in-out infinite',
-                  animationDelay: `${i * 0.8}s`,
-                }}
-              >
+              <div key={i}>
                 <KpiCard {...k} />
               </div>
             ))}
@@ -676,8 +553,9 @@ import { usePersistentState } from '../../hooks/usePersistentState';
           transition={{ delay: 0.9, duration: 0.6 }}
           style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
         >
-          <Pill icon="🌐" text="Pesagem sem sinal" />
-          <Pill icon="🏦" text="Conciliação OFX" delay={0.2} />
+          <p style={{ fontSize: 13, color: 'rgba(248,250,252,0.62)' }}>
+            Pesagem sem sinal · Conciliação OFX
+          </p>
         </motion.div>
       </div>
 
@@ -695,21 +573,6 @@ import { usePersistentState } from '../../hooks/usePersistentState';
           overflowY: 'auto',
         }}
       >
-        {/* subtle glow behind form */}
-        <div
-          style={{
-            position: 'absolute',
-            top: '50%',
-            left: '50%',
-            transform: 'translate(-50%,-50%)',
-            width: 400,
-            height: 400,
-            background: 'radial-gradient(circle, rgba(0,184,101,0.07) 0%, transparent 70%)',
-            borderRadius: '50%',
-            pointerEvents: 'none',
-          }}
-        />
-
         <motion.div
           initial={{ opacity: 0, x: 30 }}
           animate={{ opacity: 1, x: 0 }}
@@ -735,7 +598,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             >
               Crie sua conta
             </h1>
-            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.38)', lineHeight: 1.6 }}>
+            <p style={{ fontSize: 14, color: 'rgba(248,250,252,0.66)', lineHeight: 1.6 }}>
               Comece seu teste gratuito de 14 dias hoje
             </p>
           </div>
@@ -748,7 +611,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             style={{
               width: '100%',
               padding: '13px 16px',
-              borderRadius: 13,
+              borderRadius: 12,
               border: '1px solid rgba(255,255,255,0.1)',
               background: 'rgba(255,255,255,0.05)',
               color: '#fff',
@@ -805,13 +668,11 @@ import { usePersistentState } from '../../hooks/usePersistentState';
             <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.07)' }} />
             <span
               style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: 'rgba(255,255,255,0.25)',
-                letterSpacing: '0.06em',
+                fontSize: 13,
+                color: 'rgba(248,250,252,0.55)',
               }}
             >
-              OU
+              ou
             </span>
             <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.07)' }} />
           </div>
@@ -827,13 +688,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 <label
                   htmlFor="reg-nome"
                   style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: 'rgba(255,255,255,0.5)',
-                    letterSpacing: '0.04em',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'rgba(248,250,252,0.78)',
                   }}
                 >
-                  SEU NOME
+                  Seu nome
                 </label>
                 <input
                   id="reg-nome"
@@ -851,13 +711,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 <label
                   htmlFor="reg-empresa"
                   style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: 'rgba(255,255,255,0.5)',
-                    letterSpacing: '0.04em',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'rgba(248,250,252,0.78)',
                   }}
                 >
-                  FAZENDA / EMPRESA
+                  Fazenda ou empresa
                 </label>
                 <input
                   id="reg-empresa"
@@ -877,13 +736,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 <label
                   htmlFor="reg-whatsapp"
                   style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: 'rgba(255,255,255,0.5)',
-                    letterSpacing: '0.04em',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'rgba(248,250,252,0.78)',
                   }}
                 >
-                  WHATSAPP
+                  WhatsApp
                 </label>
                 <input
                   id="reg-whatsapp"
@@ -901,13 +759,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 <label
                   htmlFor="reg-uf"
                   style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: 'rgba(255,255,255,0.5)',
-                    letterSpacing: '0.04em',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'rgba(248,250,252,0.78)',
                   }}
                 >
-                  ESTADO
+                  Estado
                 </label>
                 <select
                   id="reg-uf"
@@ -932,13 +789,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               <label
                 htmlFor="reg-email"
                 style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: 'rgba(255,255,255,0.5)',
-                  letterSpacing: '0.04em',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'rgba(248,250,252,0.78)',
                 }}
               >
-                SEU E-MAIL
+                Seu e-mail
               </label>
               <div style={{ position: 'relative' }}>
                 <Mail
@@ -969,13 +825,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               <label
                 htmlFor="reg-senha"
                 style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: 'rgba(255,255,255,0.5)',
-                  letterSpacing: '0.04em',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'rgba(248,250,252,0.78)',
                 }}
               >
-                CRIE UMA SENHA
+                Crie uma senha
               </label>
               <div style={{ position: 'relative' }}>
                 <Lock
@@ -1096,7 +951,16 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 type="checkbox"
                 checked={acceptedTerms}
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
-                style={{ marginTop: 2 }}
+                // a regra global de input estica o campo; aqui ele é só a caixinha
+                style={{
+                  marginTop: 2,
+                  width: 16,
+                  height: 16,
+                  minHeight: 0,
+                  padding: 0,
+                  flexShrink: 0,
+                  accentColor: '#00b865',
+                }}
               />
               <span>
                 Li e aceito os{' '}
@@ -1142,7 +1006,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               style={{
                 textAlign: 'center',
                 fontSize: 11,
-                color: 'rgba(255,255,255,0.4)',
+                color: 'rgba(248,250,252,0.66)',
                 marginTop: 4,
               }}
             >
