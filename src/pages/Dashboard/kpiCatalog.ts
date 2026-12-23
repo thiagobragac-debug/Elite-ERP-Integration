@@ -449,7 +449,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     hint: 'Abrir Mercado',
     build: ({ d }) => {
       const v = d.valorRebanho;
-      if (!v || v.arrobas <= 0) {
+      if (!v || (v.arrobas <= 0 && !v.bezerros)) {
         return SEM_DADO('Sem peso dos animais para estimar', '#0891b2');
       }
       if (v.valor === null) {
@@ -471,7 +471,15 @@ export const KPI_CATALOGO: KpiDef[] = [
         change:
           v.semPeso > 0
             ? `Faltam ${v.semPeso} ${v.semPeso === 1 ? 'animal' : 'animais'} sem peso`
-            : `Rendimento ${d.rendimentoPct}% · estimativa`,
+            : [
+                v.vacas ? `vaca gorda −12%` : '',
+                v.bezerros ? `${v.bezerros} bezerro(s) por cabeça` : '',
+                v.matrizes || v.touros
+                  ? `fora: ${v.matrizes} matriz(es) e ${v.touros} touro(s)`
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ') || `Rendimento ${d.rendimentoPct}% · estimativa`,
         trend: 'neutral',
         progress: 0,
         color: '#0891b2',

@@ -30,6 +30,7 @@ import {
   type PontoSerie,
   type ProjecaoLote,
 } from '../homeCalc';
+import { valorDoRebanho } from '../../../utils/valorRebanho';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -91,7 +92,7 @@ export interface HomeData {
   diesel: { litros: number; valor: number | null; abastecimentos: number } | null;
   mortalidade: { pct: number | null; mortes: number } | null;
   custeio: Custeio | null;
-  valorRebanho: { arrobas: number; valor: number | null; semPeso: number } | null;
+  valorRebanho: ReturnType<typeof valorDoRebanho> | null;
   cotacao: {
     value: number;
     date: string;
@@ -567,7 +568,7 @@ export function useExecutiveData() {
     },
   });
 
-  // Valor do rebanho a mercado = peso total × rendimento ÷ 15 × @ CEPEA
+  // Valor do rebanho a mercado por categoria (utils/valorRebanho)
   const valorRebanho = useQuery({
     ...base,
     enabled: base.enabled && podeFinanceiro,
@@ -580,22 +581,26 @@ export function useExecutiveData() {
         applyFarmFilter(
           supabase
             .from('animais')
-            .select('peso_atual, peso_inicial')
+            .select('categoria, finalidade, peso_atual, peso_inicial')
             .is('deleted_at', null)
             .in('status', ['ATIVO', 'QUARENTENA'])
             .order('id')
             .range(a, b)
         )
       );
-      const pesos = rows.map((r) => Number(r.peso_atual) || Number(r.peso_inicial) || 0);
-      const kg = pesos.reduce((s, v) => s + v, 0);
-      const rendimento = pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO;
-      const arrobas = (kg * (rendimento / 100)) / KG_POR_ARROBA;
-      return {
-        arrobas,
-        valor: cotacaoValor ? arrobas * cotacaoValor : null,
-        semPeso: pesos.filter((v) => v <= 0).length,
-      };
+      const { data: bezerro } = await supabase
+        .from('vw_mercado_cotacoes' as any)
+        .select('value')
+        .eq('indicator', 'bezerro_ms_cepea')
+        .eq('principal', true)
+        .order('date', { ascending: false })
+        .limit(1);
+      return valorDoRebanho(
+        rows,
+        cotacaoValor,
+        Number((bezerro as any)?.[0]?.value) || null,
+        pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO
+      );
     },
   });
 
