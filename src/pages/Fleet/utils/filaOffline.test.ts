@@ -22,6 +22,15 @@ describe('fila offline', () => {
     expect(fila.ler('t2')).toHaveLength(1);
   });
 
+  it('sem espaço no aparelho lança erro, em vez de a tela dizer que guardou', () => {
+    const cheio = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const fila = criarFilaOffline<{ id: string }>('teste');
+    expect(() => fila.enfileirar('t1', { id: 'a' })).toThrow(/NÃO foi guardado/);
+    cheio.mockRestore();
+  });
+
   it('o mesmo id não duplica na fila', () => {
     const fila = criarFilaOffline<{ id: string; x: number }>('teste');
     fila.enfileirar('t1', { id: 'a', x: 1 });

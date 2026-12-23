@@ -31,22 +31,24 @@ export const criarFilaOffline = <T extends { id: string }>(nome: string) => {
     }
   };
 
-  const gravar = (tenantId: string, fila: ItemFilaOffline<T>[]) => {
+  const gravar = (tenantId: string, fila: ItemFilaOffline<T>[]): boolean => {
     try {
       if (fila.length === 0) {
         localStorage.removeItem(chave(tenantId));
       } else {
         localStorage.setItem(chave(tenantId), JSON.stringify(fila));
       }
+      return true;
     } catch {
-      // armazenamento cheio ou bloqueado
+      return false; // armazenamento cheio ou bloqueado
     }
   };
 
   return {
     ler,
-    enfileirar: (tenantId: string, registro: T) =>
-      gravar(tenantId, [
+    /** Lança se o aparelho não conseguiu guardar: a tela não pode dizer "guardado" e perder o registro. */
+    enfileirar: (tenantId: string, registro: T) => {
+      const guardou = gravar(tenantId, [
         ...ler(tenantId).filter((i) => i.id !== registro.id),
         {
           id: registro.id,
@@ -56,7 +58,13 @@ export const criarFilaOffline = <T extends { id: string }>(nome: string) => {
           ultimoErro: null,
           situacao: 'PENDENTE',
         },
-      ]),
+      ]);
+      if (!guardou) {
+        throw new Error(
+          'Sem sinal e sem espaço no aparelho: o registro NÃO foi guardado. Não feche esta tela; libere espaço ou tente com sinal.'
+        );
+      }
+    },
     remover: (tenantId: string, id: string) =>
       gravar(
         tenantId,

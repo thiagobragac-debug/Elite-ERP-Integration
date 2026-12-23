@@ -119,12 +119,15 @@ export const CampoFrota: React.FC = () => {
     queryKey: ['campo_leitura', maquina],
     enabled: !!maquina,
     queryFn: async () => {
-      const { data } = await supabase
-        .from('maquinas')
-        .select('horimetro_atual, quilometragem_atual, tipo_medidor, fazenda_id, nome')
-        .eq('id', maquina)
-        .maybeSingle();
-      return data;
+      const { data } = await listaComCache<any>(
+        chaveListaCampo('campo_leitura', activeTenantId, maquina),
+        () =>
+          supabase
+            .from('maquinas')
+            .select('horimetro_atual, quilometragem_atual, tipo_medidor, fazenda_id, nome')
+            .eq('id', maquina)
+      );
+      return data?.[0] ?? null;
     },
   });
   const emKm = /od[oô]metro|km/i.test(ultima?.tipo_medidor || '');
@@ -201,6 +204,10 @@ export const CampoFrota: React.FC = () => {
             maquina_nome: ultima?.nome || 'Máquina',
           });
           toast.success('Sem sinal: abastecimento guardado no aparelho. Envie em Abastecimentos.');
+          // Sem limpar, o próximo já vinha com os litros deste e saía repetido.
+          setLitros('');
+          setLeitura('');
+          setCheio(false);
           setModo('menu');
           return;
         }
@@ -214,6 +221,7 @@ export const CampoFrota: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['frota_maquinas_opcoes'] });
       setLitros('');
       setLeitura('');
+      setCheio(false);
       setModo('menu');
     } catch (err: any) {
       toast.error(String(err?.message || 'Não foi possível registrar o abastecimento.'));

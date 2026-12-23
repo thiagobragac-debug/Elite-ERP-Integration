@@ -13,6 +13,7 @@ import {
 } from '../utils/filaOffline';
 import { useFilaPendencias } from './useFilaPendencias';
 import { lerTudo } from '../../../utils/supabasePaging';
+import { chaveListaCampo, listaComCache } from '../../../lib/listaComCache';
 
 const mensagemErro = (err: any): string => String(err?.message || 'erro desconhecido');
 
@@ -37,18 +38,23 @@ export const useMaquinasOpcoes = () => {
   const { data = [] } = useQuery({
     queryKey: ['frota_maquinas_opcoes', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let q = supabase
-        .from('maquinas')
-        .select('id, nome, tipo, classe, placa, status')
-        .eq('tenant_id', activeTenantId)
-        .neq('status', 'inactive')
-        .order('nome');
-      q = applyFarmFilter(q);
-      const { data: rows, error } = await q;
-      if (error) {
-        throw error;
+      // Cópia no aparelho: sem sinal, a tela de campo abria sem nenhuma máquina para escolher.
+      const res = await listaComCache<MaquinaOpcao>(
+        chaveListaCampo('frota_maquinas', activeTenantId, isGlobalMode ? 'global' : activeFarmId),
+        () =>
+          applyFarmFilter(
+            supabase
+              .from('maquinas')
+              .select('id, nome, tipo, classe, placa, status')
+              .eq('tenant_id', activeTenantId)
+              .neq('status', 'inactive')
+              .order('nome')
+          ) as never
+      );
+      if (!res.data) {
+        throw new Error('Não foi possível carregar as máquinas.');
       }
-      return (rows || []) as MaquinaOpcao[];
+      return res.data;
     },
     enabled: habilitado,
   });
