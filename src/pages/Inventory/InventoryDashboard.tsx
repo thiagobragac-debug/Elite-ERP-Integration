@@ -243,36 +243,22 @@ export const InventoryDashboard: React.FC = () => {
       selectedWarehouse,
     ],
     queryFn: async () => {
-      let query = supabase
-        .from('vw_inventory_valuation_summary')
-        .select('*')
-        .eq('tenant_id', activeTenantId)
-        .eq('status_estoque', 'CRITICO');
-      query = applyFarmFilter(query);
-      const { data, error } = await query.limit(4);
+      // mesma regra de "crítico" da lista de insumos (mínimo da fazenda, inclusive saldo zero)
+      const { data, error } = await supabase.rpc('listar_insumos', {
+        p_tenant_id: activeTenantId!,
+        p_fazenda_id: (isGlobalMode ? null : activeFarmId) as string,
+        p_status: 'critico',
+        p_limite: 4,
+      });
       if (error) {
         throw error;
       }
-      // A view não traz o estoque mínimo: o painel mostrava "mínimo: 0" para todo item crítico.
-      const ids = (data || []).map((p: any) => p.produto_id).filter(Boolean);
-      const minimos: Record<string, number> = {};
-      if (ids.length > 0) {
-        const { data: prods } = await supabase
-          .from('produtos')
-          .select('id, estoque_minimo')
-          .eq('tenant_id', activeTenantId)
-          .in('id', ids);
-        (prods || []).forEach((p: any) => {
-          minimos[p.id] = Number(p.estoque_minimo || 0);
-        });
-      }
-
-      return (data || []).map((p: any) => ({
+      return (((data as any)?.rows ?? []) as any[]).map((p) => ({
         ...p,
-        nome: p.produto_nome,
-        categoria: p.categoria_nome,
-        quantidade_total: p.estoque_total,
-        estoque_minimo: minimos[p.produto_id] ?? Number(p.estoque_minimo || 0),
+        produto_id: p.id,
+        categoria: p.categoria || 'Geral',
+        quantidade_total: p.estoque_atual,
+        estoque_minimo: Number(p.estoque_minimo || 0),
       }));
     },
     enabled: isReady,

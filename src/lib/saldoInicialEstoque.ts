@@ -146,7 +146,7 @@ export function lerTextoDeSaldo(texto: string): LinhaSaldo[] {
 }
 
 export const MODELO_CSV =
-  'produto;deposito;quantidade;custo;unidade;lote;validade\nZZ Milho grão;Galpão principal;1500;1,35;kg;;\nZZ Vacina;Galpão principal;10;4,50;dose;L123;31/12/2027\n';
+  'produto;deposito;quantidade;custo;unidade;lote;validade\nMilho grão;Galpão principal;1500;1,35;kg;;\nVacina aftosa;Galpão principal;10;4,50;dose;L123;31/12/2027\n';
 
 interface ContextoValidacao {
   produtos: ProdutoConhecido[];
@@ -201,6 +201,9 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
         }
         if (lerData(l.validade) === undefined) {
           return 'Validade inválida: use DD/MM/AAAA.';
+        }
+        if (base.validade && base.validade < ctx.hoje) {
+          return 'Lote vencido: tire a linha daqui e descarte o produto.';
         }
         if (existente?.controla_lote && (!base.lote || !base.validade)) {
           return 'Este item controla lote: informe o lote e a validade.';

@@ -10,6 +10,7 @@ import {
   FileText,
   Edit3,
   Trash2,
+  Ban,
   Building2,
   CreditCard,
   Undo2,
@@ -51,6 +52,7 @@ interface AccountsTableProps {
   onViewDetails: (bill: Account) => void;
   onEdit: (bill: Account) => void;
   onDelete: (id: string) => void;
+  onCancelTitulo?: (id: string) => void;
   onCreateNew: () => void;
   /** Falha de carga: mostra o erro no lugar de "nenhuma conta" (que levava a relançar títulos). */
   error?: string | null;
@@ -75,6 +77,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onViewDetails,
   onEdit,
   onDelete,
+  onCancelTitulo,
   onCreateNew,
   error,
   onRetry,
@@ -137,7 +140,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               textTransform: 'uppercase',
             }}
           >
-            DOC: {item.id?.slice(0, 8).toUpperCase() || 'N/A'}
+            DOC: {(item as any).documento || item.id?.slice(0, 8).toUpperCase() || 'N/A'}
             {item.centro_custo ? ` · ${item.centro_custo}` : ''}
           </span>
         </div>
@@ -351,6 +354,20 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               <CalendarClock size={18} />
             </button>
           )}
+          {!readOnly &&
+            onCancelTitulo &&
+            !estaBaixado(item.status) &&
+            item.status !== 'CANCELADO' &&
+            !temOrigem(item) && (
+              <button
+                className="action-dot delete"
+                onClick={() => onCancelTitulo(item.id)}
+                title="Cancelar com motivo"
+                aria-label="Cancelar com motivo"
+              >
+                <Ban size={18} />
+              </button>
+            )}
           {!readOnly && !estaBaixado(item.status) && !temOrigem(item) && (
             <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
               <Trash2 size={18} />

@@ -12,6 +12,7 @@ import {
   FileText,
   Clock,
   Trash2,
+  Ban,
   Tag,
   ChevronRight,
   Search,
@@ -40,6 +41,7 @@ import { BatchLiquidationModal } from '../../components/Modals/BatchLiquidationM
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { cancelarTitulo } from './cancelarTitulo';
 import { FinancialCalendarModal } from '../../components/Modals/FinancialCalendarModal';
 import { ReceivableFilterModal } from './components/ReceivableFilterModal';
 import './AccountsReceivable.css';
@@ -377,7 +379,7 @@ export const AccountsReceivable: React.FC = () => {
               textTransform: 'uppercase',
             }}
           >
-            DOC: {item.id?.slice(0, 8).toUpperCase() || 'N/A'}
+            DOC: {item.documento || item.id?.slice(0, 8).toUpperCase() || 'N/A'}
           </span>
         </div>
       ),
@@ -779,6 +781,23 @@ export const AccountsReceivable: React.FC = () => {
                   <Link2 size={18} />
                 </button>
               )}
+              {canWrite &&
+                !estaBaixado(item.status) &&
+                item.status !== 'CANCELADO' &&
+                !temOrigem(item) && (
+                  <button
+                    className="action-dot delete"
+                    onClick={async () => {
+                      if (await cancelarTitulo('RECEBER', item.id)) {
+                        queryClient.invalidateQueries({ queryKey: ['report'] });
+                      }
+                    }}
+                    title="Cancelar com motivo"
+                    aria-label="Cancelar com motivo"
+                  >
+                    <Ban size={18} />
+                  </button>
+                )}
               {canWrite && !estaBaixado(item.status) && !temOrigem(item) && (
                 <button
                   className="action-dot delete"

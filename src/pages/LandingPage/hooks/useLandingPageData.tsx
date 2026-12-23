@@ -23,48 +23,11 @@ export function useLandingPageData() {
   const fmtVar = (pct: number) => `${pct >= 0 ? '+' : ''}${pct.toFixed(2).replace('.', ',')}%`;
   const fmtBRL = (n: number) =>
     `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const dataCurta = (iso: string) => {
-    const [, m, d] = String(iso).slice(0, 10).split('-');
-    return `${d}/${m}`;
-  };
 
   const fetchRealTimeTicker = async () => {
     const itens: ItemTicker[] = [];
 
-    // Cotações CEPEA (mesma fonte do módulo Mercado), via função pública sem dados de cliente.
-    try {
-      const { data, error } = await supabase.rpc('get_cotacoes_publicas');
-      if (!error && Array.isArray(data)) {
-        const rotulos: Record<string, [string, string, string]> = {
-          boi_gordo_cepea: ['BOI GORDO CEPEA/SP', '/@', 'praça São Paulo, @ de 15 kg de carcaça'],
-          milho_cepea: ['MILHO CEPEA', '/sc', 'praça Campinas/SP, saca de 60 kg'],
-          bezerro_ms_cepea: ['BEZERRO CEPEA/MS', '/cab', 'praça Mato Grosso do Sul, por cabeça'],
-        };
-        for (const r of data as Array<{
-          indicator: string;
-          data: string;
-          valor: number;
-          valor_anterior: number | null;
-        }>) {
-          const rot = rotulos[r.indicator];
-          if (!rot) {
-            continue;
-          }
-          const valor = Number(r.valor);
-          const ant = r.valor_anterior != null ? Number(r.valor_anterior) : null;
-          const pct = ant && ant > 0 ? ((valor - ant) / ant) * 100 : null;
-          itens.push([
-            `${rot[0]} (${dataCurta(r.data)})`,
-            `${fmtBRL(valor)}${rot[1]}`,
-            pct === null ? '' : fmtVar(pct),
-            pct === null ? true : pct >= 0,
-            `Fonte: CEPEA/Esalq, ${rot[2]}. Data: ${String(r.data).slice(0, 10).split('-').reverse().join('/')}`,
-          ]);
-        }
-      }
-    } catch {
-      // sem cotação CEPEA: segue só com o câmbio
-    }
+    // Sem cotações CEPEA aqui: republicar o indicador em página pública exige licença.
 
     // Câmbio (AwesomeAPI, aceita chamada direta do navegador).
     const cambio = await Promise.all(

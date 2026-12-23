@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { cancelarTitulo } from '../cancelarTitulo';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -345,6 +346,11 @@ export const AccountsPayable: React.FC = () => {
           onViewDetails={handleViewDetails}
           onEdit={handleOpenEdit}
           onDelete={handleDelete}
+          onCancelTitulo={async (id) => {
+            if (await cancelarTitulo('PAGAR', id)) {
+              queryClient.invalidateQueries({ queryKey: ['report'] });
+            }
+          }}
           onCreateNew={handleOpenCreate}
         />
       </div>

@@ -21,6 +21,7 @@ import {
   type LinhaSaldo,
   type ProdutoConhecido,
 } from '../../lib/saldoInicialEstoque';
+import { confirmar as perguntarSimNao } from '../../lib/dialogos';
 
 const celula: React.CSSProperties = { padding: '4px 6px', verticalAlign: 'top' };
 
@@ -147,13 +148,23 @@ export const SaldoInicialEstoque: React.FC = () => {
   const acrescentar = (novas: LinhaSaldo[]) =>
     setLinhas((ls) => [...ls.filter((l) => !linhaEstaVazia(l)), ...novas, linhaVazia()]);
 
-  const importarTexto = (texto: string) => {
+  const importarTexto = async (texto: string) => {
     const lidas = lerTextoDeSaldo(texto);
     if (lidas.length === 0) {
       toast.error('Não encontrei nenhuma linha. Use: produto;depósito;quantidade;custo.');
       return;
     }
-    acrescentar(lidas);
+    const jaDigitadas = linhas.some((l) => !linhaEstaVazia(l));
+    if (
+      jaDigitadas &&
+      (await perguntarSimNao(
+        'Substituir as linhas que já estão na tela? Cancelar acrescenta no fim.'
+      ))
+    ) {
+      setLinhas([...lidas, linhaVazia()]);
+    } else {
+      acrescentar(lidas);
+    }
     setColado('');
     setMostrarColar(false);
     toast.success(`${lidas.length} linha(s) trazida(s). Confira antes de lançar.`);

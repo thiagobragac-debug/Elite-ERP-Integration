@@ -630,6 +630,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             <input
               type="date"
               value={formData.data_movimentacao}
+              max={todayLocalISO()}
               onChange={(e) => setFormData({ ...formData, data_movimentacao: e.target.value })}
               required
               className="tauze-input"
