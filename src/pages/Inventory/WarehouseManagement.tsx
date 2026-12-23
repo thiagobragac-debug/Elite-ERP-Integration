@@ -45,6 +45,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { lerTudo } from '../../utils/supabasePaging';
 export const WarehouseManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
@@ -357,7 +358,7 @@ export const WarehouseManagement: React.FC = () => {
     }
     const tipo = String(formData.get('tipo') || 'Galpão');
     const responsavelTecnico = String(formData.get('responsavel_tecnico') || '').trim();
-    if ((tipo === 'Defensivos' || tipo === 'Farmácia veterinária') && !responsavelTecnico) {
+    if (tipo === 'Defensivos' && !responsavelTecnico) {
       toast.error('Depósito de defensivos exige o responsável técnico (nome e CREA).');
       return;
     }
@@ -424,11 +425,15 @@ export const WarehouseManagement: React.FC = () => {
 
     // Check if inactivating and verify balance
     if (selectedWarehouse && payload.status === 'inativo' && selectedWarehouse.status === 'ativo') {
-      const { data: balanceData, error: balanceError } = await supabase
-        .from('saldos_estoque')
-        .select('quantidade')
-        .eq('tenant_id', activeTenantId)
-        .eq('deposito_id', selectedWarehouse.id);
+      const { data: balanceData, error: balanceError } = await lerTudo<any>(
+        supabase
+          .from('saldos_estoque')
+          .select('quantidade')
+          .eq('tenant_id', activeTenantId)
+          .eq('deposito_id', selectedWarehouse.id)
+          .order('produto_id')
+          .order('id')
+      );
 
       if (!balanceError && balanceData) {
         const totalBalance = balanceData.reduce(
@@ -1517,24 +1522,33 @@ export const WarehouseManagement: React.FC = () => {
                   textTransform: 'uppercase',
                 }}
               >
-                <ShieldAlert size={16} /> Compliance Agrícola (NR-31)
+                <ShieldAlert size={16} />{' '}
+                {selectedType === 'Defensivos'
+                  ? 'Compliance Agrícola (NR-31)'
+                  : 'Guarda de medicamentos'}
               </div>
               <p style={{ fontSize: '11px', color: '#7f1d1d', margin: 0, lineHeight: '1.4' }}>
-                Atenção: Áreas de armazenamento de defensivos exigem distanciamento de alojamentos,
-                ventilação cruzada, piso impermeável e bacia de contenção.
+                {selectedType === 'Defensivos'
+                  ? 'Atenção: Áreas de armazenamento de defensivos exigem distanciamento de alojamentos, ventilação cruzada, piso impermeável e bacia de contenção.'
+                  : 'Mantenha trancado, longe de defensivos e ração. Vacinas ficam na geladeira, de 2 a 8 °C. Produtos que exigem receita precisam do médico-veterinário responsável.'}
               </p>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ color: '#991b1b' }}>
-                  <UserCheck size={14} /> Responsável Técnico (CREA)
+                  <UserCheck size={14} />{' '}
+                  {selectedType === 'Defensivos'
+                    ? 'Responsável Técnico (CREA)'
+                    : 'Médico-veterinário responsável (CRMV), opcional'}
                 </label>
                 <input
                   name="responsavel_tecnico"
                   type="text"
                   className="tauze-input"
-                  placeholder="Nome do Agrônomo / CREA..."
+                  placeholder={
+                    selectedType === 'Defensivos' ? 'Nome do Agrônomo / CREA...' : 'Nome e CRMV'
+                  }
                   style={{ borderColor: '#fca5a5' }}
                   defaultValue={selectedWarehouse?.responsavel_tecnico || ''}
-                  required
+                  required={selectedType === 'Defensivos'}
                 />
               </div>
             </div>

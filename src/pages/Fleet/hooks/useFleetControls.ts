@@ -12,6 +12,7 @@ import {
   novoId,
 } from '../utils/filaOffline';
 import { useFilaPendencias } from './useFilaPendencias';
+import { lerTudo } from '../../../utils/supabasePaging';
 
 const mensagemErro = (err: any): string => String(err?.message || 'erro desconhecido');
 
@@ -455,9 +456,9 @@ export const usePneus = () => {
         .select('*')
         .eq('tenant_id', activeTenantId)
         .order('maquina_nome')
-        .limit(2000);
+        .order('id');
       q = applyFarmFilter(q);
-      const { data, error } = await q;
+      const { data, error } = await lerTudo<any>(q);
       if (error) {
         throw error;
       }

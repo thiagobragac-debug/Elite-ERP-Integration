@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { resumoFila } from '../../lib/resumoFila';
 import { CampoTratar } from './components/CampoTratar';
+import { CampoNasceu } from './components/CampoNasceu';
 import { CampoApartar } from './components/CampoApartar';
 import { CampoCocho } from './components/CampoCocho';
 import {
@@ -45,6 +46,9 @@ interface AnimalVivo {
   lote_id?: string | null;
   fazenda_id?: string | null;
   pasto_id?: string | null;
+  sexo?: string | null;
+  situacao_reprodutiva?: string | null;
+  peso_atual?: number | null;
 }
 interface LoteLeve {
   id: string;
@@ -91,7 +95,7 @@ const botaoGrande: React.CSSProperties = {
 /**
  * Modo Campo (REB-45, BOV-A-11): ações grandes para o celular, uma coluna só, sem jargão.
  * Pesar e Mover abrem os painéis de sempre; Morreu escolhe o animal pelo brinco (lista guardada no aparelho)
- * e abre a baixa; Nasceu leva ao cadastro de animal. Sem sinal, o que for registrado fica guardado e sobe sozinho.
+ * e abre a baixa; Nasceu registra o parto na matriz e já cadastra a cria (REP-01). Sem sinal, o que for registrado fica guardado e sobe sozinho.
  */
 export const ModoCampo: React.FC = () => {
   const navigate = useNavigate();
@@ -102,9 +106,16 @@ export const ModoCampo: React.FC = () => {
 
   const [pesar, setPesar] = useState(false);
   const [mover, setMover] = useState(false);
-  const [tarefa, setTarefa] = useState<'morreu' | 'tratar' | 'apartar' | 'cocho' | null>(null);
+  const [tarefa, setTarefa] = useState<'nasceu' | 'morreu' | 'tratar' | 'apartar' | 'cocho' | null>(
+    null
+  );
   const [escolhidos, setEscolhidos] = useState<AnimalVivo[]>([]);
-  const escolhe = tarefa === 'morreu' || tarefa === 'tratar' || tarefa === 'apartar';
+  const [mae, setMae] = useState<AnimalVivo | null>(null);
+  const escolhe =
+    (tarefa === 'nasceu' && !mae) ||
+    tarefa === 'morreu' ||
+    tarefa === 'tratar' ||
+    tarefa === 'apartar';
   const [baixa, setBaixa] = useState<AnimalVivo[]>([]);
   const [busca, setBusca] = useState('');
   const [loteId, setLoteId] = useState('');
@@ -134,7 +145,7 @@ export const ModoCampo: React.FC = () => {
               supabase
                 .from('animais')
                 .select(
-                  'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id'
+                  'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, sexo, situacao_reprodutiva, peso_atual'
                 )
                 .eq('tenant_id', activeTenantId)
                 .in('status', ['ATIVO', 'QUARENTENA'])
@@ -187,7 +198,17 @@ export const ModoCampo: React.FC = () => {
 
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    const doLote = animais.filter((a) => !loteId || a.lote_id === loteId);
+    const ehPrenha = (a: AnimalVivo) => /prenh/i.test(String(a.situacao_reprodutiva ?? ''));
+    const doLote = animais.filter(
+      (a) =>
+        (!loteId || a.lote_id === loteId) &&
+        // lista antiga do aparelho pode não ter o sexo: mostra, e o servidor confere
+        (tarefa !== 'nasceu' || !a.sexo || /^f/i.test(a.sexo))
+    );
+    if (tarefa === 'nasceu') {
+      // quem está prenha aparece primeiro
+      doLote.sort((x, y) => Number(ehPrenha(y)) - Number(ehPrenha(x)));
+    }
     if (!t) {
       return doLote.slice(0, MAX_NA_LISTA);
     }
@@ -197,7 +218,7 @@ export const ModoCampo: React.FC = () => {
       .sort((x, y) => y.peso - x.peso)
       .map((x) => x.a)
       .slice(0, MAX_NA_LISTA);
-  }, [animais, busca, loteId]);
+  }, [animais, busca, loteId, tarefa]);
 
   if (!activeTenantId) {
     return null;
@@ -205,11 +226,16 @@ export const ModoCampo: React.FC = () => {
 
   const voltar = () => {
     setTarefa(null);
+    setMae(null);
     setEscolhidos([]);
     setBusca('');
   };
 
   const escolher = (a: AnimalVivo) => {
+    if (tarefa === 'nasceu') {
+      setMae(a);
+      return;
+    }
     if (tarefa === 'morreu') {
       setBaixa([a]);
       return;
@@ -314,11 +340,7 @@ export const ModoCampo: React.FC = () => {
             <IconeMoverPasto size={46} />
             Mover de pasto
           </button>
-          <button
-            type="button"
-            style={botaoGrande}
-            onClick={() => navigate('/bovinocultura/animal?novo=nascimento')}
-          >
+          <button type="button" style={botaoGrande} onClick={() => setTarefa('nasceu')}>
             <IconeBezerro size={46} />
             Nasceu
           </button>
@@ -360,13 +382,29 @@ export const ModoCampo: React.FC = () => {
           >
             <ArrowLeft size={16} /> Voltar
           </button>
+          {tarefa === 'nasceu' && mae && (
+            <CampoNasceu
+              tenantId={activeTenantId}
+              fazendaPadrao={isGlobalMode ? null : activeFarmId}
+              mae={mae}
+              onTrocarMae={() => setMae(null)}
+              onFeito={() => {
+                voltar();
+                invalidar();
+              }}
+            />
+          )}
           {tarefa === 'cocho' && (
             <CampoCocho tenantId={activeTenantId} fazendaId={isGlobalMode ? null : activeFarmId} />
           )}
           {escolhe && (
             <>
               <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>
-                {tarefa === 'morreu' ? 'Qual animal morreu?' : 'Quais animais?'}
+                {tarefa === 'nasceu'
+                  ? 'Qual matriz pariu?'
+                  : tarefa === 'morreu'
+                    ? 'Qual animal morreu?'
+                    : 'Quais animais?'}
               </h2>
               {aviso && (
                 <div role="status" style={{ fontSize: 13, color: '#f59e0b' }}>
@@ -423,7 +461,9 @@ export const ModoCampo: React.FC = () => {
                   type="button"
                   onClick={() => escolher(a)}
                   aria-pressed={
-                    tarefa === 'morreu' ? undefined : escolhidos.some((x) => x.id === a.id)
+                    tarefa === 'morreu' || tarefa === 'nasceu'
+                      ? undefined
+                      : escolhidos.some((x) => x.id === a.id)
                   }
                   style={{
                     ...botaoGrande,
@@ -436,20 +476,41 @@ export const ModoCampo: React.FC = () => {
                 >
                   {tarefa === 'morreu' ? (
                     <IconeObito size={22} />
+                  ) : tarefa === 'nasceu' ? (
+                    <IconeBezerro size={22} />
                   ) : escolhidos.some((x) => x.id === a.id) ? (
                     <CheckSquare size={20} />
                   ) : (
                     <Square size={20} />
                   )}{' '}
                   Brinco {a.brinco ?? '—'}
+                  {tarefa === 'nasceu' && /prenh/i.test(String(a.situacao_reprodutiva ?? '')) && (
+                    <span style={{ fontSize: 13, fontWeight: 600, opacity: 0.75 }}>prenha</span>
+                  )}
                 </button>
               ))}
+              {tarefa === 'nasceu' && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/bovinocultura/animal?novo=nascimento')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    minHeight: 44,
+                    color: 'hsl(var(--brand))',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Não sei qual é a mãe: cadastrar só o bezerro
+                </button>
+              )}
               {animais.length > MAX_NA_LISTA && filtrados.length === MAX_NA_LISTA && (
                 <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
                   Mostrando {MAX_NA_LISTA} animais. Digite mais do brinco para achar o seu.
                 </div>
               )}
-              {tarefa !== 'morreu' && escolhidos.length > 0 && (
+              {escolhidos.length > 0 && (
                 <div style={{ fontSize: 14 }}>
                   Escolhidos: {escolhidos.map((a) => a.brinco ?? '—').join(', ')}
                 </div>

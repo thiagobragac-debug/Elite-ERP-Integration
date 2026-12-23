@@ -22,6 +22,7 @@ import { TransferenciasEmTransito } from './TransferenciasEmTransito';
 import { RelatorioPerdas } from './RelatorioPerdas';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { mensagemAmigavel } from '../../utils/erros';
 import { MovementForm } from '../../components/Forms/MovementForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -424,6 +425,7 @@ export const MovementManagement: React.FC = () => {
       }
 
       queryClient.invalidateQueries({ queryKey: ['movements'] });
+      queryClient.invalidateQueries({ queryKey: ['transferencias_estoque'] });
       refetchMovements();
       toast.success('Estorno realizado e saldos recompostos com sucesso!', { id: toastId });
     } catch (err: any) {
@@ -490,18 +492,13 @@ export const MovementManagement: React.FC = () => {
       .order('id');
     let data: any[];
     try {
-      data = await fetchAllRows<any>((de, ate) => ordenada.range(de, ate), 1000, 50000);
-    } catch {
+      data = await fetchAllRows<any>((de, ate) => ordenada.range(de, ate));
+    } catch (err) {
       toast.dismiss(loadingToast);
-      toast.error('Erro ao buscar dados para exportação');
+      toast.error(`Exportação cancelada: ${mensagemAmigavel(err)}`);
       return;
     }
     toast.dismiss(loadingToast);
-    if (data.length >= 50000) {
-      toast('A exportação traz só as primeiras 50.000 linhas. Reduza o período.', {
-        duration: 8000,
-      });
-    }
 
     const exportData = (data || []).map((item: any) => ({
       Data: formatDateBR(item.data_movimentacao, 'N/A'),

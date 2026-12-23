@@ -71,6 +71,14 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       </div>
 
       {/* Genealogia vale para qualquer origem: comprado também tem mãe/pai conhecidos */}
+      {formData.origem === 'Nascido' && formData.mae_brinco && (
+        <p style={{ margin: '0 0 8px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+          Este cadastro não registra o parto da matriz. Para ela deixar de constar prenha, lance o
+          parto em Modo Campo &gt; Nasceu ou em Reprodução: a cria é cadastrada junto, com mãe, pai
+          e raça.
+        </p>
+      )}
+
       {formData.origem === 'Nascido' && (
         <div className="tauze-input-grid grid-col-4">
           <div className="tauze-field-group">

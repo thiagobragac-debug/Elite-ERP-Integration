@@ -40,9 +40,10 @@ import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { fetchAllRows, lerPorIds } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
+import { erroDaDose } from '../../utils/dose';
 
 interface HealthFormProps {
   isOpen: boolean;
@@ -496,6 +497,22 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       setFormData((prev) => ({ ...prev, carencia_abate_dias: '', carencia_leite_dias: '' }));
     }
   }, [itensValidos]);
+  // SAN-01: manejo agendado para vários animais guarda quem foi escolhido; confirmar aplica exatamente neles.
+  const qtdSelecao =
+    initialData?.status === 'PENDENTE' && Array.isArray(initialData?.alvo_animais)
+      ? initialData.alvo_animais.length
+      : 0;
+  const { data: brincosSelecao = [] } = useQuery({
+    queryKey: ['sanidade_selecao_brincos', initialData?.id],
+    enabled: isOpen && qtdSelecao > 0,
+    queryFn: async () =>
+      (
+        await lerPorIds<any>(initialData.alvo_animais as string[], (bloco) =>
+          supabase.from('animais').select('id, brinco').in('id', bloco).order('id')
+        )
+      ).map((a) => String(a.brinco ?? '—')),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -516,11 +533,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       initialData &&
       formData.status === 'REALIZADO' &&
       formData.produto_id &&
-      !/[0-9]/.test(String(formData.dose || ''))
+      erroDaDose(formData.dose)
     ) {
-      showValidationAlert(
-        `⚠️ Informe a dose de "${formData.produto}" para confirmar: sem ela o sistema baixaria 1 unidade do estoque por animal.`
-      );
+      showValidationAlert(`⚠️ "${formData.produto}": ${erroDaDose(formData.dose)}`);
       setActiveEtapa('aplicacao');
       return;
     }
@@ -539,7 +554,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
     }
 
-    if (!formData.animal_id && !formData.lote_id) {
+    if (!formData.animal_id && !formData.lote_id && qtdSelecao === 0) {
       showValidationAlert('⚠️ Selecione o animal ou lote alvo no Contexto.');
       setActiveEtapa('contexto');
       return;
@@ -783,7 +798,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     { id: 'regras', label: '3. Carência & Alertas', icon: AlertCircle, color: '#10b981' },
   ];
 
-  const isContextoDone = !!formData.titulo.trim() && (!!formData.animal_id || !!formData.lote_id);
+  const isContextoDone =
+    !!formData.titulo.trim() && (!!formData.animal_id || !!formData.lote_id || qtdSelecao > 0);
   const isAplicacaoDone =
     initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
   const isRegrasDone = !!formData.status;
@@ -1071,6 +1087,32 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
               {!initialData && formData.tipo === 'medicamento' && formData.animal_id && (
                 <CasoClinicoBloco animalId={formData.animal_id} value={caso} onChange={setCaso} />
+              )}
+
+              {qtdSelecao > 0 && !formData.animal_id && !formData.lote_id && (
+                <div
+                  role="status"
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    border: '1px solid hsl(var(--border))',
+                    fontSize: '13px',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <strong>
+                    {qtdSelecao} {qtdSelecao === 1 ? 'animal escolhido' : 'animais escolhidos'} no
+                    agendamento
+                  </strong>
+                  {brincosSelecao.length > 0 && (
+                    <>
+                      : {brincosSelecao.slice(0, 12).join(', ')}
+                      {brincosSelecao.length > 12 ? '…' : ''}
+                    </>
+                  )}
+                  . Ao marcar como Realizado, a aplicação vale só para eles. Para mudar, escolha um
+                  animal ou um lote abaixo.
+                </div>
               )}
 
               <div className="tauze-input-grid grid-col-2">

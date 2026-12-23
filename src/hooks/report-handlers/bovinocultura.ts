@@ -28,7 +28,7 @@ import {
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr, hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
-import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { fetchAllRows, chunk, lerTudo } from '../../utils/supabasePaging';
 import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { valoresDoTipo } from '../../constants/sanidade';
 import {
@@ -1213,17 +1213,19 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
           }) as unknown as Promise<any>
         ),
         withTimeout(
-          applyScope(
-            supabase
-              .from('sanidade')
-              .select(
-                'data_manejo, carencia_dias, carencia_abate_dias, carencia_leite_dias, status'
-              )
-              .eq('status', 'REALIZADO')
-              .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
-            tenantId,
-            fazendaId
-          ) as unknown as Promise<any>
+          lerTudo<any>(
+            applyScope(
+              supabase
+                .from('sanidade')
+                .select(
+                  'data_manejo, carencia_dias, carencia_abate_dias, carencia_leite_dias, status'
+                )
+                .eq('status', 'REALIZADO')
+                .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
+              tenantId,
+              fazendaId
+            ).order('id')
+          ) as Promise<any>
         ),
         withTimeout(
           supabase.rpc('get_paddock_lotation_summary', {

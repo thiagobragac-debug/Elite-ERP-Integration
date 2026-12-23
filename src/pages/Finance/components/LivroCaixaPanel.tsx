@@ -9,6 +9,7 @@ import { DateInput } from '../../../components/Form/DateInput';
 import { exportToExcel } from '../../../utils/export';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { traduzirErroFinanceiro } from '../titulos';
+import { lerTudo } from '../../../utils/supabasePaging';
 
 /** Livro caixa do período (cada entrada e saída das contas, com categoria, documento e lote) para o contador. */
 export const LivroCaixaPanel: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
@@ -44,11 +45,14 @@ export const LivroCaixaPanel: React.FC<{ isOpen: boolean; onClose: () => void }>
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc('financeiro_livro_caixa', {
-        p_inicio: ini,
-        p_fim: fim,
-        p_conta: conta || null,
-      });
+      const { data, error } = await lerTudo<any>(
+        supabase.rpc('financeiro_livro_caixa', {
+          p_inicio: ini,
+          p_fim: fim,
+          p_conta: conta || null,
+        }),
+        { completo: true }
+      );
       if (error) {
         throw error;
       }

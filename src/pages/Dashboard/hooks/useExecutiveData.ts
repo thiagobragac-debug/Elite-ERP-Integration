@@ -7,7 +7,7 @@ import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { isAdminRole } from '../../../types/tenant';
 import { getTodayStr } from '../../../utils/date';
-import { fetchAllRows } from '../../../utils/supabasePaging';
+import { fetchAllRows, lerTudo } from '../../../utils/supabasePaging';
 import { fetchParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { RENDIMENTO_CARCACA_PADRAO } from '../../../constants/livestock';
 import {
@@ -335,12 +335,14 @@ export function useExecutiveData() {
             true
           )
         ),
-        applyTenantFilter(
-          supabase
-            .from('movimentos_bancarios')
-            .select('data, tipo, valor, conta_bancaria_id')
-            .gte('data', desde30)
-            .limit(5000)
+        lerTudo<any>(
+          applyTenantFilter(
+            supabase
+              .from('movimentos_bancarios')
+              .select('data, tipo, valor, conta_bancaria_id')
+              .gte('data', desde30)
+              .order('id')
+          )
         ),
         // Resultado do mês: a mesma conta de Financeiro > Resultado (DRE), uma chamada por fazenda do escopo
         Promise.all(
@@ -348,21 +350,25 @@ export function useExecutiveData() {
             supabase.rpc('financeiro_dre', { p_inicio: mesIni, p_fim: hoje, p_fazenda: f })
           )
         ),
-        applyFarmFilter(
-          supabase
-            .from('contas_pagar')
-            .select('valor_total, valor_baixado, data_vencimento')
-            .in('status', abertos)
-            .lte('data_vencimento', em7)
-            .limit(5000)
+        lerTudo<any>(
+          applyFarmFilter(
+            supabase
+              .from('contas_pagar')
+              .select('valor_total, valor_baixado, data_vencimento')
+              .in('status', abertos)
+              .lte('data_vencimento', em7)
+              .order('id')
+          )
         ),
-        applyFarmFilter(
-          supabase
-            .from('contas_receber')
-            .select('valor_total, valor_baixado, data_vencimento')
-            .in('status', abertos)
-            .lt('data_vencimento', hoje)
-            .limit(5000)
+        lerTudo<any>(
+          applyFarmFilter(
+            supabase
+              .from('contas_receber')
+              .select('valor_total, valor_baixado, data_vencimento')
+              .in('status', abertos)
+              .lt('data_vencimento', hoje)
+              .order('id')
+          )
         ),
       ]);
 
@@ -610,14 +616,16 @@ export function useExecutiveData() {
     queryKey: key('sanidade', hoje),
     queryFn: async () => {
       const em7 = isoDeDiaNum(diaNum(hoje) + 7);
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('sanidade')
-          .select('data_manejo')
-          .in('status', ['PENDENTE', 'AGENDADO'])
-          .is('deleted_at', null)
-          .lte('data_manejo', em7)
-          .limit(5000)
+      const { data, error } = await lerTudo<any>(
+        applyFarmFilter(
+          supabase
+            .from('sanidade')
+            .select('data_manejo')
+            .in('status', ['PENDENTE', 'AGENDADO'])
+            .is('deleted_at', null)
+            .lte('data_manejo', em7)
+            .order('id')
+        )
       );
       if (error) {
         throw new Error(error.message);

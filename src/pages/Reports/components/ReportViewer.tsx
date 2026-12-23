@@ -17,7 +17,11 @@ import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { useTenant } from '../../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
-import { useReportData } from '../../../hooks/useReportData';
+import {
+  avisoExportacaoCortada,
+  LIMITE_EXPORTACAO,
+  useReportData,
+} from '../../../hooks/useReportData';
 import { RELATORIOS_COM_PERIODO, RELATORIOS_PERIODO_OBRIGATORIO } from '../catalogo';
 import { periodoEfetivo, resolverPeriodo } from '../periodo';
 import { exportToBrazilianCSV } from '../../../utils/export';
@@ -169,8 +173,6 @@ const ReportPrintLayout: React.FC<{
   </div>
 );
 
-const LIMITE_EXPORTACAO = 10000;
-
 export const ReportViewer: React.FC<ReportViewerProps> = ({
   report,
   periodo = 'todos',
@@ -281,6 +283,10 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
       toast.error(`Não foi possível exportar: ${result.error}`);
       return [];
     }
+    // vale para CSV, impressão e PDF: os três saem desta mesma carga
+    if (result.truncado) {
+      toast(avisoExportacaoCortada, { duration: 8000 });
+    }
     setFullData(result.data);
     return result.data;
   };
@@ -294,12 +300,6 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
     }
     exportToBrazilianCSV(exportData, columns, report.title);
     toast.success('Arquivo CSV baixado: abre direto no Excel.');
-    if (exportData.length >= LIMITE_EXPORTACAO) {
-      toast(
-        `O arquivo traz só as primeiras ${LIMITE_EXPORTACAO.toLocaleString('pt-BR')} linhas. Reduza o período ou a fazenda para exportar tudo.`,
-        { duration: 8000 }
-      );
-    }
     updateGenerationHistory();
     setIsExporting(false);
   };

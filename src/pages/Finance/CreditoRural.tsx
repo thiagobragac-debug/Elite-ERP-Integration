@@ -24,6 +24,7 @@ import { SearchableSelect } from '../../components/Forms/SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzirErroFinanceiro } from './titulos';
+import { lerTudo } from '../../utils/supabasePaging';
 
 interface Financiamento {
   id: string;
@@ -137,14 +138,16 @@ export const CreditoRural: React.FC = () => {
         .select('*')
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false }),
-      supabase
-        .from('contas_pagar')
-        .select(
-          'financiamento_id, valor_total, valor_amortizacao, status, data_vencimento, descricao'
-        )
-        .eq('tenant_id', activeTenantId)
-        .not('financiamento_id', 'is', null)
-        .limit(5000),
+      lerTudo<any>(
+        supabase
+          .from('contas_pagar')
+          .select(
+            'financiamento_id, valor_total, valor_amortizacao, status, data_vencimento, descricao'
+          )
+          .eq('tenant_id', activeTenantId)
+          .not('financiamento_id', 'is', null)
+          .order('id')
+      ),
       supabase
         .from('contas_bancarias')
         .select('id, banco, descricao')

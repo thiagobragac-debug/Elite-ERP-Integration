@@ -22,6 +22,7 @@ import {
   type ProdutoConhecido,
 } from '../../lib/saldoInicialEstoque';
 import { confirmar as perguntarSimNao } from '../../lib/dialogos';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const celula: React.CSSProperties = { padding: '4px 6px', verticalAlign: 'top' };
 
@@ -47,13 +48,15 @@ export const SaldoInicialEstoque: React.FC = () => {
     enabled: !!activeTenantId && !!activeFarmId && canCreate,
     queryFn: async () => {
       const [prod, dep, ini] = await Promise.all([
-        supabase
-          .from('produtos')
-          .select('id, nome, unidade, controla_lote, is_storable, tipo')
-          .eq('tenant_id', activeTenantId as string)
-          .is('deleted_at', null)
-          .order('nome')
-          .limit(5000),
+        lerTudo<any>(
+          supabase
+            .from('produtos')
+            .select('id, nome, unidade, controla_lote, is_storable, tipo')
+            .eq('tenant_id', activeTenantId as string)
+            .is('deleted_at', null)
+            .order('nome')
+            .order('id')
+        ),
         supabase
           .from('depositos')
           .select('id, nome')
@@ -62,13 +65,15 @@ export const SaldoInicialEstoque: React.FC = () => {
           .is('deleted_at', null)
           .eq('status', 'ativo')
           .order('nome'),
-        supabase
-          .from('movimentacoes_estoque')
-          .select('produto_id, deposito_id, lote')
-          .eq('tenant_id', activeTenantId as string)
-          .eq('tipo', 'ENTRADA')
-          .eq('motivo', 'ESTOQUE_INICIAL')
-          .limit(5000),
+        lerTudo<any>(
+          supabase
+            .from('movimentacoes_estoque')
+            .select('produto_id, deposito_id, lote')
+            .eq('tenant_id', activeTenantId as string)
+            .eq('tipo', 'ENTRADA')
+            .eq('motivo', 'ESTOQUE_INICIAL')
+            .order('id')
+        ),
       ]);
       for (const r of [prod, dep, ini]) {
         if (r.error) {

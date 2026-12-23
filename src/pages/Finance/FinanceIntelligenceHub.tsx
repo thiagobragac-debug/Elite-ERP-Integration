@@ -72,22 +72,15 @@ export const FinanceIntelligenceHub: React.FC = () => {
             p_tenant_id: activeTenantId,
             p_fazenda_id: activeFarmId || null,
           }),
-          supabase
-            .from('contas_pagar')
-            .select('valor_total')
-            .match(
-              activeFarmId
-                ? { fazenda_id: activeFarmId, status: 'PENDENTE' }
-                : { tenant_id: activeTenantId, status: 'PENDENTE' }
-            ),
-          supabase
-            .from('contas_receber')
-            .select('valor_total')
-            .match(
-              activeFarmId
-                ? { fazenda_id: activeFarmId, status: 'PENDENTE' }
-                : { tenant_id: activeTenantId, status: 'PENDENTE' }
-            ),
+          // soma feita no servidor, a mesma de Contas a Pagar e a Receber (somar aqui parava em 1.000 títulos)
+          supabase.rpc('financeiro_resumo_titulos', {
+            p_tipo: 'PAGAR',
+            p_fazenda_id: activeFarmId || null,
+          }),
+          supabase.rpc('financeiro_resumo_titulos', {
+            p_tipo: 'RECEBER',
+            p_fazenda_id: activeFarmId || null,
+          }),
         ]);
 
         if (!isMounted) {
@@ -95,16 +88,14 @@ export const FinanceIntelligenceHub: React.FC = () => {
         }
 
         const totalBalance = bankRes.data?.saldo_total || 0;
-        const totalPayable =
-          (payRes.data || []).reduce(
-            (acc: number, curr: any) => acc + Number(curr.valor_total),
-            0
-          ) || 0;
-        const totalReceivable =
-          (recRes.data || []).reduce(
-            (acc: number, curr: any) => acc + Number(curr.valor_total),
-            0
-          ) || 0;
+        const falha = bankRes.error || payRes.error || recRes.error;
+        if (falha) {
+          throw falha;
+        }
+        const emAberto = (r: { data: unknown }) =>
+          Number((r.data as { em_aberto_valor?: number } | null)?.em_aberto_valor) || 0;
+        const totalPayable = emAberto(payRes);
+        const totalReceivable = emAberto(recRes);
 
         setDbData({
           balance: totalBalance,

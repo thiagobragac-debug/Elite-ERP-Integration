@@ -23,7 +23,7 @@ import { useNavigate } from 'react-router-dom';
 import { ReportViewer } from './components/ReportViewer';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
-import { fetchReportForExport } from '../../hooks/useReportData';
+import { avisoExportacaoCortada, fetchReportForExport } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
@@ -129,6 +129,7 @@ export const Reports: React.FC = () => {
         data,
         columns,
         error: erroDados,
+        truncado,
       } = await fetchReportForExport(report.id, activeTenantId || '', activeFarmId || undefined, {
         dateStart: (periodoRel as any).dateStart,
         dateEnd: (periodoRel as any).dateEnd,
@@ -138,6 +139,9 @@ export const Reports: React.FC = () => {
         toast.error(`Não foi possível gerar o relatório: ${erroDados}`);
       } else if (data && data.length > 0) {
         exportToBrazilianCSV(data, columns, report.title);
+        if (truncado) {
+          toast(avisoExportacaoCortada, { duration: 8000 });
+        }
 
         // Atualizar timestamp de geração
         if (userProfile?.id) {

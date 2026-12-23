@@ -20,6 +20,7 @@ import { LeitorCodigoBarras } from '../Forms/LeitorCodigoBarras';
 import { codigosIguais } from '../../lib/leitorCodigo';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
 import { folhaContagemHtml, qtdPorEmbalagem } from '../../lib/estoqueConsultas';
+import { lerTudo } from '../../utils/supabasePaging';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -124,9 +125,11 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         )
         .eq('tenant_id', activeTenantId)
         .eq('deposito_id', audit.deposito_id)
-        .gt('quantidade', 0);
+        .gt('quantidade', 0)
+        .order('id');
 
-      const { data, error } = await query;
+      // item que ficasse fora desta lista não seria contado e o ajuste sairia errado
+      const { data, error } = await lerTudo<any>(query, { completo: true });
       if (error) {
         throw error;
       }

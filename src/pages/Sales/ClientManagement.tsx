@@ -47,6 +47,7 @@ import { LgpdTitularModal } from './components/LgpdTitularModal';
 import { isAdminRole } from '../../types/tenant';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 import { buildSparkline } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const TIPOS_CLIENTE: Record<string, string> = {
   FRIGORIFICO: 'Frigorífico',
@@ -139,11 +140,13 @@ export const ClientManagement: React.FC = () => {
 
       // Relação comercial REAL = títulos a receber (notas de saída, vendas de gado por romaneio...).
       // Antes somava pedidos de venda (inclusive cancelados) e inventava rating por faixa de valor.
-      const { data: titulos, error: salesError } = await supabase
-        .from('contas_receber')
-        .select('cliente_id, valor_total, valor_original, status, data_vencimento, created_at')
-        .eq('tenant_id', tenantId)
-        .limit(10000);
+      const { data: titulos, error: salesError } = await lerTudo<any>(
+        supabase
+          .from('contas_receber')
+          .select('cliente_id, valor_total, valor_original, status, data_vencimento, created_at')
+          .eq('tenant_id', tenantId)
+          .order('id')
+      );
 
       if (salesError) {
         throw salesError;

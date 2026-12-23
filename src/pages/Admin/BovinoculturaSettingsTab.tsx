@@ -31,11 +31,6 @@ const LIMITES = {
     nome: 'Alerta de diagnóstico pendente (dias)',
   },
   diasAlertaVaziaSemCobertura: { min: 7, max: 120, nome: 'Alerta de vazia sem cobertura (dias)' },
-  toleranciaLimiteAnimais: {
-    min: 0,
-    max: 100000,
-    nome: 'Tolerância acima do limite do plano (animais)',
-  },
   diasAlertaPosPartoSemCobertura: {
     min: 15,
     max: 180,
@@ -100,7 +95,6 @@ export const BovinoculturaSettingsTab: React.FC<{
     diasAlertaDiagnosticoPendente: 30,
     diasAlertaVaziaSemCobertura: 21,
     diasAlertaPosPartoSemCobertura: 60,
-    toleranciaLimiteAnimais: 0,
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
@@ -166,7 +160,6 @@ export const BovinoculturaSettingsTab: React.FC<{
           diasAlertaDiagnosticoPendente: configBovinocultura.diasAlertaDiagnosticoPendente ?? 30,
           diasAlertaVaziaSemCobertura: configBovinocultura.diasAlertaVaziaSemCobertura ?? 21,
           diasAlertaPosPartoSemCobertura: configBovinocultura.diasAlertaPosPartoSemCobertura ?? 60,
-          toleranciaLimiteAnimais: configBovinocultura.toleranciaLimiteAnimais ?? 0,
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
@@ -1052,7 +1045,6 @@ export const BovinoculturaSettingsTab: React.FC<{
                 ['diasAlertaDiagnosticoPendente', 'Avisar diagnóstico pendente (dias após cobrir)'],
                 ['diasAlertaVaziaSemCobertura', 'Avisar vazia sem cobertura (dias)'],
                 ['diasAlertaPosPartoSemCobertura', 'Avisar pós-parto sem cobertura (dias)'],
-                ['toleranciaLimiteAnimais', 'Tolerância acima do limite do plano (animais)'],
               ] as const
             ).map(([chave, rotulo]) => (
               <div className="tauze-input-group" key={chave}>

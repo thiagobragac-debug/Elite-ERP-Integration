@@ -7,6 +7,7 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { formatDateBR } from '../../utils/date';
+import { lerTudo } from '../../utils/supabasePaging';
 
 /** Rastreabilidade (EST-29 item 9): do lote do produto até os animais que receberam. */
 export const RastreabilidadeLote: React.FC = () => {
@@ -19,14 +20,16 @@ export const RastreabilidadeLote: React.FC = () => {
     queryKey: ['rastreio_produtos', activeTenantId],
     enabled: !!activeTenantId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .eq('is_storable', true)
-        .order('nome')
-        .limit(2000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .eq('is_storable', true)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -38,12 +41,19 @@ export const RastreabilidadeLote: React.FC = () => {
     queryKey: ['rastreio_lote', activeTenantId, activeFarmId, isGlobalMode, consulta],
     enabled: !!activeTenantId && !!consulta,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_rastreabilidade_lote', {
-        p_tenant_id: activeTenantId,
-        p_produto_id: consulta!.produtoId,
-        p_lote: consulta!.lote,
-        p_fazenda_id: isGlobalMode ? null : activeFarmId,
-      });
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .rpc('get_rastreabilidade_lote', {
+            p_tenant_id: activeTenantId,
+            p_produto_id: consulta!.produtoId,
+            p_lote: consulta!.lote,
+            p_fazenda_id: isGlobalMode ? null : activeFarmId,
+          })
+          .order('data_manejo', { ascending: false })
+          .order('brinco')
+          .order('animal_id')
+          .order('titulo')
+      );
       if (error) {
         throw error;
       }

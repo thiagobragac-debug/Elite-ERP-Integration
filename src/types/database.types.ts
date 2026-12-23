@@ -8859,6 +8859,7 @@ export type Database = {
       };
       sanidade: {
         Row: {
+          alvo_animais: string[] | null;
           animal_id: string | null;
           aplicador: string | null;
           aptidao_id: string | null;

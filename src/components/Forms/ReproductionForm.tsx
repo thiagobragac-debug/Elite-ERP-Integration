@@ -150,7 +150,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       tipo_evento: 'IATF',
       data_evento: todayLocalISO(),
       resultado: '',
-      resultado_diagnostico: 'Prenha',
+      resultado_diagnostico: '',
       dias_gestacao: '',
       // Vazio = uma cria viva com brinco provisório (o padrão do parto).
       crias: [] as CriaParto[],
@@ -194,8 +194,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         resultado: initialData.tipo_evento === 'Palpação' ? '' : initialData.resultado || '',
         resultado_diagnostico:
           initialData.tipo_evento === 'Palpação'
-            ? initialData.resultado || 'Prenha'
-            : initialData.resultado_diagnostico || 'Prenha',
+            ? initialData.resultado || ''
+            : initialData.resultado_diagnostico || '',
         // O banco devolve número; o schema (zod) e os inputs trabalham com texto —
         // sem isso, TODA edição falhava na validação ("Expected string").
         dias_gestacao: initialData.dias_gestacao != null ? String(initialData.dias_gestacao) : '',
@@ -535,7 +535,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       ...prev,
       tipo_evento: tipo,
       resultado: '',
-      resultado_diagnostico: 'Prenha',
+      resultado_diagnostico: '',
       dias_gestacao: '',
       touro: tipo === 'IATF' || tipo === 'Monta' ? prev.touro : '',
       touro_animal_id: tipo === 'IATF' || tipo === 'Monta' ? prev.touro_animal_id : '',
@@ -1321,6 +1321,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           <Target size={14} /> Diagnóstico
                         </label>
                         <SearchableSelect
+                          placeholder="Escolha o resultado"
                           value={formData.resultado_diagnostico}
                           onChange={(val: any) =>
                             setFormData({ ...formData, resultado_diagnostico: val })

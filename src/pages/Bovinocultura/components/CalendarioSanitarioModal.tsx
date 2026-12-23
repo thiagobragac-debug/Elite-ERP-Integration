@@ -10,6 +10,7 @@ import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { TIPOS_MANEJO } from '../../../constants/sanidade';
 import { MODELOS_CALENDARIO, OBS_MODELO } from '../../../utils/sanidadeProtocolo';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
+import { lerPorIds } from '../../../utils/supabasePaging';
 
 interface Item {
   id: string;
@@ -136,7 +137,8 @@ export const CalendarioSanitarioModal: React.FC<{
       }
     >();
     for (const p of pendencias) {
-      const chave = `${p.item_id}|${p.lote_id ?? 'sem-lote'}|${p.situacao}`;
+      // quem já foi agendado fica em outro grupo: senão o botão some para os que ainda faltam
+      const chave = `${p.item_id}|${p.lote_id ?? 'sem-lote'}|${p.situacao}|${p.agendado_para ?? ''}`;
       const g = mapa.get(chave) ?? {
         chave,
         item_id: p.item_id,
@@ -162,8 +164,7 @@ export const CalendarioSanitarioModal: React.FC<{
   const foraDoPrazo = pendencias.filter((p) => p.situacao === 'FORA_DO_PRAZO').length;
 
   const agendar = async (g: (typeof grupos)[number]) => {
-    if (!activeTenantId || !activeFarmId) {
-      toast.error('Escolha uma fazenda no topo da tela para agendar o manejo.');
+    if (!activeTenantId) {
       return;
     }
     const item = itens.find((i) => i.id === g.item_id);
@@ -182,21 +183,38 @@ export const CalendarioSanitarioModal: React.FC<{
       calendario_item_id: item.id,
       observacao: `Agendado pelo calendário sanitário (${g.animais.length} animal(is) pendente(s)).`,
     };
-    // Um manejo PENDENTE por lote; animais sem lote ganham um manejo cada.
-    const payload = g.lote_id
-      ? [{ ...base, lote_id: g.lote_id }]
-      : g.animais.map((a) => ({ ...base, animal_id: a.animal_id }));
-    const { error } = await supabase.rpc('register_health_event', {
-      p_payload: payload,
-      p_tenant_id: activeTenantId,
-      p_fazenda_id: activeFarmId,
-    } as any);
-    if (error) {
-      toast.error(`Não foi possível agendar: ${traduzErroEstoque(error.message)}`);
+    // SAN-02: só os animais que estão pendentes. Agendar o LOTE vacinava no sistema quem não podia tomar
+    // (ex.: brucelose B19, só para fêmea de 3 a 8 meses, registrada em macho e vaca adulta).
+    const ids = g.animais.map((a) => a.animal_id);
+    try {
+      // A lista junta todas as fazendas do usuário: cada animal é agendado na fazenda em que está.
+      const animais = await lerPorIds<{ id: string; fazenda_id: string | null }>(ids, (bloco) =>
+        supabase.from('animais').select('id, fazenda_id').in('id', bloco).order('id')
+      );
+      const porFazenda = new Map<string, string[]>();
+      for (const a of animais) {
+        const f = a.fazenda_id ?? activeFarmId ?? '';
+        porFazenda.set(f, [...(porFazenda.get(f) ?? []), a.id]);
+      }
+      for (const [fazenda, doGrupo] of porFazenda) {
+        const alvo = doGrupo.length > 1 ? { animal_ids: doGrupo } : { animal_id: doGrupo[0] };
+        // eslint-disable-next-line no-await-in-loop
+        const { error } = await supabase.rpc('register_health_event', {
+          p_payload: [{ ...base, ...alvo }],
+          p_tenant_id: activeTenantId,
+          p_fazenda_id: fazenda || null,
+        } as any);
+        if (error) {
+          throw error;
+        }
+      }
+    } catch (err: any) {
+      toast.error(`Não foi possível agendar: ${traduzErroEstoque(err?.message)}`);
+      await carregar();
       return;
     }
     toast.success(
-      g.lote_id ? 'Manejo agendado para o lote.' : `${payload.length} manejo(s) agendado(s).`
+      `Manejo agendado para ${ids.length} ${ids.length === 1 ? 'animal' : 'animais'}. Confirme em Sanidade quando aplicar.`
     );
     await carregar();
     onChange?.();
@@ -430,7 +448,12 @@ export const CalendarioSanitarioModal: React.FC<{
                     {g.agendado_para ? (
                       <span style={{ fontSize: 12 }}>Agendado {formatDateBR(g.agendado_para)}</span>
                     ) : (
-                      canWrite && (
+                      canWrite &&
+                      (g.situacao === 'FORA_DO_PRAZO' ? (
+                        <span style={{ fontSize: 12 }}>
+                          Passou da idade de aplicação: consulte o veterinário
+                        </span>
+                      ) : (
                         <button
                           type="button"
                           className="glass-btn secondary"
@@ -439,7 +462,7 @@ export const CalendarioSanitarioModal: React.FC<{
                         >
                           <CalendarPlus size={14} /> Agendar para estes animais
                         </button>
-                      )
+                      ))
                     )}
                   </span>
                 </div>

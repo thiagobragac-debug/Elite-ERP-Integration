@@ -10,6 +10,7 @@ import { supabase } from '../../../lib/supabase';
 import type { SalesOrder, SalesFilterValues, SalesTabType, SalesStats } from './types';
 import { DollarSign, Clock, CheckCircle2, Target } from 'lucide-react';
 import { buildSparkline } from '../../../utils/report-utils';
+import { lerTudo } from '../../../utils/supabasePaging';
 
 interface UseSalesDataParams {
   activeTab: SalesTabType;
@@ -134,9 +135,9 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         .from('pedidos_venda')
         .select('valor_total, status, data_pedido')
         .eq('tenant_id', activeTenantId)
-        .limit(5000);
+        .order('id');
       query = applyFarmFilter(query);
-      const { data, error } = await query;
+      const { data, error } = await lerTudo<any>(query);
       if (error) {
         throw error;
       }

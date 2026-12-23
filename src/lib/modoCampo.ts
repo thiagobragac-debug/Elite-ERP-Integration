@@ -329,7 +329,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
           supabase
             .from('animais')
             .select(
-              'id, brinco, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, categoria, sexo, peso_atual'
+              'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, categoria, sexo, situacao_reprodutiva, peso_atual'
             )
             .eq('tenant_id', t)
             .in('status', ['ATIVO', 'QUARENTENA'])

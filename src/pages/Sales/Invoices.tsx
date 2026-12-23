@@ -39,6 +39,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { buildSparkline } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
 export const Invoices: React.FC = () => {
   const { can } = usePermissions();
@@ -127,12 +128,14 @@ export const Invoices: React.FC = () => {
 
       // Vínculo financeiro REAL: a nota só tem financeiro se existir título gerado por ela
       // (o elo é a descrição "NF Saída <número> - Parcela ..." + cliente, como na exclusão).
-      const { data: titulos } = await supabase
-        .from('contas_receber')
-        .select('cliente_id, descricao, nota_saida_id')
-        .eq('tenant_id', activeTenantId)
-        .or('nota_saida_id.not.is.null,descricao.ilike.NF Saída %')
-        .limit(5000);
+      const { data: titulos } = await lerTudo<any>(
+        supabase
+          .from('contas_receber')
+          .select('cliente_id, descricao, nota_saida_id')
+          .eq('tenant_id', activeTenantId)
+          .or('nota_saida_id.not.is.null,descricao.ilike.NF Saída %')
+          .order('id')
+      );
       const comFinanceiro = new Set(
         (titulos || []).map((t) => {
           if (t.nota_saida_id) {

@@ -7,6 +7,7 @@ import {
   withTimeout,
   buildSparkline,
 } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
 /**
  * Comercial: Pedidos de Venda
@@ -178,11 +179,15 @@ export const clientes: ReportHandler = async (tenantId, fazendaId, page = 1, pag
           .range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
-        supabase
-          .from('contas_receber')
-          .select('valor_total, cliente_id, status')
-          .match(scope)
-          .neq('status', 'CANCELADO') as unknown as Promise<any>
+        lerTudo<any>(
+          supabase
+            .from('contas_receber')
+            // o faturado é o valor do título: valor_total vira saldo a cada baixa parcial
+            .select('valor_total, valor_original, cliente_id, status')
+            .match(scope)
+            .neq('status', 'CANCELADO')
+            .order('id')
+        ) as Promise<any>
       ),
     ]);
 
@@ -192,7 +197,10 @@ export const clientes: ReportHandler = async (tenantId, fazendaId, page = 1, pag
 
     const cls = clientesRes.data || [];
     const count = clientesRes.count || 0;
-    const vendas = vendasRes.data || [];
+    const vendas = (vendasRes.data || []).map((v: any) => ({
+      ...v,
+      valor_total: v.valor_original ?? v.valor_total,
+    }));
     // LTV por cliente = títulos a receber não cancelados (o que foi faturado de fato).
     const ltvPorCliente = new Map<string, number>();
     vendas.forEach((v: any) => {

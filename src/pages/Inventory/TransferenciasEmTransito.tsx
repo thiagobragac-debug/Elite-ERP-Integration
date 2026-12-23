@@ -20,7 +20,7 @@ interface ItemTransferencia {
 
 interface Transferencia {
   id: string;
-  status: 'EM_TRANSITO' | 'RECEBIDA' | 'CANCELADA';
+  status: 'EM_TRANSITO' | 'RECEBIDA' | 'CANCELADA' | 'ESTORNADA';
   origem_deposito_id: string;
   destino_deposito_id: string;
   origem_fazenda_id: string;
@@ -34,6 +34,7 @@ const ROTULO_STATUS: Record<string, string> = {
   EM_TRANSITO: 'Em trânsito',
   RECEBIDA: 'Recebida',
   CANCELADA: 'Cancelada',
+  ESTORNADA: 'Estornada',
 };
 
 /** EST-17: documentos de transferência entre fazendas — envio, conferência no recebimento e cancelamento. */

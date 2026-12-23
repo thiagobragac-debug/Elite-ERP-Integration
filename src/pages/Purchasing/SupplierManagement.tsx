@@ -53,6 +53,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 import { buildSparkline } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
 export const SupplierManagement: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
@@ -188,11 +189,14 @@ export const SupplierManagement: React.FC = () => {
         const supplierIds = supplierData.map((s) => s.id) || [];
         let purchaseData: any[] = [];
         if (supplierIds.length > 0) {
-          const { data: pd } = await supabase
-            .from('notas_entrada')
-            .select('fornecedor_id, valor_total')
-            .eq('tenant_id', activeTenantId)
-            .in('fornecedor_id', supplierIds);
+          const { data: pd } = await lerTudo<any>(
+            supabase
+              .from('notas_entrada')
+              .select('fornecedor_id, valor_total')
+              .eq('tenant_id', activeTenantId)
+              .in('fornecedor_id', supplierIds)
+              .order('id')
+          );
           purchaseData = pd || [];
         }
 

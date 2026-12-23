@@ -14,6 +14,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
+import { lerTudo } from '../../utils/supabasePaging';
 
 export type FaixaValidade = 'todas' | 'vencido' | 'ate30' | 'f31_60' | 'f61_90' | 'acima90' | 'sem';
 
@@ -74,20 +75,31 @@ export const LotesValidades: React.FC = () => {
   const { data: linhas = [], isLoading } = useQuery({
     queryKey: ['lotes_validades', activeTenantId, activeFarmId, isGlobalMode],
     queryFn: async () => {
-      const { data: lotes, error } = await supabase.rpc('get_lotes_estoque', {
-        p_tenant_id: activeTenantId,
-        p_fazenda_id: isGlobalMode ? null : activeFarmId,
-        p_produto_id: null,
-      });
+      const { data: lotes, error } = await lerTudo<any>(
+        supabase
+          .rpc('get_lotes_estoque', {
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: isGlobalMode ? null : activeFarmId,
+            p_produto_id: null,
+          })
+          .order('produto_id')
+          .order('deposito_id')
+          .order('validade', { nullsFirst: false })
+          .order('lote')
+      );
       if (error) {
         throw error;
       }
       const [deps, saldos] = await Promise.all([
         supabase.from('depositos').select('id, nome, fazenda_id').eq('tenant_id', activeTenantId),
-        supabase
-          .from('saldos_estoque')
-          .select('produto_id, deposito_id, custo_medio')
-          .eq('tenant_id', activeTenantId),
+        lerTudo<any>(
+          supabase
+            .from('saldos_estoque')
+            .select('produto_id, deposito_id, custo_medio')
+            .eq('tenant_id', activeTenantId)
+            .order('produto_id')
+            .order('deposito_id')
+        ),
       ]);
       const nomeDep: Record<string, any> = {};
       (deps.data || []).forEach((d: any) => (nomeDep[d.id] = d));

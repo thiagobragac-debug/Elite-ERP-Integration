@@ -60,6 +60,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     isRecommended: false,
     overagePolicy: 'auto_addon',
     setupFee: '',
+    toleranciaAnimais: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -102,6 +103,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
           ? 'auto_addon'
           : (initialData.settings?.overagePolicy ?? 'auto_addon'),
       setupFee: initialData.settings?.setupFee ?? '',
+      toleranciaAnimais: initialData.settings?.tolerancia_animais ?? '',
     });
   }, [isOpen, initialData]);
 
@@ -115,16 +117,20 @@ export const PlanForm: React.FC<PlanFormProps> = ({
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        const { isPublic, isRecommended, overagePolicy, setupFee, ...restData } = formData;
+        const { isPublic, isRecommended, overagePolicy, setupFee, toleranciaAnimais, ...restData } =
+          formData;
         clearDraft();
         onSubmit({
           ...restData,
           is_public: isPublic,
           features: restData.features.split('\n').filter((f) => f.trim()),
           settings: {
+            // mantém as chaves que não têm campo aqui (sem_restricao, restringir_telas_no_servidor)
+            ...(initialData?.settings ?? {}),
             isRecommended,
             overagePolicy,
             setupFee,
+            tolerancia_animais: String(Math.max(0, Math.trunc(Number(toleranciaAnimais) || 0))),
           },
         });
       }}
@@ -337,6 +343,24 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 onChange={(e) => setFormData({ ...formData, animalsLimit: e.target.value })}
                 placeholder="Ex: 5000"
               />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="plano-tolerancia-animais">
+                <Activity size={14} /> Tolerância de Animais
+              </label>
+              <input
+                id="plano-tolerancia-animais"
+                className="tauze-input"
+                type="number"
+                min={0}
+                max={999999}
+                value={formData.toleranciaAnimais}
+                onChange={(e) => setFormData({ ...formData, toleranciaAnimais: e.target.value })}
+                placeholder="0"
+              />
+              <p style={{ margin: '6px 0 0', fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                Quantos animais acima do limite ainda podem ser cadastrados.
+              </p>
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">

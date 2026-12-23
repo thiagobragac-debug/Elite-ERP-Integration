@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { lerTudo } from '../../utils/supabasePaging';
 
 interface Curral {
   id: string;
@@ -37,14 +38,16 @@ export async function buscarPesoEntradaDoLote(
   loteId: string,
   dataEntrada: string
 ): Promise<PesoEntradaLote> {
-  const { data: animais } = await supabase
-    .from('animais')
-    .select('id')
-    .eq('tenant_id', tenantId)
-    .eq('lote_id', loteId)
-    .in('status', ['ATIVO', 'QUARENTENA'])
-    .is('deleted_at', null)
-    .limit(2000);
+  const { data: animais } = await lerTudo<{ id: string }>(
+    supabase
+      .from('animais')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('lote_id', loteId)
+      .in('status', ['ATIVO', 'QUARENTENA'])
+      .is('deleted_at', null)
+      .order('id')
+  );
   const ids = (animais ?? []).map((a: { id: string }) => a.id);
   if (ids.length === 0) {
     return { media: null, pesados: 0, total: 0 };

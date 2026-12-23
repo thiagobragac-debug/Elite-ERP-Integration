@@ -37,6 +37,7 @@ import {
   IgnorarLinhaPanel,
   type LinhaConciliacao,
 } from './components/ConciliacaoPanels';
+import { lerTudo } from '../../utils/supabasePaging';
 
 interface Linha extends LinhaConciliacao {
   conta_bancaria_id: string;
@@ -154,20 +155,24 @@ export const BankReconciliation: React.FC = () => {
           .order('data', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(1500),
-        supabase
-          .from('contas_pagar')
-          .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'PENDENTE')
-          .order('data_vencimento', { ascending: true })
-          .limit(1000),
-        supabase
-          .from('contas_receber')
-          .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'PENDENTE')
-          .order('data_vencimento', { ascending: true })
-          .limit(1000),
+        lerTudo<any>(
+          supabase
+            .from('contas_pagar')
+            .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'PENDENTE')
+            .order('data_vencimento', { ascending: true })
+            .order('id')
+        ),
+        lerTudo<any>(
+          supabase
+            .from('contas_receber')
+            .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'PENDENTE')
+            .order('data_vencimento', { ascending: true })
+            .order('id')
+        ),
       ]);
       if (ln.error) {
         throw ln.error;
@@ -184,13 +189,15 @@ export const BankReconciliation: React.FC = () => {
       if (pendentesDatas.length > 0) {
         const desde = new Date(`${pendentesDatas.reduce((a, b) => (a < b ? a : b))}T12:00:00`);
         desde.setDate(desde.getDate() - 10);
-        const { data: movs } = await supabase
-          .from('movimentos_bancarios')
-          .select('id, data, tipo, valor, descricao, origem, estorno_de')
-          .eq('tenant_id', activeTenantId)
-          .eq('conta_bancaria_id', contaId)
-          .gte('data', desde.toISOString().slice(0, 10))
-          .limit(2000);
+        const { data: movs } = await lerTudo<any>(
+          supabase
+            .from('movimentos_bancarios')
+            .select('id, data, tipo, valor, descricao, origem, estorno_de')
+            .eq('tenant_id', activeTenantId)
+            .eq('conta_bancaria_id', contaId)
+            .gte('data', desde.toISOString().slice(0, 10))
+            .order('id')
+        );
         const lista = (movs as any[]) || [];
         const estornados = new Set(lista.filter((m) => m.estorno_de).map((m) => m.estorno_de));
         const jaCasados = new Set(

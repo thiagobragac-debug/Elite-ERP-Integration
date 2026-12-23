@@ -209,6 +209,12 @@ export function traduzirErroFinanceiro(err: unknown): string {
   }
   // Alçada do contas a pagar (gatilho do servidor, PCT-04/FIN-07): o título foi lançado, mas só
   // pode ser pago depois de aprovado. Vem com o código 42501, por isso é tratado antes do genérico.
+  if (msg.includes('TITULO_RECUSADO')) {
+    return 'Este título foi recusado na aprovação e não pode ser pago. Corrija o título ou peça a revisão em Aprovações.';
+  }
+  if (msg.includes('junto com as outras parcelas')) {
+    return 'Este título aguarda aprovação junto com as outras parcelas e não pode ser separado delas.';
+  }
   if (msg.includes('aguarda aprovação')) {
     return 'Título lançado; aguarda aprovação para registrar o pagamento. Acompanhe em Aprovações.';
   }

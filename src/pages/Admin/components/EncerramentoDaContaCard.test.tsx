@@ -134,6 +134,23 @@ describe('EncerramentoDaContaCard (SAAS-10)', () => {
     await waitFor(() => expect(rpc).toHaveBeenCalledWith('tenant_cancelar_exclusao'));
   });
 
+  it('teste grátis: dá para encerrar a conta, com aviso de que o teste para (SAAS-08)', async () => {
+    maybeSingle.mockResolvedValue(linha({ plano: 'Trial 14 dias' }));
+    rpc.mockResolvedValue({
+      data: { exclusao_agendada_para: '2027-01-22T12:00:00Z' },
+      error: null,
+    });
+    render(<EncerramentoDaContaCard tenantId="t1" />);
+    await abrir();
+    expect(screen.getByText(/o teste grátis para e a conta fica só para consulta/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Encerrar conta e apagar dados/ }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Fazenda Boa Vista' } });
+    fireEvent.click(screen.getByRole('button', { name: /Agendar exclusão em 30 dias/ }));
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith('tenant_agendar_exclusao', { p_nome: 'Fazenda Boa Vista' })
+    );
+  });
+
   it('teste grátis: não há assinatura para cancelar, mas a exportação existe', async () => {
     maybeSingle.mockResolvedValue(linha({ plano: 'Trial 14 dias' }));
     render(<EncerramentoDaContaCard tenantId="t1" />);

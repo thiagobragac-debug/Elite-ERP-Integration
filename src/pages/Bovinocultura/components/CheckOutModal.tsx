@@ -609,7 +609,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   padding: '12px 16px',
                   background: 'hsl(var(--text-main))',
                   borderRadius: 14,
-                  color: 'white',
+                  color: 'hsl(var(--bg-main))',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,

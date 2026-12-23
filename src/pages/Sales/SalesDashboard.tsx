@@ -27,6 +27,7 @@ import { montarFaturado, somaFaturado } from './faturado';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 import { dataBrasilia } from '../../utils/date';
+import { lerPorIds, lerTudo } from '../../utils/supabasePaging';
 
 export const SalesDashboard: React.FC = () => {
   const { activeFarmId, activeTenantId, isGlobalMode } = useTenant();
@@ -61,9 +62,9 @@ export const SalesDashboard: React.FC = () => {
         .from('pedidos_venda')
         .select('valor_total, status, created_at')
         .gte('created_at', new Date(today.getFullYear(), 0, 1).toISOString())
-        .limit(5000);
+        .order('id');
       allOrdersQuery = applyFarmFilter(allOrdersQuery);
-      const allOrdersRes = await allOrdersQuery;
+      const allOrdersRes = await lerTudo<any>(allOrdersQuery);
 
       // VEN-03: faturamento = notas do ano + acertos de romaneio ainda sem nota (não o valor dos pedidos).
       const inicioAno = `${today.getFullYear()}-01-01`;
@@ -73,7 +74,7 @@ export const SalesDashboard: React.FC = () => {
         .eq('tenant_id', activeTenantId)
         .neq('status', 'canceled')
         .gte('data_emissao', inicioAno)
-        .limit(5000);
+        .order('id');
       notasQuery = applyFarmFilter(notasQuery);
       let acertosQuery = supabase
         .from('romaneios')
@@ -81,17 +82,25 @@ export const SalesDashboard: React.FC = () => {
         .eq('tenant_id', activeTenantId)
         .not('acerto_data', 'is', null)
         .gte('acerto_data', inicioAno)
-        .limit(5000);
+        .order('id');
       acertosQuery = applyFarmFilter(acertosQuery);
-      const [notasRes, acertosRes] = await Promise.all([notasQuery, acertosQuery]);
+      const [notasRes, acertosRes] = await Promise.all([
+        lerTudo<any>(notasQuery),
+        lerTudo<any>(acertosQuery),
+      ]);
       const idsAcertos = (acertosRes.data || []).map((r: any) => r.id);
       const comNotaRes = idsAcertos.length
-        ? await supabase
-            .from('notas_saida')
-            .select('romaneio_id')
-            .eq('tenant_id', activeTenantId)
-            .neq('status', 'canceled')
-            .in('romaneio_id', idsAcertos)
+        ? {
+            data: await lerPorIds<any>(idsAcertos, (bloco) =>
+              supabase
+                .from('notas_saida')
+                .select('romaneio_id')
+                .eq('tenant_id', activeTenantId)
+                .neq('status', 'canceled')
+                .in('romaneio_id', bloco)
+                .order('id')
+            ),
+          }
         : { data: [] as any[] };
       const faturadoDocs = montarFaturado(
         (notasRes.data || []) as any[],

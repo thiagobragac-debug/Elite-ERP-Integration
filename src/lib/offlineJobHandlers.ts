@@ -179,7 +179,9 @@ export const executarManejoSanitario: JobHandler = async (job) => {
   let { itens } = payload;
 
   try {
-    if (job.sentOnce) {
+    // SAN-03: com client_uuid o próprio servidor pula o que já gravou. Comparar por título e data só serve para o
+    // manejo guardado por versão antiga: dois lotes vacinados no mesmo dia com o mesmo produto pareciam repetidos.
+    if (job.sentOnce && !itens.every((i) => i.client_uuid)) {
       const desde = new Date(new Date(job.createdAt).getTime() - FOLGA_RELOGIO_MS).toISOString();
       const gravados = new Set<string>();
       for (const ids of chunk(

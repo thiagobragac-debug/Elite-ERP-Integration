@@ -279,7 +279,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                   86400000
               )
             : null,
-          diagnostico: 'Prenha',
+          // REP-02: sem resultado marcado. Vindo "Prenha", salvar sem revisar deixava o lote inteiro prenhe.
+          diagnostico: '',
           dias_gestacao: '',
           condicao_parto: 'Normal',
           cria: novaCria(),
@@ -387,6 +388,18 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       return;
     }
     if (eventType === 'Palpação') {
+      const semResultado = selectedAnimals.filter((a) => !a.diagnostico);
+      if (semResultado.length > 0) {
+        const lista = semResultado
+          .slice(0, 6)
+          .map((a) => a.brinco)
+          .join(', ');
+        toast.error(
+          `Falta o resultado de ${semResultado.length} matriz(es): ${lista}${semResultado.length > 6 ? '…' : ''}.`,
+          { duration: 8000 }
+        );
+        return;
+      }
       const invalida = selectedAnimals.find(
         (a) =>
           a.diagnostico === 'Prenha' &&
@@ -528,7 +541,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       prev.setDate(prev.getDate() + 30);
       predictedDate = `Diagnóstico (ultrassom) a partir de: ${formatDateBR(prev)}`;
     } else if (eventType === 'Palpação') {
-      summary = `Lançamento de diagnóstico individualizado para ${selectedCount} matrizes selecionadas do ${lotName}.`;
+      const marcadas = lotAnimals.filter(
+        (a) => a.selected && !abaixoDaIdade(a, eventType, idadeMinimaCoberturaMeses)
+      );
+      const n = (r: string) => marcadas.filter((a) => a.diagnostico === r).length;
+      summary = `Diagnóstico de ${selectedCount} matrizes do ${lotName}: ${n('Prenha')} prenhas, ${n('Vazia')} vazias, ${n('Duvidosa')} duvidosas${n('') > 0 ? ` e ${n('')} sem resultado` : ''}.`;
     } else {
       summary = `Você vai registrar ${eventType} em lote para ${selectedCount} matrizes selecionadas do ${lotName}.`;
     }
@@ -693,7 +710,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                   padding: '16px',
                   background: 'hsl(var(--text-main))',
                   borderRadius: '16px',
-                  color: 'white',
+                  color: 'hsl(var(--bg-main))',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '12px',
@@ -1196,6 +1213,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                           setLotAnimals(newAnimals);
                                         }}
                                       >
+                                        <option value="">Escolha…</option>
                                         <option value="Prenha">Prenha</option>
                                         <option value="Vazia">Vazia</option>
                                         <option value="Duvidosa">Duvidosa (re-toque)</option>

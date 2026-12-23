@@ -638,6 +638,15 @@ export const HealthManagement: React.FC = () => {
         // O formulário de edição não tem campo de custo: sem isto o UPDATE gravava
         // custo = 0 por cima do custo do registro a cada edição.
         delete updatePayload.custo;
+        // A origem (calendário, protocolo reprodutivo...) é de quem criou o manejo: editar não a troca por "MANUAL".
+        delete updatePayload.origem;
+        // Trocou a seleção guardada por um animal ou por um lote: vale o alvo novo.
+        if (
+          selectedEvent.alvo_tipo === 'SELECAO' &&
+          (updatePayload.animal_id || updatePayload.lote_id)
+        ) {
+          Object.assign(updatePayload, { alvo_tipo: null, alvo_qtd: null, alvo_animais: null });
+        }
 
         // Fechar um manejo agendado (PENDENTE -> REALIZADO) precisa da baixa de
         // estoque/custeio por animal que o registro novo já tinha via

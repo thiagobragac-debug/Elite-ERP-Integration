@@ -7,6 +7,12 @@ import { withTimeoutResilience, getGenericMockData } from '../utils/resilience';
 
 import { paginarExportacao } from './report-handlers/paginarExportacao';
 
+/** Linhas por arquivo exportado: acima disso o navegador trava ao montar o arquivo. */
+export const LIMITE_EXPORTACAO = 10000;
+
+/** Aviso único para os dois caminhos de exportação (lista e visualizador). */
+export const avisoExportacaoCortada = `O arquivo traz só as primeiras ${LIMITE_EXPORTACAO.toLocaleString('pt-BR')} linhas. Reduza o período ou escolha uma fazenda para exportar tudo.`;
+
 export const fetchReportDataById = async (
   reportId: string,
   tenantId: string,
@@ -53,8 +59,8 @@ export const fetchReportForExport = (
   tenantId: string,
   fazendaId: string | undefined,
   filters: Record<string, unknown>,
-  limite = 10000
-): Promise<ReportData> =>
+  limite = LIMITE_EXPORTACAO
+): Promise<ReportData & { truncado?: boolean }> =>
   paginarExportacao(
     (page, pageSize) => fetchReportDataById(reportId, tenantId, fazendaId, page, pageSize, filters),
     limite

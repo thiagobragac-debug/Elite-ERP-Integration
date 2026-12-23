@@ -107,8 +107,14 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (m.includes('TRANSFERENCIA_COM_RECEBIMENTO')) {
     return 'transferência entre fazendas segue em trânsito: o destino precisa conferir e receber.';
   }
+  if (m.includes('TRANSFERENCIA_EM_TRANSITO')) {
+    return 'a carga ainda está em trânsito. Abra a aba Transferências e use Cancelar: o estoque volta à origem.';
+  }
+  if (m.includes('TRANSFERENCIA_JA_DEVOLVIDA')) {
+    return 'esta transferência já foi desfeita e o estoque já voltou à origem.';
+  }
   if (m.includes('TRANSFERENCIA_JA_FECHADA')) {
-    return 'esta transferência já foi recebida ou cancelada.';
+    return 'esta transferência já foi recebida, cancelada ou estornada.';
   }
   if (m.includes('QUANTIDADE_RECEBIDA_INVALIDA')) {
     return 'a quantidade recebida não pode ser maior que a enviada.';

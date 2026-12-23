@@ -23,5 +23,11 @@ export async function paginarExportacao<
     ultima = r.data.length;
     linhas.push(...r.data);
   }
-  return { ...primeira, data: linhas.slice(0, limite) };
+  // parou no limite com a última página cheia: há (ou pode haver) mais linhas do que o arquivo traz
+  const truncado =
+    linhas.length > limite ||
+    (linhas.length === limite &&
+      ultima === pageSize &&
+      (primeira.totalCount === undefined || primeira.totalCount > limite));
+  return { ...primeira, data: linhas.slice(0, limite), truncado };
 }

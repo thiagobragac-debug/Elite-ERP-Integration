@@ -276,7 +276,7 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
             </div>
           )}
 
-          {estado === 'cancelada' && (
+          {(estado === 'cancelada' || estado === 'trial') && (
             <div style={{ display: 'grid', gap: 8 }}>
               <strong>Encerrar a conta e apagar os dados</strong>
               <p style={{ margin: 0, color: '#64748b', fontSize: 13 }}>
@@ -284,6 +284,8 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
                 agendada para 30 dias; até lá você pode desistir. Baixe seus dados antes. As
                 cobranças que fizemos a você ficam guardadas como exige a lei fiscal (veja a
                 Política de Privacidade).
+                {estado === 'trial' &&
+                  ' Assim que você agendar, o teste grátis para e a conta fica só para consulta e exportação.'}
               </p>
               {!painelEncerrar ? (
                 <div>

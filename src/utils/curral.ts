@@ -4,6 +4,7 @@
  * Sem tela e sem banco: a tela e o executor (lib/sessaoCurral) só chamam estas funções.
  */
 import { computeGmd } from './zootecnia';
+import { erroDaDose } from './dose';
 
 // ─── REB-34: tipo da pesagem e jejum ─────────────────────────────────────────
 
@@ -313,7 +314,11 @@ export const SANITARIO_VAZIO: SanitarioSessao = {
 };
 
 /** Mesmas exigências do Manejo Rápido (título, produto do estoque, dose com número, frasco válido). */
-export function erroSanitario(s: SanitarioSessao, dataManejo: string): string | null {
+export function erroSanitario(
+  s: SanitarioSessao,
+  dataManejo: string,
+  unidadeEstoque?: string | null
+): string | null {
   if (!s.ativo) {
     return null;
   }
@@ -323,8 +328,9 @@ export function erroSanitario(s: SanitarioSessao, dataManejo: string): string | 
   if (!s.produto_id) {
     return 'Manejo sanitário: selecione o produto do estoque.';
   }
-  if (!/\d/.test(s.dose || '')) {
-    return 'Manejo sanitário: informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).';
+  const dose = erroDaDose(s.dose, unidadeEstoque);
+  if (dose) {
+    return `Manejo sanitário: ${dose}`;
   }
   if (s.validade_produto && s.validade_produto < dataManejo) {
     return 'Manejo sanitário: frasco vencido (a validade é anterior à data do manejo).';

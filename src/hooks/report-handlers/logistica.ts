@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { fetchAllRows, lerTudo } from '../../utils/supabasePaging';
 import type { ReportHandler } from '../../types/reports';
 import {
   todayBR,
@@ -191,14 +191,16 @@ export const manutencoesFrota: ReportHandler = async (
       ),
       // totais: soma das OS que não foram canceladas (get_manutencao_stats contava canceladas)
       withTimeout(
-        supabase
-          .from('manutencao_frota')
-          .select('custo, status')
-          .match(scope)
-          .gte('data_inicio', ini)
-          .lte('data_inicio', fim)
-          .neq('status', 'cancelled')
-          .limit(10000) as unknown as Promise<any>
+        lerTudo<any>(
+          supabase
+            .from('manutencao_frota')
+            .select('custo, status')
+            .match(scope)
+            .gte('data_inicio', ini)
+            .lte('data_inicio', fim)
+            .neq('status', 'cancelled')
+            .order('id')
+        ) as Promise<any>
       ),
       // frota em uso: máquinas não baixadas
       withTimeout(
@@ -370,15 +372,22 @@ export const suprimentosInventario: ReportHandler = async (
 
     let produtos = invRes.data || [];
     if (fazendaId && produtos.length > 0) {
-      const { data: saldos } = await supabase
-        .from('saldos_estoque')
-        .select('produto_id, quantidade, depositos!inner ( fazenda_id )')
-        .eq('tenant_id', tenantId)
-        .eq('depositos.fazenda_id', fazendaId)
-        .in(
-          'produto_id',
-          produtos.map((p: any) => p.id)
-        );
+      const { data: saldos, error: erroSaldos } = await lerTudo<any>(
+        supabase
+          .from('saldos_estoque')
+          .select('produto_id, quantidade, depositos!inner ( fazenda_id )')
+          .eq('tenant_id', tenantId)
+          .eq('depositos.fazenda_id', fazendaId)
+          .in(
+            'produto_id',
+            produtos.map((p: any) => p.id)
+          )
+          .order('produto_id')
+          .order('deposito_id')
+      );
+      if (erroSaldos) {
+        throw erroSaldos;
+      }
       const porProduto: Record<string, number> = {};
       (saldos || []).forEach((s: any) => {
         porProduto[s.produto_id] = (porProduto[s.produto_id] || 0) + Number(s.quantidade || 0);
@@ -692,13 +701,18 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
       throw res.error;
     }
     const all: any = await withTimeout(
-      supabase
-        .from(visao as any)
-        .select('maquina_nome, combustivel, manutencao, depreciacao, custo_total')
-        .match(scope)
-        .neq('maquina_status', 'inactive')
-        .limit(5000) as unknown as Promise<any>
+      lerTudo<any>(
+        (supabase as any)
+          .from(visao)
+          .select('maquina_nome, combustivel, manutencao, depreciacao, custo_total')
+          .match(scope)
+          .neq('maquina_status', 'inactive')
+          .order('maquina_id')
+      ) as Promise<any>
     );
+    if (all.error) {
+      throw all.error;
+    }
     const linhas = (all.data || []) as any[];
     const soma = (k: string) => linhas.reduce((a, l) => a + Number(l[k] || 0), 0);
     const maisCara = [...linhas].sort((a, b) => Number(b.custo_total) - Number(a.custo_total))[0];
@@ -788,13 +802,15 @@ export const planoPreventivoFrota: ReportHandler = async (
   try {
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const res: any = await withTimeout(
-      supabase
-        .from('vw_frota_plano_preventivo')
-        .select('*')
-        .match(scope)
-        .eq('ativo', true)
-        .neq('maquina_status', 'inactive')
-        .limit(5000) as unknown as Promise<any>
+      lerTudo<any>(
+        supabase
+          .from('vw_frota_plano_preventivo')
+          .select('*')
+          .match(scope)
+          .eq('ativo', true)
+          .neq('maquina_status', 'inactive')
+          .order('id')
+      ) as Promise<any>
     );
     if (res.error) {
       throw res.error;
@@ -893,15 +909,17 @@ export const eficienciaDiesel: ReportHandler = async (
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const desde = hojeMaisDiasBrasilia(-365);
     const res: any = await withTimeout(
-      supabase
-        .from('abastecimentos')
-        .select(
-          'id, maquina_id, data, litros, valor_medidor, tanque_cheio, responsavel, created_at, maquinas(nome, tipo_medidor, consumo_estimado)'
-        )
-        .match(scope)
-        .gte('data', desde)
-        .order('data', { ascending: true })
-        .limit(10000) as unknown as Promise<any>
+      lerTudo<any>(
+        supabase
+          .from('abastecimentos')
+          .select(
+            'id, maquina_id, data, litros, valor_medidor, tanque_cheio, responsavel, created_at, maquinas(nome, tipo_medidor, consumo_estimado)'
+          )
+          .match(scope)
+          .gte('data', desde)
+          .order('data', { ascending: true })
+          .order('id')
+      ) as Promise<any>
     );
     if (res.error) {
       throw res.error;

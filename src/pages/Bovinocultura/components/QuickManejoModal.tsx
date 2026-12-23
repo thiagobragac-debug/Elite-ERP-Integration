@@ -41,6 +41,7 @@ import {
   type SanitarioSessao,
   type TipoPesagem,
 } from '../../../utils/curral';
+import { erroDaDose, resumoDaDose } from '../../../utils/dose';
 import { hojeBrasilia } from '../../../utils/date';
 
 /** Marcas por animal da "Sessão de curral" (REB-35). */
@@ -533,6 +534,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
   };
 
+  const resumoDose = resumoDaDose(
+    healthData.dose,
+    animals.map((a) => (a as { peso_atual?: number | null }).peso_atual),
+    availableProducts.find((p) => p.id === healthData.produto_id)?.unidade
+  );
+
   const handleHealthSubmit = async () => {
     if (!healthData.titulo) {
       setErrorMsg('Por favor, informe o título/descrição do manejo.');
@@ -552,8 +559,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
     // Sem dose o estoque baixava 1 unidade POR ANIMAL (300 cabeças = 300 frascos).
     // Vale também para o agendado: a confirmação depois usa esta mesma dose (SAN-02).
-    if (!/\d/.test(healthData.dose || '')) {
-      setErrorMsg('Informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).');
+    const erroDose = erroDaDose(
+      healthData.dose,
+      availableProducts.find((p) => p.id === healthData.produto_id)?.unidade
+    );
+    if (erroDose) {
+      setErrorMsg(erroDose);
       return;
     }
 
@@ -619,6 +630,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         toast(
           `📵 Sem conexão: manejo de ${guardados} animal(is) guardado neste aparelho. Será enviado automaticamente quando o sinal voltar (o estoque só baixa no envio).`,
           { duration: 9000 }
+        );
+      } else {
+        toast.success(
+          healthData.status === 'PENDENTE'
+            ? `Manejo agendado para ${animals.length} animal(is).`
+            : `Manejo registrado em ${animals.length} animal(is).`
         );
       }
 
@@ -1017,6 +1034,13 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                     produto_id: prod.id,
                     produto: prod.nome,
                     produto_custo_medio: Number(prod.custo_medio || 0),
+                    // o servidor aplica a carência do cadastro; mostrar 0 fazia parecer que não havia (V-15)
+                    carencia_dias: String(
+                      Math.max(
+                        Number(prod.carencia_abate_dias) || 0,
+                        Number(prod.carencia_dias) || 0
+                      )
+                    ),
                   });
                   // SAN-13: sugere o depósito com maior saldo do produto (o usuário pode trocar)
                   if (depositos.length > 1) {
@@ -1078,12 +1102,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             <input
               className="tauze-input"
               type="text"
-              placeholder="Ex: 2 ml"
+              placeholder="Ex.: 5 ml ou 1 ml/50 kg"
               value={healthData.dose}
               onChange={(e) => setHealthData({ ...healthData, dose: e.target.value })}
               disabled={isSubmitting}
             />
-            {animals.length > 1 && healthData.dose && /\d/.test(healthData.dose) && (
+            {resumoDose && (
               <div
                 style={{
                   fontSize: '10px',
@@ -1092,11 +1116,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                   marginTop: '4px',
                 }}
               >
-                {`× ${animals.length} animais: o estoque baixa a dose de cada animal (total ≈ ${(
-                  (parseFloat(
-                    healthData.dose.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0] || '0'
-                  ) || 0) * animals.length
-                ).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} na unidade da dose).`}
+                {resumoDose}
               </div>
             )}
           </div>
