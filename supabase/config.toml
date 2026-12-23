@@ -37,3 +37,7 @@ verify_jwt = false
 # Aviso diário de carência/estoque/revisão: só o agendador do banco chama (segredo x-cron-key).
 [functions.alertas-operacionais-push]
 verify_jwt = false
+
+# LAND-07: aviso de novo contato do site; só o gatilho do banco chama (segredo x-cron-key).
+[functions.lead-aviso]
+verify_jwt = false

@@ -21,6 +21,8 @@ import {
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
+import { AvisosNoAparelho } from '../../../../components/Notifications/AvisosNoAparelho';
+import { useTenant } from '../../../../contexts/TenantContext';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 
 const WhatsAppIcon: React.FC<{ size?: number; style?: React.CSSProperties }> = ({
@@ -88,6 +90,7 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
   setViewMode,
 }) => {
   const { confirm } = useConfirm();
+  const { userProfile } = useTenant();
   const [localSearch, setLocalSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'Pendente' | 'Contatado' | 'Convertido' | 'Arquivado'
@@ -294,6 +297,10 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
       exit={{ opacity: 0, y: -10 }}
       style={{ flex: 1, width: '100%' }}
     >
+      <AvisosNoAparelho
+        tenantId={userProfile?.tenant_id}
+        texto="Receba neste aparelho um aviso a cada novo contato pelo site."
+      />
       {/* Cards de Métricas de Leads */}
       <div className="next-gen-kpi-grid">
         <TauzeStatCard

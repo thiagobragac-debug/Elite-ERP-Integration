@@ -4,33 +4,26 @@ import { supabase } from '../../../lib/supabase';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import { trackLanding } from '../../../lib/landingTrack';
+import { useSystemSettings } from '../../../contexts/SystemSettingsContext';
+import { UFS, mascararTelefone, soDigitos, telefoneValido } from '../../../utils/contato';
+import { SISTEMAS_PRODUCAO } from '../../../components/Onboarding/sistemasProducao';
 import { PRIVACY_CONTACT_EMAIL, TERMS_VERSION } from '../../../lib/legal';
 
 const COOLDOWN_KEY = '@tauze_lead_enviado_em';
 const COOLDOWN_MS = 60_000;
 
-/** (11) 91234-5678 — aceita digitação livre e formata enquanto o visitante escreve. */
-const mascararTelefone = (v: string): string => {
-  const d = v.replace(/\D/g, '').slice(0, 11);
-  if (d.length <= 2) {
-    return d;
-  }
-  if (d.length <= 6) {
-    return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  }
-  if (d.length <= 10) {
-    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  }
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-};
-
 export const LeadFormSection: React.FC = () => {
+  const { settings } = useSystemSettings();
+  const whatsapp = soDigitos(settings.landing_whatsapp);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [notes, setNotes] = useState('');
   const [cabecas, setCabecas] = useState('');
+  const [uf, setUf] = useState('');
+  const [municipio, setMunicipio] = useState('');
+  const [sistema, setSistema] = useState('');
   const [aceite, setAceite] = useState(false);
   const [armadilha, setArmadilha] = useState(''); // campo invisível: robô preenche, pessoa não
   const [loading, setLoading] = useState(false);
@@ -45,6 +38,10 @@ export const LeadFormSection: React.FC = () => {
     }
     if (!name || !email) {
       toast.error('Por favor, preencha pelo menos Nome e E-mail.');
+      return;
+    }
+    if (!telefoneValido(phone)) {
+      toast.error('Informe um celular com DDD para podermos retornar.');
       return;
     }
     if (!aceite) {
@@ -62,10 +59,19 @@ export const LeadFormSection: React.FC = () => {
       const lead = {
         name,
         email,
-        phone: phone || null,
+        phone,
         company_name: companyName || null,
         notes:
-          [cabecas ? `Rebanho: ${cabecas} cabeças` : '', notes].filter(Boolean).join('\n') || null,
+          [
+            cabecas ? `Rebanho: ${cabecas} cabeças` : '',
+            sistema ? `Sistema de produção: ${sistema}` : '',
+            municipio.trim() || uf
+              ? `Local: ${[municipio.trim(), uf].filter(Boolean).join('/')}`
+              : '',
+            notes,
+          ]
+            .filter(Boolean)
+            .join('\n') || null,
         status: 'Pendente',
       };
       let { error } = await supabase
@@ -86,6 +92,9 @@ export const LeadFormSection: React.FC = () => {
       setSuccess(true);
       setAceite(false);
       setCabecas('');
+      setUf('');
+      setMunicipio('');
+      setSistema('');
       setName('');
       setEmail('');
       setPhone('');
@@ -193,6 +202,17 @@ export const LeadFormSection: React.FC = () => {
               Agradecemos seu contato. Nossa equipe vai analisar suas informações e entrar em
               contato por telefone ou e-mail.
             </p>
+            {whatsapp && (
+              <a
+                href={`https://wa.me/${whatsapp}?text=${encodeURIComponent('Olá, acabei de enviar um pedido de contato pelo site do Tauze.')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-primary"
+                style={{ fontSize: '13px', padding: '10px 24px', marginRight: 12 }}
+              >
+                Falar agora no WhatsApp
+              </a>
+            )}
             <button
               onClick={() => setSuccess(false)}
               className="btn-ghost"
@@ -286,11 +306,12 @@ export const LeadFormSection: React.FC = () => {
                   htmlFor="lead-phone"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
-                  Celular / WhatsApp
+                  Celular / WhatsApp <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
                   id="lead-phone"
                   type="tel"
+                  required
                   inputMode="tel"
                   autoComplete="tel"
                   placeholder="(00) 00000-0000"
@@ -341,6 +362,93 @@ export const LeadFormSection: React.FC = () => {
               </div>
             </div>
 
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label
+                  htmlFor="lead-municipio"
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+                >
+                  Município
+                </label>
+                <input
+                  id="lead-municipio"
+                  type="text"
+                  maxLength={60}
+                  placeholder="Ex: Uberaba"
+                  value={municipio}
+                  onChange={(e) => setMunicipio(e.target.value)}
+                  style={{
+                    background: 'var(--landing-glass-03)',
+                    border: '1px solid var(--landing-glass-10)',
+                    borderRadius: '12px',
+                    padding: '12px 16px',
+                    color: 'rgb(var(--landing-text-main))',
+                    fontSize: '14px',
+                    outline: 'none',
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label
+                  htmlFor="lead-uf"
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+                >
+                  Estado
+                </label>
+                <select
+                  id="lead-uf"
+                  value={uf}
+                  onChange={(e) => setUf(e.target.value)}
+                  style={{
+                    background: 'var(--landing-glass-03)',
+                    border: '1px solid var(--landing-glass-10)',
+                    borderRadius: '12px',
+                    padding: '12px 16px',
+                    color: 'rgb(var(--landing-text-main))',
+                    fontSize: '14px',
+                    outline: 'none',
+                  }}
+                >
+                  <option value="">Selecione</option>
+                  {UFS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label
+                htmlFor="lead-sistema"
+                style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+              >
+                Sistema de produção
+              </label>
+              <select
+                id="lead-sistema"
+                value={sistema}
+                onChange={(e) => setSistema(e.target.value)}
+                style={{
+                  background: 'var(--landing-glass-03)',
+                  border: '1px solid var(--landing-glass-10)',
+                  borderRadius: '12px',
+                  padding: '12px 16px',
+                  color: 'rgb(var(--landing-text-main))',
+                  fontSize: '14px',
+                  outline: 'none',
+                }}
+              >
+                <option value="">Selecione</option>
+                {SISTEMAS_PRODUCAO.map((s) => (
+                  <option key={s.id} value={s.rotulo}>
+                    {s.rotulo}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <label
                 htmlFor="lead-mensagem"
@@ -350,7 +458,7 @@ export const LeadFormSection: React.FC = () => {
               </label>
               <textarea
                 id="lead-mensagem"
-                maxLength={2000}
+                maxLength={1800}
                 rows={3}
                 placeholder="Conte-nos brevemente o tamanho da sua propriedade ou os desafios principais atuais..."
                 value={notes}
@@ -438,7 +546,11 @@ export const LeadFormSection: React.FC = () => {
               <span>
                 Concordo em receber contato da equipe sobre o sistema e com o tratamento dos meus
                 dados conforme a{' '}
-                <Link to="/privacidade" style={{ color: 'rgb(var(--landing-brand))' }}>
+                <Link
+                  to="/privacidade"
+                  target="_blank"
+                  style={{ color: 'rgb(var(--landing-brand))' }}
+                >
                   Política de Privacidade
                 </Link>
                 .
@@ -459,6 +571,7 @@ export const LeadFormSection: React.FC = () => {
               className="btn-primary"
               style={{
                 width: '100%',
+                justifyContent: 'center',
                 padding: '14px',
                 borderRadius: '12px',
                 fontSize: '14px',

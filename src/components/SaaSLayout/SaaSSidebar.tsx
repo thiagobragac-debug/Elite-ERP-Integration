@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../lib/supabase';
 import '../Sidebar/Sidebar.css'; // Reusing standard sidebar styles
 
 interface NavItem {
@@ -93,6 +95,20 @@ interface SaaSSidebarProps {
 
 export const SaaSSidebar: React.FC<SaaSSidebarProps> = ({ isCollapsed, onToggleCollapse }) => {
   const location = useLocation();
+  const { data: leadsPendentes = 0 } = useQuery({
+    queryKey: ['saas-leads-pendentes'],
+    refetchInterval: 5 * 60_000,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from('saas_leads')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'Pendente');
+      if (error) {
+        throw error;
+      }
+      return count ?? 0;
+    },
+  });
 
   const [openMenus, setOpenMenus] = useState<string[]>(() => {
     const active = getModuleFromPath(location.pathname);
@@ -180,7 +196,12 @@ export const SaaSSidebar: React.FC<SaaSSidebarProps> = ({ isCollapsed, onToggleC
                           to={sub.href}
                           className={`submenu-item ${isActive(sub.href) ? 'active' : ''}`}
                         >
-                          <span>{sub.title}</span>
+                          <span>
+                            {sub.title}
+                            {sub.href === '/saas/leads' &&
+                              leadsPendentes > 0 &&
+                              ` (${leadsPendentes})`}
+                          </span>
                         </Link>
                       ))}
                     </motion.div>

@@ -8,9 +8,10 @@ import {
 } from '../../lib/pushNotifications';
 
 /** Liga/desliga o aviso diário (carência, estoque, revisão) neste aparelho. */
-export const AvisosNoAparelho: React.FC<{ tenantId: string | null | undefined }> = ({
-  tenantId,
-}) => {
+export const AvisosNoAparelho: React.FC<{
+  tenantId: string | null | undefined;
+  texto?: string;
+}> = ({ tenantId, texto = 'Aviso diário neste aparelho: carência, estoque e revisões.' }) => {
   const [estado, setEstado] = useState<PushEstado | null>(null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => {
@@ -48,7 +49,7 @@ export const AvisosNoAparelho: React.FC<{ tenantId: string | null | undefined }>
         color: 'hsl(var(--text-muted))',
       }}
     >
-      <span>Aviso diário neste aparelho: carência, estoque e revisões.</span>
+      <span>{texto}</span>
       <button type="button" className="glass-btn secondary" disabled={ocupado} onClick={alternar}>
         {estado === 'ativo' ? 'Desativar' : 'Ativar'}
       </button>
