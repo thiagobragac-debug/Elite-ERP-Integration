@@ -11,7 +11,6 @@ import {
   Target,
   Activity,
   Plus,
-  Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -250,10 +249,6 @@ export const PurchasingDashboard: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary">
-            <Zap size={18} />
-            IA COPILOT
-          </button>
           <button className="primary-btn">
             <Plus size={18} />
             NOVA REQUISIÇÃO
@@ -439,18 +434,6 @@ export const PurchasingDashboard: React.FC = () => {
             </div>
           </section>
 
-          <section className="hub-section copilot-section mt-6">
-            <div className="copilot-icon-bg">
-              <Zap size={60} />
-            </div>
-            <h3>Insights do Copilot</h3>
-            <div className="insight-list">
-              <div className="insight-item text-center text-slate-400 font-bold py-4 text-xs">
-                Nenhum insight disponível no momento
-              </div>
-            </div>
-          </section>
-
           <div className="quick-actions-grid mt-6">
             <button className="action-card">
               <FileText size={24} />
@@ -494,12 +477,6 @@ export const PurchasingDashboard: React.FC = () => {
         .bar-header { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: hsl(var(--text-main)); }
         .bar-track { height: 6px; background: hsl(var(--border)); border-radius: 3px; overflow: hidden; }
         .bar-fill { height: 100%; border-radius: 3px; }
-        .copilot-section { background: #6366f108; border-color: #6366f120; position: relative; overflow: hidden; }
-        .copilot-icon-bg { position: absolute; top: -20px; right: -20px; opacity: 0.05; color: #6366f1; }
-        .copilot-section h3 { color: #6366f1; margin-bottom: 16px; }
-        .insight-list { display: flex; flex-direction: column; gap: 12px; }
-        .insight-item { background: hsl(var(--bg-card)); padding: 12px; border-radius: 16px; border: 1px solid #6366f115; }
-        .insight-item p { font-size: 11px; font-weight: 600; color: #4338ca; line-height: 1.5; }
         .quick-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .action-card { background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; transition: 0.2s; }
         .action-card:hover { background: hsl(var(--bg-main) / 0.5); border-color: #6366f1; color: #6366f1; }

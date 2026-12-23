@@ -159,7 +159,7 @@ export const SalesDashboard: React.FC = () => {
     });
   }, [dashboardData]);
 
-  // Último acerto de boi por @ e cronograma dos próximos 30 dias: contexto para o Copilot.
+  // Último acerto de boi por @ e cronograma dos próximos 30 dias: contexto para os pontos de atenção.
   const { data: contextoVendas } = useQuery({
     queryKey: ['sales_dashboard_ctx', activeTenantId],
     enabled: !!activeTenantId,
@@ -564,14 +564,14 @@ export const SalesDashboard: React.FC = () => {
           </div>
         </section>
 
-        <section className="intelligence-card copilot-card">
+        <section className="intelligence-card atencao-card">
           <div className="card-header">
             <div className="header-info">
               <Zap size={18} className="text-amber-500" />
-              <h3>Tauze Copilot: Insights de Vendas</h3>
+              <h3>Pontos de atenção em vendas</h3>
             </div>
           </div>
-          <div className="copilot-content">
+          <div className="atencao-content">
             <div className="insight-item warning">
               <AlertTriangle size={16} />
               <div className="insight-text">
@@ -731,8 +731,8 @@ export const SalesDashboard: React.FC = () => {
         .funnel-step.delivered .step-bar { background: linear-gradient(180deg, #10b981, #10b981aa); }
         .step-label { font-size: 10px; font-weight: 900; opacity: 0.8; text-transform: uppercase; }
         .step-value { font-size: 18px; font-weight: 900; }
-        .copilot-card { background: linear-gradient(145deg, hsl(var(--bg-card)), hsl(var(--bg-main))); border: 1px solid hsl(var(--border)); }
-        .copilot-content { display: flex; flex-direction: column; gap: 16px; }
+        .atencao-card { background: linear-gradient(145deg, hsl(var(--bg-card)), hsl(var(--bg-main))); border: 1px solid hsl(var(--border)); }
+        .atencao-content { display: flex; flex-direction: column; gap: 16px; }
         .insight-item { display: flex; gap: 12px; padding: 12px; border-radius: 12px; font-size: 13px; }
         .insight-item.warning { background: #fffbeb; color: #92400e; border: 1px solid #fef3c7; }
         .insight-item.success { background: #ecfdf5; color: #065f46; border: 1px solid #d1fae5; }
@@ -741,11 +741,8 @@ export const SalesDashboard: React.FC = () => {
         [data-theme='dark'] .insight-item.warning { background: rgba(245, 158, 11, 0.1); color: #fcd34d; border-color: rgba(245, 158, 11, 0.2); }
         [data-theme='dark'] .insight-item.success { background: rgba(16, 185, 129, 0.1); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.2); }
         [data-theme='dark'] .insight-item.info { background: rgba(59, 130, 246, 0.1); color: #93c5fd; border-color: rgba(59, 130, 246, 0.2); }
-        [data-theme='dark'] .copilot-action { background: hsl(var(--bg-main)); border: 1px solid hsl(var(--border)); }
 
         .insight-text { line-height: 1.4; }
-        .copilot-action { width: 100%; margin-top: 20px; padding: 12px; background: hsl(var(--text-main)); color: white; border: none; border-radius: 12px; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: 0.2s; }
-        .copilot-action:hover { background: hsl(var(--brand)); transform: translateY(-2px); }
         .activity-list { display: flex; flex-direction: column; gap: 16px; }
         .activity-item { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid hsl(var(--border) / 0.5); }
         .activity-item:last-child { border: none; padding: 0; }

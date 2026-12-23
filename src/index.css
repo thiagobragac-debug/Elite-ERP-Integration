@@ -1389,16 +1389,14 @@ select {
 
 /* Contextual Overrides for Dark Headers */
 .tauze-modal-header .icon-btn-secondary,
-.modal-header-premium .close-m-btn,
-.copilot-header .close-copilot-btn {
+.modal-header-premium .close-m-btn {
   background: rgba(255, 255, 255, 0.1) !important;
   border: none !important;
   color: white !important;
 }
 
 .tauze-modal-header .icon-btn-secondary:hover,
-.modal-header-premium .close-m-btn:hover,
-.copilot-header .close-copilot-btn:hover {
+.modal-header-premium .close-m-btn:hover {
   background: rgba(255, 255, 255, 0.2) !important;
   transform: rotate(90deg) scale(1.1);
 }

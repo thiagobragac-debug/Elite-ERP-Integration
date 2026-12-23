@@ -395,7 +395,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
               <div className="card-header-hub">
                 <div className="h-left">
                   <Sparkles size={20} className="text-amber-500" />
-                  <h3>Tauze Copilot Insights</h3>
+                  <h3>Pontos de atenção</h3>
                 </div>
                 <span className="subtitle">Projeção a partir dos títulos lançados</span>
               </div>

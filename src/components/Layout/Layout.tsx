@@ -6,7 +6,6 @@ import { AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';
-import { GlobalCopilot } from '../Copilot/GlobalCopilot';
 import { ImpersonationBar } from './ImpersonationBar';
 import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
 import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
@@ -219,9 +218,6 @@ export const Layout: React.FC = () => {
           </div>
         </div>
       </main>
-
-      {/* O Copilot ainda não tem backend (responde texto fixo): só aparece com a flag ligada. */}
-      {import.meta.env.VITE_COPILOT_ENABLED === 'true' && <GlobalCopilot />}
     </div>
   );
 };
