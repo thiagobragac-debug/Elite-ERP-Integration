@@ -126,6 +126,13 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'manual' | 'planilha' | 'smart'>('manual');
   const [showSummary, setShowSummary] = useState(false);
+  // o resumo nasce no fim da área rolável: sem rolar até ele, o "Salvar" parece não fazer nada
+  const resumoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (showSummary) {
+      resumoRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [showSummary]);
 
   // REB-34: condição da pesagem (vale para a sessão toda)
   const [tipoPesagem, setTipoPesagem] = useState<TipoPesagem>('ROTINA');
@@ -2631,6 +2638,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         {/* #7 â€” Summary panel before save */}
         {showSummary && filledCount > 0 && (
           <div
+            ref={resumoRef}
             style={{
               padding: '16px 20px',
               background:
