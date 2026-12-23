@@ -18,6 +18,7 @@ import { diasEntre } from '../../../utils/estacaoMonta';
 import { IDADE_DESMAMA_DIAS, pesoDesmamaAjustado } from '../../../utils/desmama';
 import { numero } from './estacao/tipos';
 import './estacao/Estacao.css';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 interface Bezerro {
   id: string;
@@ -120,7 +121,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
     const ajustados = selecionados
       .map((b) =>
         pesoDesmamaAjustado(
-          Number(linhaDe(b).peso.replace(',', '.')),
+          numeroBr(linhaDe(b).peso),
           diasEntre(b.data_nascimento, data || hoje),
           b.peso_inicial
         )
@@ -143,11 +144,17 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
       if (selecionados.length === 0) {
         throw new Error('Marque ao menos um bezerro.');
       }
+      const ilegivel = selecionados.find(
+        (b) => linhaDe(b).peso.trim() && !(numeroBr(linhaDe(b).peso) > 0)
+      );
+      if (ilegivel) {
+        throw new Error(`Confira o peso do bezerro ${ilegivel.brinco ?? ''}: use só números.`);
+      }
       // Sem sinal a desmama fica guardada no aparelho e sobe sozinha (mesma chave: não duplica).
       const chamar = (forcar: boolean) => {
         const itens = selecionados.map((b) => ({
           animal_id: b.id,
-          peso: linhaDe(b).peso.replace(',', '.').trim() || null,
+          peso: linhaDe(b).peso.trim() ? String(numeroBr(linhaDe(b).peso)) : null,
         }));
         const chave = novaChave();
         const payload: DesmamaPayload = {
@@ -361,11 +368,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                       {bezerros.map((b) => {
                         const l = linhaDe(b);
                         const idade = diasEntre(b.data_nascimento, data || hoje);
-                        const aj = pesoDesmamaAjustado(
-                          Number(l.peso.replace(',', '.')),
-                          idade,
-                          b.peso_inicial
-                        );
+                        const aj = pesoDesmamaAjustado(numeroBr(l.peso), idade, b.peso_inicial);
                         return (
                           <tr key={b.id}>
                             <td>

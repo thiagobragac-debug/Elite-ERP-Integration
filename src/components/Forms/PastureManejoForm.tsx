@@ -27,6 +27,7 @@ import {
   CARENCIA_PRODUTO_MAX_DIAS,
 } from '../../constants/livestock';
 import { hojeBrasilia } from '../../utils/date';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 /** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
 const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
@@ -43,13 +44,7 @@ export const TIPO_MANEJO_CODIGO: Record<string, string> = {
 
 /** Número do campo de texto (aceita vírgula); undefined se vazio ou inválido. */
 export function numeroDoCampo(v: unknown): number | undefined {
-  const t = String(v ?? '')
-    .trim()
-    .replace(',', '.');
-  if (t === '') {
-    return undefined;
-  }
-  const n = Number(t);
+  const n = numeroBr(typeof v === 'number' ? v : String(v ?? ''));
   return Number.isFinite(n) ? n : undefined;
 }
 

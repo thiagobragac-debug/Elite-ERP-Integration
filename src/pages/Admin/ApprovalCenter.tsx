@@ -81,6 +81,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { mensagemAmigavel } from '../../utils/erros';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 export const ApprovalCenter: React.FC = () => {
   const { page, pageSize, setPage } = useServerPagination(20);
@@ -348,10 +349,11 @@ export const ApprovalCenter: React.FC = () => {
     },
   });
   const [limiteTexto, setLimiteTexto] = useState<string | null>(null);
-  const limiteMostrado = limiteTexto ?? (limiteNota != null ? String(limiteNota) : '');
+  const limiteMostrado =
+    limiteTexto ?? (limiteNota != null ? String(limiteNota).replace('.', ',') : '');
   const salvarLimiteMutation = useMutation({
     mutationFn: async (texto: string) => {
-      const valor = texto.trim() === '' ? null : Number(texto.replace(',', '.'));
+      const valor = texto.trim() === '' ? null : numeroBr(texto);
       if (valor !== null && (!Number.isFinite(valor) || valor < 0)) {
         throw new Error('Informe um valor em reais (ou deixe em branco para não limitar).');
       }

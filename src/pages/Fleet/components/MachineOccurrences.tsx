@@ -12,6 +12,7 @@ import {
   faltaNaContaPagar,
   type DadosContaPagar,
 } from '../../../components/Forms/ContaPagarCampos';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 const TIPOS_OCORRENCIA: Record<string, string> = {
   MULTA: 'Multa',
@@ -64,7 +65,10 @@ export const MachineOccurrences: React.FC<{ maquinaId: string }> = ({ maquinaId 
 
   const salvar = useMutation({
     mutationFn: async () => {
-      const v = Number(String(valor).replace(',', '.')) || 0;
+      const v = valor.trim() ? numeroBr(valor) : 0;
+      if (!(v >= 0)) {
+        throw new Error('Valor inválido: use só números, como 1.250,50.');
+      }
       if (!descricao.trim()) {
         throw new Error('Descreva a ocorrência.');
       }

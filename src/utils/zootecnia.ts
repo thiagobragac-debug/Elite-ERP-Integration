@@ -10,6 +10,7 @@
  *  - @ de carcaça = 15 kg
  *  - GMD só existe entre duas pesagens em dias DIFERENTES (mesmo dia => null)
  */
+import { numeroBr } from './numeroDigitado';
 
 /** Peso (kg) de uma arroba de carcaça. */
 export const ARROBA_CARCACA_KG = 15;
@@ -299,14 +300,7 @@ export const STATUS_SEM_PESAGEM = [
 export const FILTRO_ANIMAL_PESAVEL = `status.is.null,status.not.in.(${STATUS_SEM_PESAGEM.join(',')})`;
 
 /** Converte "450,5" ou "450.5" em número (aceita a vírgula decimal brasileira). */
-export const parsePeso = (raw: string | number | null | undefined): number =>
-  typeof raw === 'number'
-    ? raw
-    : parseFloat(
-        String(raw ?? '')
-          .trim()
-          .replace(',', '.')
-      );
+export const parsePeso = (raw: string | number | null | undefined): number => numeroBr(raw);
 
 // ── Chaves de armazenamento de preferências ─────────────────────────────────
 

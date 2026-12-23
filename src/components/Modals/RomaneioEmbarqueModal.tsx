@@ -130,9 +130,9 @@ const PesoBalancaInput: React.FC<{
   disabled?: boolean;
 }> = ({ animal, onCommit, disabled }) => {
   const [texto, setTexto] = useState<string | null>(null);
-  const mostrado = texto ?? String(animal.peso_atual);
+  const mostrado = texto ?? String(animal.peso_atual).replace('.', ',');
   const confirmar = () => {
-    const n = parseFloat((texto ?? '').replace(',', '.'));
+    const n = numeroBr(texto);
     if (texto !== null && Number.isFinite(n) && n >= 1 && n <= 1500 && n !== animal.peso_atual) {
       onCommit(animal.id, Math.round(n * 10) / 10);
     }
@@ -152,7 +152,7 @@ const PesoBalancaInput: React.FC<{
         value={mostrado}
         disabled={disabled}
         onFocus={(e) => {
-          setTexto(String(animal.peso_atual));
+          setTexto(String(animal.peso_atual).replace('.', ','));
           e.currentTarget.select();
         }}
         onChange={(e) => setTexto(e.target.value)}
@@ -322,6 +322,7 @@ const AnimalCard: React.FC<{
 
 import { SidePanel } from '../Layout/SidePanel';
 import { FreteVinculado } from '../Frete/FreteVinculado';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   isOpen,

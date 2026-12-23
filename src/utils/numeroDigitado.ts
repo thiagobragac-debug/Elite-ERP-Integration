@@ -5,6 +5,20 @@
  * um ponto só é decimal: "1.200" é um quilo e duzentos por dia.
  */
 export const lerNumeroDigitado = (entrada: string, casas = 2): number | null => {
+  const n = interpretar(entrada, casas >= 3);
+  return n === null || Number.isNaN(n)
+    ? n
+    : Number(`${Math.round(Number(`${n}e${casas}`))}e-${casas}`);
+};
+
+/**
+ * Campo de texto livre (dinheiro, peso, quantidade, medidor), sem arredondar: "5.000" é cinco mil.
+ * Vazio ou ilegível = NaN. `parseFloat(t.replace(',', '.'))` lia "5.000,00" como 5.
+ */
+export const numeroBr = (entrada: string | number | null | undefined): number =>
+  typeof entrada === 'number' ? entrada : (interpretar(String(entrada ?? ''), false) ?? NaN);
+
+function interpretar(entrada: string, pontoUnicoDecimal: boolean): number | null {
   const t = entrada.replace(/R\$|[^\d.,-]/g, '');
   if (!t) {
     return null;
@@ -19,17 +33,17 @@ export const lerNumeroDigitado = (entrada: string, casas = 2): number | null => 
       return NaN;
     }
     normal = t.replace(/\./g, '').replace(',', '.');
-  } else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) && !(casas >= 3 && t.split('.').length === 2)) {
+  } else if (
+    /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) &&
+    !(pontoUnicoDecimal && t.split('.').length === 2)
+  ) {
     normal = t.replace(/\./g, '');
   } else {
     normal = t;
   }
   const n = Number(normal);
-  if (!Number.isFinite(n)) {
-    return NaN;
-  }
-  return Number(`${Math.round(Number(`${n}e${casas}`))}e-${casas}`);
-};
+  return Number.isFinite(n) ? n : NaN;
+}
 
 /** Para mostrar no campo: separador de milhar e vírgula. */
 export const formatarNumeroCampo = (

@@ -9,6 +9,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 interface ItemTransferencia {
   produto_id: string;
@@ -90,12 +91,13 @@ export const TransferenciasEmTransito: React.FC = () => {
       const doc = docs.find((d) => d.id === id);
       const itens = (doc?.itens || []).map((i) => ({
         produto_id: i.produto_id,
-        quantidade_recebida: Number(
-          conferencia[id]?.[i.produto_id] !== undefined && conferencia[id][i.produto_id] !== ''
-            ? conferencia[id][i.produto_id].replace(',', '.')
-            : i.quantidade
-        ),
+        quantidade_recebida: conferencia[id]?.[i.produto_id]?.trim()
+          ? numeroBr(conferencia[id][i.produto_id])
+          : Number(i.quantidade),
       }));
+      if (itens.some((i) => !(i.quantidade_recebida >= 0))) {
+        throw new Error('Quantidade recebida inválida: use só números, como 1.250,50.');
+      }
       const { data, error } = await supabase.rpc('receber_transferencia_estoque', {
         p_id: id,
         p_itens: itens,

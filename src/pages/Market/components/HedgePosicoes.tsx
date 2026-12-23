@@ -9,6 +9,7 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { getTodayStr, formatDateBR } from '../../../utils/date';
 import { ARROBAS_POR_CONTRATO_BGI } from '../../../lib/hedge';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -297,7 +298,7 @@ export const HedgePosicoes: React.FC<{
                           type="button"
                           className="glass-btn secondary"
                           onClick={() => {
-                            const preco = Number((precoAjuste[p.id] || '').replace(',', '.'));
+                            const preco = numeroBr(precoAjuste[p.id]);
                             if (!(preco > 0)) {
                               toast.error('Informe o preço de ajuste (R$/@).');
                               return;
@@ -335,7 +336,7 @@ export const HedgePosicoes: React.FC<{
                           type="button"
                           className="glass-btn secondary"
                           onClick={() => {
-                            const preco = Number((precoAjuste[p.id] || '').replace(',', '.'));
+                            const preco = numeroBr(precoAjuste[p.id]);
                             if (!(preco > 0)) {
                               toast.error('Informe o preço de saída no campo R$/@ para encerrar.');
                               return;

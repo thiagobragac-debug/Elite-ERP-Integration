@@ -45,7 +45,7 @@ export function lerPlanilhaIdentificacao(texto: string): LinhaPlanilha[] {
       brinco,
       rfid: (cols[base + 1] ?? '').replace(/\D/g, ''),
       sexo: normSexo(cols[base + 2] ?? ''),
-      peso: (cols[base + 3] ?? '').replace(',', '.'),
+      peso: cols[base + 3] ?? '',
     });
   });
   return out;

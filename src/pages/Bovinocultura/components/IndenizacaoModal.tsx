@@ -3,6 +3,7 @@ import { HandCoins, Undo2 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { getTodayStr } from '../../../utils/date';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 interface IndenizacaoAnimal {
   id: string;
@@ -65,7 +66,7 @@ export const IndenizacaoModal: React.FC<IndenizacaoModalProps> = ({
 
   const recebida = !!animal?.baixa_indenizacao_recebida_em;
   const temLaudo = !!animal?.baixa_documento?.trim();
-  const valorNum = parseFloat(valor.replace(',', '.'));
+  const valorNum = numeroBr(valor);
   const hoje = getTodayStr();
   const baixaData = animal?.baixa_data ? String(animal.baixa_data).slice(0, 10) : '';
 

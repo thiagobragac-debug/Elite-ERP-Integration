@@ -14,6 +14,7 @@ import { traduzirErroFinanceiro } from './titulos';
 import { montarPosicaoAdiantamentos } from './posicaoAdiantamentos';
 import { exportToCSV } from '../../utils/export';
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 type TipoAdiant = 'CLIENTE' | 'FORNECEDOR';
 
@@ -398,7 +399,7 @@ const NovoAdiantamentoPanel: React.FC<{
   const chaveIdem = useRef<string>(crypto.randomUUID());
   const salvar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
-    const v = Number(String(valor).replace(',', '.'));
+    const v = numeroBr(valor);
     if (!parceiro) {
       toast.error(`Selecione o ${cliente ? 'cliente' : 'fornecedor'}.`);
       return;
@@ -575,7 +576,7 @@ const CompensarPanel: React.FC<{
 
   const confirmar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
-    const v = Number(String(valor).replace(',', '.'));
+    const v = numeroBr(valor);
     if (!a || !tituloId || !(v > 0)) {
       toast.error('Escolha o título e informe o valor a compensar.');
       return;

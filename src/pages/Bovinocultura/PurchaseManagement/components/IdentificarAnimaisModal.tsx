@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { supabase } from '../../../../lib/supabase';
 import { casarComProvisorios, lerPlanilhaIdentificacao } from './planilhaIdentificacao';
+import { numeroBr } from '../../../../utils/numeroDigitado';
 
 interface AnimalProvisorio {
   id: string;
@@ -85,7 +86,7 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
                 brinco: '',
                 rfid: '',
                 sexo: a.sexo ?? '',
-                peso: a.peso_atual ? String(a.peso_atual) : '',
+                peso: a.peso_atual ? String(a.peso_atual).replace('.', ',') : '',
               },
             ])
           )
@@ -177,9 +178,17 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       } catch {
         // o aviso é opcional: falha de consulta não impede a gravação
       }
+      const ruim = preenchidas.find(
+        (a) => linhas[a.id].peso.trim() && !(numeroBr(linhas[a.id].peso) > 0)
+      );
+      if (ruim) {
+        throw new Error(
+          `Confira o peso do brinco ${linhas[ruim.id].brinco.trim()}: use só números.`
+        );
+      }
       const itens = preenchidas.map((a) => {
         const l = linhas[a.id];
-        const peso = parseFloat(l.peso.replace(',', '.'));
+        const peso = numeroBr(l.peso);
         return {
           animal_id: a.id,
           brinco: l.brinco.trim(),

@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { formatarNumeroCampo, lerNumeroDigitado } from './numeroDigitado';
+import { formatarNumeroCampo, lerNumeroDigitado, numeroBr } from './numeroDigitado';
+
+describe('numeroBr (campo de texto livre)', () => {
+  it.each([
+    ['5.000', 5000],
+    ['5.000,00', 5000],
+    ['1.250,50', 1250.5],
+    ['R$ 90.000', 90000],
+    ['32,5', 32.5],
+    ['1234.56', 1234.56],
+    ['0,1234', 0.1234],
+    [12.5, 12.5],
+  ])('%s vale %d', (texto, valor) => {
+    expect(numeroBr(texto)).toBe(valor);
+  });
+
+  it('vazio ou ilegível é NaN, nunca zero', () => {
+    for (const t of ['', '  ', null, undefined, 'abc', '1.2.3', '1,2,3']) {
+      expect(numeroBr(t)).toBeNaN();
+    }
+  });
+});
 
 describe('lerNumeroDigitado', () => {
   it.each([

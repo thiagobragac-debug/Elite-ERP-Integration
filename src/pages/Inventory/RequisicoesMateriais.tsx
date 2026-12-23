@@ -7,6 +7,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { itensDaEntrega, saldoRequisicao } from './requisicaoSaldo';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 interface ProdutoBusca {
   id: string;
@@ -98,7 +99,7 @@ export const RequisicoesMateriais: React.FC = () => {
         p_fazenda_id: activeFarm?.id,
         p_itens: itens.map((i) => ({
           produto_id: i.produto_id,
-          quantidade: Number(i.quantidade.replace(',', '.')),
+          quantidade: numeroBr(i.quantidade),
         })),
         p_centro_custo: centro,
         p_observacao: obs || null,
@@ -173,9 +174,7 @@ export const RequisicoesMateriais: React.FC = () => {
   });
 
   const podeEnviar =
-    !!activeFarm?.id &&
-    itens.length > 0 &&
-    itens.every((i) => Number(i.quantidade.replace(',', '.')) > 0);
+    !!activeFarm?.id && itens.length > 0 && itens.every((i) => numeroBr(i.quantidade) > 0);
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', padding: 16, display: 'grid', gap: 12 }}>

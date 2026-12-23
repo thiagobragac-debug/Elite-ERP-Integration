@@ -15,6 +15,7 @@ import {
   animalPodeReceberBaixa,
   type TipoBaixa,
 } from '../../../utils/animalUtils';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 // o painel pede um ícone do lucide; o nosso aceita o mesmo `size`
 const icone = IconeObito as unknown as LucideIcon;
@@ -101,14 +102,18 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const causaFaltando = tipo === 'MORTE' && causa.trim().length < 3;
   // Peso, valor e documento são por animal: só aparecem na baixa de um animal (o servidor recusa em lote)
   const individual = elegiveis.length === 1;
-  const pesoNum = parseFloat(peso.replace(',', '.'));
-  const valorNum = parseFloat(valor.replace(',', '.'));
+  const pesoNum = numeroBr(peso);
+  const valorNum = numeroBr(valor);
   // Indenização (morte/extravio) exige o laudo ou B.O.; o servidor também recusa sem ele.
   const laudoFaltando =
     (tipo === 'MORTE' || tipo === 'ROUBO_EXTRAVIO') &&
     individual &&
     valorNum > 0 &&
     documento.trim().length < 3;
+  // Texto que não é número não pode virar baixa sem peso ou sem indenização.
+  const numeroIlegivel =
+    individual &&
+    ((peso.trim() !== '' && !(pesoNum > 0)) || (valor.trim() !== '' && !(valorNum >= 0)));
   const pesoFaltando = tipo === 'ABATE_INTERNO' && individual && !(pesoNum > 0);
   const loteSemPeso = tipo === 'ABATE_INTERNO' && elegiveis.length > 1;
   const bloqueado =
@@ -118,6 +123,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
     causaFaltando ||
     laudoFaltando ||
     pesoFaltando ||
+    numeroIlegivel ||
     loteSemPeso;
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -291,6 +297,11 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
                 onChange={(e) => setDocumento(e.target.value)}
               />
             </div>
+          </div>
+        )}
+        {numeroIlegivel && (
+          <div role="alert" style={{ color: '#ef4444', fontSize: '12px' }}>
+            Confira o peso e o valor: use só números, como 1.250,50.
           </div>
         )}
         {loteSemPeso && (

@@ -5,6 +5,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { TIPO_DESTINO_LABEL, normalizarComposicao, quebraPesoPct } from '../../../utils/romaneio';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 export interface DadosChegada {
   data_chegada: string;
@@ -83,7 +84,7 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
     () => normalizarComposicao(romaneio.composicao_carga).reduce((s, i) => s + i.peso_total, 0),
     [romaneio.composicao_carga]
   );
-  const pesoNum = peso.trim() === '' ? null : Number(peso.replace(',', '.'));
+  const pesoNum = peso.trim() === '' ? null : numeroBr(peso);
   const pesoValido = pesoNum === null || (Number.isFinite(pesoNum) && pesoNum > 0);
   const quebra = pesoNum && pesoNum > 0 ? quebraPesoPct(pesoEmbarque, pesoNum) : null;
   // ROM-15: o alerta acompanha a quebra configurada na fazenda (margem de 1 ponto), não um 4% fixo.
