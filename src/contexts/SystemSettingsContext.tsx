@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 
 interface SystemSettings {
@@ -174,6 +175,7 @@ function hexToHSL(hex: string) {
 }
 
 export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
   const [settings, setSettings] = useState<SystemSettings>(defaultSettings);
   const [loading, setLoading] = useState(true);
 
@@ -254,8 +256,8 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
   useEffect(() => {
     if (!loading) {
       // 1. Update Document Title
-      // a página pública mantém o título de busca do index.html
-      if (window.location.pathname !== '/') {
+      // sem login, o título é o da página pública (useMetaDaRotaPublica)
+      if (isAuthenticated) {
         document.title = settings.system_name;
       }
 
@@ -404,7 +406,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
         }
       }
     }
-  }, [settings, loading]);
+  }, [settings, loading, isAuthenticated]);
 
   return (
     <SystemSettingsContext.Provider value={{ settings, loading, refreshSettings: fetchSettings }}>

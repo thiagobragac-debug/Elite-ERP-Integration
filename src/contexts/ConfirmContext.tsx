@@ -30,7 +30,12 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [valor, setValor] = useState('');
   const valorRef = useRef('');
 
+  // o foco volta para quem abriu o diálogo (senão cai fora do painel lateral)
+  const origemRef = useRef<HTMLElement | null>(null);
+  const devolverFoco = () => setTimeout(() => origemRef.current?.focus?.(), 0);
+
   const confirm = (opts: ConfirmOptions): Promise<boolean> => {
+    origemRef.current = document.activeElement as HTMLElement | null;
     setValor('');
     valorRef.current = '';
     setOptions(opts);
@@ -47,6 +52,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const handleConfirm = () => {
     setIsOpen(false);
+    devolverFoco();
     if (resolveRef.current) {
       resolveRef.current(true);
     }
@@ -54,6 +60,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const handleCancel = () => {
     setIsOpen(false);
+    devolverFoco();
     if (resolveRef.current) {
       resolveRef.current(false);
     }
@@ -62,13 +69,14 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Diálogos para quem não está num componente (lib/dialogos).
   useEffect(() => {
     registrarDialogos(
-      (mensagem) =>
+      (mensagem, rotulos) =>
         confirm({
           title: 'Confirmar',
           description: mensagem,
-          variant: /exclu|descart|revogar|cancelar|apagar|remover/i.test(mensagem)
+          variant: /exclu|descart|revogar|cancelar|apagar|remover|diverg/i.test(mensagem)
             ? 'danger'
             : 'warning',
+          ...rotulos,
         }),
       (rotulo) =>
         askText({
@@ -142,6 +150,22 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
           >
             <div
               role="alertdialog"
+              onKeyDown={(e) => {
+                if (e.key !== 'Tab') {
+                  return;
+                }
+                // Tab não sai do diálogo
+                e.stopPropagation();
+                const itens = [
+                  ...e.currentTarget.querySelectorAll<HTMLElement>(
+                    'textarea, button:not(:disabled)'
+                  ),
+                ];
+                const i = itens.indexOf(document.activeElement as HTMLElement);
+                const prox = (i + (e.shiftKey ? -1 : 1) + itens.length) % itens.length;
+                e.preventDefault();
+                itens[prox]?.focus();
+              }}
               aria-modal="true"
               aria-label={options.title}
               aria-describedby="confirm-descricao"
@@ -217,6 +241,17 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                     autoFocus
                     rows={3}
                     value={valor}
+                    onKeyDown={(e) => {
+                      // Enter envia; Shift+Enter quebra a linha
+                      if (
+                        e.key === 'Enter' &&
+                        !e.shiftKey &&
+                        valor.trim().length >= (options.input?.minLength ?? 1)
+                      ) {
+                        e.preventDefault();
+                        handleConfirm();
+                      }
+                    }}
                     placeholder={options.input.placeholder}
                     onChange={(e) => {
                       setValor(e.target.value);

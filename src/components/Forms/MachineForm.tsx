@@ -399,6 +399,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     }
   };
 
+  // Cadastro novo começa só com o essencial; na edição tudo aparece.
+  const [abrirAvancado, setAvancado] = useState(false);
+  const avancado = abrirAvancado || !!initialData;
   const sectionProgress = useMemo(() => {
     return {
       s1: !!(
@@ -865,7 +868,17 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       {/* ══════════════════════════════════════════════════════════════════
           3 — INDICADORES E MANUTENÇÃO
       ══════════════════════════════════════════════════════════════════ */}
-      <section className="tauze-form-section">
+      {!avancado && (
+        <button
+          type="button"
+          className="glass-btn secondary"
+          onClick={() => setAvancado(true)}
+          style={{ marginBottom: '16px' }}
+        >
+          Mostrar custos, depreciação e revisão (opcional)
+        </button>
+      )}
+      <section className="tauze-form-section" style={{ display: avancado ? undefined : 'none' }}>
         <SectionBadge
           step="PASSO 03"
           label="Indicadores Financeiros e Manutenção"

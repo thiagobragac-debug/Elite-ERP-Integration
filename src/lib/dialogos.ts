@@ -2,7 +2,12 @@
  * Diálogos do app chamáveis de qualquer lugar (inclusive fora de componente). O `ConfirmProvider`
  * registra quem desenha; sem ele (teste, tela fora do app) vale a caixa do navegador.
  */
-type Confirmar = (mensagem: string) => Promise<boolean>;
+export interface RotulosConfirmacao {
+  confirmText?: string;
+  cancelText?: string;
+  variant?: 'danger' | 'warning' | 'primary';
+}
+type Confirmar = (mensagem: string, rotulos?: RotulosConfirmacao) => Promise<boolean>;
 type Perguntar = (rotulo: string) => Promise<string | null>;
 
 let desenharConfirmacao: Confirmar | null = null;
@@ -13,8 +18,10 @@ export function registrarDialogos(c: Confirmar | null, p: Perguntar | null): voi
   desenharPergunta = p;
 }
 
-export const confirmar: Confirmar = (mensagem) =>
-  desenharConfirmacao ? desenharConfirmacao(mensagem) : Promise.resolve(window.confirm(mensagem));
+export const confirmar: Confirmar = (mensagem, rotulos) =>
+  desenharConfirmacao
+    ? desenharConfirmacao(mensagem, rotulos)
+    : Promise.resolve(window.confirm(mensagem));
 
 /** null = a pessoa cancelou. */
 export const perguntar: Perguntar = (rotulo) =>

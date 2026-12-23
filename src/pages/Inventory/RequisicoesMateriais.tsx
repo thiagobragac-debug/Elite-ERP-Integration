@@ -118,11 +118,19 @@ export const RequisicoesMateriais: React.FC = () => {
   });
 
   const decidir = useMutation({
-    mutationFn: async ({ id, recusar }: { id: string; recusar: boolean }) => {
+    mutationFn: async ({
+      id,
+      recusar,
+      motivo,
+    }: {
+      id: string;
+      recusar: boolean;
+      motivo?: string;
+    }) => {
       const { data, error } = recusar
         ? await supabase.rpc('recusar_requisicao_estoque', {
             p_id: id,
-            p_motivo: (await perguntar('Motivo da recusa:')) || '',
+            p_motivo: motivo ?? '',
           })
         : await supabase.rpc('atender_requisicao_estoque', {
             p_id: id,
@@ -309,7 +317,12 @@ export const RequisicoesMateriais: React.FC = () => {
                 <button
                   className="tauze-btn tauze-btn-secondary"
                   disabled={decidir.isPending}
-                  onClick={() => decidir.mutate({ id: r.id, recusar: true })}
+                  onClick={async () => {
+                    const motivo = await perguntar('Motivo da recusa:');
+                    if (motivo !== null) {
+                      decidir.mutate({ id: r.id, recusar: true, motivo });
+                    }
+                  }}
                 >
                   Recusar
                 </button>

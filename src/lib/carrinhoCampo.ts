@@ -63,9 +63,9 @@ export async function buscarProdutosDoCarrinho(
       .or(`modulo_vinculado.is.null,modulo_vinculado.in.(${allowedModules.join(',')})`);
 
     if (catData && catData.length > 0) {
-      pQuery = pQuery.in(
-        'categoria_id',
-        catData.map((c: any) => c.id)
+      // produto sem categoria (ex.: criado no saldo inicial) também aparece, para não sumir do manejo
+      pQuery = pQuery.or(
+        `categoria_id.is.null,categoria_id.in.(${catData.map((c: any) => c.id).join(',')})`
       );
     }
   }

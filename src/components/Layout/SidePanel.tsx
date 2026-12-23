@@ -1,4 +1,4 @@
-import React, { type ReactNode, useEffect, useRef } from 'react';
+import React, { type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Save, type LucideIcon } from 'lucide-react';
 
@@ -59,12 +59,18 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // Quem tinha o foco antes de abrir: lido na renderização, antes de um autoFocus do conteúdo.
+  const [origem, setOrigem] = useState(() => ({ aberto: isOpen, el: document.activeElement }));
+  if (isOpen !== origem.aberto) {
+    setOrigem({ aberto: isOpen, el: isOpen ? document.activeElement : origem.el });
+  }
+
   // O foco entra no painel ao abrir e volta para onde estava ao fechar.
   useEffect(() => {
     if (!isOpen) {
       return;
     }
-    const antes = document.activeElement as HTMLElement | null;
+    const antes = origem.el as HTMLElement | null;
     const painel = panelRef.current;
     if (painel && !painel.contains(document.activeElement)) {
       painel.focus();

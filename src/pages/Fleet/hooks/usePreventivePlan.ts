@@ -177,9 +177,19 @@ export const usePreventivePlan = () => {
         itens.filter((i) => i.maquina_id === maquinaId).map((i) => i.descricao.trim().toLowerCase())
       );
       // FRO-14: máquina com uso acumulado não pode nascer "em dia" sem ninguém ter conferido.
-      const vencido = !(await confirmar(
-        `Os serviços do plano padrão de "${maq.nome}" foram feitos recentemente?\n\nOK = sim, contar a partir de hoje.\nCancelar = não sei: considerar vencidos.`
-      ));
+      if (
+        !(await confirmar(`Incluir o plano padrão de serviços em "${maq.nome}"?`, {
+          confirmText: 'Incluir',
+          variant: 'primary',
+        }))
+      ) {
+        return 0;
+      }
+      const vencido = !(await confirmar(`Os serviços de "${maq.nome}" foram feitos recentemente?`, {
+        confirmText: 'Sim, contar a partir de hoje',
+        cancelText: 'Não sei: considerar vencidos',
+        variant: 'warning',
+      }));
       const novos = PLANO_PADRAO[usaKm(maq.tipo_medidor) ? 'km' : 'h']
         .filter((p) => !ja.has(p.descricao.toLowerCase()))
         .map((p) => ({

@@ -190,7 +190,10 @@ export const ProtocolManagement: React.FC<{
         if (!nome) {
           return;
         }
-        const crmv = (await perguntar('Registro profissional (ex.: CRMV-SP 12345):')) || '';
+        const crmv = await perguntar('Registro profissional (ex.: CRMV-SP 12345):');
+        if (crmv === null) {
+          return;
+        }
         await cadastrarResponsavel(nome, crmv);
         toast.success('Responsável técnico cadastrado. Clique de novo em "Registrar revisão".');
         return;
