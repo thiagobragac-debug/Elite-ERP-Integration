@@ -24,6 +24,10 @@ export const FAQSection: React.FC<FAQSectionProps> = ({
       a: 'Nas tarefas de campo, sim: pesagem em lote, manejo sanitário, trato, abastecimento, eventos reprodutivos, remanejamento e o checklist diário da frota. Com sinal, toque em "Preparar para o campo" no menu: o sistema guarda no aparelho os animais, lotes, produtos, máquinas e saldos da fazenda. Sem sinal, você abre a tela, lança, e os registros ficam guardados e são enviados sozinhos quando a conexão volta, sem duplicar. As demais telas (financeiro, relatórios, cadastros) precisam de internet.',
     },
     {
+      q: 'Quais balanças e bastões funcionam?',
+      a: 'Balanças Tru-Test, Gallagher, Coimma e Digistar com Bluetooth BLE conectam direto em celular ou tablet Android e em computador, sempre pelo Chrome ou Edge. Por cabo USB, só no computador. No iPhone e no iPad o navegador não permite a conexão: a pesagem é digitada na mesma tela. Bastões que funcionam como teclado preenchem o brinco eletrônico em qualquer aparelho. Antes de comprar equipamento, fale com nossa equipe para confirmar o modelo.',
+    },
+    {
       q: 'Como funciona a conciliação bancária?',
       a: 'Você importa o extrato do seu banco (arquivo OFX) e o sistema sugere o casamento com as contas a pagar e a receber, sem digitação.',
     },

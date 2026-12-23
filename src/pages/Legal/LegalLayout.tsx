@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { TERMS_VERSION } from '../../lib/legal';
 import { temaInicial } from '../../lib/temaLanding';
 
@@ -10,6 +10,7 @@ export const LegalLayout: React.FC<{ titulo: string; children: React.ReactNode }
 }) => {
   // mesmo tema da landing (escolha do visitante ou do sistema) - LAN-25
   const escuro = temaInicial() === 'dark';
+  const navigate = useNavigate();
   return (
     <div
       style={{
@@ -23,13 +24,23 @@ export const LegalLayout: React.FC<{ titulo: string; children: React.ReactNode }
         style={{ maxWidth: 820, margin: '0 auto', padding: '40px 20px 80px', lineHeight: 1.65 }}
       >
         <nav style={{ marginBottom: 24, fontSize: 14, display: 'flex', gap: 16 }}>
-          <Link to="/login" style={{ color: 'inherit' }}>
+          <Link
+            to="/"
+            style={{ color: 'inherit' }}
+            onClick={(e) => {
+              // idx 0 = primeira página desta aba: não há para onde voltar, segue para o início do site
+              if ((window.history.state?.idx ?? 0) > 0) {
+                e.preventDefault();
+                navigate(-1);
+              }
+            }}
+          >
             ← Voltar
           </Link>
-          <Link to="/termos" style={{ color: 'inherit' }}>
+          <Link to="/termos" replace style={{ color: 'inherit' }}>
             Termos de Uso
           </Link>
-          <Link to="/privacidade" style={{ color: 'inherit' }}>
+          <Link to="/privacidade" replace style={{ color: 'inherit' }}>
             Política de Privacidade
           </Link>
         </nav>

@@ -4,10 +4,12 @@ import { gravarConsentimento, type ConsentValue } from '../../../lib/consent';
 
 interface CookieConsentProps {
   onChange: (value: ConsentValue) => void;
+  /** Há chat de atendimento configurado no site? Ele também depende do aceite. */
+  temChat?: boolean;
 }
 
-/** Aviso de cookies: analytics e pixel só são carregados depois do "Aceitar" (LGPD). */
-export const CookieConsent: React.FC<CookieConsentProps> = ({ onChange }) => {
+/** Aviso de cookies: analytics, pixel e chat só são carregados depois do "Aceitar" (LGPD). */
+export const CookieConsent: React.FC<CookieConsentProps> = ({ onChange, temChat }) => {
   const caixa = useRef<HTMLDivElement>(null);
   // leitor de tela e teclado começam no aviso, sem rolar a página
   useEffect(() => caixa.current?.focus({ preventScroll: true }), []);
@@ -47,8 +49,10 @@ export const CookieConsent: React.FC<CookieConsentProps> = ({ onChange }) => {
       }}
     >
       <span style={{ flex: '1 1 320px' }}>
-        Usamos cookies de medição para entender como o site é usado. Você pode recusar sem perder
-        nenhuma função. Veja a{' '}
+        {temChat
+          ? 'Usamos cookies de medição para entender como o site é usado e um chat de atendimento de terceiros. Se recusar, o site funciona igual, só o chat não aparece.'
+          : 'Usamos cookies de medição para entender como o site é usado. Você pode recusar sem perder nenhuma função.'}{' '}
+        Veja a{' '}
         <Link to="/privacidade" style={{ color: '#34d399', textDecoration: 'underline' }}>
           Política de Privacidade
         </Link>

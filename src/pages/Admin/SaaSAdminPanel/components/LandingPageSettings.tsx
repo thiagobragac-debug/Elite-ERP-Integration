@@ -439,7 +439,7 @@ export const LandingPageSettings: React.FC = () => {
                   style={{ minHeight: 80 }}
                   value={heroSubtitle}
                   onChange={(e) => setHeroSubtitle(e.target.value)}
-                  placeholder="Gerencie rebanho, lavoura e financeiro..."
+                  placeholder="Gerencie rebanho, pastos e financeiro..."
                 />
               </div>
               <div className="tauze-field-group">

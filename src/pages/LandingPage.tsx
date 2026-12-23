@@ -20,6 +20,7 @@ import {
 } from './LandingPage/components/Secoes';
 import { trackLanding, eventoDoLink } from '../lib/landingTrack';
 import { CookieConsent } from './LandingPage/components/CookieConsent';
+import { ligarRastreadores, rastreadoresLigados } from './LandingPage/rastreadores';
 import {
   ABRIR_COOKIES_EVENT,
   lerConsentimento,
@@ -51,7 +52,7 @@ export const LandingPage: React.FC = () => {
     setConsent(v);
     setReabrirAviso(false);
     // quem revoga precisa descarregar os scripts já injetados
-    if (v !== 'all' && document.querySelector('#ga-script, #fb-pixel')) {
+    if (v !== 'all' && rastreadoresLigados()) {
       window.location.reload();
     }
   };
@@ -96,56 +97,26 @@ export const LandingPage: React.FC = () => {
       }
       meta.setAttribute('content', settings.landing_seo_keywords);
     }
+  }, [settings.landing_seo_description, settings.landing_seo_keywords]);
 
-    // Rastreamento só depois do aceite explícito (LGPD).
-    if (consent === 'all' && settings.landing_analytics_id) {
-      const existingGa = document.getElementById('ga-script');
-      if (!existingGa) {
-        const script = document.createElement('script');
-        script.id = 'ga-script';
-        script.async = true;
-        script.src = `https://www.googletagmanager.com/gtag/js?id=${settings.landing_analytics_id}`;
-        document.head.appendChild(script);
-
-        const scriptInline = document.createElement('script');
-        scriptInline.id = 'ga-inline';
-        scriptInline.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          gtag('config', '${settings.landing_analytics_id}');
-        `;
-        document.head.appendChild(scriptInline);
-      }
+  // Medição e chat só depois do aceite explícito (LGPD).
+  const { landing_analytics_id, landing_pixel_id, landing_chat_script } = settings;
+  useEffect(() => {
+    if (consent === 'all') {
+      ligarRastreadores({ landing_analytics_id, landing_pixel_id, landing_chat_script });
     }
+  }, [consent, landing_analytics_id, landing_pixel_id, landing_chat_script]);
 
-    if (consent === 'all' && settings.landing_pixel_id) {
-      const existingPixel = document.getElementById('fb-pixel');
-      if (!existingPixel) {
-        const scriptInline = document.createElement('script');
-        scriptInline.id = 'fb-pixel';
-        scriptInline.innerHTML = `
-          !function(f,b,e,v,n,t,s)
-          {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-          n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-          if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-          n.queue=[];t=b.createElement(e);t.async=!0;
-          t.src=v;s=b.getElementsByTagName(e)[0];
-          s.parentNode.insertBefore(t,s)}(window, document,'script',
-          'https://connect.facebook.net/en_US/fbevents.js');
-          fbq('init', '${settings.landing_pixel_id}');
-          fbq('track', 'PageView');
-        `;
-        document.head.appendChild(scriptInline);
+  // Medição e chat ficam só no site: ao sair para o login ou para o sistema com algo já carregado,
+  // a página de destino é recarregada, porque script injetado não sai da memória de outro jeito.
+  useEffect(() => {
+    const origem = window.location.pathname;
+    return () => {
+      if (window.location.pathname !== origem && rastreadoresLigados()) {
+        window.location.reload();
       }
-    }
-  }, [
-    settings.landing_seo_description,
-    settings.landing_seo_keywords,
-    settings.landing_analytics_id,
-    settings.landing_pixel_id,
-    consent,
-  ]);
+    };
+  }, []);
 
   // o link "Demonstrativo" só existe se alguma das três variações for renderizada
   const tipo = settings.landing_mockup_type;
@@ -223,7 +194,9 @@ export const LandingPage: React.FC = () => {
       {/* escondido enquanto o aviso de cookies ocupa o mesmo canto */}
       {!mostrarAviso && <FloatingWhatsApp phoneNumber={settings.landing_whatsapp || ''} />}
 
-      {mostrarAviso && <CookieConsent onChange={escolherCookies} />}
+      {mostrarAviso && (
+        <CookieConsent onChange={escolherCookies} temChat={!!settings.landing_chat_script} />
+      )}
     </div>
   );
 };

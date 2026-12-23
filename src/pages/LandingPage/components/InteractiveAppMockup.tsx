@@ -34,7 +34,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
       title: 'Pesagem no curral com leitura de brinco — rápida e sem sinal',
       desc: 'Leia o brinco eletrônico com o bastão, pese e passe para o próximo animal, mesmo sem internet. O GMD por animal e por lote, a previsão de abate e a gestão de lotes se atualizam sozinhos.',
       bullets: [
-        'Leitura de brinco eletrônico com bastão e balança conectada',
+        'Bastão e balança por Bluetooth no Android ou no computador (Chrome ou Edge)',
         'Cálculo automático de GMD e previsão de abate',
         'Gestão de lotes com entrada/saída e histórico completo',
       ],

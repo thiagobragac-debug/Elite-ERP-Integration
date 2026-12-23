@@ -442,7 +442,7 @@ export const LoginSettingsPage: React.FC = () => {
                   style={{ minHeight: 80, resize: 'vertical' }}
                   value={loginHeroSubtitle}
                   onChange={(e) => setLoginHeroSubtitle(e.target.value)}
-                  placeholder="Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado."
+                  placeholder="Acompanhe rebanho, pastos, estoque, máquinas e financeiro em um só painel."
                 />
               </div>
             </div>

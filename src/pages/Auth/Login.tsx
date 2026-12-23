@@ -77,7 +77,7 @@ export const Login: React.FC = () => {
       titulo={settings.login_hero_title || 'Bem-vindo de volta à sua operação.'}
       apoio={
         settings.login_hero_subtitle ||
-        'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.'
+        'Acompanhe rebanho, pastos, estoque, máquinas e financeiro em um só painel.'
       }
       indicadores={settings.login_kpis}
       botaoBarra={{ rotulo: CTA_TESTE, para: '/cadastro' }}

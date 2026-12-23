@@ -88,8 +88,7 @@ const defaultSettings: SystemSettings = {
   broadcast_message: '',
   bloquear_embarque_carencia: false,
   login_hero_title: 'Bem-vindo de volta à sua operação.',
-  login_hero_subtitle:
-    'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.',
+  login_hero_subtitle: 'Acompanhe rebanho, pastos, estoque, máquinas e financeiro em um só painel.',
   // mesmos números do painel de exemplo da página inicial
   login_kpis: [
     {
@@ -235,7 +234,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           login_hero_title: data.login_hero_title || 'Bem-vindo de volta à sua operação.',
           login_hero_subtitle:
             data.login_hero_subtitle ||
-            'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.',
+            'Acompanhe rebanho, pastos, estoque, máquinas e financeiro em um só painel.',
           login_kpis: Array.isArray(data.login_kpis) ? data.login_kpis : defaultSettings.login_kpis,
         });
       }
@@ -298,113 +297,6 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
         );
       } else {
         document.documentElement.style.removeProperty('--sidebar-font-custom');
-      }
-
-      // 5. SEO Description & Keywords
-      if (settings.landing_seo_description) {
-        let metaDesc = document.querySelector("meta[name='description']") as HTMLMetaElement;
-        if (!metaDesc) {
-          metaDesc = document.createElement('meta');
-          metaDesc.name = 'description';
-          document.head.appendChild(metaDesc);
-        }
-        metaDesc.content = settings.landing_seo_description;
-      }
-      if (settings.landing_seo_keywords) {
-        let metaKeys = document.querySelector("meta[name='keywords']") as HTMLMetaElement;
-        if (!metaKeys) {
-          metaKeys = document.createElement('meta');
-          metaKeys.name = 'keywords';
-          document.head.appendChild(metaKeys);
-        }
-        metaKeys.content = settings.landing_seo_keywords;
-      }
-
-      // 6. Inject Google Analytics
-      if (settings.landing_analytics_id) {
-        const id = settings.landing_analytics_id;
-        const srcId = 'ga-gtag-src';
-        const inlineId = 'ga-gtag-inline';
-        if (!document.getElementById(srcId)) {
-          const script = document.createElement('script');
-          script.id = srcId;
-          script.async = true;
-          script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
-          document.head.appendChild(script);
-        }
-        let inlineScript = document.getElementById(inlineId);
-        if (!inlineScript) {
-          inlineScript = document.createElement('script');
-          inlineScript.id = inlineId;
-          document.head.appendChild(inlineScript);
-        }
-        inlineScript.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          gtag('config', '${id}');
-        `;
-      }
-
-      // 7. Inject Facebook Pixel
-      if (settings.landing_pixel_id) {
-        const id = settings.landing_pixel_id;
-        const scriptId = 'fb-pixel-script';
-        const noscriptId = 'fb-pixel-noscript';
-        if (!document.getElementById(scriptId)) {
-          const script = document.createElement('script');
-          script.id = scriptId;
-          script.innerHTML = `
-            !function(f,b,e,v,n,t,s)
-            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-            n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
-            'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${id}');
-            fbq('track', 'PageView');
-          `;
-          document.head.appendChild(script);
-        }
-        if (!document.getElementById(noscriptId)) {
-          const noscript = document.createElement('noscript');
-          noscript.id = noscriptId;
-          noscript.innerHTML = `<img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${id}&ev=PageView&noscript=1" />;`;
-          document.body.appendChild(noscript);
-        }
-      }
-
-      // 8. Inject Chat Script (Crisp, JivoChat, WhatsApp, etc.)
-      if (settings.landing_chat_script) {
-        const containerId = 'landing-chat-container';
-        let container = document.getElementById(containerId);
-        if (!container) {
-          container = document.createElement('div');
-          container.id = containerId;
-          document.body.appendChild(container);
-
-          try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(settings.landing_chat_script, 'text/html');
-            const elements = Array.from(doc.body.childNodes);
-            elements.forEach((el) => {
-              if (el.nodeName === 'SCRIPT') {
-                const s = document.createElement('script');
-                Array.from((el as HTMLScriptElement).attributes).forEach((attr) =>
-                  s.setAttribute(attr.name, attr.value)
-                );
-                s.innerHTML = (el as HTMLScriptElement).innerHTML;
-                container?.appendChild(s);
-              } else {
-                container?.appendChild(el.cloneNode(true));
-              }
-            });
-          } catch (e) {
-            console.error('SystemSettingsContext: Failed to parse and inject chat script', e);
-          }
-        }
       }
     }
   }, [settings, loading, isAuthenticated]);

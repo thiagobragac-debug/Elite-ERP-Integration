@@ -108,10 +108,10 @@ export const Modulos: React.FC = () => {
     <section id="modulos" className="v2-secao">
       <div className="v2-largura v2-modulos">
         <div className="v2-modulos-titulo">
-          <h2>Uma plataforma. Todos os processos do campo.</h2>
+          <h2>Uma plataforma para a fazenda de gado de corte.</h2>
           <p>
             Da pesagem no curral ao extrato bancário, {modulos.length} módulos integrados em um
-            fluxo contínuo para a operação rural.
+            fluxo contínuo para a pecuária de corte.
           </p>
         </div>
         <ul className="v2-modulos-lista">
@@ -267,7 +267,7 @@ export const PorQue: React.FC = () => (
         [
           'celular',
           'Instala no celular',
-          'Aplicativo web (PWA) para Android e iPhone, sem custo adicional',
+          'Aplicativo web (PWA) para Android e iPhone, sem custo adicional. Balança e bastão por Bluetooth, só no Android ou no computador',
         ],
         ['suporte', 'Suporte humano', 'Atendimento humano por WhatsApp em horário comercial'],
       ].map(([icone, t, d]) => (

@@ -37,8 +37,9 @@ export const PoliticaPrivacidade: React.FC = () => (
     <Secao titulo="4. Análise de uso e monitoramento">
       <p>
         Com o seu aceite, usamos o PostHog para medir o uso do produto (sem gravação de sessão e sem
-        e-mail) e, no site público, ferramentas de medição como Google Analytics e Meta Pixel. Sem o
-        aceite, nada disso é carregado. Você pode mudar a escolha em{' '}
+        e-mail) e, no site público, o Google Analytics, o Meta Pixel e, quando houver, o chat de
+        atendimento. Sem o aceite, nada disso é carregado, e o Google Analytics, o Meta Pixel e o
+        chat nunca são usados dentro do sistema. Você pode mudar a escolha em{' '}
         <em>Preferências de cookies</em>, no rodapé do site, ou em{' '}
         <em>Perfil &rsaquo; Preferências</em>. O navegador com &quot;Do Not Track&quot; também é
         respeitado. O Sentry é usado para diagnosticar erros (textos da tela mascarados).
