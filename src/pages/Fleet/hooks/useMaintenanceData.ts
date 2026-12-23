@@ -114,6 +114,38 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
   });
 
+  // Indicadores sobre todas as OS (respeitando o período do filtro), não só a página visível.
+  const { data: ordensIndicadores = [] } = useQuery({
+    queryKey: [
+      'maintenance_kpis',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      filterValues.dateStart,
+      filterValues.dateEnd,
+    ],
+    queryFn: async () => {
+      const { linhas } = await buscarTodasAsLinhas<any>((de, ate) => {
+        let q = applyFarmFilter(
+          supabase
+            .from('manutencao_frota')
+            .select('id, tipo, status, custo, data_inicio, data_fim')
+            .eq('tenant_id', activeTenantId)
+            .order('id')
+        );
+        if (filterValues.dateStart) {
+          q = q.gte('data_inicio', filterValues.dateStart);
+        }
+        if (filterValues.dateEnd) {
+          q = q.lte('data_inicio', filterValues.dateEnd);
+        }
+        return q.range(de, ate);
+      });
+      return linhas;
+    },
+    enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
+  });
+
   /** Todas as OS do filtro atual (não só a página), para exportar — FRO-19. */
   const buscarTodasOrdens = async () => {
     if (!montarConsulta(false)) {
@@ -125,6 +157,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['maintenance_orders'] });
     queryClient.invalidateQueries({ queryKey: ['maintenance_board'] });
+    queryClient.invalidateQueries({ queryKey: ['maintenance_kpis'] });
     queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
     // o servidor muda a situação e o medidor da máquina conforme a OS
     queryClient.invalidateQueries({ queryKey: ['machines'] });
@@ -346,6 +379,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
 
   return {
     orders,
+    ordensIndicadores,
     buscarTodasOrdens,
     loading,
     page,

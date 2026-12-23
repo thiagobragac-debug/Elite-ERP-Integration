@@ -283,6 +283,16 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       setActiveEtapa('contexto');
       return;
     }
+    // o banco exige a leitura ao concluir preventiva (é dela que sai a próxima revisão)
+    if (
+      formData.status === 'completed' &&
+      tipoOS(formData.tipo) === 'preventiva' &&
+      leitura === null
+    ) {
+      toast.error('Para concluir uma preventiva, informe o horímetro ou hodômetro da máquina.');
+      setActiveEtapa('contexto');
+      return;
+    }
     if (
       (parseFloat(formData.custo_pecas) || 0) < 0 ||
       (parseFloat(formData.custo_mao_obra) || 0) < 0
@@ -531,10 +541,15 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, maquina_id: val })}
                     options={[
                       { value: '', label: 'Selecione um ativo...' },
-                      ...(machines || []).map((m) => ({
-                        value: String(m.id),
-                        label: String(m.nome),
-                      })),
+                      // máquina baixada não recebe OS nova (a que já tem a OS continua na lista)
+                      ...(machines || [])
+                        .filter(
+                          (m) => m.status !== 'inactive' || String(m.id) === formData.maquina_id
+                        )
+                        .map((m) => ({
+                          value: String(m.id),
+                          label: String(m.nome),
+                        })),
                     ]}
                   />
                   {selectedMachine?.garantia_ate &&

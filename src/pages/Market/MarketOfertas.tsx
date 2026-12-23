@@ -588,7 +588,21 @@ export const MarketOfertas: React.FC = () => {
               value={praca}
               onChange={(e) => setPraca(e.target.value)}
               maxLength={120}
+              list="pracas-conhecidas"
             />
+            {/* sugestões evitam grafias diferentes da mesma praça, que ficariam fora do preço */}
+            <datalist id="pracas-conhecidas">
+              {[
+                ...new Set(
+                  [
+                    [precoPraca?.praca_nome, precoPraca?.praca_uf].filter(Boolean).join('-'),
+                    ...ofertas.map((o) => o.praca ?? ''),
+                  ].filter(Boolean)
+                ),
+              ].map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
           </label>
           <label style={campo}>
             Categoria

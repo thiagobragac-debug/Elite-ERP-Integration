@@ -65,6 +65,7 @@ export const MaintenanceManagement: React.FC = () => {
 
   const {
     orders,
+    ordensIndicadores,
     buscarTodasOrdens,
     loading,
     page,
@@ -252,7 +253,7 @@ export const MaintenanceManagement: React.FC = () => {
         </div>
       </header>
 
-      {activeTab !== 'PLANS' && <MaintenanceKPIs orders={orders} loading={loading} />}
+      {activeTab !== 'PLANS' && <MaintenanceKPIs orders={ordensIndicadores} loading={loading} />}
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">

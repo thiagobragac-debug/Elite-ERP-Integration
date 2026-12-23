@@ -61,7 +61,7 @@ vi.mock('@tanstack/react-query', async () => {
     useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
     useQuery: vi.fn((options: any) => {
       const key = options.queryKey[0];
-      if (key === 'maintenance_orders') {
+      if (key === 'maintenance_orders' || key === 'maintenance_kpis') {
         return {
           data: [
             {

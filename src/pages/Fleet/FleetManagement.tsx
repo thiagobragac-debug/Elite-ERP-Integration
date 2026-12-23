@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
+import { hojeBrasilia } from '../../utils/date';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -289,6 +291,23 @@ export const FleetManagement: React.FC = () => {
 
   const machines = machinesData || [];
 
+  // Indicadores sobre a frota inteira: a lista acima é só a página visível.
+  const { data: frotaToda = [] } = useQuery({
+    queryKey: ['machines', activeFarmId, activeTenantId, isGlobalMode, 'indicadores'],
+    queryFn: () =>
+      fetchAllRows<any>((de, ate) =>
+        applyFarmFilter(
+          supabase
+            .from('maquinas')
+            .select('id, status')
+            .eq('tenant_id', activeTenantId)
+            .order('id')
+            .range(de, ate)
+        )
+      ),
+    enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
+  });
+
   // Custo por hora/km de cada máquina (do período medido pelos abastecimentos; visão no servidor)
   const { data: custosData = [] } = useQuery({
     queryKey: ['machine_costs', activeFarmId, activeTenantId, isGlobalMode],
@@ -312,17 +331,19 @@ export const FleetManagement: React.FC = () => {
 
   const { data: fuelData = [], isLoading: loadingFuel } = useQuery({
     queryKey: ['fuelStats', activeFarmId, activeTenantId, isGlobalMode],
-    queryFn: async () => {
-      let fuelQuery = supabase
-        .from('abastecimentos')
-        .select('litros, maquina_id, created_at')
-        .eq('tenant_id', activeTenantId);
-      fuelQuery = applyFarmFilter(fuelQuery);
-      const { data, error } = await fuelQuery;
-      if (error) {
-        throw error;
-      }
-      return data || [];
+    queryFn: () => {
+      const desde = `${Number(hojeBrasilia().slice(0, 4)) - 1}${hojeBrasilia().slice(4)}`;
+      return fetchAllRows<any>((de, ate) =>
+        applyFarmFilter(
+          supabase
+            .from('abastecimentos')
+            .select('litros, maquina_id, created_at')
+            .eq('tenant_id', activeTenantId)
+            .gte('data', desde)
+            .order('id')
+            .range(de, ate)
+        )
+      );
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
   });
@@ -330,7 +351,7 @@ export const FleetManagement: React.FC = () => {
   const loading = loadingMachines || loadingFuel;
 
   const stats = useMemo(() => {
-    if (machines.length === 0) {
+    if (frotaToda.length === 0) {
       return [
         {
           label: 'Frota Cadastrada',
@@ -378,10 +399,10 @@ export const FleetManagement: React.FC = () => {
         },
       ];
     }
-    const total = machines.length;
+    const total = frotaToda.length;
     // parada = em manutenção, quebrada ou em reforma; máquina baixada não entra na conta
-    const baixadas = machines.filter((m: any) => m.status === 'inactive').length;
-    const emManutencao = machines.filter((m: any) =>
+    const baixadas = frotaToda.filter((m: any) => m.status === 'inactive').length;
+    const emManutencao = frotaToda.filter((m: any) =>
       ['maintenance', 'broken', 'reforming'].includes(m.status)
     ).length;
     const frotaUtil = total - baixadas;
@@ -426,7 +447,7 @@ export const FleetManagement: React.FC = () => {
         progress: totalLitros > 0 ? Math.min(100, (totalLitros / 1000) * 10) : 0,
         trend: totalLitros > 0 ? ('up' as const) : ('none' as const),
         change: avgConsumo > 0 ? `Média: ${avgConsumo.toFixed(0)}L/máq.` : 'Sem dados no período',
-        periodLabel: 'Total Abastecido',
+        periodLabel: 'Últimos 12 meses',
         sparkline: fuelData.length > 0 ? buildSparkline(fuelData, 'created_at', 'litros') : [],
       },
       {
@@ -446,7 +467,7 @@ export const FleetManagement: React.FC = () => {
         sparkline: [],
       },
     ];
-  }, [machines, fuelData]);
+  }, [frotaToda, fuelData]);
 
   const handleOpenCreate = () => {
     setSelectedMachine(null);
