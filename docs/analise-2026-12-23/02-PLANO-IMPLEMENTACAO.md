@@ -123,7 +123,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 7 — Custo e resultado do gado (P1)
 
-> **Situação (23/12/2026): implementado e ensaiado com rollback (0 falhas nos cenários); telas conferidas com a conta ZZ, parte delas com respostas simuladas porque as funções novas ainda não estão no banco. NADA aplicado no banco nem publicado.** Cenários: `supabase/tests/cenario_lote7_compra_a_chegar.sql`, `cenario_lote7_rebanho.sql`, `cenario_lote7_custos.sql` e `cenario_lote6_metas_do_lote.sql` (atualizado).
+> **Situação (23/12/2026): implementado e testado; 8 das 9 migrations aplicadas no banco (cenários com 0 falhas antes e depois). FALTA a 20270429100000 (compra a chegar), que entra junto com a publicação do site. Telas ainda não publicadas.** Cenários: `supabase/tests/cenario_lote7_compra_a_chegar.sql`, `cenario_lote7_rebanho.sql`, `cenario_lote7_custos.sql` e `cenario_lote6_metas_do_lote.sql` (atualizado).
 >
 > Migrations, na ordem:
 >
@@ -132,7 +132,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 > 3. `20270429200000_rebanho_evolucao_e_arrobas` (REB-01, REB-02): mudança de faixa de idade separada, perda em arrobas à parte, arrobas por fazenda.
 > 4. `20270429300000_importar_animais_categoria` (REB-03, V-18): categoria da planilha não congela, salvo a escolhida.
 > 5. `20270429400000_confinamento_custo_do_ciclo` (CONF-01, 02, 03): só o ciclo atual, e custo da arroba produzida.
-> 6. `20270429500000_trato_mudar_data_mantem_custo` (NUT-01).
+> 6. `20270429500000_trato_mudar_data_mantem_custo` (NUT-01). Completou o centro de custo de 6 saídas de estoque antigas; outras 17 continuam sem, porque o trato delas não existe mais.
 > 7. `20270429600000_custo_do_pasto_no_animal` (PAS-03): manejo diluído em 365 dias e reforma em 5 anos. O parâmetro `anosVidaReformaPasto` ainda não tem campo em Configurações.
 > 8. `20270429700000_venda_sem_custo_de_origem` (V-11): aviso no romaneio, no acerto, no DRE e na nota.
 > 9. `20270429800000_transferencia_entre_fazendas_no_historico`: achado da exploração.
@@ -278,7 +278,7 @@ Leves, anotados como melhoria:
 1. Desfazer um abate depois de encerrar o curral devolve os animais ao lote, mas o ciclo continua encerrado e não há como reabrir.
 2. Animal que sai vivo no meio do ciclo (transferido ou remanejado) deixa o custo no ciclo e não as arrobas que ganhou: o custo da arroba fica um pouco maior.
 
-Não testado: telas com as funções novas do banco respondendo de verdade (só depois de aplicar). A única transferência entre fazendas já concluída não tem animal vinculado, então não há histórico antigo a recompor.
+Conferido com o banco real, depois de aplicar: evolução, indicadores, DRE, romaneio e dossiê do animal. Só com respostas simuladas: fechamento e ficha do curral (a conta ZZ não tem curral). Não testado: gravar uma importação de planilha pela tela. A única transferência entre fazendas já concluída não tem animal vinculado, então não há histórico antigo a recompor.
 
 ## Ordem e paralelismo
 
