@@ -11,10 +11,11 @@ import { traduzirErroFinanceiro } from '../titulos';
 import { validarProrrogacao } from '../recorrencia';
 import type { Account } from './types';
 
-export const ProrrogarPanel: React.FC<{ titulo: Account | null; onClose: () => void }> = ({
-  titulo,
-  onClose,
-}) => {
+export const ProrrogarPanel: React.FC<{
+  titulo: Account | null;
+  onClose: () => void;
+  tipo?: 'PAGAR' | 'RECEBER';
+}> = ({ titulo, onClose, tipo = 'PAGAR' }) => {
   const queryClient = useQueryClient();
   const [data, setData] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -43,7 +44,9 @@ export const ProrrogarPanel: React.FC<{ titulo: Account | null; onClose: () => v
     }
     setSalvando(true);
     const { error } = await supabase.rpc(
-      'financeiro_prorrogar_titulo' as any,
+      (tipo === 'RECEBER'
+        ? 'financeiro_prorrogar_recebimento'
+        : 'financeiro_prorrogar_titulo') as any,
       { p_id: titulo.id, p_vencimento: data, p_motivo: motivo.trim(), p_juros: valorJuros } as any
     );
     setSalvando(false);

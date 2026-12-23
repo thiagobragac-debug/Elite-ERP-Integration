@@ -9,6 +9,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { formatCurrency } from '../../utils/format';
 import { getTodayStr } from '../../utils/date';
+import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { traduzirErroFinanceiro } from './titulos';
 import { montarPosicaoAdiantamentos } from './posicaoAdiantamentos';
 import { exportToCSV } from '../../utils/export';
@@ -357,6 +358,7 @@ const NovoAdiantamentoPanel: React.FC<{
 }> = ({ isOpen, tipo, tenantId, onClose, onDone }) => {
   const [parceiro, setParceiro] = useState('');
   const [valor, setValor] = useState('');
+  const { activeFarmId } = useFarmFilter();
   const [data, setData] = useState(getTodayStr());
   const [conta, setConta] = useState('');
   const [descricao, setDescricao] = useState('');
@@ -419,6 +421,7 @@ const NovoAdiantamentoPanel: React.FC<{
         p_data: data,
         p_conta: conta,
         p_descricao: descricao || null,
+        p_fazenda: activeFarmId || null,
       });
       if (error) {
         throw error;
@@ -568,6 +571,8 @@ const CompensarPanel: React.FC<{
     }
   };
 
+  const [dataComp, setDataComp] = useState(getTodayStr());
+
   const confirmar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
     const v = Number(String(valor).replace(',', '.'));
@@ -582,6 +587,7 @@ const CompensarPanel: React.FC<{
         p_titulo_tipo: cliente ? 'RECEBER' : 'PAGAR',
         p_titulo: tituloId,
         p_valor: v,
+        p_data: dataComp,
       });
       if (error) {
         throw error;
@@ -637,6 +643,20 @@ const CompensarPanel: React.FC<{
               </option>
             ))}
           </select>
+        </div>
+        <div className="tauze-field-group">
+          <label className="tauze-label" htmlFor="data-compensacao">
+            Data do acerto
+          </label>
+          <input
+            id="data-compensacao"
+            type="date"
+            className="tauze-input"
+            min={a?.data ?? undefined}
+            max={getTodayStr()}
+            value={dataComp}
+            onChange={(e) => setDataComp(e.target.value)}
+          />
         </div>
         <div className="tauze-field-group">
           <label className="tauze-label">Valor a compensar (R$) *</label>

@@ -12,6 +12,7 @@ import {
   FileText,
   Clock,
   Trash2,
+  CalendarClock,
   Ban,
   Tag,
   ChevronRight,
@@ -42,6 +43,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { cancelarTitulo } from './cancelarTitulo';
+import { ProrrogarPanel } from './AccountsPayable/ProrrogarPanel';
 import { FinancialCalendarModal } from '../../components/Modals/FinancialCalendarModal';
 import { ReceivableFilterModal } from './components/ReceivableFilterModal';
 import './AccountsReceivable.css';
@@ -75,6 +77,8 @@ import { listarTitulosParaExportar } from '../../hooks/report-handlers/financeir
 
 export const AccountsReceivable: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, canCreate, insertPayload } = useFarmFilter();
+  const { farms } = useTenant();
+  const [tituloProrrogar, setTituloProrrogar] = useState<any>(null);
   const { confirm } = useConfirm();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -399,7 +403,14 @@ export const AccountsReceivable: React.FC = () => {
           }}
         >
           <Users size={14} color="#94a3b8" />
-          <span>{item.parceiros?.nome || item.parceiro || 'Geral'}</span>
+          <span>
+            {item.parceiros?.nome || item.parceiro || 'Geral'}
+            {isGlobalMode && (
+              <small style={{ display: 'block', color: '#94a3b8' }}>
+                {farms.find((f) => f.id === item.fazenda_id)?.name ?? 'Sem fazenda'}
+              </small>
+            )}
+          </span>
         </div>
       ),
       align: 'left' as const,
@@ -758,6 +769,16 @@ export const AccountsReceivable: React.FC = () => {
               )}
               {canWrite && estaEmAberto(item.status) && (
                 <button
+                  className="action-dot info"
+                  onClick={() => setTituloProrrogar(item)}
+                  title="Prorrogar vencimento"
+                  aria-label="Prorrogar vencimento"
+                >
+                  <CalendarClock size={18} />
+                </button>
+              )}
+              {canWrite && estaEmAberto(item.status) && (
+                <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
                   title="Editar"
@@ -911,6 +932,11 @@ export const AccountsReceivable: React.FC = () => {
         onClose={() => setIsCalendarOpen(false)}
         data={invoices}
         type="receivable"
+      />
+      <ProrrogarPanel
+        tipo="RECEBER"
+        titulo={tituloProrrogar}
+        onClose={() => setTituloProrrogar(null)}
       />
     </div>
   );

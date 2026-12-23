@@ -718,42 +718,20 @@ export const LCDPRPage: React.FC = () => {
         desejados: resultado.linhas,
       });
       if (modo !== 'conferir') {
-        if (modo === 'sincronizar') {
-          // órfãos saem; divergentes são regravados só nos campos que vêm do Financeiro
-          for (let i = 0; i < plano.orfaos.length; i += 100) {
-            const { error } = await supabase
-              .from('lcdpr_lancamentos')
-              .delete()
-              .eq('tenant_id', tenantId)
-              .in(
-                'id',
-                plano.orfaos.slice(i, i + 100).map((o) => o.id)
-              );
-            if (error) {
-              throw error;
-            }
-          }
-          for (const d of plano.divergentes) {
-            const { error } = await supabase
-              .from('lcdpr_lancamentos')
-              .update(d.patch)
-              .eq('id', d.id)
-              .eq('tenant_id', tenantId);
-            if (error) {
-              throw error;
-            }
-          }
-        }
-        if (plano.novos.length > 0) {
-          let { error } = await supabase.from('lcdpr_lancamentos').insert(plano.novos);
-          if (error && erroColunaAusente(error)) {
-            ({ error } = await supabase
-              .from('lcdpr_lancamentos')
-              .insert(plano.novos.map(removerColunasOpcionais)));
-          }
-          if (error) {
-            throw error;
-          }
+        // tudo numa transação: falha no meio não deixa o livro pela metade
+        const sincronizar = modo === 'sincronizar';
+        const gravar = (novos: any[]) =>
+          (supabase as any).rpc('lcdpr_sincronizar', {
+            p_tenant: tenantId,
+            p_orfaos: sincronizar ? plano.orfaos.map((o) => o.id) : [],
+            p_divergentes: sincronizar
+              ? plano.divergentes.map((d) => ({ id: d.id, patch: d.patch }))
+              : [],
+            p_novos: novos,
+          });
+        const { error } = await gravar(plano.novos);
+        if (error) {
+          throw error;
         }
       }
       return {
