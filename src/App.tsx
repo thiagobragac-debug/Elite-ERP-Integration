@@ -5,8 +5,10 @@ import {
   Route,
   Navigate,
   Outlet,
+  useLocation,
   useNavigate,
 } from 'react-router-dom';
+import { anotarUsuario, esquecerDestino, guardarDestino, lerDestino } from './lib/destinoAposLogin';
 import { Toaster } from 'react-hot-toast';
 import { useMetaDaRotaPublica } from './hooks/useMetaDaRotaPublica';
 
@@ -93,9 +95,26 @@ const ExecutiveDashboard = React.lazy(() =>
 
 // ── Root Index ────────────────────────────────────────────────────────────────
 
+/** Sem sessão: guarda a página pedida e leva ao login (RootIndex volta a ela). */
+function IrParaLogin() {
+  const { pathname, search, hash } = useLocation();
+  React.useEffect(() => {
+    guardarDestino(pathname + search + hash);
+  }, [pathname, search, hash]);
+  return <Navigate to="/login" replace />;
+}
+
 function RootIndex() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { isSuperAdmin, loading } = useSuperAdmin();
+  const uid = user?.id;
+  // lido uma vez ao entrar: depois de apagado, uma nova renderização não pode mandar para o painel
+  const [destino] = React.useState(() => (uid ? lerDestino(uid) : null));
+  React.useEffect(() => {
+    if (uid) {
+      esquecerDestino();
+    }
+  }, [uid]);
 
   if (!isAuthenticated) {
     return (
@@ -139,6 +158,9 @@ function RootIndex() {
     );
   }
 
+  if (destino) {
+    return <Navigate to={destino} replace />;
+  }
   if (isSuperAdmin) {
     return <Navigate to="/select-role" replace />;
   }
@@ -200,7 +222,13 @@ function AppContent() {
 // ── AppRoutes (inside Router — can use useNavigate) ───────────────────────────
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const uid = user?.id;
+  React.useEffect(() => {
+    if (uid) {
+      anotarUsuario(uid);
+    }
+  }, [uid]);
   useMetaDaRotaPublica(!isAuthenticated);
   const { toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -387,7 +415,7 @@ function AppRoutes() {
                   </SuperAdminGuard>
                 </MFAGuard>
               ) : (
-                <Navigate to="/login" replace />
+                <IrParaLogin />
               )
             }
           />
@@ -413,7 +441,7 @@ function AppRoutes() {
           >
             <Route index element={<RootIndex />} />
 
-            <Route element={isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />}>
+            <Route element={isAuthenticated ? <Outlet /> : <IrParaLogin />}>
               {/* Domain route modules */}
               {adminRoutes}
               {aprovacoesRoute}

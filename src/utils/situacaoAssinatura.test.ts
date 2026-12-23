@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { situacaoDaAssinatura } from './situacaoAssinatura';
+import { situacaoDaAssinatura, vigenciaDoPlano } from './situacaoAssinatura';
 
 const agora = new Date('2026-12-15T12:00:00Z');
 
@@ -51,5 +51,36 @@ describe('situacaoDaAssinatura (SAAS-22)', () => {
     expect(JSON.stringify(situacaoDaAssinatura({ plano: 'x', status: 'ativo' }))).not.toMatch(
       /vital/i
     );
+  });
+});
+
+describe('vigenciaDoPlano (UX-26)', () => {
+  const pendente = { status: 'pendente', due_date: '2026-12-18' };
+  it('no teste grátis conta até o fim do teste, mesmo com cobrança pendente', () => {
+    expect(
+      vigenciaDoPlano({
+        plano: 'Plano Prenhez (Trial 14 Dias)',
+        trialEndsAt: '2026-12-29T12:00:00Z',
+        faturas: [pendente],
+        agora,
+      })
+    ).toEqual({ dias: 14, legenda: 'Até o fim do teste grátis' });
+  });
+  it('plano pago conta até a renovação, mesmo com a data antiga do teste gravada', () => {
+    expect(
+      vigenciaDoPlano({
+        plano: 'Plano Cria',
+        trialEndsAt: '2026-12-29T12:00:00Z',
+        validoAte: '2027-01-14T12:00:00Z',
+        agora,
+      })
+    ).toEqual({ dias: 30, legenda: 'Até a renovação' });
+  });
+  it('cobrança cancelada não serve de data; a pendente serve', () => {
+    const cancelada = { status: 'cancelado', due_date: '2026-12-16' };
+    expect(vigenciaDoPlano({ plano: 'Plano Cria', faturas: [cancelada], agora }).dias).toBeNull();
+    expect(
+      vigenciaDoPlano({ plano: 'Plano Cria', faturas: [cancelada, pendente], agora }).dias
+    ).toBe(3);
   });
 });

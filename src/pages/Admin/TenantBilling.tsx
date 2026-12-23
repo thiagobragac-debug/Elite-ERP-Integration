@@ -58,7 +58,7 @@ import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
 import { mensagemAmigavel } from '../../utils/erros';
-import { situacaoDaAssinatura } from '../../utils/situacaoAssinatura';
+import { situacaoDaAssinatura, vigenciaDoPlano } from '../../utils/situacaoAssinatura';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 
 const corDoTom = (tom: 'ok' | 'aviso' | 'erro') =>
@@ -174,6 +174,7 @@ export const TenantBilling: React.FC = () => {
     storageBytes: 0 as number | null,
     storageLimit: 0,
     daysLeft: null as number | null,
+    legendaVigencia: 'Sem data de renovação',
     activeModules: '0/8',
     /** null = não foi possível contar */
     animalsCount: 0 as number | null,
@@ -586,22 +587,14 @@ export const TenantBilling: React.FC = () => {
         }
         const storageBytes = erroStorage ? null : Number(bytesMedidos) || 0;
 
-        // Calculate days left from settings
-        let days: number | null = null;
-        const periodEnd =
-          tenant.settings?.current_period_end ||
-          tenant.settings?.stripe_current_period_end ||
-          validadeDoServidor;
-        if (periodEnd) {
-          const diffTime = new Date(periodEnd as string).getTime() - Date.now();
-          days = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-        } else {
-          const pendingInvoice = (invoicesData || []).find((inv: any) => inv.status !== 'pago');
-          if (pendingInvoice && pendingInvoice.due_date) {
-            const diffTime = new Date(pendingInvoice.due_date).getTime() - Date.now();
-            days = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-          }
-        }
+        const vigencia = vigenciaDoPlano({
+          plano: (cicloData?.plano ?? tenant.plano) as string | null,
+          trialEndsAt: tenant.trial_ends_at as string | null | undefined,
+          validoAte: (tenant.settings?.current_period_end ||
+            tenant.settings?.stripe_current_period_end ||
+            validadeDoServidor) as string | null,
+          faturas: invoicesData,
+        });
 
         // Calculate active modules
         const tenantModules = Array.isArray(tenant.plan_details?.modules)
@@ -619,7 +612,8 @@ export const TenantBilling: React.FC = () => {
           usersLimit: uLimit,
           storageBytes,
           storageLimit: sLimit,
-          daysLeft: days,
+          daysLeft: vigencia.dias,
+          legendaVigencia: vigencia.legenda,
           activeModules: `${mainModulesCount}/${totalModules}`,
           animalsCount: erroAnimais ? null : (animaisUsados ?? 0),
           animalsLimit: aLimit,
@@ -638,6 +632,7 @@ export const TenantBilling: React.FC = () => {
           storageBytes: null,
           storageLimit: 0,
           daysLeft: null,
+          legendaVigencia: 'Sem data de renovação',
           activeModules: '0/8',
           animalsCount: null,
           animalsLimit: 0,
@@ -889,7 +884,7 @@ export const TenantBilling: React.FC = () => {
         <TauzeStatCard
           label="Vigência do plano"
           value={billingStats.daysLeft === null ? '—' : `${billingStats.daysLeft} dias`}
-          change={billingStats.daysLeft === null ? 'Sem data de renovação' : 'Até a renovação'}
+          change={billingStats.legendaVigencia}
           trend="down"
           icon={Clock}
           color={

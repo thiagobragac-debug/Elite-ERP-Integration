@@ -15,7 +15,16 @@ vi.mock('../../hooks/usePermissions', () => ({
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({ applyFarmFilter: (q: unknown) => q, activeTenantId: 't1' }),
 }));
-vi.mock('../../lib/supabase', () => ({ supabase: { from: vi.fn() } }));
+// A busca nos dados dispara 300 ms depois de digitar: a consulta simulada precisa responder (vazia) até o fim.
+vi.mock('../../lib/supabase', () => {
+  const q: Record<string, unknown> = {
+    then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok),
+  };
+  for (const m of ['select', 'eq', 'or', 'limit', 'is']) {
+    q[m] = () => q;
+  }
+  return { supabase: { from: () => q } };
+});
 
 // Mock contexts
 vi.mock('../../contexts/ThemeContext', () => ({
