@@ -1328,6 +1328,7 @@ export default function RomaneioManagement() {
 
       <div className="management-content">
         <ModernTable
+          mobileCards
           columns={columns}
           data={filteredData}
           loading={loading}

@@ -1168,6 +1168,7 @@ export const HealthManagement: React.FC = () => {
 
       <div className="management-content">
         <ModernTable
+          mobileCards
           emptyState={
             <EmptyState
               title="Nenhum registro sanitário"

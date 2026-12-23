@@ -1368,6 +1368,7 @@ export const NutritionManagement: React.FC = () => {
       <div className="management-content">
         {activeTab === 'DIETAS' ? (
           <ModernTable
+            mobileCards
             emptyState={
               error ? (
                 <EmptyState
@@ -1436,6 +1437,7 @@ export const NutritionManagement: React.FC = () => {
           />
         ) : activeTab === 'INSUMOS' ? (
           <ModernTable
+            mobileCards
             emptyState={
               <EmptyState
                 title="Nenhuma matéria prima cadastrada"
@@ -1553,6 +1555,7 @@ export const NutritionManagement: React.FC = () => {
               </span>
             </div>
             <ModernTable
+              mobileCards
               emptyState={
                 <EmptyState
                   title={
