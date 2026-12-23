@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fuel, Gauge, Timer } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { getTodayStr } from '../../utils/date';
@@ -380,11 +381,10 @@ export const CampoFrota: React.FC = () => {
           )}
           <label style={{ display: 'block', marginBottom: 12 }}>
             <span className="tauze-label">Litros</span>
-            <input
+            <CampoNumero
+              casas={2}
               className="tauze-input"
               style={{ minHeight: 52, fontSize: 22 }}
-              inputMode="decimal"
-              type="number"
               min="0"
               value={litros}
               onChange={(e) => setLitros(e.target.value)}
@@ -395,11 +395,10 @@ export const CampoFrota: React.FC = () => {
               {emKm ? 'Odômetro (km)' : 'Horímetro (h)'}
               {leituraAtual != null ? ` — última leitura: ${leituraAtual}` : ''}
             </span>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
               style={{ minHeight: 52, fontSize: 22 }}
-              inputMode="decimal"
-              type="number"
               min="0"
               value={leitura}
               onChange={(e) => setLeitura(e.target.value)}
@@ -475,11 +474,10 @@ export const CampoFrota: React.FC = () => {
           </label>
           <label style={{ display: 'block', marginBottom: 12 }}>
             <span className="tauze-label">Horas trabalhadas</span>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
               style={{ minHeight: 52, fontSize: 22 }}
-              inputMode="decimal"
-              type="number"
               min="0"
               value={horas}
               onChange={(e) => setHoras(e.target.value)}

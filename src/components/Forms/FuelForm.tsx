@@ -16,6 +16,7 @@ import {
   ChevronRight,
   MapPin,
 } from 'lucide-react';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
@@ -81,6 +82,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     initialState: INITIAL_FUEL_FORM,
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   const [activeEtapa, setActiveEtapa] = useState('contexto');
@@ -593,9 +595,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       </>
                     )}
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={1}
                     className="tauze-input"
-                    type="number"
                     placeholder="Ex: 4520"
                     value={formData.meter_value}
                     onChange={(e) => setFormData({ ...formData, meter_value: e.target.value })}

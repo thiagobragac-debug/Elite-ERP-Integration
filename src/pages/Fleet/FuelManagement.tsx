@@ -23,6 +23,7 @@ import {
   Gauge,
   FileText,
 } from 'lucide-react';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
@@ -154,11 +155,10 @@ const CorrigirAbastecimentoGuardado: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Leitura do medidor</label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.1"
               value={medidor}
               onChange={(e) => setMedidor(e.target.value)}
             />
@@ -166,11 +166,10 @@ const CorrigirAbastecimentoGuardado: React.FC<{
           {qtds.map((q, n) => (
             <div className="tauze-field-group" key={n}>
               <label className="tauze-label">Quantidade (item {n + 1})</label>
-              <input
+              <CampoNumero
+                casas={2}
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.1"
                 value={q}
                 onChange={(e) => setQtds((l) => l.map((x, i) => (i === n ? e.target.value : x)))}
               />

@@ -10,10 +10,12 @@ import { initAnalytics } from './lib/analytics';
 import { RootErrorBoundary } from './components/Feedback/RootErrorBoundary';
 import { initPwaUpdate } from './lib/pwaUpdate';
 import { instalarTradutorDeErros } from './lib/erroGlobal';
+import { protegerNumerosDaRoda } from './lib/rodaDoMouse';
 
 // Validar variáveis de ambiente antes de iniciar o app
 validateEnv();
 instalarTradutorDeErros();
+protegerNumerosDaRoda();
 
 // Inicializar Sentry para rastreamento de erros (apenas produção).
 // O SDK é carregado sob demanda (fora do bundle inicial); erros do intervalo ficam em buffer.

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import {
   Scale,
@@ -2217,12 +2218,11 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           }}
                         >
                           <div style={{ position: 'relative', width: '100%' }}>
-                            <input
-                              type="number"
-                              step="0.1"
+                            <CampoNumero
+                              casas={1}
                               className="no-spin"
                               id={`weight-input-${index}`}
-                              placeholder="0.00"
+                              placeholder="0,00"
                               value={row.newWeight}
                               onChange={(e) => handleWeightChange(index, e.target.value)}
                               onKeyDown={(e) => handleKeyDown(e, index)}

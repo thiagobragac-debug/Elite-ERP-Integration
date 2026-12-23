@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { calcularEncargos } from '../../utils/encargosFinanceiros';
 
 import { CheckCircle2, Calendar, Landmark, DollarSign, AlertCircle, Percent } from 'lucide-react';
+import { CampoMoeda } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -260,11 +261,9 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
               <DollarSign size={14} />{' '}
               {isPayable ? 'Valor pago agora (R$)' : 'Valor recebido agora (R$)'}
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder={`Deixe em branco para ${isPayable ? 'pagar' : 'receber'} tudo (${brl(Math.max(0, totalBruto - d))})`}
               value={valorPago}
               onChange={(e) => setValorPago(e.target.value)}
@@ -298,11 +297,9 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
                   </button>
                 ) : null;
               })()}
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 placeholder="0,00"
                 value={juros}
                 onChange={(e) => setJuros(e.target.value)}
@@ -312,11 +309,9 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
               <label className="tauze-label">
                 <Percent size={14} /> Desconto (R$)
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 placeholder="0,00"
                 value={desconto}
                 onChange={(e) => setDesconto(e.target.value)}

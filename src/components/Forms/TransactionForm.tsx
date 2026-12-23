@@ -15,6 +15,7 @@ import {
   MapPin,
   Landmark,
 } from 'lucide-react';
+import { CampoMoeda } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -402,11 +403,8 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Valor (R$) *
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
-              min="0.01"
               placeholder="0,00"
               value={formData.value}
               disabled={travado}
