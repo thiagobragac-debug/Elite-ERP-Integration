@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { descreveProxima, type ItemPlano } from '../../utils/manutencaoFrota';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
+import { AvisosNoAparelho } from './AvisosNoAparelho';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -574,6 +575,8 @@ export const NotificationCenter: React.FC = () => {
                 </button>
               )}
             </div>
+
+            <AvisosNoAparelho tenantId={activeTenantId} />
 
             {/* List */}
             <div style={{ maxHeight: '400px', overflowY: 'auto' }}>

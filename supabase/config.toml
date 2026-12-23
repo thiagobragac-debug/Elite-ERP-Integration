@@ -33,3 +33,7 @@ verify_jwt = false
 # PCT-37 (UX-11): chamada por sistemas externos com a chave x-api-key (validada dentro da função), sem login de usuário.
 [functions.api-v1]
 verify_jwt = false
+
+# Aviso diário de carência/estoque/revisão: só o agendador do banco chama (segredo x-cron-key).
+[functions.alertas-operacionais-push]
+verify_jwt = false
