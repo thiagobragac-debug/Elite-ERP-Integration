@@ -35,7 +35,9 @@ const DRAFT_PREFIX = 'tauze_draft_';
 export function hasDraftForKey(key: string): boolean {
   try {
     const raw = sessionStorage.getItem(`${DRAFT_PREFIX}${key}`);
-    if (!raw) return false;
+    if (!raw) {
+      return false;
+    }
     const { data } = JSON.parse(raw);
     return hasContent(data);
   } catch {
@@ -50,7 +52,9 @@ export function hasDraftForKey(key: string): boolean {
 export function hasDraftForFullKey(fullKey: string): boolean {
   try {
     const raw = sessionStorage.getItem(fullKey);
-    if (!raw) return false;
+    if (!raw) {
+      return false;
+    }
     const { data } = JSON.parse(raw);
     return hasContent(data);
   } catch {
@@ -73,7 +77,7 @@ export interface UseFormDraftOptions<T> {
   isEditMode?: boolean;
   /**
    * Desativa toda a lógica de draft para formulários transacionais
-   * (ex: RelocateForm, AssignAnimalForm). Default: true
+   * (ex: RelocateForm, AssignToLoteForm). Default: true
    */
   enabled?: boolean;
 }
@@ -89,11 +93,19 @@ export interface UseFormDraftReturn<T> {
 
 /** Verifica se o objeto tem ao menos um campo preenchido pelo usuário */
 function hasContent<T>(data: T): boolean {
-  if (!data || typeof data !== 'object') return false;
+  if (!data || typeof data !== 'object') {
+    return false;
+  }
   return Object.values(data as Record<string, unknown>).some((v) => {
-    if (v === null || v === undefined || v === '' || v === false) return false;
-    if (typeof v === 'number') return v !== 0;
-    if (Array.isArray(v)) return v.length > 0;
+    if (v === null || v === undefined || v === '' || v === false) {
+      return false;
+    }
+    if (typeof v === 'number') {
+      return v !== 0;
+    }
+    if (Array.isArray(v)) {
+      return v.length > 0;
+    }
     return true;
   });
 }
@@ -139,7 +151,9 @@ export function useFormDraft<T>({
 
     // Em modo edição: o componente pai gerencia a inicialização com os dados
     // existentes. O hook não interfere para não sobrescrever initialData.
-    if (!enabled || isEditMode) return;
+    if (!enabled || isEditMode) {
+      return;
+    }
 
     try {
       const raw = sessionStorage.getItem(storageKey);
@@ -265,9 +279,13 @@ export function useFormDraft<T>({
 
   // ── Auto-save com debounce ───────────────────────────────────────────────
   useEffect(() => {
-    if (!isOpen || !enabled || isEditMode) return;
+    if (!isOpen || !enabled || isEditMode) {
+      return;
+    }
     // Sem nada digitado (só valores padrão) não há o que guardar
-    if (!hasContent(formData) || isSameAsInitial(formData, initialStateRef.current)) return;
+    if (!hasContent(formData) || isSameAsInitial(formData, initialStateRef.current)) {
+      return;
+    }
 
     const timeout = setTimeout(() => {
       saveTimerRef.current = null;

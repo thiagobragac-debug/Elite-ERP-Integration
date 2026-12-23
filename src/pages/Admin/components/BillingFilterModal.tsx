@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Filter, Check, CreditCard, Calendar, Shield, DollarSign } from 'lucide-react';
+import { X, Filter, Check, CreditCard, Calendar, DollarSign } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';

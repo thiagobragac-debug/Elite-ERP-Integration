@@ -15,27 +15,20 @@
  * Usamos Record<string, unknown> em vez de `any` para forçar acessos
  * explícitos com coerção de tipo (Number(), String(), etc.).
  */
-export type DbRecord = Record<string, unknown>;
+type DbRecord = Record<string, unknown>;
 
 /**
  * Alias para a API de query do Supabase.
  * Evita depender do tipo exato do Supabase que pode mudar entre versões.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type SupabaseQuery = any;
+type SupabaseQuery = any;
 
 // ─── Constantes ──────────────────────────────────────────────
-export const REPORT_TIMEOUT_MS = 30_000;
+const REPORT_TIMEOUT_MS = 30_000;
 
-export const PENDING_STATUSES = ['PENDENTE', 'pendente', 'aberto', 'ABERTO'] as const;
-export const PAID_STATUSES = [
-  'PAGO',
-  'pago',
-  'LIQUIDADO',
-  'liquidado',
-  'RECEBIDO',
-  'recebido',
-] as const;
+const PENDING_STATUSES = ['PENDENTE', 'pendente', 'aberto', 'ABERTO'] as const;
+const PAID_STATUSES = ['PAGO', 'pago', 'LIQUIDADO', 'liquidado', 'RECEBIDO', 'recebido'] as const;
 
 // ─── Formatação de datas (pt-BR) ─────────────────────────────
 
@@ -151,7 +144,7 @@ export const withTimeout = <T>(
 
 // ─── Sparkline ───────────────────────────────────────────────
 
-export interface SparklinePoint {
+interface SparklinePoint {
   value: number;
   label: string;
 }

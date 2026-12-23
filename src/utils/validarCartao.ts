@@ -1,7 +1,7 @@
 // Conferência dos dados do cartão ANTES de enviar: erro de digitação aparece na hora, em português,
 // sem ir ao processador de pagamento. Nada aqui é enviado nem guardado.
 
-export interface CartaoDigitado {
+interface CartaoDigitado {
   numero: string;
   nome: string;
   validade: string; // MM/AA

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 
-export interface CepeaLiveData {
+interface CepeaLiveData {
   valor: string; // ex: "348,30"
   valorNum: number; // ex: 348.30
   data: string; // ex: "27/05/2026" (vinda da CEPEA)

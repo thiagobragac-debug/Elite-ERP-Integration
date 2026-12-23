@@ -73,7 +73,7 @@ export interface ItemDoLote {
   quantidade: string;
 }
 
-export interface ProdutoAplicado {
+interface ProdutoAplicado {
   produto_id: string;
   quantidade: number;
   deposito_id: string | null;

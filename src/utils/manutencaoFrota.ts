@@ -78,7 +78,7 @@ export function osAtiva(valor?: string | null): boolean {
 }
 
 // ── Tipo da ordem de serviço ─────────────────────────────────────────────────
-export type TipoOS = 'preventiva' | 'corretiva';
+type TipoOS = 'preventiva' | 'corretiva';
 
 export const TIPOS_OS: { id: TipoOS; rotulo: string }[] = [
   { id: 'preventiva', rotulo: 'Preventiva' },
@@ -108,9 +108,9 @@ export function rotuloTipoOS(valor?: string | null): string {
 }
 
 // ── Situação da máquina ──────────────────────────────────────────────────────
-export type StatusMaquina = 'active' | 'maintenance' | 'broken' | 'reforming' | 'inactive';
+type StatusMaquina = 'active' | 'maintenance' | 'broken' | 'reforming' | 'inactive';
 
-export const STATUS_MAQUINA: { id: StatusMaquina; rotulo: string; classe: string }[] = [
+const STATUS_MAQUINA: { id: StatusMaquina; rotulo: string; classe: string }[] = [
   { id: 'active', rotulo: 'Operacional', classe: 'active' },
   { id: 'maintenance', rotulo: 'Em manutenção', classe: 'warning' },
   { id: 'broken', rotulo: 'Quebrada', classe: 'stopped' },
@@ -229,7 +229,7 @@ const dataBR = (iso?: string | null) => {
 };
 
 /** "30 dias" / "6 meses" / "2 anos" (meses de 30 dias, como o formulário grava). */
-export function descreveDias(dias: number): string {
+function descreveDias(dias: number): string {
   if (dias % 365 === 0 || dias % 360 === 0) {
     const anos = Math.round(dias / 365);
     return `${anos} ${anos === 1 ? 'ano' : 'anos'}`;

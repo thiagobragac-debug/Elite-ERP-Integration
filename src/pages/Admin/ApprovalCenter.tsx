@@ -1,21 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle,
   XCircle,
   Clock,
-  AlertTriangle,
   FileText,
   DollarSign,
   ShoppingCart,
   Plus,
-  Settings,
   Shield,
   Layers,
   Search,
   Filter,
-  CheckCircle2,
   List as ListIcon,
   LayoutGrid,
   Eye,

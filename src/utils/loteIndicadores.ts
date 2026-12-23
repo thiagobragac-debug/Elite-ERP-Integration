@@ -4,9 +4,9 @@
  */
 import { addDaysISO, daysBetween, projectDaysToTarget } from './zootecnia';
 
-export type NivelAlerta = 'danger' | 'warning' | 'info';
+type NivelAlerta = 'danger' | 'warning' | 'info';
 
-export interface AlertaLote {
+interface AlertaLote {
   nivel: NivelAlerta;
   texto: string;
 }
@@ -26,7 +26,7 @@ export interface InsumosLote {
   animais_em_carencia: number;
 }
 
-export interface IndicadoresLote {
+interface IndicadoresLote {
   gmd_real: number | null;
   dias_em_uso: number | null;
   dias_restantes: number | null;
@@ -36,11 +36,11 @@ export interface IndicadoresLote {
 }
 
 /** GMD real abaixo de 85% da meta já é alerta (faixa usual de tolerância de campo). */
-export const TOLERANCIA_GMD = 0.85;
+const TOLERANCIA_GMD = 0.85;
 /** Dias de folga entre o fim previsto e a projeção antes de alertar. */
-export const FOLGA_PROJECAO_DIAS = 7;
+const FOLGA_PROJECAO_DIAS = 7;
 /** Janela (dias) para avisar que o ciclo está terminando. */
-export const AVISO_FIM_CICLO_DIAS = 7;
+const AVISO_FIM_CICLO_DIAS = 7;
 
 const ORDEM: Record<NivelAlerta, number> = { danger: 0, warning: 1, info: 2 };
 
@@ -121,9 +121,15 @@ export function calcularIndicadoresLote(l: InsumosLote, hoje: string): Indicador
     }
 
     const faltando: string[] = [];
-    if (cap <= 0) faltando.push('capacidade');
-    if (gmdAlvo <= 0) faltando.push('meta de GMD');
-    if (alvo <= 0) faltando.push('peso-alvo');
+    if (cap <= 0) {
+      faltando.push('capacidade');
+    }
+    if (gmdAlvo <= 0) {
+      faltando.push('meta de GMD');
+    }
+    if (alvo <= 0) {
+      faltando.push('peso-alvo');
+    }
     if (faltando.length > 0) {
       alertas.push({ nivel: 'info', texto: `Cadastro incompleto: defina ${faltando.join(', ')}` });
     }

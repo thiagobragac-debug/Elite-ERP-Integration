@@ -3,7 +3,6 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { supabase } from '../../lib/supabase';
 import { Search, Briefcase, Edit2, Trash2 } from 'lucide-react';
-import { useServerPagination } from '../../hooks/useServerPagination';
 import { useTenant } from '../../contexts/TenantContext';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { SidePanel } from '../../components/Layout/SidePanel';

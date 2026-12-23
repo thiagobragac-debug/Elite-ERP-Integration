@@ -1,7 +1,7 @@
 import { tipoPadraoDaCategoria } from '../constants/sanidade';
 
 /** Etapa de protocolo como a tela a monta (D0, D30...). */
-export interface EtapaProtocolo {
+interface EtapaProtocolo {
   day: number;
   product?: string | null;
   produto_id?: string | null;
@@ -54,7 +54,7 @@ export const tipoDaEtapa = (etapa: EtapaProtocolo, categoria?: string | null): s
   (etapa.tipo && String(etapa.tipo).trim()) || tipoPadraoDaCategoria(categoria);
 
 /** Modelo de calendário sugerido (D-08): vem INATIVO e marcado para o veterinário revisar. */
-export interface ModeloCalendarioItem {
+interface ModeloCalendarioItem {
   nome: string;
   titulo_busca: string;
   tipo: string;

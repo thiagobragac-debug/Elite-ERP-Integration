@@ -38,7 +38,6 @@
     "src/**/*.spec.tsx",
     "src/**/*.spec.ts",
     "src/__tests__/**",
-    "src/__mocks__/**",
-    "src/database/**/*.ts"
+    "src/__mocks__/**"
   ]
 }

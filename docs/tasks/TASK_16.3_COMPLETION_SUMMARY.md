@@ -173,7 +173,7 @@ LIMIT 100;
 ## Files Created
 
 ```
-src/database/migrations/
+database/migrations/
 ├── 005_inventory_purchasing_indexes.sql      (Main migration)
 ├── verify-inventory-purchasing-indexes.sql   (Verification script)
 ├── QUICK_START_TASK_16.3.md                 (User guide)

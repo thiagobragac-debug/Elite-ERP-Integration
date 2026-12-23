@@ -39,7 +39,7 @@ const variantesDoNome = (nome: string): string[] => {
   return base.flatMap((n) => [n, comAliasDeModulo(n)].filter((x): x is string => !!x));
 };
 
-export interface OpcoesPlanoModulo {
+interface OpcoesPlanoModulo {
   /** Telas que o cadastro de planos conhece ("Módulo:Tela"). Padrão: SAAS_MODULES. */
   telasConhecidas?: Set<string>;
 }

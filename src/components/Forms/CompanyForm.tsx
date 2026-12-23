@@ -1,12 +1,10 @@
 import { showValidationAlert } from '../../utils/validationAlert';
-import toast from 'react-hot-toast';
 import React, { useState } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { useTenant } from '../../contexts/TenantContext';
 import {
   Building2,
   FileText,
-  MapPin,
   ShieldCheck,
   Mail,
   Phone,
@@ -111,7 +109,9 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
   const isMatriz = tipoUnidade === 'matriz';
 
   React.useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
 
     setFormData({
       name: initialData.razao_social || initialData.nome || initialData.name || '',

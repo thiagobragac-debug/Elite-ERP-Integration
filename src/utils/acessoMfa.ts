@@ -11,7 +11,7 @@ export type NivelAal = 'aal1' | 'aal2' | null | undefined;
 
 export type DecisaoMfa = 'liberar' | 'desafio' | 'cadastro';
 
-export interface EntradaMfa {
+interface EntradaMfa {
   /** Papel no perfil (profiles.role) — não o `user_metadata`. */
   papel?: string | null;
   /** Nível atual da sessão. */

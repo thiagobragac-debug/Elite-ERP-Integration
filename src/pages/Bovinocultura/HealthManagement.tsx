@@ -12,22 +12,18 @@ import {
   ScanLine,
   Calendar,
   FlaskConical,
-  Clock,
   Trash2,
   Edit3,
-  Activity,
   CheckCircle2,
   Search,
   Filter,
   ClipboardList,
   Stethoscope,
-  ChevronRight,
   History,
   FileText,
   CalendarCheck,
 } from 'lucide-react';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';

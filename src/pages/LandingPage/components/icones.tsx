@@ -133,9 +133,6 @@ const TRACOS: Record<string, React.ReactNode> = {
     </>
   ),
 };
-
-export type NomeIcone = keyof typeof TRACOS;
-
 export const Icone: React.FC<{ nome: string; tamanho?: number; espessura?: number }> = ({
   nome,
   tamanho = 22,

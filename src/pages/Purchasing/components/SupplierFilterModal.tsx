@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  Star,
-  Building2,
-  Briefcase,
-  DollarSign,
-  MapPin,
-  Calendar,
-} from 'lucide-react';
+import { X, Check, Building2, Briefcase, DollarSign } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 

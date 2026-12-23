@@ -7,7 +7,7 @@
  * deixa o item como RECUSADO (continua guardado, com o motivo); sessão vencida, servidor fora e
  * limite de requisições deixam como PENDENTE e param o envio. Só o usuário descarta.
  */
-export type SituacaoFila = 'PENDENTE' | 'RECUSADO';
+type SituacaoFila = 'PENDENTE' | 'RECUSADO';
 
 export interface ItemFilaOffline<T = Record<string, unknown>> {
   id: string;
@@ -86,7 +86,7 @@ export const ehChaveDuplicada = (err: any): boolean =>
   err?.code === '23505' || String(err?.message || '').includes('duplicate key');
 
 /** Falha de rede (sem resposta do servidor), não erro de regra de negócio. */
-export const ehFalhaDeRede = (err: any): boolean => {
+const ehFalhaDeRede = (err: any): boolean => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return true;
   }
@@ -100,9 +100,9 @@ export const ehFalhaDeRede = (err: any): boolean => {
   );
 };
 
-export type TipoErroFila = 'ENTREGUE' | 'REDE' | 'SESSAO' | 'TEMPORARIO' | 'RECUSADO';
+type TipoErroFila = 'ENTREGUE' | 'REDE' | 'SESSAO' | 'TEMPORARIO' | 'RECUSADO';
 
-export interface ClasseErroFila {
+interface ClasseErroFila {
   tipo: TipoErroFila;
   mensagem: string;
 }
@@ -163,7 +163,7 @@ export function classificarErro(err: any): ClasseErroFila {
   return { tipo: 'TEMPORARIO', mensagem: texto };
 }
 
-export interface ResultadoEnvioFila {
+interface ResultadoEnvioFila {
   enviados: number;
   recusados: number;
   /** o envio parou antes do fim (sem rede, sessão vencida, servidor fora) */

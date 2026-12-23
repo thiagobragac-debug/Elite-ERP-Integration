@@ -1,6 +1,6 @@
 /** Histórico de tratos (NUT-08): período padrão e linhas de exportação. */
 
-export interface TratoHistoricoLinha {
+interface TratoHistoricoLinha {
   trato_id?: string | null;
   data_consumo: string;
   quantidade_kg: number | string | null;

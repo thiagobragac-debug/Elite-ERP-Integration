@@ -20,9 +20,9 @@ import {
 } from 'lucide-react';
 import { planoTemModulo } from '../../utils/planModules';
 
-export type CategoriaRelatorio = 'livestock' | 'finance' | 'fleet' | 'supply' | 'sales' | 'gov';
+type CategoriaRelatorio = 'livestock' | 'finance' | 'fleet' | 'supply' | 'sales' | 'gov';
 
-export interface RelatorioCatalogo {
+interface RelatorioCatalogo {
   id: string;
   title: string;
   category: CategoriaRelatorio;

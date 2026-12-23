@@ -6,7 +6,7 @@
 
 import { RELACAO_TOURO_VACA_PADRAO } from '../constants/livestock';
 
-export interface Inseminacao {
+interface Inseminacao {
   id: string;
   data: string;
   touro: string | null;
@@ -67,15 +67,15 @@ export interface TouroEstacao {
   data_saida: string | null;
 }
 
-export interface PeriodoEstacao {
+interface PeriodoEstacao {
   data_inicio: string;
   data_fim: string;
 }
 
 /** Um ciclo estral: quem saiu por venda ou morte antes disso não teve chance de emprenhar. */
-export const DIAS_MINIMOS_EXPOSICAO = 21;
+const DIAS_MINIMOS_EXPOSICAO = 21;
 /** Sem toque até aqui depois do fim da estação, a matriz entra na lista de falhadas. */
-export const DIAS_TOQUE_FINAL = 60;
+const DIAS_TOQUE_FINAL = 60;
 /** Antes disso a IATF ainda pode estar esperando diagnóstico e não conta como falha. */
 const DIAS_AGUARDA_DIAGNOSTICO_IA = 60;
 /** Gestação mais longa plausível; passou disso sem parto, a prenhez se perdeu. */
@@ -104,7 +104,7 @@ const dia = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +i
 export const diasEntre = (de: string, ate: string) => Math.round((dia(ate) - dia(de)) / 86400000);
 
 /** Último toque positivo, ou parto/aborto que prova a prenhez mesmo sem toque. */
-export function estaPrenhaNaEstacao(f: FatoMatriz): boolean {
+function estaPrenhaNaEstacao(f: FatoMatriz): boolean {
   if (f.parto_data && f.parto_resultado !== 'Aborto') {
     return true;
   }
@@ -155,7 +155,7 @@ const media = (num: number, den: number): Razao => ({
   valor: den > 0 ? num / den : null,
 });
 
-export interface ResumoEstacao {
+interface ResumoEstacao {
   expostas: number;
   prenhas: number;
   prenhasIatf: number;
@@ -339,7 +339,7 @@ export function ordemDeParto(f: FatoMatriz): string {
   return /^vaca/i.test(f.categoria ?? '') ? 'Vaca sem parto lançado' : 'Novilha';
 }
 
-export interface LinhaQuebra {
+interface LinhaQuebra {
   grupo: string;
   expostas: number;
   prenhez: Razao;
@@ -375,7 +375,7 @@ export function quebraPorGrupo(
     .sort((a, b) => b.expostas - a.expostas || a.grupo.localeCompare(b.grupo));
 }
 
-export interface LinhaConcepcao {
+interface LinhaConcepcao {
   grupo: string;
   inseminacoes: number;
   concepcao: Razao;
@@ -401,7 +401,7 @@ export function concepcaoPor(
     .sort((a, b) => b.inseminacoes - a.inseminacoes || a.grupo.localeCompare(b.grupo));
 }
 
-export interface RelacaoTouroVaca {
+interface RelacaoTouroVaca {
   lote: string;
   femeas: number;
   touros: number;

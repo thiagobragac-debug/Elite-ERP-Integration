@@ -124,7 +124,7 @@ export interface DadosFrete {
   confirma_outro_frete?: boolean;
 }
 
-export interface CpvMes {
+interface CpvMes {
   mes: string;
   animais_baixados: number;
   maquinario_vendidos: number;

@@ -3,7 +3,6 @@ import { TIPOS_MANEJO } from '../../../constants/sanidade';
 import {
   X,
   Filter,
-  Check,
   ShieldCheck,
   AlertCircle,
   Calendar,

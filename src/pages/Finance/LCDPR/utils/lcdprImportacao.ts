@@ -46,7 +46,7 @@ export const numeroDocumento = (v: unknown): string | null => {
 };
 
 /** Colunas que só existem depois da migration 20261209110000 (a tela tolera a ausência). */
-export const COLUNAS_OPCIONAIS_LANCAMENTO = ['tipo_documento', 'tipo_lanc'] as const;
+const COLUNAS_OPCIONAIS_LANCAMENTO = ['tipo_documento', 'tipo_lanc'] as const;
 
 export const removerColunasOpcionais = <T extends Row>(payload: T): T => {
   const copia: Row = { ...payload };
@@ -85,7 +85,7 @@ export const dataCaixa = (valor: string | null | undefined): string | null => {
   }).format(d);
 };
 
-export interface ImportacaoParams {
+interface ImportacaoParams {
   tenantId: string;
   ano: number;
   receber: Row[];
@@ -115,7 +115,7 @@ export interface ImportacaoParams {
   opcoes?: OpcoesImportacao;
 }
 
-export interface OpcoesImportacao {
+interface OpcoesImportacao {
   /** natureza (2 dígitos) dos adiantamentos em dinheiro recebidos de clientes */
   naturezaAdiantReceita?: string;
   /** natureza (2 dígitos) dos adiantamentos em dinheiro pagos a fornecedores */
@@ -139,7 +139,7 @@ export interface OpcoesImportacao {
   financiamento?: 'SO_JUROS' | 'PARCELA_INTEIRA' | 'NAO_LANCAR';
 }
 
-export interface ImportacaoResultado {
+interface ImportacaoResultado {
   linhas: Row[];
   duplicados: number;
   semDataPagamento: number;

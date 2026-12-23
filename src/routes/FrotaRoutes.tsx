@@ -1,8 +1,8 @@
 import React from 'react';
 import { Route, Outlet } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
+import { S } from './carregando';
 
 const FleetDashboard = React.lazy(() =>
   import('../pages/Fleet/FleetDashboard').then((m) => ({ default: m.FleetDashboard }))
@@ -19,11 +19,6 @@ const CampoFrota = React.lazy(() =>
 const MaintenanceManagement = React.lazy(() =>
   import('../pages/Fleet/MaintenanceManagement').then((m) => ({ default: m.MaintenanceManagement }))
 );
-
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
-
 export const frotaRoutes = (
   <Route
     path="frota"

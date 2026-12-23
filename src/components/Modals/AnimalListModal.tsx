@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { X, Search, Beef, Scale } from 'lucide-react';
+import { Search, Beef, Scale } from 'lucide-react';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';

@@ -25,9 +25,9 @@ export type { ScaleBrand, CustomScaleExpr, DiagLinha };
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export type ScaleConnectionType = 'BLUETOOTH' | 'USB';
-export type ScaleStatus = 'IDLE' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
+type ScaleStatus = 'IDLE' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
-export interface ScaleState {
+interface ScaleState {
   status: ScaleStatus;
   brand: ScaleBrand;
   connectionType: ScaleConnectionType;
@@ -72,7 +72,6 @@ type ScaleAction =
 //   Char (notify):  0000ffe1-0000-1000-8000-00805f9b34fb
 
 const NORDIC_UART_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const NORDIC_UART_TX_CHAR = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // write
 const NORDIC_UART_RX_CHAR = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // notify (scale → browser)
 const GALLAGHER_SERVICE = '0000ffe0-0000-1000-8000-00805f9b34fb';
 const GALLAGHER_CHAR = '0000ffe1-0000-1000-8000-00805f9b34fb';
@@ -164,9 +163,9 @@ export function makeLineBuffer(onLine: (line: string) => void): (chunk: string) 
 // consecutivas dentro da tolerância, e só declara de novo quando o peso se afasta
 // do último estável (entrou outro animal) — o mesmo animal não é lançado duas vezes.
 
-export const STABLE_READINGS = 3;
-export const STABLE_TOLERANCE_KG = 0.2;
-export const STABLE_REARM_KG = 2;
+const STABLE_READINGS = 3;
+const STABLE_TOLERANCE_KG = 0.2;
+const STABLE_REARM_KG = 2;
 
 export function createStabilityDetector(
   readings = STABLE_READINGS,
@@ -269,7 +268,7 @@ function reducer(state: ScaleState, action: ScaleAction): ScaleState {
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
-export interface ScaleContextValue {
+interface ScaleContextValue {
   state: ScaleState;
   setBrand: (brand: ScaleBrand) => void;
   setConnectionType: (type: ScaleConnectionType) => void;

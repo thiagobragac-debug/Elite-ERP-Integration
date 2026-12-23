@@ -59,7 +59,7 @@ function formatPlural(count: number, singular: string, plural: string) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
 
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { UsageLog } from './components/UsageLog';
 import { Freights } from './components/Freights';
 import { Operators } from './components/Operators';
@@ -80,11 +80,7 @@ import {
   Search,
   Filter,
   AlertCircle,
-  ChevronRight,
-  Wrench,
-  Fuel,
   Activity,
-  Calendar,
   Trash2,
   PackageX,
   Undo2,
@@ -101,21 +97,18 @@ import {
   CheckCircle,
   KanbanSquare,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { buscarTodasAsLinhas } from './utils/buscarTodas';
 import { supabase } from '../../lib/supabase';
-import { useTenant } from '../../contexts/TenantContext';
 import { MachineForm } from '../../components/Forms/MachineForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
-import { formatNumber } from '../../utils/format';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { FleetFilterModal } from './components/FleetFilterModal';
-import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
@@ -149,7 +142,6 @@ export const FleetManagement: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
-  const navigate = useNavigate();
   // a barreira real é o servidor; aqui só se esconde o que o perfil não pode fazer
   const { can } = usePermissions();
   const podeEscrever = can('frota', 'write');

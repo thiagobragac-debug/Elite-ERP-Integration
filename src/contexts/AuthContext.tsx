@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, type ReactNode, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { lerSessaoGuardada, semRede } from '../lib/contaOffline';
-import { AuthError, type User as SupabaseUser } from '@supabase/supabase-js';
-import { setUserContext, clearSentryContext, isSentryEnabled, loadSentry } from '../lib/sentry';
+import { AuthError } from '@supabase/supabase-js';
+import { clearSentryContext, isSentryEnabled, loadSentry } from '../lib/sentry';
 import { resetUser } from '../lib/analytics';
 import { limparCachesDeLeitura } from '../lib/limparCachesDeLeitura';
 

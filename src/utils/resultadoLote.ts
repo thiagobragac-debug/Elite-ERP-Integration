@@ -6,8 +6,8 @@
  * @ = 15 kg de carcaça. Rendimento de saída = parâmetro `rendimentoCarcaca` (padrão 52%); o de entrada é 4 p.p. menor.
  */
 
-export const KG_POR_ARROBA_CARCACA = 15;
-export const DIFERENCA_RENDIMENTO_ENTRADA_PP = 4;
+const KG_POR_ARROBA_CARCACA = 15;
+const DIFERENCA_RENDIMENTO_ENTRADA_PP = 4;
 
 /** Formato devolvido por `resultado_lote()` (campos monetários e de @ chegam como número ou texto numérico). */
 export interface ResultadoLote {

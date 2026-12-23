@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { isModifierPressed } from '../utils/keyboard';
 
-export interface GlobalShortcut {
+interface GlobalShortcut {
   key: string;
   action: () => void;
   requireModifier?: boolean;

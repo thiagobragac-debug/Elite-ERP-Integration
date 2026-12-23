@@ -42,7 +42,7 @@ export function converterParaContrato(
   return a && b ? (qtd * a) / b : null;
 }
 
-export interface TermosEntrega {
+interface TermosEntrega {
   contratado: number;
   entregue: number;
   toleranciaPct?: number | null;
@@ -52,7 +52,7 @@ export interface TermosEntrega {
   hoje: string; // YYYY-MM-DD
 }
 
-export interface SituacaoEntrega {
+interface SituacaoEntrega {
   saldo: number;
   dentroDaTolerancia: boolean;
   /** Janela vencida com saldo fora da tolerância. */

@@ -1,38 +1,27 @@
 import { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   TrendingUp,
-  TrendingDown,
   Calendar,
-  Download,
-  Plus,
-  Wallet,
   ArrowUpRight,
   ArrowDownLeft,
-  PieChart,
   Eye,
   FileText,
-  ChevronRight,
   Search,
   Zap,
-  Building2,
   Filter,
   Activity,
   Target,
   Sparkles,
   Edit3,
-  Layers,
-  BarChart3,
-  Clock,
   AlertTriangle,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { TransactionForm } from '../../components/Forms/TransactionForm';
 import { ModernTable } from '../../components/DataTable/ModernTable';

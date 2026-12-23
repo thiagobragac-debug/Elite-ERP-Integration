@@ -24,7 +24,7 @@ export interface DadosPagamento {
   situacao?: 'processando' | 'pago';
 }
 
-export interface EnderecoDigitado {
+interface EnderecoDigitado {
   cep: string;
   rua: string;
   numero: string;
@@ -58,7 +58,7 @@ export async function buscarCep(
   }
 }
 
-export interface DadosCartao {
+interface DadosCartao {
   numero: string;
   nome: string;
   mes: string;
@@ -206,7 +206,7 @@ export async function simularTrocaDePlano(
   return data as SimulacaoTroca;
 }
 
-export interface ResultadoTroca {
+interface ResultadoTroca {
   tipo: TipoTroca;
   mensagem: string;
   vigencia: string | null;
@@ -272,7 +272,7 @@ export async function simularAddon(
   return data as SimulacaoAddon;
 }
 
-export interface ResultadoAddon {
+interface ResultadoAddon {
   acao: AcaoAddon;
   tipo: TipoAddon | null;
   mensagem: string;

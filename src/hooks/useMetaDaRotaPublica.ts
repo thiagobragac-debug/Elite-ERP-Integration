@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 /** Título e canonical das páginas públicas (LAN-15). Fora delas, o título segue o que o sistema define. */
-export const META_ROTAS_PUBLICAS: Record<string, string> = {
+const META_ROTAS_PUBLICAS: Record<string, string> = {
   '/': 'Software de gestão de fazenda e pecuária de corte | Tauze ERP',
   '/login': 'Entrar | Tauze ERP',
   '/cadastro': 'Criar conta e testar grátis | Tauze ERP',

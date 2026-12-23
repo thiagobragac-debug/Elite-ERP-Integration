@@ -4,7 +4,7 @@
  * Saldo na data = valor (se já existia) - compensações feitas até a data e não estornadas.
  * Adiantamento cancelado não entra (foi desfeito no extrato).
  */
-export interface AdiantamentoPos {
+interface AdiantamentoPos {
   id: string;
   tipo: 'CLIENTE' | 'FORNECEDOR';
   origem: string;
@@ -15,14 +15,14 @@ export interface AdiantamentoPos {
   parceiro?: { nome?: string | null; cnpj_cpf?: string | null } | null;
 }
 
-export interface CompensacaoPos {
+interface CompensacaoPos {
   adiantamento_id: string;
   valor: number | string;
   data: string;
   estornada: boolean;
 }
 
-export interface LinhaPosicao {
+interface LinhaPosicao {
   Tipo: string;
   Parceiro: string;
   Documento: string;

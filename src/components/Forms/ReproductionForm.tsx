@@ -6,17 +6,14 @@ import { motion } from 'framer-motion';
 import {
   Heart,
   Baby,
-  Thermometer,
   Activity,
   Calendar,
-  Layers,
   Beef,
   FileText,
   Hash,
   AlertTriangle,
   CalendarDays,
   Target,
-  ChevronDown,
   CheckCircle2,
   Syringe,
   ChevronRight,
@@ -34,7 +31,6 @@ import {
   novaCria,
   type CriaParto,
 } from '../../pages/Bovinocultura/components/CriasDoParto';
-import { DateInput } from '../../components/Form/DateInput';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -669,8 +665,6 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const reproductionStats = (() => {
     // Evita timezone shift criando a data com ano, mes, dia explicitamente
     const [year, month, day] = formData.data_evento.split('-').map(Number);
-    const dataEvento = new Date(year, month - 1, day);
-
     let prevDataStr = '';
     let prevLabel = '';
     let prevPartoISO = '';

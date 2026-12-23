@@ -11,7 +11,6 @@ import {
   History,
   Trash2,
   Edit3,
-  ChevronRight,
   Calendar,
   FileText,
   Layers,
@@ -20,7 +19,6 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -29,7 +27,6 @@ import { WeightForm } from '../../components/Forms/WeightForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
-import { formatNumber } from '../../utils/format';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { ScaleConfigModal } from './components/ScaleConfigModal';
@@ -850,9 +847,6 @@ const friendlyWeightError = (err: any): string => {
   }
   return msg;
 };
-
-const toIsoLocal = (raw?: string | null) => (raw ? String(raw).split('T')[0] : '');
-
 export const WeightManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();

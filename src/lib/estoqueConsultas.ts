@@ -12,7 +12,7 @@ export interface LinhaPosicao {
   valor: number;
 }
 
-export interface TotaisPosicao {
+interface TotaisPosicao {
   itens: number;
   depositos: number;
   valor: number;
@@ -59,14 +59,7 @@ export function sinalKardex(tipo: string | null | undefined): 1 | -1 | 0 {
   return 0;
 }
 
-export interface LoteDeposito {
-  lote: string;
-  validade: string | null;
-  quantidade: number;
-  dias_para_vencer: number | null;
-}
-
-export type SituacaoLote = 'vencido' | 'vence_logo' | 'ok' | 'sem_validade';
+type SituacaoLote = 'vencido' | 'vence_logo' | 'ok' | 'sem_validade';
 
 /** Situação do lote: vencido, vence dentro do prazo de alerta, ok ou sem validade. */
 export function situacaoLote(dias: number | null | undefined, diasAlerta = 30): SituacaoLote {
@@ -79,7 +72,7 @@ export function situacaoLote(dias: number | null | undefined, diasAlerta = 30): 
   return dias <= diasAlerta ? 'vence_logo' : 'ok';
 }
 
-export interface EntradaAlertas {
+interface EntradaAlertas {
   itensRuptura?: number;
   itensVencidos?: number;
   itensAVencer?: number;
@@ -89,7 +82,7 @@ export interface EntradaAlertas {
   transferenciasEmTransito?: number;
 }
 
-export interface AlertaEstoque {
+interface AlertaEstoque {
   chave: string;
   nivel: 'critico' | 'atencao' | 'info';
   texto: string;
@@ -170,7 +163,7 @@ export function qtdPorEmbalagem(qtdEmbalagens: string | number, fator: number): 
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export interface ItemFolha {
+interface ItemFolha {
   nome: string;
   unidade: string;
   lote: string;

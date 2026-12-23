@@ -12,6 +12,7 @@ Before you begin, ensure you have the following installed:
 - **Code Editor**: VS Code recommended ([Download](https://code.visualstudio.com/))
 
 **Check your versions:**
+
 ```bash
 node --version  # Should show v20.x or higher
 npm --version   # Should show v10.x or higher
@@ -57,6 +58,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key-here
 ```
 
 **Where to get Supabase credentials:**
+
 1. Go to [Supabase Dashboard](https://app.supabase.com/)
 2. Select your project (or create a new one)
 3. Navigate to **Settings** → **API**
@@ -74,6 +76,7 @@ The application will start at **http://localhost:5173**
 ### 5. Access the Application (30 seconds)
 
 Open your browser and navigate to:
+
 ```
 http://localhost:5173
 ```
@@ -81,6 +84,7 @@ http://localhost:5173
 You should see the Tauze ERP login page. 🎉
 
 **Default test credentials** (if configured in your Supabase project):
+
 - Email: `test@example.com`
 - Password: `test123456`
 
@@ -128,7 +132,7 @@ If you have access to an existing Supabase project, just use the credentials fro
 
 2. **Set Up Database Schema:**
    - Navigate to **SQL Editor** in Supabase Dashboard
-   - Run the migration scripts from `src/database/` (if available)
+   - Run the migration scripts from `database/` (if available)
    - Or manually create tables using the Table Editor
 
 3. **Enable Row Level Security (RLS):**
@@ -136,7 +140,7 @@ If you have access to an existing Supabase project, just use the credentials fro
    - Enable RLS on all tables
    - Add tenant isolation policies
 
-> **Note**: For full database setup instructions, see `src/database/README.md`
+> **Note**: For full database setup instructions, see `database/README.md`
 
 ## Development Workflow
 
@@ -194,6 +198,7 @@ npm run preview            # Preview production build locally
 **Symptoms:** Application fails to start with error message about missing env vars.
 
 **Solution:**
+
 1. Verify `.env` file exists in project root
 2. Check that `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are set
 3. Restart dev server after changing `.env`
@@ -203,6 +208,7 @@ npm run preview            # Preview production build locally
 **Symptoms:** API calls fail, authentication doesn't work.
 
 **Solution:**
+
 1. Verify Supabase project is active (check dashboard)
 2. Verify API credentials are correct in `.env`
 3. Check that your IP is not blocked by Supabase
@@ -213,6 +219,7 @@ npm run preview            # Preview production build locally
 **Symptoms:** Dev server fails to start.
 
 **Solution:**
+
 ```bash
 # Option 1: Kill the process using port 5173
 npx kill-port 5173
@@ -226,6 +233,7 @@ npm run dev -- --port 3000
 **Symptoms:** Test suite fails when running `npm run test:run`.
 
 **Solution:**
+
 1. Ensure all dependencies are installed: `npm install`
 2. Check that test environment variables are set
 3. Clear test cache: `npm run test:run -- --clearCache`
@@ -235,6 +243,7 @@ npm run dev -- --port 3000
 **Symptoms:** Git commit is blocked by linting errors.
 
 **Solution:**
+
 ```bash
 # Fix linting errors automatically
 npm run lint:fix
@@ -249,6 +258,7 @@ git commit -m "your message"
 **Symptoms:** VS Code shows TypeScript errors.
 
 **Solution:**
+
 1. Restart TypeScript server: `Cmd/Ctrl + Shift + P` → "TypeScript: Restart TS Server"
 2. Verify `tsconfig.json` exists
 3. Run type check: `npm run type-check`
@@ -298,25 +308,30 @@ Run tests frequently to catch issues early!
 Now that you're set up, here's what to explore next:
 
 ### 1. Understand the Architecture
+
 - Read `docs/ARQUITETURA_ATUAL.md` for system architecture overview
 - Review `docs/UI_UX_GUIDELINES.md` for UI/UX patterns
 
 ### 2. Explore Key Features
+
 - **Offline Support**: `docs/OFFLINE_SYNC_IMPLEMENTATION.md`
 - **Error Tracking**: `docs/SENTRY_ERROR_TRACKING_GUIDE.md`
 - **Analytics**: `docs/ANALYTICS_EVENT_TRACKING_GUIDE.md`
 - **Performance**: `docs/LIGHTHOUSE_OPTIMIZATION_GUIDE.md`
 
 ### 3. Learn the Testing Setup
+
 - **Testing Guide**: `src/__tests__/README.md`
 - **E2E Testing**: `tests/e2e/README.md`
 
 ### 4. Review Development Workflows
+
 - **Dependency Management**: `docs/DEPENDENCY_MANAGEMENT.md`
 - **Bundle Analysis**: `docs/BUNDLE_ANALYZER_GUIDE.md`
 - **Deployment**: `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`
 
 ### 5. Contribute Code
+
 - Pick an issue from the issue tracker
 - Create a feature branch
 - Write tests for your changes
@@ -324,49 +339,52 @@ Now that you're set up, here's what to explore next:
 
 ## Available Scripts Reference
 
-| Script | Description |
-|--------|-------------|
-| `npm run dev` | Start development server |
-| `npm run build` | Build for production |
-| `npm run preview` | Preview production build |
-| `npm run lint` | Check code quality |
-| `npm run lint:fix` | Auto-fix linting issues |
-| `npm run format` | Format code with Prettier |
-| `npm run type-check` | Check TypeScript types |
-| `npm run test` | Run tests in watch mode |
-| `npm run test:run` | Run all tests once |
-| `npm run test:coverage` | Generate coverage report |
-| `npm run test:e2e` | Run E2E tests |
+| Script                  | Description                |
+| ----------------------- | -------------------------- |
+| `npm run dev`           | Start development server   |
+| `npm run build`         | Build for production       |
+| `npm run preview`       | Preview production build   |
+| `npm run lint`          | Check code quality         |
+| `npm run lint:fix`      | Auto-fix linting issues    |
+| `npm run format`        | Format code with Prettier  |
+| `npm run type-check`    | Check TypeScript types     |
+| `npm run test`          | Run tests in watch mode    |
+| `npm run test:run`      | Run all tests once         |
+| `npm run test:coverage` | Generate coverage report   |
+| `npm run test:e2e`      | Run E2E tests              |
 | `npm run build:analyze` | Build with bundle analysis |
 
 ## Tech Stack Overview
 
-| Technology | Purpose | Documentation |
-|------------|---------|---------------|
-| **React 19** | UI framework | [React Docs](https://react.dev/) |
-| **TypeScript** | Type safety | [TypeScript Docs](https://www.typescriptlang.org/) |
-| **Vite** | Build tool | [Vite Docs](https://vite.dev/) |
-| **Supabase** | Backend (PostgreSQL + Auth + Storage) | [Supabase Docs](https://supabase.com/docs) |
-| **React Query** | Server state management | [TanStack Query Docs](https://tanstack.com/query/) |
-| **React Router** | Client-side routing | [React Router Docs](https://reactrouter.com/) |
-| **Vitest** | Unit testing | [Vitest Docs](https://vitest.dev/) |
-| **Playwright** | E2E testing | [Playwright Docs](https://playwright.dev/) |
-| **Sentry** | Error tracking | [Sentry Docs](https://docs.sentry.io/) |
-| **PostHog** | Analytics | [PostHog Docs](https://posthog.com/docs) |
+| Technology       | Purpose                               | Documentation                                      |
+| ---------------- | ------------------------------------- | -------------------------------------------------- |
+| **React 19**     | UI framework                          | [React Docs](https://react.dev/)                   |
+| **TypeScript**   | Type safety                           | [TypeScript Docs](https://www.typescriptlang.org/) |
+| **Vite**         | Build tool                            | [Vite Docs](https://vite.dev/)                     |
+| **Supabase**     | Backend (PostgreSQL + Auth + Storage) | [Supabase Docs](https://supabase.com/docs)         |
+| **React Query**  | Server state management               | [TanStack Query Docs](https://tanstack.com/query/) |
+| **React Router** | Client-side routing                   | [React Router Docs](https://reactrouter.com/)      |
+| **Vitest**       | Unit testing                          | [Vitest Docs](https://vitest.dev/)                 |
+| **Playwright**   | E2E testing                           | [Playwright Docs](https://playwright.dev/)         |
+| **Sentry**       | Error tracking                        | [Sentry Docs](https://docs.sentry.io/)             |
+| **PostHog**      | Analytics                             | [PostHog Docs](https://posthog.com/docs)           |
 
 ## Getting Help
 
 ### Documentation
+
 - Browse `docs/` directory for detailed guides
-- Check `src/database/README.md` for database setup
+- Check `database/README.md` for database setup
 - Review `tests/e2e/README.md` for E2E testing
 
 ### Troubleshooting
+
 - Review **Common Issues** section above
 - Check application logs in browser console
 - Run `npm run healthcheck` to verify setup
 
 ### Team Communication
+
 - **Issues**: Report bugs or request features via issue tracker
 - **Pull Requests**: Submit code changes for review
 - **Documentation**: Update docs when adding new features
@@ -382,28 +400,33 @@ The application includes a command palette (press `Cmd+K` / `Ctrl+K`) for quick 
 ## Security Notes
 
 ### Environment Variables
+
 - **Never commit `.env` files** - they're in `.gitignore`
 - Use `.env.example` as a template
 - Store production secrets in hosting platform (Vercel, Netlify, etc.)
 
 ### API Keys
+
 - Use **anon/public keys** for client-side code
 - Never expose **service role keys** in frontend
 - Rotate keys if accidentally committed (see `CREDENTIAL_ROTATION_CHECKLIST.md`)
 
 ### Authentication
+
 - All API calls use JWT authentication via Supabase
 - Row Level Security (RLS) enforces tenant isolation
-- See `src/database/audit-rls.cjs` for RLS audit
+- See `database/audit-rls.cjs` for RLS audit
 
 ## Performance Tips
 
 ### Development
+
 - Use `npm run dev:host` to test on mobile devices
 - Enable React Query DevTools for cache inspection
 - Use browser DevTools Performance tab for profiling
 
 ### Production
+
 - Run `npm run build:analyze` to check bundle size
 - Monitor Core Web Vitals via Sentry/PostHog
 - Review Lighthouse reports in `docs/lighthouse-reports/`
@@ -420,11 +443,13 @@ The application includes a command palette (press `Cmd+K` / `Ctrl+K`) for quick 
 ## Resources
 
 ### Official Documentation
+
 - [Project Architecture](docs/ARQUITETURA_ATUAL.md)
 - [Deployment Guide](docs/PRODUCTION_DEPLOYMENT_GUIDE.md)
 - [Testing Guide](src/__tests__/README.md)
 
 ### External Resources
+
 - [React 19 Documentation](https://react.dev/)
 - [Supabase Documentation](https://supabase.com/docs)
 - [TypeScript Handbook](https://www.typescriptlang.org/docs/)

@@ -35,10 +35,10 @@ export const IMPORT_COLUMNS = [
   'status',
 ] as const;
 
-export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
+type ImportColumn = (typeof IMPORT_COLUMNS)[number];
 
 /** Sem estas colunas na planilha não há o que importar. */
-export const IMPORT_REQUIRED: readonly ImportColumn[] = ['brinco', 'sexo', 'raca'];
+const IMPORT_REQUIRED: readonly ImportColumn[] = ['brinco', 'sexo', 'raca'];
 
 /** Linhas por chamada da RPC (limite do servidor: 500). */
 export const IMPORT_BLOCK_SIZE = 200;
@@ -46,8 +46,8 @@ export const IMPORT_BLOCK_SIZE = 200;
 export const IMPORT_MAX_ROWS = 10000;
 export const IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-export const PESO_IMPORT_MIN_KG = 5;
-export const PESO_IMPORT_MAX_KG = 1500;
+const PESO_IMPORT_MIN_KG = 5;
+const PESO_IMPORT_MAX_KG = 1500;
 const BRINCO_MAX = 40;
 const ANO_MIN = 1950;
 
@@ -501,7 +501,7 @@ export interface ImportRowResult {
   payload: ImportRowPayload | null;
 }
 
-export interface ImportValidation {
+interface ImportValidation {
   colunasFaltando: ImportColumn[];
   colunasIgnoradas: string[];
   linhas: ImportRowResult[];

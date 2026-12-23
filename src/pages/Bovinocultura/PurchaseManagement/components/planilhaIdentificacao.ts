@@ -1,4 +1,4 @@
-export interface LinhaPlanilha {
+interface LinhaPlanilha {
   provisorio: string | null;
   brinco: string;
   rfid: string;

@@ -2,22 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { supabase } from '../../lib/supabase';
-import {
-  Tag,
-  Search,
-  Plus,
-  Trash2,
-  Edit2,
-  AlertTriangle,
-  Layers,
-  CheckCircle,
-  XCircle,
-  Database,
-  Star,
-} from 'lucide-react';
-import { useServerPagination } from '../../hooks/useServerPagination';
+import { Tag, Search, Trash2, Edit2, Star } from 'lucide-react';
 import { useTenant } from '../../contexts/TenantContext';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { EmptyState } from '../../components/Feedback/EmptyState';

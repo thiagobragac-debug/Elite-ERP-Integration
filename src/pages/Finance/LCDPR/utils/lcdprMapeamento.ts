@@ -41,7 +41,7 @@ const BANCOS_CONHECIDOS: Array<[RegExp, string]> = [
   [/banrisul/i, '041'],
 ];
 
-export interface CodigoBanco {
+interface CodigoBanco {
   codigo: string;
   /** true quando foi deduzido do nome do banco (precisa de conferência) */
   inferido: boolean;
@@ -99,7 +99,7 @@ export const derivarDeclarante = (unidade: Row | null): LCDPRDeclarante => {
   };
 };
 
-export const derivarContador = (unidade: Row | null): LCDPRContador => {
+const derivarContador = (unidade: Row | null): LCDPRContador => {
   const u = unidade ?? {};
   return {
     nome: txt(u.contador_nome),
@@ -223,7 +223,7 @@ export const tipoLancamento = (tipo: unknown, tipoLanc: unknown): LCDPRTipoLanc 
   return 2;
 };
 
-export interface MapeamentoParams {
+interface MapeamentoParams {
   ano: number;
   unidade: Row | null;
   fazendas: Row[];
@@ -232,7 +232,7 @@ export interface MapeamentoParams {
   lancamentos: Row[];
 }
 
-export interface MapeamentoResultado {
+interface MapeamentoResultado {
   input: LCDPRInput;
   avisos: string[];
   codPorFazenda: Map<string, number>;

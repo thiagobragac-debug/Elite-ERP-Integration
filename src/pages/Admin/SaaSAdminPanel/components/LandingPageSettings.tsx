@@ -12,7 +12,6 @@ import {
   Mail,
   AlertTriangle,
   Eye,
-  Image as ImageIcon,
   ChevronUp,
   ChevronDown,
 } from 'lucide-react';

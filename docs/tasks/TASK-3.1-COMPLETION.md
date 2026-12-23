@@ -13,9 +13,10 @@
 
 ### 1. SQL Audit Scripts ✅
 
-**File:** `src/database/audit-rls.sql`
+**File:** `database/audit-rls.sql`
 
 Comprehensive SQL queries for auditing Row Level Security:
+
 - Query 1: Find tables without RLS enabled
 - Query 2: Find tables with RLS but no policies
 - Query 3: Find tables without tenant_id column
@@ -32,6 +33,7 @@ Comprehensive SQL queries for auditing Row Level Security:
 **Command:** `npm run audit:rls`
 
 Features:
+
 - Checks accessibility of all known tables
 - Identifies tables without tenant_id column
 - Detects restricted vs accessible tables
@@ -40,9 +42,10 @@ Features:
 
 ### 3. Manual Audit Guide ✅
 
-**File:** `src/database/audit-manual-steps.md`
+**File:** `database/audit-manual-steps.md`
 
 Step-by-step guide for running SQL audit in Supabase Dashboard:
+
 - 7 detailed audit queries with instructions
 - Documentation templates
 - Troubleshooting guide
@@ -50,9 +53,10 @@ Step-by-step guide for running SQL audit in Supabase Dashboard:
 
 ### 4. Audit Reports ✅
 
-**Directory:** `src/database/audit-reports/`
+**Directory:** `database/audit-reports/`
 
 Generated reports include:
+
 - **Automated Report:** `rls-audit-2026-06-16T23-49-07.md`
   - Summary statistics
   - Accessible tables (3 found)
@@ -69,9 +73,10 @@ Generated reports include:
 
 ### 5. Documentation ✅
 
-**File:** `src/database/README.md`
+**File:** `database/README.md`
 
 Comprehensive documentation covering:
+
 - Overview of RLS audit tools
 - Quick start guide
 - Understanding results
@@ -87,6 +92,7 @@ Comprehensive documentation covering:
 ### Database Security Status: ✅ GOOD
 
 **Key Metrics:**
+
 - **Total Tables Checked:** 20
 - **Tables With RLS Protection:** 11 (55%)
 - **Accessible Tables:** 3 (15%)
@@ -95,6 +101,7 @@ Comprehensive documentation covering:
 ### Protected Tables (RLS Enabled) ✅
 
 Core business tables properly secured:
+
 1. animais (animals)
 2. abastecimentos (supplies)
 3. contas_pagar (accounts payable)
@@ -116,6 +123,7 @@ Core business tables properly secured:
 ### Missing Tables (Need Verification) ❓
 
 Tables returned 404 errors - need to verify existence:
+
 - insumos, estoque, veiculos, manutencoes
 - approval_queue, approval_rules
 
@@ -130,6 +138,7 @@ Tables returned 404 errors - need to verify existence:
 > THE Security_Module SHALL identify all tables in the public schema without RLS enabled and report successful identification even when zero tables lack RLS
 
 **Evidence:**
+
 - Created comprehensive SQL queries to identify tables without RLS
 - Automated script successfully executed and checked 20 tables
 - Generated detailed report identifying 11 protected, 3 accessible, 6 missing tables
@@ -143,12 +152,14 @@ Tables returned 404 errors - need to verify existence:
 > THE Security_Module SHALL document all RLS policies in a centralized location
 
 **Completed:**
+
 - ✅ Created SQL audit scripts with policy listing queries
 - ✅ Created manual audit guide with policy documentation steps
 - ✅ Created comprehensive README with RLS best practices
 - ✅ Generated audit reports with findings and recommendations
 
 **Remaining:**
+
 - ⏳ Run manual SQL audit to document specific policy logic
 - ⏳ Create centralized policy catalog (requires manual SQL execution)
 
@@ -164,7 +175,7 @@ Project Root:
 ├── TASK-3.1-COMPLETION.md                     # This file
 └── package.json (updated)                     # Added npm scripts
 
-src/database/
+database/
 ├── README.md                                  # Main documentation
 ├── audit-rls.sql                              # SQL audit queries
 ├── audit-manual-steps.md                      # Manual audit guide
@@ -185,24 +196,24 @@ src/database/
 npm run audit:rls
 
 # View latest report
-cat src/database/audit-reports/rls-audit-*.md | tail -100
+cat database/audit-reports/rls-audit-*.md | tail -100
 ```
 
 ### Comprehensive Audit (For Full Analysis)
 
 1. Open Supabase Dashboard → SQL Editor
-2. Follow `src/database/audit-manual-steps.md`
-3. Execute queries from `src/database/audit-rls.sql`
+2. Follow `database/audit-manual-steps.md`
+3. Execute queries from `database/audit-rls.sql`
 4. Document findings in `audit-reports/`
 
 ### Review Results
 
 ```bash
 # View summary
-cat src/database/audit-reports/FINDINGS-SUMMARY.md
+cat database/audit-reports/FINDINGS-SUMMARY.md
 
 # View documentation
-cat src/database/README.md
+cat database/README.md
 ```
 
 ---
@@ -241,6 +252,7 @@ npm run audit:rls
 ```
 
 **Result:** ✅ SUCCESS
+
 - Script executed without errors
 - Generated complete audit report
 - Identified 11 restricted tables
@@ -250,6 +262,7 @@ npm run audit:rls
 ### ✅ File Creation Test
 
 All required files created:
+
 - ✅ SQL scripts
 - ✅ Documentation
 - ✅ Audit reports
@@ -259,6 +272,7 @@ All required files created:
 ### ✅ Report Generation Test
 
 Generated reports include:
+
 - ✅ Summary statistics
 - ✅ Detailed findings
 - ✅ Recommendations
@@ -311,6 +325,7 @@ Generated reports include:
 ### Security Status
 
 The database shows **good security posture**:
+
 - Most tenant-specific tables are properly protected
 - No critical security issues found
 - Only minor items need review (user_drafts table)
@@ -331,7 +346,7 @@ The database shows **good security posture**:
 **Status:** ✅ COMPLETED  
 **Date:** 2026-06-16  
 **Deliverables:** All requirements met  
-**Quality:** High - comprehensive documentation and working tools  
+**Quality:** High - comprehensive documentation and working tools
 
 **Ready for:** Task 3.2 (Implement RLS fixes based on audit)
 
@@ -342,5 +357,5 @@ The database shows **good security posture**:
 - Requirements: `.kiro/specs/system-improvements/requirements.md`
 - Design: `.kiro/specs/system-improvements/design.md`
 - Tasks: `.kiro/specs/system-improvements/tasks.md`
-- Audit Reports: `src/database/audit-reports/`
-- Documentation: `src/database/README.md`
+- Audit Reports: `database/audit-reports/`
+- Documentation: `database/README.md`

@@ -6,11 +6,11 @@ import { acharLacunas } from './marketIndicators';
 
 const MS_DIA = 86_400_000;
 /** Acima disso, o vão entre duas cotações é falha de coleta (feriado prolongado cabe em 6 dias). */
-export const TOLERANCIA_LACUNA_DIAS = 6;
+const TOLERANCIA_LACUNA_DIAS = 6;
 /** Uma janela com menos que isso dos dias úteis não vira média. */
 const COBERTURA_MINIMA = 0.6;
 
-export interface PontoCotacao {
+interface PontoCotacao {
   date: string;
   value: number;
 }
@@ -27,7 +27,7 @@ export const rotuloDoTs = (ts: number, comAno = false): string =>
     timeZone: 'UTC',
   });
 
-export type PontoNoTempo<T> = T & { ts: number };
+type PontoNoTempo<T> = T & { ts: number };
 
 /**
  * Põe cada ponto no eixo de tempo e insere um ponto vazio no começo de cada lacuna longa, para o gráfico

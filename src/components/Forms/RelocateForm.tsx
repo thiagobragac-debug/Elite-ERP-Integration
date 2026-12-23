@@ -36,6 +36,7 @@ import { fetchCarenciaAbate } from '../../hooks/report-handlers/bovinocultura';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { loteRestringeSexo, sexoCompativel, sexoPermitidoPlural } from '../../utils/loteRegras';
 import './RelocateForm.css';
+import { calcAge } from '../../utils/animalUtils';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const getToday = () => new Date().toLocaleDateString('en-CA');
@@ -76,20 +77,6 @@ interface AnimalCarencia {
 }
 
 // ── Funções auxiliares ────────────────────────────────────────────────────────
-function calcAge(birthDate: string | null): string {
-  if (!birthDate) {
-    return '—';
-  }
-  const diff = Date.now() - new Date(birthDate).getTime();
-  const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
-  if (months < 12) {
-    return `${months}m`;
-  }
-  const years = Math.floor(months / 12);
-  const rem = months % 12;
-  return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
-}
-
 // ── CapacityBar ───────────────────────────────────────────────────────────────
 function CapacityBar({ current, max, adding }: { current: number; max: number; adding: number }) {
   if (!max || max <= 0) {

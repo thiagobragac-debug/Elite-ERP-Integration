@@ -14,7 +14,7 @@ interface Composicao {
   operador_un: number | null;
 }
 
-export interface ComparacaoTerceirizar {
+interface ComparacaoTerceirizar {
   /** custo próprio − preço da hora contratada, por unidade (positivo = terceirizar sai mais barato) */
   diferencaPorUnidade: number;
   terceirizarCompensa: boolean;

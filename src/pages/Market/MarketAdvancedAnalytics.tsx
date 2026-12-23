@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { razaoSeries, posicaoNaFaixa } from '../../lib/casarSeries';
-
-import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import {
   ComposedChart,
@@ -17,18 +15,7 @@ import {
   ReferenceArea,
   ReferenceDot,
 } from 'recharts';
-import {
-  Globe,
-  TrendingUp,
-  TrendingDown,
-  Filter,
-  Crosshair,
-  FileText,
-  DollarSign,
-  Activity,
-  BarChart2,
-  Zap,
-} from 'lucide-react';
+import { TrendingUp, TrendingDown, FileText, DollarSign, Activity } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
@@ -97,7 +84,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
 
   // Fetch initial date limits
   useEffect(() => {
-    const end = new Date();
     const start = new Date();
     start.setMonth(start.getMonth() - 6);
 
@@ -219,7 +205,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   };
 
   const isRatio = indicator === 'relacao_bezerro_boi' || indicator === 'relacao_boi_milho';
-  const prefix = isRatio ? '' : 'R$ ';
   const suffix =
     indicator === 'relacao_bezerro_boi' ? ' @' : indicator === 'relacao_boi_milho' ? ' sc' : '';
 

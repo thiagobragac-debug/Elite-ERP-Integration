@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useFarmFilter } from './useFarmFilter';
 import { situacaoDoCertificado } from '../utils/certificadoPfx';
 
-export interface SidebarAlertsData {
+interface SidebarAlertsData {
   lotes: number;
   financeiro: number; // total (pagar + receber) — usado no badge do módulo
   financeiroPagar: number; // apenas contas a pagar vencidas

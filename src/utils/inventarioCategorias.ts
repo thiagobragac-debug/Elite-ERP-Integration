@@ -31,7 +31,7 @@ export function categoriaEntraNoInventario(
   return aceitas.some((nome) => normaliza(nome) === alvo);
 }
 
-export interface ContagemInformada {
+interface ContagemInformada {
   quantidade: string;
   confirmado_zero: boolean;
 }

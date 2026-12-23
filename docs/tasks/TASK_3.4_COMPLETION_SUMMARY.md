@@ -14,7 +14,7 @@
 
 ### 1. SQL Test Script ✅
 
-**File**: `src/database/test-tenant-isolation.sql`
+**File**: `database/test-tenant-isolation.sql`
 
 A comprehensive SQL test script that directly tests RLS tenant isolation by:
 
@@ -63,7 +63,7 @@ A comprehensive SQL test script that directly tests RLS tenant isolation by:
 
 ### 2. TypeScript Test Script ✅
 
-**File**: `src/database/test-tenant-isolation.ts`
+**File**: `database/test-tenant-isolation.ts`
 
 An application-level test script that:
 
@@ -77,7 +77,7 @@ An application-level test script that:
 
 ```bash
 # Direct execution
-ts-node src/database/test-tenant-isolation.ts
+ts-node database/test-tenant-isolation.ts
 
 # Or via npm script
 npm run test:tenant-isolation
@@ -110,7 +110,7 @@ node run-tenant-isolation-test.mjs
 
 ### 4. Comprehensive Documentation ✅
 
-**File**: `src/database/TEST_TENANT_ISOLATION.md`
+**File**: `database/TEST_TENANT_ISOLATION.md`
 
 Complete testing guide with:
 
@@ -139,7 +139,7 @@ This is the **most reliable** method as it has direct database access and can ma
    - Click "New query"
 
 3. **Run Test Script**
-   - Open `src/database/test-tenant-isolation.sql`
+   - Open `database/test-tenant-isolation.sql`
    - Copy entire contents
    - Paste into SQL Editor
    - Click "Run" or press `Ctrl+Enter`
@@ -158,7 +158,7 @@ For automated/CI testing:
 npm install
 
 # Run TypeScript test
-ts-node src/database/test-tenant-isolation.ts
+ts-node database/test-tenant-isolation.ts
 
 # Or via npm script (add to package.json first)
 npm run test:tenant-isolation
@@ -244,11 +244,11 @@ All 11 protected tables enforce tenant isolation:
 
 ### New Files
 
-1. `src/database/test-tenant-isolation.sql` - SQL test script (complete)
-2. `src/database/test-tenant-isolation.ts` - TypeScript test script
-3. `src/database/TEST_TENANT_ISOLATION.md` - Testing guide and documentation
+1. `database/test-tenant-isolation.sql` - SQL test script (complete)
+2. `database/test-tenant-isolation.ts` - TypeScript test script
+3. `database/TEST_TENANT_ISOLATION.md` - Testing guide and documentation
 4. `run-tenant-isolation-test.mjs` - Node.js test runner
-5. `src/database/TASK_3.4_COMPLETION_SUMMARY.md` - This summary document
+5. `database/TASK_3.4_COMPLETION_SUMMARY.md` - This summary document
 
 ### No Files Modified
 

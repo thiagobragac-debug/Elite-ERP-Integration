@@ -1,11 +1,7 @@
 /** Preço do boi gordo na praça do cliente (MER-02), como `fn_preco_boi_praca` devolve. */
 import { dataBR, formatarCotacao } from './marketIndicators';
 
-export type OrigemPreco =
-  | 'COTACAO_CLIENTE'
-  | 'OFERTAS'
-  | 'INDICADOR_COM_BASE'
-  | 'INDICADOR_SP_SEM_BASE';
+type OrigemPreco = 'COTACAO_CLIENTE' | 'OFERTAS' | 'INDICADOR_COM_BASE' | 'INDICADOR_SP_SEM_BASE';
 
 export interface PrecoPraca {
   valor: number | null;

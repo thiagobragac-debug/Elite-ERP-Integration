@@ -9,13 +9,11 @@ import {
   ShieldCheck,
   CreditCard,
   FileText,
-  Activity,
   Search,
   Building2,
   Check,
   ChevronDown,
   Building,
-  Tag,
   Star,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';

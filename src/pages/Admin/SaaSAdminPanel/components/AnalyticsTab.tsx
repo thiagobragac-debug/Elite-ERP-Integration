@@ -1,15 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import {
-  TrendingUp,
-  Users,
-  DollarSign,
-  TrendingDown,
-  Percent,
-  Calendar,
-  Layers,
-  ArrowUpRight,
-} from 'lucide-react';
+import { TrendingUp, DollarSign, TrendingDown, Layers, ArrowUpRight } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,

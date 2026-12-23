@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertTriangle, AlertCircle, X } from 'lucide-react';
+import { Row } from './ConfirmRow';
 
 interface AssignConfirmModalProps {
   isOpen: boolean;
@@ -21,33 +22,6 @@ interface AssignConfirmModalProps {
   animalLabels: string[];
   /** Se a unidade de capacidade é UA (pasto) ou Cab. (lote) */
   isPasto?: boolean;
-}
-
-function Row({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: '12px',
-      }}
-    >
-      <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
-        {label}
-      </span>
-      <span
-        style={{
-          fontSize: '12px',
-          fontWeight: 800,
-          color: color || 'hsl(var(--text-main))',
-          textAlign: 'right',
-        }}
-      >
-        {value}
-      </span>
-    </div>
-  );
 }
 
 export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
@@ -100,7 +74,9 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
             padding: '16px',
           }}
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) onClose();
+            if (e.target === e.currentTarget) {
+              onClose();
+            }
           }}
         >
           <motion.div
@@ -196,7 +172,7 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
               <Row label="Data" value={formattedDate} />
               {afterPct !== null && (
                 <Row
-                  label={`Ocupação após associação`}
+                  label="Ocupação após associação"
                   value={`${formatVal(afterValue)} / ${formatVal(destCapacity?.max || 0)} ${unit} (${afterPct}%)`}
                   color={capacityColor}
                 />

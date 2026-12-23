@@ -3,17 +3,8 @@ import { supabase } from '../../../lib/supabase';
 import toast from 'react-hot-toast';
 import { useTenant } from '../../../contexts/TenantContext';
 import { carregarPosicaoDoDeposito, ehEntrada } from '../../../lib/estoqueDeposito';
-import {
-  X,
-  Search,
-  Package,
-  DollarSign,
-  ArrowDownRight,
-  ArrowUpRight,
-  Calendar,
-  Activity,
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { X, Search, Package, DollarSign, ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';

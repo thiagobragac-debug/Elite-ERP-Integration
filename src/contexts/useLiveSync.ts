@@ -2,8 +2,6 @@ import { useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { queryClient } from './QueryProvider';
 import { useAuth } from './AuthContext';
-import toast from 'react-hot-toast';
-
 export const useLiveSync = () => {
   const { user } = useAuth();
 

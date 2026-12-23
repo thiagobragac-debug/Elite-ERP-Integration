@@ -1,6 +1,6 @@
 import { normalizarCodigo } from '../../../lib/leitorCodigo';
 
-export interface MaquinaLida {
+interface MaquinaLida {
   id: string;
   nome?: string | null;
   placa?: string | null;

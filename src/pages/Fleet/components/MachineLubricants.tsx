@@ -7,7 +7,7 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { getTodayStr } from '../../../utils/date';
 import { lerNumeroBR } from '../../../lib/marketIndicators';
 
-export const COMPARTIMENTOS: Record<string, string> = {
+const COMPARTIMENTOS: Record<string, string> = {
   MOTOR: 'Motor',
   TRANSMISSAO: 'Transmissão',
   HIDRAULICO: 'Hidráulico',

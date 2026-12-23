@@ -4,7 +4,7 @@ import { CalendarCheck } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 
-export interface ItemCalendarioOpcao {
+interface ItemCalendarioOpcao {
   id: string;
   nome: string;
   tipo: string | null;

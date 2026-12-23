@@ -65,37 +65,6 @@ const getEventDisplayConfig = (category: string) => {
 };
 
 // Deterministic pseudo-QR code pattern from a seed string
-function generateQRPattern(seed: string, size: number): boolean[][] {
-  const grid: boolean[][] = [];
-  for (let r = 0; r < size; r++) {
-    grid[r] = [];
-    for (let c = 0; c < size; c++) {
-      // Finder pattern corners (top-left, top-right, bottom-left)
-      const inCorner = (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
-      if (inCorner) {
-        const lr = r < 7 ? r : size - 1 - r;
-        const lc = c < 7 ? c : size - 1 - c;
-        grid[r][c] =
-          lr === 0 ||
-          lr === 6 ||
-          lc === 0 ||
-          lc === 6 ||
-          (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
-      } else {
-        // Timing pattern
-        if ((r === 6 || c === 6) && r >= 7 && c >= 7) {
-          grid[r][c] = (r + c) % 2 === 0;
-        } else {
-          // Data pattern driven by seed
-          const charCode = seed.charCodeAt((r * size + c) % seed.length) || 0;
-          grid[r][c] = (charCode + r * 3 + c * 7) % 3 !== 0;
-        }
-      }
-    }
-  }
-  return grid;
-}
-
 /** Gera o QR no navegador (nenhum dado do animal sai para serviço externo). */
 const useQrDataUrl = (link: string, size = 600) => {
   const [url, setUrl] = useState<string>('');

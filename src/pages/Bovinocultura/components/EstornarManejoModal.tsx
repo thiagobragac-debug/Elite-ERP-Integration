@@ -34,7 +34,7 @@ const ROTULO: Record<string, string> = {
   OUTRO: 'Outro',
 };
 
-export const rotuloManejo = (m: ManejoLinha): string => {
+const rotuloManejo = (m: ManejoLinha): string => {
   const data = new Date(`${m.data_manejo}T12:00:00`).toLocaleDateString('pt-BR');
   const partes = [`${data} · ${ROTULO[m.tipo] ?? m.tipo}`];
   if (m.quantidade) {

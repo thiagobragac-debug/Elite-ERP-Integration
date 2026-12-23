@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, History, Calendar, ArrowRight, Fuel, Wrench, Bell, Activity } from 'lucide-react';
+import { History, Calendar, Fuel, Wrench, Bell, Activity } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { SidePanel } from '../Layout/SidePanel';

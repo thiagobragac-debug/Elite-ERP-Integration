@@ -1,7 +1,6 @@
 import React from 'react';
 import { SidePanel } from '../Layout/SidePanel';
-import { X, MapPin, Globe, Navigation, Building2, TrendingUp, Search } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { X, MapPin, Globe, Navigation, TrendingUp, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { MapContainer, TileLayer, Marker, Popup, useMap, Polyline } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';

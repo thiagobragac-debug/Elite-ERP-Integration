@@ -4,10 +4,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { Lock, Unlock, Calendar, AlertTriangle } from 'lucide-react';
+import { Lock, Unlock } from 'lucide-react';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import toast from 'react-hot-toast';
-import { EmptyState } from '../../components/Feedback/EmptyState';
 import { DateInput } from '../../components/Form/DateInput';
 import {
   motivoReaberturaValido,

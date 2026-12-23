@@ -24,11 +24,11 @@
 
 Tauze ERP v5.0 integrates with three primary external services:
 
-| Service      | Purpose                                  | Type       | Status     |
-| ------------ | ---------------------------------------- | ---------- | ---------- |
-| **Supabase** | Database, Auth, Storage, Realtime        | Backend    | ✅ Active  |
-| **Stripe**   | Payment processing, Subscriptions        | Payments   | ⚠️ Partial |
-| **Cepea**    | Agricultural market indicators (pricing) | Market Data| ✅ Active  |
+| Service      | Purpose                                  | Type        | Status     |
+| ------------ | ---------------------------------------- | ----------- | ---------- |
+| **Supabase** | Database, Auth, Storage, Realtime        | Backend     | ✅ Active  |
+| **Stripe**   | Payment processing, Subscriptions        | Payments    | ⚠️ Partial |
+| **Cepea**    | Agricultural market indicators (pricing) | Market Data | ✅ Active  |
 
 ### Architecture Overview
 
@@ -65,6 +65,7 @@ Tauze ERP v5.0 integrates with three primary external services:
 Supabase is the primary backend service providing PostgreSQL database, authentication, storage, and realtime subscriptions.
 
 **Key Features Used:**
+
 - PostgreSQL 14 with Row Level Security (RLS)
 - JWT-based authentication with session management
 - Realtime subscriptions for live data updates
@@ -74,7 +75,6 @@ Supabase is the primary backend service providing PostgreSQL database, authentic
 ### Authentication & Authorization
 
 #### Configuration
-
 
 **File:** `src/lib/supabase.ts`
 
@@ -86,14 +86,15 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    persistSession: true,        // Persist sessions in localStorage
-    autoRefreshToken: true,       // Auto-refresh expired tokens
-    detectSessionInUrl: true,     // Handle OAuth redirects
+    persistSession: true, // Persist sessions in localStorage
+    autoRefreshToken: true, // Auto-refresh expired tokens
+    detectSessionInUrl: true, // Handle OAuth redirects
   },
 });
 ```
 
 **Required Environment Variables:**
+
 ```env
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
@@ -147,7 +148,9 @@ const mfaLevel = aalData.currentLevel; // 'aal1' (password) or 'aal2' (password 
 
 ```typescript
 // Get current session
-const { data: { session } } = await supabase.auth.getSession();
+const {
+  data: { session },
+} = await supabase.auth.getSession();
 
 // Listen for auth changes
 supabase.auth.onAuthStateChange((event, session) => {
@@ -180,36 +183,38 @@ const registerTenant = async (payload: {
     password: payload.password,
     options: { data: { full_name: payload.fullName } },
   });
-  
+
   // 2. Create Tenant
   const { data: tenantData } = await supabase
     .from('tenants')
     .insert([{ nome: payload.companyName, status: 'ativo', plano: 'trial' }])
     .select()
     .single();
-  
+
   // 3. Create Business Unit
   const { data: unidadeData } = await supabase
     .from('unidades')
     .insert([{ tenant_id: tenantData.id, nome: payload.companyName, tipo: 'Matriz' }])
     .select()
     .single();
-  
+
   // 4. Create Default Farm
   const { data: fazendaData } = await supabase
     .from('fazendas')
     .insert([{ tenant_id: tenantData.id, unidade_id: unidadeData.id, nome: 'Fazenda Principal' }])
     .select()
     .single();
-  
+
   // 5. Create User Profile
-  await supabase.from('profiles').upsert([{
-    id: authData.user.id,
-    tenant_id: tenantData.id,
-    role: 'ADMIN',
-    full_name: payload.fullName,
-    fazendas_permitidas: [fazendaData.id],
-  }]);
+  await supabase.from('profiles').upsert([
+    {
+      id: authData.user.id,
+      tenant_id: tenantData.id,
+      role: 'ADMIN',
+      full_name: payload.fullName,
+      fazendas_permitidas: [fazendaData.id],
+    },
+  ]);
 };
 ```
 
@@ -218,6 +223,7 @@ const registerTenant = async (payload: {
 #### Data Models
 
 **Core Tables:**
+
 - `tenants` - Multi-tenant isolation root
 - `profiles` - User profiles (extends auth.users)
 - `unidades` - Business units/branches
@@ -231,7 +237,7 @@ const registerTenant = async (payload: {
 - `maquinas` - Fleet/machinery
 - `abastecimentos` - Fuel records
 
-**See:** `src/database/RLS_POLICIES_DOCUMENTATION.md` for complete table reference
+**See:** `database/RLS_POLICIES_DOCUMENTATION.md` for complete table reference
 
 #### Query Examples
 
@@ -250,11 +256,13 @@ const { data, error } = await supabase
 ```typescript
 const { data, error } = await supabase
   .from('animais')
-  .select(`
+  .select(
+    `
     *,
     fazenda:fazendas(nome),
     lote:lotes(nome)
-  `)
+  `
+  )
   .eq('tenant_id', tenantId);
 ```
 
@@ -263,13 +271,15 @@ const { data, error } = await supabase
 ```typescript
 const { data, error } = await supabase
   .from('animais')
-  .insert([{
-    tenant_id: tenantId,
-    brinco: '123456',
-    raca: 'Nelore',
-    sexo: 'Macho',
-    peso_atual: 350,
-  }])
+  .insert([
+    {
+      tenant_id: tenantId,
+      brinco: '123456',
+      raca: 'Nelore',
+      sexo: 'Macho',
+      peso_atual: 350,
+    },
+  ])
   .select()
   .single();
 ```
@@ -286,14 +296,10 @@ const { error } = await supabase
 **5. DELETE**
 
 ```typescript
-const { error } = await supabase
-  .from('animais')
-  .delete()
-  .eq('id', animalId);
+const { error } = await supabase.from('animais').delete().eq('id', animalId);
 ```
 
 #### Row Level Security (RLS)
-
 
 **All tenant-specific tables use RLS policies** to enforce data isolation:
 
@@ -306,6 +312,7 @@ USING (tenant_id = auth_helpers.get_auth_tenant());
 ```
 
 **How it works:**
+
 1. User logs in → JWT token contains `user_id`
 2. `auth_helpers.get_auth_tenant()` extracts `tenant_id` from user's profile
 3. PostgreSQL automatically filters all queries: `WHERE tenant_id = {user_tenant_id}`
@@ -313,7 +320,7 @@ USING (tenant_id = auth_helpers.get_auth_tenant());
 
 **Security guarantee:** RLS is enforced at the database level and **cannot be bypassed** by application code, even with direct SQL access.
 
-**See:** `src/database/RLS_POLICIES_DOCUMENTATION.md` for detailed policy reference
+**See:** `database/RLS_POLICIES_DOCUMENTATION.md` for detailed policy reference
 
 #### Query Performance Monitoring
 
@@ -335,6 +342,7 @@ const animals = await monitoredQuery(
 ```
 
 **Performance thresholds:**
+
 - ⚠️ Warning: >500ms (development)
 - 🚨 Alert: >1000ms (production)
 
@@ -349,7 +357,7 @@ const channel = supabase
   .on(
     'postgres_changes',
     {
-      event: '*',                          // INSERT, UPDATE, DELETE
+      event: '*', // INSERT, UPDATE, DELETE
       schema: 'public',
       table: 'market_quotes',
       filter: `indicator=eq.boi_gordo_cepea`,
@@ -365,8 +373,8 @@ const channel = supabase
 supabase.removeChannel(channel);
 ```
 
-
 **Use cases:**
+
 - Live market price updates
 - Real-time inventory changes
 - Multi-user collaboration
@@ -376,6 +384,7 @@ supabase.removeChannel(channel);
 Supabase Storage is configured but not yet actively used in the codebase.
 
 **Planned use cases:**
+
 - Animal photos
 - Invoice PDFs
 - Digital certificates
@@ -392,9 +401,9 @@ const { data, error } = await supabase.storage
   });
 
 // Get public URL
-const { data: { publicUrl } } = supabase.storage
-  .from('animal-photos')
-  .getPublicUrl(`${tenantId}/${animalId}/photo.jpg`);
+const {
+  data: { publicUrl },
+} = supabase.storage.from('animal-photos').getPublicUrl(`${tenantId}/${animalId}/photo.jpg`);
 
 // Download file
 const { data, error } = await supabase.storage
@@ -405,7 +414,6 @@ const { data, error } = await supabase.storage
 ### Error Handling
 
 **Common Supabase errors:**
-
 
 ```typescript
 // PGRST116 - No rows found (not an error in some cases)
@@ -425,6 +433,7 @@ if (error?.message.includes('new row violates row-level security')) {
 ```
 
 **Best practices:**
+
 1. Always check for `error` in responses
 2. Log errors to Sentry (see `src/lib/sentry.ts`)
 3. Show user-friendly messages
@@ -441,17 +450,18 @@ Stripe handles subscription billing and payment processing for the SaaS platform
 **Status:** ⚠️ Partially implemented (mock functions)
 
 **Planned features:**
+
 - Subscription checkout
 - Metered billing (per user/animal)
 - Webhook processing
 - Invoice management
-
 
 ### Configuration
 
 **File:** `src/lib/stripe.ts`
 
 **Required Environment Variables:**
+
 ```env
 VITE_STRIPE_PUBLISHABLE_KEY=pk_test_...  # Test mode
 # or
@@ -475,14 +485,13 @@ import { stripe } from '@/lib/stripe';
 
 const { url } = await stripe.createCheckoutSession({
   tenantId: user.tenantId,
-  planId: 'price_1234567890',  // Stripe Price ID
+  planId: 'price_1234567890', // Stripe Price ID
   email: user.email,
 });
 
 // Redirect to Stripe Checkout
 window.location.href = url;
 ```
-
 
 **Production implementation (requires backend):**
 
@@ -502,6 +511,7 @@ window.location.href = data.url;
 ```
 
 **Checkout flow:**
+
 1. User selects subscription plan
 2. Frontend calls Edge Function
 3. Edge Function creates Stripe Checkout Session
@@ -520,7 +530,6 @@ await stripe.reportUsage(subscriptionItemId, quantity);
 // Example: Report 50 animals
 await stripe.reportUsage('si_1234567890', 50);
 ```
-
 
 **Usage is aggregated monthly and billed automatically.**
 
@@ -546,27 +555,27 @@ import Stripe from 'https://esm.sh/stripe@12.0.0';
 serve(async (req) => {
   const signature = req.headers.get('stripe-signature');
   const body = await req.text();
-  
+
   const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY'));
   const event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
-  
+
   switch (event.type) {
     case 'invoice.paid':
       // Update tenant status to 'ACTIVE'
       await updateTenantStatus(event.data.object.customer, 'ACTIVE');
       break;
-      
+
     case 'invoice.payment_failed':
       // Lock tenant or send warning
       await updateTenantStatus(event.data.object.customer, 'OVERDUE');
       break;
-      
+
     case 'customer.subscription.deleted':
       // Revoke access
       await updateTenantStatus(event.data.object.customer, 'SUSPENDED');
       break;
   }
-  
+
   return new Response(JSON.stringify({ received: true }), { status: 200 });
 });
 ```
@@ -575,6 +584,7 @@ serve(async (req) => {
 Stripe Dashboard → Developers → Webhooks → Add endpoint
 
 **Required events:**
+
 - `invoice.paid`
 - `invoice.payment_failed`
 - `customer.subscription.created`
@@ -608,6 +618,7 @@ Cepea (Centro de Estudos Avançados em Economia Aplicada) provides daily agricul
 **Data source:** Market quotes are scraped/imported into the `market_quotes` table
 
 **Indicators tracked:**
+
 - `boi_gordo_cepea` - Cattle (live weight)
 - `milho_cepea` - Corn
 - `bezerro_ms_cepea` - Calf (Mato Grosso do Sul)
@@ -626,9 +637,9 @@ Cepea (Centro de Estudos Avançados em Economia Aplicada) provides daily agricul
 ```typescript
 interface MarketQuote {
   id: uuid;
-  indicator: string;      // e.g., 'boi_gordo_cepea'
-  value: number;          // e.g., 348.30
-  date: string;           // ISO date: '2026-05-27'
+  indicator: string; // e.g., 'boi_gordo_cepea'
+  value: number; // e.g., 348.30
+  date: string; // ISO date: '2026-05-27'
   created_at: timestamp;
 }
 ```
@@ -637,10 +648,10 @@ interface MarketQuote {
 
 ```typescript
 interface CepeaLiveData {
-  valor: string;       // Formatted: "348,30"
-  valorNum: number;    // Numeric: 348.30
-  data: string;        // Formatted: "27/05/2026"
-  isoDate: string;     // ISO: "2026-05-27"
+  valor: string; // Formatted: "348,30"
+  valorNum: number; // Numeric: 348.30
+  data: string; // Formatted: "27/05/2026"
+  isoDate: string; // ISO: "2026-05-27"
   capturedAt: Date;
 }
 ```
@@ -654,9 +665,9 @@ import { useCepea } from '@/contexts/CepeaContext';
 
 function MarketDashboard() {
   const { live, loading } = useCepea();
-  
+
   if (loading) return <LoadingSkeleton />;
-  
+
   return (
     <div>
       <h2>Boi Gordo Cepea</h2>
@@ -667,7 +678,6 @@ function MarketDashboard() {
 }
 ```
 
-
 **2. Using React Query Hooks**
 
 ```typescript
@@ -676,7 +686,7 @@ import { useBoiGordoCepea, useMilhoCepea } from '@/hooks/useMarketData';
 function PriceComparison() {
   const { data: boiGordo } = useBoiGordoCepea();
   const { data: milho } = useMilhoCepea();
-  
+
   return (
     <div>
       <p>Boi Gordo: R$ {boiGordo?.value}</p>
@@ -698,7 +708,7 @@ function PriceChart() {
     '2026-06-01',  // End date
     true           // Ascending order
   );
-  
+
   return <LineChart data={history} />;
 }
 ```
@@ -711,7 +721,7 @@ const { data, error } = await supabase
   .select('*')
   .eq('indicator', 'boi_gordo_cepea')
   .order('date', { ascending: false })
-  .limit(30);  // Last 30 days
+  .limit(30); // Last 30 days
 ```
 
 ### Realtime Updates
@@ -723,17 +733,21 @@ The `CepeaProvider` subscribes to database changes:
 useEffect(() => {
   const channel = supabase
     .channel('market-quotes-changes')
-    .on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'market_quotes',
-      filter: `indicator=eq.boi_gordo_cepea`,
-    }, (payload) => {
-      // Update live state with new value
-      setLive(/* ... */);
-    })
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'market_quotes',
+        filter: `indicator=eq.boi_gordo_cepea`,
+      },
+      (payload) => {
+        // Update live state with new value
+        setLive(/* ... */);
+      }
+    )
     .subscribe();
-    
+
   return () => supabase.removeChannel(channel);
 }, []);
 ```
@@ -754,6 +768,7 @@ useQuery({
 ```
 
 **Benefits:**
+
 - Reduces database load
 - Faster page loads (cached data)
 - Lower Supabase API usage
@@ -766,13 +781,11 @@ Market quotes are imported via backend scripts or Edge Functions:
 // Example import script
 const newQuote = {
   indicator: 'boi_gordo_cepea',
-  value: 348.30,
+  value: 348.3,
   date: '2026-05-27',
 };
 
-const { error } = await supabase
-  .from('market_quotes')
-  .insert([newQuote]);
+const { error } = await supabase.from('market_quotes').insert([newQuote]);
 ```
 
 **Import frequency:** Daily (automated via cron job or Edge Function)
@@ -804,12 +817,12 @@ Environment variables are validated at startup:
 // src/lib/validateEnv.ts
 export function validateEnv(): void {
   const required = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'];
-  const missing = required.filter(key => !import.meta.env[key]);
-  
+  const missing = required.filter((key) => !import.meta.env[key]);
+
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables:\n${missing.join('\n')}`);
   }
-  
+
   // URL validation
   try {
     new URL(import.meta.env.VITE_SUPABASE_URL);
@@ -840,7 +853,7 @@ All API integrations should follow this error handling pattern:
 ```typescript
 try {
   const { data, error } = await apiCall();
-  
+
   if (error) {
     // Log to Sentry
     import { captureException } from '@/lib/sentry';
@@ -848,12 +861,12 @@ try {
       tags: { integration: 'supabase' },
       extra: { context: 'fetch-animals' },
     });
-    
+
     // Show user-friendly message
     toast.error('Não foi possível carregar os dados. Tente novamente.');
     return;
   }
-  
+
   // Success
   return data;
 } catch (error) {
@@ -879,14 +892,11 @@ For transient failures:
 ```typescript
 import { retry } from '@/utils/resilience';
 
-const data = await retry(
-  () => supabase.from('animais').select('*'),
-  {
-    maxAttempts: 3,
-    delay: 1000,        // 1s initial delay
-    backoff: 2,         // Exponential backoff: 1s, 2s, 4s
-  }
-);
+const data = await retry(() => supabase.from('animais').select('*'), {
+  maxAttempts: 3,
+  delay: 1000, // 1s initial delay
+  backoff: 2, // Exponential backoff: 1s, 2s, 4s
+});
 ```
 
 ---
@@ -896,6 +906,7 @@ const data = await retry(
 ### Supabase
 
 **Free Plan:**
+
 - Database: 500 MB storage
 - Auth: Unlimited users
 - Storage: 1 GB
@@ -903,10 +914,12 @@ const data = await retry(
 - Realtime connections: 200 concurrent
 
 **Pro Plan ($25/month):**
+
 - Database: 8 GB storage
 - API requests: 5,000,000 / month
 - Realtime connections: 500 concurrent
 
 **Rate limits:**
+
 - Auth: 30 requests/second per IP
 - Database: No hard limit (scales with plan)

@@ -14,10 +14,10 @@
  */
 import { usaKm as medidorEmKm } from '../../../utils/manutencaoFrota';
 
-export const FAIXA_ATENCAO_PADRAO = 10;
-export const FAIXA_ALTO_PADRAO = 20;
+const FAIXA_ATENCAO_PADRAO = 10;
+const FAIXA_ALTO_PADRAO = 20;
 /** Quantos trechos anteriores são necessários para usar a mediana como referência (sem meta). */
-export const MIN_TRECHOS_MEDIANA = 3;
+const MIN_TRECHOS_MEDIANA = 3;
 
 export type StatusConsumo = 'NORMAL' | 'ATENCAO' | 'ALTO' | 'BAIXO' | 'SEM_BASE';
 
@@ -39,12 +39,12 @@ export interface LancamentoConsumo {
   responsavel?: string | null;
 }
 
-export interface FaixasConsumo {
+interface FaixasConsumo {
   atencao: number;
   alto: number;
 }
 
-export interface TrechoConsumo {
+interface TrechoConsumo {
   /** id do abastecimento que fechou o trecho (o tanque cheio de chegada) */
   fimId: string | null;
   dataIni: string;
@@ -56,7 +56,7 @@ export interface TrechoConsumo {
   responsavel: string | null;
 }
 
-export interface TrechoAvaliado extends TrechoConsumo {
+interface TrechoAvaliado extends TrechoConsumo {
   referencia: number | null;
   origemReferencia: 'META' | 'MEDIANA' | null;
   /** % pior que a referência (positivo = gasta mais; negativo = gasta menos) */
@@ -64,7 +64,7 @@ export interface TrechoAvaliado extends TrechoConsumo {
   status: StatusConsumo;
 }
 
-export interface MaquinaConsumo {
+interface MaquinaConsumo {
   consumo_estimado?: number | string | null;
   tipo_medidor?: string | null;
   consumo_alerta_atencao_pct?: number | string | null;
@@ -93,7 +93,7 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export function unidadeConsumo(usaKm: boolean): string {
+function unidadeConsumo(usaKm: boolean): string {
   return usaKm ? 'km/L' : 'L/h';
 }
 
@@ -266,7 +266,7 @@ export function analisarConsumo(
   };
 }
 
-export interface AbastecimentoComMaquina extends LancamentoConsumo {
+interface AbastecimentoComMaquina extends LancamentoConsumo {
   maquina_id?: string | null;
   maquinas?: (MaquinaConsumo & { nome?: string | null }) | null;
 }
@@ -331,7 +331,7 @@ export function classePillConsumo(status: StatusConsumo): 'active' | 'pending' |
   return 'pending';
 }
 
-export interface PreviaConsumo {
+interface PreviaConsumo {
   /** trecho que este abastecimento fecharia (null quando não dá para medir) */
   trecho: TrechoAvaliado | null;
   unidade: string;

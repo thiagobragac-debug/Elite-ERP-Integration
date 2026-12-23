@@ -146,10 +146,10 @@ ORDER BY data_vencimento;
 
 ```bash
 # Run migration
-psql $DATABASE_URL -f src/database/migrations/004_financial_performance_indexes.sql
+psql $DATABASE_URL -f database/migrations/004_financial_performance_indexes.sql
 
 # Verify installation
-psql $DATABASE_URL -f src/database/migrations/verify-financial-indexes.sql
+psql $DATABASE_URL -f database/migrations/verify-financial-indexes.sql
 ```
 
 ### Expected Output
@@ -292,7 +292,7 @@ WHERE tablename IN ('contas_pagar', 'contas_receber');
 ## Files Location
 
 ```
-c:\Saas\src\database\migrations\
+c:\Saas\database\migrations\
 ├── 004_financial_performance_indexes.sql      # Migration script
 ├── FINANCIAL_INDEXES_GUIDE.md                 # Full documentation
 ├── verify-financial-indexes.sql               # Verification script

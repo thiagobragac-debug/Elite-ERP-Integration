@@ -1,8 +1,8 @@
 /**
  * CHECKPOINT VALIDATION SCRIPT - Phase 1: Security & Foundations
- * 
+ *
  * Task: 4. Checkpoint - Validate security foundations
- * 
+ *
  * This script validates all security measures implemented in Phase 1:
  * 1. Environment variable validation
  * 2. Git history cleanup
@@ -25,9 +25,9 @@ interface CheckResult {
 const results: CheckResult[] = [];
 
 function printHeader(title: string) {
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${'='.repeat(70)}`);
   console.log(title);
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)}\n`);
 }
 
 function printResult(result: CheckResult) {
@@ -53,7 +53,7 @@ function checkEnvironmentValidation(): CheckResult {
         name: 'Environment Validation Implementation',
         passed: false,
         message: 'validateEnv.ts file not found',
-        details: 'Expected: src/lib/validateEnv.ts'
+        details: 'Expected: src/lib/validateEnv.ts',
       };
     }
 
@@ -63,7 +63,7 @@ function checkEnvironmentValidation(): CheckResult {
       return {
         name: 'Environment Validation Implementation',
         passed: false,
-        message: 'main.tsx file not found'
+        message: 'main.tsx file not found',
       };
     }
 
@@ -73,21 +73,21 @@ function checkEnvironmentValidation(): CheckResult {
         name: 'Environment Validation Implementation',
         passed: false,
         message: 'validateEnv() not called in main.tsx',
-        details: 'Environment validation must be called before React renders'
+        details: 'Environment validation must be called before React renders',
       };
     }
 
     return {
       name: 'Environment Validation Implementation',
       passed: true,
-      message: 'Environment validation is properly implemented and integrated'
+      message: 'Environment validation is properly implemented and integrated',
     };
   } catch (error) {
     return {
       name: 'Environment Validation Implementation',
       passed: false,
       message: 'Error checking environment validation',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -102,7 +102,7 @@ function checkGitignore(): CheckResult {
       return {
         name: '.gitignore Configuration',
         passed: false,
-        message: '.gitignore file not found'
+        message: '.gitignore file not found',
       };
     }
 
@@ -119,22 +119,24 @@ function checkGitignore(): CheckResult {
         details: `Missing: ${[
           !hasEnv && '.env',
           !hasEnvLocal && '.env.local',
-          !hasEnvPattern && '.env.*.local'
-        ].filter(Boolean).join(', ')}`
+          !hasEnvPattern && '.env.*.local',
+        ]
+          .filter(Boolean)
+          .join(', ')}`,
       };
     }
 
     return {
       name: '.gitignore Configuration',
       passed: true,
-      message: 'All environment files are properly ignored in .gitignore'
+      message: 'All environment files are properly ignored in .gitignore',
     };
   } catch (error) {
     return {
       name: '.gitignore Configuration',
       passed: false,
       message: 'Error checking .gitignore',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -146,7 +148,7 @@ function checkGitHistory(): CheckResult {
   try {
     const output = execSync('git log --all --full-history -- .env', {
       encoding: 'utf-8',
-      stdio: ['pipe', 'pipe', 'pipe']
+      stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
 
     if (output.length > 0) {
@@ -154,14 +156,14 @@ function checkGitHistory(): CheckResult {
         name: 'Git History Cleanup',
         passed: false,
         message: '.env file still exists in Git history',
-        details: 'Run: git filter-repo --path .env --invert-paths'
+        details: 'Run: git filter-repo --path .env --invert-paths',
       };
     }
 
     return {
       name: 'Git History Cleanup',
       passed: true,
-      message: '.env file successfully removed from Git history'
+      message: '.env file successfully removed from Git history',
     };
   } catch (error: any) {
     // Git log returns empty with exit code 0, or error if not found
@@ -170,7 +172,7 @@ function checkGitHistory(): CheckResult {
       return {
         name: 'Git History Cleanup',
         passed: true,
-        message: '.env file not found in Git history'
+        message: '.env file not found in Git history',
       };
     }
 
@@ -178,7 +180,7 @@ function checkGitHistory(): CheckResult {
       name: 'Git History Cleanup',
       passed: false,
       message: 'Error checking Git history',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -193,38 +195,35 @@ function checkEnvExample(): CheckResult {
       return {
         name: '.env.example Documentation',
         passed: false,
-        message: '.env.example file not found'
+        message: '.env.example file not found',
       };
     }
 
     const content = readFileSync(envExamplePath, 'utf-8');
-    const requiredVars = [
-      'VITE_SUPABASE_URL',
-      'VITE_SUPABASE_ANON_KEY'
-    ];
+    const requiredVars = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY'];
 
-    const missingVars = requiredVars.filter(varName => !content.includes(varName));
+    const missingVars = requiredVars.filter((varName) => !content.includes(varName));
 
     if (missingVars.length > 0) {
       return {
         name: '.env.example Documentation',
         passed: false,
         message: 'Required variables missing from .env.example',
-        details: `Missing: ${missingVars.join(', ')}`
+        details: `Missing: ${missingVars.join(', ')}`,
       };
     }
 
     return {
       name: '.env.example Documentation',
       passed: true,
-      message: 'All required environment variables documented in .env.example'
+      message: 'All required environment variables documented in .env.example',
     };
   } catch (error) {
     return {
       name: '.env.example Documentation',
       passed: false,
       message: 'Error checking .env.example',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -234,15 +233,15 @@ function checkEnvExample(): CheckResult {
  */
 function checkRLSAuditScripts(): CheckResult {
   try {
-    const auditSqlPath = join(process.cwd(), 'src', 'database', 'audit-rls.sql');
-    const auditTsPath = join(process.cwd(), 'src', 'database', 'run-audit.ts');
+    const auditSqlPath = join(process.cwd(), 'database', 'audit-rls.sql');
+    const auditTsPath = join(process.cwd(), 'database', 'run-audit.ts');
 
     if (!existsSync(auditSqlPath)) {
       return {
         name: 'RLS Audit Scripts',
         passed: false,
         message: 'audit-rls.sql not found',
-        details: 'Expected: src/database/audit-rls.sql'
+        details: 'Expected: database/audit-rls.sql',
       };
     }
 
@@ -251,21 +250,21 @@ function checkRLSAuditScripts(): CheckResult {
         name: 'RLS Audit Scripts',
         passed: false,
         message: 'run-audit.ts not found',
-        details: 'Expected: src/database/run-audit.ts'
+        details: 'Expected: database/run-audit.ts',
       };
     }
 
     return {
       name: 'RLS Audit Scripts',
       passed: true,
-      message: 'RLS audit scripts are present and ready to run'
+      message: 'RLS audit scripts are present and ready to run',
     };
   } catch (error) {
     return {
       name: 'RLS Audit Scripts',
       passed: false,
       message: 'Error checking RLS audit scripts',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -275,14 +274,14 @@ function checkRLSAuditScripts(): CheckResult {
  */
 function checkTenantIsolationTest(): CheckResult {
   try {
-    const testPath = join(process.cwd(), 'src', 'database', 'test-tenant-isolation.ts');
+    const testPath = join(process.cwd(), 'database', 'test-tenant-isolation.ts');
 
     if (!existsSync(testPath)) {
       return {
         name: 'Tenant Isolation Test',
         passed: false,
         message: 'test-tenant-isolation.ts not found',
-        details: 'Expected: src/database/test-tenant-isolation.ts'
+        details: 'Expected: database/test-tenant-isolation.ts',
       };
     }
 
@@ -291,21 +290,21 @@ function checkTenantIsolationTest(): CheckResult {
       return {
         name: 'Tenant Isolation Test',
         passed: false,
-        message: 'runTenantIsolationTests function not found in test file'
+        message: 'runTenantIsolationTests function not found in test file',
       };
     }
 
     return {
       name: 'Tenant Isolation Test',
       passed: true,
-      message: 'Tenant isolation test is implemented and ready to run'
+      message: 'Tenant isolation test is implemented and ready to run',
     };
   } catch (error) {
     return {
       name: 'Tenant Isolation Test',
       passed: false,
       message: 'Error checking tenant isolation test',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -322,7 +321,7 @@ function checkCredentialRotationDocs(): CheckResult {
         name: 'Credential Rotation Documentation',
         passed: false,
         message: 'CREDENTIAL_ROTATION_CHECKLIST.md not found',
-        details: 'Documentation for key rotation procedures is missing'
+        details: 'Documentation for key rotation procedures is missing',
       };
     }
 
@@ -335,24 +334,23 @@ function checkCredentialRotationDocs(): CheckResult {
         name: 'Credential Rotation Documentation',
         passed: false,
         message: 'Incomplete credential rotation documentation',
-        details: `Missing: ${[
-          !hasSupabase && 'Supabase',
-          !hasStripe && 'Stripe'
-        ].filter(Boolean).join(', ')} procedures`
+        details: `Missing: ${[!hasSupabase && 'Supabase', !hasStripe && 'Stripe']
+          .filter(Boolean)
+          .join(', ')} procedures`,
       };
     }
 
     return {
       name: 'Credential Rotation Documentation',
       passed: true,
-      message: 'Credential rotation procedures are documented'
+      message: 'Credential rotation procedures are documented',
     };
   } catch (error) {
     return {
       name: 'Credential Rotation Documentation',
       passed: false,
       message: 'Error checking credential rotation documentation',
-      details: String(error)
+      details: String(error),
     };
   }
 }
@@ -379,8 +377,8 @@ async function runCheckpoint() {
   results.forEach(printResult);
 
   // Summary
-  const passedCount = results.filter(r => r.passed).length;
-  const failedCount = results.filter(r => !r.passed).length;
+  const passedCount = results.filter((r) => r.passed).length;
+  const failedCount = results.filter((r) => !r.passed).length;
   const totalCount = results.length;
 
   printHeader('SUMMARY');
@@ -398,9 +396,9 @@ async function runCheckpoint() {
 
   // Manual verification steps
   printHeader('MANUAL VERIFICATION REQUIRED');
-  
+
   console.log('The following items require manual verification:\n');
-  
+
   console.log('1. OLD API KEYS VERIFICATION');
   console.log('   ✓ Action: Test old Supabase and Stripe keys');
   console.log('   ✓ Expected: Old keys should return 401 Unauthorized');
@@ -418,7 +416,7 @@ async function runCheckpoint() {
 
   console.log('3. TENANT ISOLATION TEST');
   console.log('   ✓ Action: Run tenant isolation tests');
-  console.log('   ✓ Command: npx tsx src/database/test-tenant-isolation.ts');
+  console.log('   ✓ Command: npx tsx database/test-tenant-isolation.ts');
   console.log('   ✓ Expected: All tenant isolation tests should pass');
   console.log('   ✓ Verify: Tenants can only see their own data');
   console.log('');
@@ -441,7 +439,7 @@ async function runCheckpoint() {
   console.log('');
 
   printHeader('NEXT STEPS');
-  
+
   if (failedCount > 0) {
     console.log('1. Fix all failed automated checks');
     console.log('2. Complete manual verification steps');
@@ -455,14 +453,14 @@ async function runCheckpoint() {
     console.log('');
   }
 
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)}\n`);
 
   // Exit with appropriate code
   process.exit(failedCount > 0 ? 1 : 0);
 }
 
 // Run the checkpoint
-runCheckpoint().catch(error => {
+runCheckpoint().catch((error) => {
   console.error('Fatal error:', error);
   process.exit(1);
 });

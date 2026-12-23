@@ -42,8 +42,6 @@ import {
   monthYearBR,
   fmtDateBR,
   latestDate,
-  earliestPending,
-  latestPaid,
   withTimeout,
   buildSparkline,
   applyScope,
@@ -237,7 +235,6 @@ export const sanidadeAnimal: ReportHandler = async (
 
   try {
     const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const today = new Date();
 
@@ -1197,7 +1194,6 @@ export const confinamento: ReportHandler = async (
 // ─────────────────────────────────────────────────────────────
 export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
   try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const today = hojeBrasilia();
 
     const [resumoRes, gmdRes, healthRes, lotacaoRes, pesagensRes, manejosPendentesRes] =

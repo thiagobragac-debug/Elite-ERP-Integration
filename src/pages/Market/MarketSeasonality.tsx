@@ -5,8 +5,6 @@ import {
   nomeMes,
   MINIMO_ANOS_COMPLETOS,
 } from '../../lib/indiceSazonal';
-
-import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import {
   LineChart,
@@ -18,16 +16,7 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
-import {
-  Globe,
-  Calendar,
-  Filter,
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Activity,
-  BarChart2,
-} from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Activity } from 'lucide-react';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -180,7 +169,6 @@ export const MarketSeasonality: React.FC = () => {
   ];
 
   const isRatio = indicator === 'relacao_bezerro_boi' || indicator === 'relacao_boi_milho';
-  const prefix = isRatio ? '' : 'R$ ';
   const suffix =
     indicator === 'relacao_bezerro_boi' ? ' @' : indicator === 'relacao_boi_milho' ? ' sc' : '';
 

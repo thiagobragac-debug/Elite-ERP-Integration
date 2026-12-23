@@ -2,24 +2,17 @@ import React, { useState, useMemo } from 'react';
 import { perguntar } from '../../lib/dialogos';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  FlaskConical,
   ChevronLeft,
-  ChevronRight,
   CheckCircle2,
   ListChecks,
-  Users,
   Calendar,
   Check,
   AlertTriangle,
   Clock,
-  Edit3,
   Play,
-  XCircle,
   Beef,
-  Dna,
 } from 'lucide-react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -55,15 +48,6 @@ const statusEfetivo = (e: any) =>
     : e.status;
 
 const ANIMAL_VIVO = ['ATIVO', 'QUARENTENA'];
-
-const STATUS_LABEL: Record<string, string> = {
-  realizada: 'Realizada',
-  pendente: 'Pendente',
-  pulada: 'Pulada',
-  atrasada: 'Atrasada',
-  cancelada: 'Cancelada',
-};
-
 // ─── COMPONENTE ──────────────────────────────────────────────────────────────
 export const ProtocolDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();

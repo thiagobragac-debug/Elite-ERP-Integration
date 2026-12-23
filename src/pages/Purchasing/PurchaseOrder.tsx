@@ -2,53 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { useSearchParams } from 'react-router-dom';
-
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
 import {
   Plus,
   Search,
   ShoppingCart,
-  Building2,
   Calendar,
   DollarSign,
   CheckCircle2,
@@ -58,15 +15,9 @@ import {
   Trash2,
   Edit3,
   FileText,
-  TrendingDown,
-  TrendingUp,
-  ChevronRight,
-  Zap,
-  Tag,
   History,
   Ban,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -75,7 +26,6 @@ import { PurchaseOrderForm } from '../../components/Forms/PurchaseOrderForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
-import { formatNumber } from '../../utils/format';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { PurchasingFilterModal } from './components/PurchasingFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -86,6 +36,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import { buildSparkline } from '../../utils/report-utils';
 
 // Ciclo do pedido: aguardando alçada → liberado → recebido (nota lançada) · ou cancelado.
 const STATUS_ABERTOS = ['pending_approval', 'ordered', 'partial'];

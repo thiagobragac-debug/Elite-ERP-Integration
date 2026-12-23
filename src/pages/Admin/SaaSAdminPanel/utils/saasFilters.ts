@@ -89,7 +89,6 @@ export function filterCampaigns(campaignsList: any[], searchQuery: string, filte
 
     // Advanced Filters
     const isExpired = new Date(camp.end_date) < new Date();
-    const isActive = camp.is_active && !isExpired;
     let campStatus = 'ativa';
     if (!camp.is_active) {
       campStatus = 'pausada';

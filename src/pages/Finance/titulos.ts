@@ -303,7 +303,7 @@ export async function salvarTitulo(args: {
       }
       throw eParc;
     }
-    const ids = (r as unknown as { ids: string[] }).ids;
+    const { ids } = r as unknown as { ids: string[] };
     return { id: ids[0], parcelasCriadas: ids.length };
   }
 
@@ -400,7 +400,7 @@ export const estaBaixado = (status?: string | null) =>
 export const estaEmAberto = (status?: string | null) =>
   String(status || 'PENDENTE').toUpperCase() === 'PENDENTE';
 
-export interface ItemDossie {
+interface ItemDossie {
   id: string;
   date: string;
   title: string;

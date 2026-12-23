@@ -50,7 +50,7 @@ const STOPWORDS = new Set([
 /**
  * Normaliza string: remove acentos, lowercase, remove stopwords e pontuação
  */
-export function normalizeText(str: string): string {
+function normalizeText(str: string): string {
   return str
     .toLowerCase()
     .normalize('NFD')
@@ -173,7 +173,7 @@ function combinedScore(norm1: string, norm2: string): number {
   return Math.round((jw * 0.4 + dc * 0.6) * 100);
 }
 
-export interface FuzzyMatchResult {
+interface FuzzyMatchResult {
   product: {
     id: string;
     nome: string;

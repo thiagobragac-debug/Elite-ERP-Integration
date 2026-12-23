@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
 
@@ -8,27 +8,19 @@ import {
   Plus,
   Search,
   Filter,
-  ChevronRight,
-  MoreVertical,
-  Clock,
   TrendingUp,
-  DollarSign,
   Beef,
   Scale,
-  Target,
   Activity,
-  Building,
   History,
   Edit3,
   Trash2,
   FileText,
   LayoutGrid,
   List as ListIcon,
-  Tag,
   Calendar,
   LogOut,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { supabase } from '../../lib/supabase';

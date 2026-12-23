@@ -27,8 +27,6 @@ import {
   BellRing,
   UserCheck,
   X,
-  Plus,
-  Trash2,
   ChevronRight,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
@@ -498,55 +496,6 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       setFormData((prev) => ({ ...prev, carencia_abate_dias: '', carencia_leite_dias: '' }));
     }
   }, [itensValidos]);
-
-  const handleAddProduto = () => {
-    if (!tempProduct?.id) {
-      showValidationAlert(
-        '⚠️ Selecione um produto cadastrado no estoque. Produtos avulsos não são permitidos.'
-      );
-      return;
-    }
-    if (!tempDose || !/\d/.test(String(tempDose))) {
-      showValidationAlert('⚠️ Informe a dosagem aplicada.');
-      return;
-    }
-    const custoUnitario = Number(tempProduct?.custo_medio || 0);
-    // Aceita vírgula decimal ("2,5 ml" = 2.5; antes virava 25).
-    const parsedDose = parseDoseNumeric(tempDose);
-    if (custoUnitario === 0) {
-      toast(
-        '⚠️  Custo médio do produto é R$0,00. Será atualizado automaticamente quando uma entrada for registrada no estoque.',
-        { icon: '⚠️ ', duration: 4000 }
-      );
-    }
-    setProdutosAplicados((prev) => [
-      ...prev,
-      {
-        produto: tempProduct.nome,
-        produto_id: tempProduct.id,
-        dose: tempDose.trim(),
-        via_aplicacao: tempVia,
-        local_aplicacao: tempLocal.trim(),
-        carencia_abate_dias: tempCarenciaAbate.trim(),
-        carencia_leite_dias: tempCarenciaLeite.trim(),
-        custo_medio: custoUnitario,
-        custo_total: parsedDose * custoUnitario,
-      },
-    ]);
-    // Reset temp inputs
-    setTempProductName('');
-    setTempDose('');
-    setTempVia('IM');
-    setTempLocal('');
-    setTempCarenciaAbate('');
-    setTempCarenciaLeite('');
-    setTempProduct(null);
-  };
-
-  const handleRemoveProduto = (idx: number) => {
-    setProdutosAplicados((prev) => prev.filter((_, i) => i !== idx));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 

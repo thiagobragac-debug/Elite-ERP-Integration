@@ -29,7 +29,7 @@ const moeda = (v: unknown) =>
   Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataBR = (v: unknown) => (v ? txt(v).slice(0, 10).split('-').reverse().join('/') : '');
 
-export const GRUPOS_BUSCA: GrupoBusca[] = [
+const GRUPOS_BUSCA: GrupoBusca[] = [
   {
     grupo: 'Animais',
     tabela: 'animais',
@@ -107,7 +107,7 @@ export function limparTermo(termo: string): string {
 }
 
 export const MIN_CARACTERES_BUSCA = 3;
-export const POR_GRUPO = 5;
+const POR_GRUPO = 5;
 
 export async function buscarNosDados(
   termoBruto: string,

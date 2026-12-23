@@ -1,7 +1,7 @@
 import React from 'react';
 import { DollarSign, Wheat, HeartPulse, FileText, Dna, Package } from 'lucide-react';
 import { formatCurrency } from '../../utils/format';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import { PieChart, Pie, Cell, Tooltip } from 'recharts';
 import { SidePanel } from '../Layout/SidePanel';
 import {
   categoriaDoComponente,

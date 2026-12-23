@@ -1,7 +1,7 @@
 // PCT-02 · EST-26 — uso × limite de Estoque do plano (depósitos e produtos ativos).
 // Os números vêm de fn_saas_uso_estoque; aqui só se decide o que mostrar.
 
-export interface UsoDeUmItem {
+interface UsoDeUmItem {
   usados: number;
   limite: number;
   aviso: boolean;

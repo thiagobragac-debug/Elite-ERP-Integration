@@ -55,6 +55,7 @@ npm run healthcheck
 ### Issue 1.1: `npm install` Fails
 
 **Symptoms:**
+
 - Error: "ERESOLVE unable to resolve dependency tree"
 - Error: "Permission denied"
 - Installation hangs or times out
@@ -62,6 +63,7 @@ npm run healthcheck
 **Solutions:**
 
 #### Solution A: Clear npm cache and retry
+
 ```bash
 npm cache clean --force
 rm -rf node_modules package-lock.json
@@ -69,11 +71,13 @@ npm install
 ```
 
 #### Solution B: Use legacy peer dependencies
+
 ```bash
 npm install --legacy-peer-deps
 ```
 
 #### Solution C: Check Node.js version
+
 ```bash
 node --version  # Must be v20.x or higher
 nvm install 20  # If using nvm
@@ -82,12 +86,14 @@ npm install
 ```
 
 #### Solution D: Fix permissions (Linux/Mac)
+
 ```bash
 sudo chown -R $USER:$(id -gn $USER) ~/.npm
 sudo chown -R $USER:$(id -gn $USER) .
 ```
 
 #### Solution E: Network issues
+
 ```bash
 # Check npm registry
 npm config get registry  # Should be https://registry.npmjs.org/
@@ -103,12 +109,14 @@ npm config set registry https://registry.npmjs.org/
 ### Issue 1.2: Port 5173 Already in Use
 
 **Symptoms:**
+
 - Error: "Port 5173 is already in use"
 - Development server fails to start
 
 **Solutions:**
 
 #### Solution A: Kill process using port
+
 ```bash
 # Linux/Mac
 lsof -ti:5173 | xargs kill -9
@@ -121,11 +129,13 @@ npx kill-port 5173
 ```
 
 #### Solution B: Use different port
+
 ```bash
 npm run dev -- --port 3000
 ```
 
 #### Solution C: Configure default port in vite.config.ts
+
 ```typescript
 export default defineConfig({
   server: {
@@ -140,12 +150,14 @@ export default defineConfig({
 ### Issue 1.3: Husky Pre-commit Hooks Failing
 
 **Symptoms:**
+
 - Git commit blocked with linting errors
 - Error: ".husky/pre-commit: Permission denied"
 
 **Solutions:**
 
 #### Solution A: Fix linting errors
+
 ```bash
 npm run lint:fix
 npm run format
@@ -154,16 +166,19 @@ git commit -m "your message"
 ```
 
 #### Solution B: Fix hook permissions (Linux/Mac)
+
 ```bash
 chmod +x .husky/pre-commit
 ```
 
 #### Solution C: Bypass hooks (not recommended)
+
 ```bash
 git commit --no-verify -m "your message"
 ```
 
 #### Solution D: Reinstall Husky
+
 ```bash
 npm uninstall husky
 npm install husky --save-dev
@@ -177,6 +192,7 @@ npx husky install
 ### Issue 2.1: "Missing Required Environment Variables"
 
 **Symptoms:**
+
 - Application fails to start
 - Error message: "Missing required environment variables: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY"
 - Blank screen or error screen on startup
@@ -184,6 +200,7 @@ npx husky install
 **Solutions:**
 
 #### Solution A: Create .env file
+
 ```bash
 # Copy example file
 cp .env.example .env
@@ -194,6 +211,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key-here
 ```
 
 #### Solution B: Verify .env exists and has correct values
+
 ```bash
 # Check if .env exists
 ls -la .env
@@ -206,6 +224,7 @@ grep VITE_SUPABASE_ .env
 ```
 
 #### Solution C: Restart development server
+
 ```bash
 # Stop current server (Ctrl+C)
 # Start again
@@ -219,12 +238,14 @@ npm run dev
 ### Issue 2.2: Invalid Supabase URL Format
 
 **Symptoms:**
+
 - Error: "VITE_SUPABASE_URL must be a valid URL"
 - Application crashes on startup
 
 **Solutions:**
 
 #### Verify URL format
+
 ```bash
 # Correct format
 VITE_SUPABASE_URL=https://abcdefghijk.supabase.co
@@ -234,6 +255,7 @@ VITE_SUPABASE_URL=abcdefghijk.supabase.co  ❌
 ```
 
 #### Get correct URL from Supabase Dashboard
+
 1. Go to https://app.supabase.com/
 2. Select your project
 3. Navigate to **Settings** → **API**
@@ -244,12 +266,14 @@ VITE_SUPABASE_URL=abcdefghijk.supabase.co  ❌
 ### Issue 2.3: Environment Variables Not Loading in Build
 
 **Symptoms:**
+
 - Variables work in dev but not in production build
 - Build succeeds but app fails at runtime
 
 **Solutions:**
 
-#### Solution A: Verify VITE_ prefix
+#### Solution A: Verify VITE\_ prefix
+
 ```bash
 # ✅ Correct (VITE_ prefix for client-side variables)
 VITE_SUPABASE_URL=...
@@ -260,6 +284,7 @@ SUPABASE_URL=...  # Won't be available in client code
 ```
 
 #### Solution B: Check build command includes env
+
 ```bash
 # Build with specific env file
 npm run build --mode production
@@ -269,7 +294,9 @@ npm run preview
 ```
 
 #### Solution C: Verify hosting platform environment variables
+
 For Vercel/Netlify/AWS:
+
 1. Go to project settings
 2. Navigate to Environment Variables section
 3. Add all `VITE_*` variables
@@ -282,17 +309,20 @@ For Vercel/Netlify/AWS:
 ### Issue 3.1: TypeScript Errors During Build
 
 **Symptoms:**
+
 - Error: "TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'"
 - Build fails with TypeScript errors
 
 **Solutions:**
 
 #### Solution A: Run type-check to identify errors
+
 ```bash
 npm run type-check
 ```
 
 #### Solution B: Fix null/undefined errors
+
 ```typescript
 // ❌ Problem
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -302,7 +332,7 @@ apiCall(url); // Error: url might be undefined
 const url = import.meta.env.VITE_SUPABASE_URL!;
 
 // ✅ Solution 2: Provide default or throw error
-const url = import.meta.env.VITE_SUPABASE_URL ?? 
+const url = import.meta.env.VITE_SUPABASE_URL ??
   throw new Error('VITE_SUPABASE_URL is required');
 
 // ✅ Solution 3: Type guard
@@ -313,11 +343,12 @@ const url = import.meta.env.VITE_SUPABASE_URL;
 ```
 
 #### Solution C: Temporary disable strict mode (not recommended)
+
 ```json
 // tsconfig.json
 {
   "compilerOptions": {
-    "strict": false  // Only as last resort for legacy code
+    "strict": false // Only as last resort for legacy code
   }
 }
 ```
@@ -327,12 +358,14 @@ const url = import.meta.env.VITE_SUPABASE_URL;
 ### Issue 3.2: Bundle Size Exceeds Limit
 
 **Symptoms:**
+
 - Warning: "Chunk size exceeds 500KB"
 - Large bundle sizes impacting performance
 
 **Solutions:**
 
 #### Solution A: Analyze bundle
+
 ```bash
 npm run build:analyze
 ```
@@ -340,6 +373,7 @@ npm run build:analyze
 This opens a visual report showing what's taking up space.
 
 #### Solution B: Implement code splitting
+
 ```typescript
 // ❌ Eager loading (adds to main bundle)
 import HeavyComponent from './HeavyComponent';
@@ -349,6 +383,7 @@ const HeavyComponent = lazy(() => import('./HeavyComponent'));
 ```
 
 #### Solution C: Tree-shake icon imports
+
 ```typescript
 // ❌ Imports entire library
 import * as Icons from 'lucide-react';
@@ -358,6 +393,7 @@ import { ChevronRight, Users, DollarSign } from 'lucide-react';
 ```
 
 #### Solution D: Remove unused dependencies
+
 ```bash
 npm uninstall <unused-package>
 npx depcheck  # Find unused dependencies
@@ -368,30 +404,35 @@ npx depcheck  # Find unused dependencies
 ### Issue 3.3: Build Fails with "Failed to Fetch Dynamically Imported Module"
 
 **Symptoms:**
+
 - Build succeeds but fails when loading lazy routes
 - Console error in browser
 
 **Solutions:**
 
 #### Solution A: Clear Vite cache
+
 ```bash
 rm -rf node_modules/.vite
 npm run build
 ```
 
 #### Solution B: Check base URL in vite.config.ts
+
 ```typescript
 export default defineConfig({
-  base: '/',  // For root domain
+  base: '/', // For root domain
   // OR
-  base: '/app/',  // For subdirectory
+  base: '/app/', // For subdirectory
 });
 ```
 
 #### Solution C: Verify deployment serves index.html for all routes
+
 For SPA routing to work, hosting must redirect all routes to index.html.
 
 **Vercel:** Add `vercel.json`
+
 ```json
 {
   "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
@@ -399,6 +440,7 @@ For SPA routing to work, hosting must redirect all routes to index.html.
 ```
 
 **Netlify:** Add `_redirects` file
+
 ```
 /*    /index.html   200
 ```
@@ -410,6 +452,7 @@ For SPA routing to work, hosting must redirect all routes to index.html.
 ### Issue 4.1: "Failed to Connect to Supabase"
 
 **Symptoms:**
+
 - API calls fail with network errors
 - Console: "Failed to fetch"
 - Authentication doesn't work
@@ -417,11 +460,13 @@ For SPA routing to work, hosting must redirect all routes to index.html.
 **Solutions:**
 
 #### Solution A: Verify Supabase project is active
+
 1. Go to https://app.supabase.com/
 2. Check project status (should be "Active" not "Paused")
 3. If paused, restore from dashboard
 
 #### Solution B: Verify API credentials
+
 ```bash
 # Check .env file
 cat .env | grep VITE_SUPABASE
@@ -434,14 +479,17 @@ curl https://your-project.supabase.co/rest/v1/ \
 Should return: `{"message":"The server is running"}`
 
 #### Solution C: Check Supabase service status
+
 Visit: https://status.supabase.com/
 
 #### Solution D: Verify IP not blocked
+
 1. Go to Supabase Dashboard → Settings → API
 2. Check "Network Restrictions" section
 3. Add your IP if using IP allowlist
 
 #### Solution E: CORS issues
+
 Verify `VITE_SUPABASE_URL` includes `https://` protocol.
 
 ---
@@ -449,6 +497,7 @@ Verify `VITE_SUPABASE_URL` includes `https://` protocol.
 ### Issue 4.2: Row Level Security (RLS) Blocking Queries
 
 **Symptoms:**
+
 - Queries return empty results
 - Console error: "permission denied for table"
 - Data exists in database but not visible
@@ -456,10 +505,11 @@ Verify `VITE_SUPABASE_URL` includes `https://` protocol.
 **Solutions:**
 
 #### Solution A: Verify RLS policies exist
+
 ```sql
 -- Check if RLS is enabled
-SELECT tablename, rowsecurity 
-FROM pg_tables 
+SELECT tablename, rowsecurity
+FROM pg_tables
 WHERE schemaname = 'public' AND tablename = 'your_table';
 
 -- View policies
@@ -467,6 +517,7 @@ SELECT * FROM pg_policies WHERE tablename = 'your_table';
 ```
 
 #### Solution B: Check JWT token includes tenant_id
+
 ```typescript
 // In browser console
 const session = await supabase.auth.getSession();
@@ -476,6 +527,7 @@ console.log(session.data.session?.user);
 Verify user metadata includes `tenant_id`.
 
 #### Solution C: Test without RLS temporarily
+
 ```sql
 -- ⚠️ DEVELOPMENT ONLY - Never in production
 ALTER TABLE your_table DISABLE ROW LEVEL SECURITY;
@@ -488,8 +540,9 @@ ALTER TABLE your_table ENABLE ROW LEVEL SECURITY;
 ```
 
 #### Solution D: Run RLS audit
+
 ```bash
-node src/database/audit-rls.cjs
+node database/audit-rls.cjs
 ```
 
 ---
@@ -497,6 +550,7 @@ node src/database/audit-rls.cjs
 ### Issue 4.3: Slow Database Queries
 
 **Symptoms:**
+
 - Pages take >3 seconds to load
 - Dashboard feels sluggish
 - Console warnings about slow queries
@@ -504,6 +558,7 @@ node src/database/audit-rls.cjs
 **Solutions:**
 
 #### Solution A: Check for missing indexes
+
 ```sql
 -- Find slow queries
 SELECT query, mean_exec_time, calls
@@ -512,41 +567,38 @@ ORDER BY mean_exec_time DESC
 LIMIT 10;
 
 -- Add indexes for common filters
-CREATE INDEX idx_animais_tenant_status 
+CREATE INDEX idx_animais_tenant_status
 ON animais(tenant_id, status);
 ```
 
 #### Solution B: Use query planner
+
 ```sql
-EXPLAIN ANALYZE 
-SELECT * FROM animais 
+EXPLAIN ANALYZE
+SELECT * FROM animais
 WHERE tenant_id = 'xxx' AND status = 'Ativo';
 ```
 
 Look for "Seq Scan" (bad) vs "Index Scan" (good).
 
 #### Solution C: Eliminate N+1 queries
+
 ```typescript
 // ❌ N+1 query (fetches fazenda for each animal)
 const animals = await supabase.from('animais').select('*');
 for (const animal of animals) {
-  const fazenda = await supabase
-    .from('fazendas')
-    .select('*')
-    .eq('id', animal.fazenda_id)
-    .single();
+  const fazenda = await supabase.from('fazendas').select('*').eq('id', animal.fazenda_id).single();
 }
 
 // ✅ Single query with JOIN
-const { data: animals } = await supabase
-  .from('animais')
-  .select('*, fazendas(*)');
+const { data: animals } = await supabase.from('animais').select('*, fazendas(*)');
 ```
 
 #### Solution D: Apply indexes from performance-indexes.sql
+
 ```bash
 # Run index creation script
-psql -h your-db-host -U postgres -d your-database -f src/database/performance-indexes.sql
+psql -h your-db-host -U postgres -d your-database -f database/performance-indexes.sql
 ```
 
 ---
@@ -556,6 +608,7 @@ psql -h your-db-host -U postgres -d your-database -f src/database/performance-in
 ### Issue 5.1: "Invalid Refresh Token" or Session Expired
 
 **Symptoms:**
+
 - User logged out unexpectedly
 - Console: "Invalid refresh token"
 - Redirect to login page frequently
@@ -563,6 +616,7 @@ psql -h your-db-host -U postgres -d your-database -f src/database/performance-in
 **Solutions:**
 
 #### Solution A: Clear localStorage and retry
+
 ```javascript
 // In browser console
 localStorage.clear();
@@ -571,11 +625,13 @@ sessionStorage.clear();
 ```
 
 #### Solution B: Verify Supabase Auth settings
+
 1. Go to Supabase Dashboard → Authentication → Settings
 2. Check "JWT Expiry" (default: 3600 seconds = 1 hour)
 3. Check "Refresh Token Lifetime" (default: 30 days)
 
 #### Solution C: Implement token refresh logic
+
 ```typescript
 // Check token expiration and refresh
 supabase.auth.onAuthStateChange((event, session) => {
@@ -593,6 +649,7 @@ supabase.auth.onAuthStateChange((event, session) => {
 ### Issue 5.2: Multi-Factor Authentication (MFA) Not Working
 
 **Symptoms:**
+
 - MFA prompt doesn't appear
 - QR code not generating
 - TOTP codes rejected
@@ -600,18 +657,22 @@ supabase.auth.onAuthStateChange((event, session) => {
 **Solutions:**
 
 #### Solution A: Verify MFA is enabled in Supabase
+
 1. Go to Supabase Dashboard → Authentication → Settings
 2. Scroll to "Multi-Factor Authentication"
 3. Ensure "Enable MFA" is toggled ON
 
 #### Solution B: Check user enrollment
+
 ```typescript
 const { data: factors } = await supabase.auth.mfa.listFactors();
 console.log('Enrolled MFA factors:', factors);
 ```
 
 #### Solution C: Resync time on device
+
 TOTP codes are time-based. Ensure device clock is accurate:
+
 ```bash
 # Linux
 sudo ntpdate -s time.nist.gov
@@ -624,6 +685,7 @@ w32tm /resync
 ```
 
 #### Solution D: Re-enroll MFA
+
 ```typescript
 // Unenroll current factor
 await supabase.auth.mfa.unenroll({ factorId: 'factor-id' });
@@ -639,23 +701,28 @@ const { data } = await supabase.auth.mfa.enroll({
 ### Issue 5.3: "Permission Denied" for Specific Actions
 
 **Symptoms:**
+
 - User can view data but not create/update/delete
 - Error: "new row violates row-level security policy"
 
 **Solutions:**
 
 #### Solution A: Check user role and permissions
+
 ```typescript
 // In browser console
-const { data: { user } } = await supabase.auth.getUser();
+const {
+  data: { user },
+} = await supabase.auth.getUser();
 console.log('User role:', user?.user_metadata?.role);
 ```
 
 #### Solution B: Verify RLS policies include INSERT/UPDATE/DELETE
+
 ```sql
 -- Check policies
-SELECT * FROM pg_policies 
-WHERE tablename = 'your_table' 
+SELECT * FROM pg_policies
+WHERE tablename = 'your_table'
 AND cmd IN ('INSERT', 'UPDATE', 'DELETE');
 
 -- Example policy for INSERT
@@ -667,7 +734,9 @@ WITH CHECK (
 ```
 
 #### Solution C: Test with service role key (admin bypass)
+
 ⚠️ **Only for debugging, never in production client code!**
+
 ```typescript
 import { createClient } from '@supabase/supabase-js';
 
@@ -684,6 +753,7 @@ const adminClient = createClient(
 ### Issue 6.1: Slow Page Load Times (LCP > 2.5s)
 
 **Symptoms:**
+
 - Initial page load takes >2.5 seconds
 - Lighthouse Performance score <90
 - Poor LCP (Largest Contentful Paint) metric
@@ -691,6 +761,7 @@ const adminClient = createClient(
 **Solutions:**
 
 #### Solution A: Implement code splitting
+
 ```typescript
 // Split routes by module
 const Pecuaria = lazy(() => import('./pages/Pecuaria'));
@@ -698,6 +769,7 @@ const Finance = lazy(() => import('./pages/Finance'));
 ```
 
 #### Solution B: Optimize images
+
 ```typescript
 // Use compression
 import { compressImage } from '@/utils/imageCompression';
@@ -709,6 +781,7 @@ const compressed = await compressImage(file, {
 ```
 
 #### Solution C: Reduce initial bundle size
+
 ```bash
 # Analyze bundle
 npm run build:analyze
@@ -717,7 +790,9 @@ npm run build:analyze
 ```
 
 #### Solution D: Enable CDN caching
+
 Configure `Cache-Control` headers in hosting platform:
+
 ```
 Cache-Control: public, max-age=31536000, immutable  # For assets
 Cache-Control: no-cache  # For index.html
@@ -728,6 +803,7 @@ Cache-Control: no-cache  # For index.html
 ### Issue 6.2: High Cumulative Layout Shift (CLS > 0.1)
 
 **Symptoms:**
+
 - Content jumps around during load
 - Poor Lighthouse CLS score
 - Buttons move as page loads
@@ -735,6 +811,7 @@ Cache-Control: no-cache  # For index.html
 **Solutions:**
 
 #### Solution A: Use LoadingSkeleton components
+
 ```typescript
 <Suspense fallback={<LoadingSkeleton type="table" />}>
   <LazyComponent />
@@ -742,6 +819,7 @@ Cache-Control: no-cache  # For index.html
 ```
 
 #### Solution B: Reserve space for images
+
 ```typescript
 // ❌ No dimensions
 <img src={url} alt="Animal" />
@@ -756,6 +834,7 @@ Cache-Control: no-cache  # For index.html
 ```
 
 #### Solution C: Avoid inserting content above existing content
+
 ```typescript
 // ❌ Inserts banner after load
 {showBanner && <Banner />}
@@ -773,6 +852,7 @@ Cache-Control: no-cache  # For index.html
 ### Issue 6.3: React Query Refetching Too Frequently
 
 **Symptoms:**
+
 - Network tab shows excessive API calls
 - Data refreshes constantly
 - High bandwidth usage
@@ -780,6 +860,7 @@ Cache-Control: no-cache  # For index.html
 **Solutions:**
 
 #### Solution A: Increase staleTime
+
 ```typescript
 // In QueryClientProvider config
 const queryClient = new QueryClient({
@@ -793,6 +874,7 @@ const queryClient = new QueryClient({
 ```
 
 #### Solution B: Disable refetchOnWindowFocus in production
+
 ```typescript
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -804,6 +886,7 @@ const queryClient = new QueryClient({
 ```
 
 #### Solution C: Use longer staleTime for static data
+
 ```typescript
 // Market data that changes infrequently
 const { data } = useQuery({
@@ -818,6 +901,7 @@ const { data } = useQuery({
 ### Issue 6.4: Memory Leaks
 
 **Symptoms:**
+
 - Browser becomes slow over time
 - High memory usage in Task Manager
 - DevTools shows increasing heap size
@@ -825,11 +909,14 @@ const { data } = useQuery({
 **Solutions:**
 
 #### Solution A: Clean up event listeners
+
 ```typescript
 useEffect(() => {
-  const handleResize = () => { /* ... */ };
+  const handleResize = () => {
+    /* ... */
+  };
   window.addEventListener('resize', handleResize);
-  
+
   // ✅ Cleanup
   return () => {
     window.removeEventListener('resize', handleResize);
@@ -838,24 +925,28 @@ useEffect(() => {
 ```
 
 #### Solution B: Cancel pending requests on unmount
+
 ```typescript
 useEffect(() => {
   const controller = new AbortController();
-  
+
   fetch(url, { signal: controller.signal })
-    .then(res => res.json())
+    .then((res) => res.json())
     .then(setData);
-  
+
   // ✅ Cleanup
   return () => controller.abort();
 }, []);
 ```
 
 #### Solution C: Clear intervals and timeouts
+
 ```typescript
 useEffect(() => {
-  const interval = setInterval(() => { /* ... */ }, 1000);
-  
+  const interval = setInterval(() => {
+    /* ... */
+  }, 1000);
+
   // ✅ Cleanup
   return () => clearInterval(interval);
 }, []);
@@ -868,6 +959,7 @@ useEffect(() => {
 ### Issue 7.1: Offline Operations Not Queuing
 
 **Symptoms:**
+
 - Create/update/delete operations fail silently when offline
 - No items appear in offline queue
 - Offline banner doesn't show pending operations
@@ -875,6 +967,7 @@ useEffect(() => {
 **Solutions:**
 
 #### Solution A: Verify OfflineSyncContext is wrapped
+
 ```typescript
 // App.tsx or main.tsx
 <OfflineSyncProvider>
@@ -883,6 +976,7 @@ useEffect(() => {
 ```
 
 #### Solution B: Check IndexedDB is supported
+
 ```typescript
 // In browser console
 if ('indexedDB' in window) {
@@ -893,6 +987,7 @@ if ('indexedDB' in window) {
 ```
 
 #### Solution C: Verify offline detection
+
 ```typescript
 // In browser console
 console.log('Online:', navigator.onLine);
@@ -902,6 +997,7 @@ console.log('Online:', navigator.onLine);
 ```
 
 #### Solution D: Check queue operations are called
+
 ```typescript
 // In mutation handlers
 const { addToQueue } = useOfflineSync();
@@ -925,6 +1021,7 @@ const handleCreate = async (data) => {
 ### Issue 7.2: Sync Fails When Coming Back Online
 
 **Symptoms:**
+
 - Operations remain in queue after going online
 - Sync errors in console
 - Manual sync button doesn't work
@@ -932,6 +1029,7 @@ const handleCreate = async (data) => {
 **Solutions:**
 
 #### Solution A: Check sync error logs
+
 ```typescript
 // In browser console
 const { queue, syncQueue } = useOfflineSync();
@@ -940,6 +1038,7 @@ await syncQueue(); // Manually trigger sync
 ```
 
 #### Solution B: Verify API endpoints are correct
+
 ```typescript
 // Check queue item structure
 {
@@ -951,12 +1050,14 @@ await syncQueue(); // Manually trigger sync
 ```
 
 #### Solution C: Check for validation errors
+
 ```typescript
 // Sync might fail due to missing required fields
 // Check Supabase table constraints
 ```
 
 #### Solution D: Clear corrupted queue items
+
 ```typescript
 // In browser console
 const { removeFromQueue } = useOfflineSync();
@@ -968,6 +1069,7 @@ await removeFromQueue(corruptedItemId);
 ### Issue 7.3: Photos Not Uploading in Background
 
 **Symptoms:**
+
 - Photo uploads fail when offline
 - Background sync not triggering
 - Photos disappear after upload attempt
@@ -975,13 +1077,14 @@ await removeFromQueue(corruptedItemId);
 **Solutions:**
 
 #### Solution A: Verify service worker registered
+
 ```typescript
 // In browser console
-navigator.serviceWorker.getRegistrations()
-  .then(regs => console.log('Service Workers:', regs));
+navigator.serviceWorker.getRegistrations().then((regs) => console.log('Service Workers:', regs));
 ```
 
 #### Solution B: Check Background Sync API support
+
 ```typescript
 // In browser console
 if ('serviceWorker' in navigator && 'sync' in ServiceWorkerRegistration.prototype) {
@@ -992,14 +1095,16 @@ if ('serviceWorker' in navigator && 'sync' in ServiceWorkerRegistration.prototyp
 ```
 
 #### Solution C: Manually trigger sync
+
 ```typescript
 // Request background sync
-navigator.serviceWorker.ready.then(registration => {
+navigator.serviceWorker.ready.then((registration) => {
   return registration.sync.register('sync-photos');
 });
 ```
 
 #### Solution D: Fallback for unsupported browsers
+
 ```typescript
 // Implement manual retry for Safari/Firefox
 if (!('sync' in ServiceWorkerRegistration.prototype)) {
@@ -1015,6 +1120,7 @@ if (!('sync' in ServiceWorkerRegistration.prototype)) {
 ### Issue 8.1: Service Worker Not Registering
 
 **Symptoms:**
+
 - App doesn't work offline
 - No service worker in DevTools → Application → Service Workers
 - Console: "Service worker registration failed"
@@ -1022,6 +1128,7 @@ if (!('sync' in ServiceWorkerRegistration.prototype)) {
 **Solutions:**
 
 #### Solution A: Verify HTTPS or localhost
+
 Service workers require HTTPS (or localhost for development).
 
 ```bash
@@ -1034,6 +1141,7 @@ http://192.168.1.100:5173  # Use HTTPS or use localhost
 ```
 
 #### Solution B: Check vite-plugin-pwa configuration
+
 ```typescript
 // vite.config.ts
 import { VitePWA } from 'vite-plugin-pwa';
@@ -1051,15 +1159,16 @@ export default defineConfig({
 ```
 
 #### Solution C: Clear service worker cache
+
 ```typescript
 // In browser console
-navigator.serviceWorker.getRegistrations().then(registrations => {
-  registrations.forEach(reg => reg.unregister());
+navigator.serviceWorker.getRegistrations().then((registrations) => {
+  registrations.forEach((reg) => reg.unregister());
 });
 
 // Clear caches
-caches.keys().then(names => {
-  names.forEach(name => caches.delete(name));
+caches.keys().then((names) => {
+  names.forEach((name) => caches.delete(name));
 });
 
 // Refresh page
@@ -1071,6 +1180,7 @@ location.reload();
 ### Issue 8.2: PWA Not Installable
 
 **Symptoms:**
+
 - "Install App" prompt doesn't appear
 - DevTools shows manifest errors
 - Lighthouse PWA score low
@@ -1078,6 +1188,7 @@ location.reload();
 **Solutions:**
 
 #### Solution A: Verify manifest.json
+
 ```json
 // public/manifest.json
 {
@@ -1103,12 +1214,14 @@ location.reload();
 ```
 
 #### Solution B: Check manifest linked in HTML
+
 ```html
 <!-- index.html -->
-<link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="/manifest.json" />
 ```
 
 #### Solution C: Verify required icons exist
+
 ```bash
 # Icons must exist in public/ directory
 ls public/icon-192.png
@@ -1116,6 +1229,7 @@ ls public/icon-512.png
 ```
 
 #### Solution D: Test PWA installability
+
 1. Open DevTools → Application → Manifest
 2. Check for errors
 3. Click "Add to home screen" to test
@@ -1125,6 +1239,7 @@ ls public/icon-512.png
 ### Issue 8.3: Cached Content Not Updating
 
 **Symptoms:**
+
 - Old version of app loads after deployment
 - Users see outdated content
 - Changes don't appear after refresh
@@ -1132,6 +1247,7 @@ ls public/icon-512.png
 **Solutions:**
 
 #### Solution A: Implement cache versioning
+
 ```typescript
 // Service worker
 const CACHE_VERSION = 'v2';
@@ -1140,30 +1256,28 @@ const CACHE_NAME = `tauze-erp-${CACHE_VERSION}`;
 // Delete old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys
-          .filter(key => key !== CACHE_NAME)
-          .map(key => caches.delete(key))
-      );
+    caches.keys().then((keys) => {
+      return Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)));
     })
   );
 });
 ```
 
 #### Solution B: Force update on deployment
+
 ```typescript
 // In App.tsx
 useEffect(() => {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then(registrations => {
-      registrations.forEach(reg => reg.update());
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((reg) => reg.update());
     });
   }
 }, []);
 ```
 
 #### Solution C: Show update prompt to users
+
 ```typescript
 // Notify user when new version is available
 const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -1179,7 +1293,7 @@ useEffect(() => {
 // Show banner
 {updateAvailable && (
   <Banner>
-    Nova versão disponível! 
+    Nova versão disponível!
     <button onClick={() => window.location.reload()}>
       Atualizar
     </button>
@@ -1194,6 +1308,7 @@ useEffect(() => {
 ### Issue 9.1: CI/CD Pipeline Failing
 
 **Symptoms:**
+
 - GitHub Actions workflow fails
 - Build step errors
 - Tests fail in CI but pass locally
@@ -1201,11 +1316,13 @@ useEffect(() => {
 **Solutions:**
 
 #### Solution A: Check logs in GitHub Actions
+
 1. Go to repository → Actions
 2. Click on failed workflow run
 3. Expand failed step to see error details
 
 #### Solution B: Run CI commands locally
+
 ```bash
 # Run same commands as CI
 npm run lint
@@ -1215,6 +1332,7 @@ npm run build
 ```
 
 #### Solution C: Verify GitHub Secrets are set
+
 1. Repository → Settings → Secrets and variables → Actions
 2. Verify all required secrets exist:
    - `VITE_SUPABASE_URL_PROD`
@@ -1223,11 +1341,12 @@ npm run build
    - etc.
 
 #### Solution D: Check Node version in CI
+
 ```yaml
 # .github/workflows/ci.yml
 - uses: actions/setup-node@v4
   with:
-    node-version: '20'  # Match your local version
+    node-version: '20' # Match your local version
 ```
 
 ---
@@ -1235,6 +1354,7 @@ npm run build
 ### Issue 9.2: Deployment Succeeds But Site Not Working
 
 **Symptoms:**
+
 - Deployment marked as successful
 - Site loads but shows errors or blank page
 - Functions timeout or fail
@@ -1242,23 +1362,29 @@ npm run build
 **Solutions:**
 
 #### Solution A: Check browser console
+
 1. Open deployed site
 2. Press F12 → Console
 3. Look for errors (CORS, 404, etc.)
 
 #### Solution B: Verify environment variables in hosting platform
+
 **Vercel:**
+
 1. Project Settings → Environment Variables
-2. Verify all VITE_* variables are set for Production
+2. Verify all VITE\_\* variables are set for Production
 
 **Netlify:**
+
 1. Site Settings → Build & Deploy → Environment
 2. Add all required variables
 
 #### Solution C: Check deployment logs
+
 Look for errors during build process in hosting platform dashboard.
 
 #### Solution D: Test production build locally
+
 ```bash
 npm run build
 npm run preview
@@ -1271,6 +1397,7 @@ If it works locally but not on hosting, issue is with hosting configuration.
 ### Issue 9.3: Sentry Source Maps Not Uploading
 
 **Symptoms:**
+
 - Errors in Sentry show minified code
 - Source maps missing in Sentry dashboard
 - Can't debug errors properly
@@ -1278,6 +1405,7 @@ If it works locally but not on hosting, issue is with hosting configuration.
 **Solutions:**
 
 #### Solution A: Verify Sentry auth token
+
 ```bash
 # Check if token is set
 echo $SENTRY_AUTH_TOKEN  # Linux/Mac
@@ -1289,9 +1417,10 @@ echo %SENTRY_AUTH_TOKEN%  # Windows
 ```
 
 #### Solution B: Check vite-sentry-plugin configuration
+
 ```typescript
 // vite.config.ts
-import { sentryVitePlugin } from "@sentry/vite-plugin";
+import { sentryVitePlugin } from '@sentry/vite-plugin';
 
 export default defineConfig({
   build: {
@@ -1299,8 +1428,8 @@ export default defineConfig({
   },
   plugins: [
     sentryVitePlugin({
-      org: "your-org",
-      project: "your-project",
+      org: 'your-org',
+      project: 'your-project',
       authToken: process.env.SENTRY_AUTH_TOKEN,
     }),
   ],
@@ -1308,6 +1437,7 @@ export default defineConfig({
 ```
 
 #### Solution C: Verify source maps uploaded
+
 ```bash
 # Check Sentry CLI
 sentry-cli releases list
@@ -1317,6 +1447,7 @@ sentry-cli releases files <version> list
 ```
 
 #### Solution D: Manual upload (if automatic fails)
+
 ```bash
 sentry-cli releases new <version>
 sentry-cli releases files <version> upload-sourcemaps ./dist
@@ -1330,6 +1461,7 @@ sentry-cli releases finalize <version>
 ### Issue 10.1: Sentry Not Capturing Errors
 
 **Symptoms:**
+
 - No errors appear in Sentry dashboard
 - Console shows errors but Sentry doesn't
 - `initSentry()` called but not working
@@ -1337,6 +1469,7 @@ sentry-cli releases finalize <version>
 **Solutions:**
 
 #### Solution A: Verify Sentry only initializes in production
+
 ```typescript
 // Sentry is disabled in development
 console.log('Production mode:', import.meta.env.PROD);
@@ -1347,12 +1480,14 @@ npm run preview
 ```
 
 #### Solution B: Check Sentry DSN is correct
+
 ```bash
 # Verify DSN format
 VITE_SENTRY_DSN=https://key@organization.ingest.sentry.io/project-id
 ```
 
 #### Solution C: Test error manually
+
 ```typescript
 // In production build
 import * as Sentry from '@sentry/react';
@@ -1362,6 +1497,7 @@ Sentry.captureException(new Error('Test error'));
 ```
 
 #### Solution D: Check browser console for Sentry errors
+
 Look for initialization errors or network failures.
 
 ---
@@ -1369,6 +1505,7 @@ Look for initialization errors or network failures.
 ### Issue 10.2: Analytics Events Not Tracking
 
 **Symptoms:**
+
 - No events in PostHog/Mixpanel dashboard
 - `trackEvent()` calls don't register
 - User properties not set
@@ -1376,6 +1513,7 @@ Look for initialization errors or network failures.
 **Solutions:**
 
 #### Solution A: Verify analytics initialized
+
 ```typescript
 // In browser console (production build)
 if (window.posthog) {
@@ -1387,6 +1525,7 @@ if (window.posthog) {
 ```
 
 #### Solution B: Check analytics key
+
 ```bash
 # Verify key format
 VITE_POSTHOG_KEY=phc_...
@@ -1394,6 +1533,7 @@ VITE_POSTHOG_HOST=https://app.posthog.com
 ```
 
 #### Solution C: Verify user hasn't opted out
+
 ```typescript
 // Check opt-out status
 const optedOut = localStorage.getItem('analytics_opt_out');
@@ -1401,6 +1541,7 @@ console.log('Opted out:', optedOut);
 ```
 
 #### Solution D: Check network tab for blocked requests
+
 - Look for requests to PostHog/Mixpanel
 - Check if ad blockers are interfering
 - Try in incognito mode without extensions
@@ -1410,6 +1551,7 @@ console.log('Opted out:', optedOut);
 ### Issue 10.3: Web Vitals Not Being Tracked
 
 **Symptoms:**
+
 - No performance metrics in analytics
 - Lighthouse scores available but not tracked
 - Missing LCP, FID, CLS data
@@ -1417,11 +1559,13 @@ console.log('Opted out:', optedOut);
 **Solutions:**
 
 #### Solution A: Verify web-vitals library installed
+
 ```bash
 npm list web-vitals
 ```
 
 #### Solution B: Check tracking is initialized
+
 ```typescript
 // src/main.tsx
 import { trackWebVitals } from '@/lib/webVitals';
@@ -1431,6 +1575,7 @@ trackWebVitals();
 ```
 
 #### Solution C: Test metric reporting
+
 ```typescript
 // In browser console
 import { onLCP, onFID, onCLS } from 'web-vitals';
@@ -1441,6 +1586,7 @@ onCLS(console.log);
 ```
 
 #### Solution D: Check analytics integration
+
 ```typescript
 // Verify sendToAnalytics function
 export function sendToAnalytics({ name, value, rating }) {
@@ -1461,6 +1607,7 @@ export function sendToAnalytics({ name, value, rating }) {
 ### Issue 11.1: Unit Tests Failing
 
 **Symptoms:**
+
 - `npm run test` shows failures
 - Specific tests consistently fail
 - Tests pass locally but fail in CI
@@ -1468,11 +1615,13 @@ export function sendToAnalytics({ name, value, rating }) {
 **Solutions:**
 
 #### Solution A: Run tests with verbose output
+
 ```bash
 npm run test:run -- --reporter=verbose
 ```
 
 #### Solution B: Check for timing issues
+
 ```typescript
 // ❌ Flaky test (timing dependent)
 test('data loads', () => {
@@ -1488,11 +1637,13 @@ test('data loads', async () => {
 ```
 
 #### Solution C: Clear test cache
+
 ```bash
 npm run test:run -- --clearCache
 ```
 
 #### Solution D: Run single test file
+
 ```bash
 npm run test:run -- src/utils/format.test.ts
 ```
@@ -1502,6 +1653,7 @@ npm run test:run -- src/utils/format.test.ts
 ### Issue 11.2: E2E Tests Failing
 
 **Symptoms:**
+
 - Playwright tests timeout
 - Elements not found
 - Tests pass locally but fail in CI
@@ -1509,11 +1661,13 @@ npm run test:run -- src/utils/format.test.ts
 **Solutions:**
 
 #### Solution A: Run tests with UI mode
+
 ```bash
 npm run test:e2e:ui
 ```
 
 #### Solution B: Increase timeout
+
 ```typescript
 // playwright.config.ts
 export default defineConfig({
@@ -1522,6 +1676,7 @@ export default defineConfig({
 ```
 
 #### Solution C: Add explicit waits
+
 ```typescript
 // ❌ May fail if element loads slowly
 await page.click('button');
@@ -1532,6 +1687,7 @@ await page.click('button');
 ```
 
 #### Solution D: Run with headed browser to debug
+
 ```bash
 npm run test:e2e:debug
 ```
@@ -1541,6 +1697,7 @@ npm run test:e2e:debug
 ### Issue 11.3: Test Coverage Below Threshold
 
 **Symptoms:**
+
 - Build fails with coverage error
 - Coverage report shows <60%
 - Specific files missing coverage
@@ -1548,6 +1705,7 @@ npm run test:e2e:debug
 **Solutions:**
 
 #### Solution A: Generate coverage report
+
 ```bash
 npm run test:coverage
 ```
@@ -1555,12 +1713,14 @@ npm run test:coverage
 Open `coverage/index.html` to see detailed report.
 
 #### Solution B: Identify uncovered files
+
 ```bash
 # Show uncovered lines
 npm run test:coverage -- --reporter=verbose
 ```
 
 #### Solution C: Exclude non-testable files
+
 ```typescript
 // vitest.config.ts
 export default defineConfig({
@@ -1579,6 +1739,7 @@ export default defineConfig({
 ```
 
 #### Solution D: Write tests for uncovered code
+
 Focus on critical business logic first.
 
 ---
@@ -1588,12 +1749,14 @@ Focus on critical business logic first.
 ### Issue 12.1: Works in Chrome But Not Safari
 
 **Symptoms:**
+
 - Features work in Chrome/Edge but fail in Safari
 - Blank screen or JavaScript errors in Safari
 
 **Solutions:**
 
 #### Solution A: Check for unsupported APIs
+
 ```typescript
 // Check browser support
 if ('serviceWorker' in navigator) {
@@ -1604,6 +1767,7 @@ if ('serviceWorker' in navigator) {
 ```
 
 #### Solution B: Add polyfills
+
 ```bash
 npm install core-js
 ```
@@ -1615,9 +1779,11 @@ import 'regenerator-runtime/runtime';
 ```
 
 #### Solution C: Test in Safari Technology Preview
+
 Safari TP has newer features than regular Safari.
 
 #### Solution D: Check console in Safari
+
 Safari has different DevTools: Develop → Show JavaScript Console
 
 ---
@@ -1625,6 +1791,7 @@ Safari has different DevTools: Develop → Show JavaScript Console
 ### Issue 12.2: Mobile-Specific Issues
 
 **Symptoms:**
+
 - Works on desktop but not mobile
 - Touch events not working
 - Layout issues on mobile
@@ -1632,6 +1799,7 @@ Safari has different DevTools: Develop → Show JavaScript Console
 **Solutions:**
 
 #### Solution A: Test on actual device
+
 ```bash
 # Run dev server accessible on network
 npm run dev -- --host
@@ -1641,9 +1809,11 @@ http://192.168.x.x:5173
 ```
 
 #### Solution B: Use mobile DevTools
+
 Chrome DevTools → Toggle device toolbar (Cmd+Shift+M)
 
 #### Solution C: Add touch event handlers
+
 ```typescript
 <button
   onClick={handleClick}
@@ -1654,9 +1824,13 @@ Chrome DevTools → Toggle device toolbar (Cmd+Shift+M)
 ```
 
 #### Solution D: Fix viewport for mobile
+
 ```html
 <!-- index.html -->
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+/>
 ```
 
 ---
@@ -1668,6 +1842,7 @@ Chrome DevTools → Toggle device toolbar (Cmd+Shift+M)
 **Solutions:**
 
 #### Solution A: Add legacy browser message
+
 ```typescript
 // main.tsx
 const isIE = /MSIE|Trident/.test(navigator.userAgent);
@@ -1707,30 +1882,35 @@ This allows testing production-only features (Sentry, service workers, etc.) bef
 ### Using Browser DevTools Effectively
 
 #### React DevTools
+
 - Install: [Chrome](https://chrome.google.com/webstore/detail/react-developer-tools/fmkadmapgofadopljbjfkapdkoienihi)
 - View component tree and props
 - Profile performance
 - Debug hooks
 
 #### React Query DevTools
+
 - Automatically included in dev mode
 - View query states and cache
 - Manually trigger refetch
 - See query timings
 
 #### Network Tab
+
 - Filter by type (XHR, JS, CSS, IMG)
 - Check request/response headers
 - Look for failed requests (red)
 - Monitor request timing
 
 #### Performance Tab
+
 - Record page load
 - Analyze flame graph
 - Identify long tasks
 - Check FPS
 
 #### Application Tab
+
 - View IndexedDB data
 - Check service workers
 - Inspect cache storage
@@ -1746,14 +1926,13 @@ const { data } = await supabase.auth.getSession();
 console.log('Session:', data.session);
 
 // Check user context
-const { data: { user } } = await supabase.auth.getUser();
+const {
+  data: { user },
+} = await supabase.auth.getUser();
 console.log('User:', user);
 
 // Test Supabase query
-const { data, error } = await supabase
-  .from('animais')
-  .select('*')
-  .limit(1);
+const { data, error } = await supabase.from('animais').select('*').limit(1);
 console.log('Data:', data, 'Error:', error);
 
 // Check environment
@@ -1766,12 +1945,11 @@ console.log('Environment:', import.meta.env);
 localStorage.clear();
 sessionStorage.clear();
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations()
-    .then(regs => regs.forEach(reg => reg.unregister()));
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => regs.forEach((reg) => reg.unregister()));
 }
-caches.keys().then(names => 
-  names.forEach(name => caches.delete(name))
-);
+caches.keys().then((names) => names.forEach((name) => caches.delete(name)));
 location.reload();
 ```
 
@@ -1787,6 +1965,7 @@ npm run build:analyze
 ```
 
 **What to look for:**
+
 - Large vendor chunks (>200KB)
 - Duplicate dependencies
 - Unused libraries
@@ -1801,7 +1980,7 @@ npm run build:analyze
 -- Dashboard → Database → Settings → Enable query logging
 
 -- View slow queries
-SELECT 
+SELECT
   query,
   mean_exec_time,
   calls,
@@ -1830,6 +2009,7 @@ WHERE tenant_id = 'xxx' AND status = 'Ativo';
 ### Before Asking for Help
 
 **Checklist:**
+
 - [ ] Checked this troubleshooting guide
 - [ ] Searched existing GitHub issues
 - [ ] Verified environment variables are set correctly
@@ -1869,12 +2049,14 @@ When reporting an issue, include:
 ### Where to Get Help
 
 #### Documentation
+
 - **Project Docs:** `docs/` directory
 - **Onboarding Guide:** `docs/ONBOARDING_GUIDE.md`
 - **Deployment Guide:** `docs/PRODUCTION_DEPLOYMENT_GUIDE.md`
 - **Error Tracking:** `docs/SENTRY_ERROR_TRACKING_GUIDE.md`
 
 #### External Resources
+
 - **Supabase Docs:** https://supabase.com/docs
 - **Vite Docs:** https://vite.dev/
 - **React Docs:** https://react.dev/
@@ -1882,6 +2064,7 @@ When reporting an issue, include:
 - **Sentry Docs:** https://docs.sentry.io/
 
 #### Community
+
 - GitHub Issues: Report bugs or request features
 - Team Slack/Discord: Internal communication
 - Stack Overflow: General programming questions
@@ -1893,12 +2076,14 @@ When reporting an issue, include:
 ### Regular Maintenance Checklist
 
 **Weekly:**
+
 - [ ] Review Sentry errors
 - [ ] Check analytics for anomalies
 - [ ] Review failed deployments
 - [ ] Update dependencies with security patches
 
 **Monthly:**
+
 - [ ] Run `npm audit` and fix vulnerabilities
 - [ ] Review and update dependencies
 - [ ] Run Lighthouse audit
@@ -1906,6 +2091,7 @@ When reporting an issue, include:
 - [ ] Check bundle size hasn't increased significantly
 
 **Quarterly:**
+
 - [ ] Major dependency updates
 - [ ] Database index optimization
 - [ ] Review and update documentation
@@ -1921,6 +2107,7 @@ When reporting an issue, include:
    - Validate on startup
 
 2. **Test in production mode before deploying**
+
    ```bash
    npm run build && npm run preview
    ```
@@ -1955,44 +2142,44 @@ When reporting an issue, include:
 
 ### Essential Commands
 
-| Command | Purpose |
-|---------|---------|
-| `npm install` | Install dependencies |
-| `npm run dev` | Start development server |
-| `npm run build` | Build for production |
-| `npm run preview` | Preview production build |
-| `npm run lint` | Check code quality |
-| `npm run lint:fix` | Fix linting errors |
-| `npm run format` | Format code |
-| `npm run type-check` | Check TypeScript |
-| `npm run test` | Run tests (watch mode) |
-| `npm run test:run` | Run tests once |
+| Command                 | Purpose                  |
+| ----------------------- | ------------------------ |
+| `npm install`           | Install dependencies     |
+| `npm run dev`           | Start development server |
+| `npm run build`         | Build for production     |
+| `npm run preview`       | Preview production build |
+| `npm run lint`          | Check code quality       |
+| `npm run lint:fix`      | Fix linting errors       |
+| `npm run format`        | Format code              |
+| `npm run type-check`    | Check TypeScript         |
+| `npm run test`          | Run tests (watch mode)   |
+| `npm run test:run`      | Run tests once           |
 | `npm run test:coverage` | Generate coverage report |
-| `npm run test:e2e` | Run E2E tests |
-| `npm run build:analyze` | Analyze bundle size |
+| `npm run test:e2e`      | Run E2E tests            |
+| `npm run build:analyze` | Analyze bundle size      |
 
 ### Port Reference
 
-| Port | Service |
-|------|---------|
-| 5173 | Vite development server |
-| 4173 | Vite preview server |
-| 5432 | PostgreSQL (local) |
-| 54321 | Supabase local API |
+| Port  | Service                 |
+| ----- | ----------------------- |
+| 5173  | Vite development server |
+| 4173  | Vite preview server     |
+| 5432  | PostgreSQL (local)      |
+| 54321 | Supabase local API      |
 
 ### File Locations
 
-| File/Directory | Purpose |
-|----------------|---------|
-| `.env` | Environment variables (gitignored) |
-| `.env.example` | Environment variable template |
-| `src/main.tsx` | Application entry point |
-| `src/lib/supabase.ts` | Supabase client |
-| `src/lib/sentry.ts` | Sentry initialization |
-| `src/contexts/` | React Context providers |
-| `docs/` | Documentation |
-| `tests/e2e/` | E2E tests |
-| `src/__tests__/` | Unit/integration tests |
+| File/Directory        | Purpose                            |
+| --------------------- | ---------------------------------- |
+| `.env`                | Environment variables (gitignored) |
+| `.env.example`        | Environment variable template      |
+| `src/main.tsx`        | Application entry point            |
+| `src/lib/supabase.ts` | Supabase client                    |
+| `src/lib/sentry.ts`   | Sentry initialization              |
+| `src/contexts/`       | React Context providers            |
+| `docs/`               | Documentation                      |
+| `tests/e2e/`          | E2E tests                          |
+| `src/__tests__/`      | Unit/integration tests             |
 
 ---
 
@@ -2010,8 +2197,8 @@ Check service status if experiencing issues:
 
 ## Changelog
 
-| Date | Changes |
-|------|---------|
+| Date       | Changes                      |
+| ---------- | ---------------------------- |
 | 2024-12-19 | Initial creation - Task 32.4 |
 
 ---
@@ -2027,4 +2214,3 @@ Check service status if experiencing issues:
 ---
 
 **Need additional help?** Check the specific guide for your issue category or contact the development team.
-

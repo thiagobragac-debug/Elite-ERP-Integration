@@ -8,7 +8,7 @@ export const TIPOS_MANEJO = [
   { value: 'outro', label: 'Outro' },
 ] as const;
 
-export type TipoManejo = (typeof TIPOS_MANEJO)[number]['value'];
+type TipoManejo = (typeof TIPOS_MANEJO)[number]['value'];
 
 /** Natureza padrão de uma etapa pela categoria do protocolo (VACINAÇÃO → vacina; VERMIFUGAÇÃO → vermífugo). */
 export function tipoPadraoDaCategoria(categoria?: string | null): TipoManejo {

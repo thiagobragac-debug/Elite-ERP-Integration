@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { Search, Filter, FileText, List as ListIcon, LayoutGrid } from 'lucide-react';
-import type { SalesFilterValues, SalesTabType } from './types';
+import type { SalesTabType } from './types';
 
 interface FilterControlsProps {
   activeTab: SalesTabType;
@@ -128,7 +128,9 @@ export const FilterControls: React.FC<FilterControlsProps> = ({
             title="Exportar"
             onClick={() => {
               const menu = document.getElementById('export-menu-sales');
-              if (menu) menu.classList.toggle('active');
+              if (menu) {
+                menu.classList.toggle('active');
+              }
             }}
           >
             <FileText size={20} />

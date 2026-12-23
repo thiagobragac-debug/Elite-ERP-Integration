@@ -2,14 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
 import {
   Scale,
-  X,
   Layers,
   Calendar,
   ChevronDown,
   CheckCircle2,
   AlertTriangle,
   TrendingUp,
-  Activity,
   Loader2,
   Award,
   Download,
@@ -26,7 +24,7 @@ import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { useScale } from '../../contexts/ScaleContext';
-import { chunk, fetchAllRows } from '../../utils/supabasePaging';
+import { chunk } from '../../utils/supabasePaging';
 import { usuarioAtualId } from '../../lib/offlineJobHandlers';
 import { executarSessaoCurral } from '../../lib/sessaoCurral';
 import { SessaoCurralPanel } from './SessaoCurralPanel';

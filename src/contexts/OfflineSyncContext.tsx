@@ -50,11 +50,6 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [isSyncing, setIsSyncing] = useState(false);
 
   // Calculate exponential backoff delay
-  const getBackoffDelay = (retries: number): number => {
-    // 1s, 2s, 4s, 8s, 16s, 32s (max 32 seconds)
-    return Math.min(1000 * Math.pow(2, retries), 32000);
-  };
-
   // Versão da fila: uma leitura iniciada antes de uma gravação não pode sobrescrever o estado novo.
   const queueVersionRef = React.useRef(0);
 

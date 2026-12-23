@@ -10,8 +10,8 @@ import toast from 'react-hot-toast';
 // inatividade (com aviso 60 s antes). O papel vem do perfil (profiles.role), não do `user_metadata`,
 // que é 'user' para todos — por isso o modo de manutenção não derruba o próprio administrador.
 
-export const LIMITE_INATIVIDADE_MS = 30 * 60 * 1000;
-export const AVISO_INATIVIDADE_MS = 60 * 1000;
+const LIMITE_INATIVIDADE_MS = 30 * 60 * 1000;
+const AVISO_INATIVIDADE_MS = 60 * 1000;
 
 export const useSecurityEnforcer = () => {
   const { user, logout } = useAuth();

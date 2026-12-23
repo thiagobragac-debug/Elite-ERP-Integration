@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useTenant } from '../contexts/TenantContext';
 import type { PrecoPraca } from '../lib/precoPraca';
 
-export interface FonteMercado {
+interface FonteMercado {
   coletaAtiva: boolean;
   rotulo: string;
   /** Nome curto para frases e rótulos de tela: "CEPEA" ou "cotação do cliente" (PCT-36). */
@@ -36,7 +36,7 @@ export function useFonteMercado(): FonteMercado {
   return data ?? FONTE_PADRAO;
 }
 
-export interface UltimaColeta {
+interface UltimaColeta {
   executed_at: string | null;
   status: string | null;
   indicators_ok: number | null;

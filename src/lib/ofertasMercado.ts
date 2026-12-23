@@ -1,7 +1,7 @@
 /** Contas das ofertas de compradores (MER-11): valor à vista, líquido na fazenda e diferencial contra o indicador. */
 import { valorAVista } from './precoPraca';
 
-export interface OfertaConta {
+interface OfertaConta {
   preco: number;
   prazo_dias: number;
   distancia_km?: number | null;
@@ -53,7 +53,7 @@ export interface OfertaHistorico extends OfertaConta {
   data_oferta: string;
 }
 
-export interface DiferencialComprador {
+interface DiferencialComprador {
   chave: string;
   comprador: string;
   ofertas: number;

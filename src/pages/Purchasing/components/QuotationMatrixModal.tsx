@@ -1,35 +1,17 @@
 ﻿import React, { useState, useEffect } from 'react';
 import {
   BarChart2,
-  X,
   TrendingDown,
   Clock,
   CheckCircle2,
-  Building2,
   ShieldAlert,
-  Check,
   ArrowRight,
-  Sparkles,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../../lib/supabase';
 import { LoadingSkeleton } from '../../../components/Feedback/LoadingSkeleton';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { normalizarPropostas, motivoNaoAprovar, brl } from '../utils/cotacao';
-
-interface SupplierBid {
-  supplier_id?: string;
-  price?: number | string;
-  delivery_days?: number | string;
-  // Fallbacks support
-  name?: string;
-  parceiro_nome?: string;
-  preco?: number | string;
-  deliveryDays?: number | string;
-  prazo_entrega?: number | string;
-  isWinner?: boolean;
-  vencedor?: boolean;
-}
 
 interface QuotationMatrixModalProps {
   isOpen: boolean;

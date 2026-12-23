@@ -28,7 +28,7 @@ export const ORIGENS_SINCRONIZAVEIS = [
   ORIGEM_RETENCAO,
 ];
 
-export interface Divergencia {
+interface Divergencia {
   id: string;
   descricao: string;
   campos: string[];

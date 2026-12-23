@@ -9,7 +9,7 @@ import { isAdminRole } from '../../../types/tenant';
 import { getTodayStr } from '../../../utils/date';
 import { fetchAllRows } from '../../../utils/supabasePaging';
 import { fetchParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
-import { RENDIMENTO_CARCACA_PADRAO, KG_POR_ARROBA } from '../../../constants/livestock';
+import { RENDIMENTO_CARCACA_PADRAO } from '../../../constants/livestock';
 import {
   buscarResumo,
   buscarLotacao,
@@ -34,13 +34,13 @@ import { valorDoRebanho } from '../../../utils/valorRebanho';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
-export interface Resumo {
+interface Resumo {
   cabecas: number;
   ativos: number;
   quarentena: number;
   carencia_animais: number;
 }
-export interface Lotacao {
+interface Lotacao {
   ua_total?: number;
   capacidade_total?: number;
   media_lotacao?: number;
@@ -55,7 +55,7 @@ export interface Atividade {
   quando: string;
   href: string;
 }
-export interface Custeio {
+interface Custeio {
   sem_permissao?: boolean;
   animais_total: number;
   animais_na_base: number;
@@ -110,7 +110,7 @@ export interface HomeData {
 
 // ── Escopo (tenant / fazenda / visão global) ─────────────────────────────────
 
-export function useHomeScope() {
+function useHomeScope() {
   const { isGlobalMode, activeFarmId, activeTenantId, farms, applyFarmFilter, applyTenantFilter } =
     useFarmFilter();
   const { userProfile } = useTenant();

@@ -13,14 +13,12 @@ import {
   Beef,
   TrendingUp,
   Calendar,
-  ChevronRight,
   LayoutTemplate,
   Edit2,
   Trash2,
   Lock,
   Copy,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -31,8 +29,6 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useSuperAdmin } from '../../hooks/useSuperAdmin';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ProtocolFilterModal } from './components/ProtocolFilterModal';
-import { KPISkeleton } from '../../components/Feedback/Skeleton';
-import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { temImplanteNoCorpo, type EtapaDeImplante } from '../../utils/implante';
 import { TemplateForm } from './TemplateForm';

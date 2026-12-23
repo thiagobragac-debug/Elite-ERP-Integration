@@ -7,58 +7,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useDebounce } from '../../../hooks/useDebounce';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { supabase } from '../../../lib/supabase';
-import type {
-  SalesOrder,
-  SalesFilterValues,
-  SalesTabType,
-  SparklineData,
-  RecordWithDate,
-  SalesStats,
-} from './types';
+import type { SalesOrder, SalesFilterValues, SalesTabType, SalesStats } from './types';
 import { DollarSign, Clock, CheckCircle2, Target } from 'lucide-react';
+import { buildSparkline } from '../../../utils/report-utils';
 
 interface UseSalesDataParams {
   activeTab: SalesTabType;
   searchTerm: string;
   filterValues: SalesFilterValues;
-}
-
-function buildSparkline(
-  records: RecordWithDate[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): SparklineData[] {
-  if (!records || records.length === 0) return [];
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) return [];
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -83,7 +39,9 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
       activeTab,
     ],
     queryFn: async () => {
-      if (!isReady || !activeTenantId) return [];
+      if (!isReady || !activeTenantId) {
+        return [];
+      }
 
       let query = supabase
         .from('pedidos_venda')
@@ -114,8 +72,12 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
       }
 
       const { data, error } = await query;
-      if (error) throw error;
-      if (!data || data.length === 0) return [];
+      if (error) {
+        throw error;
+      }
+      if (!data || data.length === 0) {
+        return [];
+      }
 
       const clienteIds = [...new Set(data.map((d: SalesOrder) => d.cliente_id).filter(Boolean))];
       const produtoIds = [...new Set(data.map((d: SalesOrder) => d.produto_id).filter(Boolean))];
@@ -175,7 +137,9 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         .limit(5000);
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady && !!activeTenantId,
@@ -186,7 +150,9 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
   }
 
   const orders = React.useMemo(() => {
-    if (!debouncedSearch) return rawOrders;
+    if (!debouncedSearch) {
+      return rawOrders;
+    }
     const termo = debouncedSearch.toLowerCase();
     return rawOrders.filter(
       (o: SalesOrder) =>

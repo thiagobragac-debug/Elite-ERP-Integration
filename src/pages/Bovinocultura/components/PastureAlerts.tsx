@@ -1,7 +1,6 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import {
-  CARENCIA_ATENCAO_DIAS,
   PASTURE_STATUS,
   PRESSAO_LIMITE_PCT,
   capacidadeTotalUA,
@@ -20,7 +19,7 @@ import {
 } from '../../../utils/pastagem';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 
-export interface PastureAlert {
+interface PastureAlert {
   key: string;
   titulo: string;
   itens: { id: string; nome: string; detalhe: string }[];

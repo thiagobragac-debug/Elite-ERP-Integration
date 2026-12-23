@@ -3,7 +3,7 @@
  * Funções puras, sem rede.
  */
 
-export interface BoletoLido {
+interface BoletoLido {
   valor: number | null; // null quando o boleto não traz valor (pagador informa)
   vencimento: string | null; // AAAA-MM-DD; null quando o fator é zero (sem vencimento)
   codigoBarras: string;

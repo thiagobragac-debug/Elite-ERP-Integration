@@ -12,8 +12,8 @@ interface RomaneioCancelModalProps {
   variante?: 'cancelar' | 'estornar';
 }
 
-export const MOTIVO_MIN = 5;
-export const MOTIVO_MAX = 300;
+const MOTIVO_MIN = 5;
+const MOTIVO_MAX = 300;
 
 const MOTIVOS_ESTORNO = [
   'Romaneio ou lote errado',

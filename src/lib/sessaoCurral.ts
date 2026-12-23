@@ -20,7 +20,7 @@ import {
 } from './offlineJobHandlers';
 import type { GrupoRemanejamento, ItemSanitarioMontado, ResultadoOperacao } from '../utils/curral';
 
-export interface EntradaSessaoCurral {
+interface EntradaSessaoCurral {
   tenantId: string;
   /** Estável por tentativa de salvar (e reutilizado nas repetições): vira parte da chave de idempotência. */
   sessaoId: string;

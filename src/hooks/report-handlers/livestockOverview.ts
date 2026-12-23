@@ -80,7 +80,7 @@ export async function buscarResumo(tenantId: string, fazendaId?: string): Promis
   }, 'contagem direta');
 }
 
-export async function buscarFila(tenantId: string, fazendaId?: string) {
+async function buscarFila(tenantId: string, fazendaId?: string) {
   return safe(async () => {
     const { data, error } = await withTimeout(
       applyScope(

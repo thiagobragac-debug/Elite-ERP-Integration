@@ -1,5 +1,5 @@
 /** REL-04: período escolhido na tela de Relatórios → filtros de data que os relatórios entendem. */
-export interface PeriodoRelatorio {
+interface PeriodoRelatorio {
   dateStart?: string;
   dateEnd?: string;
   rotulo: string;

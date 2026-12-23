@@ -47,6 +47,7 @@ import { AssignConfirmModal } from './AssignConfirmModal';
 import { loteRestringeSexo, sexoCompativel, sexoPermitidoPlural } from '../../utils/loteRegras';
 import './AnimalPicker.css';
 import { hojeBrasilia } from '../../utils/date';
+import { calcAge } from '../../utils/animalUtils';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
 
@@ -62,20 +63,6 @@ const MOTIVOS_LOTE = [
 ] as const;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function calcAge(birthDate: string | null): string {
-  if (!birthDate) {
-    return '—';
-  }
-  const diff = Date.now() - new Date(birthDate).getTime();
-  const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
-  if (months < 12) {
-    return `${months}m`;
-  }
-  const years = Math.floor(months / 12);
-  const rem = months % 12;
-  return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
-}
 
 function animalLabel(a: { brinco?: string | null; id: string }): string {
   if (a.brinco) {
@@ -417,7 +404,7 @@ interface UnassignedAnimal {
   fazenda_id?: string;
 }
 
-export interface AssignToLoteFormProps {
+interface AssignToLoteFormProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: { count: number; lotId: string }) => void;

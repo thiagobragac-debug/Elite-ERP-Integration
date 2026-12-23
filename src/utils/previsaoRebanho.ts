@@ -3,7 +3,7 @@ import { getTodayStr } from './date';
 
 /** BOV-A-17: dias sem pesar a partir dos quais o lote entra no alerta. */
 export const DIAS_SEM_PESAGEM = { confinamento: 35, pasto: 60 } as const;
-export const HORIZONTES_DIAS = [30, 60, 90] as const;
+const HORIZONTES_DIAS = [30, 60, 90] as const;
 
 export interface AnimalPrevisao {
   raca?: string | null;
@@ -21,7 +21,7 @@ export interface LotePrevisao {
   finalidade?: string | null;
 }
 
-export interface Previsao {
+interface Previsao {
   faixas: Array<{ dias: number; cabecas: number; arrobas: number }>;
   semPesagem: Array<{ loteId: string; nome: string; dias: number | null; limite: number }>;
 }

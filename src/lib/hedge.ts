@@ -6,12 +6,12 @@
 /** Contrato futuro de boi gordo da B3 (BGI): 330 arrobas. */
 export const ARROBAS_POR_CONTRATO_BGI = 330;
 
-export interface Variacao {
+interface Variacao {
   label: string;
   pct: number;
 }
 
-export interface CenarioHedge {
+interface CenarioHedge {
   label: string;
   simulatedPriceBase: number;
   physicalResultBRL: number;
@@ -21,7 +21,7 @@ export interface CenarioHedge {
   diffVsUnhedged: number;
 }
 
-export interface EntradaCenarios {
+interface EntradaCenarios {
   /** 'put' = opção de venda; 'future' / 'ndf' = ajuste linear. */
   instrument: 'put' | 'future' | 'ndf' | string;
   currentPrice: number;
@@ -60,7 +60,7 @@ export function cenariosDeHedge(e: EntradaCenarios): CenarioHedge[] {
   });
 }
 
-export interface CoberturaB3 {
+interface CoberturaB3 {
   contratos: number;
   cobertas: number;
   /** Arrobas descobertas (sobra do arredondamento para baixo). */
@@ -79,7 +79,7 @@ export function coberturaB3(
   return { contratos, cobertas, descobertas: Math.max(0, arrobas - cobertas) };
 }
 
-export interface EntradaTrava {
+interface EntradaTrava {
   futuro: number;
   /** Base esperada da praça (praça − futuro). */
   base: number | null;
@@ -97,7 +97,7 @@ export function precoTravadoLiquido(e: EntradaTrava): number | null {
   return e.futuro + e.base - (e.custoPorContrato * e.contratos) / e.arrobasCobertas;
 }
 
-export interface CenarioBolsa {
+interface CenarioBolsa {
   label: string;
   pct: number;
   precoFisico: number;

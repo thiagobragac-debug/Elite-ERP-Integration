@@ -41,12 +41,7 @@ export interface CustoAnimalItem {
   origem_id: string;
 }
 
-export type CategoriaCusto =
-  | 'Aquisição'
-  | 'Nutrição'
-  | 'Sanidade'
-  | 'Reprodução'
-  | 'Diversos / Rateio';
+type CategoriaCusto = 'Aquisição' | 'Nutrição' | 'Sanidade' | 'Reprodução' | 'Diversos / Rateio';
 
 const num = (v: unknown): number => {
   const n = Number(v ?? 0);

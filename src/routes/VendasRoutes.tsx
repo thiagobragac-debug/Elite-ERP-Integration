@@ -1,8 +1,8 @@
 import React from 'react';
 import { Route, Outlet } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
+import { S } from './carregando';
 
 const SalesDashboard = React.lazy(() =>
   import('../pages/Sales/SalesDashboard').then((m) => ({ default: m.SalesDashboard }))
@@ -19,11 +19,6 @@ const Contracts = React.lazy(() =>
 const Invoices = React.lazy(() =>
   import('../pages/Sales/Invoices').then((m) => ({ default: m.Invoices }))
 );
-
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
-
 export const vendasRoutes = (
   <Route
     path="vendas"

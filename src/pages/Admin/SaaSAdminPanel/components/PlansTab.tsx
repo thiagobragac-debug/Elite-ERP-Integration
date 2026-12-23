@@ -4,12 +4,9 @@ import {
   Search,
   LayoutGrid,
   List as ListIcon,
-  Plus,
   CheckCircle,
-  Tag,
   CreditCard,
   Filter,
-  FileText,
   Users,
   HardDrive,
   Edit2,
@@ -67,17 +64,21 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   // ✅ Melhoria: conta filtros ativos para badge visual
   const activeFilterCount = React.useMemo(() => {
     let count = 0;
-    if (filterValues.minPrice > 0 || filterValues.maxPrice < 10000) count++;
+    if (filterValues.minPrice > 0 || filterValues.maxPrice < 10000) {
+      count++;
+    }
     if (
       filterValues.minUsers > 0 ||
       (filterValues.maxUsers !== undefined && filterValues.maxUsers < 1000)
-    )
+    ) {
       count++;
+    }
     if (
       filterValues.minStorage > 0 ||
       (filterValues.maxStorage !== undefined && filterValues.maxStorage < 1000)
-    )
+    ) {
       count++;
+    }
     return count;
   }, [filterValues]);
 
@@ -93,8 +94,12 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           p.price === 0 ||
           p.price === '0' ||
           p.price === '0.00';
-        if (localStatusFilter === 'trial') return isTrial;
-        if (localStatusFilter === 'paid') return !isTrial;
+        if (localStatusFilter === 'trial') {
+          return isTrial;
+        }
+        if (localStatusFilter === 'paid') {
+          return !isTrial;
+        }
         return true;
       });
     }
@@ -111,8 +116,9 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       : 0;
 
   const validTenants = tenantsList.filter((t) => {
-    if (!t.plan || t.plan.toLowerCase().includes('trial') || t.status?.toLowerCase() !== 'ativo')
+    if (!t.plan || t.plan.toLowerCase().includes('trial') || t.status?.toLowerCase() !== 'ativo') {
       return false;
+    }
     // Só conta como ativo se o plano assinado realmente existir na base de planos atual
     return validPlanNames.has(t.plan.toLowerCase());
   });

@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { matrizQueBarrou } from '../utils/reproducao';
 
 /** Evento do lote; `brinco` é só para a mensagem de erro e não vai ao servidor. */
-export type EventoDoLote = Record<string, unknown> & { animal_id: string; brinco?: string };
+type EventoDoLote = Record<string, unknown> & { animal_id: string; brinco?: string };
 
 interface ConfirmarOpcoes {
   title: string;
@@ -10,7 +10,7 @@ interface ConfirmarOpcoes {
   confirmText: string;
 }
 
-export interface OpcoesDoLote {
+interface OpcoesDoLote {
   insertPayload: unknown;
   /** Mesma tentativa (mesmo conteúdo) reenvia a mesma chave: o servidor não grava duas vezes. */
   chaveDaTentativa: (conteudo: string) => string;

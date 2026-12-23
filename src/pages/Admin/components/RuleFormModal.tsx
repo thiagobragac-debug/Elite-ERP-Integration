@@ -8,8 +8,6 @@ import {
   Minus,
   Trash2,
   ArrowRight,
-  User,
-  Briefcase,
   Clock,
   ArrowDown,
   Info,

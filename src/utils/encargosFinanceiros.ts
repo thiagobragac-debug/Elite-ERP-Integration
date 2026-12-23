@@ -2,7 +2,7 @@
  * Encargos de título pago em atraso (FIN-07): multa fixa + juros pro rata die.
  * Padrão de mercado: multa 2% e juros 1% ao mês (CDC e prática comercial); o usuário edita o valor sugerido.
  */
-export interface ParametrosEncargos {
+interface ParametrosEncargos {
   multaPct?: number;
   jurosMesPct?: number;
   /** dias de tolerância após o vencimento antes de cobrar */

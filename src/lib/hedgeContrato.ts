@@ -2,7 +2,7 @@
  * VEN-06: contas do hedge de um contrato de venda. O resultado é medido contra o preço de AJUSTE do contrato futuro
  * (ou o de encerramento), nunca contra o físico à vista; sem esse preço não há resultado a mostrar.
  */
-export interface HedgeLinha {
+interface HedgeLinha {
   status?: string | null;
   preco_travado: number | string;
   quantidade_arroba: number | string;

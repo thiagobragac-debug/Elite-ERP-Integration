@@ -7,9 +7,6 @@ import {
   MessageSquare,
   Archive,
   Inbox,
-  Filter,
-  FileText,
-  User,
   Mail,
   Phone,
   Building,
@@ -22,7 +19,6 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
-import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';

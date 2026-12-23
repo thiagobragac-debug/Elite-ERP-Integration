@@ -7,9 +7,7 @@ import {
   TrendingDown,
   Building2,
   Clock,
-  DollarSign,
   Calendar,
-  Zap,
   Target,
 } from 'lucide-react';
 import { motion } from 'framer-motion';

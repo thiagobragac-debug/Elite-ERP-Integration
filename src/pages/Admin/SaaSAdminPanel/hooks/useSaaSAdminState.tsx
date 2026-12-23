@@ -1,70 +1,27 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Globe,
   Activity,
-  DollarSign,
   Shield,
   Users,
   Server,
-  HardDrive,
-  AlertCircle,
-  Database,
-  Search,
-  Zap,
-  Filter,
-  MoreVertical,
-  CheckCircle,
-  XCircle,
-  X,
-  CheckSquare,
-  ShieldCheck,
-  RefreshCw,
   Plus,
   CreditCard,
-  FileText,
-  Lock,
-  Eye,
-  ChevronDown,
   Edit2,
-  LogIn,
-  History,
-  List as ListIcon,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Trash2,
   Tag,
-  Edit3,
   BarChart3,
   Layout,
   Palette,
 } from 'lucide-react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ModernTable } from '../../../../components/DataTable/ModernTable';
-import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
-import { TenantForm } from '../../../../components/Forms/TenantForm';
-import { PlanForm } from '../../../../components/Forms/PlanForm';
-import { CampaignForm } from '../../../../components/Forms/CampaignForm';
-import { ChargeForm } from '../../../../components/Forms/ChargeForm';
 import { useAuth } from '../../../../contexts/AuthContext';
-import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { logAudit } from '../../../../utils/audit';
 import { supabase } from '../../../../lib/supabase';
-import { SaaSFilterModal } from '../../components/SaaSFilterModal';
-import { RetentionPolicyModal } from '../../components/RetentionPolicyModal';
-import { CreateDemoModal } from '../../components/CreateDemoModal';
-import { DeleteDemoModal } from '../../components/DeleteDemoModal';
-import { AuditLogTimelineModal } from '../../components/AuditLogTimelineModal';
-import { SystemAuditDrawer } from '../../components/SystemAuditDrawer';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../../utils/export';
 import { filterTenants, filterPlans, filterBilling, filterCampaigns } from '../utils/saasFilters';
-import { ToggleSwitch } from '../../../../components/UI/ToggleSwitch';
 import { useViewMode } from '../../../../hooks/useViewMode';
 import toast from 'react-hot-toast';
 import { iniciarAcessoSuporte } from '../../../../lib/suporteAcesso';
-import { Breadcrumb } from '../../../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../../../hooks/useServerPagination';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import { useSaaSAdminLeads } from './useSaaSAdminLeads';
@@ -87,7 +44,7 @@ const normalizarGatewayTela = (valor: unknown, padrao: 'asaas' | 'pagarme') =>
 const reservaParaBanco = (valor: unknown) =>
   valor === 'asaas' || valor === 'pagarme' ? valor : null;
 
-export type SaaSAdminTab =
+type SaaSAdminTab =
   | 'overview'
   | 'tenants'
   | 'plans'
@@ -1029,19 +986,9 @@ export const useSaaSAdminState = () => {
       setIsLoadingSettings(false);
     }
   };
-
-  const openNewTenant = () => {
-    setSelectedTenant(null);
-    setIsTenantModalOpen(true);
-  };
   const openEditTenant = (tenant: any) => {
     setSelectedTenant(tenant);
     setIsTenantModalOpen(true);
-  };
-
-  const openNewPlan = () => {
-    setSelectedPlan(null);
-    setIsPlanModalOpen(true);
   };
   const openEditPlan = (plan: any) => {
     setSelectedPlan(plan);

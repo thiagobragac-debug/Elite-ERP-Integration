@@ -3,7 +3,7 @@
 // existe (Safari do iPhone, Firefox), a tela cai para digitação ou leitor USB (que digita o código
 // e termina com Enter).
 
-export interface ItemComCodigo {
+interface ItemComCodigo {
   ean?: string | null;
   codigo?: string | null;
 }
@@ -93,7 +93,7 @@ export function suportaLeituraPorCamera(): boolean {
   return !!construtorDetector() && !!navigator.mediaDevices?.getUserMedia;
 }
 
-export type MensagemLeitura = { tipo: 'achou' | 'nao_cadastrado' | 'vazio'; codigo: string };
+type MensagemLeitura = { tipo: 'achou' | 'nao_cadastrado' | 'vazio'; codigo: string };
 
 // Resume o resultado de uma leitura para a tela (mensagem e aviso).
 export function resultadoDaLeitura<T extends ItemComCodigo>(

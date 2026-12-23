@@ -4,7 +4,7 @@
  */
 import { normalizarTexto } from './lcdprCadastro';
 
-export interface MunicipioIBGE {
+interface MunicipioIBGE {
   nome: string;
   codigo_ibge: string;
 }

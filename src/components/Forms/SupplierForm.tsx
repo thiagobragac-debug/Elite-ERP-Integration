@@ -14,7 +14,6 @@ import {
   Check,
   ChevronDown,
   Wallet,
-  CreditCard,
   Building,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';

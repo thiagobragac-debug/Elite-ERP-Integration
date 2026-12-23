@@ -256,19 +256,3 @@ export class ModuleErrorBoundary extends Component<Props, State> {
     return this.props.children;
   }
 }
-
-/**
- * Hook helper para usar com function components
- */
-export function withModuleErrorBoundary<P extends object>(
-  Component: React.ComponentType<P>,
-  moduleName: string
-) {
-  return function WithErrorBoundary(props: P) {
-    return (
-      <ModuleErrorBoundary moduleName={moduleName}>
-        <Component {...props} />
-      </ModuleErrorBoundary>
-    );
-  };
-}

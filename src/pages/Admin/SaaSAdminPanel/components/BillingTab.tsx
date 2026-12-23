@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import {
   Search,
   FileText,
-  CheckCircle,
   AlertCircle,
   History,
   DollarSign,
@@ -17,7 +16,6 @@ import {
   Edit2,
   BadgeCheck,
   Ban,
-  Plus,
 } from 'lucide-react';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
@@ -26,7 +24,6 @@ import { filterBilling } from '../utils/saasFilters';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 import { PagamentosNaoReconhecidos } from './PagamentosNaoReconhecidos';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
-import toast from 'react-hot-toast';
 
 interface BillingTabProps {
   invoicesList: any[];

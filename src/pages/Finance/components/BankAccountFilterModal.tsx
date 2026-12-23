@@ -1,14 +1,5 @@
 import React from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  Building2,
-  Wallet,
-  CreditCard,
-  Activity,
-  TrendingUp,
-} from 'lucide-react';
+import { X, Building2, Wallet, CreditCard, Activity } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 interface BankAccountFilters {

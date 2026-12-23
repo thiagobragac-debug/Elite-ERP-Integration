@@ -13,9 +13,7 @@ import {
   Trash2,
   Search,
   X,
-  GripVertical,
   Edit2,
-  ChevronDown,
   Syringe,
   ArrowUp,
   ArrowDown,
@@ -108,8 +106,6 @@ const STEPS = [
 const hojeLocal = hojeBrasilia;
 
 const addDays = (base: string, days: number) => somarDiasData(base, days);
-const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('pt-BR') : '---');
-
 const TIPO_COLOR: Record<string, string> = {
   IATF: 'hsl(217 91% 55%)',
   Monta: 'hsl(142 71% 45%)',

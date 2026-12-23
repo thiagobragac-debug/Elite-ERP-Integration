@@ -8,8 +8,6 @@ import { computeGmd } from './zootecnia';
 // ─── REB-34: tipo da pesagem e jejum ─────────────────────────────────────────
 
 export type TipoPesagem = 'ENTRADA' | 'ROTINA' | 'DESMAMA' | 'SOBREANO' | 'SAIDA';
-export type OrigemPesagem = 'MANUAL' | 'BALANCA' | 'IMPORTACAO';
-
 export const TIPOS_PESAGEM: { value: TipoPesagem; label: string }[] = [
   { value: 'ROTINA', label: 'Rotina' },
   { value: 'ENTRADA', label: 'Entrada' },
@@ -18,7 +16,7 @@ export const TIPOS_PESAGEM: { value: TipoPesagem; label: string }[] = [
   { value: 'SAIDA', label: 'Saída' },
 ];
 
-export const QUEBRA_JEJUM_PADRAO_PCT = 4;
+const QUEBRA_JEJUM_PADRAO_PCT = 4;
 
 const arred = (n: number, casas = 3) => Math.round(n * 10 ** casas) / 10 ** casas;
 
@@ -35,7 +33,7 @@ export function pesoEquivalenteJejum(
   return peso * (1 - q / 100);
 }
 
-export interface ParPesagens {
+interface ParPesagens {
   pesoAtual: number;
   jejumAtual: boolean;
   pesoAnterior: number;
@@ -172,7 +170,7 @@ export function faixasSobrepostas(faixas: FaixaApartacao[]): [number, number][] 
   return out;
 }
 
-export interface AnimalParaRemanejar {
+interface AnimalParaRemanejar {
   animalId: string;
   /** Lote em que o animal está agora (null = sem lote). */
   loteOrigemId: string | null;
@@ -216,16 +214,10 @@ export function agruparRemanejamentos(animais: AnimalParaRemanejar[]): GrupoRema
 // ─── REB-35: resumo por operação ─────────────────────────────────────────────
 
 /** Ordem em que a sessão de curral grava (a desmama vem depois da pesagem que ela usa). */
-export const ORDEM_OPERACOES = [
-  'PESAGENS',
-  'SANITARIO',
-  'CASTRACAO',
-  'DESMAMA',
-  'REMANEJAMENTO',
-] as const;
-export type ChaveOperacao = (typeof ORDEM_OPERACOES)[number];
+const ORDEM_OPERACOES = ['PESAGENS', 'SANITARIO', 'CASTRACAO', 'DESMAMA', 'REMANEJAMENTO'] as const;
+type ChaveOperacao = (typeof ORDEM_OPERACOES)[number];
 
-export const ROTULO_OPERACAO: Record<ChaveOperacao, string> = {
+const ROTULO_OPERACAO: Record<ChaveOperacao, string> = {
   PESAGENS: 'Pesagens',
   SANITARIO: 'Manejo sanitário',
   CASTRACAO: 'Castração',
@@ -238,7 +230,7 @@ export const ROTULO_OPERACAO: Record<ChaveOperacao, string> = {
  * recusado = o servidor recusou (nada gravado); pendente = não saiu (rede/sessão) e NÃO foi para a
  * fila: precisa ser refeito; pulado = nada a fazer nesta sessão.
  */
-export type StatusOperacao = 'feito' | 'fila' | 'recusado' | 'pendente' | 'pulado';
+type StatusOperacao = 'feito' | 'fila' | 'recusado' | 'pendente' | 'pulado';
 
 export interface ResultadoOperacao {
   chave: ChaveOperacao;
@@ -399,7 +391,7 @@ export function montarItensSanitarios(
 /** ECC válido: inteiro de 1 a 5 (vazio = não informado). */
 export const eccValido = (v?: string | null): boolean => /^[1-5]$/.test(String(v ?? '').trim());
 
-export interface LinhaConferenciaSessao {
+interface LinhaConferenciaSessao {
   brinco: string;
   ecc?: string | null;
   desmamar?: boolean;

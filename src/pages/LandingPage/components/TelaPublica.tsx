@@ -8,7 +8,7 @@ import { Icone } from './icones';
 import '../LandingVisual.css';
 import './TelaPublica.css';
 
-export interface IndicadorExemplo {
+interface IndicadorExemplo {
   label: string;
   value: string;
   change: string;

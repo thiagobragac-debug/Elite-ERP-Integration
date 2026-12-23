@@ -30,5 +30,3 @@ export type ReportHandler = (
   pageSize?: number,
   filters?: any
 ) => Promise<Partial<ReportData> & { totalCount?: number }>;
-
-export const REPORTS_MODULE_MARKER = true;

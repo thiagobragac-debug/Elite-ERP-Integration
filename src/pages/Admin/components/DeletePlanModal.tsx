@@ -1,6 +1,5 @@
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
-import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 
 interface DeletePlanModalProps {

@@ -1,16 +1,5 @@
-import React, { useState } from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  Package,
-  AlertTriangle,
-  FlaskConical,
-  Wheat,
-  Zap,
-  Boxes,
-  DollarSign,
-} from 'lucide-react';
+import React from 'react';
+import { X, Filter, Check, Package, AlertTriangle, Boxes, DollarSign } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { supabase } from '../../../lib/supabase';

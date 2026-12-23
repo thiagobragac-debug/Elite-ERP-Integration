@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useNavigate, Outlet } from 'react-router-dom';
-import { Maximize2, Minimize2, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';

@@ -10,7 +10,7 @@ import {
 } from '../../utils/curral';
 
 /** Métodos aceitos por rpc_registrar_castracao (mesmos do modal de castração). */
-export const METODOS_CASTRACAO = [
+const METODOS_CASTRACAO = [
   { id: 'CIRURGICA', label: 'Cirúrgica' },
   { id: 'BURDIZZO', label: 'Burdizzo' },
   { id: 'ELASTRADOR', label: 'Elastrador' },

@@ -1,5 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
 import {
@@ -11,15 +11,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Hash,
-  Settings,
   DollarSign,
-  Plus,
-  Trash2,
   AlertTriangle,
   FileText,
-  Lock,
-  Barcode,
-  Receipt,
   Tractor,
   Map,
 } from 'lucide-react';
@@ -343,17 +337,6 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     // NCM 3808 (Inseticidas, rodenticidas, fungicidas, herbicidas, etc)
     return ncm.startsWith('3808');
   };
-
-  const isSeedOrFertilizer = (prodId: string) => {
-    const prod = products.find((p) => p.id === prodId);
-    if (!prod || !prod.ncm) {
-      return false;
-    }
-    const ncm = String(prod.ncm).trim();
-    // NCM Capítulo 31 (Adubos/Fertilizantes), Capítulo 10 (Cereais), Capítulo 12 (Sementes)
-    return ncm.startsWith('31') || ncm.startsWith('10') || ncm.startsWith('12');
-  };
-
   // Receituário só vale para SAÍDA de defensivo (aplicação). Na entrada (compra) e na
   // transferência ele bloqueava o lançamento sem fazer sentido.
   const requiresReceipt =

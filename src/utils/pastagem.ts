@@ -33,7 +33,7 @@ function meiaNoite(d: Date): Date {
 // ---------------------------------------------------------------------------
 
 /** Lotação de referência (UA/ha) nas águas por forrageira. Valores de partida — o produtor ajusta no pasto. */
-export const CAPACIDADE_UA_HA_FORRAGEIRA: Record<string, number> = {
+const CAPACIDADE_UA_HA_FORRAGEIRA: Record<string, number> = {
   brachiaria: 1.5,
   braquiaria: 1.5,
   brizantha: 1.5,
@@ -59,7 +59,7 @@ const GENEROS_GENERICOS = new Set(['brachiaria', 'braquiaria', 'panicum', 'cynod
 /** Fração da capacidade das águas que o pasto sustenta na seca (abr–set no Brasil Central). */
 export const FATOR_CAPACIDADE_SECA = CAPACIDADE_SECA_PCT_PADRAO / 100;
 
-export type EstacaoPasto = 'aguas' | 'seca';
+type EstacaoPasto = 'aguas' | 'seca';
 
 /** Período e fator de seca configurados em Configurações > Bovinocultura (padrão: abr–set, 60%). */
 export interface ParametrosSeca {
@@ -132,7 +132,7 @@ export function capacidadeDoMomentoUA(
 // Calendário de rotação (piquetes)
 // ---------------------------------------------------------------------------
 
-export interface CalendarioRotacao {
+interface CalendarioRotacao {
   /** Piquete ocupado hoje (1..N). */
   piqueteAtual: number;
   totalPiquetes: number;
@@ -195,7 +195,7 @@ export function calendarioRotacao(
 // ---------------------------------------------------------------------------
 
 /** Altura de referência (cm) de entrada e saída do gado por forrageira. Ponto de partida: o produtor ajusta no pasto. */
-export const ALTURA_MANEJO_CM: Record<string, { entrada: number; saida: number }> = {
+const ALTURA_MANEJO_CM: Record<string, { entrada: number; saida: number }> = {
   marandu: { entrada: 30, saida: 15 },
   brizantha: { entrada: 30, saida: 15 },
   brachiaria: { entrada: 25, saida: 12 },
@@ -228,12 +228,12 @@ export function alturaManejoSugerida(
   return parcial ? ALTURA_MANEJO_CM[parcial] : null;
 }
 
-export type SituacaoOcupacao =
+type SituacaoOcupacao =
   | 'ocupado' // há animais e existe registro de quando entraram
   | 'descanso' // sem animais e com a data da última saída
   | 'sem_registro'; // sem movimentação registrada: nada a medir
 
-export interface OcupacaoReal {
+interface OcupacaoReal {
   situacao: SituacaoOcupacao;
   /** Dias de ocupação (ocupado) ou de descanso (descanso). */
   dias: number;
@@ -328,7 +328,7 @@ export function degradacaoPedeIntervencao(nivel: unknown): boolean {
 // Situação operacional derivada (o que o pasto É, independente do status digitado)
 // ---------------------------------------------------------------------------
 
-export type SituacaoOperacional = 'reforma' | 'degradado' | 'em_uso' | 'descanso' | 'vazio';
+type SituacaoOperacional = 'reforma' | 'degradado' | 'em_uso' | 'descanso' | 'vazio';
 
 export const SITUACAO_LABEL: Record<SituacaoOperacional, string> = {
   reforma: 'Em reforma',
@@ -383,7 +383,7 @@ export function statusInconsistente(
 // Custo por hectare / por UA
 // ---------------------------------------------------------------------------
 
-export interface CustoPasto {
+interface CustoPasto {
   /** R$/ha/ano de manutenção; null se não informado. */
   manutencaoHaAno: number | null;
   /** R$/ha de formação; null se não informado. */
@@ -435,7 +435,7 @@ export function custoDoPasto(pasto: {
 // KML / polígono
 // ---------------------------------------------------------------------------
 
-export type PontoLatLng = [number, number];
+type PontoLatLng = [number, number];
 
 /**
  * Extrai o primeiro polígono de um KML (`<coordinates>` com "lng,lat[,alt]" separados por espaço).
@@ -501,7 +501,7 @@ export function centroideTexto(pontos: PontoLatLng[]): string {
 // PCT-19b: assistente de piquetes. Rotação: cada piquete fica ocupado D dias e descansa (N − 1) × D dias,
 // então para um descanso desejado R e ocupação D precisam de N = ⌈R / D⌉ + 1 piquetes.
 // ---------------------------------------------------------------------------
-export interface SugestaoPiquetes {
+interface SugestaoPiquetes {
   piquetes: number;
   areaPorPiqueteHa: number | null;
   descansoReal: number;

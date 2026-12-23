@@ -10,10 +10,7 @@ import {
   FileText,
   List as ListIcon,
   LayoutGrid,
-  Settings,
   Wrench,
-  Calendar,
-  Truck,
 } from 'lucide-react';
 
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -31,7 +28,7 @@ import { PreventivePlan } from './components/PreventivePlan';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { infoStatusOS, rotuloStatusOS, rotuloTipoOS } from '../../utils/manutencaoFrota';
-import { useMaintenanceData, type MaintenanceStatus } from './hooks/useMaintenanceData';
+import { useMaintenanceData } from './hooks/useMaintenanceData';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { formatDateBR } from '../../utils/date';
 

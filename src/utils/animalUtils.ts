@@ -372,3 +372,18 @@ export function mensagemBrincoRepetido(mensagem: string | null | undefined): str
   }
   return null;
 }
+
+/** Idade resumida a partir da data de nascimento: "8m", "2a", "2a 3m"; "—" sem data. */
+export function calcAge(birthDate: string | null): string {
+  if (!birthDate) {
+    return '—';
+  }
+  const diff = Date.now() - new Date(birthDate).getTime();
+  const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
+  if (months < 12) {
+    return `${months}m`;
+  }
+  const years = Math.floor(months / 12);
+  const rem = months % 12;
+  return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
+}

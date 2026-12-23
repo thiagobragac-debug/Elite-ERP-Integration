@@ -2,7 +2,7 @@
  * Teste grátis (SAAS-05). A data de fim vem de `tenants.trial_ends_at`, a mesma que `fn_pode_modulo` usa no
  * servidor: o que a tela mostra é o que o servidor aplica.
  */
-export interface SituacaoDoTeste {
+interface SituacaoDoTeste {
   isTrial: boolean;
   isTrialExpired: boolean;
   /** Dias inteiros que faltam (arredonda para cima, mínimo 0); null fora do teste ou sem data gravada. */

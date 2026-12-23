@@ -119,14 +119,14 @@ export function modeloImportacao(tipo: TipoImportacao): string {
   return gerarCsv([cols.map((c) => c.nome), cols.map((c) => c.exemplo)]);
 }
 
-export interface LinhaImportacao {
+interface LinhaImportacao {
   linha: number;
   rotulo: string;
   erros: string[];
   payload: Record<string, unknown> | null;
 }
 
-export interface Validacao {
+interface Validacao {
   faltando: string[];
   ignoradas: string[];
   linhas: LinhaImportacao[];

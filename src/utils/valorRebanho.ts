@@ -1,5 +1,5 @@
 /** G-06: valor do rebanho por categoria (cálculo puro). */
-export interface AnimalValor {
+interface AnimalValor {
   categoria: string | null;
   finalidade: string | null;
   peso_atual: number | null;
@@ -7,7 +7,7 @@ export interface AnimalValor {
 }
 
 /** Deságio da vaca gorda sobre a @ do boi, na falta de cotação própria da vaca. */
-export const DESAGIO_VACA = 0.12;
+const DESAGIO_VACA = 0.12;
 
 const VACA_DE_CORTE = /corte|engorda|descarte/i;
 

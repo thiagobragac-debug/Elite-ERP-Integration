@@ -2,7 +2,6 @@ import React from 'react';
 import {
   X,
   Filter,
-  Check,
   Heart,
   Scale,
   Baby,

@@ -4,7 +4,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { getTodayStr } from '../../../utils/date';
 
-export interface IndenizacaoAnimal {
+interface IndenizacaoAnimal {
   id: string;
   brinco?: string;
   baixa_data?: string | null;

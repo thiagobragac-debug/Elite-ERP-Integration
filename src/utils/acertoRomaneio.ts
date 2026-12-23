@@ -9,7 +9,7 @@ import { ARROBA_CARCACA_KG } from './zootecnia';
 export type BaseAcerto = 'CARCACA' | 'PESO_VIVO' | 'CABECA' | 'VALOR' | 'CATEGORIA' | 'ANIMAL';
 
 /** Base do Funrural no acerto de venda (Configuração fiscal; padrão provisório até o contador confirmar). */
-export type BaseFunrural = 'BRUTO' | 'BRUTO_BONIF' | 'BRUTO_BONIF_DESC';
+type BaseFunrural = 'BRUTO' | 'BRUTO_BONIF' | 'BRUTO_BONIF_DESC';
 
 export const BASE_FUNRURAL_LABEL: Record<BaseFunrural, string> = {
   BRUTO: 'valor bruto',
@@ -49,12 +49,12 @@ export const PRECO_ACERTO_LABEL: Record<BaseAcerto, string> = {
 };
 
 /** Faixa de rendimento de carcaça aceita pelo servidor (%). Fora dela é erro de digitação. */
-export const RENDIMENTO_PLAUSIVEL = { min: 35, max: 70 } as const;
+const RENDIMENTO_PLAUSIVEL = { min: 35, max: 70 } as const;
 
 /** "@ viva" de mercado: 30 kg de peso vivo. */
 const ARROBA_VIVA_KG = ARROBA_CARCACA_KG * 2;
 
-export interface EntradaAcerto {
+interface EntradaAcerto {
   base: BaseAcerto;
   /** Animais que chegaram vivos (vendidos/abatidos). */
   animais: number;
@@ -76,21 +76,21 @@ export interface EntradaAcerto {
   linhasAnimal?: LinhaAnimal[];
 }
 
-export interface LinhaCategoria {
+interface LinhaCategoria {
   categoria: string;
   cabecas: number;
   pesoCarcacaKg: number | null;
   precoArroba: number | null;
 }
 
-export interface LinhaAnimal {
+interface LinhaAnimal {
   pesoEmbarqueKg: number;
   pesoCarcacaKg: number | null;
   precoArroba: number | null;
   descontoProprio?: number | null;
 }
 
-export interface ResultadoAcerto {
+interface ResultadoAcerto {
   arrobas: number | null;
   /** Peso de carcaça ÷ peso de embarque × 100 (só na base CARCACA com peso de embarque). */
   rendimentoPct: number | null;

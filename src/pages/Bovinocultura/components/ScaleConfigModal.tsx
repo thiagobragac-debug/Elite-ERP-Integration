@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   Bluetooth,
@@ -14,11 +14,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
-import {
-  useScale,
-  type ScaleBrand,
-  type ScaleConnectionType,
-} from '../../../contexts/ScaleContext';
+import { useScale, type ScaleBrand } from '../../../contexts/ScaleContext';
 import {
   avisoSuporteNavegador,
   CUSTOM_EXPR_PADRAO,

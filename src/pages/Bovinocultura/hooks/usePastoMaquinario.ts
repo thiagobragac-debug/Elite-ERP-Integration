@@ -3,7 +3,7 @@ import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { hojeMaisDiasBrasilia } from '../../../utils/date';
 
-export interface MaquinarioPasto {
+interface MaquinarioPasto {
   custo: number;
   horas: number;
   km: number;

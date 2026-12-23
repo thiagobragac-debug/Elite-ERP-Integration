@@ -12,7 +12,7 @@ import { PASTURE_STATUS, uaFromPeso } from '../../constants/livestock';
 /** Status de animal que ocupa pasto (QUARENTENA também pasta). */
 export const STATUS_OCUPA_PASTO = ['ATIVO', 'QUARENTENA'] as const;
 
-export interface LotacaoPasto {
+interface LotacaoPasto {
   ua: Record<string, number>;
   cabecas: Record<string, number>;
 }
@@ -48,18 +48,6 @@ export async function fetchLotacaoPorPasto(
     });
   }
   return { ua, cabecas };
-}
-
-/** Quantos animais (vivos, não excluídos) ainda ocupam o pasto. */
-export async function contarAnimaisNoPasto(tenantId: string, pastoId: string): Promise<number> {
-  const { count } = await supabase
-    .from('animais')
-    .select('id', { count: 'exact', head: true })
-    .eq('tenant_id', tenantId)
-    .eq('pasto_id', pastoId)
-    .in('status', STATUS_OCUPA_PASTO as unknown as string[])
-    .is('deleted_at', null);
-  return count || 0;
 }
 
 /** Troca o status do pasto (descanso/pastejo). Retorna true se gravou. */

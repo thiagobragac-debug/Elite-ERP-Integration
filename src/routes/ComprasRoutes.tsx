@@ -1,9 +1,9 @@
 import React from 'react';
 import { Route, Outlet, Navigate } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 import { usePermissions } from '../hooks/usePermissions';
+import { S } from './carregando';
 
 const PurchasingDashboard = React.lazy(() =>
   import('../pages/Purchasing/PurchasingDashboard').then((m) => ({
@@ -25,11 +25,6 @@ const EntryInvoice = React.lazy(() =>
 const SupplierManagement = React.lazy(() =>
   import('../pages/Purchasing/SupplierManagement').then((m) => ({ default: m.SupplierManagement }))
 );
-
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
-
 // A nota de entrada também é lida por Financeiro (nota de origem do título) e pela Compra de animais,
 // como as políticas do servidor (notas_entrada_select): a guarda aceita qualquer um dos três.
 const NotaEntradaGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {

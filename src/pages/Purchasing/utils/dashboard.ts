@@ -1,7 +1,7 @@
 /** Indicadores do painel de Compras calculados só com dados reais (EST-09). */
 import { normalizarPropostas } from './cotacao';
 
-export interface PedidoPainel {
+interface PedidoPainel {
   id: string;
   status: string;
   valor_total: number | null;

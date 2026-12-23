@@ -1,12 +1,12 @@
 /** Índice sazonal (MER-09): média de cada mês ÷ média do ano × 100, tirada de vários anos completos. */
 
-export interface LinhaDiaria {
+interface LinhaDiaria {
   /** 'MM-DD' */
   key: string;
   [ano: string]: unknown;
 }
 
-export interface IndiceMes {
+interface IndiceMes {
   mes: number; // 1..12
   media: number;
   min: number;
@@ -14,7 +14,7 @@ export interface IndiceMes {
   anos: number;
 }
 
-export interface ResultadoSazonal {
+interface ResultadoSazonal {
   anosUsados: string[];
   meses: IndiceMes[];
   /** por ano: índice de cada mês (12 posições) */

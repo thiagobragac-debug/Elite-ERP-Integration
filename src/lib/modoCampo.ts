@@ -34,7 +34,7 @@ export const CHAVES_CAMPO = {
     chaveListaCampo('animais_vivos_campo', t, escopo),
 };
 
-export interface ContextoCampo {
+interface ContextoCampo {
   tenantId: string;
   farmId: string | null;
   isGlobalMode: boolean;

@@ -4,7 +4,7 @@
  */
 import { KG_POR_ARROBA } from '../constants/livestock';
 
-export interface BaseCusteio {
+interface BaseCusteio {
   /** custo total acumulado dos animais na base (R$) */
   custoTotal: number;
   /** arrobas de carcaça dos animais na base */
@@ -13,7 +13,7 @@ export interface BaseCusteio {
   animais: number;
 }
 
-export interface EntradaSegurar {
+interface EntradaSegurar {
   precoArroba: number;
   /** ganho de peso vivo, kg/dia */
   gmdKg: number;
@@ -25,7 +25,7 @@ export interface EntradaSegurar {
   dias: number;
 }
 
-export interface ResultadoEquilibrio {
+interface ResultadoEquilibrio {
   arrobasCabeca: number;
   custoCabeca: number;
   /** R$ por @ para empatar o custo acumulado de hoje */
@@ -70,7 +70,7 @@ export const precoBrutoParaLiquido = (
   quebraPct = 0
 ): number => (liquido + freteArroba) / ((1 - despesaPct / 100) * (1 - quebraPct / 100));
 
-export interface ResultadoSegurar {
+interface ResultadoSegurar {
   /** @ de carcaça ganhas por dia */
   arrobasDia: number;
   /** receita extra de um dia a mais, R$/cab */

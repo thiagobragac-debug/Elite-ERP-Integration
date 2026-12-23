@@ -2,52 +2,7 @@ import React, { useMemo } from 'react';
 import { AlertCircle, Clock, DollarSign, Zap, Wrench } from 'lucide-react';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { osAtiva, statusOS, tipoOS } from '../../../utils/manutencaoFrota';
-
-// Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
-const tempoLocal = (v: any): number =>
-  new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
-
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => tempoLocal(a[dateField]) - tempoLocal(b[dateField]));
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = tempoLocal(sorted[0][dateField]);
-  const last = tempoLocal(sorted[sorted.length - 1][dateField]);
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = tempoLocal(r[dateField]);
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
+import { buildSparkline } from '../../../utils/report-utils';
 
 interface MaintenanceKPIsProps {
   orders: any[];

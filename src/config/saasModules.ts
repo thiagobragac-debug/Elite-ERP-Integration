@@ -1,9 +1,9 @@
-export interface SaasSubmodule {
+interface SaasSubmodule {
   id: string; // e.g., 'bovinocultura_animais', or 'Bovinocultura:Animais'
   label: string;
 }
 
-export interface SaasModule {
+interface SaasModule {
   id: string; // e.g., 'Bovinocultura'
   label: string;
   submodules: SaasSubmodule[];

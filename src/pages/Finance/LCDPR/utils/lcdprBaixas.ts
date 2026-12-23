@@ -8,7 +8,7 @@ import type { Row } from './lcdprMapeamento';
  * Título legado, sem nenhuma baixa registrada, continua pelo caminho antigo (título inteiro na data do pagamento).
  * Título já importado antes desta regra (origem_id = id do título) não é importado de novo pelas baixas.
  */
-export interface EntradaBaixas {
+interface EntradaBaixas {
   receber: Row[];
   pagar: Row[];
   /** Baixas em dinheiro do período (já filtradas: DINHEIRO, não estornadas). */

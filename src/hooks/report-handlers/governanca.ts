@@ -1,6 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
-import { Shield, Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { todayBR, fmtDateBR, withTimeout, buildSparkline } from '../../utils/report-utils';
 import { parseLocalDate } from '../../utils/zootecnia';
 

@@ -25,7 +25,7 @@ export const rotuloConsumo = (
   d?: { tipo?: string | null; consumo_unidade?: string | null } | null
 ): string => ({ PCT_PV: '% PV', G_CAB_DIA: 'g/cab', G_KG_PV: 'g/kg PV' })[unidadeConsumo(d)];
 
-export interface IngredienteComposicao {
+interface IngredienteComposicao {
   quantidade: number;
   ms_pct?: number | null;
   pb_pct_ms?: number | null;
@@ -34,7 +34,7 @@ export interface IngredienteComposicao {
   volumoso?: boolean | null;
 }
 
-export interface ComposicaoDieta {
+interface ComposicaoDieta {
   /** Todos os ingredientes com quantidade têm MS cadastrada: a MS da dieta é calculada. */
   msCompleta: boolean;
   /** MS da dieta, % da matéria natural: Σ(q·ms) ÷ Σq. */

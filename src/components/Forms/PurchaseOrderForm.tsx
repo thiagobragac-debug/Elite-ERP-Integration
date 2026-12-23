@@ -6,7 +6,6 @@ import {
   Hash,
   Calendar,
   Building2,
-  DollarSign,
   FileText,
   Truck,
   CreditCard,

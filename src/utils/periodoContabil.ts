@@ -1,6 +1,6 @@
 /** Regras de tela do fechamento contábil (ADM-06) e do aviso de divergência com o rebanho (INT-12). */
 
-export const MOTIVO_REABERTURA_MIN = 10;
+const MOTIVO_REABERTURA_MIN = 10;
 
 export const motivoReaberturaValido = (motivo: string): boolean =>
   motivo.trim().length >= MOTIVO_REABERTURA_MIN;

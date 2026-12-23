@@ -4,15 +4,12 @@ import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Beef,
   Plus,
   Search,
   Filter,
-  MoreVertical,
   Utensils,
   Wheat,
   Scale,
-  TrendingUp,
   Trash2,
   Edit3,
   History,
@@ -21,7 +18,6 @@ import {
   Undo2,
   CalendarClock,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { toLocalISODate } from '../../utils/zootecnia';
 import { rotuloConsumo } from '../../utils/dietaComposicao';

@@ -1,14 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { createPortal } from 'react-dom';
 import {
-  DollarSign,
   TrendingUp,
   Check,
   LayoutGrid,
   ShieldCheck,
   CreditCard,
-  History,
   Users,
   HardDrive,
   Activity,
@@ -16,7 +13,6 @@ import {
   Clock,
   Search,
   Filter,
-  X,
   Receipt,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -36,7 +32,6 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { LoadingSkeleton } from '../../components/Feedback/LoadingSkeleton';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import { InvoiceReceiptModal } from './components/InvoiceReceiptModal';
 
 import { EmbeddedCheckoutModal } from './components/EmbeddedCheckoutModal';

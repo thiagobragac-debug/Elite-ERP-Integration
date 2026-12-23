@@ -1,22 +1,16 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Truck,
-  Settings,
   Zap,
   Droplets,
   Clock,
   DollarSign,
-  AlertCircle,
-  TrendingUp,
   Activity,
   ChevronRight,
   BarChart3,
-  Calendar,
   Wrench,
-  Gauge,
   CheckCircle2,
-  Package,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -42,8 +36,6 @@ import {
 } from '../../utils/manutencaoFrota';
 
 // Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
-const tempoLocal = (v: any): number =>
-  new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
 
 /** Lê todas as páginas de uma consulta e devolve no formato { data, error } das demais. */
 async function comPaginas<T>(

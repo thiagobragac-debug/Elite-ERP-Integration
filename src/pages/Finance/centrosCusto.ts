@@ -8,7 +8,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { CENTROS_CUSTO } from './titulos';
 
-export interface CentroCusto {
+interface CentroCusto {
   id: string;
   nome: string;
   codigo: string;
@@ -17,15 +17,6 @@ export interface CentroCusto {
   pai_id: string | null;
   ativo: boolean;
 }
-
-export const TIPOS_CENTRO = [
-  { value: 'ATIVIDADE', label: 'Atividade (cria, recria, engorda, lavoura...)' },
-  { value: 'FAZENDA', label: 'Fazenda / unidade' },
-  { value: 'LOTE', label: 'Lote' },
-  { value: 'PASTO', label: 'Pasto' },
-  { value: 'MAQUINA', label: 'Máquina' },
-  { value: 'ADMINISTRATIVO', label: 'Administrativo' },
-];
 
 export function useCentrosCusto() {
   const { activeTenantId } = useTenant();

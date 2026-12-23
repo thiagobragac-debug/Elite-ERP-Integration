@@ -17,7 +17,7 @@ export interface LinhaRejeitada {
 }
 
 /** Faixas plausíveis; iguais às do gatilho `fn_mercado_cotacao_cliente_valida`. */
-export const FAIXA_PRECO: Record<string, [number, number]> = {
+const FAIXA_PRECO: Record<string, [number, number]> = {
   boi_gordo_cepea: [50, 1000],
   bezerro_ms_cepea: [500, 10000],
   bezerro_sp_cepea: [500, 10000],

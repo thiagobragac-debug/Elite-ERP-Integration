@@ -2,7 +2,7 @@ import React from 'react';
 import { RefreshCw, Trash2, WifiOff, Pencil } from 'lucide-react';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 
-export interface LinhaPendencia {
+interface LinhaPendencia {
   id: string;
   titulo: string;
   detalhe?: string;

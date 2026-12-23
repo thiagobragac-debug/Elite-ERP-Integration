@@ -7,7 +7,7 @@ import { formatDateBR } from '../../utils/date';
 
 const fmt = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
-export interface ReservaAtiva {
+interface ReservaAtiva {
   id: string;
   quantidade: number;
   quantidade_consumida: number;
@@ -18,7 +18,7 @@ export interface ReservaAtiva {
 }
 
 /** Reservas ativas (EST-29) de um produto no depósito: quantidade separada para protocolo/campanha/manejo. */
-export function useReservasAtivas(produtoId?: string, depositoId?: string) {
+function useReservasAtivas(produtoId?: string, depositoId?: string) {
   const { activeTenantId } = useTenant();
   return useQuery({
     queryKey: ['reservas_ativas', activeTenantId, produtoId, depositoId],
@@ -46,7 +46,7 @@ export function useReservasAtivas(produtoId?: string, depositoId?: string) {
 }
 
 /** Saldo físico, reservado e disponível do produto no depósito (RPC `rpc_estoque_disponivel`). */
-export function useDisponivel(produtoId?: string, depositoId?: string) {
+function useDisponivel(produtoId?: string, depositoId?: string) {
   const { activeTenantId } = useTenant();
   return useQuery({
     queryKey: ['estoque_disponivel', activeTenantId, produtoId, depositoId],
@@ -73,7 +73,7 @@ export function useDisponivel(produtoId?: string, depositoId?: string) {
   });
 }
 
-export const rotuloReserva = (r: ReservaAtiva, unidade = '') =>
+const rotuloReserva = (r: ReservaAtiva, unidade = '') =>
   `${r.descricao || r.origem}${r.lote ? ` · lote ${r.lote}` : ''} · restam ${fmt(
     r.quantidade - r.quantidade_consumida
   )}${unidade ? ` ${unidade}` : ''}${r.data_prevista ? ` · previsto ${formatDateBR(r.data_prevista)}` : ''}`;

@@ -1865,7 +1865,6 @@ export const AnimalManagement: React.FC = () => {
                     const currentWeight = a.computed_weight || a.computedWeight || 0;
                     const semPesagemCard = currentWeight === 0;
                     const weightGain = a.computed_gain || a.computedGain || 0;
-                    const gmd = a.computed_gmd || 0;
                     const performanceText =
                       weightGain >= 0
                         ? `+${weightGain.toFixed(1)} kg`

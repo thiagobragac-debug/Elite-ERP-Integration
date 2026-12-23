@@ -1,7 +1,7 @@
 // Lê o certificado digital A1 (.pfx / .p12) no navegador: confere a senha e extrai a validade e o titular.
 // O arquivo e a senha não saem desta função (nada é enviado nem guardado aqui).
 
-export interface DadosCertificado {
+interface DadosCertificado {
   validoDe: Date;
   validoAte: Date;
   /** Nome do titular (CN sem o CNPJ/CPF que o ICP-Brasil acrescenta depois dos dois-pontos). */
@@ -10,13 +10,13 @@ export interface DadosCertificado {
   documento: string;
 }
 
-export type ResultadoPfx =
+type ResultadoPfx =
   | { ok: true; dados: DadosCertificado }
   | { ok: false; motivo: 'senha' | 'arquivo' };
 
-export type SituacaoCertificado = 'vencido' | 'vence_em_breve' | 'valido';
+type SituacaoCertificado = 'vencido' | 'vence_em_breve' | 'valido';
 
-export const DIAS_AVISO_CERTIFICADO = 30;
+const DIAS_AVISO_CERTIFICADO = 30;
 
 const MS_DIA = 24 * 60 * 60 * 1000;
 

@@ -383,7 +383,7 @@ export const Freights: React.FC = () => {
   );
 };
 
-export interface FormProps {
+interface FormProps {
   isOpen: boolean;
   item: Frete | null;
   venc: { pagar: string; metodo: string; receber: string } | null;

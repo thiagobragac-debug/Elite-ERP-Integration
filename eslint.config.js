@@ -14,15 +14,12 @@ export default defineConfig([
     'node_modules',
     '*.config.js',
     '*.config.ts',
-    // Rascunhos locais (pasta ignorada pelo git) e scripts avulsos de uma só vez, sem sintaxe válida
+    // Cópias antigas do repositório (worktrees) e rascunhos locais, fora do git
+    '.claude',
     'scratch',
-    'patch_settings_ui.cjs',
-    'patch_settings_ui2.cjs',
-    'patch_ui.cjs',
-    'update_management.js',
-    'update_romaneio.js',
-    'update_types.js',
-    'RomaneioEmbarqueModal_HEAD.tsx',
+    // Relatórios gerados pelo Playwright
+    'playwright-report',
+    'test-results',
   ]),
   {
     files: ['**/*.{ts,tsx}'],

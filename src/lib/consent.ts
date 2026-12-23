@@ -1,7 +1,7 @@
 /** Consentimento de cookies/medição (LGPD). Nada de rastreador carrega sem 'all' (LAN-04). */
 export type ConsentValue = 'all' | 'essential' | null;
 
-export const CONSENT_KEY = '@tauze_cookie_consent';
+const CONSENT_KEY = '@tauze_cookie_consent';
 /** Disparado quando a escolha muda (detail = 'all' | 'essential'). */
 export const CONSENT_EVENT = 'tauze:consentimento';
 /** Pede para reabrir o aviso (link "Preferências de cookies"). */

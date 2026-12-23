@@ -5,7 +5,7 @@
  * da vida útil desde a compra. Os padrões são referências usuais de mercado: o dono confirma.
  */
 
-export interface PadraoDepreciacao {
+interface PadraoDepreciacao {
   /** vida útil em horas (horímetro) ou km (hodômetro) */
   vidaUtil: number;
   /** valor de revenda esperado, em % do valor de compra */
@@ -36,7 +36,7 @@ export function padraoDepreciacao(
   return { vidaUtil: 10000, residualPct: 25 };
 }
 
-export interface EntradaDepreciacao {
+interface EntradaDepreciacao {
   valorCompra: number | null | undefined;
   residualPct?: number | null;
   vidaUtil?: number | null;

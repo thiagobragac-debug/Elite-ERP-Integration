@@ -10,8 +10,8 @@
 export type ScaleBrand = 'TRUTEST' | 'GALLAGHER' | 'COIMMA' | 'DIGISTAR' | 'OUTRO';
 
 /** Faixa aceita: 5 kg (neonato) a 1500 kg (touro adulto). */
-export const PESO_MIN_KG = 5;
-export const PESO_MAX_KG = 1500;
+const PESO_MIN_KG = 5;
+const PESO_MAX_KG = 1500;
 
 export type CustomUnit = 'KG' | 'G' | 'LB';
 
@@ -33,7 +33,7 @@ export const CUSTOM_EXPR_PADRAO: CustomScaleExpr = { separador: ',', posicao: 2,
 const FATOR_PARA_KG: Record<CustomUnit, number> = { KG: 1, G: 0.001, LB: 0.45359237 };
 
 /** Remove bytes de controle (STX, ETX, CR, LF, NUL...) trocando por espaço. */
-export function limparControle(raw: string): string {
+function limparControle(raw: string): string {
   // eslint-disable-next-line no-control-regex -- intencional: remove bytes de controle vindos da balança
   return raw.replace(/[\x00-\x1F\x7F]/g, ' ').trim();
 }
@@ -152,9 +152,9 @@ export function avisoSuporteNavegador(sup: { bluetooth: boolean; serial: boolean
 
 // ─── Configuração "Outro" guardada por aparelho ──────────────────────────────
 
-export const CUSTOM_EXPR_KEY = 'tauze_scale_custom_expr';
+const CUSTOM_EXPR_KEY = 'tauze_scale_custom_expr';
 /** Chave usada quando ainda não há aparelho conectado (valor padrão da marca "Outro"). */
-export const CUSTOM_EXPR_PADRAO_CHAVE = '*';
+const CUSTOM_EXPR_PADRAO_CHAVE = '*';
 
 type MapaCustom = Record<string, CustomScaleExpr>;
 

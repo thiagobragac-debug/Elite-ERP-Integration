@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { usePersistentState } from '../../hooks/usePersistentState';
-import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import toast from 'react-hot-toast';
 import {
   FORMA_NEGOCIACAO_LABEL,
@@ -14,7 +12,6 @@ import {
   Scale,
   Beef,
   Plus,
-  Trash2,
   Search,
   FileText,
   MapPin,
@@ -27,10 +24,8 @@ import {
   Filter,
   ShieldAlert,
   ArrowRight,
-  ChevronLeft,
   Check,
   DollarSign,
-  CreditCard,
   AlertTriangle,
   Package,
 } from 'lucide-react';

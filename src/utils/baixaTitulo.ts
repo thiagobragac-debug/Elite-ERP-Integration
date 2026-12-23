@@ -5,7 +5,7 @@
  *  - dinheiro que sai/entra no extrato = principal + juros/multa;
  *  - o desconto abate o saldo sem mexer no dinheiro.
  */
-export interface EntradaBaixa {
+interface EntradaBaixa {
   /** Saldo em aberto do título (valor_total de um título pendente). */
   saldo: number;
   /** "Valor pago agora"; vazio/null = quitar o saldo (descontando o desconto). */
@@ -14,7 +14,7 @@ export interface EntradaBaixa {
   desconto?: number;
 }
 
-export interface ResultadoBaixa {
+interface ResultadoBaixa {
   principal: number;
   juros: number;
   desconto: number;

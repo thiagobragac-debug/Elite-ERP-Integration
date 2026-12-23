@@ -1,5 +1,5 @@
 // CONF-08: transforma o retorno de get_confinamento_ficha nos itens do painel "Ficha do ciclo".
-export interface FichaEvento {
+interface FichaEvento {
   data: string;
   tipo: 'trato' | 'pesagem' | 'morte' | 'movimentacao';
   titulo: string;
@@ -26,7 +26,7 @@ export interface FichaCiclo {
   eventos: FichaEvento[];
 }
 
-export interface ItemFicha {
+interface ItemFicha {
   id: string;
   date: string;
   title: string;

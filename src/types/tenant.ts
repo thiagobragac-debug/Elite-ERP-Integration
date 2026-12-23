@@ -5,7 +5,7 @@
 
 // ─── Perfil do usuário (tabela: profiles) ───────────────────────────────────
 
-export type UserRole =
+type UserRole =
   | 'SAAS_ADMIN'
   | 'ADMIN'
   | 'MANAGER'
@@ -33,7 +33,7 @@ export interface UserProfile {
 
 // ─── Tenant (tabela: tenants) ────────────────────────────────────────────────
 
-export type TenantStatus = 'ativo' | 'somente_leitura' | 'suspenso' | 'cancelado' | string;
+type TenantStatus = 'ativo' | 'somente_leitura' | 'suspenso' | 'cancelado' | string;
 
 export interface Tenant {
   id: string;
@@ -71,7 +71,7 @@ export interface Farm {
 
 // ─── Helpers de role ─────────────────────────────────────────────────────────
 
-export const ADMIN_ROLES: UserRole[] = ['SAAS_ADMIN', 'ADMIN', 'Administrador'];
+const ADMIN_ROLES: UserRole[] = ['SAAS_ADMIN', 'ADMIN', 'Administrador'];
 
 export function isAdminRole(role: UserRole | null | undefined | string): boolean {
   if (!role) {

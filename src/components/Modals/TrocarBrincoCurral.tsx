@@ -7,7 +7,7 @@ import { mensagemBrincoRepetido } from '../../utils/animalUtils';
 import { soDigitos } from '../../utils/sisbov';
 
 /** Erro de "a função ainda não existe no banco" (migration não aplicada): vira mensagem amigável. */
-export function funcaoInexistente(err: { message?: string; code?: string } | null): boolean {
+function funcaoInexistente(err: { message?: string; code?: string } | null): boolean {
   if (!err) {
     return false;
   }

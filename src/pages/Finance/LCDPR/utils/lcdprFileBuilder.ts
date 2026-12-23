@@ -21,29 +21,13 @@ import { isValidCNPJ, isValidCPF } from '../../../../utils/validators';
 
 /** Manual, exemplo do registro 0000: "0013 = versao 1.3 do leiaute". */
 export const LCDPR_COD_VER = '0013';
-export const LCDPR_NOME_ESC = 'LCDPR';
+const LCDPR_NOME_ESC = 'LCDPR';
 export const LCDPR_LEIAUTE_DESCRICAO = 'Leiaute 1.3 (ADE COPES/RFB nº 1/2020)';
 
 export type LCDPRTipoLanc = 1 | 2 | 3;
 export type LCDPRTipoDoc = 1 | 2 | 3 | 4 | 5 | 6;
 export type LCDPRTipoExploracao = 1 | 2 | 3 | 4 | 5 | 6;
-export type LCDPRTipoContraparte = 1 | 2 | 3 | 4 | 5;
-
-export const TIPO_DOC_LABEL: Record<LCDPRTipoDoc, string> = {
-  1: 'Nota Fiscal',
-  2: 'Fatura',
-  3: 'Recibo',
-  4: 'Contrato',
-  5: 'Folha de Pagamento',
-  6: 'Outros',
-};
-
-export const TIPO_LANC_LABEL: Record<LCDPRTipoLanc, string> = {
-  1: 'Receita da atividade rural',
-  2: 'Despesas de custeio e investimentos',
-  3: 'Receita de produtos entregues no ano referente a adiantamento de recursos financeiros',
-};
-
+type LCDPRTipoContraparte = 1 | 2 | 3 | 4 | 5;
 export const TIPO_EXPLORACAO_LABEL: Record<LCDPRTipoExploracao, string> = {
   1: 'Exploração individual (imóvel próprio)',
   2: 'Condomínio',
@@ -169,7 +153,7 @@ export interface LCDPRPendencia {
   mensagem: string;
 }
 
-export interface LCDPRResultado {
+interface LCDPRResultado {
   conteudo: string;
   totalLinhas: number;
   q100: Array<{
@@ -469,17 +453,26 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
   }
 
   // 0030
-  if (vazio(dec.endereco)) erro('0030', 'Endereço do declarante não informado.');
-  if (vazio(dec.numero)) erro('0030', 'Número do endereço do declarante não informado (use S/N).');
-  else if (sanitizarTexto(dec.numero).length > 6)
+  if (vazio(dec.endereco)) {
+    erro('0030', 'Endereço do declarante não informado.');
+  }
+  if (vazio(dec.numero)) {
+    erro('0030', 'Número do endereço do declarante não informado (use S/N).');
+  } else if (sanitizarTexto(dec.numero).length > 6) {
     erro('0030', 'Número do endereço excede 6 caracteres.');
-  if (vazio(dec.bairro)) erro('0030', 'Bairro do declarante não informado.');
-  if (sanitizarTexto(dec.uf).length !== 2)
+  }
+  if (vazio(dec.bairro)) {
+    erro('0030', 'Bairro do declarante não informado.');
+  }
+  if (sanitizarTexto(dec.uf).length !== 2) {
     erro('0030', 'UF do declarante não informada (2 letras).');
+  }
   if (!tamDig(dec.codMun, 7)) {
     erro('0030', 'Código IBGE do município do declarante (7 dígitos) não informado.');
   }
-  if (!tamDig(dec.cep, 8)) erro('0030', 'CEP do declarante não informado (8 dígitos).');
+  if (!tamDig(dec.cep, 8)) {
+    erro('0030', 'CEP do declarante não informado (8 dígitos).');
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitizarTexto(dec.email))) {
     erro('0030', 'E-mail do declarante ausente ou inválido.');
   }
@@ -497,12 +490,18 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
     if (!Number.isInteger(im.codImovel) || im.codImovel < 1 || im.codImovel > 999) {
       erro(r, 'Código do imóvel deve ser um número de 1 a 999.');
     }
-    if (codigosImovel.has(im.codImovel)) erro(r, `Código de imóvel ${im.codImovel} repetido.`);
+    if (codigosImovel.has(im.codImovel)) {
+      erro(r, `Código de imóvel ${im.codImovel} repetido.`);
+    }
     codigosImovel.add(im.codImovel);
-    if (vazio(im.nome)) erro(r, 'Nome do imóvel não informado.');
-    else if (sanitizarTexto(im.nome).length > 50)
+    if (vazio(im.nome)) {
+      erro(r, 'Nome do imóvel não informado.');
+    } else if (sanitizarTexto(im.nome).length > 50) {
       aviso(r, 'Nome do imóvel será truncado em 50 caracteres.');
-    if (!tamDig(im.codItr, 8)) erro(r, 'CAFIR/NIRF com DV (8 dígitos) não informado.');
+    }
+    if (!tamDig(im.codItr, 8)) {
+      erro(r, 'CAFIR/NIRF com DV (8 dígitos) não informado.');
+    }
     if (im.tipoExploracao === 1 && !tamDig(im.caepf, 14)) {
       erro(r, 'CAEPF (14 dígitos) é obrigatório na exploração individual.');
     } else if (im.tipoExploracao !== 1 && soDigitos(im.caepf) && !tamDig(im.caepf, 14)) {
@@ -511,13 +510,24 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
     if (soDigitos(im.inscrEstadual) && soDigitos(im.inscrEstadual).length > 14) {
       erro(r, 'Inscrição estadual excede 14 dígitos.');
     }
-    if (vazio(im.endereco)) erro(r, 'Endereço do imóvel não informado.');
-    if (vazio(im.bairro)) erro(r, 'Bairro/distrito do imóvel não informado.');
-    if (sanitizarTexto(im.uf).length !== 2) erro(r, 'UF do imóvel não informada.');
-    if (!tamDig(im.codMun, 7))
+    if (vazio(im.endereco)) {
+      erro(r, 'Endereço do imóvel não informado.');
+    }
+    if (vazio(im.bairro)) {
+      erro(r, 'Bairro/distrito do imóvel não informado.');
+    }
+    if (sanitizarTexto(im.uf).length !== 2) {
+      erro(r, 'UF do imóvel não informada.');
+    }
+    if (!tamDig(im.codMun, 7)) {
       erro(r, 'Código IBGE do município do imóvel (7 dígitos) não informado.');
-    if (!tamDig(im.cep, 8)) erro(r, 'CEP do imóvel não informado (8 dígitos).');
-    if (![1, 2, 3, 4, 5, 6].includes(im.tipoExploracao)) erro(r, 'Tipo de exploração inválido.');
+    }
+    if (!tamDig(im.cep, 8)) {
+      erro(r, 'CEP do imóvel não informado (8 dígitos).');
+    }
+    if (![1, 2, 3, 4, 5, 6].includes(im.tipoExploracao)) {
+      erro(r, 'Tipo de exploração inválido.');
+    }
     if (!(im.participacao > 0 && im.participacao <= 100)) {
       erro(r, 'Participação deve ser maior que 0% e no máximo 100%.');
     }
@@ -534,9 +544,15 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
       if (!(doc.length === 11 ? isValidCPF(doc) : doc.length === 14 ? isValidCNPJ(doc) : false)) {
         erro(rt, `CPF/CNPJ inválido para "${sanitizarTexto(t.nome) || 'terceiro'}".`);
       }
-      if (vazio(t.nome)) erro(rt, 'Nome do terceiro não informado.');
-      if (![1, 2, 3, 4, 5].includes(t.tipoContraparte)) erro(rt, 'Tipo de contraparte inválido.');
-      if (!(t.percentual > 0 && t.percentual <= 100)) erro(rt, 'Percentual do terceiro inválido.');
+      if (vazio(t.nome)) {
+        erro(rt, 'Nome do terceiro não informado.');
+      }
+      if (![1, 2, 3, 4, 5].includes(t.tipoContraparte)) {
+        erro(rt, 'Tipo de contraparte inválido.');
+      }
+      if (!(t.percentual > 0 && t.percentual <= 100)) {
+        erro(rt, 'Percentual do terceiro inválido.');
+      }
     });
     if (terceiros.length > 0) {
       const soma = terceiros.reduce((a, t) => a + (Number(t.percentual) || 0), 0) + im.participacao;
@@ -559,17 +575,26 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
     if (!Number.isInteger(c.codConta) || c.codConta < 1 || c.codConta > 998) {
       erro(r, 'Código da conta deve ser de 1 a 998 (000 e 999 são reservados).');
     }
-    if (codigosConta.has(c.codConta)) erro(r, `Código de conta ${c.codConta} repetido.`);
+    if (codigosConta.has(c.codConta)) {
+      erro(r, `Código de conta ${c.codConta} repetido.`);
+    }
     codigosConta.add(c.codConta);
-    if (!tamDig(c.banco, 3)) erro(r, 'Código de compensação do banco (3 dígitos) não informado.');
-    if (vazio(c.nomeBanco)) erro(r, 'Nome do banco não informado.');
-    else if (sanitizarTexto(c.nomeBanco).length > 30)
+    if (!tamDig(c.banco, 3)) {
+      erro(r, 'Código de compensação do banco (3 dígitos) não informado.');
+    }
+    if (vazio(c.nomeBanco)) {
+      erro(r, 'Nome do banco não informado.');
+    } else if (sanitizarTexto(c.nomeBanco).length > 30) {
       aviso(r, 'Nome do banco será truncado em 30 caracteres.');
+    }
     const ag = soDigitos(c.agencia);
-    if (!ag || ag.length > 4)
+    if (!ag || ag.length > 4) {
       erro(r, 'Agência ausente ou com mais de 4 dígitos (sem dígito verificador).');
+    }
     const cc = soDigitos(c.numConta);
-    if (!cc || cc.length > 16) erro(r, 'Número da conta ausente ou com mais de 16 dígitos.');
+    if (!cc || cc.length > 16) {
+      erro(r, 'Número da conta ausente ou com mais de 16 dígitos.');
+    }
   });
 
   // Q100
@@ -579,8 +604,9 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
     const r = `Q100 (${isoDia(l.data) || `linha ${i + 1}`})`;
     const hist = sanitizarTexto(l.hist);
     const ref = hist ? ` — "${hist.slice(0, 40)}"` : '';
-    if (!isoValida(l.data)) erro(r, `Data inválida${ref}.`);
-    else if (isoDia(l.data) < inicio || isoDia(l.data) > fim) {
+    if (!isoValida(l.data)) {
+      erro(r, `Data inválida${ref}.`);
+    } else if (isoDia(l.data) < inicio || isoDia(l.data) > fim) {
       erro(r, `Data fora do ano-calendário ${ano}${ref}.`);
     }
     if (!codigosImovel.has(l.codImovel)) {
@@ -590,9 +616,15 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
     if (cc !== '000' && cc !== '999' && !codigosConta.has(Number(cc))) {
       erro(r, `Conta ${cc} não existe no cadastro 0050${ref}.`);
     }
-    if (![1, 2, 3, 4, 5, 6].includes(l.tipoDoc)) erro(r, `Tipo de documento inválido${ref}.`);
-    if (![1, 2, 3].includes(l.tipoLanc)) erro(r, `Tipo de lançamento inválido${ref}.`);
-    if (!hist) erro(r, 'Histórico não informado.');
+    if (![1, 2, 3, 4, 5, 6].includes(l.tipoDoc)) {
+      erro(r, `Tipo de documento inválido${ref}.`);
+    }
+    if (![1, 2, 3].includes(l.tipoLanc)) {
+      erro(r, `Tipo de lançamento inválido${ref}.`);
+    }
+    if (!hist) {
+      erro(r, 'Histórico não informado.');
+    }
     const doc = soDigitos(l.idPartic);
     if (!doc) {
       erro(r, `Participante (CPF/CNPJ) não informado${ref}.`);
@@ -601,7 +633,9 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
     ) {
       erro(r, `CPF/CNPJ do participante inválido${ref}.`);
     }
-    if (!(Number(l.valor) > 0)) erro(r, `Valor deve ser maior que zero${ref}.`);
+    if (!(Number(l.valor) > 0)) {
+      erro(r, `Valor deve ser maior que zero${ref}.`);
+    }
   });
 
   // 9999

@@ -71,22 +71,9 @@ import {
 } from '../../constants/livestock';
 import './AnimalPicker.css';
 import { hojeBrasilia } from '../../utils/date';
+import { calcAge } from '../../utils/animalUtils';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function calcAge(birthDate: string | null): string {
-  if (!birthDate) {
-    return '\u2014';
-  }
-  const diff = Date.now() - new Date(birthDate).getTime();
-  const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
-  if (months < 12) {
-    return `${months}m`;
-  }
-  const years = Math.floor(months / 12);
-  const rem = months % 12;
-  return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
-}
 
 /** Retorna label legível: brinco ou "Sem brinco" (nunca UUID truncado) */
 function animalLabel(a: { brinco?: string | null; id: string }): string {
@@ -130,7 +117,7 @@ interface UnassignedAnimal {
   data_nascimento?: string | null;
 }
 
-export interface AssignToPastoFormProps {
+interface AssignToPastoFormProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: { count: number; pastoId: string }) => void;

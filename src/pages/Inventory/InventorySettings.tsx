@@ -1,24 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { supabase } from '../../lib/supabase';
-import {
-  Tag,
-  Plus,
-  Trash2,
-  Edit2,
-  Layers,
-  CheckCircle,
-  XCircle,
-  Search,
-  Hash,
-  CloudDownload,
-  ChevronRight,
-  Download,
-} from 'lucide-react';
+import { Trash2, Edit2, Search, Hash, CloudDownload, Download } from 'lucide-react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { EmptyState } from '../../components/Feedback/EmptyState';

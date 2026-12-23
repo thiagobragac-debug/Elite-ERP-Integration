@@ -1,9 +1,9 @@
 import React from 'react';
 import { Navigate, Route } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { BovinoculturaShell } from '../pages/Bovinocultura/components/BovinoculturaShell';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
+import { S } from './carregando';
 
 const LivestockDashboard = React.lazy(() =>
   import('../pages/Bovinocultura/LivestockDashboard').then((m) => ({
@@ -49,11 +49,6 @@ const PurchaseManagement = React.lazy(() =>
     default: m.PurchaseManagement,
   }))
 );
-
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
-
 export const bovinoculturaRoutes = (
   <Route
     path="bovinocultura"

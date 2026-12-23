@@ -30,7 +30,7 @@ const kg = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 
 const dataBR = (iso: string) => iso.split('-').reverse().join('/');
 const sinal = (v: number) => (v > 0 ? `+${v}` : `${v}`).replace('.', ',');
 
-export const buscarCochoDia = async (
+const buscarCochoDia = async (
   tenantId: string,
   fazendaId: string | null,
   data: string

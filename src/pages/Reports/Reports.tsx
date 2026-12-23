@@ -17,12 +17,10 @@ import {
   Package,
   ShoppingCart,
   Shield,
-  Clock,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { ReportViewer } from './components/ReportViewer';
-import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { fetchReportForExport } from '../../hooks/useReportData';

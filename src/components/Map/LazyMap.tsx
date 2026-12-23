@@ -1,14 +1,3 @@
-/**
- * Lazy-loaded map components wrapper
- * Reduces initial bundle size by loading Leaflet only when maps are displayed
- *
- * Usage:
- *   import { LazyMap } from '@/components/Map/LazyMap';
- *   <LazyMap component={MyMapComponent} />
- */
-
-import React, { Suspense, type ComponentType } from 'react';
-
 interface MapLoadingProps {
   message?: string;
   height?: number | string;
@@ -62,26 +51,5 @@ export function MapLoading({ message = 'Carregando mapa...', height = 500 }: Map
         }
       `}</style>
     </div>
-  );
-}
-
-/**
- * Generic lazy map wrapper component
- * Use this to wrap any component that uses Leaflet/react-leaflet
- */
-interface LazyMapProps<T extends object = Record<string, unknown>> {
-  component: ComponentType<T>;
-  fallback?: React.ReactNode;
-}
-
-export function LazyMap<T extends object = Record<string, unknown>>({
-  component: Component,
-  fallback,
-  ...props
-}: LazyMapProps<T> & T) {
-  return (
-    <Suspense fallback={fallback || <MapLoading />}>
-      <Component {...(props as T)} />
-    </Suspense>
   );
 }

@@ -10,7 +10,7 @@ export interface ItemChecklist {
   to: string;
 }
 
-export interface EntradasChecklist {
+interface EntradasChecklist {
   seguranca: Record<string, boolean | null> | null;
   usuariosAtivos: number;
   usuariosComMfa: number;

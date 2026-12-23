@@ -3,28 +3,8 @@ import React, { useState, useMemo, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { z } from 'zod';
 
-import {
-  Beef,
-  Hash,
-  Calendar,
-  Tag,
-  Info,
-  Users,
-  DollarSign,
-  Building2,
-  MapPin,
-  Award,
-  CircleDot,
-  Scale,
-  Activity,
-  Home,
-  ShoppingCart,
-  Gift,
-  FileText,
-  User2,
-} from 'lucide-react';
+import { Beef } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
-import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { cacheGet } from '../../lib/offlineCache';
 import { chaveListaCampo, copiaMaisRecente, listaComCache } from '../../lib/listaComCache';
@@ -37,12 +17,12 @@ import {
   calculateAnimalCategory,
   calculateIdadeMeses,
 } from '../../utils/animalUtils';
-import { DateInput } from '../../components/Form/DateInput';
 import { getTodayStr } from '../../utils/date';
 import { BasicInfoSection } from './AnimalFormSections/BasicInfoSection';
 import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/LocationSection';
 import { OriginSection } from './AnimalFormSections/OriginSection';
 import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
+import { SectionBadge } from './SectionBadge';
 
 // ─── RFID Formatter ──────────────────────────────────────────────────────────
 const formatRFID = (value: string) => {
@@ -159,30 +139,6 @@ interface AnimalFormProps {
 }
 
 // ─── Section Badge with progress indicator ───────────────────────────────────
-const SectionBadge = ({
-  step,
-  label,
-  complete,
-}: {
-  step: string;
-  label: string;
-  complete: boolean;
-}) => (
-  <div className="tauze-section-header">
-    <div
-      className="tauze-section-badge"
-      style={
-        complete
-          ? { background: 'rgba(16,185,129,0.15)', color: '#10b981', transition: 'all 0.3s' }
-          : { transition: 'all 0.3s' }
-      }
-    >
-      {complete ? '✓' : step}
-    </div>
-    <h4 className="tauze-section-title">{label}</h4>
-  </div>
-);
-
 // ─── Component ────────────────────────────────────────────────────────────────
 export const AnimalForm: React.FC<AnimalFormProps> = ({
   isOpen,

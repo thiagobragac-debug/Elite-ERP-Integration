@@ -1,6 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePermissions } from '../../../hooks/usePermissions';
-import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useSearchParams } from 'react-router-dom';
@@ -11,22 +10,14 @@ import {
   Download,
   RefreshCw,
   FileText,
-  ChevronDown,
-  ChevronUp,
   Trash2,
   Edit3,
   CheckCircle,
   AlertCircle,
-  Filter,
   BarChart3,
   ArrowUpRight,
   ArrowDownRight,
-  Calendar,
-  Building2,
-  Hash,
-  Sparkles,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { useConfigFiscal } from '../../../hooks/useConfigFiscal';
@@ -53,9 +44,6 @@ import {
   montarLancamentosImportados,
   removerColunasOpcionais,
   erroColunaAusente,
-  ORIGEM_ADIANTAMENTO,
-  ORIGEM_PAGAR,
-  ORIGEM_RECEBER,
 } from './utils/lcdprImportacao';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../../components/DataTable/ModernTable';

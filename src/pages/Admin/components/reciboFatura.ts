@@ -1,5 +1,5 @@
 /** Regras do recibo de fatura da assinatura (SAAS-18): status em minúsculas do banco e número legível. */
-export type SituacaoFatura = 'pago' | 'atrasado' | 'pendente';
+type SituacaoFatura = 'pago' | 'atrasado' | 'pendente';
 
 export function situacaoDaFatura(status: unknown): SituacaoFatura {
   const s = String(status ?? '').toLowerCase();

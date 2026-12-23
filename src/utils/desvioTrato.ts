@@ -1,5 +1,5 @@
 /** BOV-B-16: mesma tolerância de `apply_nutrition_feed` (±30% do previsto). */
-export const TOLERANCIA_TRATO = 0.3;
+const TOLERANCIA_TRATO = 0.3;
 
 interface TratoConferivel {
   previsto_kg?: number | null;

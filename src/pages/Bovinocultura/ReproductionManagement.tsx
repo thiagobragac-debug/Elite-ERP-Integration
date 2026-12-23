@@ -8,23 +8,15 @@ import {
   Search,
   Filter,
   Calendar,
-  Activity,
-  ChevronRight,
-  MoreVertical,
   Baby,
   Thermometer,
   ClipboardCheck,
-  Percent,
   Trash2,
   Edit3,
   History,
-  TrendingUp,
   FileText,
-  FlaskConical,
-  LayoutTemplate,
   Scale,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { guardarEventoReprodutivo } from '../../lib/offlineJobHandlers';
@@ -241,11 +233,11 @@ export const ReproductionManagement: React.FC = () => {
     const recentes = await contarAbortosRecentes(activeTenantId as string, fazendaId, data);
     const ok = await confirm({
       title: 'Investigar o aborto?',
-      description:
-        (recentes >= 2
+      description: `${
+        recentes >= 2
           ? `ATENÇÃO: ${recentes} abortos nesta fazenda em 30 dias (possível surto). `
-          : '') +
-        'Abrir um caso clínico e agendar o exame (brucelose e leptospirose) na Sanidade? Considere colocar a matriz em quarentena (tela Animais).',
+          : ''
+      }Abrir um caso clínico e agendar o exame (brucelose e leptospirose) na Sanidade? Considere colocar a matriz em quarentena (tela Animais).`,
       confirmText: 'Abrir caso e agendar exame',
     });
     if (!ok) {

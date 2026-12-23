@@ -53,26 +53,13 @@ import {
   capacidadeTotalUA,
 } from '../../constants/livestock';
 import { hojeBrasilia } from '../../utils/date';
+import { calcAge } from '../../utils/animalUtils';
 
 /** O banco guarda sexo como 'M'/'F'; aceita também 'MACHO'/'FEMEA' de registros antigos. */
 const isMacho = (sexo?: string | null) => (sexo || '').trim().toUpperCase().startsWith('M');
 const isFemea = (sexo?: string | null) => (sexo || '').trim().toUpperCase().startsWith('F');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function calcAge(birthDate: string | null): string {
-  if (!birthDate) {
-    return '\u2014';
-  }
-  const diff = Date.now() - new Date(birthDate).getTime();
-  const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
-  if (months < 12) {
-    return `${months}m`;
-  }
-  const years = Math.floor(months / 12);
-  const rem = months % 12;
-  return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
-}
 
 interface PastureCapacity {
   current: number;
@@ -436,19 +423,6 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
 }
 
 // ─── Row helper ──────────────────────────────────────────────────────────────
-function Row({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
-        {label}
-      </span>
-      <span style={{ fontSize: '12px', fontWeight: 800, color: color || 'hsl(var(--text-main))' }}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
 // ─── Tipos de destino bloqueado ────────────────────────────────────────────────
 type DestBloqueio = 'renovation' | 'carencia' | null;
 

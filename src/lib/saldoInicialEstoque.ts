@@ -2,8 +2,8 @@ import { supabase } from './supabase';
 import { registrarMovimentacoes } from './movimentacaoEstoque';
 
 /** Marca gravada em cada entrada de saldo inicial (o servidor normaliza para ESTOQUE_INICIAL). */
-export const MOTIVO_SALDO_INICIAL = 'Estoque inicial';
-export const ORIGEM_SALDO_INICIAL = 'Estoque inicial (implantação)';
+const MOTIVO_SALDO_INICIAL = 'Estoque inicial';
+const ORIGEM_SALDO_INICIAL = 'Estoque inicial (implantação)';
 
 export interface LinhaSaldo {
   /** Chave só da tela. */
@@ -28,12 +28,12 @@ export interface ProdutoConhecido {
   tipo?: string | null;
 }
 
-export interface DepositoConhecido {
+interface DepositoConhecido {
   id: string;
   nome: string;
 }
 
-export interface LinhaValidada {
+interface LinhaValidada {
   chave: string;
   erro: string | null;
   /** Produto já cadastrado (ou null quando será criado agora). */
@@ -48,7 +48,7 @@ export interface LinhaValidada {
 }
 
 /** Aceita AAAA-MM-DD ou DD/MM/AAAA; vazio = sem validade; ilegível = undefined. */
-export const lerData = (v: string | undefined): string | null | undefined => {
+const lerData = (v: string | undefined): string | null | undefined => {
   const t = String(v ?? '').trim();
   if (!t) {
     return null;
@@ -67,7 +67,7 @@ export const lerData = (v: string | undefined): string | null | undefined => {
 export const chaveSaldo = (produto: string, deposito: string, lote?: string | null) =>
   `${produto}|${deposito}|${normalizarNome(lote ?? '')}`;
 
-export const UNIDADE_PADRAO = 'un';
+const UNIDADE_PADRAO = 'un';
 
 /** Minúsculas, sem acento e com espaços compactados: "Milho  Grão" casa com "milho grao". */
 export const normalizarNome = (s: string): string =>
@@ -97,7 +97,7 @@ export const lerNumero = (v: string): number => {
 };
 
 let contador = 0;
-export const novaChave = () => `l${Date.now().toString(36)}${(contador++).toString(36)}`;
+const novaChave = () => `l${Date.now().toString(36)}${(contador++).toString(36)}`;
 
 export const linhaVazia = (): LinhaSaldo => ({
   chave: novaChave(),

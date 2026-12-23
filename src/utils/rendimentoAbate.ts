@@ -1,5 +1,5 @@
 /** Rendimento de carcaça agregado por lote ou fornecedor de origem (ROM-04), sobre a view vw_rendimento_abate. */
-export interface LinhaRendimento {
+interface LinhaRendimento {
   brinco?: string | null;
   lote_nome?: string | null;
   fornecedor_nome?: string | null;
@@ -10,7 +10,7 @@ export interface LinhaRendimento {
 
 export type AgruparPor = 'lote' | 'fornecedor';
 
-export interface GrupoRendimento {
+interface GrupoRendimento {
   nome: string;
   cabecas: number;
   pesoEmbarqueKg: number;

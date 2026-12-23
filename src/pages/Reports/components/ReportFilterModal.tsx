@@ -1,6 +1,6 @@
 import React from 'react';
 import { X, Filter, Check, Star } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { TAGS_RELATORIOS } from '../catalogo';
 

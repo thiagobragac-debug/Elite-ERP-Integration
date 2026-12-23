@@ -10,7 +10,7 @@ export interface ContagensDeImplantacao {
   usuarios: number;
 }
 
-export interface PassoDeImplantacao {
+interface PassoDeImplantacao {
   id: string;
   titulo: string;
   descricao: string;
@@ -22,7 +22,7 @@ export interface PassoDeImplantacao {
   alternativa?: { rotulo: string; href: string };
 }
 
-export const NOME_FAZENDA_PADRAO = 'Fazenda Principal';
+const NOME_FAZENDA_PADRAO = 'Fazenda Principal';
 
 /** Fazenda "feita" = nome trocado do padrão de criação da conta e área informada. */
 export const fazendaFoiConfigurada = (

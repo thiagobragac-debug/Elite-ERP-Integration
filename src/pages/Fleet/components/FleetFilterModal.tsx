@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  Truck,
-  Settings,
-  Wrench,
-  AlertCircle,
-  Gauge,
-  Calendar,
-} from 'lucide-react';
+import { X, Filter, Check, Truck, Settings, Wrench, AlertCircle, Calendar } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 

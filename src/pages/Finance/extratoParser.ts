@@ -6,14 +6,14 @@
  * usuário reenvia o arquivo, sem apagar dois lançamentos legítimos iguais no mesmo dia.
  */
 
-export interface LinhaExtrato {
+interface LinhaExtrato {
   data: string; // YYYY-MM-DD
   descricao: string;
   valor: number; // com sinal: negativo = saída
   chave: string;
 }
 
-export interface ResultadoExtrato {
+interface ResultadoExtrato {
   linhas: LinhaExtrato[];
   ignoradas: number;
   formato: 'OFX' | 'CSV';
@@ -100,7 +100,7 @@ function numerarChaves(
   });
 }
 
-export function lerOFX(texto: string): ResultadoExtrato {
+function lerOFX(texto: string): ResultadoExtrato {
   const blocos = texto.split(/<STMTTRN>/i).slice(1);
   const brutas: (Omit<LinhaExtrato, 'chave'> & { fitid: string | null })[] = [];
   let ignoradas = 0;
@@ -158,7 +158,7 @@ function dividir(linha: string, sep: string): string[] {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
 
-export function lerCSV(texto: string): ResultadoExtrato {
+function lerCSV(texto: string): ResultadoExtrato {
   const bom = String.fromCharCode(0xfeff); // marca de ordem de bytes que o Excel põe no início do CSV
   const semBom = texto.startsWith(bom) ? texto.slice(1) : texto;
   const linhasTexto = semBom.split(/\r?\n/).filter((l) => l.trim() !== '');
@@ -290,7 +290,7 @@ export interface MovimentoLivre {
 }
 
 /** Quantos dias de diferença entre a linha do banco e o lançamento do sistema ainda contam como o mesmo. */
-export const JANELA_MOVIMENTO_DIAS = 3;
+const JANELA_MOVIMENTO_DIAS = 3;
 
 /**
  * FIN-06: para cada linha pendente do extrato, o movimento do sistema com o mesmo sentido, o mesmo valor

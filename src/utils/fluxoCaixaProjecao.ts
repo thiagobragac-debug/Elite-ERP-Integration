@@ -20,7 +20,7 @@ export interface LinhaFluxo {
   status: 'paid' | 'pending';
 }
 
-export type LinhaComSaldo<T extends LinhaFluxo> = T & { runningBalance: number | null };
+type LinhaComSaldo<T extends LinhaFluxo> = T & { runningBalance: number | null };
 
 const arredonda = (v: number) => Math.round(v * 100) / 100;
 const chaveData = (l: LinhaFluxo) => String(l.ordem || l.date || '');
@@ -52,7 +52,7 @@ export function calcularSaldoProjetado<T extends LinhaFluxo>(
 
 export type Agrupamento = 'semana' | 'mes';
 
-export interface ResumoPeriodo {
+interface ResumoPeriodo {
   /** Primeiro dia do período (segunda-feira ou dia 1), AAAA-MM-DD. */
   inicio: string;
   entradas: number;

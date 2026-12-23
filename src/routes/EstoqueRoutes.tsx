@@ -1,8 +1,8 @@
 import React from 'react';
 import { Route, Outlet } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
+import { S } from './carregando';
 
 const InventoryDashboard = React.lazy(() =>
   import('../pages/Inventory/InventoryDashboard').then((m) => ({ default: m.InventoryDashboard }))
@@ -50,11 +50,6 @@ const RastreabilidadeLote = React.lazy(() =>
     default: m.RastreabilidadeLote,
   }))
 );
-
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
-
 export const estoqueRoutes = (
   <Route
     path="estoque"

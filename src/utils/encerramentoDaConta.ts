@@ -22,7 +22,7 @@ export interface SituacaoDaConta {
   exclusao_agendada_para: string | null;
 }
 
-export type EstadoDaConta =
+type EstadoDaConta =
   | 'trial' // teste grátis: não há assinatura para cancelar
   | 'ativa' // assinatura paga e em dia
   | 'cancelando' // cancelou, ainda dentro do período pago

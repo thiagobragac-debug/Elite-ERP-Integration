@@ -23,14 +23,10 @@ import {
   FileText,
   ToggleLeft,
   ToggleRight,
-  CheckSquare,
   AlertTriangle,
   ChevronRight,
   ArrowLeft,
   ArrowRight,
-  Save,
-  Pencil,
-  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';

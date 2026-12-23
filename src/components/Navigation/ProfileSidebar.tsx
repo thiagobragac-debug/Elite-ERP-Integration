@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, LogOut, Settings, Lock, Edit2, FileText } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';

@@ -5,8 +5,6 @@ import {
   Clock,
   FileText,
   Truck,
-  Calendar,
-  User,
   DollarSign,
   CheckCircle2,
   Activity,

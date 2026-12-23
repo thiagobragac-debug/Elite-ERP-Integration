@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
-import { hasDraftForFullKey } from '../../hooks/useFormDraft';
 import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -8,10 +7,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  ClipboardList,
   Plus,
   Users,
-  Scale,
   Layers,
   ArrowRightLeft,
   MapPin,
@@ -36,7 +33,6 @@ import {
   CheckCircle2,
   UserPlus,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { LotForm } from '../../components/Forms/LotForm';
@@ -251,8 +247,6 @@ export const LotManagement: React.FC = () => {
   const handleToggleArchive = async (lot: any) => {
     const isArchived = lot.status?.toUpperCase() === 'ARQUIVADO';
     const newStatus = isArchived ? 'ATIVO' : 'ARQUIVADO';
-    const actionText = isArchived ? 'reativar' : 'arquivar';
-
     if (!isArchived) {
       // Sempre bloquear se houver erro na consulta — nunca usar heurística de nome
       const { count, error: countError } = await supabase

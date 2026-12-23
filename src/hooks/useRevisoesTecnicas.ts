@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useFarmFilter } from './useFarmFilter';
 
-export interface ResponsavelTecnico {
+interface ResponsavelTecnico {
   id: string;
   nome: string;
   registro_profissional: string | null;

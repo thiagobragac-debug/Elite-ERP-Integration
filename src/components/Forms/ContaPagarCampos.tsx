@@ -12,14 +12,7 @@ import { getTodayStr } from '../../utils/date';
  * será pago. O valor vem do próprio documento e é conferido pelo servidor.
  */
 
-export const FORMAS_PAGAMENTO = [
-  'Boleto',
-  'PIX',
-  'Transferência',
-  'Cartão',
-  'Dinheiro',
-  'Faturado',
-];
+const FORMAS_PAGAMENTO = ['Boleto', 'PIX', 'Transferência', 'Cartão', 'Dinheiro', 'Faturado'];
 
 export interface DadosContaPagar {
   fornecedorId: string;
@@ -33,7 +26,7 @@ export interface DadosContaPagar {
 }
 
 /** YYYY-MM-DD local somado de n dias (padrão de vencimento: 30 dias). */
-export function somaDias(dataISO: string, dias: number): string {
+function somaDias(dataISO: string, dias: number): string {
   const [a, m, d] = dataISO.split('-').map(Number);
   const dt = new Date(a, (m || 1) - 1, (d || 1) + dias);
   const p = (n: number) => String(n).padStart(2, '0');

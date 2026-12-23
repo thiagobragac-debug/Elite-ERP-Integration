@@ -6,7 +6,7 @@ import type { Proposta, ResumoCotacao } from './cotacao';
  * fornecedor está só no mapa do primeiro item). Fornecedor sem proposta válida em algum item do grupo não
  * entra na comparação do grupo.
  */
-export interface LinhaGrupo {
+interface LinhaGrupo {
   id: string;
   grupo: true;
   grupo_id: string;
@@ -23,7 +23,7 @@ export interface LinhaGrupo {
   vencedoresTexto: string;
 }
 
-export function resumirGrupo(mapas: any[]): ResumoCotacao {
+function resumirGrupo(mapas: any[]): ResumoCotacao {
   const porFornecedor = new Map<string, Proposta[]>();
   mapas.forEach((m) =>
     (m.resumo?.propostas || []).forEach((p: Proposta) => {

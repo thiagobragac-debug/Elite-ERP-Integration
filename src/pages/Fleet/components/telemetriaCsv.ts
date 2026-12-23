@@ -1,9 +1,9 @@
-export interface MaquinaTelemetria {
+interface MaquinaTelemetria {
   id: string;
   nome: string;
   patrimonio?: string | null;
 }
-export interface ApontamentoTelemetria {
+interface ApontamentoTelemetria {
   maquina_id: string;
   maquinaNome: string;
   data: string;

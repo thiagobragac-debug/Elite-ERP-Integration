@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
   Plus,
@@ -13,15 +13,13 @@ import {
   Calendar,
   CheckCircle2,
   XCircle,
-  MoreVertical,
-  Download,
   Navigation,
   Flag,
   Pencil,
   HandCoins,
   Undo2,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 
@@ -75,7 +73,6 @@ export default function RomaneioManagement() {
   // ROM-11: no modo "todas as fazendas" a lista é consolidada, com a coluna Fazenda.
   const nomeDaFazenda = (id: string | null | undefined): string =>
     String((farms as Array<{ id: string; name?: string }>).find((f) => f.id === id)?.name || '-');
-  const navigate = useNavigate();
   const [rendimentoAberto, setRendimentoAberto] = useState(false);
   const queryClient = useQueryClient();
 

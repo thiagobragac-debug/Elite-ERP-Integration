@@ -2,7 +2,7 @@
 import { calcularTeste } from './trial';
 import { normalizarStatusCliente } from './tenantStatus';
 
-export interface EntradaSituacao {
+interface EntradaSituacao {
   plano: string | null | undefined;
   status: unknown;
   trialEndsAt?: string | null;
@@ -15,7 +15,7 @@ export interface EntradaSituacao {
   agora?: Date;
 }
 
-export interface SituacaoAssinatura {
+interface SituacaoAssinatura {
   selo: string;
   subtitulo: string;
   tom: 'ok' | 'aviso' | 'erro';

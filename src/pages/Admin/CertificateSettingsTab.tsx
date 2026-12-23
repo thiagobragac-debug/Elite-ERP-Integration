@@ -1,20 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ModernTable } from '../../components/DataTable/ModernTable';
-import {
-  Edit3,
-  Shield,
-  Key,
-  FilePlus,
-  Eye,
-  Search,
-  AlertTriangle,
-  X,
-  UploadCloud,
-} from 'lucide-react';
+import { Edit3, Shield, Key, AlertTriangle, UploadCloud } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { SidePanel } from '../../components/Layout/SidePanel';

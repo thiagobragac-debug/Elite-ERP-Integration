@@ -1,30 +1,23 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { arrobasProduzidasPorAnimal } from '../../../utils/zootecnia';
 import {
-  X,
   Scale,
   TrendingUp,
-  TrendingDown,
   DollarSign,
   Utensils,
-  Target,
   Beef,
   Activity,
   Zap,
   FileText,
   Calendar,
-  AlertTriangle,
   Award,
   Info,
-  ChevronDown,
   Layers,
   GitCompare,
   CheckCircle2,
   XCircle,
   Users,
-  Wheat,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { usePersistentState } from '../../../hooks/usePersistentState';

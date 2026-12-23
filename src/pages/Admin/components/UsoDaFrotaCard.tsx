@@ -16,7 +16,7 @@ const numero = (v: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
 
-export function lerUsoDaFrota(dado: unknown): UsoFrota | null {
+function lerUsoDaFrota(dado: unknown): UsoFrota | null {
   if (!dado || typeof dado !== 'object') {
     return null;
   }

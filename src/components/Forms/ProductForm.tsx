@@ -545,13 +545,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       setLoading(false);
     }
   };
-
-  const steps = [
-    { number: 1, label: 'Identificação & Logística' },
-    { number: 2, label: 'Estoque & Custos' },
-    { number: 3, label: 'Regras ERP & Notas' },
-  ];
-
   return (
     <SidePanel
       size="large"

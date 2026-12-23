@@ -1,6 +1,6 @@
 /** FIN-14: regras puras da conta recorrente e da prorrogação (o servidor confere de novo). */
 
-export type UnidadeRecorrencia = 'DIA' | 'SEMANA' | 'MES';
+type UnidadeRecorrencia = 'DIA' | 'SEMANA' | 'MES';
 
 export interface RecorrenciaForm {
   descricao: string;

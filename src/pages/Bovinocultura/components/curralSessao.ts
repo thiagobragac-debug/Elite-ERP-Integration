@@ -23,7 +23,7 @@ export interface ManejoDaSessao {
   via_aplicacao: string;
 }
 
-export type ResultadoLeitura =
+type ResultadoLeitura =
   | { tipo: 'ok'; lidos: AnimalLido[] }
   | { tipo: 'repetido'; brinco: string }
   | { tipo: 'vazio' };

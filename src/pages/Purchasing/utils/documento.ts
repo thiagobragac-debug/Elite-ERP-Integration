@@ -1,5 +1,5 @@
 /** CNPJ/CPF comparado só pelos dígitos, com ou sem máscara (EST-10). */
-export const soDigitosDoc = (v: unknown): string => String(v ?? '').replace(/\D/g, '');
+const soDigitosDoc = (v: unknown): string => String(v ?? '').replace(/\D/g, '');
 
 /** Padrão `ilike` que acha o documento gravado com qualquer máscara. */
 export const padraoDocumento = (v: unknown): string => `%${soDigitosDoc(v).split('').join('%')}%`;

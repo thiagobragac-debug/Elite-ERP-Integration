@@ -7,7 +7,6 @@ import {
   AlertTriangle,
   CheckSquare,
   Square,
-  Save,
   Printer,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';

@@ -31,6 +31,7 @@ import { ColorPicker } from './ColorPicker';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { DateInput } from '../../components/Form/DateInput';
+import { SectionBadge } from './SectionBadge';
 
 const getToday = () => new Date().toLocaleDateString('en-CA');
 
@@ -94,30 +95,6 @@ const INITIAL_FORM = {
   custo_total_aquisicao: '',
   custo_por_cabeca: '',
 };
-
-const SectionBadge = ({
-  step,
-  label,
-  complete,
-}: {
-  step: string;
-  label: string;
-  complete: boolean;
-}) => (
-  <div className="tauze-section-header">
-    <div
-      className="tauze-section-badge"
-      style={
-        complete
-          ? { background: 'rgba(16,185,129,0.15)', color: '#10b981', transition: 'all 0.3s' }
-          : { transition: 'all 0.3s' }
-      }
-    >
-      {complete ? '✓' : step}
-    </div>
-    <h4 className="tauze-section-title">{label}</h4>
-  </div>
-);
 
 interface LotFormProps {
   isOpen: boolean;

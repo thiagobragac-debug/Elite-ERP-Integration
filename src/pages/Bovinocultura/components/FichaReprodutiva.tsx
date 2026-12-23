@@ -18,7 +18,7 @@ interface CriaFicha {
   status: string | null;
 }
 
-export interface FichaReprodutivaDados {
+interface FichaReprodutivaDados {
   tipo: 'FEMEA' | 'MACHO';
   situacao?: string;
   previsao_parto?: string | null;

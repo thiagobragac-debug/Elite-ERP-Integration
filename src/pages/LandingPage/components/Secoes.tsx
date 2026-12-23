@@ -4,7 +4,7 @@ import { Icone, iconeDoModulo } from './icones';
 import { CelularPesagem } from './PainelDemo';
 
 /** Título de seção: à esquerda, com o texto de apoio ao lado. */
-export const Cabecalho: React.FC<{ titulo: React.ReactNode; texto?: React.ReactNode }> = ({
+const Cabecalho: React.FC<{ titulo: React.ReactNode; texto?: React.ReactNode }> = ({
   titulo,
   texto,
 }) => (

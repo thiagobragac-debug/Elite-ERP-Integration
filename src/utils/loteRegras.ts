@@ -1,13 +1,3 @@
-/**
- * Regras de lote compartilhadas entre as telas (associar, remanejar) e espelhadas
- * no banco (fn_lote_validar_entrada). Mantenha as duas versões coerentes.
- *
- * O lote guarda o sexo permitido como MISTO | MACHO | FEMEA, mas o animal guarda
- * 'M' | 'F'. Comparar os dois diretamente barrava TODO animal em lote restrito.
- */
-
-export type SexoPermitido = 'MISTO' | 'MACHO' | 'FEMEA';
-
 const inicial = (v?: string | null): string => (v || '').trim().charAt(0).toUpperCase();
 
 /** Lote com restrição de sexo (MACHO ou FEMEA)? */
@@ -24,8 +14,12 @@ export const sexoCompativel = (
   sexoPermitido?: string | null,
   sexoAnimal?: string | null
 ): boolean => {
-  if (!loteRestringeSexo(sexoPermitido)) return true;
-  if (!sexoAnimal || !sexoAnimal.trim()) return true;
+  if (!loteRestringeSexo(sexoPermitido)) {
+    return true;
+  }
+  if (!sexoAnimal || !sexoAnimal.trim()) {
+    return true;
+  }
   return inicial(sexoAnimal) === inicial(sexoPermitido);
 };
 

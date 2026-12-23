@@ -38,13 +38,13 @@ export interface KpiView {
   vazio?: boolean;
 }
 
-export interface KpiCtx {
+interface KpiCtx {
   d: HomeData;
   /** meta de GMD (kg/dia); null = ninguém definiu */
   gmdMeta: number | null;
 }
 
-export interface KpiDef {
+interface KpiDef {
   id: string;
   label: string;
   icon: LucideIcon;

@@ -16,12 +16,10 @@ import {
   Activity,
   History,
   Undo2,
-  AlertCircle,
   Sprout,
   UserPlus,
   AlertTriangle,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useReportData } from '../../hooks/useReportData';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';

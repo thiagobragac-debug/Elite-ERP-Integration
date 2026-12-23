@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { formatDateBR } from '../../utils/date';
 
-export interface LoteComSaldo {
+interface LoteComSaldo {
   lote: string;
   validade: string | null;
   quantidade: number;

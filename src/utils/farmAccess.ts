@@ -1,7 +1,7 @@
 import { isAdminRole } from '../types/tenant';
 
 /** Parte do perfil de que a regra de "Visão Global" precisa (aceita o UserProfile inteiro). */
-export interface PerfilParaVisaoGlobal {
+interface PerfilParaVisaoGlobal {
   role?: string | null;
   perfis_usuario?: { permissoes?: unknown } | null;
   permissoes?: unknown;

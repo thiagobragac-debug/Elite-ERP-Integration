@@ -1,8 +1,8 @@
 import React from 'react';
 import { Route, Outlet } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
+import { S } from './carregando';
 
 const FinanceIntelligenceHub = React.lazy(() =>
   import('../pages/Finance/FinanceIntelligenceHub').then((m) => ({
@@ -34,11 +34,6 @@ const Dre = React.lazy(() => import('../pages/Finance/Dre').then((m) => ({ defau
 const LCDPRPage = React.lazy(() =>
   import('../pages/Finance/LCDPR/LCDPRPage').then((m) => ({ default: m.LCDPRPage }))
 );
-
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
-
 export const financeiroRoutes = (
   <Route
     path="financeiro"

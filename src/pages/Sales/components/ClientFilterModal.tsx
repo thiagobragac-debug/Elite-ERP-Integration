@@ -1,16 +1,5 @@
 import React from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  Star,
-  Users,
-  Briefcase,
-  DollarSign,
-  MapPin,
-  Calendar,
-  AlertTriangle,
-} from 'lucide-react';
+import { X, Star, Users, DollarSign, AlertTriangle } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 

@@ -29,7 +29,7 @@ export interface ExigenciaNutricional {
   ndt_min: number | null;
 }
 
-export interface PassoAdaptacao {
+interface PassoAdaptacao {
   dieta_id: string;
   dias: number;
 }
@@ -119,7 +119,7 @@ export function exigenciaAplicavel(
   return porGmd.find((e) => (e.gmd_alvo ?? 0) >= gmd) ?? porGmd[porGmd.length - 1] ?? null;
 }
 
-export interface IngredienteAvaliado {
+interface IngredienteAvaliado {
   nome?: string | null;
   principio_ativo?: string | null;
   carencia_dias?: number | null;
@@ -131,7 +131,7 @@ const EH_UREIA = /\bur[eé]ia\b/i;
 const EH_IONOFORO = /monensin|lasaloc|salinomicin|narasin|laidlomicin|ion[oó]foro/i;
 
 /** % de ureia na MS somando os insumos com "ureia" no nome; null se não dá para calcular. */
-export function ureiaPelosIngredientes(ingredientes: IngredienteAvaliado[]): number | null {
+function ureiaPelosIngredientes(ingredientes: IngredienteAvaliado[]): number | null {
   const ureias = ingredientes.filter((i) => EH_UREIA.test(i.nome ?? ''));
   if (ureias.length === 0 || ureias.some((i) => i.inclusaoMsPct == null)) {
     return null;

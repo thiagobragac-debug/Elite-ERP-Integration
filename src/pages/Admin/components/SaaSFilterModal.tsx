@@ -1,16 +1,7 @@
 import React from 'react';
 import { STATUS_CLIENTE_ROTULO, type StatusCliente } from '../../../utils/tenantStatus';
 import { createPortal } from 'react-dom';
-import {
-  X,
-  Filter,
-  Globe,
-  CreditCard,
-  Activity,
-  Calendar,
-  DollarSign,
-  HardDrive,
-} from 'lucide-react';
+import { X, Filter, Globe, Activity, DollarSign, HardDrive } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DateInput } from '../../../components/Form/DateInput';
 

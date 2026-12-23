@@ -2,16 +2,16 @@
  * "Faturado no ano" (VEN-03): o que foi faturado de fato, não o que foi pedido.
  * = notas de saída não canceladas do ano + acertos de romaneio do ano que ainda não têm nota.
  */
-export interface NotaFaturada {
+interface NotaFaturada {
   valor_total: number | string | null;
   data_emissao: string | null;
 }
-export interface AcerteRomaneio {
+interface AcerteRomaneio {
   id: string;
   valor_bruto: number | string | null;
   acerto_data: string | null;
 }
-export interface DocumentoFaturado {
+interface DocumentoFaturado {
   data: string;
   valor: number;
   origem: 'nota' | 'acerto';

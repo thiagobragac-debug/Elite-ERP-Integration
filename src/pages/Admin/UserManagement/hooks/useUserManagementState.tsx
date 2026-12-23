@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../../lib/supabase';
@@ -8,7 +8,7 @@ import { usePersistentState } from '../../../../hooks/usePersistentState';
 import { hasDraftForKey } from '../../../../hooks/useFormDraft';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { modulosDoPerfil, perfilTemAcessoTotal } from '../../../../utils/permissoesPerfil';
-import { Users, Monitor, ShieldCheck, Lock, Mail, Shield, Eye, Edit2, Search } from 'lucide-react';
+import { Users, Monitor, ShieldCheck, Lock, Mail, Shield } from 'lucide-react';
 import { mensagemAmigavel } from '../../../../utils/erros';
 import { hojeBrasilia } from '../../../../utils/date';
 

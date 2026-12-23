@@ -219,9 +219,7 @@ export interface TerceiroCadastro {
   percentual: number | string;
 }
 
-export const somaPercentuaisTerceiros = (
-  terceiros: Array<Pick<TerceiroCadastro, 'percentual'>>
-): number =>
+const somaPercentuaisTerceiros = (terceiros: Array<Pick<TerceiroCadastro, 'percentual'>>): number =>
   arredonda2(
     terceiros.reduce((acc, t) => {
       const n = parsePercentual(t.percentual);
@@ -229,7 +227,7 @@ export const somaPercentuaisTerceiros = (
     }, 0)
   );
 
-export interface SomaImovel {
+interface SomaImovel {
   /** soma dos percentuais dos terceiros */
   terceiros: number;
   /** participação do declarante (100 quando não informada) */

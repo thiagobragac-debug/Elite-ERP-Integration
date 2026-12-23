@@ -9,7 +9,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { getTodayStr } from '../../utils/date';
 
-export type Agrupamento = 'centro' | 'maquina' | 'pasto' | 'lote';
+type Agrupamento = 'centro' | 'maquina' | 'pasto' | 'lote';
 
 const ROTULO_CENTRO: Record<string, string> = {
   frota: 'Frota',

@@ -126,7 +126,7 @@ async function runAudit() {
   if (tables.length === 0) {
     console.log('⚠️  No tables found or unable to query database.');
     console.log('💡 Please run the manual audit steps instead:');
-    console.log('   See: src/database/audit-manual-steps.md\n');
+    console.log('   See: database/audit-manual-steps.md\n');
     return;
   }
 
@@ -206,7 +206,7 @@ async function runAudit() {
   }
 
   // Generate report
-  const reportDir = path.join(__dirname, '..', 'src', 'database', 'audit-reports');
+  const reportDir = path.join(__dirname, '..', 'database', 'audit-reports');
   if (!fs.existsSync(reportDir)) {
     fs.mkdirSync(reportDir, { recursive: true });
   }
@@ -222,9 +222,9 @@ async function runAudit() {
   console.log(`📄 Report saved to: ${reportPath}`);
   console.log('');
   console.log('📋 NEXT STEPS:');
-  console.log('   1. Review the report in src/database/audit-reports/');
+  console.log('   1. Review the report in database/audit-reports/');
   console.log('   2. Run manual SQL queries for detailed analysis:');
-  console.log('      See: src/database/audit-manual-steps.md');
+  console.log('      See: database/audit-manual-steps.md');
   console.log('   3. Compare with audit-rls.sql for comprehensive checks');
   console.log('=' . repeat(60));
   console.log('');
@@ -292,8 +292,8 @@ function generateMarkdownReport(results) {
   report += `## Recommendations\n\n`;
   report += `1. 🔍 Run the manual SQL audit for comprehensive analysis:\n`;
   report += `   - Open Supabase Dashboard > SQL Editor\n`;
-  report += `   - Follow steps in \`src/database/audit-manual-steps.md\`\n`;
-  report += `   - Execute queries from \`src/database/audit-rls.sql\`\n\n`;
+  report += `   - Follow steps in \`database/audit-manual-steps.md\`\n`;
+  report += `   - Execute queries from \`database/audit-rls.sql\`\n\n`;
   report += `2. 📋 Review accessible tables and add RLS if needed\n\n`;
   report += `3. 🧪 Test tenant isolation using the test script\n\n`;
   report += `4. 📝 Document findings and create action items\n\n`;
@@ -314,6 +314,6 @@ function generateMarkdownReport(results) {
 runAudit().catch(error => {
   console.error('\n❌ Audit failed:', error.message);
   console.error('\n💡 Try the manual audit instead:');
-  console.error('   See: src/database/audit-manual-steps.md\n');
+  console.error('   See: database/audit-manual-steps.md\n');
   process.exit(1);
 });

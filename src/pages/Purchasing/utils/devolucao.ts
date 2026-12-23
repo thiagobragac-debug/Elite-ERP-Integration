@@ -27,7 +27,7 @@ export function restanteDevolucao(
   return restante;
 }
 
-export type RecebimentoDaNota = {
+type RecebimentoDaNota = {
   resolucao: string | null;
   recebimentos_compra_itens: { produto_id: string; quantidade: number | string }[];
 };

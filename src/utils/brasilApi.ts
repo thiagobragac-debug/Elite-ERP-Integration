@@ -1,4 +1,4 @@
-export interface BrasilApiCnpjResponse {
+interface BrasilApiCnpjResponse {
   cnpj: string;
   razao_social: string;
   nome_fantasia: string;

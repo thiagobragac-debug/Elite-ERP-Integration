@@ -5,8 +5,6 @@ import {
   PieChart,
   Layout,
   Shield,
-  Save,
-  RefreshCw,
   Globe,
   Zap,
   Activity,
@@ -32,8 +30,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { KPI_IDS_DISPONIVEIS } from '../Dashboard/kpiCatalog';
 import { lerMetricas, salvarMetricas } from '../Dashboard/metricsStorage';
-
-type SettingTab = 'system' | 'bi' | 'canvas' | 'governance';
 
 interface Metric {
   id: string;
@@ -546,52 +542,6 @@ export const SystemSettingsTab: React.FC<{
       });
     }
   }, [triggerSave]);
-
-  const handleSaveTarget = async (metric: string, config: any) => {
-    setIsSaving(true);
-    try {
-      const settingsKey = saveScope === 'global' ? 'tenant' : 'profile';
-      const targetData = saveScope === 'global' ? tenant?.settings : userProfile?.settings;
-
-      const newSettings = {
-        ...(targetData || {}),
-        metric_targets: {
-          ...(targetData?.metric_targets || {}),
-          [metric]: config,
-        },
-      };
-
-      const table = saveScope === 'global' ? 'tenants' : 'profiles';
-      const id = saveScope === 'global' ? tenant?.id : userProfile?.id;
-
-      if (!id) {
-        throw new Error('ID de referência não encontrado');
-      }
-
-      const baseQuery = supabase.from(table).update({ settings: newSettings }).eq('id', id);
-      const { error } = await (table === 'profiles' && tenant?.id
-        ? baseQuery.eq('tenant_id', tenant.id)
-        : baseQuery);
-
-      if (error) {
-        throw error;
-      }
-
-      if (saveScope === 'global') {
-        await refreshData();
-      } else {
-        await refreshProfile();
-      }
-
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 2000);
-    } catch (err) {
-      console.error('Erro ao salvar meta:', err);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   // O salvamento no localStorage agora é feito apenas no handleSave para evitar sobrescritas acidentais no mount
 
   const toggleMetric = (id: string) => {

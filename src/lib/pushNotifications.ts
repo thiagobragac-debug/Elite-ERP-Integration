@@ -8,7 +8,7 @@ const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | unde
 
 export type PushEstado = 'indisponivel' | 'bloqueado' | 'desativado' | 'ativo';
 
-export function pushSuportado(): boolean {
+function pushSuportado(): boolean {
   return (
     typeof window !== 'undefined' &&
     'serviceWorker' in navigator &&

@@ -1,58 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import type {
-  SalesOrder,
-  CepeaQuote,
-  PriceAlert,
-  Partner,
-  SparklineData,
-  RecordWithDate,
-} from '../../types/pages';
-
-function buildSparkline(
-  records: RecordWithDate[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): SparklineData[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort(
-      (a, b) =>
-        new Date(a[dateField] as string).getTime() - new Date(b[dateField] as string).getTime()
-    );
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField] as string).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField] as string).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField] as string).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
+import React, { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { SalesOrder, CepeaQuote, PriceAlert, Partner } from '../../types/pages';
 import {
   TrendingUp,
   Users,
@@ -67,7 +15,6 @@ import {
   Plus,
   Bell,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';

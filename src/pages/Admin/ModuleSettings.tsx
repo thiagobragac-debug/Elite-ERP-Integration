@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Settings, Plus, Search } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CategorySettingsTab } from './CategoryManagement';

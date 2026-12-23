@@ -15,7 +15,6 @@ import {
   Gauge,
   Clock,
   FileText,
-  Wifi,
   Lock,
   MapPin,
 } from 'lucide-react';
@@ -23,7 +22,6 @@ import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
-import { DateInput } from '../../components/Form/DateInput';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usaKm } from '../../utils/manutencaoFrota';
@@ -33,32 +31,9 @@ import { MachineCostBreakdown } from '../../pages/Fleet/components/MachineCostBr
 import { MachineOccurrences } from '../../pages/Fleet/components/MachineOccurrences';
 import { MachineLubricants } from '../../pages/Fleet/components/MachineLubricants';
 import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
+import { SectionBadge } from './SectionBadge';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
-const SectionBadge = ({
-  step,
-  label,
-  complete,
-}: {
-  step: string;
-  label: string;
-  complete: boolean;
-}) => (
-  <div className="tauze-section-header">
-    <div
-      className="tauze-section-badge"
-      style={
-        complete
-          ? { background: 'rgba(16,185,129,0.15)', color: '#10b981', transition: 'all 0.3s' }
-          : { transition: 'all 0.3s' }
-      }
-    >
-      {complete ? '✓' : step}
-    </div>
-    <h4 className="tauze-section-title">{label}</h4>
-  </div>
-);
-
 // ─── Validation Schema ────────────────────────────────────────────────────────
 const CLASSES_MAQUINA = [
   { value: 'TRATOR', label: 'Trator' },

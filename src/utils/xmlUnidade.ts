@@ -5,13 +5,13 @@ import { fatorUnidade } from './unidades';
  * unidade do cadastro do produto. Em vez de trocar a unidade e manter a quantidade (40 SC viravam 40 kg),
  * achamos a embalagem do produto equivalente (Saco 25 kg) ou, para massa e volume, o fator da tabela.
  */
-export interface EmbalagemProduto {
+interface EmbalagemProduto {
   id: string;
   descricao: string;
   fator: number;
 }
 
-export interface ResolucaoUnidadeXml {
+interface ResolucaoUnidadeXml {
   /** Unidade do XML já é a do cadastro (ou equivalente 1:1): nada a converter. */
   igual?: boolean;
   embalagem_id?: string;

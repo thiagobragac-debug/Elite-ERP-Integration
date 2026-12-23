@@ -7,7 +7,7 @@
  * sem perder nada. As cláusulas digitadas pelo usuário ficam intactas.
  */
 
-export type MecanismoPreco = 'fixed' | 'to_fix' | 'exchange';
+type MecanismoPreco = 'fixed' | 'to_fix' | 'exchange';
 
 export interface ObjetoContrato {
   produto: string;

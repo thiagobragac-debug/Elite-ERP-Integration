@@ -52,7 +52,7 @@ if (testError) {
 // Read the SQL test script
 console.log('📖 Reading SQL test script...');
 const sqlScript = readFileSync(
-  join(__dirname, 'src', 'database', 'test-tenant-isolation.sql'),
+  join(__dirname, '..', 'database', 'test-tenant-isolation.sql'),
   'utf-8'
 );
 
@@ -79,7 +79,7 @@ console.log('');
 console.log('1. Open Supabase Dashboard: https://supabase.com/dashboard');
 console.log('2. Navigate to SQL Editor');
 console.log('3. Create a new query');
-console.log('4. Copy the contents of: src/database/test-tenant-isolation.sql');
+console.log('4. Copy the contents of: database/test-tenant-isolation.sql');
 console.log('5. Paste into SQL Editor');
 console.log('6. Click "Run" or press Ctrl+Enter');
 console.log('');
@@ -102,7 +102,7 @@ console.log('  npm run test:tenant-isolation');
 console.log('');
 console.log('Or directly:');
 console.log('');
-console.log('  node --loader ts-node/esm src/database/test-tenant-isolation.ts');
+console.log('  node --loader ts-node/esm database/test-tenant-isolation.ts');
 console.log('');
 console.log('========================================');
 

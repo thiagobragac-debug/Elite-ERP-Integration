@@ -4,8 +4,6 @@ import {
   Bell,
   X,
   CheckCircle2,
-  AlertTriangle,
-  Info,
   CreditCard,
   Scale,
   Beef,

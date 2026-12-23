@@ -6,12 +6,9 @@ import {
   FlaskConical,
   Clock,
   Zap,
-  History,
   Trash2,
   CalendarCheck,
-  Info,
   CheckCircle2,
-  AlertCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';

@@ -11,7 +11,7 @@ import { formatDateBR } from '../../utils/date';
  *   sobre a página que está na tela.
  */
 
-export type TipoLista = 'PAGAR' | 'RECEBER';
+type TipoLista = 'PAGAR' | 'RECEBER';
 
 const hojeBR = (): string =>
   new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });

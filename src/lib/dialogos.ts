@@ -2,7 +2,7 @@
  * Diálogos do app chamáveis de qualquer lugar (inclusive fora de componente). O `ConfirmProvider`
  * registra quem desenha; sem ele (teste, tela fora do app) vale a caixa do navegador.
  */
-export interface RotulosConfirmacao {
+interface RotulosConfirmacao {
   confirmText?: string;
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'primary';

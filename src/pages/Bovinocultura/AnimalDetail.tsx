@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  Beef,
   Calendar,
   Scale,
   Activity,
@@ -11,11 +9,8 @@ import {
   ShieldCheck,
   History,
   Edit3,
-  Trash2,
   FileText,
   QrCode,
-  MapPin,
-  Info,
   DollarSign,
   Undo2,
   HandCoins,
@@ -30,11 +25,9 @@ import {
   calculateDiasParaAbate,
   calculateCustoArrobaProduzida,
 } from '../../utils/animalUtils';
-import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
-import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { formatNumber, formatCurrency } from '../../utils/format';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeModal';
@@ -49,7 +42,6 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useTenant } from '../../contexts/TenantContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
-import { exportToPDF } from '../../utils/export';
 import toast from 'react-hot-toast';
 import './AnimalDetail.css';
 
@@ -114,7 +106,6 @@ const fmtDiaMes = (iso: string) => {
 
 export const AnimalDetail: React.FC = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeFarmId, activeTenantId, insertPayload } = useFarmFilter();
   const { askText } = useConfirm();

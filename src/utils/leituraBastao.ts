@@ -1,11 +1,11 @@
 import { RFID_DIGITOS, soDigitos } from './sisbov';
 
-export interface LinhaLeitura {
+interface LinhaLeitura {
   brinco: string;
   brinco_eletronico?: string | null;
 }
 
-export type ResultadoLeitura =
+type ResultadoLeitura =
   | { tipo: 'achou'; indice: number }
   | { tipo: 'varios'; quantidade: number }
   | { tipo: 'nao_achou' };

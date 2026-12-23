@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Bell, HelpCircle, LogOut, Sun, Moon, User, Maximize2, Menu } from 'lucide-react';
+import { Search, HelpCircle, LogOut, Sun, Moon, User, Maximize2, Menu } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';

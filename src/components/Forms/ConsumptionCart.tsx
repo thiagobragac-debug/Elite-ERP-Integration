@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { supabase } from '../../lib/supabase';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { saldosDoDeposito } from '../../lib/saldoCampo';
 import { AvisoDadosSalvos } from './AvisoDadosSalvos';
@@ -9,7 +8,7 @@ import { buscarDepositosDoCarrinho, buscarProdutosDoCarrinho } from '../../lib/c
 import { SearchableSelect } from './SearchableSelect';
 import { LeitorCodigoBarras } from './LeitorCodigoBarras';
 import { acharPorCodigo } from '../../lib/leitorCodigo';
-import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
+import { Plus, Trash2, Package, Layers, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
 import { CampoLoteFrasco } from './CampoLoteFrasco';

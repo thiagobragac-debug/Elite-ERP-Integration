@@ -9,7 +9,6 @@ import {
   Image as ImageIcon,
   PaintBucket,
   Monitor,
-  Smartphone,
   Eye,
   RotateCcw,
 } from 'lucide-react';

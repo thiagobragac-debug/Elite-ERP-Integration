@@ -1,16 +1,5 @@
 import React from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  ShieldCheck,
-  BarChart2,
-  DollarSign,
-  Calendar,
-  Target,
-  Activity,
-  Clock,
-} from 'lucide-react';
+import { X, ShieldCheck, DollarSign, Calendar, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';

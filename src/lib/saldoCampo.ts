@@ -9,7 +9,7 @@ import { supabase } from './supabase';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
 
-export interface SaldoGuardado {
+interface SaldoGuardado {
   produto_id: string;
   saldo: number;
   /** ISO de quando este saldo foi lido do servidor */
@@ -45,7 +45,7 @@ async function guardar(tenantId: string, depositoId: string, linhas: any[]) {
   await cacheSet(chaveSaldoDeposito(tenantId, depositoId), [...porProduto.values()]);
 }
 
-export interface SaldosLidos {
+interface SaldosLidos {
   /** produto_id → saldo na unidade do produto */
   saldos: Record<string, number>;
   /** quando o saldo mais antigo usado foi lido; null = tudo veio do servidor agora */

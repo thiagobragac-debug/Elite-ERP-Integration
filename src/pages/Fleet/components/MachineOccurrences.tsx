@@ -13,7 +13,7 @@ import {
   type DadosContaPagar,
 } from '../../../components/Forms/ContaPagarCampos';
 
-export const TIPOS_OCORRENCIA: Record<string, string> = {
+const TIPOS_OCORRENCIA: Record<string, string> = {
   MULTA: 'Multa',
   SINISTRO: 'Sinistro',
   OUTRO: 'Outra ocorrência',

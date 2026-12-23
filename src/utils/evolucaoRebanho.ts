@@ -8,7 +8,7 @@ export interface AnimalEvolucao {
   baixa_data: string | null;
 }
 
-export interface LinhaEvolucao {
+interface LinhaEvolucao {
   categoria: string;
   inicio: number;
   entradas: number;

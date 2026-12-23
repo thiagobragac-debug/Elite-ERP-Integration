@@ -6,7 +6,7 @@ import { supabase } from './supabase';
 
 type Resultado = { data: any[] | null; error?: unknown };
 
-export type FiltroDeFazenda = (query: any) => any;
+type FiltroDeFazenda = (query: any) => any;
 
 export async function buscarDepositosDoCarrinho(
   applyFarmFilter: FiltroDeFazenda,

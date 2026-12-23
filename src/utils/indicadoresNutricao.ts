@@ -19,7 +19,7 @@ export interface IndicadoresNutricao {
   suplemento_esperado_g: number | null;
 }
 
-export interface CartaoNutricao {
+interface CartaoNutricao {
   value: string;
   subtitle: string;
   change: string;

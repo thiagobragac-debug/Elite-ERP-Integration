@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 
-export interface ItemSaldoDeposito {
+interface ItemSaldoDeposito {
   produto_id: string;
   nome: string;
   categoria: string;
@@ -139,10 +139,6 @@ export const podeEstornarPelaTela = (mov: LancamentoOrigem) =>
 /** Entrada = soma ao saldo do depósito. */
 export const ehEntrada = (tipo?: string | null) => String(tipo || '').toUpperCase() === 'ENTRADA';
 
-/** Marca que o razão grava nas duas pontas de uma transferência (não existe tipo próprio). */
-export const ehTransferencia = (mov: { observacao?: string | null }) =>
-  String(mov.observacao || '').startsWith('transfer_id:');
-
 /**
  * Rótulo do lançamento para as telas (EST-13): estorno, transferência enviada/recebida, ajuste de
  * inventário, entrada ou saída. O razão só grava ENTRADA e SAIDA; o resto vem da observação e da origem.
@@ -175,7 +171,7 @@ export function rotuloMovimentacao(mov: {
 }
 
 /** Motivos fechados do servidor (EST-16): código gravado → rótulo da tela. */
-export const MOTIVOS_ESTOQUE: Record<string, string> = {
+const MOTIVOS_ESTOQUE: Record<string, string> = {
   COMPRA_SEM_NF: 'Compra sem NF',
   DOACAO: 'Doação',
   DEVOLUCAO: 'Devolução',

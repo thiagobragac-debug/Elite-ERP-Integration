@@ -8,7 +8,7 @@ interface TenantDoMenu {
   plan_details?: { modules?: unknown; settings?: { sem_restricao?: boolean } | null } | null;
 }
 
-export interface SubItemMenu {
+interface SubItemMenu {
   title: string;
   href: string;
   permission?: string;
@@ -16,7 +16,7 @@ export interface SubItemMenu {
   anyOf?: string[];
 }
 
-export interface ItemMenu {
+interface ItemMenu {
   title: string;
   href?: string;
   permission?: string;

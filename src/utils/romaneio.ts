@@ -2,7 +2,7 @@
  * Helpers do romaneio de embarque (PDF, painel de detalhes e KPIs).
  */
 
-export interface ComposicaoItem {
+interface ComposicaoItem {
   categoria: string;
   raca: string;
   qtd: number;
@@ -90,7 +90,7 @@ interface RomaneioKpiRow {
 }
 
 /** Valor do romaneio: o líquido do acerto quando existe, senão a estimativa do embarque. */
-export const valorDoRomaneio = (
+const valorDoRomaneio = (
   r: Pick<RomaneioKpiRow, 'valor_estimado' | 'acerto_data' | 'valor_liquido'>
 ) => (r.acerto_data ? num(r.valor_liquido) : num(r.valor_estimado));
 
@@ -136,7 +136,7 @@ function digitoVerificador(base: string, pesos: number[]): number {
   return resto < 2 ? 0 : 11 - resto;
 }
 
-export function cpfValido(valor: string): boolean {
+function cpfValido(valor: string): boolean {
   const d = soDigitos(valor);
   if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) {
     return false;
@@ -146,7 +146,7 @@ export function cpfValido(valor: string): boolean {
   return d1 === Number(d[9]) && d2 === Number(d[10]);
 }
 
-export function cnpjValido(valor: string): boolean {
+function cnpjValido(valor: string): boolean {
   const d = soDigitos(valor);
   if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) {
     return false;
@@ -197,12 +197,12 @@ export function quebraPesoPct(pesoEmbarqueKg: number, pesoChegadaKg: number): nu
 
 // ── Preço por categoria ──────────────────────────────────────────────────────
 
-export const CATEGORIA_SEM_INFORMACAO = 'Sem categoria';
+const CATEGORIA_SEM_INFORMACAO = 'Sem categoria';
 
-export const categoriaDoAnimal = (categoria?: string | null): string =>
+const categoriaDoAnimal = (categoria?: string | null): string =>
   (categoria ?? '').trim() || CATEGORIA_SEM_INFORMACAO;
 
-export interface LinhaPrecoCategoria {
+interface LinhaPrecoCategoria {
   categoria: string;
   qtd: number;
   arrobas: number;

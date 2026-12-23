@@ -13,15 +13,11 @@ import {
   Target,
   X,
   Plus,
-  Check,
-  Baby,
   Syringe,
-  ClipboardList,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
-import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import {
   AsyncSearchableSelect,
   type Option,

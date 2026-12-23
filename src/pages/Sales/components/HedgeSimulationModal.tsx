@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   BarChart2,
-  TrendingUp,
-  TrendingDown,
   DollarSign,
   Target,
   ArrowRight,
@@ -544,7 +542,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               {results.scenarios.map((scenario, idx) => {
                 // Determine se a variação no cenário foi boa ou ruim em relação à exposição original
-                const isNetPositive = scenario.diffVsUnhedged >= -0.01; // margem de flutuação de precisão
                 const isPriceDown = scenario.simulatedPriceBase < params.currentPrice;
 
                 return (

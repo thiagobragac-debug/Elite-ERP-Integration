@@ -1,6 +1,6 @@
 import type { ConfigFiscal } from '../../../../hooks/useConfigFiscal';
 
-export interface RetencaoFunrural {
+interface RetencaoFunrural {
   valor: number;
   inss: number;
   senar: number;

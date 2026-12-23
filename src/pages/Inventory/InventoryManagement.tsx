@@ -1,7 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
-
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   Package,
@@ -9,32 +7,26 @@ import {
   Search,
   Filter,
   AlertTriangle,
-  ChevronRight,
   FlaskConical,
   Wheat,
-  Layers,
   ArrowRightLeft,
   DollarSign,
   Trash2,
   Edit3,
   Boxes,
   Zap,
-  Layout,
-  Gauge,
   FileText,
   LayoutGrid,
   List as ListIcon,
   CheckCircle2,
-  X,
   ShoppingCart,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { getTodayStr, formatDateBR } from '../../utils/date';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
-import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { pontoPedidoSugerido } from '../../lib/pontoSugerido';
 import { ProductForm } from '../../components/Forms/ProductForm';
@@ -723,9 +715,6 @@ export const InventoryManagement: React.FC = () => {
     }
     saveProductMutation.mutate(data);
   };
-
-  const isSubmitting = saveProductMutation.isPending;
-
   const processMovementMutation = useMutation({
     mutationFn: async (data: any) => {
       if (!activeFarm) {
@@ -1025,9 +1014,6 @@ export const InventoryManagement: React.FC = () => {
     }
     setHistoryLoading(false);
   };
-
-  const currentProducts = products || [];
-
   const stats = [
     {
       label: 'Capital Imobilizado',

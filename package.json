@@ -26,7 +26,7 @@
     "clean": "rimraf dist coverage node_modules/.vite",
     "healthcheck": "node scripts/healthcheck.js",
     "audit:rls": "node scripts/audit-rls.cjs",
-    "audit:rls:manual": "echo 'See: src/database/audit-manual-steps.md for manual audit instructions'",
+    "audit:rls:manual": "echo 'See: database/audit-manual-steps.md for manual audit instructions'",
     "optimize:images": "node scripts/optimize-images.cjs",
     "check:a11y": "node scripts/accessibility-checker.cjs",
     "lighthouse": "lighthouse http://localhost:5173 --output=html --output=json --output-path=./docs/lighthouse-reports/audit --chrome-flags=\"--headless\" --only-categories=performance,accessibility,best-practices,seo",

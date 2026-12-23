@@ -2,7 +2,7 @@
 
 export type Regime = 'competencia' | 'caixa';
 
-export interface LancamentoContabil {
+interface LancamentoContabil {
   tipo: 'Pagar' | 'Receber';
   documento: string;
   descricao: string;
@@ -26,7 +26,7 @@ interface LinhaConta {
 }
 
 /** Data do lançamento conforme o regime: competência = emissão (ou vencimento); caixa = data da baixa. */
-export function dataDoRegime(l: LancamentoContabil, regime: Regime): string | null {
+function dataDoRegime(l: LancamentoContabil, regime: Regime): string | null {
   return regime === 'caixa' ? l.pagamento : (l.emissao ?? l.vencimento);
 }
 
@@ -85,7 +85,7 @@ export function gerarCsvContabil(itens: LancamentoContabil[], regime: Regime): s
   return `${BOM}${[cab.join(';'), ...linhas].join('\n')}`;
 }
 
-export interface TransacaoOfx {
+interface TransacaoOfx {
   data: string; // AAAA-MM-DD
   valor: number; // negativo = saída
   descricao: string;

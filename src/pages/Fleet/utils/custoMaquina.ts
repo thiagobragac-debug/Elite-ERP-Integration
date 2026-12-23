@@ -4,9 +4,9 @@
  * última leitura de medidor), e só devolve custo com 3+ leituras, 30+ dias e uso mínimo.
  */
 
-export type MotivoSemCusto = 'POUCAS_LEITURAS' | 'TRECHO_CURTO' | 'USO_BAIXO';
+type MotivoSemCusto = 'POUCAS_LEITURAS' | 'TRECHO_CURTO' | 'USO_BAIXO';
 
-export interface CustoMaquinaLinha {
+interface CustoMaquinaLinha {
   custo_por_unidade?: number | string | null;
   combustivel?: number | string | null;
   manutencao?: number | string | null;
@@ -35,7 +35,7 @@ export function diaMes(iso?: string | null): string {
   return m ? `${m[3]}/${m[2]}` : '';
 }
 
-export function temCusto(c?: CustoMaquinaLinha | null): c is CustoMaquinaLinha {
+function temCusto(c?: CustoMaquinaLinha | null): c is CustoMaquinaLinha {
   return !!c && c.custo_por_unidade !== null && c.custo_por_unidade !== undefined;
 }
 

@@ -24,7 +24,7 @@ Create tenant isolation policies for all tables with the following specification
 
 Created centralized documentation covering all RLS policies in the system:
 
-**File:** `src/database/RLS_POLICIES_DOCUMENTATION.md`
+**File:** `database/RLS_POLICIES_DOCUMENTATION.md`
 
 **Contents:**
 
@@ -51,7 +51,7 @@ Created centralized documentation covering all RLS policies in the system:
 
 Created comprehensive migration for verifying and documenting policies:
 
-**File:** `src/database/migrations/003_tenant_isolation_policies_complete.sql`
+**File:** `database/migrations/003_tenant_isolation_policies_complete.sql`
 
 **Features:**
 
@@ -67,7 +67,7 @@ Created comprehensive migration for verifying and documenting policies:
 
 Created quick reference guide for daily use:
 
-**File:** `src/database/RLS_QUICK_REFERENCE.md`
+**File:** `database/RLS_QUICK_REFERENCE.md`
 
 **Contents:**
 
@@ -222,26 +222,26 @@ $$;
 
 ### New Files Created
 
-1. **`src/database/RLS_POLICIES_DOCUMENTATION.md`**
+1. **`database/RLS_POLICIES_DOCUMENTATION.md`**
    - 600+ lines of comprehensive documentation
    - Complete policy reference
    - Security architecture
    - Testing procedures
    - Maintenance guidelines
 
-2. **`src/database/migrations/003_tenant_isolation_policies_complete.sql`**
+2. **`database/migrations/003_tenant_isolation_policies_complete.sql`**
    - Verification migration script
    - Policy templates
    - Existing policy documentation
    - Testing instructions
 
-3. **`src/database/RLS_QUICK_REFERENCE.md`**
+3. **`database/RLS_QUICK_REFERENCE.md`**
    - Quick access guide
    - Common commands
    - Policy index
    - Troubleshooting
 
-4. **`src/database/TASK_3.3_COMPLETION_SUMMARY.md`**
+4. **`database/TASK_3.3_COMPLETION_SUMMARY.md`**
    - This file
    - Task completion summary
    - Requirements mapping
@@ -344,20 +344,20 @@ ORDER BY tablename;
 
 ### Documentation Files
 
-- `src/database/RLS_POLICIES_DOCUMENTATION.md` - Main reference
-- `src/database/RLS_QUICK_REFERENCE.md` - Quick guide
-- `src/database/TASK_3.3_COMPLETION_SUMMARY.md` - This file
+- `database/RLS_POLICIES_DOCUMENTATION.md` - Main reference
+- `database/RLS_QUICK_REFERENCE.md` - Quick guide
+- `database/TASK_3.3_COMPLETION_SUMMARY.md` - This file
 
 ### Migration Files
 
 - `supabase/migrations/002_elite_erp_rls_and_functions.sql` - Policy definitions
-- `src/database/migrations/003_tenant_isolation_policies_complete.sql` - Verification
+- `database/migrations/003_tenant_isolation_policies_complete.sql` - Verification
 
 ### Audit Files
 
-- `src/database/audit-rls.sql` - Comprehensive audit script
-- `src/database/verify-rls-status.sql` - Status verification
-- `src/database/audit-reports/` - Audit history
+- `database/audit-rls.sql` - Comprehensive audit script
+- `database/verify-rls-status.sql` - Status verification
+- `database/audit-reports/` - Audit history
 
 ### Requirements
 
@@ -369,7 +369,7 @@ ORDER BY tablename;
 
 ## Contact & Support
 
-- **Documentation Issues:** Update files in `src/database/`
+- **Documentation Issues:** Update files in `database/`
 - **Policy Issues:** Check `audit-rls.sql` results
 - **Testing Issues:** Follow procedures in `RLS_POLICIES_DOCUMENTATION.md`
 - **New Table Questions:** Use `RLS_QUICK_REFERENCE.md` 4-step process

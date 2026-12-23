@@ -4,9 +4,6 @@ import {
   todayBR,
   monthYearBR,
   fmtDateBR,
-  latestDate,
-  earliestPending,
-  latestPaid,
   withTimeout,
   buildSparkline,
 } from '../../utils/report-utils';

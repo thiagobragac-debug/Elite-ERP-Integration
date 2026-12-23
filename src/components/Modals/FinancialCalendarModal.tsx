@@ -1,18 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import {
-  X,
-  ChevronLeft,
-  ChevronRight,
-  Calendar as CalendarIcon,
-  TrendingUp,
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  DollarSign,
-} from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
 

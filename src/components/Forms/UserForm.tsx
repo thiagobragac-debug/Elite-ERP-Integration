@@ -1,18 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
-import {
-  UserPlus,
-  Mail,
-  Building2,
-  Shield,
-  Camera,
-  CheckCircle2,
-  User,
-  Tag,
-  Activity,
-  Briefcase,
-} from 'lucide-react';
+import { UserPlus, Mail, Building2, Shield, User, Activity, Briefcase } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';

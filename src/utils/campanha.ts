@@ -1,7 +1,7 @@
 // PCT-02 · SAAS-17 — regras de exibição da campanha de desconto. O VALOR cobrado é decidido pelo banco
 // (fn_saas_preco_inicio); aqui só se descobre a quem a campanha se aplica e como dizer isso ao cliente.
 
-export interface CampanhaPublica {
+interface CampanhaPublica {
   name: string;
   discount_percentage: number;
   /** Quantos meses o desconto vale; 1 = só a primeira cobrança. */

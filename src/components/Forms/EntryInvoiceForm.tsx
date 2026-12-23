@@ -1,6 +1,5 @@
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { showValidationAlert } from '../../utils/validationAlert';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 import ReactDOM from 'react-dom';
@@ -10,15 +9,11 @@ import {
   Calendar,
   Building2,
   DollarSign,
-  FileText,
   Layers,
   Barcode,
-  FileSearch,
   CreditCard,
   Banknote,
-  CheckCircle2,
   AlertTriangle,
-  MapPin,
   Lock,
   UploadCloud,
   ClipboardList,
@@ -36,7 +31,6 @@ import { useCentrosCusto } from '../../pages/Finance/centrosCusto';
 import {
   readNFeFile,
   nfeDateToInputDate,
-  parseNFeXML,
   chaveNFeValida,
   type NFeImpostos,
 } from '../../utils/parseNFeXML';
@@ -420,7 +414,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   // Trocou o fornecedor: a retenção volta ao padrão da empresa (Configuração fiscal; sem ela: ligada, 1,5%).
   const compradorPJ = cfgFiscalInformada && cfgFiscal?.tipo_pessoa === 'PJ';
-  const compradorPF = cfgFiscalInformada && cfgFiscal?.tipo_pessoa === 'PF';
   const cfgRetem = compradorPJ ? cfgFiscal?.funrural_retem_compra : false;
   const cfgAliq = cfgFiscalInformada ? cfgFiscal?.funrural_aliquota_compra : undefined;
   useEffect(() => {

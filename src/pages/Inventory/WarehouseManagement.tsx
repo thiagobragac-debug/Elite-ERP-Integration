@@ -7,8 +7,6 @@ import {
   Search,
   Layout,
   Boxes,
-  CheckCircle2,
-  X,
   Edit3,
   Trash2,
   AlertTriangle,
@@ -27,10 +25,8 @@ import {
   MapPin,
   Warehouse,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
-import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';

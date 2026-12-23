@@ -2,14 +2,10 @@ import React, { useState, useEffect } from 'react';
 import {
   Zap,
   TrendingUp,
-  TrendingDown,
   Activity,
   Target,
   ShieldCheck,
   Brain,
-  ArrowUpRight,
-  ArrowDownLeft,
-  DollarSign,
   PieChart,
   BarChart3,
   Calendar,
@@ -19,7 +15,7 @@ import {
   Layers,
   ArrowRight,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { CustoPorLote } from './components/CustoPorLote';
 import toast from 'react-hot-toast';
@@ -41,7 +37,6 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
   Radar,
-  Legend,
 } from 'recharts';
 
 export const FinanceIntelligenceHub: React.FC = () => {

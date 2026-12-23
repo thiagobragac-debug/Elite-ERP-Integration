@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Filter, Check, Layout, Boxes, AlertTriangle, Activity, Target } from 'lucide-react';
+import { X, Layout, Boxes, Activity, Target } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 

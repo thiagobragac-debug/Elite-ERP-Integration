@@ -12,24 +12,16 @@ import {
   Filter,
   ArrowUpRight,
   ArrowDownLeft,
-  ChevronRight,
   Calendar,
-  Building2,
   FileText,
-  Trash2,
-  Edit3,
-  Activity,
   Package,
   History,
-  Zap,
   Paperclip,
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { TransferenciasEmTransito } from './TransferenciasEmTransito';
 import { RelatorioPerdas } from './RelatorioPerdas';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
-import { useTenant } from '../../contexts/TenantContext';
 import { MovementForm } from '../../components/Forms/MovementForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';

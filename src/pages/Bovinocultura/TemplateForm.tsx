@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Save,
   Dna,
-  Settings2,
   ListChecks,
   Check,
 } from 'lucide-react';
@@ -115,23 +114,6 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
   };
 
   const removeEtapa = (id: string) => setEtapas((prev) => prev.filter((e) => e.id !== id));
-
-  const moveEtapa = (id: string, dir: 'up' | 'down') => {
-    setEtapas((prev) => {
-      const idx = prev.findIndex((e) => e.id === id);
-      if (dir === 'up' && idx === 0) {
-        return prev;
-      }
-      if (dir === 'down' && idx === prev.length - 1) {
-        return prev;
-      }
-      const arr = [...prev];
-      const other = dir === 'up' ? idx - 1 : idx + 1;
-      [arr[idx], arr[other]] = [arr[other], arr[idx]];
-      return arr.map((e, i) => ({ ...e, ordem: i + 1 }));
-    });
-  };
-
   // ── Salvar ──────────────────────────────────────────────────────────────
   // Template + etapas gravados no servidor numa única transação (antes eram 3 chamadas soltas:
   // se o insert das etapas falhasse, o template ficava sem etapas, e o delete ignorava erro).

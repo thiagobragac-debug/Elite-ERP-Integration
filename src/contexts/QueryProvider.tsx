@@ -1,7 +1,5 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider as TanstackQueryProvider } from '@tanstack/react-query';
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
-
 /**
  * Optimized QueryClient configuration
  *

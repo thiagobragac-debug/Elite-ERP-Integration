@@ -21,7 +21,6 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { CATEGORIA_TODOS_OS_ITENS } from '../../utils/inventarioCategorias';
-import { ConsumptionCart } from './ConsumptionCart';
 import { hojeBrasilia } from '../../utils/date';
 
 interface AuditFormProps {

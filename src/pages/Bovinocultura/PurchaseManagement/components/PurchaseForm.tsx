@@ -21,7 +21,6 @@ import {
   Search,
   CheckCircle2,
   ChevronRight,
-  AlertCircle,
   AlertTriangle,
   Scale,
   Banknote,

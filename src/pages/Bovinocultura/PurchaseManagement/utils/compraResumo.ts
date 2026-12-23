@@ -3,7 +3,7 @@
  * impressão. Só monta texto: nada aqui consulta banco nem depende de React.
  */
 
-export interface CompraSecao {
+interface CompraSecao {
   titulo: string;
   linhas: { rotulo: string; valor: string }[];
 }

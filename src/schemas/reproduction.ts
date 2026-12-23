@@ -68,5 +68,3 @@ export const reproductionEventSchema = z
       }
     }
   });
-
-export type ReproductionEventData = z.infer<typeof reproductionEventSchema>;

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 
-export interface Curral {
+interface Curral {
   id: string;
   nome: string;
   capacidade: number | null;

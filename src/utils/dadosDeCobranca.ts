@@ -2,7 +2,7 @@
 // A regra final vive no banco (tenant_atualizar_dados_cobranca); aqui só se valida antes para poupar a ida ao servidor.
 import { isValidCNPJ, isValidCPF } from './validators';
 
-export interface EnderecoCobrancaForm {
+interface EnderecoCobrancaForm {
   cep: string;
   rua: string;
   numero: string;
@@ -53,7 +53,7 @@ export function documentoValido(valor: string | null | undefined): boolean {
 }
 
 /** O endereço só vale por inteiro: todos os campos ou nenhum. */
-export function enderecoPreenchido(e: EnderecoCobrancaForm): boolean {
+function enderecoPreenchido(e: EnderecoCobrancaForm): boolean {
   return Object.values(e).some((v) => String(v ?? '').trim() !== '');
 }
 

@@ -3,9 +3,7 @@ import { useFormDraft } from '../../hooks/useFormDraft';
 
 import {
   Shield,
-  Lock,
   CheckCircle2,
-  AlertCircle,
   FileText,
   Globe,
   MapPin,
@@ -81,7 +79,7 @@ const MODULES = [
 const ADMIN_IDS = MODULES.filter((m) => m.id.startsWith('admin_')).map((m) => m.id);
 
 /** Perfil antigo com a chave única "admin": vira as quatro chaves, com as ações que cada uma aceita. */
-export function expandirAdministracao(perms: Record<string, string[]>): Record<string, string[]> {
+function expandirAdministracao(perms: Record<string, string[]>): Record<string, string[]> {
   const saida = { ...perms };
   const geral = saida.admin;
   delete saida.admin;

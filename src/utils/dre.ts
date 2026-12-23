@@ -31,7 +31,7 @@ export interface LinhaDre {
   semCategoria?: boolean;
 }
 
-export interface Dre {
+interface Dre {
   meses: string[];
   linhas: LinhaDre[];
   receitaBruta: number;

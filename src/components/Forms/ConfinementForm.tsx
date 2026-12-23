@@ -11,15 +11,12 @@ import {
   Clock,
   Beef,
   Scale,
-  DollarSign,
   Calendar,
   Layers,
   FileText,
   TrendingUp,
   Target,
-  CalendarDays,
   AlertTriangle,
-  Syringe,
   CheckCircle,
   ChevronRight,
 } from 'lucide-react';
@@ -33,8 +30,6 @@ import { useCepea } from '../../contexts/CepeaContext';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { SearchableSelect } from './SearchableSelect';
-import { ConsumptionCart } from './ConsumptionCart';
-import { DateInput } from '../../components/Form/DateInput';
 import { arrobasProduzidasPorAnimal } from '../../utils/zootecnia';
 import {
   CurralSelect,

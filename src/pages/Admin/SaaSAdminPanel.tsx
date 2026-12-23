@@ -15,12 +15,7 @@ import { DeletePlanModal } from './components/DeletePlanModal';
 import { RetentionPolicyModal } from './components/RetentionPolicyModal';
 import { SaaSFilterModal } from './components/SaaSFilterModal';
 import { SaaSCommandPalette } from './components/SaaSCommandPalette';
-import { FileText, Plus, DollarSign, Globe, Users, Activity } from 'lucide-react';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
-import toast from 'react-hot-toast';
-import { supabase } from '../../lib/supabase';
-import { logAudit } from '../../utils/audit';
-
+import { FileText, Plus, Activity } from 'lucide-react';
 // Hook & Subcomponents
 import { useSaaSAdminState } from './SaaSAdminPanel/hooks/useSaaSAdminState';
 import { OverviewTab } from './SaaSAdminPanel/components/OverviewTab';
@@ -130,8 +125,6 @@ export const SaaSAdminPanel: React.FC = () => {
   }, []);
 
   const currentTab = tabConfig[activeTab] || tabConfig.overview;
-  const TabIcon = currentTab.icon;
-
   return (
     <div className="admin-page animate-slide-up">
       {/* Flight Control Deck Header */}

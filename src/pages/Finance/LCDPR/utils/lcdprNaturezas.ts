@@ -6,7 +6,7 @@
  * e investimentos, 3 receita de produtos entregues referente a adiantamento). Aqui servem apenas
  * para classificar/filtrar na tela. Receitas: R | Despesas: D
  */
-export interface LCDPRNatureza {
+interface LCDPRNatureza {
   codigo: string;
   tipo: 'R' | 'D';
   descricao: string;
@@ -39,8 +39,5 @@ export const NATUREZAS_LCDPR: LCDPRNatureza[] = [
   { codigo: '22', tipo: 'D', descricao: 'Custeio pecuário (rações, vacinas, medicamentos)' },
   { codigo: '29', tipo: 'D', descricao: 'Outras despesas da atividade rural' },
 ];
-
-export const getNatureza = (codigo: string) => NATUREZAS_LCDPR.find((n) => n.codigo === codigo);
-
 export const NATUREZAS_RECEITA = NATUREZAS_LCDPR.filter((n) => n.tipo === 'R');
 export const NATUREZAS_DESPESA = NATUREZAS_LCDPR.filter((n) => n.tipo === 'D');
