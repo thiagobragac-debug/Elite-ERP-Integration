@@ -99,6 +99,8 @@ export const LotesValidades: React.FC = () => {
         .filter((l) => Number(l.quantidade) > 0)
         .map((l) => ({
           ...l,
+          // A RPC não devolve id; a tabela usa este campo como chave da linha.
+          id: `${l.produto_id}|${l.deposito_id}|${l.lote}`,
           deposito_nome: nomeDep[l.deposito_id]?.nome || '—',
           fazenda_id: nomeDep[l.deposito_id]?.fazenda_id,
           valor: Number(l.quantidade) * (custo[`${l.produto_id}|${l.deposito_id}`] || 0),
@@ -140,8 +142,7 @@ export const LotesValidades: React.FC = () => {
     if (!ok) {
       return;
     }
-    const chave = `${l.produto_id}|${l.deposito_id}|${l.lote}`;
-    setBaixando(chave);
+    setBaixando(l.id);
     try {
       const { data: u } = await supabase.auth.getUser();
       const hoje = getTodayStr();
@@ -305,7 +306,7 @@ export const LotesValidades: React.FC = () => {
                 <button
                   className="action-dot delete"
                   title="Dar baixa por vencimento"
-                  disabled={baixando === `${l.produto_id}|${l.deposito_id}|${l.lote}`}
+                  disabled={baixando === l.id}
                   onClick={() => darBaixa(l)}
                 >
                   <Trash2 size={18} />
