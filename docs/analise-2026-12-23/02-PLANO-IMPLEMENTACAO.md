@@ -123,6 +123,22 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 7 — Custo e resultado do gado (P1)
 
+> **Situação (23/12/2026): implementado e ensaiado com rollback (0 falhas nos cenários); telas conferidas com a conta ZZ, parte delas com respostas simuladas porque as funções novas ainda não estão no banco. NADA aplicado no banco nem publicado.** Cenários: `supabase/tests/cenario_lote7_compra_a_chegar.sql`, `cenario_lote7_rebanho.sql`, `cenario_lote7_custos.sql` e `cenario_lote6_metas_do_lote.sql` (atualizado).
+>
+> Migrations, na ordem:
+>
+> 1. `20270429050000_lotes_metas_por_gatilho`: conserta a trava de metas do Lote 6, que barrava o próprio sistema.
+> 2. `20270429100000_compra_animais_a_chegar` (V-12): gado comprado fica "A chegar" até a chegada e não entra em rebanho, plano, custo nem lote. **Aplicar junto com a publicação do site.**
+> 3. `20270429200000_rebanho_evolucao_e_arrobas` (REB-01, REB-02): mudança de faixa de idade separada, perda em arrobas à parte, arrobas por fazenda.
+> 4. `20270429300000_importar_animais_categoria` (REB-03, V-18): categoria da planilha não congela, salvo a escolhida.
+> 5. `20270429400000_confinamento_custo_do_ciclo` (CONF-01, 02, 03): só o ciclo atual, e custo da arroba produzida.
+> 6. `20270429500000_trato_mudar_data_mantem_custo` (NUT-01).
+> 7. `20270429600000_custo_do_pasto_no_animal` (PAS-03): manejo diluído em 365 dias e reforma em 5 anos. O parâmetro `anosVidaReformaPasto` ainda não tem campo em Configurações.
+> 8. `20270429700000_venda_sem_custo_de_origem` (V-11): aviso no romaneio, no acerto, no DRE e na nota.
+> 9. `20270429800000_transferencia_entre_fazendas_no_historico`: achado da exploração.
+>
+> **Trava:** `src/__tests__/unit/travaStatusAChegar.test.ts` (filtro de situação que esqueça "A chegar" reprova).
+
 **IDs:** V-11, V-12, REB-01, REB-02, REB-03, CONF-01, CONF-02, CONF-03, NUT-01, PAS-03, V-18
 
 - V-12 antes dos demais: levante todos os pontos que leem `QUARENTENA`.
@@ -215,6 +231,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | Data       | Lote | Ângulo                                                                                       | Voltou | Novo e grave | Novo e leve |
 | ---------- | ---- | -------------------------------------------------------------------------------------------- | ------ | ------------ | ----------- |
 | 23/12/2026 | 6    | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou) | 0      | 5            | 6           |
+| 23/12/2026 | 7    | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno  | 0      | 3            | 7           |
 
 **Achados da rodada do Lote 6**
 
@@ -239,6 +256,29 @@ Leve, anotado como melhoria:
 1. No Modo Campo, "Voltar" em Nasceu descarta o que foi digitado sem perguntar.
 
 Não testado na tela: frota (o plano da conta ZZ não libera o módulo; coberto por teste automático só no aviso de memória cheia) e o aviso do administrador do sistema (exige a verificação em duas etapas da conta real; coberto por teste automático só no Modo Campo).
+
+**Achados da rodada do Lote 7**
+
+Graves, corrigidos com trava nos cenários:
+
+1. A trava de metas do Lote 6 recusava compra que elevasse o peso médio do lote e congelava lote antigo com meta fora da faixa (defeito criado no Lote 6).
+2. Transferência entre fazendas não ficava registrada: na evolução por fazenda, a origem perdia o passado do animal e o estoque não fechava de um mês para o outro.
+3. Arrobas por fazenda: a de destino levava todo o ganho que o animal teve na de origem.
+
+Leves, corrigidos:
+
+1. Com o embarque criado e o caminhão ainda na fazenda, o resultado do lote mostrava menos cabeças atuais.
+2. Touro morto ou vendido aparecia para escolher na reprodução em lote.
+3. Preço por arroba digitado antes do peso se perdia.
+4. Números do confinamento com ponto ("1.650 kg/d" se lia mil seiscentos e cinquenta).
+5. Aba vazia dizia que a fazenda não tinha animais.
+
+Leves, anotados como melhoria:
+
+1. Desfazer um abate depois de encerrar o curral devolve os animais ao lote, mas o ciclo continua encerrado e não há como reabrir.
+2. Animal que sai vivo no meio do ciclo (transferido ou remanejado) deixa o custo no ciclo e não as arrobas que ganhou: o custo da arroba fica um pouco maior.
+
+Não testado: telas com as funções novas do banco respondendo de verdade (só depois de aplicar). A única transferência entre fazendas já concluída não tem animal vinculado, então não há histórico antigo a recompor.
 
 ## Ordem e paralelismo
 
