@@ -37,12 +37,18 @@ html {
   --landing-brand: 0, 184, 101;
 }
 [data-theme='light'] {
-  --landing-bg-main: 248, 250, 252;
+  --landing-bg-main: 244, 247, 249;
   --landing-text-main: 15, 23, 42;
-  --landing-brand: 0, 143, 78;
+  --landing-brand: 0, 135, 73;
 }
-[data-theme='dark'],
+/* Sombra dos cartões: no escuro o vidro basta; no claro o cartão é branco e precisa de relevo. */
+[data-theme='dark'] {
+  --landing-card-shadow: none;
+}
 [data-theme='light'] {
+  --landing-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 28px rgba(15, 23, 42, 0.07);
+}
+[data-theme='dark'] {
   --landing-glass-005: rgba(var(--landing-text-main), 0.005);
   --landing-glass-01: rgba(var(--landing-text-main), 0.01);
   --landing-glass-015: rgba(var(--landing-text-main), 0.015);
@@ -66,6 +72,37 @@ html {
   --landing-glass-60: rgba(var(--landing-text-main), 0.6);
   --landing-glass-65: rgba(var(--landing-text-main), 0.65);
   --landing-glass-70: rgba(var(--landing-text-main), 0.7);
+}
+
+/* Tema claro: a escala de "vidro" não é o espelho do escuro. Até 015 é faixa de seção, 02 a 04 é
+   superfície de cartão (branca), 05 a 35 é borda e 40 em diante é texto. */
+[data-theme='light'] {
+  --landing-glass-005: rgba(15, 23, 42, 0.02);
+  --landing-glass-01: rgba(15, 23, 42, 0.025);
+  --landing-glass-015: rgba(15, 23, 42, 0.035);
+  --landing-glass-02: #ffffff;
+  --landing-glass-03: #ffffff;
+  --landing-glass-04: #ffffff;
+  --landing-glass-05: rgba(15, 23, 42, 0.08);
+  --landing-glass-06: rgba(15, 23, 42, 0.1);
+  --landing-glass-07: rgba(15, 23, 42, 0.11);
+  --landing-glass-08: rgba(15, 23, 42, 0.12);
+  --landing-glass-10: rgba(15, 23, 42, 0.14);
+  --landing-glass-15: rgba(15, 23, 42, 0.18);
+  --landing-glass-20: rgba(15, 23, 42, 0.24);
+  --landing-glass-25: rgba(15, 23, 42, 0.3);
+  --landing-glass-30: rgba(15, 23, 42, 0.36);
+  --landing-glass-35: rgba(15, 23, 42, 0.42);
+  --landing-glass-40: rgba(15, 23, 42, 0.58);
+  --landing-glass-45: rgba(15, 23, 42, 0.62);
+  --landing-glass-50: rgba(15, 23, 42, 0.66);
+  --landing-glass-55: rgba(15, 23, 42, 0.7);
+  --landing-glass-60: rgba(15, 23, 42, 0.74);
+  --landing-glass-65: rgba(15, 23, 42, 0.8);
+  --landing-glass-70: rgba(15, 23, 42, 0.86);
+}
+[data-theme='light'] ::-webkit-scrollbar-track {
+  background: #e8edf1;
 }
 
 @keyframes ticker-scroll {
@@ -160,7 +197,7 @@ html {
 }
 
 .nav-link {
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--landing-glass-70);
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
@@ -168,7 +205,7 @@ html {
 }
 
 .nav-link:hover {
-  color: #00b865;
+  color: rgb(var(--landing-brand));
 }
 
 .btn-primary {
@@ -176,7 +213,7 @@ html {
   align-items: center;
   gap: 10px;
   padding: 15px 32px;
-  background: #00b865;
+  background: #008f4e;
   color: #fff;
   border-radius: 14px;
   font-weight: 800;
@@ -190,7 +227,8 @@ html {
 }
 
 .btn-primary:hover {
-  background: #00d474;
+  background: #008f4e;
+  filter: brightness(1.08);
   transform: translateY(-2px);
   box-shadow: 0 12px 40px rgba(0, 184, 101, 0.45);
 }
@@ -200,29 +238,30 @@ html {
   align-items: center;
   gap: 8px;
   padding: 15px 28px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.8);
+  background: var(--landing-glass-04);
+  color: rgb(var(--landing-text-main));
   border-radius: 14px;
   font-weight: 700;
   font-size: 15px;
   text-decoration: none;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--landing-glass-15);
   cursor: pointer;
   transition: all 0.25s;
 }
 
 .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: var(--landing-glass-04);
+  border-color: var(--landing-glass-30);
+  color: rgb(var(--landing-text-main));
   transform: translateY(-2px);
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--landing-glass-03);
+  border: 1px solid var(--landing-glass-07);
   border-radius: 24px;
   backdrop-filter: blur(20px);
+  box-shadow: var(--landing-card-shadow);
 }
 
 .mod-tab {
@@ -232,7 +271,7 @@ html {
   cursor: pointer;
   transition: all 0.25s;
   background: transparent;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--landing-glass-60);
   font-weight: 700;
   font-size: 13px;
   display: flex;
@@ -243,18 +282,18 @@ html {
 }
 
 .mod-tab:hover {
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(255, 255, 255, 0.75);
+  background: var(--landing-glass-04);
+  color: var(--landing-glass-70);
 }
 
 .mod-tab.active {
   background: rgba(0, 184, 101, 0.1);
   border-color: rgba(0, 184, 101, 0.25);
-  color: #00b865;
+  color: rgb(var(--landing-brand));
 }
 
 .faq-item {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--landing-glass-06);
 }
 
 .faq-btn {
@@ -266,7 +305,7 @@ html {
   cursor: pointer;
   background: transparent;
   border: none;
-  color: #fff;
+  color: rgb(var(--landing-text-main));
   font-size: 15px;
   font-weight: 700;
   text-align: left;
@@ -275,7 +314,7 @@ html {
 
 .faq-answer {
   font-size: 14px;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--landing-glass-70);
   line-height: 1.8;
   padding-bottom: 20px;
 }
@@ -291,13 +330,14 @@ html {
 .feature-card {
   padding: 28px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--landing-glass-03);
+  border: 1px solid var(--landing-glass-06);
   transition: all 0.3s;
+  box-shadow: var(--landing-card-shadow);
 }
 
 .feature-card:hover {
-  background: rgba(255, 255, 255, 0.055);
+  background: var(--landing-glass-04);
   border-color: rgba(0, 184, 101, 0.2);
   transform: translateY(-4px);
 }
@@ -458,4 +498,10 @@ html {
   .lp-features-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* formulário de contato: o placeholder herdava um cinza claro demais para o tema claro */
+#lead-contact-form ::placeholder {
+  color: var(--landing-glass-40);
+  opacity: 1;
 }

@@ -261,7 +261,7 @@ export const LandingPage: React.FC = () => {
                     padding: '16px',
                     borderRadius: '24px',
                     overflow: 'hidden',
-                    background: 'var(--landing-glass-015)',
+                    background: 'var(--landing-glass-03)',
                     border: '1px solid var(--landing-glass-08)',
                     boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
                   }}
@@ -328,7 +328,7 @@ export const LandingPage: React.FC = () => {
                   style={{
                     padding: '12px',
                     borderRadius: '24px',
-                    background: 'var(--landing-glass-015)',
+                    background: 'var(--landing-glass-03)',
                     border: '1px solid var(--landing-glass-08)',
                     boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
                     display: 'flex',

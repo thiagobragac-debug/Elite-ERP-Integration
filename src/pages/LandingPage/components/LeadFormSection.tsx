@@ -212,7 +212,7 @@ export const LeadFormSection: React.FC = () => {
               display: 'flex',
               flexDirection: 'column',
               gap: '20px',
-              background: 'var(--landing-glass-015)',
+              background: 'var(--landing-glass-03)',
               backdropFilter: 'blur(20px)',
               border: '1px solid var(--landing-glass-05)',
               borderRadius: '24px',
@@ -425,7 +425,15 @@ export const LeadFormSection: React.FC = () => {
                 type="checkbox"
                 checked={aceite}
                 onChange={(e) => setAceite(e.target.checked)}
-                style={{ marginTop: 3 }}
+                style={{
+                  marginTop: 2,
+                  width: 16,
+                  height: 16,
+                  minHeight: 0,
+                  padding: 0,
+                  flexShrink: 0,
+                  accentColor: '#008f4e',
+                }}
               />
               <span>
                 Concordo em receber contato da equipe sobre o sistema e com o tratamento dos meus

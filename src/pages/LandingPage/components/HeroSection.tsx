@@ -62,7 +62,7 @@ const MiniSparkline: React.FC<{ data: number[]; color?: string }> = ({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <polyline points={`0,${h} ${pts} ${w},${h}`} fill={`${color}18`} stroke="none" />
+      <polyline points={`0,${h} ${pts} ${w},${h}`} fill={color} fillOpacity={0.1} stroke="none" />
     </svg>
   );
 };
@@ -83,6 +83,7 @@ const FloatCard: React.FC<{
       borderRadius: 20,
       padding: '18px 20px',
       backdropFilter: 'blur(20px)',
+      boxShadow: 'var(--landing-card-shadow)',
       minWidth: 200,
       ...style,
     }}
@@ -114,8 +115,9 @@ const FloatCard: React.FC<{
         style={{
           fontSize: 11,
           fontWeight: 800,
-          color,
-          background: `${color}18`,
+          color: `color-mix(in srgb, ${color} 60%, rgb(var(--landing-text-main)))`,
+          background: `color-mix(in srgb, ${color} 12%, transparent)`,
+          whiteSpace: 'nowrap',
           padding: '3px 8px',
           borderRadius: 6,
         }}
@@ -488,11 +490,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
 
           {/* Right — floating cards */}
-          <div className="lp-hero-cards" style={{ position: 'relative', height: 520 }}>
+          <div className="lp-hero-cards" style={{ position: 'relative', height: 640 }}>
             <div
               style={{
                 position: 'absolute',
-                top: 20,
+                top: 0,
                 left: 0,
                 animation: 'float-a 5s ease-in-out infinite',
               }}
@@ -524,8 +526,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div
               style={{
                 position: 'absolute',
-                bottom: 60,
-                left: 20,
+                top: 320,
+                left: 0,
                 animation: 'float-a 7s ease-in-out infinite 1s',
               }}
             >
@@ -540,8 +542,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div
               style={{
                 position: 'absolute',
-                bottom: 10,
-                right: 20,
+                top: 480,
+                right: 0,
                 animation: 'float-b 5.5s ease-in-out infinite 0.5s',
               }}
             >
@@ -557,8 +559,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div
               style={{
                 position: 'absolute',
-                top: '50%',
-                left: '50%',
+                // no vão à esquerda do segundo cartão: não cobre nenhum número
+                top: 235,
+                left: 'calc((100% - 290px) / 2)',
                 transform: 'translate(-50%, -50%)',
                 width: 120,
                 height: 120,

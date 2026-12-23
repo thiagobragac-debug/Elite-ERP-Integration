@@ -392,7 +392,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 12,
-                      border: '1px solid var(--landing-glass-04)',
+                      border: '1px solid var(--landing-glass-06)',
                     }}
                   >
                     {plan.usersLimit && (
