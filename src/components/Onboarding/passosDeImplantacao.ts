@@ -38,7 +38,7 @@ export const montarPassos = (c: ContagensDeImplantacao): PassoDeImplantacao[] =>
     id: 'fazenda',
     titulo: 'Dê nome à sua fazenda',
     descricao: 'Nome e área em hectares: tudo no sistema fica ligado a ela.',
-    href: '/admin/config',
+    href: '/admin/config?tab=farms',
     acao: 'Editar fazenda',
     feito: c.fazendaConfigurada,
   },
