@@ -13,6 +13,7 @@ import {
   Clock,
   Trash2,
   CalendarClock,
+  Repeat,
   Ban,
   Tag,
   ChevronRight,
@@ -44,6 +45,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { cancelarTitulo } from './cancelarTitulo';
 import { ProrrogarPanel } from './AccountsPayable/ProrrogarPanel';
+import { RecorrentesPanel, useGerarRecorrentes } from './AccountsPayable/RecorrentesPanel';
 import { FinancialCalendarModal } from '../../components/Modals/FinancialCalendarModal';
 import { ReceivableFilterModal } from './components/ReceivableFilterModal';
 import './AccountsReceivable.css';
@@ -104,6 +106,8 @@ export const AccountsReceivable: React.FC = () => {
   const [isAgingOpen, setIsAgingOpen] = useState(false);
   const { can } = usePermissions();
   const canWrite = can('financeiro', 'write');
+  useGerarRecorrentes(canWrite ? activeTenantId : null);
+  const [recorrentesAbertas, setRecorrentesAbertas] = useState(false);
   /** ids que a janela de baixa está liquidando (um título ou a seleção em lote) */
   const [baixaIds, setBaixaIds] = useState<string[]>([]);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
@@ -553,6 +557,10 @@ export const AccountsReceivable: React.FC = () => {
             <Hourglass size={18} />
             INADIMPLÊNCIA
           </button>
+          <button className="glass-btn secondary" onClick={() => setRecorrentesAbertas(true)}>
+            <Repeat size={18} />
+            RECORRENTES
+          </button>
           {canWrite && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
@@ -932,6 +940,12 @@ export const AccountsReceivable: React.FC = () => {
         onClose={() => setIsCalendarOpen(false)}
         data={invoices}
         type="receivable"
+      />
+      <RecorrentesPanel
+        isOpen={recorrentesAbertas}
+        onClose={() => setRecorrentesAbertas(false)}
+        readOnly={!canWrite}
+        tipo="RECEBER"
       />
       <ProrrogarPanel
         tipo="RECEBER"

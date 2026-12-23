@@ -48,7 +48,9 @@ export const RecorrentesPanel: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   readOnly?: boolean;
-}> = ({ isOpen, onClose, readOnly }) => {
+  tipo?: 'PAGAR' | 'RECEBER';
+}> = ({ isOpen, onClose, readOnly, tipo = 'PAGAR' }) => {
+  const receber = tipo === 'RECEBER';
   const { activeTenantId, activeFarmId, farms } = useTenantFarm();
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
@@ -58,7 +60,7 @@ export const RecorrentesPanel: React.FC<{
   const [salvando, setSalvando] = useState(false);
 
   const { data: lista, error } = useQuery({
-    queryKey: ['contas-recorrentes', activeTenantId],
+    queryKey: ['contas-recorrentes', activeTenantId, tipo],
     enabled: isOpen && !!activeTenantId,
     retry: false,
     queryFn: async () => {
@@ -71,12 +73,12 @@ export const RecorrentesPanel: React.FC<{
       if (e) {
         throw e;
       }
-      return (data || []) as any[];
+      return ((data || []) as any[]).filter((r) => (r.tipo ?? 'PAGAR') === tipo);
     },
   });
 
   const { data: opcoes } = useQuery({
-    queryKey: ['contas-recorrentes-opcoes', activeTenantId],
+    queryKey: ['contas-recorrentes-opcoes', activeTenantId, tipo],
     enabled: isOpen && !!activeTenantId && editando !== null,
     queryFn: async () => {
       const [p, c] = await Promise.all([
@@ -84,7 +86,7 @@ export const RecorrentesPanel: React.FC<{
           .from('parceiros')
           .select('id, nome')
           .eq('tenant_id', activeTenantId as string)
-          .eq('is_supplier', true)
+          .eq(receber ? 'is_customer' : 'is_supplier', true)
           .order('nome'),
         supabase
           .from('categorias_sistema')
@@ -96,7 +98,9 @@ export const RecorrentesPanel: React.FC<{
       ]);
       return {
         fornecedores: (p.data || []) as { id: string; nome: string }[],
-        categorias: ((c.data || []) as any[]).filter((x) => x.tipo_financeiro !== 'RECEITA'),
+        categorias: ((c.data || []) as any[]).filter(
+          (x) => x.tipo_financeiro !== (receber ? 'DESPESA' : 'RECEITA')
+        ),
       };
     },
   });
@@ -150,6 +154,7 @@ export const RecorrentesPanel: React.FC<{
         p_id: editando || null,
         p_dados: {
           ...form,
+          tipo,
           valor: Number(form.valor.replace(',', '.')),
           intervalo: Number(form.intervalo),
           reajuste_pct: Number((form.reajuste_pct || '0').replace(',', '.')),
@@ -178,7 +183,7 @@ export const RecorrentesPanel: React.FC<{
   const encerrar = async (r: any) => {
     const ok = await confirm({
       title: 'Encerrar recorrência',
-      description: `"${r.descricao}" não gerará novos títulos. Os já gerados continuam em Contas a Pagar; exclua por lá os que não forem devidos.`,
+      description: `"${r.descricao}" não gerará novos títulos. Os já gerados continuam em ${receber ? 'Contas a Receber' : 'Contas a Pagar'}; exclua por lá os que não forem devidos.`,
       confirmText: 'Encerrar',
       cancelText: 'Voltar',
       variant: 'danger',
@@ -298,7 +303,7 @@ export const RecorrentesPanel: React.FC<{
             />
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label">Fornecedor</label>
+            <label className="tauze-label">{receber ? 'Cliente' : 'Fornecedor'}</label>
             <SearchableSelect
               value={form.fornecedor_id}
               onChange={(v: any) => setForm((f) => ({ ...f, fornecedor_id: v }))}

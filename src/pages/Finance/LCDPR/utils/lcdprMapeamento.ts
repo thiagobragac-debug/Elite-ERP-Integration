@@ -196,7 +196,8 @@ export const mapearContas = (
       );
     }
     contas.push({
-      codConta: seq,
+      // código fixo do cadastro (G-05): não muda quando outra conta é criada ou excluída
+      codConta: Number(c.lcdpr_cod_conta) || seq,
       banco: banco.codigo,
       nomeBanco: txt(c.banco).replace(/^\s*\d{3}\s*[-–.]?\s*/, ''),
       agencia: semDvAgencia(c.agencia),

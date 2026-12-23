@@ -407,6 +407,15 @@ export const LCDPRPage: React.FC = () => {
       toast.error(`A data do lançamento deve estar dentro do ano-calendário ${anoCalendario}.`);
       return;
     }
+    const documento = form.cpf_cnpj_participante.replace(/\D/g, '');
+    if (documento.length !== 11 && documento.length !== 14) {
+      toast.error('Informe o CPF ou CNPJ do participante.');
+      return;
+    }
+    if (!Number(form.tipo_documento)) {
+      toast.error('Escolha o tipo de documento.');
+      return;
+    }
     const { codPorFazenda } = mapearImoveis(fazendas, []);
     const codImovel = fazenda ? codPorFazenda.get(String(fazenda.id)) : undefined;
     const payload = {
