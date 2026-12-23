@@ -61,6 +61,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   // Reseta todo o estado ao fechar o painel (evita dados do último lançamento persistirem)

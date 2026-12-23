@@ -86,6 +86,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   // Cart of Items

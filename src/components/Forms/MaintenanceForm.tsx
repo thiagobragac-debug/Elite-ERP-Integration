@@ -70,6 +70,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     initialState: INITIAL_MAINTENANCE_FORM,
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   // Peças do almoxarifado aplicadas na OS. As já gravadas guardam aqui o que foi lançado

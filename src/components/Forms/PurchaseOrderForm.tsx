@@ -97,6 +97,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   const fetchSuppliers = async () => {

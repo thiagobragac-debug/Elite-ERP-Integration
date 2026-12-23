@@ -35,7 +35,7 @@ describe('AsyncSearchableSelect', () => {
         loadOptions={vi.fn().mockResolvedValue([])}
       />
     );
-    const campo = screen.getByRole('textbox');
+    const campo = screen.getByRole('combobox');
     await waitFor(() => expect(campo).toHaveValue('Animal: ZZ12-1 - Nelore'));
     fireEvent.focus(campo);
     await waitFor(() => expect(campo).toHaveValue(''));

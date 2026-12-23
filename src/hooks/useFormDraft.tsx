@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
+import { useRascunhoNoPainel } from '../components/Layout/painelContexto';
 
 /**
  * useFormDraft — Persistência de rascunho para formulários do Tauze ERP
@@ -80,6 +81,8 @@ export interface UseFormDraftOptions<T> {
    * (ex: RelocateForm, AssignToLoteForm). Default: true
    */
   enabled?: boolean;
+  /** A lista de itens do formulário fica fora do `formData` e não volta com o rascunho: avisa ao sair. */
+  itensForaDoRascunho?: boolean;
 }
 
 export interface UseFormDraftReturn<T> {
@@ -125,6 +128,7 @@ export function useFormDraft<T>({
   isOpen,
   isEditMode = false,
   enabled = true,
+  itensForaDoRascunho = false,
 }: UseFormDraftOptions<T>): UseFormDraftReturn<T> {
   const [formData, setFormData] = useState<T>(initialState);
   const [hasDraft, setHasDraft] = useState(false);
@@ -313,6 +317,26 @@ export function useFormDraft<T>({
     setHasDraft(false);
     toast.dismiss(toastId);
   }, [storageKey, toastId]);
+
+  // O painel usa isto em "Sair e guardar rascunho": grava na hora, sem esperar os 800 ms.
+  useRascunhoNoPainel(isOpen && enabled && !isEditMode, {
+    guardar: () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      try {
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
+        );
+      } catch {
+        // sessionStorage cheio ou indisponível
+      }
+    },
+    descartar: clearDraft,
+    semItens: itensForaDoRascunho,
+  });
 
   return { formData, setFormData, clearDraft, hasDraft };
 }

@@ -71,6 +71,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
     initialState: INITIAL_FORM,
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   const [items, setItems] = useState<any[]>([]);

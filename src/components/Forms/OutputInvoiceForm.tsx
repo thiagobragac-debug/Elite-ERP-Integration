@@ -98,6 +98,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 

@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { Beef } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
+import { useRascunhoNoPainel } from '../Layout/painelContexto';
 import { supabase } from '../../lib/supabase';
 import { cacheGet } from '../../lib/offlineCache';
 import { chaveListaCampo, copiaMaisRecente, listaComCache } from '../../lib/listaComCache';
@@ -188,6 +189,19 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       sessionStorage.removeItem(draftKey);
     }
   }, [draftKey]);
+
+  // Só no cadastro novo: na edição o formulário sempre recarrega do banco e o rascunho não volta.
+  useRascunhoNoPainel(isOpen && !!draftKey && !initialData, {
+    guardar: () => {
+      if (draftKey) {
+        sessionStorage.setItem(
+          draftKey,
+          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
+        );
+      }
+    },
+    descartar: clearDraft,
+  });
 
   // Auto-save: persiste o rascunho no sessionStorage com debounce de 800ms
   // Isso garante que navegar para outra tela e voltar restaura o progresso
