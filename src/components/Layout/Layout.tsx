@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
-import { useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
@@ -20,6 +20,17 @@ import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
 import { useMediaQuery, MOBILE_SHELL_QUERY } from '../../hooks/useMediaQuery';
 
+const estiloAviso: React.CSSProperties = {
+  margin: '0 0 16px 0',
+  padding: '8px 14px',
+  borderRadius: 10,
+  fontSize: 13,
+  fontWeight: 600,
+  background: 'hsl(var(--bg-card, 0 0% 100%))',
+  border: '1px solid hsl(var(--border, 0 0% 85%))',
+  color: 'hsl(var(--text-muted, 0 0% 40%))',
+};
+
 export const Layout: React.FC = () => {
   useLiveSync();
   usePageLoadTracking(); // Track page load performance for all routes
@@ -34,7 +45,7 @@ export const Layout: React.FC = () => {
   const [mobileNavOpenAt, setMobileNavOpenAt] = useState<string | null>(null);
   const isMobileNavOpen = isMobile && mobileNavOpenAt === location.pathname;
   const closeMobileNav = () => setMobileNavOpenAt(null);
-  const { tenant, isTrialExpired, trialDaysLeft } = useTenantCore();
+  const { tenant, activeTenantId, loading, isTrialExpired, trialDaysLeft } = useTenantCore();
   const { settings } = useSystemSettings();
 
   // Situação da assinatura (SAAS-06): o servidor já recusa escrita em somente_leitura/suspenso; aqui a tela avisa.
@@ -126,20 +137,17 @@ export const Layout: React.FC = () => {
 
         <div className="page-container">
           <ConvitesPendentes ativo={!!userProfile?.id && !isSuporte} />
-          {isGlobalMode && (
-            <div
-              role="note"
-              style={{
-                margin: '0 0 16px 0',
-                padding: '8px 14px',
-                borderRadius: 10,
-                fontSize: 13,
-                fontWeight: 600,
-                background: 'hsl(var(--bg-card, 0 0% 100%))',
-                border: '1px solid hsl(var(--border, 0 0% 85%))',
-                color: 'hsl(var(--text-muted, 0 0% 40%))',
-              }}
-            >
+          {isSuporte && !loading && !activeTenantId && (
+            <div role="note" style={estiloAviso}>
+              Nenhum cliente aberto: esta conta administra o sistema e não tem fazenda própria. As
+              telas ficam sem dados até você acessar um cliente.{' '}
+              <Link to="/saas/tenants" style={{ color: 'hsl(var(--brand))', fontWeight: 800 }}>
+                Ver clientes
+              </Link>
+            </div>
+          )}
+          {isGlobalMode && activeTenantId && (
+            <div role="note" style={estiloAviso}>
               Visão Global: para lançar um registro novo, escolha uma fazenda em “Fazenda ativa”, no
               menu.
             </div>

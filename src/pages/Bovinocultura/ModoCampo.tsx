@@ -36,6 +36,10 @@ import { CHAVES_CAMPO } from '../../lib/modoCampo';
 import { BatchWeightModal } from '../../components/Modals/BatchWeightModal';
 import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
+import { EmptyState } from '../../components/Feedback/EmptyState';
+import { useTenantProfile } from '../../contexts/TenantContext';
+import { comBaixaGuardada, podeTerParido } from '../../lib/modoCampoLista';
+import { hojeBrasilia } from '../../utils/date';
 
 interface AnimalVivo {
   id: string;
@@ -103,6 +107,7 @@ export const ModoCampo: React.FC = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const { jobs, pendingCount, rejectedCount, syncing, syncNow } = useOfflineJobs();
   const online = useOnline();
+  const { userProfile } = useTenantProfile();
 
   const [pesar, setPesar] = useState(false);
   const [mover, setMover] = useState(false);
@@ -199,11 +204,14 @@ export const ModoCampo: React.FC = () => {
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
     const ehPrenha = (a: AnimalVivo) => /prenh/i.test(String(a.situacao_reprodutiva ?? ''));
+    const baixados = comBaixaGuardada(jobs);
+    const hoje = hojeBrasilia();
     const doLote = animais.filter(
       (a) =>
         (!loteId || a.lote_id === loteId) &&
+        !baixados.has(a.id) &&
         // lista antiga do aparelho pode não ter o sexo: mostra, e o servidor confere
-        (tarefa !== 'nasceu' || !a.sexo || /^f/i.test(a.sexo))
+        (tarefa !== 'nasceu' || podeTerParido(a, hoje))
     );
     if (tarefa === 'nasceu') {
       // quem está prenha aparece primeiro
@@ -218,10 +226,20 @@ export const ModoCampo: React.FC = () => {
       .sort((x, y) => y.peso - x.peso)
       .map((x) => x.a)
       .slice(0, MAX_NA_LISTA);
-  }, [animais, busca, loteId, tarefa]);
+  }, [animais, busca, loteId, tarefa, jobs]);
 
   if (!activeTenantId) {
-    return null;
+    return (
+      <EmptyState
+        icon={IconeMoverPasto}
+        title="Nenhuma fazenda aberta"
+        description={
+          userProfile?.role === 'SAAS_ADMIN'
+            ? 'O Modo Campo registra pesagem, nascimento e morte numa fazenda, e a conta de administrador do sistema não tem nenhuma. Para usar, acesse um cliente pelo painel de clientes.'
+            : 'O Modo Campo registra pesagem, nascimento e morte numa fazenda, e esta conta ainda não tem nenhuma. Cadastre a fazenda ou peça acesso ao administrador.'
+        }
+      />
+    );
   }
 
   const voltar = () => {
@@ -542,10 +560,8 @@ export const ModoCampo: React.FC = () => {
       <BatchWeightModal
         isOpen={pesar}
         onClose={() => setPesar(false)}
-        onSaveSuccess={() => {
-          invalidar();
-          setPesar(false);
-        }}
+        // Quem fecha é o próprio painel: se o servidor recusar parte, o resumo precisa continuar na tela.
+        onSaveSuccess={invalidar}
       />
       <PastureRelocateForm
         isOpen={mover}
