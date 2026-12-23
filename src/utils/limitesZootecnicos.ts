@@ -1,6 +1,6 @@
 /**
  * Limites de lote, pasto e fazenda. As faixas do lote têm CHECK igual no banco
- * (migration 20270428200000): mudou aqui, mude lá.
+ * (migration 20270429050000): mudou aqui, mude lá.
  */
 export const GMD_MIN = 0.05;
 export const GMD_MAX = 2.5;

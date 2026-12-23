@@ -1,4 +1,4 @@
--- Rodar SEMPRE dentro de BEGIN ... ROLLBACK, com a migration 20270428200000 aplicada antes.
+-- Rodar SEMPRE dentro de BEGIN ... ROLLBACK, com as migrations 20270428200000 e 20270429050000 aplicadas antes.
 DO $cenario$
 DECLARE
   v_tenant uuid := 'f1542e32-96ab-4830-98d7-b5c83a734d5a';
@@ -47,6 +47,16 @@ BEGIN
   UPDATE public.lotes SET descricao = 'ok' WHERE id = v_id;
   v_ok := v_ok + 1;
 
-  RAISE EXCEPTION 'RELATORIO L6: % de 16 ok%', v_ok, v_falhas;
+  -- lote antigo com meta fora da faixa continua podendo ser usado (a trava é sobre a meta digitada)
+  ALTER TABLE public.lotes DISABLE TRIGGER trg_lotes_metas_possiveis;
+  UPDATE public.lotes SET gmd_alvo = 9 WHERE id = v_id;
+  ALTER TABLE public.lotes ENABLE TRIGGER trg_lotes_metas_possiveis;
+  UPDATE public.lotes SET descricao = 'antigo' WHERE id = v_id;
+  v_ok := v_ok + 1;
+  -- o servidor recalcula a média de entrada acima do alvo (compra de gado mais pesado): não é barrado
+  UPDATE public.lotes SET peso_entrada = 430 WHERE id = v_id;
+  v_ok := v_ok + 1;
+
+  RAISE EXCEPTION 'RELATORIO L6: % de 18 ok%', v_ok, v_falhas;
 END
 $cenario$;

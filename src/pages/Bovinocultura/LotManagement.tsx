@@ -491,10 +491,9 @@ export const LotManagement: React.FC = () => {
     onError: (err: any) => {
       if (err?.code === '23505') {
         toast.error('Já existe um lote com este nome. Escolha um nome diferente.');
-      } else if (/lotes_metas_\w+_chk/.test(err?.message ?? '')) {
-        toast.error(
-          'Metas do lote impossíveis: confira peso de entrada e de saída, GMD e rendimento.'
-        );
+      } else if (err?.code === '23514' && !/check constraint/i.test(err?.message ?? '')) {
+        // regra de metas do lote: o servidor já manda a frase pronta
+        toast.error(err.message);
       } else {
         toast.error(`Erro ao salvar lote: ${err.message}`);
       }
