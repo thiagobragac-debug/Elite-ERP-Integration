@@ -595,7 +595,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       const total =
         items.reduce((acc, item) => acc + (Number(item.total) || 0), 0) +
         (parseFloat(formData.freight) || 0) +
-        (parseFloat(formData.other_expenses) || 0) -
+        (parseFloat(formData.other_expenses) || 0) +
+        // COM-06: IPI e ICMS-ST digitados fazem parte do total da nota
+        (parseFloat(formData.ipi_valor) || 0) +
+        (parseFloat(formData.icms_st_valor) || 0) -
         (parseFloat(formData.discount) || 0);
       setFormData((prev) => ({ ...prev, total_value: total.toFixed(2) }));
     }
@@ -604,6 +607,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     formData.is_xml_imported,
     formData.freight,
     formData.other_expenses,
+    formData.ipi_valor,
+    formData.icms_st_valor,
     formData.discount,
   ]);
 

@@ -344,6 +344,9 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
 /** Etiquetas em uso no catálogo (o filtro só oferece o que existe). */
 /** Relatórios cujo handler aplica `dateStart`/`dateEnd`. Os demais mostram a posição de hoje e o visualizador avisa. */
 export const RELATORIOS_COM_PERIODO = new Set([
+  'evolucao-desfrute',
+  'desmama',
+  '1',
   'contas-pagar',
   'contas-receber',
   '4',

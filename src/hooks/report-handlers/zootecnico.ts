@@ -60,7 +60,10 @@ export const evolucaoDesfrute: ReportHandler = async (
   const r = evolucaoRebanho(animais, inicio, fim);
   const texto = `${br(inicio)} a ${br(fim)}`;
   return {
-    data: pagina(r.linhas, page, pageSize),
+    // texto: o visualizador formata número com casas decimais, e contagem de cabeças não tem
+    data: pagina(r.linhas, page, pageSize).map((l) =>
+      Object.fromEntries(Object.entries(l).map(([k, v]) => [k, String(v)]))
+    ),
     totalCount: r.linhas.length,
     columns: [
       { header: 'Categoria', accessor: 'categoria' },
@@ -155,7 +158,7 @@ export const carenciaVigente: ReportHandler = async (
       brinco: l.brinco || '---',
       manejo: l.manejo || '---',
       liberacao: br(l.liberacao),
-      dias: l.dias_restantes,
+      dias: String(l.dias_restantes ?? '---'),
     })),
     totalCount: linhas.length,
     columns: [
