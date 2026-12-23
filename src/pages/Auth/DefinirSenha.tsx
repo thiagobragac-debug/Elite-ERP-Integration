@@ -88,6 +88,7 @@ export const DefinirSenha: React.FC = () => {
 
   return (
     <div
+      className="definir-senha"
       style={{
         minHeight: '100vh',
         display: 'grid',
@@ -96,6 +97,9 @@ export const DefinirSenha: React.FC = () => {
         padding: 16,
       }}
     >
+      {/* o cartão é sempre claro: sem isto o tema escuro do app pinta os campos de cinza */}
+      <style>{`.definir-senha input { background: #fff !important; color: #0f172a !important; }
+.definir-senha input::placeholder { color: #64748b !important; }`}</style>
       <form
         onSubmit={salvar}
         style={{
