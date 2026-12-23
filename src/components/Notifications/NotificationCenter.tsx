@@ -74,6 +74,13 @@ export const NotificationCenter: React.FC = () => {
       .then(() => undefined);
   };
   const ref = useRef<HTMLDivElement>(null);
+  // Em tela estreita o sino fica longe da borda: o painel anda para a direita para caber
+  const [recuo, setRecuo] = useState(0);
+  const alternar = () => {
+    const direita = ref.current?.getBoundingClientRect().right ?? 0;
+    setRecuo(Math.min(0, direita - Math.min(380, window.innerWidth - 16) - 8));
+    setOpen((v) => !v);
+  };
 
   // As notificações não são o conteúdo da tela: esperam a página carregar a sua
   // própria consulta (2s) e ficam em cache por 2 min, em vez de disparar 3 queries
@@ -419,18 +426,21 @@ export const NotificationCenter: React.FC = () => {
       );
 
       const animals = animalsResult.data || [];
-      animals.forEach((a) =>
+      const animaisPorDia = new Map<string, string[]>();
+      animals.forEach((a) => {
+        const dia = new Date(a.created_at).toLocaleDateString('pt-BR');
+        animaisPorDia.set(dia, [...(animaisPorDia.get(dia) ?? []), `#${a.brinco}`]);
+      });
+      animaisPorDia.forEach((brincos, dia) =>
         notes.push({
-          id: `ani-${a.id}`,
+          id: `animais-${dia}-${brincos.length}`,
           type: 'success',
-          title: 'Animal Cadastrado',
-          description: `Brinco #${a.brinco} adicionado ao rebanho.`,
-          time: new Date(a.created_at).toLocaleString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
+          title: brincos.length === 1 ? 'Animal cadastrado' : 'Animais cadastrados',
+          description:
+            brincos.length === 1
+              ? `Brinco ${brincos[0]} adicionado ao rebanho.`
+              : `${brincos.length >= 10 ? '10 ou mais' : brincos.length} animais: ${brincos.slice(0, 3).join(', ')}…`,
+          time: dia,
           read: true,
           icon: Beef,
         })
@@ -464,7 +474,7 @@ export const NotificationCenter: React.FC = () => {
     <div style={{ position: 'relative' }} ref={ref}>
       <button
         className="action-btn"
-        onClick={() => setOpen((o) => !o)}
+        onClick={alternar}
         style={{ position: 'relative' }}
         title="Central de Notificações"
       >
@@ -501,9 +511,9 @@ export const NotificationCenter: React.FC = () => {
             exit={{ opacity: 0, y: -10, scale: 0.95 }}
             style={{
               position: 'absolute',
-              right: 0,
+              right: recuo,
               top: 'calc(100% + 12px)',
-              width: '380px',
+              width: 'min(380px, calc(100vw - 16px))',
               zIndex: 9999,
               background: 'hsl(var(--bg-card))',
               border: '1px solid hsl(var(--border))',
