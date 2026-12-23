@@ -34,6 +34,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { LotForm } from '../../components/Forms/LotForm';
 import { RelocateForm } from '../../components/Forms/RelocateForm';
@@ -235,7 +236,7 @@ export const LotManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'lotes');
       toast.success('Lote atualizado com sucesso.');
     },
     onError: (err: any) => {
@@ -312,7 +313,7 @@ export const LotManagement: React.FC = () => {
       return resultado as ResultadoLote | null;
     },
     onSuccess: (resultado) => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'lotes');
       queryClient.invalidateQueries({ queryKey: ['resultado-lote'] });
       queryClient.invalidateQueries({ queryKey: ['resultado-lotes'] });
       setIsLoteDetailsOpen(false);
@@ -393,7 +394,7 @@ export const LotManagement: React.FC = () => {
     },
     onSuccess: () => {
       toast.success('Lote excluído.');
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'lotes');
     },
     onError: (err: any, deletedId, context: any) => {
       if (context?.previousQueries) {
@@ -483,13 +484,17 @@ export const LotManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'lotes');
       setIsModalOpen(false);
       toast.success(selectedLot ? 'Lote atualizado com sucesso.' : 'Lote cadastrado com sucesso.');
     },
     onError: (err: any) => {
       if (err?.code === '23505') {
         toast.error('Já existe um lote com este nome. Escolha um nome diferente.');
+      } else if (/lotes_metas_\w+_chk/.test(err?.message ?? '')) {
+        toast.error(
+          'Metas do lote impossíveis: confira peso de entrada e de saída, GMD e rendimento.'
+        );
       } else {
         toast.error(`Erro ao salvar lote: ${err.message}`);
       }
@@ -533,7 +538,8 @@ export const LotManagement: React.FC = () => {
 
     // Optimistic insert/update removido
 
-    saveLotMutation.mutate(payload);
+    // Espera gravar: se o banco recusar, o formulário continua aberto e o rascunho não é apagado.
+    await saveLotMutation.mutateAsync(payload);
   };
 
   const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
@@ -1907,7 +1913,7 @@ export const LotManagement: React.FC = () => {
         lote={lotToProcess}
         onSuccess={() => {
           setIsProcessModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'lotes');
         }}
       />
       <style>{`

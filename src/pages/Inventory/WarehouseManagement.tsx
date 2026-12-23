@@ -26,6 +26,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -290,7 +291,7 @@ export const WarehouseManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] });
+      atualizarCadastro(queryClient, 'depositos');
       setIsModalOpen(false);
       toast.success(selectedWarehouse ? 'Depósito atualizado!' : 'Depósito cadastrado!');
     },
@@ -311,7 +312,7 @@ export const WarehouseManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] });
+      atualizarCadastro(queryClient, 'depositos');
       toast.success('Depósito excluído!');
     },
     onError: (err: any) => {

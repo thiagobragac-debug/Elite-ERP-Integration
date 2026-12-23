@@ -26,6 +26,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { BankAccountForm } from '../../components/Forms/BankAccountForm';
@@ -349,9 +350,7 @@ export const BankAccounts: React.FC = () => {
       return null;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'contas_bancarias');
       setIsModalOpen(false);
       toast.success('Conta bancária salva com sucesso!');
     },
@@ -371,8 +370,7 @@ export const BankAccounts: React.FC = () => {
       return ativa;
     },
     onSuccess: (ativa) => {
-      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
+      atualizarCadastro(queryClient, 'contas_bancarias');
       toast.success(
         ativa ? 'Conta reativada.' : 'Conta desativada: não aparece mais nos seletores.'
       );
@@ -410,8 +408,7 @@ export const BankAccounts: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'contas_bancarias');
       toast.success('Conta bancária excluída com sucesso!');
     },
     onError: (err: any) => {
@@ -1536,8 +1533,7 @@ export const BankAccounts: React.FC = () => {
         isOpen={isTransferOpen}
         onClose={() => setIsTransferOpen(false)}
         onDone={() => {
-          queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'contas_bancarias');
         }}
       />
       <HistoryModal

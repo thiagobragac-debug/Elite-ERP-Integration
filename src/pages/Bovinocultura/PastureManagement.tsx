@@ -38,6 +38,7 @@ import { PastureForm } from '../../components/Forms/PastureForm';
 import { PastureManejoForm } from '../../components/Forms/PastureManejoForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { EstornarManejoModal } from './components/EstornarManejoModal';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { PastureRenovationForm } from '../../components/Forms/PastureRenovationForm';
 import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
@@ -470,7 +471,7 @@ const PastureManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'pastos');
       refresh();
       toast.success('✅ Pasto excluído. O histórico foi mantido.');
     },
@@ -576,7 +577,7 @@ const PastureManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'pastos');
       setIsFormOpen(false);
       toast.success(selectedPasture ? '✅ Pasto atualizado!' : '✅ Pasto cadastrado!');
     },
@@ -647,7 +648,7 @@ const PastureManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'pastos');
       setIsRenovationOpen(false);
       toast.success('✅ Etapa de Reforma registrada com sucesso!');
       refresh();
@@ -1593,7 +1594,7 @@ const PastureManagement: React.FC = () => {
         isOpen={!!pastoParaEstorno}
         onClose={() => setPastoParaEstorno(null)}
         onDone={() => {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
         }}
         pasto={pastoParaEstorno}
@@ -1604,7 +1605,7 @@ const PastureManagement: React.FC = () => {
         isOpen={isManejoOpen}
         onClose={() => setIsManejoOpen(false)}
         onSubmit={() => {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
         }}
         initialPastureId={manejoPastureId}
@@ -1637,7 +1638,7 @@ const PastureManagement: React.FC = () => {
         onClose={() => setIsRelocateOpen(false)}
         onSubmit={() => {
           // Mover animais muda lotação, dashboard e rebanho: invalida todos os relatórios.
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
           setIsRelocateOpen(false);
         }}
@@ -1647,7 +1648,7 @@ const PastureManagement: React.FC = () => {
         isOpen={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
         onSubmit={() => {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
           setIsAssignOpen(false);
         }}

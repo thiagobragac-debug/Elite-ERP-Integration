@@ -24,6 +24,7 @@ import {
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { ClientForm } from '../../components/Forms/ClientForm';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useTenant, useTenantProfile } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -512,7 +513,7 @@ export const ClientManagement: React.FC = () => {
       return { unificado: false };
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
+      atualizarCadastro(queryClient, 'parceiros');
       setSelectedClient(null);
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
@@ -573,8 +574,7 @@ export const ClientManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'parceiros');
       toast.success('Parceiro excluído com sucesso!');
     },
     onError: (err: any) => {
@@ -1734,8 +1734,7 @@ export const ClientManagement: React.FC = () => {
         }
         onClose={() => setTitularLgpd(null)}
         onAnonimizado={() => {
-          queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'parceiros');
         }}
       />
 

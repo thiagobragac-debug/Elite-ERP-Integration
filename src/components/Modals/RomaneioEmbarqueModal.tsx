@@ -1248,6 +1248,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     }
   };
 
+  const faltamNoRomaneio = [
+    !formData.gta_numero && 'número da GTA',
+    !formData.destino && 'destino',
+    !formData.comprador && 'comprador',
+  ].filter((c): c is string => !!c);
+
   // ── Render ───────────────────────────────────────────────────────────────
   if (!isOpen) {
     return null;
@@ -1343,14 +1349,21 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               CONTINUAR <ArrowRight size={16} />
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => saveRomaneio()}
-              className="primary-btn"
-              disabled={saving || !formData.gta_numero || !formData.destino || !formData.comprador}
-            >
-              {saving ? 'SALVANDO...' : 'CONFIRMAR EMBARQUE'} <ArrowRight size={16} />
-            </button>
+            <>
+              {faltamNoRomaneio.length > 0 && (
+                <span role="status" style={{ fontSize: '12px', color: 'hsl(var(--danger))' }}>
+                  Falta preencher: {faltamNoRomaneio.join(', ')}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => saveRomaneio()}
+                className="primary-btn"
+                disabled={saving || faltamNoRomaneio.length > 0}
+              >
+                {saving ? 'SALVANDO...' : 'CONFIRMAR EMBARQUE'} <ArrowRight size={16} />
+              </button>
+            </>
           )}
         </div>
       }

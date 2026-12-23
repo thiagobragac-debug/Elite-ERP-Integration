@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -414,7 +415,13 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
           `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
           { duration: 9000 }
         );
-      } else if (!soPesagens) {
+      } else if (soPesagens) {
+        toast.success(
+          payloads.length === 1
+            ? `Pesagem registrada: ${Number(payloads[0].peso).toLocaleString('pt-BR')} kg.`
+            : `${payloads.length} pesagens registradas.`
+        );
+      } else {
         toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
       }
       onClose();
@@ -654,6 +661,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={handleSubmit}
+      erro={errorMsg}
       title="Manejo Rápido"
       subtitle={
         animals.length === 1
@@ -697,6 +705,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
 
       {errorMsg && (
         <div
+          data-erro-do-painel
+          role="alert"
           style={{
             gridColumn: 'span 2',
             display: 'flex',
@@ -787,12 +797,10 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                       ) : null}
                     </div>
                     <div>
-                      <input
+                      <CampoNumero
+                        casas={1}
                         id={`qm-peso-${i}`}
                         className="tauze-input"
-                        type="number"
-                        step="0.1"
-                        inputMode="decimal"
                         placeholder="kg"
                         value={pesosPorAnimal[anim.id] ?? ''}
                         disabled={isSubmitting}
@@ -869,11 +877,10 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                 <Scale size={14} /> Peso Atual (kg)
               </label>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <input
+                <CampoNumero
+                  casas={1}
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
+                  placeholder="0,0"
                   value={weightData.peso}
                   onChange={(e) => setWeightData({ ...weightData, peso: e.target.value })}
                   required={animals.length === 1}

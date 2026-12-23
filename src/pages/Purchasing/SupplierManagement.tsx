@@ -29,6 +29,7 @@ import { acharMesmoDocumento, padraoDocumento } from './utils/documento';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { SupplierForm } from '../../components/Forms/SupplierForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -526,7 +527,7 @@ export const SupplierManagement: React.FC = () => {
       return { type: 'normal' };
     },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['purchasing_suppliers'] });
+      atualizarCadastro(queryClient, 'parceiros');
       setIsModalOpen(false);
       if (res?.type === 'unified') {
         toast.success('Parceiro unificado! Ele agora também é um Fornecedor.');
@@ -562,7 +563,7 @@ export const SupplierManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['purchasing_suppliers'] });
+      atualizarCadastro(queryClient, 'parceiros');
       toast.success('Fornecedor excluído!');
     },
     onError: (err: any) => {
@@ -617,7 +618,7 @@ export const SupplierManagement: React.FC = () => {
       }
     },
     onSuccess: (_r, v) => {
-      queryClient.invalidateQueries({ queryKey: ['purchasing_suppliers'] });
+      atualizarCadastro(queryClient, 'parceiros');
       setMudancaStatus(null);
       setMotivoStatus('');
       toast.success(
