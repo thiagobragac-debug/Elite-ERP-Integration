@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { DialogoSairSemSalvar } from './DialogoSairSemSalvar';
 import {
   ATRIBUTO_CAMPO_INVALIDO,
+  ATRIBUTO_SAIR,
   PainelContexto,
   rascunhoDoPainel,
   registrarPainel,
@@ -415,6 +416,10 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             // Rodapé próprio chama o formulário direto: a mesma trava do botão padrão vale aqui.
             onClickCapture={(e) => {
               const botao = (e.target as HTMLElement).closest?.('button');
+              if (botao?.hasAttribute(ATRIBUTO_SAIR)) {
+                pedirParaSair();
+                return;
+              }
               if (customFooter && botao?.classList.contains('primary-btn') && barrarIlegivel(e)) {
                 e.stopPropagation();
               }

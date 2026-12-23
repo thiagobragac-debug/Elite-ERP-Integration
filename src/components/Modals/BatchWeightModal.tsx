@@ -60,6 +60,14 @@ import {
   type WeightRow,
 } from '../../lib/pesagemCampo';
 import { cacheGet, cacheSet, fmtSalvoEm } from '../../lib/offlineCache';
+import {
+  apagarRascunhoPesagem,
+  aplicarRascunhoPesagem,
+  guardarRascunhoPesagem,
+  lerRascunhoPesagem,
+  quantasDigitadas,
+} from '../../lib/rascunhoPesagem';
+import { ATRIBUTO_SAIR, useRascunhoNoPainel } from '../Layout/painelContexto';
 import { chipDaLeitura, localizarAnimalPorLeitura } from '../../utils/leituraBastao';
 import { soDigitos } from '../../utils/sisbov';
 import {
@@ -350,12 +358,75 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   /** Invalida respostas atrasadas: só a última busca (ou o cache) pode preencher a grade. */
   const animalsSeqRef = useRef(0);
 
+  /** O que foi digitado fica no aparelho a cada tecla: aba fechada, recarga ou troca de lote não apagam. */
+  const rascunhoAvisadoRef = useRef(false);
+  const guardarDigitado = (linhas: WeightRow[] = rows) => {
+    if (!activeTenantId || linhas.length === 0) {
+      return;
+    }
+    const guardou = guardarRascunhoPesagem(activeTenantId, activeFarm?.id, linhas, {
+      data: defaultDate,
+      observacao: defaultObservation,
+      tipo: tipoPesagem,
+      emJejum: emJejumSessao,
+      sessaoId: sessaoIdRef.current,
+    });
+    if (!guardou) {
+      toast.error('Memória do aparelho cheia: salve os pesos antes de sair desta tela.', {
+        id: 'rascunho-pesagem-cheio',
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && !loadingAnimals) {
+      guardarDigitado();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, defaultDate, defaultObservation, tipoPesagem, emJejumSessao, isOpen, loadingAnimals]);
+
+  useRascunhoNoPainel(isOpen, {
+    guardar: guardarDigitado,
+    descartar: () => apagarRascunhoPesagem(activeTenantId as string, activeFarm?.id),
+  });
+
+  /** Mostra os animais já com o que tinha sido digitado antes. */
+  const porNaGrade = (linhas: WeightRow[], loteId: string) => {
+    const rascunho = lerRascunhoPesagem(activeTenantId as string, activeFarm?.id);
+    if (!rascunho) {
+      setRows(linhas);
+      return;
+    }
+    const volta = aplicarRascunhoPesagem(linhas, rascunho);
+    if (volta.devolvidas === 0) {
+      setRows(linhas);
+      if (!loteId) {
+        // Lista completa e ninguém do rascunho nela (saíram do rebanho): não há o que devolver.
+        apagarRascunhoPesagem(activeTenantId as string, activeFarm?.id);
+      }
+      return;
+    }
+    sessaoIdRef.current = rascunho.sessaoId;
+    setDefaultDate(rascunho.data);
+    setDefaultObservation(rascunho.observacao);
+    setTipoPesagem(rascunho.tipo as TipoPesagem);
+    setEmJejumSessao(rascunho.emJejum);
+    setRows(volta.rows.map((r) => recalcRow(r, rascunho.data)));
+    if (!rascunhoAvisadoRef.current) {
+      rascunhoAvisadoRef.current = true;
+      toast(
+        `Recuperamos o que faltava salvar de ${volta.devolvidas} animal(is), de ${fmtSalvoEm(rascunho.salvoEm)}, com data ${fmtDia(rascunho.data)}.`,
+        { icon: '📝', duration: 7000 }
+      );
+    }
+  };
+
   const carregarAnimaisDoCache = async (loteId: string, motivo: string): Promise<boolean> => {
     const salvo = await cacheGet<WeightRow[]>(chaveCacheAnimais(loteId));
     if (!salvo || salvo.data.length === 0) {
       return false;
     }
-    setRows(salvo.data);
+    porNaGrade(salvo.data, loteId);
     toast(
       `📵 ${motivo}: usando a lista salva em ${fmtSalvoEm(salvo.savedAt)}. Os "pesos anteriores" podem estar desatualizados; o que você digitar é enviado quando houver sinal.`,
       { duration: 9000 }
@@ -402,7 +473,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       if (animData && animData.length > 0) {
         const initialRows = await montarLinhas(animData);
         if (seq === animalsSeqRef.current) {
-          setRows(initialRows);
+          porNaGrade(initialRows, loteId);
           cacheSet(chaveCacheAnimais(loteId), initialRows);
         }
       } else if (seq === animalsSeqRef.current) {
@@ -430,6 +501,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     // adiado p/ microtask: evita setState síncrono no effect
     queueMicrotask(() => {
       if (isOpen && activeTenantId) {
+        rascunhoAvisadoRef.current = false;
         fetchLots();
         fetchAnimals('');
         // Auto-switch to smart tab if scale is already connected via ScaleContext
@@ -457,6 +529,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   }, [isOpen, activeFarm, activeTenantId]);
 
   const handleLoteChange = (val: string) => {
+    const digitados = quantasDigitadas(rows);
+    if (digitados > 0) {
+      // Mesma sessão: os pesos voltam sozinhos, sem aviso de recuperação.
+      rascunhoAvisadoRef.current = true;
+      guardarDigitado();
+      toast(
+        `${digitados} animal(is) já preenchidos continuam guardados. Só são salvos os que estão na lista.`,
+        { duration: 6000 }
+      );
+    }
     setSelectedLoteId(val);
     fetchAnimals(val);
   };
@@ -794,6 +876,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     if (!sessaoIdRef.current) {
       sessaoIdRef.current = crypto.randomUUID();
     }
+    guardarDigitado();
     const userId = await usuarioAtualId();
     const castrar = rows.filter((r) => r.castrar && ehCastravel(r));
     const desmamar = rows.filter((r) => r.desmamar);
@@ -852,6 +935,17 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     if (r.completo) {
       // eslint-disable-next-line require-atomic-updates -- a sessão só é zerada depois de gravar tudo
       sessaoIdRef.current = null;
+      // Sai do rascunho o que foi gravado; o de outro lote continua guardado.
+      guardarDigitado(
+        rows.map((x) => ({
+          ...x,
+          newWeight: '',
+          ecc: '',
+          castrar: false,
+          desmamar: false,
+          destinoManual: undefined,
+        }))
+      );
       const soPesagens = r.operacoes.length === 1 && r.operacoes[0].chave === 'PESAGENS';
       if (soPesagens && r.operacoes[0].status === 'fila') {
         toast(
@@ -1102,6 +1196,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       onSubmit={(e) => e.preventDefault()}
       isOpen={isOpen}
       onClose={onClose}
+      dirty={quantasDigitadas(rows) > 0}
       title="Lançamento Rápido em Massa (Modo Curral)"
       subtitle="Selecione o lote ou todos os animais para inserir pesos em série usando navegação por teclado."
       icon={Scale}
@@ -1304,7 +1399,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <button
               type="button"
-              onClick={onClose}
+              {...{ [ATRIBUTO_SAIR]: '' }}
               className="glass-btn secondary"
               style={{
                 padding: '10px 20px',

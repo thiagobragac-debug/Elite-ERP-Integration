@@ -10,6 +10,9 @@ export const useMarcarAlterado = () => useContext(PainelContexto);
 /** Campo marcado com isto tem texto que não dá para aproveitar: o painel não envia enquanto existir. */
 export const ATRIBUTO_CAMPO_INVALIDO = 'data-campo-invalido';
 
+/** Botão "Cancelar" de rodapé próprio: pergunta antes de sair, como Esc e X. */
+export const ATRIBUTO_SAIR = 'data-sair-do-painel';
+
 export interface RascunhoDoPainel {
   /** Grava já o que está na tela (o salvamento automático espera 800 ms). */
   guardar: () => void;
@@ -24,8 +27,8 @@ const rascunhos = new Map<symbol, RascunhoDoPainel>();
 export function registrarPainel(id: symbol): () => void {
   paineis.push(id);
   return () => {
+    // O rascunho é de quem o ligou (useRascunhoNoPainel) e sai junto com ele.
     paineis.splice(paineis.indexOf(id), 1);
-    rascunhos.delete(id);
   };
 }
 

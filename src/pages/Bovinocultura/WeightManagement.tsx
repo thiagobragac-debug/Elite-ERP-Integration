@@ -41,6 +41,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useCepea } from '../../contexts/CepeaContext';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
+import { salvarPesagens } from '../../lib/offlineJobHandlers';
 import { pesagens as pesagensHandler } from '../../hooks/report-handlers/bovinocultura';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { TIPOS_PESAGEM, gmdDoPar } from '../../utils/curral';
@@ -1182,11 +1183,9 @@ export const WeightManagement: React.FC = () => {
         }
         return { data: data[0], isEdit: true, id };
       }
-      const { data, error: insErr } = await supabase.from('pesagens').insert([payload]).select();
-      if (insErr) {
-        throw insErr;
-      }
-      return { data: data?.[0], isEdit: false };
+      // Mesmo caminho do curral: sem sinal fica guardada no aparelho e sobe sozinha.
+      const destino = await salvarPesagens([payload as never]);
+      return { data: undefined, isEdit: false, naFila: destino === 'queued' };
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao salvar pesagem: ${friendlyWeightError(err)}`);
@@ -1244,7 +1243,7 @@ export const WeightManagement: React.FC = () => {
       toast.error('❌ Data da pesagem no futuro. Informe hoje ou uma data passada.');
       throw new Error('Data da pesagem no futuro.');
     }
-    if (dia && formData.animal_id) {
+    if (dia && formData.animal_id && navigator.onLine !== false) {
       const entrada = await buscarEntradaAnimal(formData.animal_id, editId);
       if (entrada && dia < entrada) {
         const msgData = `Data da pesagem (${parseLocalDate(dia)?.toLocaleDateString('pt-BR') ?? dia}) é anterior à entrada do animal na fazenda (${parseLocalDate(entrada)?.toLocaleDateString('pt-BR') ?? entrada}).`;
@@ -1253,12 +1252,17 @@ export const WeightManagement: React.FC = () => {
       }
     }
 
-    if (editId) {
-      await saveWeightMutation.mutateAsync({ payload, id: editId });
-    } else {
-      await saveWeightMutation.mutateAsync({
-        payload: { ...payload, origem: 'MANUAL', ...insertPayload },
+    const r = await saveWeightMutation.mutateAsync(
+      editId
+        ? { payload, id: editId }
+        : { payload: { ...payload, origem: 'MANUAL', ...insertPayload } }
+    );
+    if ('naFila' in r && r.naFila) {
+      toast('Sem sinal: pesagem guardada neste aparelho. Ela sobe sozinha quando o sinal voltar.', {
+        icon: '📵',
+        duration: 7000,
       });
+      return;
     }
     toast.success(editId ? 'Pesagem atualizada.' : 'Pesagem registrada.');
   };

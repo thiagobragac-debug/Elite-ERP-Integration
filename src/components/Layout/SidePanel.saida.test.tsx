@@ -36,6 +36,22 @@ describe('SidePanel: sair com algo digitado', () => {
     sessionStorage.clear();
   });
 
+  it('Cancelar de rodapé próprio também pergunta (pesagem em massa apagava tudo)', () => {
+    render(
+      <Painel
+        dirty
+        customFooter={
+          <button type="button" data-sair-do-painel="">
+            Cancelar
+          </button>
+        }
+      />
+    );
+    fireEvent.click(screen.getByText('Cancelar'));
+    expect(pergunta()).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['Esc', esc],
     ['X', () => fireEvent.click(screen.getByLabelText('Fechar'))],

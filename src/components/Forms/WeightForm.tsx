@@ -475,8 +475,14 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       return;
     }
 
+    // Já trava os botões: com sinal fraco a conferência demora e o segundo toque enviava de novo.
+    setLoading(true);
     // Validação 5: pesagem duplicada no mesmo dia
     try {
+      // Sem sinal não há o que conferir (a consulta tentaria por ~15 s); o servidor confere no envio.
+      if (navigator.onLine === false) {
+        throw new Error('sem rede');
+      }
       let dupQuery = supabase
         .from('pesagens')
         .select('id', { count: 'exact', head: true })
@@ -574,13 +580,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             style: { background: '#0f172a', color: '#f1f5f9', maxWidth: '340px' },
           }
         );
+        setLoading(false);
         return;
       }
     } catch {
       /* noop — não bloqueia o save por falha de verificação */
     }
 
-    setLoading(true);
     try {
       await onSubmit(formData);
     } catch {
