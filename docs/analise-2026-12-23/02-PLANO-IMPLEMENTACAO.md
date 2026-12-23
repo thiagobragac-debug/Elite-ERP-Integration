@@ -212,9 +212,33 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 - Rodada sem nenhum achado: trocar o ângulo e repetir antes de dar por encerrado.
 - Simulação não substitui uso: pôr uma ou duas pessoas da fazenda na rotina real por algumas semanas.
 
-| Data | Lote | Ângulo | Voltou | Novo e grave | Novo e leve |
-| ---- | ---- | ------ | ------ | ------------ | ----------- |
-|      |      |        |        |              |             |
+| Data       | Lote | Ângulo                                                                                       | Voltou | Novo e grave | Novo e leve |
+| ---------- | ---- | -------------------------------------------------------------------------------------------- | ------ | ------------ | ----------- |
+| 23/12/2026 | 6    | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou) | 0      | 5            | 6           |
+
+**Achados da rodada do Lote 6**
+
+Graves, corrigidos (todos com trava automática, menos o 5):
+
+1. Pesagem em massa: "Cancelar", recarregar ou trocar o lote do filtro apagava todos os pesos digitados. Agora ficam guardados no aparelho e voltam (`src/lib/rascunhoPesagem.ts`).
+2. Modo Campo fechava a pesagem mesmo quando o servidor recusava parte: a pessoa não via a recusa.
+3. Campo de texto livre lia "5.000" como 5 em dinheiro, peso, estoque e medidor (indenização, adiantamento, multa, preço de hedge, limite de compra sem pedido, devolução, requisição, desmama, romaneio). Leitor único: `numeroBr`.
+4. Frota sem sinal: com a memória do aparelho cheia, dizia "guardado" e perdia o registro.
+5. Frota sem sinal: depois de guardar um abastecimento, o próximo já abria com os mesmos litros e leitura.
+
+Leves, corrigidos:
+
+1. Modo Campo em branco para o administrador do sistema, que não tem fazenda. Agora explica, e todas as telas avisam que nenhum cliente está aberto.
+2. Pesagem individual sem sinal esperava 14 segundos e falhava. Agora fica guardada no aparelho.
+3. Bezerra recém-nascida aparecia em "Qual matriz pariu?".
+4. Animal com baixa à espera de sinal continuava na lista e podia ser baixado de novo.
+5. Frota no campo sem sinal abria sem máquinas nem última leitura.
+
+Leve, anotado como melhoria:
+
+1. No Modo Campo, "Voltar" em Nasceu descarta o que foi digitado sem perguntar.
+
+Não testado na tela: frota (o plano da conta ZZ não libera o módulo; coberto por teste automático só no aviso de memória cheia) e o aviso do administrador do sistema (exige a verificação em duas etapas da conta real; coberto por teste automático só no Modo Campo).
 
 ## Ordem e paralelismo
 
