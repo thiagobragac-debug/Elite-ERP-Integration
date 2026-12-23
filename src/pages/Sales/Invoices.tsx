@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { avisoSemCustoOrigem } from '../../utils/valorImplantacao';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import { OutputInvoiceForm } from '../../components/Forms/OutputInvoiceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -852,16 +853,16 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
       if (inv.romaneio_id) {
         const { data: mg } = await supabase.rpc('margem_romaneio', { p_romaneio: inv.romaneio_id });
         if (mg && Number(mg.animais) > 0) {
-          const semCusto = Number(mg.animais_sem_custo || 0);
+          const semOrigem = avisoSemCustoOrigem(mg.animais_sem_origem, mg.animais_vendidos);
           itens.push({
             id: 'margem-gado',
             date: inv.data_emissao,
             title: `Margem sobre o custo de aquisição: ${mg.margem_pct ?? '—'}%`,
             subtitle: `Receita ${brl(mg.receita)} − custo de aquisição ${brl(mg.custo_aquisicao)} (${mg.animais} cab.)${
-              semCusto > 0 ? ` • ${semCusto} animal(is) sem custo cadastrado` : ''
+              semOrigem ? ` • ${semOrigem}` : ''
             }`,
             value: brl(mg.margem),
-            status: Number(mg.margem) >= 0 && semCusto === 0 ? 'success' : 'warning',
+            status: Number(mg.margem) >= 0 && !semOrigem ? 'success' : 'warning',
           });
           // Custo total do motor único (aquisição + nutrição + sanidade + maquinário/frete + outros), o mesmo
           // do painel e do dossiê do animal; vale antes e depois de concluir o romaneio.

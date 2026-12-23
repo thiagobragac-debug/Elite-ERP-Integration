@@ -5,6 +5,7 @@ import { HandCoins, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfigFiscal } from '../../../hooks/useConfigFiscal';
 import { supabase } from '../../../lib/supabase';
+import { AvisoCustoOrigem } from './AvisoCustoOrigem';
 import { useTenant } from '../../../contexts/TenantContext';
 import { TIPO_DESTINO_LABEL, formatarDataBR } from '../../../utils/romaneio';
 import {
@@ -1340,6 +1341,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               {animais > 0 ? ` · ${brl(resultado.liquido / animais)} por cabeça` : ''}
             </span>
           )}
+          <AvisoCustoOrigem romaneioId={romaneio.id} />
         </div>
 
         <div style={campo}>

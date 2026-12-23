@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Download, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { avisoSemCustoOrigem } from '../../utils/valorImplantacao';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -85,6 +86,31 @@ export const Dre: React.FC = () => {
       return (linhas || []) as LinhaServidorDre[];
     },
   });
+
+  // V-11: animal vendido sem custo de origem deixa o resultado maior do que é
+  const { data: origem } = useQuery({
+    queryKey: ['vendas_sem_custo_origem', activeTenantId, activeFarmId, inicio, fim],
+    enabled:
+      !!activeTenantId &&
+      periodoValido &&
+      regime === 'COMPETENCIA' &&
+      (!centro || centro.toLowerCase() === 'bovinocultura'),
+    queryFn: async () => {
+      const { data: r, error: erro } = await supabase.rpc(
+        'vendas_sem_custo_origem' as never,
+        {
+          p_inicio: inicio,
+          p_fim: fim,
+          p_fazenda: activeFarmId || null,
+        } as never
+      );
+      if (erro) {
+        throw erro;
+      }
+      return r as unknown as { vendidos: number; sem_custo: number };
+    },
+  });
+  const avisoOrigem = avisoSemCustoOrigem(origem?.sem_custo, origem?.vendidos);
 
   const dre = useMemo(
     () => (periodoValido ? montarDre(data || [], inicio, fim, regime, economico || []) : null),
@@ -282,6 +308,12 @@ export const Dre: React.FC = () => {
               periodLabel="No período"
             />
           </div>
+
+          {avisoOrigem && !caixa && (
+            <p role="status" style={{ fontSize: 13, color: '#b45309', margin: '0 0 16px' }}>
+              Atenção: {avisoOrigem} Informe o valor na ficha de cada animal, em Origem.
+            </p>
+          )}
 
           {dre.qtdSemCategoria > 0 && (
             <div

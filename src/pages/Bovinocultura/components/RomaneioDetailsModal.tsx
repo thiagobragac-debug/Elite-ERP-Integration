@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { AvisoCustoOrigem } from './AvisoCustoOrigem';
 import {
   Clock,
   FileText,
@@ -639,6 +640,8 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
             </div>
           </div>
         </div>
+
+        {romaneio.tipo_destino !== 'TRANSFERENCIA' && <AvisoCustoOrigem romaneioId={romaneio.id} />}
 
         {/* Animais Carregados */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
