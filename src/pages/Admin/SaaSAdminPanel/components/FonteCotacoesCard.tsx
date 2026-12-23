@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { confirmar } from '../../../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../../lib/supabase';
@@ -190,12 +191,12 @@ export const FonteCotacoesCard: React.FC = () => {
           type="button"
           className="glass-btn secondary"
           disabled={salvar.isPending}
-          onClick={() => {
+          onClick={async () => {
             if (
               !s.coleta_ativa ||
-              window.confirm(
+              (await confirmar(
                 'Desligar a coleta? As cotações do CEPEA somem para todos os clientes e cada um passa a ver só os preços que lançar.'
-              )
+              ))
             ) {
               salvar.mutate(!s.coleta_ativa);
             }

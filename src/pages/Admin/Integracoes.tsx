@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import toast from 'react-hot-toast';
 import { Copy, KeyRound, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -55,7 +56,7 @@ export const Integracoes: React.FC = () => {
   };
 
   const revogar = async (id: string) => {
-    if (!window.confirm('Revogar esta chave? Quem a usa deixa de ter acesso imediatamente.')) {
+    if (!(await confirmar('Revogar esta chave? Quem a usa deixa de ter acesso imediatamente.'))) {
       return;
     }
     const { error } = await supabase.rpc('api_key_revogar', { p_id: id });

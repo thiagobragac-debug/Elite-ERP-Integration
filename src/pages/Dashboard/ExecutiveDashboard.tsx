@@ -141,12 +141,10 @@ export const ExecutiveDashboard: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Dashboard', href: '/painel' },
-              { label: isGlobalMode ? 'Centro de Comando Global' : 'Centro de Comando' },
+              { label: isGlobalMode ? 'Painel de todas as fazendas' : 'Painel' },
             ]}
           />
-          <h1 className="page-title">
-            {isGlobalMode ? 'Centro de Comando Global' : 'Centro de Comando'}
-          </h1>
+          <h1 className="page-title">{isGlobalMode ? 'Painel de todas as fazendas' : 'Painel'}</h1>
           <p className="page-subtitle">
             {nomeFazenda ? `${nomeFazenda} · ` : ''}Visão consolidada da operação e do que precisa
             de atenção hoje.

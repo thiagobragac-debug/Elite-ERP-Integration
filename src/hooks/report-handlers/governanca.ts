@@ -33,7 +33,7 @@ export const auditLogs: ReportHandler = async (
     let query = supabase
       .from('audit_logs')
       .select(
-        'id, action, entity, entity_id, description, created_at, user_id, old_data, new_data',
+        'id, action, entity, entity_id, description, created_at, user_id, user_email, old_data, new_data',
         { count: 'exact' }
       )
       .eq('tenant_id', tenantId)
@@ -127,6 +127,19 @@ export const auditLogs: ReportHandler = async (
       return partes.length > 0 ? `${verbo}: ${partes.join(' · ')}` : l.description || verbo;
     };
 
+    // Autor real: nome do perfil, senão o e-mail gravado no log; sem usuário é rotina do sistema.
+    const autorIds = [...new Set(logs.map((l: any) => l.user_id).filter(Boolean))] as string[];
+    const nomePorUsuario = new Map<string, string>();
+    if (autorIds.length > 0) {
+      const { data: perfis } = await supabase
+        .from('profiles')
+        .select('id, full_name')
+        .in('id', autorIds);
+      (perfis || []).forEach(
+        (p: any) => p.full_name && nomePorUsuario.set(p.id, String(p.full_name))
+      );
+    }
+
     const inserts = logs.filter((l) => l.action === 'INSERT').length;
     const deletes = logs.filter((l) => l.action === 'DELETE').length;
     const integrity = Math.max(0, 100 - deletes * 5);
@@ -138,7 +151,7 @@ export const auditLogs: ReportHandler = async (
         table_name: l.entity,
         action: l.action,
         timestamp: l.created_at,
-        user_name: 'Usuário Tauze',
+        user_name: nomePorUsuario.get((l as any).user_id) || (l as any).user_email || 'Sistema',
         description: descricaoDe(l),
         old_data: l.old_data,
         new_data: l.new_data,
@@ -148,20 +161,6 @@ export const auditLogs: ReportHandler = async (
       })),
       columns,
       stats: [
-        {
-          label: 'Integridade Audit',
-          subtitle: _lastLogDate
-            ? `Último evento em ${_lastLogDate}`
-            : `Verificado em ${todayBR()}`,
-          sparkline: buildSparkline(logs, 'created_at', null),
-          value: count !== null ? `${integrity}%` : '---',
-          icon: Shield,
-          color: 'hsl(var(--brand))',
-          progress: count !== null ? integrity : 0,
-          change: integrity === 100 ? 'Sem exclusões' : 'Exclusões detectadas',
-          trend: 'neutral' as const,
-          periodLabel: 'Fidelity Score',
-        },
         {
           label: 'Atividade (24h)',
           subtitle: _lastLogDate ? `Última atividade: ${_lastLogDate}` : 'Sem atividade recente',

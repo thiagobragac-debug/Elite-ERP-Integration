@@ -1,4 +1,5 @@
 import React from 'react';
+import { confirmar } from '../../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -51,8 +52,8 @@ export const SeloLcdpr: React.FC<{ ano: number; tenantId?: string | null }> = ({
         type="button"
         className="glass-btn secondary"
         disabled={selar.isPending}
-        onClick={() => {
-          if (window.confirm(`Registrar que o LCDPR ${ano} foi entregue com os dados atuais?`)) {
+        onClick={async () => {
+          if (await confirmar(`Registrar que o LCDPR ${ano} foi entregue com os dados atuais?`)) {
             selar.mutate();
           }
         }}

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fuel, Gauge, Timer } from 'lucide-react';
@@ -183,7 +184,7 @@ export const CampoFrota: React.FC = () => {
       let { data, error, status } = await supabase.rpc('registrar_abastecimento', { payload });
       if (error && String(error.message).includes('COMBUSTIVEL_DIVERGENTE')) {
         const aviso = String(error.message).replace(/^.*COMBUSTIVEL_DIVERGENTE:\s*/, '');
-        if (!window.confirm(aviso)) {
+        if (!(await confirmar(aviso))) {
           return;
         }
         ({ data, error, status } = await supabase.rpc('registrar_abastecimento', {

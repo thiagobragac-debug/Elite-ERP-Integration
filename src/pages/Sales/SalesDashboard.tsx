@@ -487,13 +487,10 @@ export const SalesDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Venda & CRM', href: '/vendas/dashboard' },
-              { label: 'Intelligence Hub' },
-            ]}
+            paths={[{ label: 'Venda & CRM', href: '/vendas/dashboard' }, { label: 'Painel' }]}
           />
 
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel</h1>
           <p className="page-subtitle">
             Visão executiva da performance de vendas, saúde da carteira e auditoria de margens.
           </p>

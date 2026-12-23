@@ -22,6 +22,7 @@
  */
 
 import React from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { useOfflineSync } from '../../contexts/OfflineSyncContext';
 import { WifiOff, RefreshCw, Trash2 } from 'lucide-react';
 
@@ -117,8 +118,10 @@ export const OfflineSyncManager: React.FC = () => {
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold">Operações Pendentes ({queuedOperations.length})</h3>
         <button
-          onClick={() => {
-            if (confirm(`Descartar todas as ${queuedOperations.length} operações pendentes?`)) {
+          onClick={async () => {
+            if (
+              await confirmar(`Descartar todas as ${queuedOperations.length} operações pendentes?`)
+            ) {
               clearQueue();
             }
           }}
@@ -161,8 +164,8 @@ export const OfflineSyncManager: React.FC = () => {
                 </button>
               )}
               <button
-                onClick={() => {
-                  if (confirm('Descartar esta operação?')) {
+                onClick={async () => {
+                  if (await confirmar('Descartar esta operação?')) {
                     discardOperation(operation.id);
                   }
                 }}

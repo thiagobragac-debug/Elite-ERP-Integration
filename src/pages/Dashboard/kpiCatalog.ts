@@ -409,7 +409,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura', 'Financeiro & Banco'],
     financeiro: true,
     href: '/bovinocultura/dashboard',
-    hint: 'Abrir Intelligence Hub',
+    hint: 'Abrir o painel',
     build: ({ d }) => {
       const c = d.custeio;
       if (!c || c.sem_permissao) {

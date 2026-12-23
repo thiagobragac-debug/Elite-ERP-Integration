@@ -32,6 +32,10 @@ const telasDoCatalogo = (): Set<string> =>
 
 const variantesDoNome = (nome: string): string[] => {
   const base = [nome, ...(NOMES_ALTERNATIVOS_DA_TELA[nome] || [])];
+  // o menu diz "Painel"; o catálogo e os planos gravados seguem com "Intelligence Hub"
+  if (nome.endsWith(':Painel')) {
+    base.push(nome.replace(/:Painel$/, ':Intelligence Hub'));
+  }
   return base.flatMap((n) => [n, comAliasDeModulo(n)].filter((x): x is string => !!x));
 };
 

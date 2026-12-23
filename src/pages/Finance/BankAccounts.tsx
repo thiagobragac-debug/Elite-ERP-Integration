@@ -792,10 +792,10 @@ export const BankAccounts: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Financeiro', href: '/financeiro/intelligence' },
-              { label: 'Contas Bancária' },
+              { label: 'Contas Bancárias' },
             ]}
           />
-          <h1 className="page-title">Contas Bancária</h1>
+          <h1 className="page-title">Contas Bancárias</h1>
           <p className="page-subtitle" style={{ marginTop: '8px' }}>
             Centralização de saldos bancários, monitoramento de custódia e controle de liquidez.
           </p>

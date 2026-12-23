@@ -24,7 +24,7 @@ interface SecurityTabProps {
   setTerminalSeverity: (severity: 'ALL' | 'INFO' | 'WARN' | 'CRITICAL') => void;
   isTerminalRunning: boolean;
   setIsTerminalRunning: (running: boolean) => void;
-  handleMitigateAnomaly: (id: string, action: 'dismiss' | 'block' | 'suspend') => Promise<void>;
+  handleMitigateAnomaly: (id: string) => Promise<void>;
 }
 
 export const SecurityTab: React.FC<SecurityTabProps> = ({
@@ -483,7 +483,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
                     <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                       <button
                         type="button"
-                        onClick={() => handleMitigateAnomaly(anom.id, 'dismiss')}
+                        onClick={() => handleMitigateAnomaly(anom.id)}
                         style={{
                           background: 'var(--bg-main)',
                           border: '1px solid var(--border)',
@@ -503,34 +503,6 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
                         }}
                       >
                         Ignorar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleMitigateAnomaly(
-                            anom.id,
-                            anom.severity === 'CRITICAL' ? 'block' : 'suspend'
-                          )
-                        }
-                        style={{
-                          background: anom.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b',
-                          border: 'none',
-                          color: '#fff',
-                          padding: '4px 10px',
-                          borderRadius: '6px',
-                          fontSize: '0.65rem',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          transition: 'opacity 0.2s',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.opacity = '0.9';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.opacity = '1';
-                        }}
-                      >
-                        {anom.severity === 'CRITICAL' ? 'Bloquear IP' : 'Suspender Conta'}
                       </button>
                     </div>
                   </motion.div>

@@ -843,76 +843,9 @@ export const SystemSettingsTab: React.FC<{
                 <section className="settings-panel">
                   <div className="panel-header">
                     <Shield size={18} />
-                    <h3>Controle de Integridade</h3>
-                  </div>
-                  <div className="switch-list">
-                    <div className="premium-switch">
-                      <div className="info">
-                        <span className="t">Trava de Período Fiscal</span>
-                        <span className="d">Impedir edições em registros com mais de 30 dias.</span>
-                      </div>
-                      <div className="toggle-box active" />
-                    </div>
-                    <div className="premium-switch">
-                      <div className="info">
-                        <div className="premium-switch">
-                          <div className="info">
-                            <span className="t">Bloqueio de Carência (Sanidade)</span>
-                            <span className="d">
-                              Bloquear embarque de animais em período de carência.
-                            </span>
-                          </div>
-                          <div
-                            className={`toggle-box ${bloquearCarencia ? 'active' : ''}`}
-                            onClick={toggleBloquearCarencia}
-                          />
-                        </div>
-                        <span className="t">Validação de CNPJ Sefaz</span>
-                        <span className="d">
-                          Verificação automática em tempo real de fornecedores.
-                        </span>
-                      </div>
-                      <div className="toggle-box active" />
-                    </div>
-                  </div>
-                </section>
-
-                <section className="settings-panel">
-                  <div className="panel-header">
-                    <DollarSign size={18} />
-                    <h3>Políticas Financeiras</h3>
-                  </div>
-                  <div className="field-group">
-                    <div className="tauze-field">
-                      <label>Alçada de Aprovação (R$)</label>
-                      <input type="number" defaultValue="5000" />
-                    </div>
-                    <div className="premium-switch">
-                      <div className="info">
-                        <span className="t">Cálculo de Impostos Auto</span>
-                        <span className="d">Aplicar regras fiscais padrão do estado.</span>
-                      </div>
-                      <div className="toggle-box active" />
-                    </div>
-                  </div>
-                </section>
-
-                <section className="settings-panel">
-                  <div className="panel-header">
-                    <LayoutGrid size={18} />
                     <h3>Regras Operacionais</h3>
                   </div>
-                  <div className="field-group">
-                    <div className="tauze-field">
-                      <label>Buffer de Estoque Global (%)</label>
-                      <input type="number" defaultValue="10" />
-                    </div>
-                    <div className="tauze-field">
-                      <label>Tolerância de Pesagem (%)</label>
-                      <input type="number" defaultValue="2" />
-                    </div>
-                  </div>
-                  <div className="switch-list" style={{ marginTop: '16px' }}>
+                  <div className="switch-list">
                     <div className="premium-switch">
                       <div className="info">
                         <span className="t">Bloquear Embarque em Carência</span>
@@ -923,7 +856,7 @@ export const SystemSettingsTab: React.FC<{
                       </div>
                       <div
                         className={`toggle-box ${bloquearCarencia ? 'active' : ''}`}
-                        onClick={() => setBloquearCarencia(!bloquearCarencia)}
+                        onClick={toggleBloquearCarencia}
                       />
                     </div>
                   </div>
@@ -1103,7 +1036,7 @@ export const SystemSettingsTab: React.FC<{
                         <DollarSign size={16} />
                       </div>
                       <div className="p-info">
-                        <span className="t">CFO Intelligence Hub</span>
+                        <span className="t">Painel financeiro</span>
                         <span className="d">Métricas avançadas de tesouraria.</span>
                       </div>
                     </button>
@@ -1184,7 +1117,7 @@ export const SystemSettingsTab: React.FC<{
                 <div className="studio-preview">
                   <div className="panel-header">
                     <Monitor size={18} />
-                    <h3>Preview do Centro de Comando</h3>
+                    <h3>Prévia do painel</h3>
                   </div>
                   <div className="visual-canvas-preview">
                     <div className="modern-section-header" style={{ marginBottom: '12px' }}>

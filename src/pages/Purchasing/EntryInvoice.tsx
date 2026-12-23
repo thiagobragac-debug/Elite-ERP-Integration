@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -601,9 +602,9 @@ export const EntryInvoice: React.FC = () => {
       if (
         /DIVERGENCIA_PEDIDO/.test(texto) &&
         can('compras', 'approve') &&
-        window.confirm(
+        (await confirmar(
           `A nota diverge do pedido:\n${texto.replace(/^.*DIVERGENCIA_PEDIDO:\s*/, '')}\n\nLançar com divergência? Ela fica registrada com o seu nome.`
-        )
+        ))
       ) {
         await saveInvoiceMutation.mutateAsync({ ...data, aceitar_divergencias: true });
         return;

@@ -236,7 +236,7 @@ export const Reports: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => navigate('/bi')}>
             <PieChart size={18} />
-            CENTRAL DE BI
+            RELATÓRIOS
           </button>
         </div>
       </header>

@@ -66,7 +66,7 @@ export const menuItems: NavItem[] = [
     permission: 'admin',
     subItems: [
       {
-        title: 'Intelligence Hub',
+        title: 'Painel',
         href: '/admin/intelligence',
         permission: 'admin_users',
         anyOf: ['admin_users', 'admin_config'],
@@ -176,7 +176,7 @@ export const menuItems: NavItem[] = [
     icon: ShoppingCart,
     permission: 'compras',
     subItems: [
-      { title: 'Intelligence Hub', href: '/compras/dashboard' },
+      { title: 'Painel', href: '/compras/dashboard' },
       { title: 'Fornecedores', href: '/compras/fornecedores', permission: 'compras_fornecedores' },
       {
         title: 'Solicitações de Compra',
@@ -193,7 +193,7 @@ export const menuItems: NavItem[] = [
     icon: TrendingUp,
     permission: 'comercial',
     subItems: [
-      { title: 'Intelligence Hub', href: '/vendas/dashboard' },
+      { title: 'Painel', href: '/vendas/dashboard' },
       { title: 'Clientes', href: '/vendas/parceiros', permission: 'comercial_clientes' },
       { title: 'Pedidos de Venda', href: '/vendas/pedido', permission: 'comercial_pedidos' },
       { title: 'Contratos & Hedge', href: '/vendas/contrato', permission: 'comercial_pedidos' },
@@ -205,7 +205,7 @@ export const menuItems: NavItem[] = [
     icon: Package,
     permission: 'logistica',
     subItems: [
-      { title: 'Intelligence Hub', href: '/estoque/dashboard' },
+      { title: 'Painel', href: '/estoque/dashboard' },
       { title: 'Insumos e Serviços', href: '/estoque/insumo', permission: 'logistica_armazens' },
       { title: 'Depósitos', href: '/estoque/deposito', permission: 'logistica_armazens' },
       { title: 'Movimentações', href: '/estoque/movimentacao' },
@@ -224,13 +224,13 @@ export const menuItems: NavItem[] = [
     permission: 'financeiro',
     subItems: [
       {
-        title: 'Intelligence Hub',
+        title: 'Painel',
         href: '/financeiro/intelligence',
         permission: 'financeiro_dashboard',
       },
       { title: 'Fluxo de Caixa', href: '/financeiro/fluxo' },
       { title: 'Resultado (DRE)', href: '/financeiro/dre' },
-      { title: 'Contas Bancária', href: '/financeiro/contas', permission: 'financeiro_bancos' },
+      { title: 'Contas Bancárias', href: '/financeiro/contas', permission: 'financeiro_bancos' },
       { title: 'Contas a Pagar', href: '/financeiro/pagar', permission: 'financeiro_operacoes' },
       {
         title: 'Contas a Receber',
@@ -243,7 +243,7 @@ export const menuItems: NavItem[] = [
         permission: 'financeiro_operacoes',
       },
       {
-        title: 'Conciliações Bancária',
+        title: 'Conciliação Bancária',
         href: '/financeiro/conciliacao',
         permission: 'financeiro_bancos',
       },

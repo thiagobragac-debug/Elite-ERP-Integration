@@ -218,42 +218,21 @@ export function useUserManagementState() {
     return () => clearInterval(interval);
   }, [isTerminalRunning, activeFarm]);
 
-  const handleMitigateAnomaly = async (id: string, action: 'block' | 'suspend' | 'dismiss') => {
+  const handleMitigateAnomaly = async (id: string) => {
     const anom = anomalies.find((a) => a.id === id);
     if (!anom) {
       return;
     }
     setAnomalies((prev) => prev.filter((a) => a.id !== id));
 
-    let actionText = '';
-    try {
-      if (action === 'block') {
-        actionText = `Bloqueio de IP concluído para ${anom?.user || 'usuário'}.`;
-        if (anom.ip_address) {
-          await supabase.rpc('block_ip_address', {
-            p_ip_address: anom.ip_address,
-            p_reason: `Ameaça detectada: ${anom.title}`,
-          });
-        }
-      } else if (action === 'suspend') {
-        actionText = `Conta do usuário ${anom?.user} suspensa temporariamente.`;
-        if (anom.user_id) {
-          await supabase.rpc('suspend_user_account', {
-            p_user_id: anom.user_id,
-            p_action: 'suspend',
-          });
-        }
-      } else {
-        actionText = `Alerta de anomalia de ${anom?.user} ignorado pelo administrador.`;
-      }
-    } catch (err) {
-      console.error('Erro ao mitigar anomalia:', err);
-    }
+    // Bloquear IP e suspender conta são só da operação do SaaS; aqui o alerta apenas é dispensado
+    // (quem precisa tirar o acesso desativa o usuário na aba Usuários).
+    const actionText = `Alerta de anomalia de ${anom.user} ignorado pelo administrador.`;
 
     const newLog = {
       id: Math.random().toString(),
       date: new Date().toISOString(),
-      type: action === 'dismiss' ? 'INFO' : 'CRITICAL',
+      type: 'INFO',
       msg: `System Guard: ${actionText}`,
       user: userProfile?.full_name || 'ADMIN',
       ip: '127.0.0.1',
@@ -266,12 +245,7 @@ export function useUserManagementState() {
     if (activeTenantId) {
       try {
         const { error } = await supabase.rpc('registrar_auditoria', {
-          p_action:
-            action === 'dismiss'
-              ? 'SECURITY_DISMISS'
-              : action === 'block'
-                ? 'SECURITY_BLOCK'
-                : 'SECURITY_SUSPEND',
+          p_action: 'SECURITY_DISMISS',
           p_entity: 'system_guard',
           p_entity_id: anom?.id && /^[0-9a-fA-F-]{36}$/.test(anom.id) ? anom.id : null,
           p_description: `System Guard: ${actionText} Alvo: ${anom?.user || 'Desconhecido'}`,
@@ -387,40 +361,14 @@ export function useUserManagementState() {
 
       setStats([
         {
-          label: 'Licenças Ativas',
-          value: `${totalUsers}/25`,
+          label: 'Usuários',
+          value: String(totalUsers),
           icon: Users,
           color: '#10b981',
-          progress: totalUsers > 0 ? (totalUsers / 25) * 100 : 0,
-          change: 'Plano Enterprise',
-          periodLabel: 'Consumo de Seats',
-          sparkline:
-            totalUsers > 0
-              ? [
-                  {
-                    value: Math.max(1, totalUsers - 5),
-                    label: `${Math.max(1, totalUsers - 5)} users`,
-                  },
-                  {
-                    value: Math.max(1, totalUsers - 4),
-                    label: `${Math.max(1, totalUsers - 4)} users`,
-                  },
-                  {
-                    value: Math.max(1, totalUsers - 3),
-                    label: `${Math.max(1, totalUsers - 3)} users`,
-                  },
-                  {
-                    value: Math.max(1, totalUsers - 2),
-                    label: `${Math.max(1, totalUsers - 2)} users`,
-                  },
-                  {
-                    value: Math.max(1, totalUsers - 1),
-                    label: `${Math.max(1, totalUsers - 1)} users`,
-                  },
-                  { value: totalUsers, label: `${totalUsers} users` },
-                  { value: totalUsers, label: `Hoje: ${totalUsers}/25` },
-                ]
-              : [],
+          progress: 100,
+          change: 'cadastrados',
+          periodLabel: 'Na empresa',
+          sparkline: [],
         },
         {
           label: 'Acessos Hoje',

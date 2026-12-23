@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { perguntar } from '../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
@@ -121,7 +122,7 @@ export const RequisicoesMateriais: React.FC = () => {
       const { data, error } = recusar
         ? await supabase.rpc('recusar_requisicao_estoque', {
             p_id: id,
-            p_motivo: window.prompt('Motivo da recusa:') || '',
+            p_motivo: (await perguntar('Motivo da recusa:')) || '',
           })
         : await supabase.rpc('atender_requisicao_estoque', {
             p_id: id,

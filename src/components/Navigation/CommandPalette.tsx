@@ -176,7 +176,7 @@ const COMMANDS: CommandItem[] = [
   // Dashboard
   {
     id: 'dashboard',
-    title: 'Dashboard Executivo',
+    title: 'Painel',
     icon: LayoutDashboard,
     path: '/painel',
     category: 'Navegação Principal',
@@ -186,7 +186,7 @@ const COMMANDS: CommandItem[] = [
   // Administração
   {
     id: 'admin-intelligence',
-    title: 'Intelligence Hub',
+    title: 'Painel da administração',
     icon: Settings,
     path: '/admin/intelligence',
     category: 'Administração',
@@ -596,7 +596,7 @@ const COMMANDS: CommandItem[] = [
   },
   {
     id: 'fin-contas',
-    title: 'Contas Bancária',
+    title: 'Contas Bancárias',
     icon: Building2,
     path: '/financeiro/contas',
     category: 'Financeiro',
@@ -624,7 +624,7 @@ const COMMANDS: CommandItem[] = [
   },
   {
     id: 'fin-conciliacao',
-    title: 'Conciliações Bancária',
+    title: 'Conciliação Bancária',
     icon: FileText,
     path: '/financeiro/conciliacao',
     category: 'Financeiro',

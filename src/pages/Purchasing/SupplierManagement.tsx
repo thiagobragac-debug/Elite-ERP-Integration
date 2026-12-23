@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { useSearchParams } from 'react-router-dom';
@@ -523,7 +524,7 @@ export const SupplierManagement: React.FC = () => {
               nomeAtual && nomeAtual !== nomeNovo
                 ? `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (cliente). Ao continuar, ele também vira fornecedor e o nome passa para "${nomeNovo}". Continuar?`
                 : `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (cliente). Ao continuar, ele também vira fornecedor. Continuar?`;
-            if (!window.confirm(aviso)) {
+            if (!(await confirmar(aviso))) {
               throw new Error('Cadastro não unificado: nada foi alterado.');
             }
 

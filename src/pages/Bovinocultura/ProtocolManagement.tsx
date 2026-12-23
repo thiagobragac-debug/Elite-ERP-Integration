@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { perguntar } from '../../lib/dialogos';
 import { useNavigate } from 'react-router-dom';
 import {
   FlaskConical,
@@ -183,19 +184,19 @@ export const ProtocolManagement: React.FC<{
     try {
       let resp = responsaveis[0];
       if (!resp) {
-        const nome = window.prompt(
+        const nome = await perguntar(
           'Nenhum responsável técnico cadastrado. Nome do médico-veterinário responsável:'
         );
         if (!nome) {
           return;
         }
-        const crmv = window.prompt('Registro profissional (ex.: CRMV-SP 12345):') || '';
+        const crmv = (await perguntar('Registro profissional (ex.: CRMV-SP 12345):')) || '';
         await cadastrarResponsavel(nome, crmv);
         toast.success('Responsável técnico cadastrado. Clique de novo em "Registrar revisão".');
         return;
       }
       if (responsaveis.length > 1) {
-        const escolha = window.prompt(
+        const escolha = await perguntar(
           `Quem revisou? Digite o número:\n${responsaveis.map((r, i) => `${i + 1} - ${r.nome}`).join('\n')}`
         );
         resp = responsaveis[Number(escolha) - 1];
@@ -552,7 +553,7 @@ export const ProtocolManagement: React.FC<{
   const handleCancel = async (id: string) => {
     // REP-15: o motivo do cancelamento é obrigatório (a RPC já o gravava, mas a tela nunca perguntava).
     const motivo = (
-      window.prompt('Motivo do cancelamento do protocolo (obrigatório):') ?? ''
+      (await perguntar('Motivo do cancelamento do protocolo (obrigatório):')) ?? ''
     ).trim();
     if (!motivo) {
       toast.error('Informe o motivo para cancelar o protocolo.');

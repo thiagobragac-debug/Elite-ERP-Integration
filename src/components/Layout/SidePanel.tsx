@@ -59,6 +59,45 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // O foco entra no painel ao abrir e volta para onde estava ao fechar.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const antes = document.activeElement as HTMLElement | null;
+    const painel = panelRef.current;
+    if (painel && !painel.contains(document.activeElement)) {
+      painel.focus();
+    }
+    return () => antes?.focus?.();
+  }, [isOpen]);
+
+  // Tab não sai do painel para a tela de trás.
+  const prenderTab = (e: React.KeyboardEvent) => {
+    const painel = panelRef.current;
+    if (e.key !== 'Tab' || !painel || !painel.contains(e.target as Node)) {
+      return;
+    }
+    const itens = [
+      ...painel.querySelectorAll<HTMLElement>(
+        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      ),
+    ].filter((el) => !el.matches(':disabled'));
+    if (itens.length === 0) {
+      return;
+    }
+    const primeiro = itens[0];
+    const ultimo = itens[itens.length - 1];
+    const atual = document.activeElement;
+    if (e.shiftKey && (atual === primeiro || atual === painel)) {
+      e.preventDefault();
+      ultimo.focus();
+    } else if (!e.shiftKey && atual === ultimo) {
+      e.preventDefault();
+      primeiro.focus();
+    }
+  };
+
   // Prevent background scrolling when open
   useEffect(() => {
     if (isOpen) {
@@ -194,6 +233,11 @@ export const SidePanel: React.FC<SidePanelProps> = ({
 
       <div
         ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        onKeyDown={prenderTab}
         className="tauze-sidepanel-container"
         style={{ width: actualWidth, maxWidth: '100vw' }}
         onClick={(e) => e.stopPropagation()}

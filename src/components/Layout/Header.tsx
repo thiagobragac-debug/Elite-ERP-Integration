@@ -1,16 +1,5 @@
 import React from 'react';
-import {
-  Search,
-  Bell,
-  HelpCircle,
-  LogOut,
-  Sun,
-  Moon,
-  GitBranch,
-  User,
-  Maximize2,
-  Menu,
-} from 'lucide-react';
+import { Search, Bell, HelpCircle, LogOut, Sun, Moon, User, Maximize2, Menu } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -105,13 +94,6 @@ export const Header: React.FC<HeaderProps> = ({
       <CepeaBadge />
 
       <div className="header-actions">
-        {(location.pathname.startsWith('/admin') || location.pathname.startsWith('/saas')) && (
-          <div className="sync-status" title="GitHub Sincronizado (Tauze v5.0 Cloud)">
-            <GitBranch size={18} />
-            <div className="status-dot-pulse" />
-          </div>
-        )}
-
         <button
           className="action-btn"
           onClick={toggleTheme}

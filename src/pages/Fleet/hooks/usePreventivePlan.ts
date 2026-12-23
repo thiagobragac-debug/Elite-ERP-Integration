@@ -1,4 +1,5 @@
 import { ultimaDataDoPlano, ultimoMedidorDoPlano } from '../utils/planoPadrao';
+import { confirmar } from '../../../lib/dialogos';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -176,9 +177,9 @@ export const usePreventivePlan = () => {
         itens.filter((i) => i.maquina_id === maquinaId).map((i) => i.descricao.trim().toLowerCase())
       );
       // FRO-14: máquina com uso acumulado não pode nascer "em dia" sem ninguém ter conferido.
-      const vencido = !window.confirm(
+      const vencido = !(await confirmar(
         `Os serviços do plano padrão de "${maq.nome}" foram feitos recentemente?\n\nOK = sim, contar a partir de hoje.\nCancelar = não sei: considerar vencidos.`
-      );
+      ));
       const novos = PLANO_PADRAO[usaKm(maq.tipo_medidor) ? 'km' : 'h']
         .filter((p) => !ja.has(p.descricao.toLowerCase()))
         .map((p) => ({

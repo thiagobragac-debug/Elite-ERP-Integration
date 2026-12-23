@@ -759,7 +759,7 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   }}
                 >
                   <Link
-                    to="/login"
+                    to="/cadastro"
                     style={{
                       fontSize: 13,
                       fontWeight: 800,

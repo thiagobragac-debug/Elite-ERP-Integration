@@ -37,8 +37,15 @@ const ACOMPANHAM_O_MODULO = new Set([
 // o menu usa o singular; o catálogo, o plural (planModules.ts trata como a mesma tela)
 const MESMA_TELA_COM_OUTRO_NOME = new Set([
   'Bovinocultura:Painel do rebanho', // PNL-06: rótulo novo; o id do catálogo segue 'Intelligence Hub'
-  'Financeiro & Banco:Contas Bancária',
-  'Financeiro & Banco:Conciliações Bancária',
+  'Financeiro & Banco:Contas Bancárias',
+  'Financeiro & Banco:Conciliação Bancária',
+  'Administração:Painel',
+  'Mercado:Painel',
+  'Máquina & Frota:Painel',
+  'Compra & Cotação:Painel',
+  'Venda & CRM:Painel',
+  'Estoque:Painel',
+  'Financeiro & Banco:Painel',
 ]);
 
 const telasDoMenu = menuItems.flatMap((m) =>

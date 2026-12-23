@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Truck } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -200,8 +201,8 @@ export const TransferenciasEmTransito: React.FC = () => {
                 <button
                   className="tauze-btn tauze-btn-secondary"
                   disabled={acao.isPending}
-                  onClick={() => {
-                    if (window.confirm('Cancelar a transferência e devolver os itens à origem?')) {
+                  onClick={async () => {
+                    if (await confirmar('Cancelar a transferência e devolver os itens à origem?')) {
                       acao.mutate({ id: d.id, tipo: 'cancelar' });
                     }
                   }}

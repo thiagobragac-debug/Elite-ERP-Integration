@@ -1,4 +1,5 @@
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
+import { confirmar } from '../../lib/dialogos';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -486,7 +487,7 @@ export const MarketOfertas: React.FC = () => {
           data-testid="aviso-sem-base"
         >
           {precoPraca.fazenda_id
-            ? `${AVISO_SEM_BASE} Informe a base em Intelligence Hub › Preço da sua praça.`
+            ? `${AVISO_SEM_BASE} Informe a base no Painel do Mercado › Preço da sua praça.`
             : 'Escolha uma fazenda para comparar com o preço da praça dela.'}
         </p>
       )}
@@ -832,8 +833,8 @@ export const MarketOfertas: React.FC = () => {
                               type="button"
                               aria-label={`Excluir oferta de ${o.comprador}`}
                               disabled={excluir.isPending}
-                              onClick={() => {
-                                if (window.confirm(`Excluir a oferta de ${o.comprador}?`)) {
+                              onClick={async () => {
+                                if (await confirmar(`Excluir a oferta de ${o.comprador}?`)) {
                                   excluir.mutate(o.id);
                                 }
                               }}

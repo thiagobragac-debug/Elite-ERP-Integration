@@ -254,7 +254,10 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
   useEffect(() => {
     if (!loading) {
       // 1. Update Document Title
-      document.title = settings.system_name;
+      // a página pública mantém o título de busca do index.html
+      if (window.location.pathname !== '/') {
+        document.title = settings.system_name;
+      }
 
       // 2. Update CSS Variables for Brand Color
       if (settings.brand_color && settings.brand_color.startsWith('#')) {

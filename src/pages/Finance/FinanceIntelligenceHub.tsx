@@ -206,11 +206,11 @@ export const FinanceIntelligenceHub: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Financeiro & Banco', href: '/financeiro/intelligence' },
-              { label: 'Intelligence Hub' },
+              { label: 'Painel' },
             ]}
           />
 
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel</h1>
           <p className="page-subtitle">
             Central de comando estratégico com visão preditiva e indicadores de alta fidelidade.
           </p>
@@ -411,7 +411,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
                   <Sparkles size={20} className="text-amber-500" />
                   <h3>Tauze Copilot Insights</h3>
                 </div>
-                <span className="subtitle">Análise preditiva baseada em IA</span>
+                <span className="subtitle">Projeção a partir dos títulos lançados</span>
               </div>
               <div className="insights-list">
                 {!insights || insights.length === 0 ? (

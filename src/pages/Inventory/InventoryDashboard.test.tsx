@@ -88,7 +88,7 @@ describe('InventoryDashboard', () => {
 
   it('renders page headers', () => {
     renderComponent();
-    expect(screen.getAllByText('Intelligence Hub').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Painel').length).toBeGreaterThan(0);
     expect(screen.getByText('VALORAÇÃO TOTAL')).toBeInTheDocument();
   });
 

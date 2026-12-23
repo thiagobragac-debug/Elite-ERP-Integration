@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { perguntar } from '../../../lib/dialogos';
 import { ArrowRightLeft, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -141,7 +142,7 @@ export const TransferenciaPanel: React.FC<{
   };
 
   const estornar = async (id: string) => {
-    const motivo = window.prompt('Motivo do estorno (mínimo 5 caracteres):');
+    const motivo = await perguntar('Motivo do estorno (mínimo 5 caracteres):');
     if (!motivo) {
       return;
     }

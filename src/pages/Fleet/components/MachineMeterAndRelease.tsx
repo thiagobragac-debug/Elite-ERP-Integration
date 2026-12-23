@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { confirmar } from '../../../lib/dialogos';
 import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
@@ -49,9 +50,9 @@ export const MachineMeterAndRelease: React.FC<Props> = ({ maquina, onChanged }) 
       return;
     }
     if (
-      !window.confirm(
+      !(await confirmar(
         `Registrar a troca do medidor de "${maquina.nome ?? 'máquina'}": de ${atual} ${unidade} para ${nova} ${unidade}? O histórico anterior é mantido e as revisões e os pneus acompanham a nova contagem.`
-      )
+      ))
     ) {
       return;
     }

@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useRef } from 'react';
+import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { AlertCircle, HelpCircle, AlertTriangle } from 'lucide-react';
+import { registrarDialogos } from '../lib/dialogos';
 
 interface ConfirmOptions {
   title: string;
@@ -58,6 +59,42 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Diálogos para quem não está num componente (lib/dialogos).
+  useEffect(() => {
+    registrarDialogos(
+      (mensagem) =>
+        confirm({
+          title: 'Confirmar',
+          description: mensagem,
+          variant: /exclu|descart|revogar|cancelar|apagar|remover/i.test(mensagem)
+            ? 'danger'
+            : 'warning',
+        }),
+      (rotulo) =>
+        askText({
+          title: 'Informe',
+          description: rotulo,
+          input: { label: 'Resposta', minLength: 0 },
+        })
+    );
+    return () => registrarDialogos(null, null);
+  });
+
+  // Esc cancela, como em qualquer diálogo.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        handleCancel();
+      }
+    };
+    document.addEventListener('keydown', aoTeclar, true);
+    return () => document.removeEventListener('keydown', aoTeclar, true);
+  });
+
   const variantColors = {
     danger: {
       iconBg: 'hsl(var(--danger)/0.1)',
@@ -82,7 +119,9 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
     },
   };
 
-  const selectedVariant = options?.variant || 'primary';
+  // "lançar mesmo assim" / "forçar" passa por cima de uma regra: nunca aparece como ação principal verde
+  const passaPorCima = /mesmo assim|for[çc]ar/i.test(options?.confirmText ?? '');
+  const selectedVariant = passaPorCima ? 'danger' : options?.variant || 'primary';
   const colors = variantColors[selectedVariant];
   const IconComponent = colors.Icon;
 
@@ -102,6 +141,10 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
             }}
           >
             <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-label={options.title}
+              aria-describedby="confirm-descricao"
               style={{
                 background: 'hsl(var(--bg-card))',
                 borderRadius: '16px',
@@ -146,7 +189,9 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 </div>
               </div>
               <p
+                id="confirm-descricao"
                 style={{
+                  whiteSpace: 'pre-line',
                   margin: '0 0 24px 0',
                   fontSize: '13px',
                   color: 'hsl(var(--text-main))',
@@ -194,6 +239,8 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
+                  // o foco começa no botão seguro: Enter por reflexo não confirma
+                  autoFocus={!options.input}
                   onClick={handleCancel}
                   style={{
                     padding: '10px 16px',

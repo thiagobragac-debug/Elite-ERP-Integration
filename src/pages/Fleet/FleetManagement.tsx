@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -399,9 +400,9 @@ export const FleetManagement: React.FC = () => {
         color: total > 0 ? 'hsl(var(--brand))' : '#94a3b8',
         progress: 100,
         trend: 'none' as const,
-        change:
-          `${emOperacao} em operação` +
-          (baixadas > 0 ? ` · ${formatPlural(baixadas, 'baixada', 'baixadas')}` : ''),
+        change: `${emOperacao} em operação${
+          baixadas > 0 ? ` · ${formatPlural(baixadas, 'baixada', 'baixadas')}` : ''
+        }`,
         periodLabel: 'Frota Geral',
         sparkline: [],
       },
@@ -460,9 +461,9 @@ export const FleetManagement: React.FC = () => {
 
   const desfazerBaixa = async (machine: any) => {
     if (
-      !window.confirm(
+      !(await confirmar(
         `Desfazer a baixa de "${machine.nome}"? O título a receber da venda será cancelado.`
-      )
+      ))
     ) {
       return;
     }

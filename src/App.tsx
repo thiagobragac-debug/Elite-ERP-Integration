@@ -54,6 +54,7 @@ import { Layout } from './components/Layout/Layout';
 import { Login } from './pages/Auth/Login';
 import { DefinirSenha } from './pages/Auth/DefinirSenha';
 import { EscolherOrganizacao } from './pages/Auth/EscolherOrganizacao';
+import { NaoEncontrada } from './pages/NaoEncontrada/NaoEncontrada';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
 const LandingPage = React.lazy(() =>
@@ -462,7 +463,7 @@ function AppRoutes() {
               />
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NaoEncontrada />} />
           </Route>
         </Routes>
       </React.Suspense>

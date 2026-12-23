@@ -1,4 +1,5 @@
 import { traduzErroVendas } from '../../lib/vendasErros';
+import { confirmar } from '../../lib/dialogos';
 
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -513,7 +514,7 @@ export const ClientManagement: React.FC = () => {
               nomeAtual && nomeAtual !== nomeNovo
                 ? `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (fornecedor). Ao continuar, ele também vira cliente e o nome passa para "${nomeNovo}". Continuar?`
                 : `Este CPF/CNPJ já é o cadastro "${nomeAtual}" (fornecedor). Ao continuar, ele também vira cliente. Continuar?`;
-            if (!window.confirm(aviso)) {
+            if (!(await confirmar(aviso))) {
               throw new Error('Cadastro não unificado: nada foi alterado.');
             }
 

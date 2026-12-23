@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { confirmar } from '../../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NotebookPen, Trash2, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -307,8 +308,8 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
                         className="mkt-link"
                         aria-label={`Excluir preço de ${dataBR(l.date)}`}
                         disabled={excluir.isPending}
-                        onClick={() => {
-                          if (window.confirm(`Excluir o preço de ${dataBR(l.date)}?`)) {
+                        onClick={async () => {
+                          if (await confirmar(`Excluir o preço de ${dataBR(l.date)}?`)) {
                             excluir.mutate(l.id);
                           }
                         }}

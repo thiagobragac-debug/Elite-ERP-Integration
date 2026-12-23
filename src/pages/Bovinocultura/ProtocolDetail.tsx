@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { perguntar } from '../../lib/dialogos';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   FlaskConical,
@@ -152,8 +153,8 @@ export const ProtocolDetail: React.FC = () => {
     toast.success(sucesso);
     recarregar();
   };
-  const pedirMotivo = (pergunta: string): string | null => {
-    const motivo = (window.prompt(pergunta) ?? '').trim();
+  const pedirMotivo = async (pergunta: string): Promise<string | null> => {
+    const motivo = ((await perguntar(pergunta)) ?? '').trim();
     if (motivo.length < 3) {
       toast.error('Informe o motivo (mínimo 3 letras).');
       return null;
@@ -165,7 +166,7 @@ export const ProtocolDetail: React.FC = () => {
     if (!ultimaRealizada) {
       return;
     }
-    const motivo = pedirMotivo(
+    const motivo = await pedirMotivo(
       `Desfazer a etapa "${ultimaRealizada.nome_etapa}"? Os fármacos voltam ao estoque. Motivo (obrigatório):`
     );
     if (motivo) {
@@ -177,7 +178,7 @@ export const ProtocolDetail: React.FC = () => {
     }
   };
   const handleRetirar = async (pa: any) => {
-    const motivo = pedirMotivo(
+    const motivo = await pedirMotivo(
       `Retirar a matriz #${pa.animais?.brinco ?? ''} do protocolo. Motivo (obrigatório):`
     );
     if (motivo) {
@@ -189,7 +190,7 @@ export const ProtocolDetail: React.FC = () => {
     }
   };
   const handleIncluir = async () => {
-    const brinco = (window.prompt('Brinco da matriz a incluir no protocolo:') ?? '').trim();
+    const brinco = ((await perguntar('Brinco da matriz a incluir no protocolo:')) ?? '').trim();
     if (!brinco) {
       return;
     }

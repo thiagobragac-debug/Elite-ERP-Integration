@@ -1,4 +1,5 @@
 import React, { useId } from 'react';
+import { perguntar } from '../../lib/dialogos';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
@@ -43,7 +44,7 @@ export const CampoTecnico: React.FC<{
   const novo = !!nome && !tecnicos.some((t) => t.nome.toLowerCase() === nome.toLowerCase());
 
   const cadastrar = async () => {
-    const registro = window.prompt(`CRMV ou registro de ${nome} (opcional):`, '');
+    const registro = await perguntar(`CRMV ou registro de ${nome} (opcional):`);
     if (registro === null) {
       return;
     }

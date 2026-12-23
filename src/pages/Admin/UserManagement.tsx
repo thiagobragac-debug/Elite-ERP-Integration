@@ -170,10 +170,10 @@ export const UserManagement: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Administração', href: '/admin/intelligence' },
-              { label: 'Governança & Segurança de Acesso' },
+              { label: 'Usuários e permissões' },
             ]}
           />
-          <h1 className="page-title">Governança & Segurança de Acesso</h1>
+          <h1 className="page-title">Usuários e permissões</h1>
           <p className="page-subtitle">
             Gestão estratégica de identidades, perfis de permissão e políticas críticas de
             segurança.

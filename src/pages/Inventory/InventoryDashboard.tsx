@@ -405,10 +405,10 @@ export const InventoryDashboard: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Intelligence Hub' },
+              { label: 'Painel' },
             ]}
           />
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel</h1>
           <p className="page-subtitle">
             Visão executiva de patrimônio, ruptura de estoque e rastreabilidade de insumos.
           </p>

@@ -307,45 +307,6 @@ export const CompanyManagement: React.FC = () => {
                 ]
               : [],
         },
-        {
-          label: 'Score Operacional',
-          value: complianceScore > 0 ? `${complianceScore}%` : '---',
-          icon: Layout,
-          color: complianceScore > 80 ? '#10b981' : '#f59e0b',
-          progress: complianceScore > 0 ? complianceScore : 0,
-          change: complianceScore > 0 ? 'Health Index' : '---',
-          periodLabel: 'Sistema',
-          sparkline:
-            complianceScore > 0
-              ? [
-                  {
-                    value: Math.round(complianceScore * 0.55),
-                    label: `${Math.round(complianceScore * 0.55)}%`,
-                  },
-                  {
-                    value: Math.round(complianceScore * 0.64),
-                    label: `${Math.round(complianceScore * 0.64)}%`,
-                  },
-                  {
-                    value: Math.round(complianceScore * 0.72),
-                    label: `${Math.round(complianceScore * 0.72)}%`,
-                  },
-                  {
-                    value: Math.round(complianceScore * 0.8),
-                    label: `${Math.round(complianceScore * 0.8)}%`,
-                  },
-                  {
-                    value: Math.round(complianceScore * 0.88),
-                    label: `${Math.round(complianceScore * 0.88)}%`,
-                  },
-                  {
-                    value: Math.round(complianceScore * 0.94),
-                    label: `${Math.round(complianceScore * 0.94)}%`,
-                  },
-                  { value: complianceScore, label: `Hoje: ${complianceScore}%` },
-                ]
-              : [],
-        },
       ]);
     } catch (err) {
       console.error('CompanyManagement: Error fetching data from database:', err);
@@ -377,16 +338,6 @@ export const CompanyManagement: React.FC = () => {
           label: 'Governança Fiscal',
           value: 'INDISPONÍVEL',
           icon: ShieldCheck,
-          color: '#ef4444',
-          progress: 0,
-          change: 'Erro de Conexão',
-          periodLabel: 'Indisponível',
-          sparkline: [],
-        },
-        {
-          label: 'Score Operacional',
-          value: '0%',
-          icon: Layout,
           color: '#ef4444',
           progress: 0,
           change: 'Erro de Conexão',
@@ -899,9 +850,7 @@ export const CompanyManagement: React.FC = () => {
             ]}
           />
           <h1 className="page-title">Empresas & Fazendas</h1>
-          <p className="page-subtitle">
-            Governança organizacional de instâncias produtivas, matrizes e filiais do ecossistema.
-          </p>
+          <p className="page-subtitle">Cadastro da empresa e das fazendas.</p>
         </div>
         <div className="page-actions">
           <button

@@ -228,12 +228,9 @@ export const MarketIntelligenceDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Mercado', href: '/mercado/indicadores' },
-              { label: 'Intelligence Hub' },
-            ]}
+            paths={[{ label: 'Mercado', href: '/mercado/indicadores' }, { label: 'Painel' }]}
           />
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel</h1>
           <p className="page-subtitle">Análise avançada de indicadores e histórico de preços</p>
         </div>
 

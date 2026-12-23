@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -574,7 +575,7 @@ export const FuelManagement: React.FC = () => {
       // PCT-36 (FRO-11): combustível diferente do cadastro da máquina pede confirmação
       if (error && String(error.message).includes('COMBUSTIVEL_DIVERGENTE')) {
         const aviso = String(error.message).replace(/^.*COMBUSTIVEL_DIVERGENTE:\s*/, '');
-        if (!window.confirm(aviso)) {
+        if (!(await confirmar(aviso))) {
           throw new Error('Abastecimento não registrado: confira o combustível.');
         }
         ({ data, error, status } = await supabase.rpc(rpc, {

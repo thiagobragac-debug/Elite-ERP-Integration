@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import {
   Sprout,
@@ -68,9 +69,9 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   // Desfaz uma etapa: o servidor devolve os insumos ao estoque, apaga a etapa e recalcula o custo da reforma.
   const desfazerEtapa = async (etapa: any) => {
     if (
-      !window.confirm(
+      !(await confirmar(
         `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque e o custo da reforma é recalculado.`
-      )
+      ))
     ) {
       return;
     }

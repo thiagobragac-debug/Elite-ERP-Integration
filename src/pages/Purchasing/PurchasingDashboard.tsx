@@ -285,12 +285,9 @@ export const PurchasingDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Compras', href: '/compras/dashboard' },
-              { label: 'Intelligence Hub' },
-            ]}
+            paths={[{ label: 'Compras', href: '/compras/dashboard' }, { label: 'Painel' }]}
           />
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel</h1>
           <p className="page-subtitle">
             Centro de comando estratégico para gestão de suprimentos e eficiência logística.
           </p>

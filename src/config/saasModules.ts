@@ -19,7 +19,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Administração',
     label: 'Administração',
     submodules: [
-      { id: 'Administração:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Administração:Intelligence Hub', label: 'Painel' },
       { id: 'Administração:Aprovações', label: 'Aprovações' },
       { id: 'Administração:Usuários', label: 'Usuários' },
       { id: 'Administração:Empresas & Fazendas', label: 'Empresas & Fazendas' },
@@ -32,7 +32,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Mercado',
     label: 'Mercado',
     submodules: [
-      { id: 'Mercado:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Mercado:Intelligence Hub', label: 'Painel' },
       { id: 'Mercado:Análise Avançada', label: 'Análise Avançada' },
       { id: 'Mercado:Sazonalidade', label: 'Sazonalidade' },
       { id: 'Mercado:Calculadora B3', label: 'Calculadora B3' },
@@ -42,7 +42,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Bovinocultura',
     label: 'Bovinocultura',
     submodules: [
-      { id: 'Bovinocultura:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Bovinocultura:Intelligence Hub', label: 'Painel' },
       { id: 'Bovinocultura:Animais', label: 'Animais' },
       { id: 'Bovinocultura:Lotes', label: 'Lotes' },
       { id: 'Bovinocultura:Pastos', label: 'Pastos' },
@@ -59,7 +59,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Máquina & Frota',
     label: 'Máquina & Frota',
     submodules: [
-      { id: 'Máquina & Frota:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Máquina & Frota:Intelligence Hub', label: 'Painel' },
       { id: 'Máquina & Frota:Máquinas & Equipamentos', label: 'Máquinas & Equipamentos' },
       { id: 'Máquina & Frota:Abastecimentos', label: 'Abastecimentos' },
       { id: 'Máquina & Frota:Manutenções', label: 'Manutenções' },
@@ -69,7 +69,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Compra & Cotação',
     label: 'Compra & Cotação',
     submodules: [
-      { id: 'Compra & Cotação:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Compra & Cotação:Intelligence Hub', label: 'Painel' },
       { id: 'Compra & Cotação:Fornecedores', label: 'Fornecedores' },
       { id: 'Compra & Cotação:Solicitações de Compra', label: 'Solicitações de Compra' },
       { id: 'Compra & Cotação:Mapas de Cotação', label: 'Mapas de Cotação' },
@@ -81,7 +81,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Venda & CRM',
     label: 'Venda & CRM',
     submodules: [
-      { id: 'Venda & CRM:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Venda & CRM:Intelligence Hub', label: 'Painel' },
       { id: 'Venda & CRM:Clientes', label: 'Clientes' },
       { id: 'Venda & CRM:Pedidos de Venda', label: 'Pedidos de Venda' },
       { id: 'Venda & CRM:Contratos & Hedge', label: 'Contratos & Hedge' },
@@ -92,7 +92,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Estoque',
     label: 'Estoque',
     submodules: [
-      { id: 'Estoque:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Estoque:Intelligence Hub', label: 'Painel' },
       { id: 'Estoque:Insumos e Serviços', label: 'Insumos e Serviços' },
       { id: 'Estoque:Depósitos', label: 'Depósitos' },
       { id: 'Estoque:Movimentações', label: 'Movimentações' },
@@ -103,7 +103,7 @@ export const SAAS_MODULES: SaasModule[] = [
     id: 'Financeiro & Banco',
     label: 'Financeiro & Banco',
     submodules: [
-      { id: 'Financeiro & Banco:Intelligence Hub', label: 'Intelligence Hub' },
+      { id: 'Financeiro & Banco:Intelligence Hub', label: 'Painel' },
       { id: 'Financeiro & Banco:Contas Bancárias', label: 'Contas Bancárias' },
       { id: 'Financeiro & Banco:Contas a Pagar', label: 'Contas a Pagar' },
       { id: 'Financeiro & Banco:Contas a Receber', label: 'Contas a Receber' },
