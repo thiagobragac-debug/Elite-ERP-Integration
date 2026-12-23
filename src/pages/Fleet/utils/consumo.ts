@@ -365,3 +365,30 @@ export function previaConsumo(
   const trecho = analise.trechos.find((t) => t.fimId === ID_PREVIA) ?? null;
   return { trecho, unidade, motivo: trecho ? null : 'SEM_TRECHO' };
 }
+
+/**
+ * F-02: sem tanque cheio, estimativa do intervalo entre duas leituras seguidas (litros deste abastecimento ÷
+ * uso desde o anterior). Só orienta: não entra em média, alerta nem referência.
+ */
+export function estimativasPorAbastecimento(logs: AbastecimentoComMaquina[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const porMaquina = new Map<string, AbastecimentoComMaquina[]>();
+  for (const l of logs) {
+    if (l.maquina_id && l.valor_medidor != null && l.valor_medidor !== '') {
+      porMaquina.set(l.maquina_id, [...(porMaquina.get(l.maquina_id) ?? []), l]);
+    }
+  }
+  porMaquina.forEach((lista) => {
+    const ordenados = [...lista].sort(comparar);
+    const km = medidorEmKm(ordenados[0]?.maquinas?.tipo_medidor);
+    for (let i = 1; i < ordenados.length; i++) {
+      const atual = ordenados[i];
+      const distancia = num(atual.valor_medidor) - num(ordenados[i - 1].valor_medidor);
+      const litros = num(atual.litros);
+      if (atual.id && distancia > 0 && litros > 0) {
+        out.set(atual.id, km ? distancia / litros : litros / distancia);
+      }
+    }
+  });
+  return out;
+}

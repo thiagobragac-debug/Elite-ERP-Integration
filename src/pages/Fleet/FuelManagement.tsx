@@ -91,6 +91,7 @@ import {
   ROTULO_STATUS_CONSUMO,
   trechoPorAbastecimento,
   type StatusConsumo,
+  estimativasPorAbastecimento,
 } from './utils/consumo';
 import './FuelManagement.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -368,6 +369,7 @@ export const FuelManagement: React.FC = () => {
   // Consumo: uma regra só (tanque cheio a tanque cheio, ver utils/consumo.ts) para a coluna, o
   // filtro, a exportação, a aba de análise e o painel de autonomia.
   const analisesConsumo = useMemo(() => analisarFrota(logs), [logs]);
+  const estimativas = useMemo(() => estimativasPorAbastecimento(logs), [logs]);
 
   const logsWithPerformance = useMemo(() => {
     const trechos = trechoPorAbastecimento(analisesConsumo);
@@ -822,6 +824,20 @@ export const FuelManagement: React.FC = () => {
       accessor: (item: any) => {
         const t = item.trecho;
         if (!t) {
+          const est = estimativas.get(item.id);
+          if (est !== undefined) {
+            return (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <span
+                  className="status-pill pending"
+                  title="Estimativa pelo intervalo entre duas leituras; o consumo exato exige tanque cheio."
+                >
+                  ≈ {est.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}{' '}
+                  {analisesConsumo.get(item.maquina_id)?.unidade || ''}
+                </span>
+              </div>
+            );
+          }
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <span
