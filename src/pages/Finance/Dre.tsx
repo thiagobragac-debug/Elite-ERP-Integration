@@ -388,7 +388,7 @@ export const Dre: React.FC = () => {
           <p style={{ margin: '12px 4px 0', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
             {caixa
               ? 'Compras de gado e de insumo aparecem inteiras no mês em que foram pagas.'
-              : 'A depreciação das máquinas (pelo uso medido) e a variação do valor do rebanho que continua na fazenda (peso × rendimento de carcaça da fazenda — 52% se não configurado — ÷ 15 × @ do boi gordo, pela sua cotação ou, sem ela, a CEPEA) ficam abaixo do resultado, como estimativa: não entram no resultado do período nem são lucro realizado. Os juros de financiamento são os gravados em cada parcela do contrato (contrato antigo, sem essa separação, aparece como "estimado" pela média). Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
+              : 'A depreciação das máquinas (pelo uso medido) e a variação do valor do rebanho que continua na fazenda (peso × rendimento de carcaça da fazenda — 52% se não configurado — ÷ 15 × @ do boi gordo, pela sua cotação ou, sem ela, a CEPEA; vaca de corte com 12% de deságio e bezerro por cabeça quando há cotação; matrizes e touros ficam fora) ficam abaixo do resultado, como estimativa: não entram no resultado do período nem são lucro realizado. Os juros de financiamento são os gravados em cada parcela do contrato (contrato antigo, sem essa separação, aparece como "estimado" pela média). Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
           </p>
           {!caixa && periodoValido && (
             <DreConciliacaoLotes
