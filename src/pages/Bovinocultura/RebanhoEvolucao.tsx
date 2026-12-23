@@ -15,12 +15,15 @@ interface LinhaEvolucao {
   compras: number;
   transferencias_entrada: number;
   outras_entradas: number;
+  /** fez aniversário de faixa dentro do período (13, 25 ou 37 meses) */
+  mudanca_entrada?: number;
   mortes: number;
   vendas: number;
   abates: number;
   extravios: number;
   transferencias_saida: number;
   outras_saidas: number;
+  mudanca_saida?: number;
   saldo_final: number;
   diferenca: number;
 }
@@ -37,12 +40,14 @@ const COLUNAS: { chave: keyof Omit<LinhaEvolucao, 'sexo' | 'era'>; rotulo: strin
   { chave: 'compras', rotulo: '+ Compras' },
   { chave: 'transferencias_entrada', rotulo: '+ Transf. entrada' },
   { chave: 'outras_entradas', rotulo: '+ Outras entradas' },
+  { chave: 'mudanca_entrada', rotulo: '+ Mudou de faixa' },
   { chave: 'mortes', rotulo: '− Mortes' },
   { chave: 'vendas', rotulo: '− Vendas' },
   { chave: 'abates', rotulo: '− Abates' },
   { chave: 'extravios', rotulo: '− Extravios' },
   { chave: 'transferencias_saida', rotulo: '− Transf. saída' },
   { chave: 'outras_saidas', rotulo: '− Outras saídas' },
+  { chave: 'mudanca_saida', rotulo: '− Mudou de faixa' },
   { chave: 'saldo_final', rotulo: '= Saldo final' },
 ];
 
@@ -81,7 +86,7 @@ export const RebanhoEvolucao: React.FC = () => {
     }
     const linha = (rotulo: string, l: Omit<LinhaEvolucao, 'sexo' | 'era'>) => ({
       Grupo: rotulo,
-      ...Object.fromEntries(COLUNAS.map((c) => [c.rotulo, l[c.chave]])),
+      ...Object.fromEntries(COLUNAS.map((c) => [c.rotulo, l[c.chave] ?? 0])),
       Diferença: l.diferenca,
     });
     return [
@@ -98,6 +103,8 @@ export const RebanhoEvolucao: React.FC = () => {
         <h1 className="page-title">Evolução do rebanho</h1>
         <p className="page-subtitle">
           Saldo inicial + nascimentos + compras − mortes − vendas = saldo final, por sexo e era.
+          Quem passa de 12, 24 ou 36 meses dentro do período muda de faixa: sai de uma linha e entra
+          na outra.
         </p>
       </header>
 
@@ -192,7 +199,7 @@ export const RebanhoEvolucao: React.FC = () => {
                     </td>
                     {COLUNAS.map((c) => (
                       <td key={c.chave} style={{ textAlign: 'right' }}>
-                        {l[c.chave]}
+                        {l[c.chave] ?? 0}
                       </td>
                     ))}
                     <td
@@ -209,7 +216,7 @@ export const RebanhoEvolucao: React.FC = () => {
                   <td>TOTAL</td>
                   {COLUNAS.map((c) => (
                     <td key={c.chave} style={{ textAlign: 'right' }}>
-                      {data.totais[c.chave]}
+                      {data.totais[c.chave] ?? 0}
                     </td>
                   ))}
                   <td

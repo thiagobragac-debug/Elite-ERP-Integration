@@ -51,6 +51,8 @@ interface Indicadores {
     total: number;
     por_ha: number | null;
     por_ha_ano: number | null;
+    perdidas_morte?: number | null;
+    perdidas_outras?: number | null;
   };
   saidas_comerciais: {
     cabecas: number;
@@ -163,6 +165,8 @@ export const RebanhoIndicadores: React.FC = () => {
         num(data.arrobas.total, 1),
         `rendimento de carcaça ${data.rendimento_carcaca_pct}%`
       ),
+      i('Arrobas perdidas', 'Por morte', num(data.arrobas.perdidas_morte ?? 0, 1)),
+      i('Arrobas perdidas', 'Por roubo e doação', num(data.arrobas.perdidas_outras ?? 0, 1)),
       i('Arrobas produzidas', 'Por hectare', num(data.arrobas.por_ha, 2)),
       i('Arrobas produzidas', 'Por hectare por ano', num(data.arrobas.por_ha_ano, 2)),
       i(
@@ -308,15 +312,21 @@ export const RebanhoIndicadores: React.FC = () => {
               data.lotacao.ua_por_ha === null
                 ? SEM_DADOS
                 : `${num(data.lotacao.ua_por_ha, 2)} UA/ha`,
-              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto` +
-                (Number(data.lotacao.ua_confinada_media) > 0
+              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto${
+                Number(data.lotacao.ua_confinada_media) > 0
                   ? ` · ${num(data.lotacao.ua_confinada_media!, 1)} UA em confinamento ficam de fora`
-                  : '')
+                  : ''
+              }`
             )}
             {cartao(
               'Arrobas produzidas',
               `${num(data.arrobas.total, 1)} @`,
               `Rendimento de carcaça ${data.rendimento_carcaca_pct}% · arroba de 15 kg`
+            )}
+            {cartao(
+              'Arrobas perdidas',
+              `${num(Number(data.arrobas.perdidas_morte ?? 0) + Number(data.arrobas.perdidas_outras ?? 0), 1)} @`,
+              `${num(Number(data.arrobas.perdidas_morte ?? 0), 1)} @ por morte · ${num(Number(data.arrobas.perdidas_outras ?? 0), 1)} @ por roubo e doação (não entram na produção)`
             )}
             {cartao(
               'Arrobas por hectare por ano',
