@@ -762,6 +762,7 @@ export const HealthManagement: React.FC = () => {
       ...p,
       // SAN-18: liga o reforço ao manejo de origem (posição no mesmo envio); excluir a dose cancela o reforço pendente.
       reforco_de: i,
+      custo_servico: undefined,
       titulo: `Reforço: ${p.titulo || p.produto || 'Vacina'}`,
       data_manejo: dataReforco,
       status: 'PENDENTE',
@@ -791,6 +792,40 @@ export const HealthManagement: React.FC = () => {
       : undefined,
   });
 
+  // C-06: o manejo novo recebe um client_uuid para a conta do serviço achar o registro gravado.
+  const marcarServico = (data: any, item: any): string | null => {
+    if (selectedEvent || !data.vencimento_servico || !item.custo_servico) {
+      return null;
+    }
+    item.client_uuid = item.client_uuid || crypto.randomUUID();
+    return item.client_uuid;
+  };
+
+  const lancarContaDoServico = async (data: any, clientUuid: string | null) => {
+    if (!clientUuid) {
+      return;
+    }
+    const { data: manejo } = await supabase
+      .from('sanidade')
+      .select('id')
+      .eq('tenant_id', activeTenantId)
+      .eq('client_uuid', clientUuid)
+      .maybeSingle();
+    const { error } = manejo
+      ? await (supabase as any).rpc('sanidade_gerar_conta_pagar', {
+          p_sanidade_id: (manejo as any).id,
+          p_vencimento: data.vencimento_servico,
+        })
+      : { error: { message: 'manejo não localizado' } };
+    if (error) {
+      toast.error(`Manejo salvo, mas a conta a pagar do serviço não foi gerada: ${error.message}`, {
+        duration: 8000,
+      });
+    } else {
+      toast.success('Conta a pagar do serviço lançada no financeiro.');
+    }
+  };
+
   const handleSubmit = async (data: any) => {
     // Protege contra envio duplo (duplo clique/Enter): o formulário não espera o
     // `mutate`, então sem isso o mesmo manejo podia ser gravado (e baixado) duas vezes.
@@ -805,7 +840,7 @@ export const HealthManagement: React.FC = () => {
         count: Math.max(1, Number(data.alvo_animais) || 1),
         totalWeightKg: Number(data.alvo_peso_kg) || 0,
       };
-      const payload = data.produtos.map((p: any) => {
+      const payload = data.produtos.map((p: any, indice: number) => {
         const custoTotal =
           Number(p.custo_total || 0) > 0
             ? Number(p.custo_total)
@@ -852,6 +887,8 @@ export const HealthManagement: React.FC = () => {
           lote_produto: String(p.lote || '').trim() || data.lote_produto?.trim() || undefined,
           validade_produto: p.data_validade || data.validade_produto || undefined,
           ...extrasDoManejo(data),
+          // o serviço é um só por manejo: copiar em cada insumo contava o honorário N vezes
+          ...(indice > 0 ? { custo_servico: undefined } : {}),
           veterinario: data.veterinario || null,
           custo: custoTotal,
           // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
@@ -863,7 +900,9 @@ export const HealthManagement: React.FC = () => {
           status: data.status,
         };
       });
+      const vinculo = marcarServico(data, payload[0]);
       await saveHealthMutation.mutateAsync(comReforco(data, payload));
+      await lancarContaDoServico(data, vinculo);
     } else {
       const payload = {
         tipo: data.tipo,
@@ -890,7 +929,9 @@ export const HealthManagement: React.FC = () => {
         observacao: data.observacao,
         status: data.status,
       };
+      const vinculo = marcarServico(data, payload);
       await saveHealthMutation.mutateAsync(payload);
+      await lancarContaDoServico(data, vinculo);
     }
   };
 

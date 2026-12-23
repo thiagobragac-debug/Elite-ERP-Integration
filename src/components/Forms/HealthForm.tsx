@@ -121,6 +121,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   // SAN-25: conta a pagar do custo de serviço (só em manejo já salvo).
   const [contaGerada, setContaGerada] = useState<{ sid: string; cp: string } | null>(null);
   const [vencimentoCp, setVencimentoCp] = useState('');
+  // C-06: no lançamento novo a conta nasce junto. null = vence na data do manejo; '' = não lançar.
+  const [vencimentoNovo, setVencimentoNovo] = useState<string | null>(null);
   const [gerandoCp, setGerandoCp] = useState(false);
   const contaPagarId =
     (initialData as any)?.conta_pagar_id ??
@@ -694,6 +696,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         caso_novo_gravidade: caso.gravidade,
         caso_novo_descricao: caso.descricao,
         // Para o custo total (dose por animal × nº de animais) calculado na tela.
+        ...(!initialData && Number(formData.custo_servico) > 0
+          ? { vencimento_servico: vencimentoNovo ?? formData.data_manejo }
+          : {}),
         alvo_animais: targetInfo?.count ?? 1,
         alvo_peso_kg: targetInfo?.totalWeightKg ?? 0,
       };
@@ -848,6 +853,21 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           onChange={(e) => setFormData({ ...formData, custo_servico: e.target.value })}
         />
       </div>
+
+      {!initialData && Number(formData.custo_servico) > 0 && (
+        <div className="tauze-field-group">
+          <label className="tauze-label">Vencimento da conta a pagar</label>
+          <input
+            className="tauze-input"
+            type="date"
+            value={vencimentoNovo ?? formData.data_manejo ?? ''}
+            onChange={(e) => setVencimentoNovo(e.target.value)}
+          />
+          <span style={{ fontSize: '11px', opacity: 0.7 }}>
+            A conta é gerada ao salvar. Apague a data para não lançar no financeiro.
+          </span>
+        </div>
+      )}
 
       {initialData?.id && Number(formData.custo_servico) > 0 && (
         <div className="tauze-field-group">
