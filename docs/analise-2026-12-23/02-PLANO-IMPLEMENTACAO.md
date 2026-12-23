@@ -102,6 +102,18 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 6 — Entrada de dados segura em todo o sistema (P1)
 
+> **Situação (23/12/2026): implementado e testado nas telas com a conta ZZ, ainda não publicado. A migration `supabase/migrations/20270428200000_lotes_metas_possiveis.sql` foi ensaiada com rollback (16 de 16) e ainda NÃO foi aplicada.** Cenário: `supabase/tests/cenario_lote6_metas_do_lote.sql`.
+>
+> - **V-03:** data que não existe fica na tela com aviso e o painel não envia (`src/utils/dataDigitada.ts`).
+> - **UX-01:** Esc, X e clique fora perguntam; "Sair e guardar rascunho" grava na hora. Com dois painéis abertos, Esc fecha só o de cima. O botão "Cancelar" continua direto. Em oito formulários com lista de itens, o rascunho não guarda os itens, e a pergunta avisa.
+> - **UX-02:** base única `CampoCombobox`; no celular a lista abre como folha com busca. "+ Criar" ficou por último, para o Enter não duplicar um cadastro existente.
+> - **V-01, V-02:** faixas em `src/utils/limitesZootecnicos.ts`, iguais às do banco. Peso de saída igual ao de entrada é aceito quando não há GMD (vaca em manutenção).
+> - **V-07:** `atualizarCadastro` cobre depósitos, lotes, pastos, parceiros e contas bancárias.
+> - **V-10:** a comparação usa a última pesagem antes da data informada (`src/utils/referenciaPesagem.ts`).
+> - **V-04:** o painel rola até o erro e avisa; o romaneio lista o que falta; a pesagem rápida confirma o que gravou.
+> - **UX-03 (parcial):** `CampoNumero` e `CampoMoeda` em pesagem, abastecimento, contas a pagar e receber, baixa, nota de entrada, lote, pasto e fazenda. **Faltam 370 campos `type="number"`**, protegidos da roda do mouse até a migração; fazer junto com o lote que mexer em cada módulo.
+> - **Travas:** `src/__tests__/unit/travasDeFormulario.test.ts` (campo numérico ou de data cru não pode aumentar) e `src/lib/cadastrosAtualizados.test.ts` (consulta nova de cadastro precisa entrar na lista).
+
 **IDs:** V-03, V-01, V-02, V-07, V-04, V-10, UX-01, UX-02, UX-03
 
 - Começar pelo V-03: um arquivo corrige 67 telas.
@@ -176,6 +188,33 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 Um módulo por sessão, só depois dos lotes 1 a 13. Listar com `grep -n "P2" docs/analise-2026-12-23/levantamento/<arquivo>.md`. Prioridade: REB-06, REB-10, CONF-04, CPG-02, ROM-03, ROM-05, FIN-08, EST-04, EST-05, VEN-02 e MER-02.
 
 ---
+
+## Rotina de conferência (combinada em 23/12/2026)
+
+São duas conferências diferentes, e as duas são obrigatórias. Só a lista fixa vira vício; só a exploração nunca diz se o que foi corrigido continua de pé.
+
+**1. Lista fixa: o que já corrigimos continua funcionando?**
+
+- Suíte de testes, travas e cenários de `supabase/tests` (sempre com rollback), em toda entrega. Esperado: zero falha.
+
+**2. Exploração: o que ainda não imaginamos?**
+
+- No fim de cada lote, na área alterada, e uma maior no sistema todo depois do Lote 14.
+- Tempo e tema definidos antes. O ângulo **muda a cada rodada** e é anotado na tabela abaixo; não repetir o da rodada anterior.
+- Ângulos: rotina real de ponta a ponta (estação de monta, compra ao abate com o financeiro); pessoa (peão sem sinal, veterinário, financeiro, dono de várias fazendas); situação ruim (internet caindo, dois usuários no mesmo registro, data passada, estorno com mês fechado); volume (20 mil animais, cinco anos).
+- Quem explora **não lê a lista de achados antes**. A comparação vem depois.
+
+**Regras**
+
+- Todo achado novo é corrigido na origem, ganha uma trava que reprova a volta e entra na lista fixa.
+- Contar em separado: **voltou** (esperado zero), **novo e grave** (deve cair a cada rodada), **novo e leve** (vira melhoria).
+- Grave = grava dado errado, dinheiro errado, falha de segurança ou perda do que a pessoa digitou. Impede publicar.
+- Rodada sem nenhum achado: trocar o ângulo e repetir antes de dar por encerrado.
+- Simulação não substitui uso: pôr uma ou duas pessoas da fazenda na rotina real por algumas semanas.
+
+| Data | Lote | Ângulo | Voltou | Novo e grave | Novo e leve |
+| ---- | ---- | ------ | ------ | ------------ | ----------- |
+|      |      |        |        |              |             |
 
 ## Ordem e paralelismo
 
