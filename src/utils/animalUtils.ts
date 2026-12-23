@@ -98,6 +98,19 @@ export function calculateAnimalCategory(
   return 'N/I';
 }
 
+/**
+ * V-18: fêmea acima da idade de vaca sem parto registrado. Pela idade viraria "Vaca", mas pode ser novilha que
+ * ainda não pariu ou vaca que pariu antes de entrar no sistema: só quem cadastra sabe.
+ */
+export function femeaAdultaSemParto(
+  sexo: string,
+  idadeMeses: number,
+  partos: number | null | undefined,
+  config?: LimitesCategoria
+): boolean {
+  return sexo === 'F' && (partos ?? 0) === 0 && idadeMeses > (config?.idadeVaca || 36);
+}
+
 function ehFinalidadeReproducao(finalidade: unknown): boolean {
   return String(finalidade || '')
     .toLowerCase()

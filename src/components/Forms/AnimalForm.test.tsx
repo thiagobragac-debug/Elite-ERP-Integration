@@ -38,6 +38,7 @@ vi.mock('../../lib/supabase', () => {
             { id: 'cat-2', nome: 'Boi Gordo', modulo: 'bovinocultura' },
             { id: 'cat-3', nome: 'Vaca', modulo: 'bovinocultura' },
             { id: 'cat-4', nome: 'Boi Magro', modulo: 'bovinocultura' },
+            { id: 'cat-5', nome: 'Novilha', modulo: 'bovinocultura' },
           ]);
         }
         return makeChain([]);
@@ -136,7 +137,13 @@ describe('AnimalForm', () => {
 
     await waitFor(() => {
       const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
-      expect(selects[4].value).toBe('Vaca'); // 40 meses > 36 (limite) e 520 kg > 450 kg
+      // V-18: 40 meses sem parto registrado é novilha até alguém dizer que já pariu
+      expect(selects[4].value).toBe('Novilha');
+    });
+    fireEvent.click(screen.getByLabelText('Já pariu antes de entrar no sistema'));
+    await waitFor(() => {
+      const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
+      expect(selects[4].value).toBe('Vaca');
     });
   });
 
@@ -183,6 +190,34 @@ describe('AnimalForm', () => {
     const submittedData = mockOnSubmit.mock.calls[0][0];
     expect(submittedData.brinco).toBe('9999');
     expect(submittedData.sexo).toBe('M'); // default
+  });
+
+  it('V-18/V-11: fêmea adulta sem parto grava Novilha fixa e o preço por @ vira valor mesmo com peso depois', async () => {
+    render(<AnimalForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
+    fireEvent.change(screen.getByPlaceholderText('Ex: 1234-A'), { target: { value: '8888' } });
+    await waitFor(() => {
+      const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
+      expect(selects[0].querySelector('option[value="Angus"]')).not.toBeNull();
+      expect(selects[1].querySelector('option[value="fazenda-1"]')).not.toBeNull();
+    });
+    const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
+    fireEvent.change(selects[0], { target: { value: 'Angus' } });
+    fireEvent.change(selects[1], { target: { value: 'fazenda-1' } });
+    fireEvent.click(screen.getByText('Fêmea'));
+    fireEvent.change(screen.getByTitle('Idade em Meses'), { target: { value: '40' } });
+    fireEvent.change(screen.getByLabelText('Unidade do valor'), { target: { value: 'ARROBA' } });
+    fireEvent.change(screen.getByLabelText('Valor do animal na implantação (opcional)'), {
+      target: { value: '300' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '450' } });
+    await screen.findByText(/fica como novilha até o primeiro parto/);
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar Animal' }));
+    await waitFor(() => expect(mockOnSubmit).toHaveBeenCalled());
+    expect(mockOnSubmit.mock.calls[0][0]).toMatchObject({
+      categoria: 'Novilha',
+      categoria_manual: true,
+      valor_compra: '4500',
+    });
   });
 
   it('populates with initial data for editing', () => {

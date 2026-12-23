@@ -15,6 +15,8 @@ import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { getTodayStr } from '../../../utils/date';
 import { chunk } from '../../../utils/supabasePaging';
+import { CampoValorImplantacao } from '../../../components/Forms/CampoValorImplantacao';
+import { preencherValorImplantacao, type UnidadeValor } from '../../../utils/valorImplantacao';
 import {
   IMPORT_BLOCK_SIZE,
   IMPORT_COLUMNS,
@@ -44,6 +46,7 @@ type Etapa = 'upload' | 'preview' | 'importando' | 'concluido';
 
 interface ResultadoImportacao {
   importados: number;
+  categoriasAjustadas: number;
   falhas: FalhaImportacao[];
   naoProcessadas: number;
   limitePlano: { limite: number; usados: number; vagas: number } | null;
@@ -87,6 +90,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   const [progresso, setProgresso] = useState({ feitas: 0, total: 0 });
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
   const [fazendaEscolhida, setFazendaEscolhida] = useState('');
+  const [manterCategoria, setManterCategoria] = useState(false);
+  const [valorPadrao, setValorPadrao] = useState<{ preco: number | null; unidade: UnidadeValor }>({
+    preco: null,
+    unidade: 'CAB',
+  });
 
   const fazendaId =
     (!isGlobalMode && activeFarmId) || fazendaEscolhida || (farms.length === 1 ? farms[0].id : '');
@@ -104,6 +112,8 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       setResultado(null);
       setSoComProblema(false);
       setProgresso({ feitas: 0, total: 0 });
+      setManterCategoria(false);
+      setValorPadrao({ preco: null, unidade: 'CAB' });
     }
   }
 
@@ -170,6 +180,10 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     [validacao]
   );
 
+  const semValor = linhasValidas.filter((l) => l.valor_compra === null);
+  const semValorNemPeso = semValor.filter((l) => !l.peso_atual).length;
+  const comCategoria = linhasValidas.filter((l) => l.categoria).length;
+
   const linhasVisiveis = useMemo(() => {
     const todas = validacao?.linhas ?? [];
     return (soComProblema ? todas.filter((l) => l.erros.length + l.avisos.length > 0) : todas).map(
@@ -217,12 +231,18 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     setProgresso({ feitas: 0, total: linhasValidas.length });
     const res: ResultadoImportacao = {
       importados: 0,
+      categoriasAjustadas: 0,
       falhas: [],
       naoProcessadas: 0,
       limitePlano: null,
       interrompidoPor: null,
     };
-    const blocos = chunk(linhasValidas, IMPORT_BLOCK_SIZE);
+    const prontas = preencherValorImplantacao(
+      linhasValidas,
+      valorPadrao.preco,
+      valorPadrao.unidade
+    ).map((l) => (manterCategoria ? { ...l, categoria_fixa: true } : l));
+    const blocos = chunk(prontas, IMPORT_BLOCK_SIZE);
     let processadas = 0;
 
     blocosLoop: for (let b = 0; b < blocos.length; b++) {
@@ -261,6 +281,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
         const r = (data ?? {}) as {
           ok?: boolean;
           importados?: number;
+          categorias_ajustadas?: number;
           codigo?: string;
           limite?: number;
           usados?: number;
@@ -270,6 +291,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
 
         if (r.ok) {
           res.importados += Number(r.importados ?? pendentes.length);
+          res.categoriasAjustadas += Number(r.categorias_ajustadas ?? 0);
           pendentes = [];
           break;
         }
@@ -544,8 +566,8 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                 <li>Obrigatórias: brinco, sexo (M ou F) e raça.</li>
                 <li>Datas no formato DD/MM/AAAA. Peso em kg (5 a 1500).</li>
                 <li>
-                  Lote e pasto pelo nome já cadastrado; categoria só se quiser fixá-la (sem ela o
-                  sistema calcula por idade e peso).
+                  Lote e pasto pelo nome já cadastrado. Categoria é opcional: o sistema calcula por
+                  idade, sexo e peso e ela acompanha o crescimento do animal.
                 </li>
                 <li>Formate a coluna brinco como texto para não perder zeros à esquerda.</li>
                 <li>Os animais entram como ATIVO, na fazenda escolhida.</li>
@@ -647,11 +669,42 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                   </div>
                 )}
 
+                {semValor.length > 0 && (
+                  <CampoValorImplantacao
+                    id="import-valor-implantacao"
+                    rotulo="Valor do animal na implantação (opcional)"
+                    preco={valorPadrao.preco}
+                    unidade={valorPadrao.unidade}
+                    onChange={(preco, unidade) => setValorPadrao({ preco, unidade })}
+                    ajuda={`${semValor.length.toLocaleString('pt-BR')} linha(s) sem valor de compra: este preço vale para elas. Sem valor, a margem na venda aparece maior do que a real.${
+                      valorPadrao.unidade === 'ARROBA' && semValorNemPeso > 0
+                        ? ` ${semValorNemPeso.toLocaleString('pt-BR')} não têm peso e continuam sem valor.`
+                        : ''
+                    }`}
+                  />
+                )}
+
+                {comCategoria > 0 && (
+                  <label
+                    style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
+                  >
+                    <input
+                      type="checkbox"
+                      style={{ width: 16, height: 16, flex: 'none' }}
+                      checked={manterCategoria}
+                      onChange={(e) => setManterCategoria(e.target.checked)}
+                    />
+                    Manter as categorias da planilha para sempre (sem marcar, elas acompanham a
+                    idade e o peso do animal)
+                  </label>
+                )}
+
                 <label
                   style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
                 >
                   <input
                     type="checkbox"
+                    style={{ width: 16, height: 16, flex: 'none' }}
                     checked={soComProblema}
                     onChange={(e) => setSoComProblema(e.target.checked)}
                   />
@@ -724,6 +777,12 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                 <div style={{ color: '#ef4444', fontWeight: 600, marginTop: '4px' }}>
                   {resultado.falhas.length.toLocaleString('pt-BR')} linha(s) não gravada(s) — veja o
                   relatório.
+                </div>
+              )}
+              {resultado.categoriasAjustadas > 0 && (
+                <div style={{ fontSize: '12px', marginTop: '4px' }}>
+                  {resultado.categoriasAjustadas.toLocaleString('pt-BR')} animal(is) tiveram a
+                  categoria ajustada pela idade e pelo sexo.
                 </div>
               )}
               {(validacao?.comErro ?? 0) > 0 && (

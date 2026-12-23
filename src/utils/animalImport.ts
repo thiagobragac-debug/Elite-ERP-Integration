@@ -478,6 +478,8 @@ export interface ImportRowPayload {
   peso_atual: number | null;
   data_pesagem: string | null;
   categoria: string | null;
+  /** REB-03: true = manter a categoria da planilha mesmo que idade e sexo digam outra */
+  categoria_fixa?: boolean;
   lote_id: string | null;
   pasto_id: string | null;
   mae_brinco: string | null;
