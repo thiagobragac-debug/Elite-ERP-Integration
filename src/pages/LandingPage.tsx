@@ -26,7 +26,7 @@ import {
   temRastreador,
   type ConsentValue,
 } from '../lib/consent';
-import { temaInicial, TEMA_LANDING_KEY, type TemaLanding } from '../lib/temaLanding';
+import { useTemaPublico } from './LandingPage/hooks/useTemaPublico';
 import { useSystemSettings } from '../contexts/SystemSettingsContext';
 import './LandingPage/LandingPage.css';
 import './LandingPage/LandingVisual.css';
@@ -74,12 +74,7 @@ export const LandingPage: React.FC = () => {
   } = useLandingPageData();
   const modulos = useModulos();
 
-  const [theme, setTheme] = useState<TemaLanding>(temaInicial);
-  // só grava quando a pessoa escolhe: sem isso o padrão viraria "escolha" na primeira visita
-  const escolherTema = (t: TemaLanding) => {
-    localStorage.setItem(TEMA_LANDING_KEY, t);
-    setTheme(t);
-  };
+  const [theme, escolherTema] = useTemaPublico();
 
   useEffect(() => {
     if (settings.landing_seo_description) {

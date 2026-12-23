@@ -89,39 +89,40 @@ const defaultSettings: SystemSettings = {
   bloquear_embarque_carencia: false,
   login_hero_title: 'Bem-vindo de volta à sua operação.',
   login_hero_subtitle:
-    'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.',
+    'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.',
+  // mesmos números do painel de exemplo da página inicial
   login_kpis: [
     {
-      label: 'REBANHO ATIVO',
-      value: '4.820 cab.',
-      change: '+3,2% mês',
+      label: 'Rebanho ativo',
+      value: '1.248 cab.',
+      change: '+36 no mês',
       positive: true,
       color: '#00b865',
-      spark: [42, 44, 41, 45, 48, 47, 50, 52],
+      spark: [],
     },
     {
-      label: 'GMD MÉDIO DO LOTE',
-      value: '1,42 kg/dia',
-      change: 'Meta ✓',
+      label: 'GMD médio',
+      value: '0,92 kg/dia',
+      change: '+0,07 vs. mês anterior',
       positive: true,
-      color: '#3b82f6',
-      spark: [1.1, 1.2, 1.15, 1.28, 1.3, 1.35, 1.4, 1.42],
+      color: '#00b865',
+      spark: [],
     },
     {
-      label: 'CAIXA CONSOLIDADO',
-      value: 'R$ 2,4M',
-      change: '+12% mês',
-      positive: true,
-      color: '#8b5cf6',
-      spark: [2.1, 2.15, 2.1, 2.2, 2.25, 2.3, 2.35, 2.4],
-    },
-    {
-      label: 'EFICIÊNCIA DIESEL',
-      value: '14,8 L/h',
-      change: '-2% consumo',
-      positive: true,
+      label: 'Custo por arroba',
+      value: 'R$ 212,40',
+      change: 'Meta R$ 205,00',
+      positive: false,
       color: '#f59e0b',
-      spark: [16.2, 16.0, 15.8, 15.5, 15.2, 15.0, 14.9, 14.8],
+      spark: [],
+    },
+    {
+      label: 'Saldo de caixa',
+      value: 'R$ 84.300',
+      change: 'A receber R$ 126 mil',
+      positive: true,
+      color: '#00b865',
+      spark: [],
     },
   ],
 };
@@ -234,7 +235,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           login_hero_title: data.login_hero_title || 'Bem-vindo de volta à sua operação.',
           login_hero_subtitle:
             data.login_hero_subtitle ||
-            'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.',
+            'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.',
           login_kpis: Array.isArray(data.login_kpis) ? data.login_kpis : defaultSettings.login_kpis,
         });
       }

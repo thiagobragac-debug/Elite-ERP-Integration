@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSystemSettings } from '../../../contexts/SystemSettingsContext';
 import { CTA_TESTE, textoCtaHeroi } from '../cta';
+import { partirTitulo } from '../titulo';
 import type { TemaLanding } from '../../../lib/temaLanding';
 import { Icone } from './icones';
 import { CelularPesagem, PainelDemo } from './PainelDemo';
@@ -48,16 +49,6 @@ interface HeroSectionProps {
   setTheme: (t: TemaLanding) => void;
   temDemonstrativo: boolean;
 }
-
-/** O título vem do admin; as últimas palavras ganham o grifo. */
-const partirTitulo = (titulo: string): [string, string] => {
-  const palavras = titulo.trim().split(/\s+/);
-  if (palavras.length < 3) {
-    return ['', titulo];
-  }
-  const destaque = Math.max(1, Math.round(palavras.length / 2.5));
-  return [palavras.slice(0, -destaque).join(' '), palavras.slice(-destaque).join(' ')];
-};
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
   scrolled,
