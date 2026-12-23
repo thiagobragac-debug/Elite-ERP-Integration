@@ -56,7 +56,8 @@ export const performancePonderal: ReportHandler = async (
   tenantId,
   fazendaId,
   page = 1,
-  pageSize = 20
+  pageSize = 20,
+  filters = {}
 ) => {
   const columns = [
     { header: 'Animal / Brinco', accessor: 'brinco' },
@@ -72,12 +73,23 @@ export const performancePonderal: ReportHandler = async (
 
     const [pesagensRes, gmdRes, weightRes] = await Promise.all([
       withTimeout(
-        supabase
-          .from('pesagens')
-          .select('id, animal_id, data_pesagem, peso, animais(brinco, lote_id)', { count: 'exact' })
-          .match(scope)
-          .order('data_pesagem', { ascending: false })
-          .range(from, to) as unknown as Promise<any>
+        (() => {
+          let q = supabase
+            .from('pesagens')
+            .select('id, animal_id, data_pesagem, peso, animais(brinco, lote_id)', {
+              count: 'exact',
+            })
+            .match(scope);
+          if (filters.dateStart) {
+            q = q.gte('data_pesagem', filters.dateStart);
+          }
+          if (filters.dateEnd) {
+            q = q.lte('data_pesagem', filters.dateEnd);
+          }
+          return q
+            .order('data_pesagem', { ascending: false })
+            .range(from, to) as unknown as Promise<any>;
+        })()
       ),
       withTimeout(
         supabase.rpc('calculate_herd_gmd', {
@@ -272,7 +284,7 @@ export const sanidadeAnimal: ReportHandler = async (
       error: res.error,
     }));
 
-    const [sanidadeRes, statsRes, animalTotalRes, carenciaAtiva] = await Promise.all([
+    const [sanidadeRes, statsRes, animalTotalRes, carenciaAtiva, calendario] = await Promise.all([
       withTimeout(listPromise),
       withTimeout(
         supabase.rpc('get_sanitary_coverage', {
@@ -292,6 +304,16 @@ export const sanidadeAnimal: ReportHandler = async (
         console.error('[sanidade] carência de abate indisponível', e);
         return null;
       }),
+      // E-05: com calendário cadastrado, a cobertura é a parte dele que está cumprida
+      Promise.resolve(
+        (supabase as any).rpc('sanidade_cobertura_calendario', { p_fazenda_id: fazendaId || null })
+      )
+        .then((r: any) =>
+          Number(r?.data?.aplicaveis) > 0
+            ? { total: Number(r.data.aplicaveis), pendentes: Number(r.data.pendentes) || 0 }
+            : null
+        )
+        .catch(() => null),
     ]);
 
     if (sanidadeRes.error) {
@@ -397,8 +419,18 @@ export const sanidadeAnimal: ReportHandler = async (
             ? `Último manejo em ${_lastManejoDate}`
             : `Calculado em ${todayBR()}`,
           sparkline: buildSparkline(registros, 'data_manejo', null),
-          value: cobertura > 0 ? `${cobertura.toFixed(1)}%` : totalAnimais > 0 ? '0%' : '---',
-          change: cobertura > 0 ? 'Vacinados nos últimos 12 meses' : 'Sem vacinas registradas',
+          value: calendario
+            ? `${(((calendario.total - calendario.pendentes) / calendario.total) * 100).toFixed(1)}%`
+            : cobertura > 0
+              ? `${cobertura.toFixed(1)}%`
+              : totalAnimais > 0
+                ? '0%'
+                : '---',
+          change: calendario
+            ? `do calendário em dia · ${calendario.pendentes} pendência(s)`
+            : cobertura > 0
+              ? 'Vacinados nos últimos 12 meses'
+              : 'Sem vacinas registradas',
           trend:
             cobertura >= 90
               ? ('up' as const)

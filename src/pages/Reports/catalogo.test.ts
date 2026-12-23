@@ -25,8 +25,28 @@ describe('catálogo de relatórios (REL-01)', () => {
   });
   it('plano com "Pecuária" vê os relatórios do rebanho, e "Bovinocultura" também', () => {
     const ids = (plano: string[] | null) => relatoriosDisponiveis(tudo, plano).map((r) => r.id);
-    expect(ids(PLANO_PECUARIA)).toEqual(['1', '2', '3', '4', '5', '13', '14']);
-    expect(ids(['Bovinocultura'])).toEqual(['1', '2', '3', '4', '5']);
+    expect(ids(PLANO_PECUARIA)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      'evolucao-desfrute',
+      'desmama',
+      'carencia-vigente',
+      '13',
+      '14',
+    ]);
+    expect(ids(['Bovinocultura'])).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      'evolucao-desfrute',
+      'desmama',
+      'carencia-vigente',
+    ]);
     expect(ids(null)).toHaveLength(CATALOGO_RELATORIOS.length);
   });
   it('perfil só vê as categorias que pode ler', () => {

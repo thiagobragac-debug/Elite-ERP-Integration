@@ -8,6 +8,7 @@ import * as governanca from './governanca';
 import * as comercial from './comercial';
 import { livestockOverview } from './livestockOverview';
 import * as fechamento from './fechamento';
+import * as zootecnico from './zootecnico';
 
 export const handlers: Record<string, ReportHandler> = {
   // Bovinocultura
@@ -79,4 +80,7 @@ export const handlers: Record<string, ReportHandler> = {
   'frota-paradas': frota.paradasFrota,
   'frota-operadores': frota.consumoPorOperador,
   '31': dreCompetencia,
+  'evolucao-desfrute': zootecnico.evolucaoDesfrute,
+  desmama: zootecnico.desmama,
+  'carencia-vigente': zootecnico.carenciaVigente,
 };

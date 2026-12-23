@@ -88,6 +88,7 @@ const ReportPrintLayout: React.FC<{
         <div className="unit-badge">
           <span>UNIDADE</span>
           <strong>{activeFarm?.name || 'Fazenda Tauze Agro'}</strong>
+          {activeFarm?.registrationNumber && <span>IE {activeFarm.registrationNumber}</span>}
         </div>
       </div>
     </div>
