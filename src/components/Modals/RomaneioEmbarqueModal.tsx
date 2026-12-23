@@ -799,6 +799,13 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     }
   }, [isOpen, setFormData]);
 
+  // O rascunho salvo guarda a data do dia em que foi criado: formulário ainda sem comprador abre com hoje.
+  useEffect(() => {
+    if (isOpen && !initialData?.id) {
+      setFormData((f) => (f.comprador ? f : { ...f, data_embarque: getTodayStr() }));
+    }
+  }, [isOpen, initialData?.id, setFormData]);
+
   // ── Modo edição: pré-carrega os dados do romaneio e vai direto ao passo 2 ──
   useEffect(() => {
     if (!isOpen || !initialData?.id) {
