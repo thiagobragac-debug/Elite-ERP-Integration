@@ -102,7 +102,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 6 — Entrada de dados segura em todo o sistema (P1)
 
-> **Situação (23/12/2026): implementado e testado nas telas com a conta ZZ, ainda não publicado. A migration `supabase/migrations/20270428200000_lotes_metas_possiveis.sql` foi ensaiada com rollback (16 de 16) e ainda NÃO foi aplicada.** Cenário: `supabase/tests/cenario_lote6_metas_do_lote.sql`.
+> **Situação (23/12/2026): implementado, testado nas telas com a conta ZZ e aplicado no banco (16 de 16, antes e depois de aplicar); telas ainda não publicadas.** Migration: `supabase/migrations/20270428200000_lotes_metas_possiveis.sql`. Cenário: `supabase/tests/cenario_lote6_metas_do_lote.sql`.
 >
 > - **V-03:** data que não existe fica na tela com aviso e o painel não envia (`src/utils/dataDigitada.ts`).
 > - **UX-01:** Esc, X e clique fora perguntam; "Sair e guardar rascunho" grava na hora. Com dois painéis abertos, Esc fecha só o de cima. O botão "Cancelar" continua direto. Em oito formulários com lista de itens, o rascunho não guarda os itens, e a pergunta avisa.
