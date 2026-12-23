@@ -94,6 +94,12 @@ export const exportToExcel = async (data: any[], filename: string): Promise<void
   URL.revokeObjectURL(url);
 };
 
+/** Empresa que aparece no cabeçalho dos PDFs (definida pelo TenantContext). */
+let emitente: { nome?: string | null; documento?: string | null } | null = null;
+export const definirEmitente = (e: typeof emitente) => {
+  emitente = e;
+};
+
 /**
  * Utility to export data to a professional PDF format
  */
@@ -119,10 +125,14 @@ export const exportToPDF = async (data: any[], filename: string, title: string):
 
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(22);
-  doc.text('TAUZE ERP v5.0', 14, 18);
+  doc.text(emitente?.nome || 'Tauze ERP', 14, 18);
 
   doc.setFontSize(10);
-  doc.text(`RELATÓRIO: ${title.toUpperCase()}`, 14, 28);
+  doc.text(
+    `RELATÓRIO: ${title.toUpperCase()}${emitente?.documento ? `  ·  CNPJ/CPF ${emitente.documento}` : ''}`,
+    14,
+    28
+  );
   doc.text(`GERADO EM: ${new Date().toLocaleString('pt-BR')}`, 14, 34);
 
   // Table

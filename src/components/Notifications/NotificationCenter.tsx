@@ -42,6 +42,37 @@ export const NotificationCenter: React.FC = () => {
   // Estado local só do que o usuário fez (dispensar / marcar como lida); a lista vem da query
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
+
+  const { data: salvas = [] } = useQuery({
+    queryKey: ['notificacoes_usuario', userProfile?.id],
+    enabled: !!userProfile?.id,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from('notificacoes_usuario')
+        .select('notificacao_id, dispensada')
+        .order('atualizada_em', { ascending: false })
+        .limit(500);
+      // sem a tabela (banco antigo) só deixa de lembrar
+      return error ? [] : ((data ?? []) as { notificacao_id: string; dispensada: boolean }[]);
+    },
+  });
+  const lembrar = (ids: string[], dispensada: boolean) => {
+    if (ids.length === 0) {
+      return;
+    }
+    void (supabase as any)
+      .from('notificacoes_usuario')
+      .upsert(
+        ids.map((id) => ({
+          user_id: userProfile?.id,
+          notificacao_id: id,
+          dispensada,
+          atualizada_em: new Date().toISOString(),
+        })),
+        { onConflict: 'user_id,notificacao_id' }
+      )
+      .then(() => undefined);
+  };
   const ref = useRef<HTMLDivElement>(null);
 
   // As notificações não são o conteúdo da tela: esperam a página carregar a sua
@@ -65,9 +96,17 @@ export const NotificationCenter: React.FC = () => {
   const notifications = React.useMemo(
     () =>
       (fetched ?? [])
-        .filter((n) => !dismissedIds.includes(n.id))
-        .map((n) => (readIds.includes(n.id) ? { ...n, read: true } : n)),
-    [fetched, dismissedIds, readIds]
+        .filter(
+          (n) =>
+            !dismissedIds.includes(n.id) &&
+            !salvas.some((x) => x.dispensada && x.notificacao_id === n.id)
+        )
+        .map((n) =>
+          readIds.includes(n.id) || salvas.some((x) => x.notificacao_id === n.id)
+            ? { ...n, read: true }
+            : n
+        ),
+    [fetched, dismissedIds, readIds, salvas]
   );
 
   useEffect(() => {
@@ -359,19 +398,22 @@ export const NotificationCenter: React.FC = () => {
       );
 
       const weights = weightsResult.data || [];
-      weights.forEach((w) =>
+      const porDia = new Map<string, number>();
+      weights.forEach((w) => {
+        const dia = new Date(w.created_at).toLocaleDateString('pt-BR');
+        porDia.set(dia, (porDia.get(dia) ?? 0) + 1);
+      });
+      porDia.forEach((qtd, dia) =>
         notes.push({
-          id: `w-${w.id}`,
+          id: `pesagens-${dia}-${qtd}`,
           type: 'info',
-          title: 'Nova Pesagem Registrada',
-          description: `Peso: ${w.peso}kg — registrado com sucesso no sistema.`,
-          time: new Date(w.created_at).toLocaleString('pt-BR', {
-            day: '2-digit',
-            month: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-          read: true,
+          title: qtd === 1 ? 'Nova pesagem registrada' : 'Pesagens registradas',
+          description:
+            qtd === 1
+              ? '1 pesagem lançada no sistema.'
+              : `${qtd >= 10 ? '10 ou mais' : qtd} pesagens lançadas no sistema.`,
+          time: dia,
+          read: false,
           icon: Scale,
         })
       );
@@ -401,8 +443,15 @@ export const NotificationCenter: React.FC = () => {
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const markAllRead = () => setReadIds(notifications.map((n) => n.id));
-  const dismiss = (id: string) => setDismissedIds((prev) => [...prev, id]);
+  const markAllRead = () => {
+    const naoLidas = notifications.filter((n) => !n.read).map((n) => n.id);
+    setReadIds(notifications.map((n) => n.id));
+    lembrar(naoLidas, false);
+  };
+  const dismiss = (id: string) => {
+    setDismissedIds((prev) => [...prev, id]);
+    lembrar([id], true);
+  };
 
   const typeConfig = {
     alert: { color: '#ef4444', bg: '#ef444415' },

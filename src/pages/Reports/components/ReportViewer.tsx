@@ -62,7 +62,7 @@ const ReportPrintLayout: React.FC<{
             </svg>
           </div>
           <div className="print-brand-info">
-            <span className="print-brand-name">TAUZE INTELLIGENCE v5.0</span>
+            <span className="print-brand-name">TAUZE ERP</span>
             <span className="print-brand-tag">Relatório Analítico de Precisão</span>
           </div>
         </div>

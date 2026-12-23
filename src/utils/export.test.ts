@@ -318,7 +318,7 @@ describe('exportToPDF', () => {
     expect(mockDoc.rect).toHaveBeenCalledWith(0, 0, 297, 40, 'F');
     expect(mockDoc.setTextColor).toHaveBeenCalledWith(255, 255, 255);
     expect(mockDoc.setFontSize).toHaveBeenCalledWith(22);
-    expect(mockDoc.text).toHaveBeenCalledWith('TAUZE ERP v5.0', 14, 18);
+    expect(mockDoc.text).toHaveBeenCalledWith('Tauze ERP', 14, 18);
   });
 
   it('should include report title and timestamp in header', async () => {

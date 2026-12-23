@@ -1084,6 +1084,13 @@ export const DietForm: React.FC<DietFormProps> = ({
                   >
                     {UNIDADES_CONSUMO.find((u) => u.value === form.consumo_unidade)?.sufixo}
                   </span>
+                  {((form.consumo_unidade === 'PCT_PV' && Number(form.consumo_esperado) > 3.5) ||
+                    (form.consumo_unidade === 'G_KG_PV' && Number(form.consumo_esperado) > 35)) && (
+                    <span role="alert" style={{ fontSize: '11px', color: '#b45309' }}>
+                      Acima de 3,5% do peso vivo o animal dificilmente consome. Confira o valor e a
+                      unidade.
+                    </span>
+                  )}
                   <select
                     className="tauze-input"
                     aria-label="Unidade do consumo esperado"

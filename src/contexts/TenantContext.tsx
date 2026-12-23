@@ -34,6 +34,7 @@ import { setUserContext, setTenantContext } from '../lib/sentry';
 import { identifyUser } from '../lib/analytics';
 import { calcularTeste } from '../utils/trial';
 import { definirAssinaturaSemEscrita } from '../utils/erros';
+import { definirEmitente } from '../utils/export';
 import { normalizarStatusCliente } from '../utils/tenantStatus';
 import { type UserProfile, type Tenant, type Company, type Farm } from '../types/tenant';
 import {
@@ -161,6 +162,13 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const status = normalizarStatusCliente(tenant?.status);
     definirAssinaturaSemEscrita(!!tenant && (isTrialExpired || status !== 'ativo'));
   }, [tenant, isTrialExpired]);
+
+  // cabeçalho dos PDFs com o nome e o documento da empresa
+  useEffect(() => {
+    definirEmitente(
+      tenant ? { nome: tenant.nome as string, documento: (tenant as any).document } : null
+    );
+  }, [tenant]);
 
   // ── Actions ────────────────────────────────────────────────────────────────
   const setGlobalMode = useCallback((global: boolean) => {
