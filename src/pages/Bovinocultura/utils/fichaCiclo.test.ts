@@ -57,6 +57,6 @@ describe('fichaParaItens', () => {
       gmd_realizado: 1.4,
     });
     expect(itens[itens.length - 1].title).toBe('Fechamento do lote');
-    expect(itens[itens.length - 1].subtitle).toContain('1.40');
+    expect(itens[itens.length - 1].subtitle).toContain('1,40');
   });
 });

@@ -22,6 +22,8 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { useCepea } from '../../../contexts/CepeaContext';
+import { useFonteMercado } from '../../../hooks/useMercado';
 import { arrobasProduzidasPorAnimal, daysBetween, parseLocalDate } from '../../../utils/zootecnia';
 import { getTodayStr } from '../../../utils/date';
 import toast from 'react-hot-toast';
@@ -254,6 +256,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   });
   const gmdServidor = numeroOuNulo(previa?.gmd_realizado);
   const arrobasServidor = numeroOuNulo(previa?.arrobas_produzidas);
+  // CONF-03: custo da @ produzida ao lado do preço da @ hoje
+  const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
+  const custoArroba = numeroOuNulo(previa?.custo_arroba);
+  const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
 
   const canSubmitStep2 = fechamentoStats
     ? fechamentoStats.isDateValid &&
@@ -292,7 +299,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           Icon: DollarSign,
           label: 'CPD',
           value: selectedPen.cpd
-            ? `R$ ${Number(selectedPen.cpd).toFixed(2)}${selectedPen.cpdOrigem === 'unidade' ? ' (média da unidade)' : ''}`
+            ? `R$ ${Number(selectedPen.cpd).toFixed(2).replace('.', ',')}${selectedPen.cpdOrigem === 'unidade' ? ' (média da unidade)' : ''}`
             : '—',
         },
       ]
@@ -798,9 +805,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                             fontWeight: 700,
                           }}
                         >
-                          <XCircle size={16} /> GMD de {fechamentoStats.gmdRealizado.toFixed(1)}{' '}
-                          kg/dia é biologicamente inviável (limite {GMD_MAX_KG_DIA} kg/dia). Confira
-                          a data e o peso.
+                          <XCircle size={16} /> GMD de{' '}
+                          {fechamentoStats.gmdRealizado.toFixed(1).replace('.', ',')} kg/dia é
+                          biologicamente inviável (limite {GMD_MAX_KG_DIA} kg/dia). Confira a data e
+                          o peso.
                         </div>
                       )}
                       {!fechamentoStats.isDateValid && (
@@ -887,8 +895,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               }}
                             >
                               <AlertTriangle size={14} style={{ marginTop: 1 }} />
-                              Atenção: GMD de {fechamentoStats.gmdRealizado.toFixed(2)} kg/dia fora
-                              da faixa usual (0,3 a 2,5). Confira peso e data.
+                              Atenção: GMD de{' '}
+                              {fechamentoStats.gmdRealizado.toFixed(2).replace('.', ',')} kg/dia
+                              fora da faixa usual (0,3 a 2,5). Confira peso e data.
                             </div>
                           )}
                           {fechamentoStats.dofReal < 30 && (
@@ -943,7 +952,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                                     : '#f59e0b',
                             }}
                           >
-                            {(gmdServidor ?? fechamentoStats.gmdRealizado).toFixed(3)}{' '}
+                            {(gmdServidor ?? fechamentoStats.gmdRealizado)
+                              .toFixed(3)
+                              .replace('.', ',')}{' '}
                             <span style={{ fontSize: 12, fontWeight: 700 }}>kg/d</span>
                           </div>
                         </div>
@@ -973,7 +984,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               color: 'hsl(var(--text-main))',
                             }}
                           >
-                            +{(arrobasServidor ?? fechamentoStats.arrobasProduzidas).toFixed(1)}{' '}
+                            +
+                            {(arrobasServidor ?? fechamentoStats.arrobasProduzidas)
+                              .toFixed(1)
+                              .replace('.', ',')}{' '}
                             <span style={{ fontSize: 12, fontWeight: 700 }}>@</span>
                           </div>
                         </div>
@@ -1019,6 +1033,34 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               <strong>{formatarReais(previa.custo_total_ciclo)}</strong>
                               <div style={{ color: 'hsl(var(--text-muted))' }}>
                                 {formatarReais(previa.custo_cabeca_dia)} por cabeça-dia
+                              </div>
+                            </div>
+                          )}
+                          {custoArroba !== null && (
+                            <div>
+                              <div
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color: 'hsl(var(--text-muted))',
+                                }}
+                              >
+                                CUSTO DA @ PRODUZIDA
+                              </div>
+                              <strong
+                                style={{
+                                  color:
+                                    precoArroba !== null && custoArroba > precoArroba
+                                      ? 'hsl(var(--danger))'
+                                      : undefined,
+                                }}
+                              >
+                                {formatarReais(custoArroba)}
+                              </strong>
+                              <div style={{ color: 'hsl(var(--text-muted))' }}>
+                                {precoArroba !== null
+                                  ? `venda hoje: ${formatarReais(precoArroba)} (${fonteMercado.rotuloCurto})`
+                                  : 'sem cotação da @ para comparar'}
                               </div>
                             </div>
                           )}

@@ -41,6 +41,8 @@ import toast from 'react-hot-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { useCepea } from '../../contexts/CepeaContext';
+import { useFonteMercado } from '../../hooks/useMercado';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -173,6 +175,8 @@ const cabecasTexto = (p: ConfinementLot): string => {
 export const ConfinementManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
+  const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
   const {
     activeFarm,
     activeFarmId,
@@ -496,7 +500,12 @@ export const ConfinementManagement: React.FC = () => {
       if (error) {
         throw error;
       }
-      setHistoryItems(fichaParaItens(data as FichaCiclo, pen));
+      setHistoryItems(
+        fichaParaItens(data as FichaCiclo, pen, {
+          preco: cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null,
+          fonte: fonteMercado.rotuloCurto,
+        })
+      );
     } catch (err) {
       console.error('Ficha do ciclo', err);
       toast.error('Não foi possível carregar a ficha do ciclo.');
@@ -570,8 +579,8 @@ export const ConfinementManagement: React.FC = () => {
       DOF_Atual: item.dof || 0,
       DOF_Alvo: item.dof_alvo || 0,
       Progresso: `${Math.round(item.progress || 0)}%`,
-      Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
-      CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
+      Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1).replace('.', ',')}kg`,
+      CPD: `R$ ${(item.cpd || 0).toFixed(2).replace('.', ',')}`,
       Status: faseDoCurral(item, limitesFase).label,
     }));
 
@@ -1264,7 +1273,9 @@ export const ConfinementManagement: React.FC = () => {
                                   : undefined
                               }
                             >
-                              {p.projectedWeight ? `${p.projectedWeight.toFixed(1)} kg` : '---'}
+                              {p.projectedWeight
+                                ? `${p.projectedWeight.toFixed(1).replace('.', ',')} kg`
+                                : '---'}
                             </span>
                           </div>
                           {p.status === 'archived' ? (
@@ -1279,10 +1290,10 @@ export const ConfinementManagement: React.FC = () => {
                               <span style={{ color: 'hsl(var(--text-muted))' }}>GMD Realizado</span>
                               <span style={{ fontWeight: 800, color: 'hsl(var(--success))' }}>
                                 {p.gmd_realizado != null
-                                  ? `${Number(p.gmd_realizado).toFixed(2)} kg/d`
+                                  ? `${Number(p.gmd_realizado).toFixed(2).replace('.', ',')} kg/d`
                                   : '---'}
                                 {p.arrobas_produzidas != null &&
-                                  ` · +${Number(p.arrobas_produzidas).toFixed(1)} @`}
+                                  ` · +${Number(p.arrobas_produzidas).toFixed(1).replace('.', ',')} @`}
                               </span>
                             </div>
                           ) : (
@@ -1298,7 +1309,7 @@ export const ConfinementManagement: React.FC = () => {
                                 Diária (R$/cab)
                               </span>
                               <span style={{ fontWeight: 800, color: 'hsl(var(--warning))' }}>
-                                {p.cpd ? `R$ ${p.cpd.toFixed(2)}` : '---'}
+                                {p.cpd ? `R$ ${p.cpd.toFixed(2).replace('.', ',')}` : '---'}
                               </span>
                             </div>
                           )}

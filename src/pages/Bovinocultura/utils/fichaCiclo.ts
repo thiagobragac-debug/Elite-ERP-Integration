@@ -21,6 +21,8 @@ export interface FichaCiclo {
   peso_final: number | null;
   gmd_realizado: number | null;
   custo_alimentacao: number;
+  /** custo do ciclo (sem o boi magro) ÷ arrobas ganhas; só com check-out e permissão do Financeiro */
+  custo_arroba?: number | null;
   tratos: number;
   kg_fornecidos: number;
   eventos: FichaEvento[];
@@ -45,7 +47,11 @@ const STATUS_POR_TIPO: Record<FichaEvento['tipo'], ItemFicha['status']> = {
   movimentacao: 'info',
 };
 
-export function fichaParaItens(ficha: FichaCiclo, pen?: { nome_curral?: string }): ItemFicha[] {
+export function fichaParaItens(
+  ficha: FichaCiclo,
+  pen?: { nome_curral?: string },
+  mercado?: { preco: number | null; fonte: string }
+): ItemFicha[] {
   // A coluna mortes pode estar atrasada em relação às baixas registradas: vale o maior valor.
   const mortes = Math.max(
     ficha.mortes ?? 0,
@@ -59,7 +65,7 @@ export function fichaParaItens(ficha: FichaCiclo, pen?: { nome_curral?: string }
       title: `Resumo — ${ficha.curral || pen?.nome_curral || 'curral'}`,
       subtitle:
         `${ficha.dias} dias de cocho${ficha.dof_alvo ? ` (meta ${ficha.dof_alvo})` : ''} · ` +
-        `${ficha.tratos} tratos, ${Math.round(ficha.kg_fornecidos)} kg fornecidos · ` +
+        `${ficha.tratos} ${ficha.tratos === 1 ? 'trato' : 'tratos'}, ${Math.round(ficha.kg_fornecidos).toLocaleString('pt-BR')} kg fornecidos · ` +
         `${mortes} mortes${ficha.peso_entrada ? ` · entrada ${ficha.peso_entrada} kg` : ''}`,
       value: `${brl(ficha.custo_alimentacao)} em alimentação${cab ? ` · ${cab}` : ''}`,
       status: 'success',
@@ -80,7 +86,17 @@ export function fichaParaItens(ficha: FichaCiclo, pen?: { nome_curral?: string }
             id: 'fim',
             date: ficha.data_fim,
             title: 'Fechamento do lote',
-            subtitle: `GMD ${Number(ficha.gmd_realizado ?? 0).toFixed(2)} kg/dia`,
+            subtitle: [
+              `GMD ${Number(ficha.gmd_realizado ?? 0)
+                .toFixed(2)
+                .replace('.', ',')} kg/dia`,
+              ficha.custo_arroba ? `custo da @ produzida ${brl(Number(ficha.custo_arroba))}` : '',
+              ficha.custo_arroba && mercado?.preco
+                ? `@ hoje ${brl(mercado.preco)} (${mercado.fonte})`
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
             value: ficha.peso_final ? `${ficha.peso_final} kg (saída)` : undefined,
             status: 'warning',
           },
