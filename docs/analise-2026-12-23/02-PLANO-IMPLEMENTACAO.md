@@ -236,6 +236,12 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 12 — Landing que vende (P1/P2)
 
+> **Situação em 24/12/2026: página nova pronta em `/inicio-nova`, à espera de aprovação do dono; a de `/` continua a mesma.** Para trocar: `PAGINA_NOVA_NO_AR = true` em `src/lib/visitante.ts` e montar de novo. Sem migration. Código em `src/pages/Inicio/`; fotos do sistema em `public/telas/`.
+>
+> Medido em celular com 3G lento: primeira tela em 3 a 4 s, 242 KB, sem sumir e sem pular (a atual baixa 594 KB). Zero falha de acessibilidade na página nova, no login e no cadastro, nos dois temas.
+>
+> **Antes de publicar:** cadastrar a variável `VITE_SITE_URL` no GitHub (sem ela não há imagem ao compartilhar nem mapa do site) e o número de WhatsApp no painel. **Ao trocar a página:** retirar do painel as opções que só a antiga usa (letreiro, simulador, destaques, texto de busca) e apagar `src/pages/LandingPage/` no que sobrar sem uso.
+
 **IDs:** LAND-03, LAND-04, LAND-08, LAND-09, LAND-10 a LAND-20
 
 - O dono quer página rica em conteúdo e **sem cara de IA**. Validar em rota separada antes de trocar a atual.
@@ -294,6 +300,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | 24/12/2026 | 9    | Motorista sem sinal e encarregado da oficina com outra pessoa mexendo na mesma ordem           | 0      | 22           | 10          |
 | 24/12/2026 | 10   | Dono de duas fazendas comparando a Frota com o custo do animal, com 20 mil apontamentos        | 0      | 4            | 1           |
 | 24/12/2026 | 11   | Quem recebe o relatório sem ter o sistema (banco, contador, fiscal, sócio) e conta quase vazia | 0      | 10           | 2           |
+| 24/12/2026 | 12   | Visitante fora do comum: sem JavaScript, 320 px, letra dobrada, teclado, sessão vencida        | 0      | 1            | 10          |
 
 **Achados da rodada do Lote 6**
 
@@ -448,6 +455,27 @@ Leves:
 2. Mortalidade do painel usava a data do cadastro no lugar da data de entrada.
 
 Corrigidos na mesma passada: a auditoria separava os dias três horas fora de Brasília; financiamento com parcela paga em parte mostrava saldo devedor maior; Resultado por Lote Vendido não avisava quando não há custo lançado.
+
+**Achados da rodada do Lote 12**
+
+Grave, corrigido com trava:
+
+1. Área e lotação do pasto apareciam cem vezes maiores (erro criado no Lote 11). A correção foi enviada ao pedido 34.
+
+Leves, corrigidos:
+
+1. A ficha do animal tinha 965 px de largura num celular de 390.
+2. O cartão de lote cortava ícones, avisos e "dias restantes".
+3. No fechamento de confinamento, a coluna "Custo por @" ficava escondida.
+4. Números com ponto no lugar da vírgula em lotes, ficha do animal, avisos de pasto e pesagem em massa. Restam 87 linhas em outras telas: corrigir no Lote 14 (o teste `numeroNaTela` impede que aumentem).
+5. "MOVIMENTACAO" sem acento na linha do tempo do animal.
+6. A pergunta sobre GTA dizia que todo embarque em carência é bloqueado; na venda de animal vivo o sistema avisa.
+7. O ícone da aba e do aplicativo instalado era um raio roxo genérico, não a marca do Tauze.
+8. Login e cadastro: botão de ver a senha sem nome e fora do teclado, e verde com pouco contraste no tema claro.
+9. A página atual abria escura e virava clara no meio do carregamento.
+10. O login ficava em branco até o código chegar.
+
+Também mudou: o aplicativo só é guardado no aparelho de quem entra (antes, qualquer visita baixava cerca de 10 MB). Conferido que o Modo Campo continua abrindo sem internet depois do login.
 
 ## Ordem e paralelismo
 

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-
 * {
   box-sizing: border-box;
   margin: 0;
@@ -39,7 +37,7 @@ html {
 [data-theme='light'] {
   --landing-bg-main: 244, 247, 249;
   --landing-text-main: 15, 23, 42;
-  --landing-brand: 0, 135, 73;
+  --landing-brand: 0, 122, 66;
 }
 /* Sombra dos cartões: no escuro o vidro basta; no claro o cartão é branco e precisa de relevo. */
 [data-theme='dark'] {
@@ -213,7 +211,7 @@ html {
   align-items: center;
   gap: 10px;
   padding: 15px 32px;
-  background: #008f4e;
+  background: #00804a;
   color: #fff;
   border-radius: 14px;
   font-weight: 800;
@@ -227,7 +225,7 @@ html {
 }
 
 .btn-primary:hover {
-  background: #008f4e;
+  background: #00804a;
   filter: brightness(1.08);
   transform: translateY(-2px);
   box-shadow: 0 12px 40px rgba(0, 184, 101, 0.45);

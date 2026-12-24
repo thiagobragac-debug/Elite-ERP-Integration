@@ -1337,7 +1337,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 >
                   Média:{' '}
                   <strong style={{ color: 'hsl(var(--text-main))' }}>
-                    {avgNewWeight.toFixed(1)} kg
+                    {avgNewWeight.toFixed(1).replace('.', ',')} kg
                   </strong>
                 </span>
                 <span
@@ -1358,7 +1358,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 >
                   GMD:{' '}
                   <strong style={{ color: avgGmd >= 0 ? '#10b981' : '#ef4444' }}>
-                    {avgGmd.toFixed(2)} kg/dia
+                    {avgGmd.toFixed(2).replace('.', ',')} kg/dia
                   </strong>
                 </span>
                 <span
@@ -1379,7 +1379,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 >
                   Ganho total:{' '}
                   <strong style={{ color: totalGain >= 0 ? '#10b981' : '#ef4444' }}>
-                    {totalGain >= 0 ? `+${totalGain.toFixed(1)}` : totalGain.toFixed(1)} kg
+                    {totalGain >= 0
+                      ? `+${totalGain.toFixed(1).replace('.', ',')}`
+                      : totalGain.toFixed(1).replace('.', ',').replace('.', ',')}{' '}
+                    kg
                   </strong>
                 </span>
               </>
@@ -1496,7 +1499,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                   color: 'hsl(142 76% 45%)',
                 }}
               >
-                ⚡ {scaleState.currentWeight.toFixed(1)} kg
+                ⚡ {scaleState.currentWeight.toFixed(1).replace('.', ',')} kg
               </span>
             )}
           </div>
@@ -2288,7 +2291,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           textAlign: 'center',
                         }}
                       >
-                        {row.lastWeight ? `${row.lastWeight.toFixed(2)} kg` : 'N/A'}
+                        {row.lastWeight
+                          ? `${row.lastWeight.toFixed(2).replace('.', ',')} kg`
+                          : 'N/A'}
                         {row.lastDate && (
                           <div
                             style={{
@@ -2374,7 +2379,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                                   pointerEvents: 'none',
                                 }}
                               >
-                                {row.arrobas.toFixed(1)} @
+                                {row.arrobas.toFixed(1).replace('.', ',')} @
                               </div>
                             )}
                           </div>
@@ -2438,7 +2443,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               }}
                             >
                               {row.evolucao > 0 ? '+' : ''}
-                              {row.evolucao.toFixed(2)} kg
+                              {row.evolucao.toFixed(2).replace('.', ',')} kg
                             </span>
                           </div>
                         ) : (
@@ -2470,7 +2475,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               }}
                             >
                               {row.gmd > 0 ? '+' : ''}
-                              {row.gmd.toFixed(3)} kg/d
+                              {row.gmd.toFixed(3).replace('.', ',')} kg/d
                             </span>
                             {row.gmdAjustado && (
                               <span
@@ -2776,17 +2781,17 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 },
                 {
                   label: 'Peso Médio',
-                  value: `${avgNewWeight.toFixed(1)} kg`,
+                  value: `${avgNewWeight.toFixed(1).replace('.', ',')} kg`,
                   color: 'hsl(var(--text-main))',
                 },
                 {
                   label: 'GMD Médio',
-                  value: `${avgGmd.toFixed(2)} kg/dia`,
+                  value: `${avgGmd.toFixed(2).replace('.', ',')} kg/dia`,
                   color: avgGmd >= 0.8 ? '#10b981' : avgGmd >= 0.4 ? 'hsl(38 92% 50%)' : '#ef4444',
                 },
                 {
                   label: 'Ganho Total',
-                  value: `${totalGain >= 0 ? '+' : ''}${totalGain.toFixed(1)} kg`,
+                  value: `${totalGain >= 0 ? '+' : ''}${totalGain.toFixed(1).replace('.', ',')} kg`,
                   color: totalGain >= 0 ? '#10b981' : '#ef4444',
                 },
               ].map((s, i) => (

@@ -31,7 +31,6 @@ interface SystemSettings {
   landing_mockup_type: string;
   landing_mockup_image_url: string | null;
   landing_mockup_video_embed: string | null;
-  landing_default_theme: 'light' | 'dark';
   broadcast_active: boolean;
   broadcast_message: string;
   bloquear_embarque_carencia: boolean;
@@ -64,7 +63,7 @@ const defaultSettings: SystemSettings = {
   landing_hero_subtitle:
     'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
   landing_hero_cta: 'Teste Gratuito',
-  landing_show_ticker: true,
+  landing_show_ticker: false,
   landing_show_mockup: true,
   landing_show_faq: true,
   landing_faq_items: [],
@@ -83,7 +82,6 @@ const defaultSettings: SystemSettings = {
   landing_mockup_type: 'image',
   landing_mockup_image_url: null,
   landing_mockup_video_embed: null,
-  landing_default_theme: 'dark',
   broadcast_active: false,
   broadcast_message: '',
   bloquear_embarque_carencia: false,
@@ -201,7 +199,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
             data.landing_hero_subtitle ||
             'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
           landing_hero_cta: data.landing_hero_cta || 'Teste Gratuito',
-          landing_show_ticker: data.landing_show_ticker ?? true,
+          landing_show_ticker: data.landing_show_ticker ?? false,
           landing_show_mockup: data.landing_show_mockup ?? true,
           landing_show_faq: data.landing_show_faq ?? true,
           landing_faq_items: Array.isArray(data.landing_faq_items) ? data.landing_faq_items : [],
@@ -227,7 +225,6 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           landing_mockup_type: data.landing_mockup_type || 'simulador',
           landing_mockup_image_url: data.landing_mockup_image_url || null,
           landing_mockup_video_embed: data.landing_mockup_video_embed || null,
-          landing_default_theme: data.landing_default_theme || 'dark',
           broadcast_active: data.broadcast_active ?? false,
           broadcast_message: data.broadcast_message || '',
           bloquear_embarque_carencia: data.bloquear_embarque_carencia ?? false,

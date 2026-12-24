@@ -24,7 +24,7 @@ vi.mock('react-dom/client', () => ({
   })),
 }));
 
-describe('main.tsx startup validation', () => {
+describe('aplicativo.tsx startup validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
@@ -51,7 +51,7 @@ describe('main.tsx startup validation', () => {
     } as any);
 
     // Import main (this executes the startup logic)
-    await import('./main');
+    await import('./aplicativo');
 
     // Verify createRoot was called
     expect(createRoot).toHaveBeenCalledWith(mockRoot);
@@ -85,7 +85,7 @@ describe('main.tsx startup validation', () => {
     } as any);
 
     // Import main (this executes the startup logic)
-    await import('./main');
+    await import('./aplicativo');
 
     // Verify webVitals was initialized
     expect(initWebVitals).toHaveBeenCalled();

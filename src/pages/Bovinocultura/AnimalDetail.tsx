@@ -715,7 +715,7 @@ export const AnimalDetail: React.FC = () => {
           className="detail-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: '1fr 400px',
+            gridTemplateColumns: 'minmax(0, 1fr)',
             gap: '16px',
             marginTop: '16px',
           }}
@@ -1072,13 +1072,13 @@ export const AnimalDetail: React.FC = () => {
         />
         <TauzeStatCard
           label="GMD"
-          value={gmdJanela ? `${gmdJanela.gmd.toFixed(3)} kg` : 'Sem base'}
+          value={gmdJanela ? `${gmdJanela.gmd.toFixed(3).replace('.', ',')} kg` : 'Sem base'}
           icon={TrendingUp}
           color={
             (gmdJanela?.gmd ?? 0) > (Number(animal.lotes?.gmd_alvo) || 0.8) ? '#10b981' : '#f59e0b'
           }
           progress={(gmdJanela?.gmd ?? 0) * 100}
-          change={`Permanência: ${realGmd.toFixed(3)} kg/dia`}
+          change={`Permanência: ${realGmd.toFixed(3).replace('.', ',')} kg/dia`}
           trend={
             (gmdJanela?.gmd ?? 0) > (Number(animal.lotes?.gmd_alvo) || 0.8) - 0.1 ? 'up' : 'down'
           }
@@ -1122,7 +1122,7 @@ export const AnimalDetail: React.FC = () => {
         />
         <TauzeStatCard
           label="Segurança Sanitária"
-          value={carenciaStatus.valor}
+          value={carenciaStatus.valor.charAt(0) + carenciaStatus.valor.slice(1).toLowerCase()}
           icon={ShieldCheck}
           color={sanidadeLiberada ? '#166534' : '#b45309'}
           progress={sanidadeLiberada ? 100 : 40}
@@ -1176,7 +1176,6 @@ export const AnimalDetail: React.FC = () => {
         className="detail-grid"
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 400px',
           gap: '16px',
           alignItems: 'start',
           marginTop: '16px',
@@ -1254,7 +1253,7 @@ export const AnimalDetail: React.FC = () => {
                 style={{
                   marginTop: '16px',
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
                   gap: '12px',
                 }}
               >
@@ -1533,7 +1532,7 @@ export const AnimalDetail: React.FC = () => {
                   })()}
                 </div>
 
-                <div style={{ gridColumn: 'span 4' }}>
+                <div style={{ gridColumn: '1 / -1' }}>
                   <button
                     className="glass-btn secondary"
                     onClick={() => setIsExtratoModalOpen(true)}
@@ -1682,7 +1681,7 @@ export const AnimalDetail: React.FC = () => {
                               fontWeight: 800,
                             }}
                           >
-                            {event.type}
+                            {NOME_DO_EVENTO[event.type] ?? event.type}
                           </span>
                           <span className="event-date">
                             {event.date

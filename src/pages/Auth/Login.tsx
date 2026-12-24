@@ -273,8 +273,8 @@ export const Login: React.FC = () => {
               <button
                 type="button"
                 className="eye-btn"
+                aria-label={showPassword ? 'Esconder a senha' : 'Mostrar a senha'}
                 onClick={() => setShowPassword((p) => !p)}
-                tabIndex={-1}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>

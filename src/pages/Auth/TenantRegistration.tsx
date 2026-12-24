@@ -502,8 +502,8 @@ export const TenantRegistration: React.FC = () => {
               <button
                 type="button"
                 className="eye-btn"
+                aria-label={showPass ? 'Esconder a senha' : 'Mostrar a senha'}
                 onClick={() => setShowPass((p: boolean) => !p)}
-                tabIndex={-1}
               >
                 {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>

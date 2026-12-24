@@ -283,10 +283,9 @@ export const LandingPageSettings: React.FC = () => {
   const [socialYoutube, setSocialYoutube] = useState(settings.landing_social_youtube || '');
 
   // Visibility Toggles
-  const [showTicker, setShowTicker] = useState(settings.landing_show_ticker ?? true);
+  const [showTicker, setShowTicker] = useState(settings.landing_show_ticker ?? false);
   const [showMockup, setShowMockup] = useState(settings.landing_show_mockup ?? true);
   const [showFaq, setShowFaq] = useState(settings.landing_show_faq ?? true);
-  const [defaultTheme, setDefaultTheme] = useState(settings.landing_default_theme || 'dark');
 
   const [prevSettings, setPrevSettings] = useState(settings);
   if (prevSettings !== settings) {
@@ -309,10 +308,9 @@ export const LandingPageSettings: React.FC = () => {
     setSocialInstagram(settings.landing_social_instagram || '');
     setSocialLinkedin(settings.landing_social_linkedin || '');
     setSocialYoutube(settings.landing_social_youtube || '');
-    setShowTicker(settings.landing_show_ticker ?? true);
+    setShowTicker(settings.landing_show_ticker ?? false);
     setShowMockup(settings.landing_show_mockup ?? true);
     setShowFaq(settings.landing_show_faq ?? true);
-    setDefaultTheme(settings.landing_default_theme || 'dark');
   }
 
   const isDirty =
@@ -330,10 +328,9 @@ export const LandingPageSettings: React.FC = () => {
     socialInstagram !== (settings.landing_social_instagram || '') ||
     socialLinkedin !== (settings.landing_social_linkedin || '') ||
     socialYoutube !== (settings.landing_social_youtube || '') ||
-    showTicker !== (settings.landing_show_ticker ?? true) ||
+    showTicker !== (settings.landing_show_ticker ?? false) ||
     showMockup !== (settings.landing_show_mockup ?? true) ||
-    showFaq !== (settings.landing_show_faq ?? true) ||
-    defaultTheme !== (settings.landing_default_theme || 'dark');
+    showFaq !== (settings.landing_show_faq ?? true);
 
   const handleSave = async () => {
     setLoading(true);
@@ -361,7 +358,6 @@ export const LandingPageSettings: React.FC = () => {
         landing_show_ticker: showTicker,
         landing_show_mockup: showMockup,
         landing_show_faq: showFaq,
-        landing_default_theme: defaultTheme,
         updated_at: new Date().toISOString(),
       };
       if (existing) {
@@ -490,32 +486,6 @@ export const LandingPageSettings: React.FC = () => {
                     Exibir Mockup do Sistema
                   </span>
                   <ToggleSwitch checked={showMockup} onChange={setShowMockup} size="sm" />
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    marginTop: 16,
-                    paddingTop: 16,
-                    borderTop: '1px solid hsl(var(--border))',
-                  }}
-                >
-                  <span
-                    style={{ fontSize: 13, fontWeight: 600, color: 'hsl(var(--text-primary))' }}
-                  >
-                    Tema Padrão
-                  </span>
-                  <select
-                    className="tauze-input"
-                    style={{ width: 120, padding: '4px 8px' }}
-                    value={defaultTheme}
-                    onChange={(e) => setDefaultTheme(e.target.value as 'light' | 'dark')}
-                  >
-                    <option value="dark">Dark</option>
-                    <option value="light">Light</option>
-                  </select>
                 </div>
               </div>
             </div>

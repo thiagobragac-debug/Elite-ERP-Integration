@@ -66,6 +66,11 @@ export default defineConfig({
       // LGPD art. 41: sem canal do titular, a Política de Privacidade sairia sem contato. Build de produção exige.
       name: 'exige-email-privacidade',
       configResolved(config) {
+        if (config.command === 'build' && !process.env.VITE_SITE_URL?.trim()) {
+          config.logger.warn(
+            'VITE_SITE_URL não definido: a página sai sem endereço canônico, sem sitemap e sem imagem ao ser compartilhada.'
+          );
+        }
         if (
           config.command === 'build' &&
           config.mode === 'production' &&
@@ -94,19 +99,16 @@ export default defineConfig({
       },
 
       manifest: {
-        name: 'Tauze ERP - Sistema de Gestão Agropecuária',
+        name: 'Tauze ERP',
         short_name: 'Tauze ERP',
-        description: 'Sistema de Gestão SaaS Agropecuária com suporte offline',
+        description: 'Gestão de gado de corte, do curral ao caixa',
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#05080f',
-        theme_color: '#27a376',
+        background_color: '#030711',
+        theme_color: '#030711',
         orientation: 'any',
 
-        // Comprehensive icon set for all platforms
-        // NOTE: Create pwa-192x192.png and pwa-512x512.png icons for full PWA support
-        // See docs/PWA_ASSETS_TODO.md for detailed instructions
         icons: [
           {
             src: 'favicon.svg',
@@ -132,24 +134,24 @@ export default defineConfig({
         categories: ['business', 'productivity', 'agriculture'],
         shortcuts: [
           {
-            name: 'Dashboard',
-            short_name: 'Dashboard',
-            description: 'Visualizar dashboard executivo',
-            url: '/',
+            name: 'Pesagem',
+            short_name: 'Pesagem',
+            description: 'Pesar animais',
+            url: '/bovinocultura/pesagem',
             icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
           },
           {
-            name: 'Animais',
-            short_name: 'Animais',
-            description: 'Gerenciar rebanho',
-            url: '/pecuaria/animais',
+            name: 'Modo Campo',
+            short_name: 'Campo',
+            description: 'Lançar o manejo, com ou sem sinal',
+            url: '/bovinocultura/campo',
             icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
           },
           {
-            name: 'Financeiro',
-            short_name: 'Financeiro',
-            description: 'Contas a pagar e receber',
-            url: '/financeiro/contas-pagar',
+            name: 'Contas a pagar',
+            short_name: 'A pagar',
+            description: 'Contas a pagar',
+            url: '/financeiro/pagar',
             icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }],
           },
         ],

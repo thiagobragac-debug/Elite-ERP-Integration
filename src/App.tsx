@@ -26,6 +26,7 @@ import { ScaleProvider } from './contexts/ScaleContext';
 // Feedback
 import { ErrorBoundary } from './components/Feedback/ErrorBoundary';
 import { LoadingSkeleton } from './components/Feedback/LoadingSkeleton';
+import { TelaDeEspera } from './components/Feedback/TelaDeEspera';
 
 // Guards
 import { MFAGuard } from './components/Guards/MFAGuard';
@@ -39,6 +40,7 @@ import { CommandPalette } from './components/Navigation/CommandPalette';
 
 // Hooks & Utils
 import { useSuperAdmin } from './hooks/useSuperAdmin';
+import { initPwaUpdate } from './lib/pwaUpdate';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
@@ -118,44 +120,14 @@ function RootIndex() {
 
   if (!isAuthenticated) {
     return (
-      <React.Suspense
-        fallback={
-          <LoadingSkeleton
-            variant="card"
-            fullScreen={true}
-            message="Carregando página inicial..."
-          />
-        }
-      >
+      <React.Suspense fallback={<TelaDeEspera />}>
         <LandingPage />
       </React.Suspense>
     );
   }
 
   if (loading) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          height: '100vh',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#080d14',
-        }}
-      >
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            border: '3px solid rgba(0,184,101,0.2)',
-            borderTopColor: '#00b865',
-            borderRadius: '50%',
-            animation: 'spin 1s linear infinite',
-          }}
-        />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+    return <TelaDeEspera />;
   }
 
   if (destino) {
@@ -170,46 +142,16 @@ function RootIndex() {
 // ── AppContent ────────────────────────────────────────────────────────────────
 
 function AppContent() {
-  const { loading } = useAuth();
+  const { loading, isAuthenticated } = useAuth();
+  // o sistema só é guardado no aparelho (uso sem internet) de quem entra, não de quem visita o site
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      void initPwaUpdate();
+    }
+  }, [isAuthenticated]);
 
   if (loading) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          height: '100vh',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#0f172a',
-          flexDirection: 'column',
-          gap: '24px',
-          color: '#6366f1',
-        }}
-      >
-        <div
-          style={{
-            width: '40px',
-            height: '40px',
-            border: '4px solid #1e293b',
-            borderTopColor: '#6366f1',
-            borderRadius: '50%',
-            animation: 'spin 1s linear infinite',
-          }}
-        />
-        <span
-          style={{
-            fontSize: '13px',
-            fontWeight: 800,
-            color: '#94a3b8',
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-          }}
-        >
-          Sincronizando Sessão Segura...
-        </span>
-        <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+    return <TelaDeEspera />;
   }
 
   return (

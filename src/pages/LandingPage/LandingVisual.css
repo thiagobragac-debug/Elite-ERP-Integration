@@ -36,17 +36,17 @@
 .lpv2[data-theme='light'] {
   --landing-bg-main: 249, 250, 251;
   --landing-text-main: 15, 23, 42;
-  --landing-brand: 0, 135, 73;
+  --landing-brand: 0, 122, 66;
   --v2-ambar: 245, 158, 11;
   --v2-superficie: #ffffff;
   --v2-tinta: #f1f5f9;
   --v2-linha: rgba(15, 23, 42, 0.14);
   --v2-linha-forte: rgba(15, 23, 42, 0.6);
   --v2-texto-suave: rgba(15, 23, 42, 0.74);
-  --v2-btn: #008f4e;
+  --v2-btn: #00804a;
   --v2-btn-hover: #007a43;
   --v2-btn-texto: #ffffff;
-  --v2-bloco: #008f4e;
+  --v2-bloco: #00804a;
   --v2-bloco-texto: 255, 255, 255;
   --v2-bloco-btn: #ffffff;
   --v2-bloco-btn-texto: #007a43;
@@ -785,7 +785,7 @@
   font-style: normal;
 }
 .v2c-botao {
-  background: #008f4e;
+  background: #00804a;
   color: #ffffff;
   padding: 0.9em;
   border-radius: 8px;

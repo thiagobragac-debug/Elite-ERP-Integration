@@ -26,6 +26,7 @@ interface PastureAlert {
 }
 
 const CARENCIA_LIBERA_EM_DIAS = 3;
+const um = (n: number) => n.toFixed(1).replace('.', ',');
 
 /**
  * Alertas operacionais derivados dos pastos já carregados (sem consulta extra):
@@ -56,7 +57,7 @@ export function buildPastureAlerts(
 
     const maxUa = capacidadeTotalUA(p.area, p.capacidade_ua);
     if (maxUa > 0 && (ua / maxUa) * 100 > PRESSAO_LIMITE_PCT) {
-      superlotados.push({ ...base, detalhe: `${ua.toFixed(1)} / ${maxUa.toFixed(1)} UA` });
+      superlotados.push({ ...base, detalhe: `${um(ua)} / ${um(maxUa)} UA` });
     }
 
     const maxSeca = capacidadeNaEstacaoUA(p, 'seca', seca);
@@ -64,7 +65,7 @@ export function buildPastureAlerts(
     if (estacao === 'seca' && !superlotado && maxSeca > 0 && ua > maxSeca) {
       acimaDaSeca.push({
         ...base,
-        detalhe: `${ua.toFixed(1)} UA para ${maxSeca.toFixed(1)} UA sustentáveis na seca`,
+        detalhe: `${um(ua)} UA para ${um(maxSeca)} UA sustentáveis na seca`,
       });
     }
 

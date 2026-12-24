@@ -10,7 +10,7 @@
 }
 .viewer-container {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1480px; /* cabe a tabela de 13 colunas do confinamento sem esconder o custo por @ */
   height: 100%;
   background: hsl(var(--bg-main));
   display: flex;

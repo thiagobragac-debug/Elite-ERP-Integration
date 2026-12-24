@@ -1816,7 +1816,7 @@ export const LotManagement: React.FC = () => {
                           className="meta-item"
                           title={
                             cvPeso != null && pesoMedio
-                              ? `Peso médio ${Math.round(pesoMedio)} kg · CV (uniformidade) ${cvPeso.toFixed(1)}% em ${animaisPesados} animais`
+                              ? `Peso médio ${Math.round(pesoMedio)} kg · CV (uniformidade) ${cvPeso.toFixed(1).replace('.', ',')}% em ${animaisPesados} animais`
                               : 'CV de peso exige ao menos 3 animais pesados no lote'
                           }
                         >
@@ -1824,7 +1824,7 @@ export const LotManagement: React.FC = () => {
                           <span>
                             {pesoMedio ? `${Math.round(pesoMedio)} kg` : '--- kg'}
                             {' · CV '}
-                            {cvPeso != null ? `${cvPeso.toFixed(1)}%` : '---'}
+                            {cvPeso != null ? `${cvPeso.toFixed(1).replace('.', ',')}%` : '---'}
                           </span>
                         </div>
                         <div className="meta-item">
@@ -2014,6 +2014,7 @@ export const LotManagement: React.FC = () => {
         }
 
         .card-main-content {
+          min-width: 0; /* aviso longo não empurra o conteúdo para fora do cartão */
           flex: 1;
           padding: 12px 18px;
           display: flex;
@@ -2109,14 +2110,15 @@ export const LotManagement: React.FC = () => {
         .card-perf-grid > div { display: flex; flex-direction: column; min-width: 0; }
         .perf-label { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; }
         .card-perf-grid strong { font-size: 14px; font-weight: 900; color: hsl(var(--text-main)); }
-        .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; }
 
         .card-alerts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
         .lot-alert {
           display: inline-flex; align-items: center; gap: 4px;
           font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
-          max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          max-width: 100%;
         }
+        .lot-alert svg { flex-shrink: 0; }
         .lot-alert.danger { background: rgba(239,68,68,0.12); color: #ef4444; }
         .lot-alert.warning { background: rgba(245,158,11,0.14); color: #d97706; }
         .lot-alert.info { background: rgba(100,116,139,0.12); color: #64748b; }
@@ -2145,7 +2147,7 @@ export const LotManagement: React.FC = () => {
 
         .card-bottom-actions {
           display: flex;
-          flex-wrap: nowrap;
+          flex-wrap: wrap;
           justify-content: center;
           gap: 6px;
           width: 100%;

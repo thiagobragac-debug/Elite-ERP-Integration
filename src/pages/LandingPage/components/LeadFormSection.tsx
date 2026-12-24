@@ -540,7 +540,7 @@ export const LeadFormSection: React.FC = () => {
                   minHeight: 0,
                   padding: 0,
                   flexShrink: 0,
-                  accentColor: '#008f4e',
+                  accentColor: '#00804a',
                 }}
               />
               <span>
