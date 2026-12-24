@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { confirmar } from '../../lib/dialogos';
@@ -151,7 +152,7 @@ export const TransferenciasEmTransito: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {d.itens.map((i) => (
                 <div key={i.produto_id}>
-                  {i.nome}: {i.quantidade} {i.unidade}
+                  {i.nome}: {quantia(i.quantidade)} {i.unidade}
                   {d.status === 'RECEBIDA' ? ` / ${i.quantidade_recebida ?? i.quantidade}` : ''}
                   {podeAgir(d, 'destino') && (
                     <input

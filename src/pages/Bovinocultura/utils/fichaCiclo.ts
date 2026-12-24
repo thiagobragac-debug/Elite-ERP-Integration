@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import { quantos } from '../../../lib/concordar';
 // CONF-08: transforma o retorno de get_confinamento_ficha nos itens do painel "Ficha do ciclo".
 interface FichaEvento {
@@ -68,7 +69,7 @@ export function fichaParaItens(
       subtitle:
         `${quantos(ficha.dias, 'dia', 'dias')} de cocho${ficha.dof_alvo ? ` (meta ${ficha.dof_alvo})` : ''} · ` +
         `${ficha.tratos} ${ficha.tratos === 1 ? 'trato' : 'tratos'}, ${Math.round(ficha.kg_fornecidos).toLocaleString('pt-BR')} kg fornecidos · ` +
-        `${mortes} mortes${ficha.peso_entrada ? ` · entrada ${ficha.peso_entrada} kg` : ''}`,
+        `${mortes} mortes${ficha.peso_entrada ? ` · entrada ${quantia(ficha.peso_entrada)} kg` : ''}`,
       value:
         ficha.custo_alimentacao == null
           ? cab
@@ -102,7 +103,7 @@ export function fichaParaItens(
             ]
               .filter(Boolean)
               .join(' · '),
-            value: ficha.peso_final ? `${ficha.peso_final} kg (saída)` : undefined,
+            value: ficha.peso_final ? `${quantia(ficha.peso_final)} kg (saída)` : undefined,
             status: 'warning',
           },
         ]

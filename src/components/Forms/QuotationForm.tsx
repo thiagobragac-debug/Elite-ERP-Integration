@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -470,7 +471,7 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                     )
                   }
                 />
-                {g.nome} — {g.quantidade} {g.unidade}
+                {g.nome} — {quantia(g.quantidade)} {g.unidade}
               </label>
             ))}
           </div>

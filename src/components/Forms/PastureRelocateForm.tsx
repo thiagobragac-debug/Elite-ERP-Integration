@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { lerComSinal } from '../../lib/conexao';
 import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -263,7 +263,7 @@ function PastureSearch({
                     </div>
                     {item.area && (
                       <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                        {item.area} ha
+                        {quantia(item.area)} ha
                       </div>
                     )}
                   </div>
@@ -394,7 +394,7 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
         <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-          {decimal(total, 1)} UA total / {cap.area} ha
+          {decimal(total, 1)} UA total / {quantia(cap.area)} ha
         </span>
         <span style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
           Capacidade: {decimal(cap.max, 1)} UA
@@ -1502,7 +1502,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                     <div className="p-stats-row">
                       {animal.peso_atual && (
                         <span>
-                          <Weight size={12} /> {animal.peso_atual}kg
+                          <Weight size={12} /> {quantia(animal.peso_atual)}kg
                         </span>
                       )}
                       {animal.data_nascimento && (

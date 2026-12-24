@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -594,7 +595,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       <Activity size={12} /> Último Reg:{' '}
                       {lastMeterValue ?? selectedMachine.horimetro_atual}
                       {selectedMachine.unidade_medida === 'horas' ? 'h' : 'km'} | Cap. Tanque:{' '}
-                      {selectedMachine.capacidade_tanque}L
+                      {quantia(selectedMachine.capacidade_tanque)}L
                     </div>
                   )}
                 </div>

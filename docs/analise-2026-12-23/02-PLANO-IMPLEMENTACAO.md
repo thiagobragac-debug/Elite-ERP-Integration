@@ -148,7 +148,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 8 — Financeiro ligado às origens (P1)
 
-> **Situação em 24/12/2026:** as 8 migrations estão aplicadas no banco real. Depois da aplicação, os três cenários deram 0 falhas (40 e 27 conferências, 39 operações) e os dos Lotes 6 e 7 também. O código está em `correcoes/lote-8`, só local: nada enviado ao GitHub nem publicado. O FIN-17 foi decidido em 24/12/2026 (entra na regra): a migration `20270430900000_adiantamento_a_fornecedor_com_aprovacao` está pronta e ensaiada com rollback (`cenario_lote8_adiantamento_alcada`, 25 conferências, 0 falhas), **ainda não aplicada**.
+> **Situação em 24/12/2026:** as 8 migrations estão aplicadas no banco real. Depois da aplicação, os três cenários deram 0 falhas (40 e 27 conferências, 39 operações) e os dos Lotes 6 e 7 também. O código está em `correcoes/lote-8`, só local: nada enviado ao GitHub nem publicado. O FIN-17 foi decidido em 24/12/2026 (entra na regra): a migration `20270430900000_adiantamento_a_fornecedor_com_aprovacao` está pronta e ensaiada com rollback (`cenario_lote8_adiantamento_alcada`, 25 conferências, 0 falhas) e foi aplicada no banco real em 24/12/2026.
 >
 > Migrations, na ordem:
 >
@@ -177,7 +177,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 - **Pronto quando:** caminhão no celular pede km; leitura 10× maior pede confirmação com motivo; abastecimento sem sinal sobe sozinho; "1.250,00" grava 1.250.
 
-> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-9`; duas migrations escritas e ensaiadas, não aplicadas** (`20270501100000` medidor, checklist e ordem de serviço; `20270501200000` ajuste do tanque).
+> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-9`; duas migrations aplicadas no banco real em 24/12/2026** (`20270501100000` medidor, checklist e ordem de serviço; `20270501200000` ajuste do tanque).
 >
 > - As quatro condições do "pronto quando" passaram na tela, com respostas simuladas (o plano do tenant ZZ não inclui a Frota).
 > - Cenários com rollback no banco real: `cenario_lote9_medidor` (36 conferências) e `cenario_lote9_oficina_e_tanque` (28), zero falha. Nos 13 cenários antigos da Frota, só as três falhas que já existiam sem as mudanças (B9, A2 e MER-11b).
@@ -189,7 +189,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 - **Pronto quando:** custo do operador aparece no custo do animal uma única vez; depreciação não salta na troca de medidor; máquina reativada respeita o limite do plano.
 
-> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-10`; três migrations escritas e ensaiadas, não aplicadas** (`20270502100000` custo do operador e apontamento sem custo; `20270502200000` paradas, bomba e mês da ordem de serviço; `20270502300000` depreciação e limite do plano). Dependem das duas do Lote 9 e entram **antes** das telas.
+> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-10`; três migrations aplicadas no banco real em 24/12/2026** (`20270502100000` custo do operador e apontamento sem custo; `20270502200000` paradas, bomba e mês da ordem de serviço; `20270502300000` depreciação e limite do plano). Dependem das duas do Lote 9 e entram **antes** das telas.
 >
 > - As três condições do "pronto quando" passaram no cenário `cenario_lote10_frota_ate_o_animal` (41 conferências, zero falha, com rollback).
 > - Telas conferidas no navegador com respostas simuladas: cadastro da máquina, apontamento, frete, bomba, indicadores e DRE.
@@ -214,7 +214,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 - REL-05: inventário por categoria, movimentação do rebanho, GMD por lote, sanitário com carência e fechamento de confinamento, com fazenda, produtor, período e totais.
 - **Pronto quando:** falha de consulta mostra "não foi possível carregar", nunca R$ 0; PDF tem texto selecionável e páginas numeradas.
 
-> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-11`; duas migrations escritas e ensaiadas, não aplicadas** (`20270503100000` painel somado no servidor; `20270503200000` relatórios de caixa com baixa parcial e saldo devedor de financiamento). As telas funcionam sem elas: o painel soma no navegador, mais devagar, e os quatro relatórios de caixa seguem com a conta antiga até a aplicação.
+> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-11`; duas migrations aplicadas no banco real em 24/12/2026** (`20270503100000` painel somado no servidor; `20270503200000` relatórios de caixa com baixa parcial e saldo devedor de financiamento).
 >
 > - As duas condições do "pronto quando" passaram. Os 40 relatórios abrem na conta ZZ; PDF de 10 mil linhas sai em 2 segundos, com 1,2 MB.
 > - Trava nova: um teste roda todos os relatórios derrubando uma consulta por vez e reprova o que não virar erro ou aviso (`falhasEPeriodos.test.ts`). Na primeira execução achou 17 consultas em 8 relatórios que falhavam caladas; corrigidas.
@@ -276,7 +276,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 Um módulo por sessão, só depois dos lotes 1 a 13. Listar com `grep -n "P2" docs/analise-2026-12-23/levantamento/<arquivo>.md`. Prioridade: REB-06, REB-10, CONF-04, CPG-02, ROM-03, ROM-05, FIN-08, EST-04, EST-05, VEN-02 e MER-02.
 
-> **Situação em 24/12/2026: feito no código; nada aplicado no banco real.** São 16 mudanças de banco novas (`20270504100000` a `20270504250000`), ensaiadas com tudo desfeito. `130000` exige `20270429100000` e `220000` exige `20270502300000`.
+> **Situação em 24/12/2026: feito no código; 14 das 16 mudanças de banco aplicadas no banco real em 24/12/2026.** São as `20270504100000` a `20270504240000`, menos a `130000`. **Três mudanças esperam a publicação das telas novas**: `20270429100000` (compra a chegar), `20270504130000` (chegada com GTA) e `20270504250000` (contas do ano). `130000` exige `20270429100000` e `220000` exige `20270502300000`.
 >
 > Feito: os 11 prioritários, UX-21, os números com ponto no lugar da vírgula, os P2 e P3 listados nos cabeçalhos das migrations, e os achados da conferência geral (abaixo).
 >
@@ -316,17 +316,18 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 - Rodada sem nenhum achado: trocar o ângulo e repetir antes de dar por encerrado.
 - Simulação não substitui uso: pôr uma ou duas pessoas da fazenda na rotina real por algumas semanas.
 
-| Data       | Lote | Ângulo                                                                                         | Voltou | Novo e grave | Novo e leve |
-| ---------- | ---- | ---------------------------------------------------------------------------------------------- | ------ | ------------ | ----------- |
-| 23/12/2026 | 6    | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou)   | 0      | 5            | 6           |
-| 23/12/2026 | 7    | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno    | 0      | 3            | 7           |
-| 23/12/2026 | 8    | Contador com o mês fechado: 39 operações depois do fechamento, comparando DRE, banco e estoque | 0      | 3            | 1           |
-| 24/12/2026 | 9    | Motorista sem sinal e encarregado da oficina com outra pessoa mexendo na mesma ordem           | 0      | 22           | 10          |
-| 24/12/2026 | 10   | Dono de duas fazendas comparando a Frota com o custo do animal, com 20 mil apontamentos        | 0      | 4            | 1           |
-| 24/12/2026 | 11   | Quem recebe o relatório sem ter o sistema (banco, contador, fiscal, sócio) e conta quase vazia | 0      | 10           | 2           |
-| 24/12/2026 | 12   | Visitante fora do comum: sem JavaScript, 320 px, letra dobrada, teclado, sessão vencida        | 0      | 1            | 10          |
-| 24/12/2026 | 13   | Aparelho difícil: Wi-Fi sem internet, celular deitado, 320 px, letra dobrada, tela parada      | 0      | 3            | 5           |
-| 24/12/2026 | 14   | Geral: hora de pagar e tema escuro, acesso limitado, ano inteiro da fazenda, dados esquisitos  | 0      | 27           | 18          |
+| Data       | Lote       | Ângulo                                                                                         | Voltou | Novo e grave | Novo e leve |
+| ---------- | ---------- | ---------------------------------------------------------------------------------------------- | ------ | ------------ | ----------- |
+| 23/12/2026 | 6          | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou)   | 0      | 5            | 6           |
+| 23/12/2026 | 7          | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno    | 0      | 3            | 7           |
+| 23/12/2026 | 8          | Contador com o mês fechado: 39 operações depois do fechamento, comparando DRE, banco e estoque | 0      | 3            | 1           |
+| 24/12/2026 | 9          | Motorista sem sinal e encarregado da oficina com outra pessoa mexendo na mesma ordem           | 0      | 22           | 10          |
+| 24/12/2026 | 10         | Dono de duas fazendas comparando a Frota com o custo do animal, com 20 mil apontamentos        | 0      | 4            | 1           |
+| 24/12/2026 | 11         | Quem recebe o relatório sem ter o sistema (banco, contador, fiscal, sócio) e conta quase vazia | 0      | 10           | 2           |
+| 24/12/2026 | 12         | Visitante fora do comum: sem JavaScript, 320 px, letra dobrada, teclado, sessão vencida        | 0      | 1            | 10          |
+| 24/12/2026 | 13         | Aparelho difícil: Wi-Fi sem internet, celular deitado, 320 px, letra dobrada, tela parada      | 0      | 3            | 5           |
+| 24/12/2026 | 14         | Geral: hora de pagar e tema escuro, acesso limitado, ano inteiro da fazenda, dados esquisitos  | 0      | 27           | 18          |
+| 24/12/2026 | Banco real | Rotina de ponta a ponta com as 22 mudanças aplicadas, na conta de teste                        | 0      | 0            | 6           |
 
 **Achados da rodada do Lote 6**
 
@@ -531,6 +532,14 @@ Graves, corrigidos com trava:
 4. **Dados esquisitos (8):** "10.000" lido como 10 em cerca de 300 campos (`campoDeNumero`); a sessão de curral não deixava digitar peso nem manejo; brinco reaproveitado levava ao animal vendido, no curral, na mãe, no pai e na matriz (`animalPorBrinco`); "0.500" virava 500 no saldo inicial e na importação; polegada (14") engolia linhas da planilha; limite "5.000" virava 5.
 
 Leves, corrigidos (18): setas enganosas na assinatura, vencimento "15/01/27" em 1927, link quebrado da desmama, busca com vírgula, nomes repetidos no saldo inicial, números crus com ponto, nome longo estourando o painel de estoque, etiqueta da máquina sem "&", e outros.
+
+**Rotina depois de aplicar as 22 mudanças no banco real (24/12/2026)**
+
+- Aplicadas uma a uma, sem cliente ativo. Dados alterados: 17 animais de clientes (data de pesagem sem pesagem) e 5 máquinas (vida útil "5" de fábrica virou "padrão do tipo"; 3 são de clientes). Os valores anteriores e as regras antigas estão nos arquivos `volta-*-2026-12-24.json.local`, na raiz do projeto, só neste computador.
+- Os 21 cenários passaram sobre o banco atualizado.
+- Rotina feita pelas telas novas: entrada de estoque com conta a pagar, nota de compra, despesa, pagamento parcial, transferência, pesagem, vermífugo, dieta, trato, toque, morte, embarque, chegada, acerto e recebimento. Conferidos: custo médio, estoque, saldos, DRE, fluxo e evolução do rebanho.
+- **Não testado:** compra nova e chegada de compra. Dependem das 3 mudanças que esperam a publicação. Até lá, compra que ainda não chegou conta na vacinação do lote (o vermífugo baixou dose para 5 cabeças; só 1 estava na fazenda).
+- Seis achados leves, corrigidos: quantidade com ponto em cerca de 60 lugares (trava `quantidadeNaTela`; no Lote 14 só parte tinha sido corrigida), saldo com 16 zeros na recusa de estoque (trava `estoqueErros`), total "R$ 0,00" na saída de estoque, preço da arroba com um decimal, "pesagems" e o aviso "não pode ser desfeita" na chegada, que pode.
 
 **Regra nova para ensaiar no banco:** um ensaio por vez, nunca junto com a abertura das telas, sempre com `BEGIN` e `ROLLBACK` e conferindo antes se há cliente ativo. Quem explora em paralelo usa pasta própria: nesta rodada um ensaio rodou uma vez sem essa conferência, porque dois scripts dividiam a mesma pasta. Conferido depois: nada ficou gravado.
 

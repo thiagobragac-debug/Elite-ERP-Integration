@@ -9,6 +9,7 @@
  * - Types for audit log entries (types.ts)
  */
 
+import { quantia } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -520,7 +521,7 @@ export const AuditLog: React.FC = () => {
                           {peso && (
                             <div className="dossier-slip-meta-item">
                               <span className="meta-label">Peso:</span>
-                              <span className="meta-val">{peso} kg</span>
+                              <span className="meta-val">{quantia(peso)} kg</span>
                             </div>
                           )}
                           {data.lote && (

@@ -722,7 +722,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         initialData
           ? `Editando pesagem de ${parseLocalDate(initialData.data_pesagem)?.toLocaleDateString('pt-BR') ?? '—'} — Animal #${initialData.animais?.brinco ?? animalSelected?.brinco ?? ''}`
           : todayCount > 0
-            ? `Registre o peso individual de um animal — ${todayCount} pesagem${todayCount !== 1 ? 's' : ''} hoje`
+            ? `Registre o peso individual de um animal — ${todayCount} ${todayCount === 1 ? 'pesagem' : 'pesagens'} hoje`
             : 'Registre o peso individual de um animal.'
       }
       icon={Scale}

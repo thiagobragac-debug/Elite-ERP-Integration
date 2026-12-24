@@ -1,4 +1,4 @@
-import { decimal } from '../../../utils/format';
+import { decimal, quantia } from '../../../utils/format';
 import { useRef, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -569,7 +569,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 )}
                 {diag.map((l, i) => (
                   <div key={i} className={l.peso === null ? 'scale-log-error' : 'scale-log-weight'}>
-                    {l.hora} | {l.crua} | {l.peso === null ? 'não entendido' : `${l.peso} kg`}
+                    {l.hora} | {l.crua} |{' '}
+                    {l.peso === null ? 'não entendido' : `${quantia(l.peso)} kg`}
                   </div>
                 ))}
               </div>

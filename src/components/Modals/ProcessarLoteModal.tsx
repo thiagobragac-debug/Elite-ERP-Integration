@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -796,7 +797,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                               {a.categoria && <span className="animal-tag">{a.categoria}</span>}
                               {a.sexo && <span className="animal-tag sexo">{a.sexo}</span>}
                               {a.peso_atual && (
-                                <span className="animal-weight">⚖ {a.peso_atual}kg</span>
+                                <span className="animal-weight">⚖ {quantia(a.peso_atual)}kg</span>
                               )}
                             </div>
                           );

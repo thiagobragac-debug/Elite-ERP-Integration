@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ColunaRelatorio, ReportHandler } from '../../types/reports';
@@ -2749,7 +2750,7 @@ export const reproducao: ReportHandler = async (
       header: 'Cria',
       accessor: (row: any) =>
         row.sexo_cria
-          ? `${row.sexo_cria} ${row.peso_nascimento ? `(${row.peso_nascimento}kg)` : ''}`
+          ? `${row.sexo_cria} ${row.peso_nascimento ? `(${quantia(row.peso_nascimento)}kg)` : ''}`
           : '---',
     },
     {

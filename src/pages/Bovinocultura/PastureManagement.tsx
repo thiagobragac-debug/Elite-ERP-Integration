@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -314,7 +315,7 @@ const PastureManagement: React.FC = () => {
         m.altura_cm
           ? `${Number(m.altura_cm)} cm${m.momento && m.momento !== 'ROTINA' ? ` (${m.momento === 'ENTRADA' ? 'entrada' : 'saída'})` : ''}`
           : '',
-        m.quantidade ? `${Number(m.quantidade)} ${m.unidade || ''}`.trim() : '',
+        m.quantidade ? `${quantia(m.quantidade)} ${m.unidade || ''}`.trim() : '',
         Number(m.custo_total) > 0
           ? `custo ${Number(m.custo_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
           : '',
@@ -510,7 +511,7 @@ const PastureManagement: React.FC = () => {
 
     const isConfirmed = await confirm({
       title: `Excluir "${pasture.nome}"?`,
-      description: `O pasto "${pasture.nome}" (${area} ha | ${pasture.tipo_capim || 'capim não informado'}) deixará de aparecer nas listas e nos cálculos. O histórico de movimentações e manejos é mantido para auditoria.`,
+      description: `O pasto "${pasture.nome}" (${quantia(area)} ha | ${pasture.tipo_capim || 'capim não informado'}) deixará de aparecer nas listas e nos cálculos. O histórico de movimentações e manejos é mantido para auditoria.`,
       confirmText: 'Excluir pasto',
       cancelText: 'Cancelar',
       variant: 'danger',

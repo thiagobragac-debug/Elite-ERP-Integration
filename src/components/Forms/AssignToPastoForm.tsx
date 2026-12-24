@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 /**
@@ -350,7 +350,7 @@ function DestSearchPasto({
                           gap: '8px',
                         }}
                       >
-                        {item.area && <span>{item.area} ha</span>}
+                        {item.area && <span>{quantia(item.area)} ha</span>}
                         {item._cabecas > 0 && <span>{item._cabecas} cab.</span>}
                       </div>
                     </div>
@@ -1372,7 +1372,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                         <div className="p-stats-row">
                           {animal.peso_atual && (
                             <span>
-                              <Weight size={11} /> {animal.peso_atual}kg
+                              <Weight size={11} /> {quantia(animal.peso_atual)}kg
                             </span>
                           )}
                           {animal.data_nascimento && (

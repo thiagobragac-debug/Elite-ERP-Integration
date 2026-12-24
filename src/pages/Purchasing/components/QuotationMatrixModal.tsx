@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
+import { quantia } from '../../../utils/format';
 import { lerTudo } from '../../../utils/supabasePaging';
 import {
   BarChart2,
@@ -415,7 +416,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                               color: 'hsl(var(--text-muted))',
                               marginTop: '2px',
                             }}
-                            title={`${quotation.quantidade} ${quotation.unidade} × ${brl(bid.preco)}${bid.frete > 0 ? ` + frete ${brl(bid.frete)}` : ''}`}
+                            title={`${quantia(quotation.quantidade)} ${quotation.unidade} × ${brl(bid.preco)}${bid.frete > 0 ? ` + frete ${brl(bid.frete)}` : ''}`}
                           >
                             Total {brl(bid.custoTotal)}
                             {bid.frete > 0 ? ` (frete ${brl(bid.frete)})` : ''}

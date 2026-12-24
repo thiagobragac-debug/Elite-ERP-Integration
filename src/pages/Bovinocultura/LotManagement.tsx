@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { formatDateBR } from '../../utils/date';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
@@ -778,7 +779,7 @@ export const LotManagement: React.FC = () => {
               gap: '4px',
             }}
           >
-            <TrendingUp size={10} /> {item.gmd_alvo ? `${item.gmd_alvo} kg/d` : 'N/D'}
+            <TrendingUp size={10} /> {item.gmd_alvo ? `${quantia(item.gmd_alvo)} kg/d` : 'N/D'}
           </div>
           <span
             style={{

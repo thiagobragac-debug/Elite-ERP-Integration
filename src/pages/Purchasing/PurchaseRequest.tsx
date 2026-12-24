@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -436,7 +436,7 @@ export const PurchaseRequest: React.FC = () => {
           c.status === 'closed'
             ? 'Cotação encerrada (fornecedor contratado)'
             : 'Cotação em análise',
-        subtitle: `${c.quantidade} ${c.unidade}`,
+        subtitle: `${quantia(c.quantidade)} ${c.unidade}`,
         value: c.status === 'closed' ? 'Contratado' : 'Em análise',
         status: c.status === 'closed' ? 'success' : 'info',
       })
@@ -456,7 +456,8 @@ export const PurchaseRequest: React.FC = () => {
           id: `nao-cotado-${idx}`,
           date: req.decidido_em || req.created_at,
           title: `Não cotado: ${it?.nome || it?.produto || `item ${idx + 1}`}`,
-          subtitle: `${it?.quantidade ?? ''} ${it?.unidade ?? ''}`.trim(),
+          subtitle:
+            `${it?.quantidade == null ? '' : quantia(it.quantidade)} ${it?.unidade ?? ''}`.trim(),
           value: 'Não cotado',
           status: 'warning',
         });

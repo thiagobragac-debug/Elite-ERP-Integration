@@ -1,4 +1,4 @@
-import { decimal } from '../../../utils/format';
+import { decimal, quantia } from '../../../utils/format';
 import { quantos } from '../../../lib/concordar';
 import React, { useState, useCallback, useEffect } from 'react';
 import { arrobasProduzidasPorAnimal } from '../../../utils/zootecnia';
@@ -501,7 +501,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
           ['Peso Médio do Período', `${fmtNum(sim1.pesoMedioPeriodo, 1)} kg`],
           ['Janela de Simulação', quantos(diasTrato, 'dia', 'dias')],
           ['Consumo de MS (% PV)', `${percPV}%`],
-          ['GMD Alvo', `${gmd} kg/dia`],
+          ['GMD Alvo', `${quantia(gmd)} kg/dia`],
           ['Preço de Venda da @', `R$ ${preco}`],
           [
             'Base da Arroba',
@@ -822,7 +822,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                       min="0"
                       className="tauze-input"
                       value={gmd2}
-                      placeholder={`igual à A (${gmd || '—'})`}
+                      placeholder={`igual à A (${gmd ? quantia(gmd) : '—'})`}
                       onChange={(e) => setGmd2(e.target.value)}
                     />
                   </div>
@@ -1454,7 +1454,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                       fontWeight: 600,
                     }}
                   >
-                    R$ {decimal(col.cost, 2)}/kg · {col.ms}% MS
+                    R$ {decimal(col.cost, 2)}/kg · {quantia(col.ms)}% MS
                   </div>
                   {[
                     { l: 'Consumo MN/dia/cab', v: `${fmtNum(col.sim.consumoMNDia, 1)} kg` },

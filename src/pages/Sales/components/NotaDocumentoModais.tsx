@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { traduzErroVendas } from '../../../lib/vendasErros';
-import { formatCurrency } from '../../../utils/format';
+import { formatCurrency, quantia } from '../../../utils/format';
 import {
   chaveAcessoValida,
   formatarChave,
@@ -161,7 +161,7 @@ export const DevolucaoVendaModal: React.FC<{
               }}
             >
               <span style={{ flex: 1 }}>
-                {i.descricao || 'Item'} — vendido {i.quantidade} {i.unidade || ''}
+                {i.descricao || 'Item'} — vendido {quantia(i.quantidade)} {i.unidade || ''}
                 {i.devolvido > 0 ? ` (já devolvido ${i.devolvido})` : ''}
               </span>
               <CampoNumero

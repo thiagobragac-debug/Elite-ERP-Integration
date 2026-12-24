@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -1124,7 +1125,8 @@ export const WarehouseManagement: React.FC = () => {
                       </div>
                       <div className="occ-footer">
                         <span className="balance-text">
-                          {w.saldo_atual} / {w.capacidade_maxima || '∞'}{' '}
+                          {quantia(w.saldo_atual)} /{' '}
+                          {w.capacidade_maxima ? quantia(w.capacidade_maxima) : '∞'}{' '}
                           {w.unidade_capacidade || 'un'}
                         </span>
                       </div>

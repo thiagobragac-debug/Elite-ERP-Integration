@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, AlertTriangle } from 'lucide-react';
@@ -148,7 +149,7 @@ export const RelatorioPerdas: React.FC = () => {
           { header: 'Depósito', accessor: (l: any) => l.deposito_nome || '—' },
           {
             header: 'Qtd.',
-            accessor: (l: any) => `${l.quantidade} ${l.unidade}`,
+            accessor: (l: any) => `${quantia(l.quantidade)} ${l.unidade}`,
             align: 'right' as const,
           },
           {

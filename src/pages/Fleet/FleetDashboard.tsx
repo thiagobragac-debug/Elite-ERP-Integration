@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -210,7 +210,7 @@ export const FleetDashboard: React.FC = () => {
         type: 'fuel',
         date: f.data,
         title: `Abastecimento: ${f.maquinas?.nome || 'Equipamento'}`,
-        subtitle: `${f.litros}L`,
+        subtitle: `${quantia(f.litros)}L`,
         value: Number(f.valor_total || 0).toLocaleString('pt-BR', {
           style: 'currency',
           currency: 'BRL',

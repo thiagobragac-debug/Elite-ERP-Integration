@@ -10,7 +10,13 @@ export function traduzErroEstoque(mensagem?: string): string {
       m
     );
   if (saldo) {
-    const limpa = (v: string) => v.replace(/[.,]+$/, '');
+    // O banco devolve numeric cru ("2198.0000000000000000"); a tela mostra 2.198.
+    const limpa = (v: string) => {
+      const n = Number(v.replace(/[.,]+$/, ''));
+      return Number.isFinite(n)
+        ? n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+        : v.replace(/[.,]+$/, '');
+    };
     return `estoque insuficiente neste depósito (saldo ${limpa(saldo[1])}, solicitado ${limpa(saldo[2])}).`;
   }
   if (m.includes('NEGATIVE_STOCK_PREVENTION')) {

@@ -3,7 +3,7 @@
  * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
  */
 
-import { decimal } from '../../../../utils/format';
+import { decimal, quantia } from '../../../../utils/format';
 import { concordar, quantos } from '../../../../lib/concordar';
 import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 
@@ -552,7 +552,7 @@ export const validarEntradaAnimais = (f: {
     if (pesoForaFaixa) {
       return {
         etapa,
-        mensagem: `Peso de ${pesoForaFaixa.peso} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg).`,
+        mensagem: `Peso de ${quantia(pesoForaFaixa.peso)} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg).`,
       };
     }
   }

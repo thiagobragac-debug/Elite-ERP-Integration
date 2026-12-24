@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
@@ -147,7 +147,7 @@ const PesoBalancaInput: React.FC<{
         aria-label={`Peso do animal ${animal.brinco} em kg`}
         title={
           animal.peso_balanca && animal.peso_registrado
-            ? `Peso da balança. Última pesagem registrada: ${animal.peso_registrado} kg`
+            ? `Peso da balança. Última pesagem registrada: ${quantia(animal.peso_registrado)} kg`
             : 'Digite o peso da balança para corrigir o peso da última pesagem'
         }
         value={mostrado}
@@ -3113,9 +3113,10 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
                               {arrobasTotal} @ × R${' '}
                               {carga.usaCategoria
-                                ? `${carga.preco.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} (médio)`
+                                ? `${carga.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (médio)`
                                 : parseFloat(formData.preco_por_arroba || '0').toLocaleString(
-                                    'pt-BR'
+                                    'pt-BR',
+                                    { minimumFractionDigits: 2, maximumFractionDigits: 2 }
                                   )}
                             </span>
                             <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>

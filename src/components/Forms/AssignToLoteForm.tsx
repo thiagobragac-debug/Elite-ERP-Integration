@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -1128,7 +1129,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
                         <div className="p-stats-row">
                           {animal.peso_atual && (
                             <span>
-                              <Weight size={11} /> {animal.peso_atual}kg
+                              <Weight size={11} /> {quantia(animal.peso_atual)}kg
                             </span>
                           )}
                           {animal.data_nascimento && (

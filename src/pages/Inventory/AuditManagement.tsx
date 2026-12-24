@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -478,7 +478,7 @@ export const AuditManagement: React.FC = () => {
         id: item.id,
         date: item.created_at,
         title: `Item: ${item.produtos?.nome || 'Desconhecido'} (${item.produtos?.unidade || 'UN'})`,
-        subtitle: `Esperado: ${item.quantidade_sistema} | Encontrado: ${item.quantidade_encontrada}`,
+        subtitle: `Esperado: ${quantia(item.quantidade_sistema)} | Encontrado: ${item.quantidade_encontrada == null ? 'não contado' : quantia(item.quantidade_encontrada)}`,
         value:
           item.divergencia === 0 ? 'OK' : `${item.divergencia > 0 ? '+' : ''}${item.divergencia}`,
         status: item.divergencia === 0 ? 'success' : 'error',

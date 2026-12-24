@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState } from 'react';
 import { perguntar } from '../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -276,8 +277,8 @@ export const RequisicoesMateriais: React.FC = () => {
           <ul>
             {(r.itens || []).map((i: any) => (
               <li key={i.produto_id}>
-                {i.nome}: {i.quantidade} {i.unidade}
-                {r.status !== 'ABERTA' ? ` (atendido ${i.quantidade_atendida ?? 0})` : ''}
+                {i.nome}: {quantia(i.quantidade)} {i.unidade}
+                {r.status !== 'ABERTA' ? ` (atendido ${quantia(i.quantidade_atendida)})` : ''}
                 {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
                   <input
                     className="tauze-input"

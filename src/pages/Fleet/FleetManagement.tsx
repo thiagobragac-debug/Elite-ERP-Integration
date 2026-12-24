@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { useState, useEffect, useMemo } from 'react';
 import { hojeBrasilia } from '../../utils/date';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -697,7 +697,7 @@ export const FleetManagement: React.FC = () => {
       const fuelItems = (fuelResult.data || []).map((f: any) => ({
         id: f.id,
         date: f.data,
-        title: `Abastecimento: ${f.litros || 0}L`,
+        title: `Abastecimento: ${quantia(f.litros)}L`,
         subtitle: f.tipo_combustivel || 'Diesel',
         value:
           f.valor_total > 0
@@ -824,7 +824,7 @@ export const FleetManagement: React.FC = () => {
         >
           <span>
             {item.consumo_estimado
-              ? `${item.consumo_estimado} ${unidadeMedidor(item) === 'km' ? 'km/L' : 'L/h'}`
+              ? `${quantia(item.consumo_estimado)} ${unidadeMedidor(item) === 'km' ? 'km/L' : 'L/h'}`
               : 'Meta não informada'}
           </span>
         </div>

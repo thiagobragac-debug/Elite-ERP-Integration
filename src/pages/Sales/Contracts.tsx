@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -542,7 +543,7 @@ export const Contracts: React.FC = () => {
       Vigencia: `${formatDateBR(item.data_inicio)} - ${formatDateBR(item.data_fim)}`,
       Tipo: item.tipo || '',
       Objeto: item.objeto
-        ? `${item.objeto.produto} ${item.objeto.quantidade || ''} ${item.objeto.unidade}`.trim()
+        ? `${item.objeto.produto} ${item.objeto.quantidade ? quantia(item.objeto.quantidade) : ''} ${item.objeto.unidade}`.trim()
         : '',
       Tipo_Preco: item.priceType,
       Valor_Total: Number(item.valor_total || 0),

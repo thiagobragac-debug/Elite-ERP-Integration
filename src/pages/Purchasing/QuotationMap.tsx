@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -598,7 +598,7 @@ export const QuotationMap: React.FC = () => {
       const r = item.resumo;
       return {
         Item: item.titulo,
-        Quantidade: `${item.quantidade} ${item.unidade}`,
+        Quantidade: `${quantia(item.quantidade)} ${item.unidade}`,
         Propostas: r.propostas.length,
         Menor_Custo_Total: r.menor ? r.menor.custoTotal : 0,
         Economia_Percentual: `${decimal(r.economiaPercentual, 1)}%`,
@@ -650,7 +650,7 @@ export const QuotationMap: React.FC = () => {
           }}
         >
           <span>
-            {item.quantidade} {item.unidade}
+            {quantia(item.quantidade)} {item.unidade}
           </span>
         </div>
       ),

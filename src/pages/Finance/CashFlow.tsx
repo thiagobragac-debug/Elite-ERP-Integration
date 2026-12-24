@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -179,7 +180,7 @@ export const CashFlow: React.FC = () => {
       (v) =>
         ({
           id: `proj-${v.lote_id}`,
-          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${v.gmd_usado}${v.gmd_fonte === 'real' ? ' (das pesagens)' : v.gmd_fonte === 'alvo' ? ' (meta do lote)' : ' padrão'})`,
+          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${quantia(v.arrobas)} @ a R$ ${Number(v.preco_arroba || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${quantia(v.gmd_usado)}${v.gmd_fonte === 'real' ? ' (das pesagens)' : v.gmd_fonte === 'alvo' ? ' (meta do lote)' : ' padrão'})`,
           category: 'Venda prevista (estimativa)',
           amount: Number(v.valor_previsto),
           date: v.data_prevista,

@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -751,7 +752,7 @@ export const ReproductionManagement: React.FC = () => {
           subtitle: `Próximo passo: ${nextStep} | ECC: ${e.ecc ?? '-'} | ${statusLabel(e.status)}`,
           value:
             (e.tipo_evento === 'Desmama'
-              ? `${e.id_cria ?? ''}${e.peso_desmama ? ` · ${e.peso_desmama} kg` : ''}`
+              ? `${e.id_cria ?? ''}${e.peso_desmama ? ` · ${quantia(e.peso_desmama)} kg` : ''}`
               : e.resultado) || (e.status === 'completed' ? '—' : statusLabel(e.status)),
           status: e.status === 'completed' ? 'success' : 'pending',
         };

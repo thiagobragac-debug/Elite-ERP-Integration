@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, ScanLine, Trash2, Undo2 } from 'lucide-react';
@@ -377,7 +378,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
         {opcoes.map((o) => (
           <button key={o.id} type="button" onClick={() => incluir(o)} style={botao}>
             #{o.brinco} · {o.categoria || (o.sexo === 'F' ? 'Fêmea' : 'Macho')} · lote{' '}
-            {o.lotes?.nome || '—'} · {o.peso_atual ?? '—'} kg
+            {o.lotes?.nome || '—'} · {o.peso_atual == null ? '—' : quantia(o.peso_atual)} kg
           </button>
         ))}
 
@@ -386,7 +387,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
             <div style={{ fontWeight: 800, fontSize: 16 }}>#{ultimo.brinco}</div>
             <div style={{ fontSize: 12 }}>
               {ultimo.categoria || '—'} · lote {ultimo.lote || '—'} · último peso{' '}
-              {ultimo.peso_atual ?? '—'} kg
+              {ultimo.peso_atual == null ? '—' : quantia(ultimo.peso_atual)} kg
             </div>
             <CampoNumero
               className="tauze-input"
@@ -428,7 +429,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
             >
               <span>
                 #{a.brinco}
-                {a.peso ? ` · ${a.peso} kg` : ''}
+                {a.peso ? ` · ${quantia(a.peso)} kg` : ''}
               </span>
               <button
                 type="button"

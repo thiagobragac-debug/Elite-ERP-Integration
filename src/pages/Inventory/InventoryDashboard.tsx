@@ -317,7 +317,7 @@ export const InventoryDashboard: React.FC = () => {
       type: m?.tipo === 'ENTRADA' || m?.tipo === 'in' ? 'in' : 'out',
       date: m?.data_movimentacao || new Date().toISOString(),
       title: m?.produtos?.nome || 'Item',
-      subtitle: `${m?.quantidade || 0} ${m?.produtos?.unidade || ''} • ${m?.responsavel || 'N/A'}`,
+      subtitle: `${quantia(m?.quantidade)} ${m?.produtos?.unidade || ''} • ${m?.responsavel || 'N/A'}`,
       value: m?.tipo === 'ENTRADA' || m?.tipo === 'in' ? 'Entrada' : 'Saída',
     }));
   }, [movements]);
@@ -493,7 +493,7 @@ export const InventoryDashboard: React.FC = () => {
                   <div className="health-status-bar">
                     <div className="bar-label">
                       <span>
-                        Estoque Mínimo: {item?.estoque_minimo || 0} {item?.unidade || ''}
+                        Estoque Mínimo: {quantia(item?.estoque_minimo)} {item?.unidade || ''}
                       </span>
                       <span className="urgent">Crítico</span>
                     </div>

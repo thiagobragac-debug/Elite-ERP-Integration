@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -625,7 +625,7 @@ export const FuelManagement: React.FC = () => {
           }}
         >
           <Droplets size={14} color="#3b82f6" />
-          <span>{item.litros} L</span>
+          <span>{quantia(item.litros)} L</span>
         </div>
       ),
       align: 'center' as const,

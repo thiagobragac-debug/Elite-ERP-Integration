@@ -172,8 +172,8 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
         <p style={{ margin: 0, ...ajuda, fontSize: '13px', lineHeight: 1.5 }}>
           Destino:{' '}
           <strong>{TIPO_DESTINO_LABEL[romaneio.tipo_destino] || romaneio.tipo_destino}</strong>. Os
-          animais que chegaram vivos serão marcados como <strong>{statusFinal}</strong>. Esta ação
-          não pode ser desfeita.
+          animais que chegaram vivos serão marcados como <strong>{statusFinal}</strong>. Se errar,
+          use “Estornar conclusão” na lista de romaneios.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>

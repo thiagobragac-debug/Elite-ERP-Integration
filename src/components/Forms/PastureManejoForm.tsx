@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 
@@ -517,7 +518,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   Área tratada (ha)
-                  {selectedPasture?.area ? ` — pasto: ${selectedPasture.area} ha` : ''}
+                  {selectedPasture?.area ? ` — pasto: ${quantia(selectedPasture.area)} ha` : ''}
                 </label>
                 <input
                   type="text"

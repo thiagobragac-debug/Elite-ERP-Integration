@@ -1224,30 +1224,33 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             </div>
           )}
 
-          <div
-            style={{
-              background: 'hsl(var(--bg-main))',
-              padding: '16px',
-              borderRadius: '12px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              border: '1px solid hsl(var(--border))',
-            }}
-          >
-            <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
-              Valor Total da {formData.tipo === 'out' ? 'Despesa' : 'Movimentação'}:
-            </span>
-            <span
+          {/* Na saída o custo já aparece no carrinho (custo médio); aqui o preço não é digitado e daria zero. */}
+          {formData.tipo !== 'out' && (
+            <div
               style={{
-                fontSize: '24px',
-                fontWeight: 900,
-                color: formData.tipo === 'out' ? '#ef4444' : '#10b981',
+                background: 'hsl(var(--bg-main))',
+                padding: '16px',
+                borderRadius: '12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                border: '1px solid hsl(var(--border))',
               }}
             >
-              {totalMovementValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-            </span>
-          </div>
+              <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                Valor Total da Movimentação:
+              </span>
+              <span
+                style={{
+                  fontSize: '24px',
+                  fontWeight: 900,
+                  color: '#10b981',
+                }}
+              >
+                {totalMovementValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              </span>
+            </div>
+          )}
         </div>
       </section>
     </SidePanel>

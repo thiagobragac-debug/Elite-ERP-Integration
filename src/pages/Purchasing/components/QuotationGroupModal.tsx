@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import { quantos } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { BarChart2, ShoppingCart } from 'lucide-react';
@@ -111,7 +112,7 @@ export const QuotationGroupModal: React.FC<Props> = ({
                 <td style={{ textAlign: 'left' }}>
                   <strong>{m.titulo}</strong>
                   <div style={{ color: '#64748b' }}>
-                    {m.quantidade} {m.unidade}
+                    {quantia(m.quantidade)} {m.unidade}
                   </div>
                 </td>
                 {fornecedores.map((f) => {

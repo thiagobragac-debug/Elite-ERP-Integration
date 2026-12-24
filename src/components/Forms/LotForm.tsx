@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
@@ -1038,16 +1039,19 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               }}
             >
               O animal entrará com{' '}
-              <strong>{formData.peso_entrada ? `${formData.peso_entrada}kg` : '___kg'}</strong>,
-              ficará{' '}
+              <strong>
+                {formData.peso_entrada ? `${quantia(formData.peso_entrada)}kg` : '___kg'}
+              </strong>
+              , ficará{' '}
               <strong>
                 {formData.dias_ciclo ? quantos(formData.dias_ciclo, 'dia', 'dias') : '___ dias'}
               </strong>
-              {formData.gmd_alvo ? ` ganhando ${formData.gmd_alvo}kg/dia` : ''}, e sairá com{' '}
+              {formData.gmd_alvo ? ` ganhando ${quantia(formData.gmd_alvo)}kg/dia` : ''}, e sairá
+              com{' '}
               <strong style={{ color: 'hsl(var(--brand))' }}>
-                {formData.peso_alvo ? `${formData.peso_alvo}kg` : '___kg'}
+                {formData.peso_alvo ? `${quantia(formData.peso_alvo)}kg` : '___kg'}
               </strong>
-              {formData.peso_carcaca_alvo ? ` (≈ ${formData.peso_carcaca_alvo}@)` : ''}.
+              {formData.peso_carcaca_alvo ? ` (≈ ${quantia(formData.peso_carcaca_alvo)}@)` : ''}.
               {formData.dias_ciclo && formData.custo_diario ? (
                 <>
                   {' '}

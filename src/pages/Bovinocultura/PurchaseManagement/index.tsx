@@ -1,4 +1,4 @@
-import { decimal } from '../../../utils/format';
+import { decimal, quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
@@ -354,7 +354,7 @@ export const PurchaseManagement: React.FC = () => {
                 )}
               </span>
               <span className="sub-meta">
-                {arrobas ? `${arrobas} @` : item.categoria_predominante || '—'}
+                {arrobas ? `${quantia(arrobas)} @` : item.categoria_predominante || '—'}
                 {item.quebra_transporte_pct != null &&
                   ` · quebra ${Number(item.quebra_transporte_pct).toLocaleString('pt-BR')}%`}
               </span>

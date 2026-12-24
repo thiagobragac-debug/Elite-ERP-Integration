@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -1013,7 +1013,7 @@ export const NutritionManagement: React.FC = () => {
                   border: '1px solid hsl(217 91% 50% / 0.2)',
                 }}
               >
-                {ce} {rotuloConsumo(item)}
+                {quantia(ce)} {rotuloConsumo(item)}
               </span>
             ) : (
               <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
@@ -1201,7 +1201,7 @@ export const NutritionManagement: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontWeight: 600, color: 'hsl(var(--text-main))' }}>{item.nome}</span>
             <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-              Estoque: {item.estoque_atual || 0} {item.unidade_medida || 'kg'}
+              Estoque: {quantia(item.estoque_atual)} {item.unidade_medida || 'kg'}
             </span>
           </div>
         </div>

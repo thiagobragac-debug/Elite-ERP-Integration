@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -316,12 +317,12 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         {
           Icon: Scale,
           label: 'Peso Ent.',
-          value: selectedPen.peso_entrada ? `${selectedPen.peso_entrada} kg` : '—',
+          value: selectedPen.peso_entrada ? `${quantia(selectedPen.peso_entrada)} kg` : '—',
         },
         {
           Icon: TrendingUp,
           label: 'GMD',
-          value: selectedPen.gmd_atual ? `${selectedPen.gmd_atual} kg/d` : '—',
+          value: selectedPen.gmd_atual ? `${quantia(selectedPen.gmd_atual)} kg/d` : '—',
         },
         {
           Icon: Calendar,

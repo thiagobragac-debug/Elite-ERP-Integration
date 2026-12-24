@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -1435,7 +1436,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                         <div className="p-stats-row">
                           {animal.peso_atual && (
                             <span>
-                              <Weight size={12} /> {animal.peso_atual}kg
+                              <Weight size={12} /> {quantia(animal.peso_atual)}kg
                             </span>
                           )}
                           {animal.data_nascimento && (

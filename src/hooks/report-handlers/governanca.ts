@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
@@ -137,7 +138,7 @@ export const auditLogs: ReportHandler = async (
           : l.action === 'DELETE'
             ? 'Pesagem excluída'
             : 'Pesagem atualizada';
-      const peso = reg.peso != null ? `${Number(reg.peso)} kg` : null;
+      const peso = reg.peso != null ? `${quantia(reg.peso)} kg` : null;
       const dia = parseLocalDate(reg.data_pesagem)?.toLocaleDateString('pt-BR');
       const partes = [brinco ? `#${brinco}` : null, peso, dia ? `em ${dia}` : null].filter(Boolean);
       return partes.length > 0 ? `${verbo}: ${partes.join(' · ')}` : l.description || verbo;

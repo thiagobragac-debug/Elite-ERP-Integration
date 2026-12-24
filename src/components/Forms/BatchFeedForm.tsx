@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
@@ -1416,7 +1416,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             color: 'hsl(38 92% 40%)',
                           }}
                         >
-                          {`${selectedDieta.consumo_esperado} ${rotuloConsumo(selectedDieta)}`}
+                          {`${quantia(selectedDieta.consumo_esperado)} ${rotuloConsumo(selectedDieta)}`}
                         </span>
                       )}
                     </div>
