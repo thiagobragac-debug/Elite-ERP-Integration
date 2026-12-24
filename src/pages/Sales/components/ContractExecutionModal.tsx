@@ -13,6 +13,7 @@ import { traduzErroVendas } from '../../../lib/vendasErros';
 import { formatDateBR, getTodayStr, parseLocalDate } from '../../../utils/date';
 import {
   converterParaContrato,
+  itensNaoConvertidos,
   minimoDeEntrega,
   situacaoDaEntrega,
 } from '../../../lib/contratoEntrega';
@@ -245,6 +246,13 @@ export const ContractExecutionModal: React.FC<Props> = ({
       ),
     0
   );
+  // ROM-01: item entregue em unidade que não vira a do contrato não soma; antes sumia sem aviso.
+  const naoConvertidos = unidade
+    ? itensNaoConvertidos(
+        ativas.flatMap((n) => n.notas_saida_itens || []),
+        unidade
+      )
+    : [];
   const entregue = volumeEntregue ?? somaLocal;
   const situacao = situacaoDaEntrega({
     contratado,
@@ -849,6 +857,17 @@ export const ContractExecutionModal: React.FC<Props> = ({
               <span>
                 Entregue: {num(entregue, 0)} {unidade}
               </span>
+              {naoConvertidos.length > 0 && (
+                <span role="alert" style={{ color: 'hsl(var(--warning))' }}>
+                  Fora da conta:{' '}
+                  {naoConvertidos
+                    .map(
+                      (i) => `${num(i.quantidade, 0)} ${i.unidade}${i.vivo ? ' de peso vivo' : ''}`
+                    )
+                    .join(', ')}
+                  . Não dá para converter para {unidade}; confira a nota.
+                </span>
+              )}
               <span>
                 Saldo: {num(saldo, 0)} {unidade}
               </span>
