@@ -3016,10 +3016,12 @@ export type Database = {
           atividade: string;
           created_at: string;
           created_by: string | null;
+          custo_operador: number;
           custo_total: number | null;
           custo_unitario: number | null;
           data: string;
           fazenda_id: string | null;
+          horas_operador: number | null;
           id: string;
           lote_id: string | null;
           maquina_id: string;
@@ -3034,10 +3036,12 @@ export type Database = {
           atividade: string;
           created_at?: string;
           created_by?: string | null;
+          custo_operador?: number;
           custo_total?: never;
           custo_unitario?: number | null;
           data?: string;
           fazenda_id?: string | null;
+          horas_operador?: number | null;
           id?: string;
           lote_id?: string | null;
           maquina_id: string;
@@ -3051,10 +3055,12 @@ export type Database = {
           atividade?: string;
           created_at?: string;
           created_by?: string | null;
+          custo_operador?: number;
           custo_total?: never;
           custo_unitario?: number | null;
           data?: string;
           fazenda_id?: string | null;
+          horas_operador?: number | null;
           id?: string;
           lote_id?: string | null;
           maquina_id?: string;

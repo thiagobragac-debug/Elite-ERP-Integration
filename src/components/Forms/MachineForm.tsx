@@ -30,7 +30,13 @@ import { MachineQrLabel } from '../../pages/Fleet/components/MachineQrLabel';
 import { MachineCostBreakdown } from '../../pages/Fleet/components/MachineCostBreakdown';
 import { MachineOccurrences } from '../../pages/Fleet/components/MachineOccurrences';
 import { MachineLubricants } from '../../pages/Fleet/components/MachineLubricants';
-import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
+import {
+  padraoDepreciacao,
+  sugerirCustoReferencia,
+  textoDepreciacao,
+  vidaAnosPadrao,
+} from '../../pages/Fleet/utils/depreciacao';
+import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
 import { SectionBadge } from './SectionBadge';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
@@ -129,6 +135,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     data_aquisicao: '',
     medidor_aquisicao: '',
     vida_util_uso: '',
+    vida_util_anos: '',
     valor_residual_pct: '',
     potencia: '',
     peso_operacional: '',
@@ -182,6 +189,33 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       vale = false;
     };
   }, [isOpen, initialData?.id, activeTenantId]);
+
+  // último preço pago por litro: entra na sugestão do custo de referência
+  const [precoCombustivel, setPrecoCombustivel] = useState<number | null>(null);
+  useEffect(() => {
+    let vale = true;
+    const consultar = async () => {
+      if (!isOpen || !activeTenantId) {
+        return;
+      }
+      const { data } = await supabase
+        .from('abastecimentos')
+        .select('valor_total, litros')
+        .eq('tenant_id', activeTenantId)
+        .gt('valor_total', 0)
+        .gt('litros', 0)
+        .order('data', { ascending: false })
+        .limit(1);
+      const a = data?.[0];
+      if (vale) {
+        setPrecoCombustivel(a ? Number(a.valor_total) / Number(a.litros) : null);
+      }
+    };
+    consultar().catch(() => setPrecoCombustivel(null));
+    return () => {
+      vale = false;
+    };
+  }, [isOpen, activeTenantId]);
 
   const [categories, setCategories] = useState<any[]>([]);
   const [farms, setFarms] = useState<any[]>([]);
@@ -296,6 +330,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           ? String(initialData.medidor_aquisicao)
           : '',
         vida_util_uso: initialData.vida_util_uso?.toString() || '',
+        vida_util_anos: initialData.vida_util_anos?.toString() || '',
         valor_residual_pct: initialData.valor_residual_pct?.toString() || '',
         potencia: initialData.potencia?.toString() || '',
         peso_operacional: initialData.peso_operacional?.toString() || '',
@@ -397,6 +432,28 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       s5: !!formData.observacoes,
     };
   }, [formData]);
+
+  const emKm = formData.unidade_medida === 'km';
+  const dadosDepreciacao = {
+    valorCompra: Number(formData.valor_compra) || 0,
+    residualPct: formData.valor_residual_pct === '' ? null : Number(formData.valor_residual_pct),
+    vidaUtil: formData.vida_util_uso === '' ? null : Number(formData.vida_util_uso),
+    // rascunho gravado antes deste campo existir não o traz
+    vidaAnos: Number(formData.vida_util_anos) || null,
+    medidorAtual: Number((emKm ? formData.quilometragem_inicial : formData.horimetro_inicial) || 0),
+    medidorAquisicao: Number(formData.medidor_aquisicao) || 0,
+    tipo: formData.categoria,
+    emKm,
+  };
+  const sugestaoCusto =
+    formData.propriedade === 'Próprio'
+      ? sugerirCustoReferencia({
+          ...dadosDepreciacao,
+          consumo: Number(formData.consumo_estimado) || null,
+          precoCombustivel,
+          temMotor: formData.classe !== 'IMPLEMENTO',
+        })
+      : null;
 
   const reqIndicator = <span style={{ color: '#ef4444', marginLeft: '2px' }}>*</span>;
 
@@ -531,10 +588,14 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               </label>
               <input
                 className="tauze-input"
-                type="number"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
                 placeholder="Ex: 2024"
                 value={formData.ano_fabricacao}
-                onChange={(e) => setFormData({ ...formData, ano_fabricacao: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, ano_fabricacao: e.target.value.replace(/\D/g, '') })
+                }
               />
             </div>
             <div>
@@ -543,10 +604,14 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               </label>
               <input
                 className="tauze-input"
-                type="number"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
                 placeholder="Ex: 2025"
                 value={formData.ano_modelo}
-                onChange={(e) => setFormData({ ...formData, ano_modelo: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, ano_modelo: e.target.value.replace(/\D/g, '') })
+                }
               />
             </div>
           </div>
@@ -647,9 +712,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Cap. Tanque (L)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               placeholder="Ex: 400"
               value={formData.capacidade_tanque}
               onChange={(e) => setFormData({ ...formData, capacidade_tanque: e.target.value })}
@@ -753,9 +817,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 {reqIndicator}
               </label>
               <div style={{ position: 'relative' }}>
-                <input
-                  className="tauze-input"
-                  type="number"
+                <CampoNumero
+                  casas={1}
                   placeholder="Ex: 500"
                   value={formData.horimetro_inicial}
                   readOnly={!!initialData}
@@ -794,9 +857,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 <Gauge size={14} /> {initialData ? 'KM Atual' : 'KM Inicial'} {reqIndicator}
               </label>
               <div style={{ position: 'relative' }}>
-                <input
-                  className="tauze-input"
-                  type="number"
+                <CampoNumero
+                  casas={1}
                   placeholder="Ex: 10000"
                   value={formData.quilometragem_inicial}
                   readOnly={!!initialData}
@@ -838,9 +900,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Potência (cv)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               placeholder="Ex: 125"
               value={formData.potencia}
               onChange={(e) => setFormData({ ...formData, potencia: e.target.value })}
@@ -873,9 +934,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Peso Op. (kg)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               placeholder="Ex: 5800"
               value={formData.peso_operacional}
               onChange={(e) => setFormData({ ...formData, peso_operacional: e.target.value })}
@@ -887,10 +947,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               <Activity size={14} /> Meta Consumo (
               {formData.unidade_medida === 'horas' ? 'L/h' : 'km/L'})
             </label>
-            <input
-              className="tauze-input"
-              type="number"
-              step="0.1"
+            <CampoNumero
+              casas={2}
               placeholder={formData.unidade_medida === 'horas' ? 'Ex: 14.5' : 'Ex: 8.5'}
               value={formData.consumo_estimado}
               onChange={(e) => setFormData({ ...formData, consumo_estimado: e.target.value })}
@@ -901,10 +959,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Valor Compra (R$)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
-              step="0.01"
+            <CampoMoeda
               placeholder="0.00"
               value={formData.valor_compra}
               onChange={(e) => setFormData({ ...formData, valor_compra: e.target.value })}
@@ -917,10 +972,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Aluguel mensal (R$) — máquina alugada
             </label>
-            <input
-              className="tauze-input"
-              type="number"
-              step="0.01"
+            <CampoMoeda
               min="0"
               placeholder="0.00"
               value={formData.aluguel_mensal}
@@ -931,10 +983,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Juros do capital (% ao ano; 0 desliga)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
-              step="0.1"
+            <CampoNumero
+              casas={2}
               min="0"
               max="100"
               placeholder="Padrão: 6"
@@ -949,12 +999,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Avisar &quot;atenção&quot; acima de (% da meta)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               min="0"
               max="100"
-              step="1"
               placeholder="Padrão: 10"
               value={formData.consumo_alerta_atencao_pct}
               onChange={(e) =>
@@ -966,12 +1014,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Marcar &quot;consumo alto&quot; acima de (% da meta)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               min="0"
               max="100"
-              step="1"
               placeholder="Padrão: 20"
               value={formData.consumo_alerta_alto_pct}
               onChange={(e) =>
@@ -998,11 +1044,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               <Activity size={14} /> Leitura na compra (
               {formData.unidade_medida === 'horas' ? 'h' : 'km'})
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={1}
               min="0"
-              step="0.1"
               placeholder="0 se comprou novo"
               value={formData.medidor_aquisicao}
               onChange={(e) => setFormData({ ...formData, medidor_aquisicao: e.target.value })}
@@ -1013,14 +1057,26 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               <Activity size={14} /> Vida útil (
               {formData.unidade_medida === 'horas' ? 'horas' : 'km'})
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               min="1"
-              step="1"
               placeholder={`Padrão: ${padraoDepreciacao(formData.categoria, formData.unidade_medida === 'km').vidaUtil.toLocaleString('pt-BR')}`}
               value={formData.vida_util_uso}
               onChange={(e) => setFormData({ ...formData, vida_util_uso: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="maq-vida-anos">
+              <Calendar size={14} /> Vida útil (anos)
+            </label>
+            <CampoNumero
+              id="maq-vida-anos"
+              casas={0}
+              min="1"
+              max="50"
+              placeholder={`Padrão: ${vidaAnosPadrao(formData.categoria)}`}
+              value={formData.vida_util_anos}
+              onChange={(e) => setFormData({ ...formData, vida_util_anos: e.target.value })}
             />
           </div>
           <div className="tauze-field-group">
@@ -1028,27 +1084,44 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               <DollarSign size={14} /> Custo de referência por{' '}
               {formData.unidade_medida === 'km' ? 'km' : 'hora'} (R$)
             </label>
-            <input
+            <CampoMoeda
               id="maq-custo-ref"
-              className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
-              placeholder="Usado só enquanto não há custo medido"
+              placeholder="Só da máquina, sem o operador"
               value={formData.custo_hora_referencia}
               onChange={(e) => setFormData({ ...formData, custo_hora_referencia: e.target.value })}
             />
+            {sugestaoCusto && !formData.custo_hora_referencia && (
+              <div className="tauze-field-hint">
+                Sugestão para começar:{' '}
+                {sugestaoCusto.valor.toLocaleString('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                })}{' '}
+                por {emKm ? 'km' : 'hora'} ({sugestaoCusto.partes}).
+                {sugestaoCusto.semCombustivel &&
+                  ' Falta o combustível: informe a meta de consumo e lance um abastecimento.'}{' '}
+                <button
+                  type="button"
+                  className="text-btn"
+                  style={{ textDecoration: 'underline', fontWeight: 700 }}
+                  onClick={() =>
+                    setFormData({ ...formData, custo_hora_referencia: String(sugestaoCusto.valor) })
+                  }
+                >
+                  Usar este valor
+                </button>
+              </div>
+            )}
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
               <DollarSign size={14} /> Valor de revenda esperado (%)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               min="0"
               max="90"
-              step="1"
               placeholder={`Padrão: ${padraoDepreciacao(formData.categoria, formData.unidade_medida === 'km').residualPct}`}
               value={formData.valor_residual_pct}
               onChange={(e) => setFormData({ ...formData, valor_residual_pct: e.target.value })}
@@ -1058,20 +1131,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             className="tauze-field-group"
             style={{ gridColumn: '1 / -1', fontSize: '13px', fontWeight: 700 }}
           >
-            {textoDepreciacao({
-              valorCompra: Number(formData.valor_compra) || 0,
-              residualPct:
-                formData.valor_residual_pct === '' ? null : Number(formData.valor_residual_pct),
-              vidaUtil: formData.vida_util_uso === '' ? null : Number(formData.vida_util_uso),
-              medidorAtual: Number(
-                (formData.unidade_medida === 'horas'
-                  ? formData.horimetro_inicial
-                  : formData.quilometragem_inicial) || 0
-              ),
-              medidorAquisicao: Number(formData.medidor_aquisicao) || 0,
-              tipo: formData.categoria,
-              emKm: formData.unidade_medida === 'km',
-            })}
+            {formData.propriedade === 'Próprio'
+              ? textoDepreciacao(dadosDepreciacao)
+              : 'Máquina que não é da fazenda não entra na depreciação do DRE.'}
             <span style={{ fontWeight: 400, color: 'hsl(var(--text-muted))' }}>
               {' '}
               Valores em branco usam a referência de mercado para o tipo; confirme com seu contador.
@@ -1085,9 +1147,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               <Settings size={14} /> Revisão Base Preventiva (
               {formData.unidade_medida === 'horas' ? 'h' : 'km'})
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={0}
               placeholder={formData.unidade_medida === 'horas' ? 'Ex: 250' : 'Ex: 10000'}
               value={formData.intervalo_revisao}
               onChange={(e) => setFormData({ ...formData, intervalo_revisao: e.target.value })}

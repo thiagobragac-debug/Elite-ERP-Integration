@@ -189,6 +189,23 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 - **Pronto quando:** custo do operador aparece no custo do animal uma única vez; depreciação não salta na troca de medidor; máquina reativada respeita o limite do plano.
 
+> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-10`; três migrations escritas e ensaiadas, não aplicadas** (`20270502100000` custo do operador e apontamento sem custo; `20270502200000` paradas, bomba e mês da ordem de serviço; `20270502300000` depreciação e limite do plano). Dependem das duas do Lote 9 e entram **antes** das telas.
+>
+> - As três condições do "pronto quando" passaram no cenário `cenario_lote10_frota_ate_o_animal` (41 conferências, zero falha, com rollback).
+> - Telas conferidas no navegador com respostas simuladas: cadastro da máquina, apontamento, frete, bomba, indicadores e DRE.
+> - Três cenários antigos mudaram de resultado esperado, por regra nova: `pct36c_horas_paradas`, `pct36c_indicadores` e `pct35_dre_economico`.
+> - **UX-03:** mais 19 campos passaram para o campo brasileiro; faltam 325.
+>
+> **Regras novas, para quem usa:**
+>
+> - O custo do operador soma ao da máquina no animal. Se a categoria de mão de obra ou folha está marcada para rateio, ele não soma, para não contar duas vezes.
+> - Em veículo de km, a mão de obra depende das horas do motorista (campo novo no apontamento e no frete). Em branco, entra só o veículo.
+> - Depreciação: em cada mês, a maior entre o uso e o tempo, sem passar do valor de compra menos a revenda. Máquina parada também deprecia, então **o DRE econômico de meses antigos muda**.
+> - Máquina parada = na oficina, aguardando peça ou bloqueada pelo checklist. Ordem aberta com a máquina trabalhando não conta.
+> - O custo da ordem de serviço vai para o mês da conclusão.
+>
+> **Decisão comercial pendente:** implemento (grade, roçadeira) conta no limite de máquinas do plano, como já contava.
+
 ## LOTE 11 — Painel e relatórios (P1)
 
 **IDs:** PNL-01 a PNL-05, REL-01 a REL-05
@@ -255,6 +272,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | 23/12/2026 | 7    | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno    | 0      | 3            | 7           |
 | 23/12/2026 | 8    | Contador com o mês fechado: 39 operações depois do fechamento, comparando DRE, banco e estoque | 0      | 3            | 1           |
 | 24/12/2026 | 9    | Motorista sem sinal e encarregado da oficina com outra pessoa mexendo na mesma ordem           | 0      | 22           | 10          |
+| 24/12/2026 | 10   | Dono de duas fazendas comparando a Frota com o custo do animal, com 20 mil apontamentos        | 0      | 4            | 1           |
 
 **Achados da rodada do Lote 6**
 
@@ -372,6 +390,21 @@ Já previstos em outros itens, não contados: pneu reinstalado com 0% de uso (FR
 Muda para quem usa: com a saída por inatividade ligada, 30 minutos parado também saem da conta sem sinal, e a pessoa só entra de novo quando houver internet.
 
 Não testado: celular de verdade (o sinal ruim foi simulado no navegador) e gravação da Frota pela tela no banco real.
+
+**Achados da rodada do Lote 10**
+
+Graves, corrigidos, com conferência no cenário do lote:
+
+1. Motorista de caminhão: o sistema multiplicava quilômetros pelo valor da hora (300 km a R$ 25 viravam R$ 7.500).
+2. Baixa de máquina com a vida útil vencida usava o valor cheio de compra como valor contábil.
+3. Um apontamento em mês fechado impedia salvar o custo de referência da máquina e derrubaria a rotina que completa os custos.
+4. A leitura informada ao concluir a ordem de serviço entrava com a data de abertura.
+
+A soma da Frota bateu com a dos animais ao centavo, com máquina de uma fazenda trabalhando no lote da outra.
+
+Importante, **não corrigido** (não é da Frota e já existia): **lentidão com muito volume, no sistema todo.** As regras de acesso de 184 tabelas (344 regras de leitura) chamam `auth_helpers.get_auth_tenant()` e `auth_helpers.is_saas_admin()` a cada linha lida, cerca de 0,2 ms por linha. O custo por lote com 20 mil apontamentos levou 12 s, e o banco corta em 8 s. Correção: pôr as duas chamadas dentro de `(SELECT ...)`, para calcular uma vez por consulta, sem mudar quem vê o quê. Mexe na regra de acesso de quase todas as tabelas: fazer em entrega própria, comparando antes e depois o que cada perfil enxerga, com OK do dono. O ensaio não foi feito.
+
+Não testado: gravação da Frota pela tela no banco real (o plano do tenant ZZ não inclui o módulo).
 
 ## Ordem e paralelismo
 

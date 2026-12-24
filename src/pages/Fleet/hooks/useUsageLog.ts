@@ -24,6 +24,10 @@ export interface Apontamento {
   observacao: string | null;
   custo_unitario: number | null;
   custo_total: number | null;
+  /** mão de obra gravada no lançamento (horas × R$/hora do operador) */
+  custo_operador?: number | null;
+  /** em máquina de km, as horas do motorista; em máquina de hora, vazio = as horas da máquina */
+  horas_operador?: number | null;
   custo_origem?: 'MEDIDO' | 'REFERENCIA' | 'MANUAL' | null;
   maquinas?: { nome: string; tipo_medidor: string | null } | null;
   pastos?: { nome: string } | null;
@@ -44,6 +48,8 @@ export interface DadosApontamento {
   medidor_final?: number | null;
   operador: string | null;
   observacao: string | null;
+  /** só em máquina de km: horas do motorista, para somar a mão de obra */
+  horas_operador?: number | null;
   /** só no lançamento: informado à mão quando a máquina ainda não tem custo calculado */
   custo_unitario?: number | null;
 }
@@ -78,6 +84,34 @@ export interface RateioLinha {
   custo: number;
   sem_custo: number;
 }
+
+export interface ResultadoRecalculo {
+  atualizados: number;
+  mes_fechado: number;
+  sem_base: number;
+  recusados: number;
+}
+
+/** Diz o que foi completado e, principalmente, o que ficou de fora e por quê. */
+export const textoRecalculo = (r: ResultadoRecalculo): string => {
+  const partes = [
+    r.atualizados > 0
+      ? `Custo preenchido em ${r.atualizados} apontamento(s).`
+      : 'Nenhum apontamento mudou.',
+  ];
+  if (r.sem_base > 0) {
+    partes.push(
+      `Sem custo ainda: ${r.sem_base}. A máquina não tem custo medido nem custo de referência no cadastro.`
+    );
+  }
+  if (r.mes_fechado > 0) {
+    partes.push(`De mês fechado, que não muda: ${r.mes_fechado}.`);
+  }
+  if (r.recusados > 0) {
+    partes.push(`Recusados: ${r.recusados}. Abra e salve cada um para ver o motivo.`);
+  }
+  return partes.join(' ');
+};
 
 const mensagemErro = (err: any) => String(err?.message || 'erro desconhecido');
 
@@ -212,6 +246,7 @@ export const useUsageLog = () => {
         medidor_final: d.medidor_final ?? null,
         operador: d.operador?.trim() || null,
         observacao: d.observacao?.trim() || null,
+        ...(d.horas_operador !== undefined ? { horas_operador: d.horas_operador } : {}),
       };
       if (d.id) {
         const { error } = await supabase
@@ -271,7 +306,33 @@ export const useUsageLog = () => {
       toast.error(`Não foi possível excluir o apontamento: ${mensagemErro(err)}`),
   });
 
+  const recalcularMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc(
+        'frota_recalcular_sem_custo' as never,
+        { p_fazenda: isGlobalMode ? null : activeFarmId } as never
+      );
+      if (error) {
+        throw error;
+      }
+      return data as unknown as ResultadoRecalculo;
+    },
+    onSuccess: (r) => {
+      invalidar();
+      const texto = textoRecalculo(r);
+      if (r.atualizados > 0) {
+        toast.success(texto, { duration: 8000 });
+      } else {
+        toast(texto, { duration: 8000 });
+      }
+    },
+    onError: (err: any) =>
+      toast.error(`Não foi possível recalcular os apontamentos: ${mensagemErro(err)}`),
+  });
+
   return {
+    recalcularSemCusto: () => recalcularMutation.mutate(),
+    recalculando: recalcularMutation.isPending,
     apontamentos,
     rateio,
     conciliacao,
@@ -293,6 +354,7 @@ export const useUsageLog = () => {
         medidor_final: d.medidor_final ?? null,
         operador: d.operador?.trim() || null,
         observacao: d.observacao?.trim() || null,
+        ...(d.horas_operador !== undefined ? { horas_operador: d.horas_operador } : {}),
         id,
         maquina_id: d.maquina_id,
         tenant_id: activeTenantId,

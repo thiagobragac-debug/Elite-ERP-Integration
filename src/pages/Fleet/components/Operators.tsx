@@ -4,6 +4,7 @@ import { Check, Edit3, Pause, Play, Plus, Search, Trash2, User, Users } from 'lu
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -295,15 +296,17 @@ const OperatorForm: React.FC<{
               <label className="tauze-label">
                 Custo por hora (R$) — salário e encargos ÷ horas do mês
               </label>
-              <input
-                className="tauze-input"
-                type="number"
+              <CampoMoeda
                 min="0"
-                step="0.01"
                 value={custoHora}
                 onChange={(e) => setCustoHora(e.target.value)}
-                placeholder="Opcional: entra no custo por hora da máquina"
+                placeholder="Opcional: soma ao custo do serviço"
               />
+              <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                Entra no custo dos animais junto com a máquina. Se a categoria de mão de obra ou
+                folha já está marcada para rateio no custeio, o operador não é somado, para não
+                contar duas vezes.
+              </span>
             </div>
           )}
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>

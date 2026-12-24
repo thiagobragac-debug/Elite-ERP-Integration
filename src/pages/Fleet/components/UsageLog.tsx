@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, ClipboardList, Edit3, Plus, Trash2 } from 'lucide-react';
+import { Check, ClipboardList, Edit3, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -55,6 +55,8 @@ export const UsageLog: React.FC = () => {
     conciliacao,
     fila,
     corrigirGuardado,
+    recalcularSemCusto,
+    recalculando,
   } = useUsageLog();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -73,6 +75,8 @@ export const UsageLog: React.FC = () => {
   }, [rateio]);
   const custoMes = totalMes.reduce((a, r) => a + Number(r.custo || 0), 0);
   const horasMes = totalMes.reduce((a, r) => a + Number(r.horas || 0), 0);
+  const kmMes = totalMes.reduce((a, r) => a + Number(r.km || 0), 0);
+  const semCusto = rateio.reduce((a, r) => a + Number(r.sem_custo || 0), 0);
 
   const rateioOrdenado = useMemo(
     () =>
@@ -109,13 +113,25 @@ export const UsageLog: React.FC = () => {
         <div
           style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
         >
-          Registre o que cada máquina fez. O custo por hora da máquina no dia fica gravado no
-          apontamento e é distribuído ao pasto ou ao lote.
+          Registre o que cada máquina fez. O custo da máquina no dia, mais o do operador, fica
+          gravado no apontamento e vai para os animais do pasto ou do lote.
           <strong style={{ color: 'hsl(var(--text-main))' }}>
             {' '}
-            Este mês: {num(horasMes)} h · {brl(custoMes)}
+            Este mês: {num(horasMes)} h{kmMes > 0 && ` · ${num(kmMes)} km`} · {brl(custoMes)}
           </strong>
         </div>
+        {podeEscrever && semCusto > 0 && (
+          <button
+            type="button"
+            className="glass-btn secondary"
+            disabled={recalculando}
+            title="Preenche o custo dos apontamentos lançados antes de a máquina ter custo calculado ou de referência."
+            onClick={() => recalcularSemCusto()}
+          >
+            <RefreshCw size={16} />{' '}
+            {recalculando ? 'Recalculando…' : `Recalcular ${semCusto} sem custo`}
+          </button>
+        )}
         {podeEscrever && (
           <button
             type="button"
@@ -184,7 +200,7 @@ export const UsageLog: React.FC = () => {
                     {brl(Number(r.custo))}
                     {Number(r.sem_custo) > 0 && (
                       <span
-                        title="Apontamentos de máquina sem custo calculado ficam fora desta soma. Informe o custo por hora ao lançar."
+                        title="O custo da máquina nesses apontamentos ficou fora da soma. Preencha o custo de referência no cadastro da máquina e use Recalcular."
                         style={{ color: '#b45309', marginLeft: '6px' }}
                       >
                         ⚠ {r.sem_custo} sem custo
@@ -313,9 +329,9 @@ export const UsageLog: React.FC = () => {
               ) : (
                 <span
                   style={{ fontWeight: 700 }}
-                  title={`${brl(Number(a.custo_unitario))} por ${usaKm(a.maquinas?.tipo_medidor) ? 'km' : 'hora'}`}
+                  title={`Máquina: ${brl(Number(a.custo_total))} (${brl(Number(a.custo_unitario))} por ${usaKm(a.maquinas?.tipo_medidor) ? 'km' : 'hora'}) · Operador: ${brl(Number(a.custo_operador || 0))}`}
                 >
-                  {brl(Number(a.custo_total))}
+                  {brl(Number(a.custo_total) + Number(a.custo_operador || 0))}
                   {a.custo_origem === 'REFERENCIA' && <span className="sub-meta"> estimado</span>}
                 </span>
               ),
@@ -400,6 +416,9 @@ const UsageForm: React.FC<UsageFormProps> = ({
   const [loteId, setLoteId] = useState(item?.lote_id || '');
   const [operador, setOperador] = useState(item?.operador || '');
   const [observacao, setObservacao] = useState(item?.observacao || '');
+  const [horasOperador, setHorasOperador] = useState(
+    item?.horas_operador != null ? String(item.horas_operador) : ''
+  );
   const [custo, setCusto] = useState('');
   const [implementoId, setImplementoId] = useState(item?.implemento_id || '');
   const [medIni, setMedIni] = useState(
@@ -453,6 +472,11 @@ const UsageForm: React.FC<UsageFormProps> = ({
       toast.error('Informe uma data que não esteja no futuro.');
       return;
     }
+    const ho = horasOperador === '' ? null : Number(horasOperador);
+    if (emKm && operador && ho !== null && !(ho >= 0 && ho <= 24)) {
+      toast.error('As horas do motorista vão de 0 a 24.');
+      return;
+    }
     const c = custo === '' ? null : Number(custo);
     if (c !== null && !(c >= 0)) {
       toast.error('O custo por hora/km não pode ser negativo.');
@@ -471,6 +495,9 @@ const UsageForm: React.FC<UsageFormProps> = ({
       implemento_id: implementoId || null,
       operador: operador || null,
       observacao: observacao || null,
+      ...(emKm || item?.horas_operador != null
+        ? { horas_operador: emKm && operador ? ho : null }
+        : {}),
       custo_unitario: c,
     });
   };
@@ -628,6 +655,26 @@ const UsageForm: React.FC<UsageFormProps> = ({
               placeholder="Selecione ou digite..."
             />
           </div>
+          {emKm && operador && (
+            <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+              <label className="tauze-label" htmlFor="horas-motorista">
+                Horas do motorista (opcional)
+              </label>
+              <CampoNumero
+                id="horas-motorista"
+                casas={1}
+                min="0"
+                max="24"
+                placeholder="Ex.: 6"
+                value={horasOperador}
+                onChange={(e) => setHorasOperador(e.target.value)}
+              />
+              <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                Em veículo de km, é o que soma a mão de obra. Em branco, entra só o custo do
+                veículo.
+              </span>
+            </div>
+          )}
           {!item && (
             <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
               <label className="tauze-label">

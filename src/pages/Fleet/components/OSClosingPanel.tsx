@@ -344,6 +344,10 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
               onChange={(e) => setParadaFim(e.target.value)}
             />
           </div>
+          <div className="tauze-field-hint" style={{ gridColumn: '1 / -1' }}>
+            O início é preenchido quando a máquina entra na oficina; sem o fim, vale a conclusão. Se
+            a máquina não parou, deixe os dois em branco.
+          </div>
 
           <div className="tauze-field-group">
             <label className="tauze-label">

@@ -190,7 +190,7 @@ export function montarDre(
     const secoes = [
       {
         grupo: 'DEPRECIACAO',
-        titulo: '(−) Depreciação de máquinas (estimada pelo uso)',
+        titulo: '(−) Depreciação de máquinas (estimada pelo uso ou pelo tempo)',
         sinal: -1,
       },
       {

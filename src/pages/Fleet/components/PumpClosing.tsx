@@ -11,6 +11,7 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import {
   SITUACAO_BOMBA,
+  composicaoSaida,
   useBombaFechamentos,
   useProdutosDoTanque,
   type DadosFechamentoBomba,
@@ -199,7 +200,14 @@ export const PumpClosing: React.FC = () => {
           {
             header: 'Estoque',
             accessor: (f: FechamentoBomba) => (
-              <span style={{ fontWeight: 700 }}>{litros(f.litros_estoque)}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'center' }}>
+                <span style={{ fontWeight: 700 }}>{litros(f.litros_estoque)}</span>
+                {composicaoSaida(f).map((p) => (
+                  <span key={p} className="sub-meta" style={{ fontSize: '11px' }}>
+                    {p}
+                  </span>
+                ))}
+              </div>
             ),
             align: 'center' as const,
           },

@@ -670,7 +670,7 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     { header: 'Combustível', accessor: 'combustivel' },
     { header: 'Manutenção', accessor: 'manutencao' },
     { header: 'Peças do estoque', accessor: 'insumos' },
-    { header: 'Depreciação', accessor: 'depreciacao' },
+    { header: 'Depreciação pelo uso', accessor: 'depreciacao' },
     { header: 'Notas apropriadas', accessor: 'notas' },
     { header: 'Custo total', accessor: 'total' },
     { header: 'Uso medido', accessor: 'uso' },

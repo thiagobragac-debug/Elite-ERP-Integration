@@ -29,8 +29,8 @@ interface Indicadores {
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const num = (v: number | null, un: string) =>
-  v === null || v === undefined ? 'Sem corretiva no período' : `${v.toLocaleString('pt-BR')} ${un}`;
+const num = (v: number | null, un: string, vazio = 'Sem corretiva no período') =>
+  v === null || v === undefined ? vazio : `${v.toLocaleString('pt-BR')} ${un}`;
 
 // Período de consulta: do primeiro dia do mês, ou N dias para trás, até hoje (data de Brasília no navegador).
 export const intervaloDoPeriodo = (p: Periodo, hoje = new Date()): { de: string; ate: string } => {
@@ -121,7 +121,7 @@ export const FleetPeriodIndicators: React.FC = () => {
               {data.disponibilidade_pct === null ? '---' : `${data.disponibilidade_pct}%`}
             </strong>
           </div>
-          <div>
+          <div title="Tempo na oficina, aguardando peça ou bloqueada pelo checklist. Ordem de serviço aberta com a máquina trabalhando não conta.">
             <small>Horas paradas</small>
             <strong style={{ display: 'block' }}>{data.horas_paradas} h</strong>
           </div>
@@ -131,7 +131,9 @@ export const FleetPeriodIndicators: React.FC = () => {
           </div>
           <div>
             <small>MTTR (tempo de reparo)</small>
-            <strong style={{ display: 'block' }}>{num(data.mttr_horas, 'h')}</strong>
+            <strong style={{ display: 'block' }}>
+              {num(data.mttr_horas, 'h', 'Sem parada concluída')}
+            </strong>
           </div>
         </div>
       )}

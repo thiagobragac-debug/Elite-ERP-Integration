@@ -603,6 +603,10 @@ export interface FechamentoBomba {
   leitura_final: number;
   litros_bomba: number;
   litros_estoque: number;
+  /** composição do que saiu do tanque no período */
+  litros_abastecimento?: number | null;
+  litros_transferencia?: number | null;
+  litros_requisicao?: number | null;
   diferenca: number;
   diferenca_pct: number | null;
   situacao: SituacaoBomba;
@@ -619,6 +623,23 @@ export interface FechamentoBomba {
   diferenca_fisica_pct: number | null;
   situacao_fisica: 'OK' | 'FALTA' | 'SOBRA' | null;
 }
+
+/** De onde veio o total que o estoque baixou: só o que não é zero, e nada se veio tudo de abastecimento. */
+export const composicaoSaida = (
+  f: Pick<FechamentoBomba, 'litros_abastecimento' | 'litros_transferencia' | 'litros_requisicao'>
+): string[] => {
+  const partes: [string, number][] = [
+    ['abastecidos', Number(f.litros_abastecimento) || 0],
+    ['para outro tanque', Number(f.litros_transferencia) || 0],
+    ['requisições', Number(f.litros_requisicao) || 0],
+  ];
+  if (partes[1][1] === 0 && partes[2][1] === 0) {
+    return [];
+  }
+  return partes
+    .filter(([, v]) => v !== 0)
+    .map(([r, v]) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L ${r}`);
+};
 
 export interface DadosFechamentoBomba {
   id?: string;

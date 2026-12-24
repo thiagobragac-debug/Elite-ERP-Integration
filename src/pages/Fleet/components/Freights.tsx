@@ -5,6 +5,7 @@ import { BarChart3, Check, Edit3, Plus, Trash2, Truck } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import {
   ContaPagarCampos,
@@ -440,6 +441,9 @@ export const FreightForm: React.FC<FormProps> = ({
   const [maquinaId, setMaquinaId] = useState(item?.maquina_id || '');
   const [uso, setUso] = useState(item?.uso ? String(item.uso) : '');
   const [operador, setOperador] = useState(item?.operador || '');
+  const [horasMotorista, setHorasMotorista] = useState(
+    item?.horas_operador ? String(item.horas_operador) : ''
+  );
   const [transpId, setTranspId] = useState(item?.transportadora_id || '');
   const [valorTerc, setValorTerc] = useState(
     item && Number(item.valor_terceiro) > 0 ? String(item.valor_terceiro) : ''
@@ -556,6 +560,8 @@ export const FreightForm: React.FC<FormProps> = ({
       maquina_id: maquinaId || null,
       uso: maquinaId ? u : null,
       operador: operador || null,
+      horas_operador:
+        maquinaId && emKm && operador && horasMotorista ? Number(horasMotorista) : null,
       transportadora_id: transpId || null,
       valor_terceiro: terc,
       vencimento_pagar: geraTitulo && !contaPagar.aVista ? contaPagar.vencimento : null,
@@ -773,6 +779,21 @@ export const FreightForm: React.FC<FormProps> = ({
                   placeholder="Selecione ou digite..."
                 />
               </div>
+              {emKm && operador && (
+                <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="tauze-label" htmlFor="frete-horas-motorista">
+                    Horas do motorista na viagem (opcional)
+                  </label>
+                  <CampoNumero
+                    id="frete-horas-motorista"
+                    casas={1}
+                    min="0"
+                    placeholder="Em branco, entra só o custo do caminhão"
+                    value={horasMotorista}
+                    onChange={(e) => setHorasMotorista(e.target.value)}
+                  />
+                </div>
+              )}
               <div
                 className="tauze-field-hint"
                 style={{ gridColumn: '1 / -1', fontSize: '12px', color: 'hsl(var(--text-muted))' }}

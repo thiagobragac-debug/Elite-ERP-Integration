@@ -345,6 +345,10 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
       0
     );
     campos.vida_util_uso = num(f.vida_util_uso);
+    if (f.vida_util_anos !== undefined) {
+      const anos = num(f.vida_util_anos);
+      campos.vida_util_anos = anos === null ? null : Math.min(Math.max(anos, 1), 50);
+    }
     const r = parseFloat(String(f.valor_residual_pct ?? '').replace(',', '.'));
     campos.valor_residual_pct = Number.isFinite(r) ? Math.min(Math.max(r, 0), 90) : null;
   }
