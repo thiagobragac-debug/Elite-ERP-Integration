@@ -63,14 +63,14 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   const desfazerEtapa = async (etapa: any) => {
     if (
       !(await confirmar(
-        `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque e o custo da reforma é recalculado.`
+        `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque, a conta a pagar do serviço em aberto é cancelada e o custo da reforma é recalculado.`
       ))
     ) {
       return;
     }
     setDesfazendoId(etapa.id);
     try {
-      const { error } = await supabase.rpc('desfazer_etapa_reforma_pasto', {
+      const { data, error } = await supabase.rpc('desfazer_etapa_reforma_pasto', {
         p_etapa_id: etapa.id,
         p_tenant_id: activeTenantId,
       });
@@ -78,9 +78,15 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         throw error;
       }
       setEtapasSalvas((prev) => prev.filter((e) => e.id !== etapa.id));
-      toast.success('Etapa desfeita e insumos devolvidos ao estoque.');
+      toast.success(
+        (data as any)?.conta_cancelada
+          ? 'Etapa desfeita: insumos devolvidos ao estoque e conta a pagar do serviço cancelada.'
+          : 'Etapa desfeita e insumos devolvidos ao estoque.'
+      );
     } catch (err: any) {
-      toast.error(`Não foi possível desfazer a etapa: ${err.message}`);
+      toast.error(
+        `Não foi possível desfazer a etapa: ${String(err.message).replace(/^SERVICO_PAGO:\s*/, '')}`
+      );
     } finally {
       setDesfazendoId(null);
     }

@@ -192,6 +192,9 @@ export function traduzirErroFinanceiro(err: unknown): string {
     // O servidor diz de onde o título veio ("este título veio de um romaneio: ...").
     return msg.replace(/^.*?TITULO_DE_ORIGEM:\s*/s, '');
   }
+  if (msg.includes('CONCILIADO_COM_OUTROS')) {
+    return msg.replace(/^.*?CONCILIADO_COM_OUTROS:\s*/s, '');
+  }
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
@@ -417,8 +420,21 @@ interface ItemDossie {
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-/** De onde o título veio (o Financeiro recebe títulos de Compras, Vendas, Romaneio e Frota). */
+/** Origens gravadas em `origem_modulo`: documentos sem coluna própria no título (FIN-06). */
+const ORIGENS_POR_MODULO: Record<string, { nome: string; rota: string }> = {
+  sanidade: { nome: 'Serviço veterinário (Sanidade)', rota: '/bovinocultura/sanidade' },
+  reforma_pasto: { nome: 'Reforma de pasto', rota: '/bovinocultura/pasto' },
+  entrada_estoque: { nome: 'Entrada de estoque sem nota', rota: '/estoque/movimentacao' },
+  venda_maquina: { nome: 'Venda de máquina (Frota)', rota: '/frota/maquina' },
+  indenizacao: { nome: 'Indenização de animal', rota: '/bovinocultura/animal' },
+};
+
+/** De onde o título veio (o Financeiro recebe títulos de Compras, Vendas, Romaneio, Frota, Sanidade...). */
 export function origemDoTitulo(t: any): string {
+  const modulo = ORIGENS_POR_MODULO[t?.origem_modulo];
+  if (modulo) {
+    return modulo.nome;
+  }
   if (t?.financiamento_id) {
     return 'Financiamento (crédito rural)';
   }
@@ -449,6 +465,10 @@ export const temOrigem = (t: any): boolean => origemDoTitulo(t) !== 'Lançamento
 
 /** Tela onde se altera o documento de origem do título ("Abrir origem"); nulo se não há tela própria. */
 export function rotaDaOrigem(t: any): string | null {
+  const modulo = ORIGENS_POR_MODULO[t?.origem_modulo];
+  if (modulo) {
+    return modulo.rota;
+  }
   if (t?.financiamento_id) {
     return '/financeiro/credito-rural';
   }

@@ -144,6 +144,36 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     setContaGerada({ sid: initialData.id, cp: String(data) });
     toast.success('Conta a pagar gerada no financeiro.');
   };
+  // FIN-06: a conta do serviço só se desfaz por aqui (o Financeiro recusa excluir título com origem).
+  const [contaDesfeita, setContaDesfeita] = useState<string | null>(null);
+  const temConta = !!contaPagarId && contaPagarId !== contaDesfeita;
+  const desfazerContaPagar = async () => {
+    if (!initialData?.id) {
+      return;
+    }
+    const ok = await confirm({
+      title: 'Desfazer a conta a pagar',
+      description:
+        'A conta a pagar deste serviço será cancelada no Financeiro. Depois você pode corrigir o valor e gerar outra.',
+      confirmText: 'Desfazer conta',
+      cancelText: 'Voltar',
+      variant: 'danger',
+    });
+    if (!ok) {
+      return;
+    }
+    setGerandoCp(true);
+    const { error } = await (supabase as any).rpc('sanidade_desfazer_conta_pagar', {
+      p_sanidade_id: initialData.id,
+    });
+    setGerandoCp(false);
+    if (error) {
+      toast.error(String(error.message).replace(/^[A-Z_]{5,}:\s*/, ''));
+      return;
+    }
+    setContaDesfeita(contaPagarId);
+    toast.success('Conta a pagar do serviço cancelada.');
+  };
   // Manejo já realizado: o estoque, o custo e a carência já foram lançados com este produto, dose e
   // alvo. Trocar qualquer um deles na edição desencontraria tudo (SAN-01) — o servidor também recusa.
   const travadoRealizado = !!initialData && initialData.status === 'REALIZADO';
@@ -836,10 +866,20 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
       {initialData?.id && Number(formData.custo_servico) > 0 && (
         <div className="tauze-field-group">
-          {contaPagarId ? (
-            <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
-              ✅ Conta a pagar já gerada para este serviço
-            </span>
+          {temConta ? (
+            <>
+              <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
+                ✅ Conta a pagar já gerada para este serviço
+              </span>
+              <button
+                type="button"
+                className="tauze-btn-secondary"
+                disabled={gerandoCp}
+                onClick={desfazerContaPagar}
+              >
+                {gerandoCp ? 'Desfazendo...' : 'Desfazer conta a pagar'}
+              </button>
+            </>
           ) : (
             <>
               <label className="tauze-label">Gerar conta a pagar — vencimento</label>
