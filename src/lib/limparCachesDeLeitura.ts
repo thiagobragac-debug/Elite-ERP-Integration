@@ -13,9 +13,19 @@ export async function limparCachesDeLeitura(): Promise<void> {
     // cliente indisponível: segue limpando o resto
   }
   try {
-    if (typeof caches !== 'undefined') await caches.delete('supabase-api');
+    if (typeof caches !== 'undefined') {
+      await caches.delete('supabase-api');
+    }
   } catch {
     // Cache Storage indisponível (http, navegador antigo)
+  }
+  try {
+    // quem abasteceu, tanque e destino lembrados na tela de campo são da pessoa que saiu
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith('frota_campo_'))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // armazenamento bloqueado
   }
   await cacheLimparTudo();
 }

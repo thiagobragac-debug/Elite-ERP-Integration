@@ -43,8 +43,9 @@ export const listasFrotaCampo = {
         .from('saldos_estoque')
         .select('produto_id, quantidade, produtos(nome, custo_medio)')
         .eq('tenant_id', t as string)
+        // com saldo zerado também: a entrada pode não ter sido lançada, e o diesel saiu de verdade
         .eq('deposito_id', tanque)
-        .gt('quantidade', 0),
+        .order('quantidade', { ascending: false }),
   },
   pastos: {
     chave: (t: Id, escopo: Id) => chaveListaCampo('frota_pastos', t, escopo),

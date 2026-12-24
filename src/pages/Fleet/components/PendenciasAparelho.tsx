@@ -51,7 +51,10 @@ export const PendenciasAparelho: React.FC<Props> = ({
   const descartar = async (l: LinhaPendencia) => {
     const ok = await confirm({
       title: 'Descartar registro guardado',
-      description: `${l.titulo} nunca foi enviado ao sistema. Se descartar, o registro é perdido de vez.`,
+      description:
+        l.tentativas && !l.recusado
+          ? `${l.titulo} já teve tentativa de envio, sem confirmação do sistema. Se descartar e ele não tiver chegado, o registro é perdido de vez.`
+          : `${l.titulo} não está no sistema. Se descartar, o registro é perdido de vez.`,
       confirmText: 'Descartar',
       cancelText: 'Voltar',
       variant: 'danger',
@@ -132,11 +135,9 @@ export const PendenciasAparelho: React.FC<Props> = ({
                 <Pencil size={14} /> Corrigir e reenviar
               </button>
             )}
-            {!l.recusado || !onCorrigir ? (
-              <button type="button" className="secondary-btn" onClick={() => onReenviar(l.id)}>
-                <RefreshCw size={14} /> Reenviar
-              </button>
-            ) : null}
+            <button type="button" className="secondary-btn" onClick={() => onReenviar(l.id)}>
+              <RefreshCw size={14} /> Reenviar
+            </button>
             <button type="button" className="secondary-btn" onClick={() => descartar(l)}>
               <Trash2 size={14} /> Descartar
             </button>

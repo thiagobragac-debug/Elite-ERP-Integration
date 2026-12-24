@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { confirmarSaida } from '../../lib/sairDaConta';
 
 interface BillingBannerProps {
   /** warning: venceu e ainda lança · readonly: só consulta · lock: acesso suspenso · cancelled: assinatura cancelada (SAAS-10) */
@@ -78,7 +79,7 @@ export const BillingBanner: React.FC<BillingBannerProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => void logout()}
+              onClick={() => void confirmarSaida().then((sair) => (sair ? logout() : undefined))}
               className="w-full text-slate-400 font-bold text-xs hover:text-slate-600 transition-colors"
             >
               Sair da conta

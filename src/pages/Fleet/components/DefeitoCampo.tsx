@@ -1,29 +1,63 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-import { useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
-import { getTodayStr } from '../../../utils/date';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
-import { traduzErroEstoque } from '../../../lib/estoqueErros';
+import { getTodayStr } from '../../../utils/date';
+import type { MaquinaMedidor } from '../../../utils/manutencaoFrota';
+import { DiaDoServico } from './DiaDoServico';
+import { novoId } from '../utils/filaOffline';
+import type { DefeitoGuardado } from '../utils/filasFrota';
 import { motivoDaLeitura } from '../utils/leituraMedidor';
 
-/** FRO-16: o operador avisa o defeito do campo e a OS corretiva nasce para o gestor tratar. */
-export const DefeitoCampo: React.FC<{
+interface Props {
   maquinaId: string;
+  maquina: (MaquinaMedidor & { nome?: string | null; fazenda_id?: string | null }) | null;
   responsavel: string;
+  /** aviso guardado no aparelho e recusado, aberto para corrigir (mantém o mesmo id) */
+  inicial?: DefeitoGuardado | null;
+  /** guarda no aparelho e envia; lança quando o servidor recusa */
+  onSalvar: (d: DefeitoGuardado) => Promise<'enviado' | 'guardado' | 'aguardando'>;
+  onSalvo: () => void;
   onVoltar: () => void;
-}> = ({ maquinaId, responsavel, onVoltar }) => {
+}
+
+/** FRO-16: o operador avisa o defeito do campo e a OS corretiva nasce para o gestor tratar. */
+export const DefeitoCampo: React.FC<Props> = ({
+  maquinaId,
+  maquina,
+  responsavel,
+  inicial,
+  onSalvar,
+  onSalvo,
+  onVoltar,
+}) => {
   const { activeTenantId } = useTenant();
-  const queryClient = useQueryClient();
-  const [descricao, setDescricao] = useState('');
-  const [leitura, setLeitura] = useState('');
-  const [parada, setParada] = useState(false);
+  const p = inicial?.payload;
+  const [descricao, setDescricao] = useState<string>(p?.descricao || '');
+  const [dia, setDia] = useState<string>(p?.data_inicio || getTodayStr());
+  const [leitura, setLeitura] = useState(p?.valor_medidor != null ? String(p.valor_medidor) : '');
+  const [parada, setParada] = useState(p?.status === 'in_progress');
   const [enviando, setEnviando] = useState(false);
+  // trocou de máquina: a leitura digitada era da outra; a descrição continua
+  const [maquinaDaLeitura, setMaquinaDaLeitura] = useState(maquinaId);
+  if (maquinaId !== maquinaDaLeitura) {
+    setMaquinaDaLeitura(maquinaId);
+    if (maquinaDaLeitura) {
+      setLeitura('');
+    }
+  }
 
   const enviar = async () => {
     if (!maquinaId) {
       toast.error('Escolha a máquina.');
+      return;
+    }
+    if (!maquina) {
+      toast.error('Não achei a ficha desta máquina neste aparelho. Escolha a máquina na lista.');
+      return;
+    }
+    if (!dia || dia > getTodayStr()) {
+      toast.error('Confira o dia: a data não pode ficar vazia nem ser futura.');
       return;
     }
     if (!descricao.trim()) {
@@ -32,49 +66,42 @@ export const DefeitoCampo: React.FC<{
     }
     setEnviando(true);
     try {
-      const { data: maq, error: eMaq } = await supabase
-        .from('maquinas')
-        .select('fazenda_id, tipo_medidor, horimetro_atual, quilometragem_atual')
-        .eq('id', maquinaId)
-        .single();
-      if (eMaq) {
-        throw eMaq;
-      }
+      const valor = leitura === '' ? null : Number(leitura);
       const leituraMotivo = await motivoDaLeitura({
         maquinaId,
-        data: getTodayStr(),
-        leitura: leitura === '' ? null : Number(leitura),
-        maquina: maq,
+        data: dia,
+        leitura: valor,
+        maquina,
       });
-      const { data: res, error } = await supabase.rpc('salvar_manutencao_frota', {
+      const r = await onSalvar({
+        id: inicial?.id ?? novoId(),
+        maquina_nome: maquina.nome || 'Máquina',
         payload: {
           tenant_id: activeTenantId,
-          fazenda_id: maq?.fazenda_id ?? null,
+          fazenda_id: maquina.fazenda_id ?? null,
           maquina_id: maquinaId,
           tipo: 'corretiva',
           tipo_manutencao: 'corretiva',
           descricao: descricao.trim(),
-          data_inicio: getTodayStr(),
+          data_inicio: dia,
           // parada: a máquina passa a constar como em manutenção
           status: parada ? 'in_progress' : 'open',
           responsavel: responsavel.trim() || null,
-          valor_medidor: leitura === '' ? null : Number(leitura),
+          valor_medidor: valor,
           ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         },
       });
-      if (error) {
-        throw error;
+      if (r === 'enviado') {
+        toast.success('Defeito avisado. A ordem de serviço foi aberta.');
+      } else if (r === 'guardado') {
+        toast.success(
+          'Sem sinal: aviso guardado no aparelho. Ele sobe sozinho quando o sinal voltar; se for urgente, avise também por rádio ou pessoalmente.',
+          { duration: 8000 }
+        );
       }
-      if (res && res.success === false) {
-        throw new Error(res.error || 'não foi possível abrir a OS.');
-      }
-      queryClient.invalidateQueries();
-      toast.success('Defeito avisado. A ordem de serviço foi aberta.');
-      onVoltar();
+      onSalvo();
     } catch (err: any) {
-      toast.error(
-        `Não foi possível avisar: ${err?.message ? traduzErroEstoque(err.message) : 'sem conexão'}`
-      );
+      toast.error(`Não foi possível avisar: ${err?.message || 'sem conexão'}`);
     } finally {
       setEnviando(false);
     }
@@ -92,6 +119,7 @@ export const DefeitoCampo: React.FC<{
           onChange={(e) => setDescricao(e.target.value)}
         />
       </label>
+      <DiaDoServico valor={dia} onChange={setDia} />
       <label style={{ display: 'block', marginBottom: 12 }}>
         <span className="tauze-label">Leitura do horímetro ou odômetro (opcional)</span>
         <CampoNumero
@@ -113,7 +141,7 @@ export const DefeitoCampo: React.FC<{
         onClick={enviar}
         disabled={enviando}
       >
-        {enviando ? 'Enviando...' : 'Avisar defeito'}
+        {enviando ? 'Salvando...' : 'Avisar defeito'}
       </button>
       <button
         className="glass-btn secondary"

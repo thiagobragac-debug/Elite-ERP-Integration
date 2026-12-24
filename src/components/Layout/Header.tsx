@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, HelpCircle, LogOut, Sun, Moon, User, Maximize2, Menu } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { confirmarSaida } from '../../lib/sairDaConta';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useTenantProfile } from '../../contexts/TenantContext';
 import { getRoleLabel } from '../../types/tenant';
@@ -164,7 +165,11 @@ export const Header: React.FC<HeaderProps> = ({
               className="dropdown-item logout"
               onClick={() => {
                 setIsDropdownOpen(false);
-                logout();
+                void confirmarSaida().then((sair) => {
+                  if (sair) {
+                    void logout();
+                  }
+                });
               }}
             >
               <LogOut size={16} />

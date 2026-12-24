@@ -147,12 +147,26 @@ export const SidePanel: React.FC<SidePanelProps> = ({
     return true;
   };
 
+  const enviandoRef = useRef(false);
   const enviar = async (e: React.FormEvent) => {
     if (barrarIlegivel(e)) {
       return;
     }
+    if (enviandoRef.current) {
+      e.preventDefault(); // toque duplo: o primeiro envio ainda não respondeu
+      return;
+    }
     const erroAntes = erroRef.current;
-    await onSubmit?.(e);
+    const ocupar = (v: boolean) => {
+      enviandoRef.current = v;
+    };
+    ocupar(true);
+    try {
+      await onSubmit?.(e);
+    } finally {
+      // muitas telas só disparam a gravação e voltam na hora: segura até o botão aparecer travado
+      setTimeout(() => ocupar(false), 400);
+    }
     // Mesma mensagem de novo: o texto não muda e o efeito acima não dispara.
     setTimeout(() => {
       if (erroAntes && erroRef.current === erroAntes) {

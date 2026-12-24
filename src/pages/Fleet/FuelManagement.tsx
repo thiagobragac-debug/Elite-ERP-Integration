@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -54,8 +53,8 @@ import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
 import { usePermissions } from '../../hooks/usePermissions';
 import { PendenciasAparelho } from './components/PendenciasAparelho';
 import { useFilaPendencias } from './hooks/useFilaPendencias';
-import { deveGuardarNaFila, novoId } from './utils/filaOffline';
-import { enviarAbastecimento, filaAbastecimento } from './utils/filasFrota';
+import { novoId } from './utils/filaOffline';
+import { enviarAbastecimento, filaAbastecimento, salvarAbastecimento } from './utils/filasFrota';
 import { motivoDaLeitura } from './utils/leituraMedidor';
 import { CorrigirAbastecimentoGuardado } from './components/CorrigirAbastecimentoGuardado';
 import { buildSparkline } from '../../utils/report-utils';
@@ -401,7 +400,7 @@ export const FuelManagement: React.FC = () => {
         leitura: formData.meter_value === '' ? null : Number(formData.meter_value),
         maquina: maqFazenda ?? nomesMaquinas.find((m) => m.id === formData.machine_id),
       });
-      const idAbastecimento = novoId();
+      const idAbastecimento = formData.novo_id || novoId();
       const rpc = comTitulo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento';
       const payloadAbastecimento = {
         ...(comTitulo ? { conta_pagar: formData.conta_pagar } : {}),
@@ -419,35 +418,16 @@ export const FuelManagement: React.FC = () => {
         tanque_cheio: !!formData.tanque_cheio,
         itens,
       };
-      let { data, error, status } = await supabase.rpc(rpc, { payload: payloadAbastecimento });
-      // PCT-36 (FRO-11): combustível diferente do cadastro da máquina pede confirmação
-      if (error && String(error.message).includes('COMBUSTIVEL_DIVERGENTE')) {
-        const aviso = String(error.message).replace(/^.*COMBUSTIVEL_DIVERGENTE:\s*/, '');
-        if (!(await confirmar(aviso))) {
-          throw new Error('Abastecimento não registrado: confira o combustível.');
-        }
-        ({ data, error, status } = await supabase.rpc(rpc, {
-          payload: { ...payloadAbastecimento, confirmar_combustivel: true },
-        }));
+      const r = await salvarAbastecimento(fila.salvar, {
+        id: idAbastecimento,
+        rpc,
+        payload: payloadAbastecimento,
+        maquina_nome: nomesMaquinas.find((m) => m.id === formData.machine_id)?.nome || 'Máquina',
+      });
+      if (!r) {
+        throw new Error('confira o combustível.');
       }
-      if (error) {
-        // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho com o mesmo id (reenvio seguro).
-        if (activeTenantId && deveGuardarNaFila(Object.assign(error, { status }))) {
-          fila.guardar({
-            id: idAbastecimento,
-            rpc,
-            payload: payloadAbastecimento,
-            maquina_nome:
-              nomesMaquinas.find((m) => m.id === formData.machine_id)?.nome || 'Máquina',
-          });
-          return 'guardado' as const;
-        }
-        throw error;
-      }
-      if (data && data.success === false) {
-        throw new Error(data.error || 'Erro ao registrar abastecimento');
-      }
-      return 'enviado' as const;
+      return r;
     },
     onSuccess: (_res: unknown, formData: any) => {
       queryClient.invalidateQueries({
@@ -458,6 +438,9 @@ export const FuelManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['movements'] });
       queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
       setIsModalOpen(false);
+      if (_res === 'aguardando') {
+        return;
+      }
       if (_res === 'guardado') {
         toast(
           'Sem conexão: abastecimento guardado no aparelho. Será enviado quando o sinal voltar e o combustível baixa do tanque nessa hora.',
@@ -482,9 +465,8 @@ export const FuelManagement: React.FC = () => {
     },
   });
 
-  const handleSubmit = async (formData: any) => {
-    saveMutation.mutate(formData);
-  };
+  // devolve a promessa: o botão do formulário fica travado até a resposta (toque duplo não repete)
+  const handleSubmit = (formData: any) => saveMutation.mutateAsync(formData);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const filteredData = logsWithPerformance.filter((l: any) => {
@@ -999,8 +981,7 @@ export const FuelManagement: React.FC = () => {
         item={fila.itens.find((i) => i.id === corrigindoId) || null}
         onClose={() => setCorrigindoId(null)}
         onSalvar={async (registro) => {
-          fila.guardar(registro);
-          await fila.reenviarUm(registro.id);
+          await fila.salvar(registro);
           setCorrigindoId(null);
         }}
       />

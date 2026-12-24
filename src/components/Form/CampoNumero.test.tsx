@@ -39,6 +39,28 @@ describe('CampoNumero', () => {
     expect(c).toHaveValue('1.234,56');
   });
 
+  it('aparelho lento: a tecla vem antes do quadro e não é apagada pela seleção', async () => {
+    let quadro: FrameRequestCallback = () => {};
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => {
+      quadro = f;
+      return 1;
+    });
+    render(<Tela inicial="4650" />);
+    const c = screen.getByLabelText('n') as HTMLInputElement;
+    c.focus();
+    await Promise.resolve();
+    // Tab: já entra com tudo selecionado, então a primeira tecla substitui o valor antigo
+    expect([c.selectionStart, c.selectionEnd]).toEqual([0, 4]);
+    fireEvent.change(c, { target: { value: '4' } });
+    c.setSelectionRange(1, 1);
+    quadro(0);
+    expect([c.selectionStart, c.selectionEnd]).toEqual([1, 1]);
+    // clicar de novo no meio do número posiciona o cursor, não seleciona tudo
+    fireEvent.click(c);
+    expect([c.selectionStart, c.selectionEnd]).toEqual([1, 1]);
+    raf.mockRestore();
+  });
+
   it('não mexe no texto no meio da digitação ("12,")', () => {
     render(<Tela />);
     expect(digitar('12,')).toHaveValue('12,');

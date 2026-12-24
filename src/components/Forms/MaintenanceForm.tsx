@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
 import {
@@ -21,6 +22,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
+import { novoId } from '../../pages/Fleet/utils/filaOffline';
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import {
   STATUS_OS,
@@ -35,10 +37,24 @@ import {
 interface MaintenanceFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  /** devolve a promessa do salvamento; recusado, o formulário continua aberto com o que foi digitado */
+  onSubmit: (data: any) => void | Promise<unknown>;
   initialData?: any;
   actionId?: number;
 }
+
+/** O que o servidor compara para saber se a OS mudou em outro aparelho enquanto estava aberta aqui. */
+const CAMPOS_CONFERIDOS = [
+  'maquina_id',
+  'tipo',
+  'descricao',
+  'data_inicio',
+  'responsavel',
+  'status',
+  'valor_medidor',
+  'custo_pecas_externas',
+  'custo_mao_obra',
+];
 
 // Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
 const getLocalDateISO = () => hojeBrasilia();
@@ -63,6 +79,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     responsavel: '',
     status: 'open',
     meter_value: '',
+    novo_id: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -84,6 +101,11 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     >
   >({});
 
+  /** edição: as peças da OS já chegaram do servidor (antes disso salvar as apagaria) */
+  const [pecasCarregadas, setPecasCarregadas] = useState(false);
+  /** a OS como estava ao abrir: se mudou em outro aparelho, o servidor recusa em vez de desfazer */
+  const [esperado, setEsperado] = useState<Record<string, unknown> | null>(null);
+
   const [machines, setMachines] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -98,6 +120,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       // cada abertura começa sem peças; na edição elas são carregadas logo abaixo
       setItems([]);
       setPecasGravadas({});
+      setPecasCarregadas(false);
     });
   }, [actionId]);
 
@@ -119,7 +142,9 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         return;
       }
       if (error) {
-        toast.error(`Não foi possível carregar as peças desta OS: ${error.message}`);
+        toast.error(
+          'Não foi possível carregar as peças desta OS. Feche e abra de novo antes de salvar.'
+        );
         return;
       }
       const gravadas: typeof pecasGravadas = {};
@@ -142,6 +167,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       });
       setPecasGravadas(gravadas);
       setItems(linhas);
+      setPecasCarregadas(true);
     })();
     return () => {
       ativo = false;
@@ -163,7 +189,16 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         responsavel: initialData.responsavel || '',
         status: statusOS(initialData.status),
         meter_value: initialData.valor_medidor?.toString() || '',
+        novo_id: '',
       });
+      setEsperado(
+        Object.fromEntries(
+          CAMPOS_CONFERIDOS.filter((c) => initialData[c] !== undefined).map((c) => [
+            c,
+            initialData[c],
+          ])
+        )
+      );
     });
   }, [initialData, isOpen, actionId]);
 
@@ -316,10 +351,25 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         ? { id: i.id }
         : { produto_id: i.produto_id, deposito_id: i.deposito_id, quantidade: Number(i.quantidade) }
     );
+    if (initialData && !pecasCarregadas) {
+      toast.error('As peças desta OS ainda não carregaram. Aguarde, ou feche e abra de novo.');
+      return;
+    }
+    // o id nasce com a OS e fica no rascunho: toque duplo ou nova tentativa não abre duas
+    const novo_id = formData.novo_id || novoId();
+    if (!initialData) {
+      setFormData((f) => ({ ...f, novo_id }));
+    }
     setLoading(true);
     try {
-      await onSubmit({ ...formData, itens });
+      await onSubmit({
+        ...formData,
+        itens,
+        ...(initialData ? { esperado, itens_conhecidos: Object.keys(pecasGravadas) } : { novo_id }),
+      });
       clearDraft();
+    } catch {
+      // a página já mostrou o motivo
     } finally {
       setLoading(false);
     }
@@ -586,10 +636,11 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                       </>
                     )}
                   </label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    placeholder="Ex: 4520"
+                    casas={1}
+                    placeholder="Ex: 4.520"
+                    min="0"
                     value={formData.meter_value}
                     onChange={(e) => setFormData({ ...formData, meter_value: e.target.value })}
                     required
@@ -691,11 +742,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   <label className="tauze-label">
                     <DollarSign size={14} /> Peças e serviços de fora (R$)
                   </label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
+                    min="0"
                     value={formData.custo_pecas}
                     onChange={(e) => setFormData({ ...formData, custo_pecas: e.target.value })}
                   />
@@ -705,11 +755,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   <label className="tauze-label">
                     <DollarSign size={14} /> Mão de Obra (R$)
                   </label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
+                    min="0"
                     value={formData.custo_mao_obra}
                     onChange={(e) => setFormData({ ...formData, custo_mao_obra: e.target.value })}
                   />

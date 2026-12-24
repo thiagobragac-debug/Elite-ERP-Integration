@@ -177,6 +177,12 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 - **Pronto quando:** caminhão no celular pede km; leitura 10× maior pede confirmação com motivo; abastecimento sem sinal sobe sozinho; "1.250,00" grava 1.250.
 
+> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-9`; duas migrations escritas e ensaiadas, não aplicadas** (`20270501100000` medidor, checklist e ordem de serviço; `20270501200000` ajuste do tanque).
+>
+> - As quatro condições do "pronto quando" passaram na tela, com respostas simuladas (o plano do tenant ZZ não inclui a Frota).
+> - Cenários com rollback no banco real: `cenario_lote9_medidor` (36 conferências) e `cenario_lote9_oficina_e_tanque` (28), zero falha. Nos 13 cenários antigos da Frota, só as três falhas que já existiam sem as mudanças (B9, A2 e MER-11b).
+> - **FRO-12** já tinha sido corrigido no Lote 6 (`numeroBr`). **FRO-16** saiu junto, antecipado. **UX-03:** mais 20 campos passaram para o campo brasileiro (oficina, plano preventivo, tanque e pneus); faltam 344.
+
 ## LOTE 10 — Frota: custo até o animal (P1)
 
 **IDs:** FRO-05, FRO-06, FRO-07, FRO-08, FRO-09, FRO-10, FRO-14
@@ -248,6 +254,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | 23/12/2026 | 6    | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou)   | 0      | 5            | 6           |
 | 23/12/2026 | 7    | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno    | 0      | 3            | 7           |
 | 23/12/2026 | 8    | Contador com o mês fechado: 39 operações depois do fechamento, comparando DRE, banco e estoque | 0      | 3            | 1           |
+| 24/12/2026 | 9    | Motorista sem sinal e encarregado da oficina com outra pessoa mexendo na mesma ordem           | 0      | 22           | 10          |
 
 **Achados da rodada do Lote 6**
 
@@ -313,6 +320,58 @@ Conferido nas telas em 24/12/2026, com gravação real no tenant ZZ: entrada de 
 Não testado: dois usuários ao mesmo tempo no mesmo registro, volume, e o aviso de entrega que não converte na tela do contrato (o plano do tenant ZZ não inclui contratos; a conta por trás tem teste automático).
 
 Observação para decidir no Lote 14: fora da Bovinocultura, o servidor confere só o módulo do plano, não a tela. Um cliente do Plano Cria não abre Contratos, mas consegue gravar um pela API. Na Bovinocultura já existe a chave `restringir_telas_no_servidor`, desligada de propósito.
+
+**Achados da rodada do Lote 9**
+
+O número subiu porque foi a primeira vez que alguém olhou a Frota sem sinal e com duas pessoas ao mesmo tempo. São defeitos antigos, não criados pelo lote.
+
+Graves do motorista, corrigidos com trava:
+
+1. Sinal que cai no meio do "Salvar" perdia ou duplicava abastecimento e apontamento. Agora guarda no aparelho antes de enviar, com o mesmo número de registro, e desiste de esperar em 15 segundos.
+2. Aviso de defeito não funcionava sem sinal e podia abrir duas ordens.
+3. "Sair" sem sinal não saía: a conta reabria sozinha para o colega. Agora sai de verdade e avisa se há registros guardados.
+4. Com sinal fraco, abrir o app jogava para o login, que também não funcionava.
+5. Um registro sem permissão segurava todos os que vinham atrás.
+6. Ler o QR no meio do preenchimento levava os números para outra máquina.
+7. QR de máquina desconhecida pelo aparelho gravava quilômetro como hora e na fazenda errada.
+8. Tanque zerado no sistema impedia lançar o abastecimento feito.
+9. Recusas sem saída: máquina baixada depois do serviço, checklist reprovado que subia dias depois, correção que não deixava trocar tanque, combustível ou máquina.
+10. A tela não mostrava nem deixava escolher o dia.
+11. "Novo apontamento" podia gravar por cima de um recusado.
+
+Graves do encarregado, corrigidos com trava:
+
+1. Salvar uma ordem aberta há tempo desfazia peças, custos e conclusão lançados por outra pessoa. Se as peças não carregassem, salvar as apagava.
+2. Dava para concluir ordem já concluída ou cancelada.
+3. Concluir outra corretiva liberava máquina com freio reprovado.
+4. Ajuste do tanque podia baixar o mesmo diesel duas vezes.
+5. Toque duplo em Salvar abria duas ordens ou dois abastecimentos. Corrigido no painel lateral, para todos os formulários.
+6. Preventiva de antes da troca do medidor deixava a revisão em dia por milhares de horas.
+7. Excluir ou reabrir preventiva não devolvia a contagem do plano.
+8. Máquina que mudava de fazenda deixava a preventiva na antiga.
+9. Fechamento da bomba feito em "todas as fazendas" ficava sem fazenda.
+
+Graves vistos só ao repetir as telas, corrigidos com trava:
+
+1. Campo de número, no sistema inteiro: em aparelho lento, a primeira tecla era apagada ("4.600" virou 0,6).
+2. Horas digitadas antes de escolher o caminhão viravam quilômetros.
+
+Leves, corrigidos: operador e máquina do lançamento anterior já preenchidos; aviso falso de "nunca foi enviado"; confirmação de combustível diferente perdida quando o sinal caía; mensagem errada no QR de outra fazenda; leitura do dia do serviço recusada na conclusão; ordem longa concluída ontem fora das "últimas 30 dias".
+
+Leves, anotados como melhoria:
+
+1. O painel mostra 4 máquinas paradas sem dizer que há mais, e falha ao carregar o plano preventivo não aparece.
+2. A exportação de ordens não traz a mão de obra própria.
+3. Consumo de lubrificante fica falso depois da troca do medidor.
+4. O relatório de paradas inclui ordens canceladas e omite parada iniciada antes do período.
+
+Também anotado: mostrar quem lançou cada pendência; máquina reprovada à tarde ainda recusa o trabalho da manhã (o registro fica guardado e sobe quando o gestor libera); ordem já aberta fica na fazenda antiga quando a máquina muda.
+
+Já previstos em outros itens, não contados: pneu reinstalado com 0% de uso (FRO-22), listas cortadas (FRO-39), horas paradas em dobro (FRO-07, Lote 10), Arla na capacidade (FRO-35).
+
+Muda para quem usa: com a saída por inatividade ligada, 30 minutos parado também saem da conta sem sinal, e a pessoa só entra de novo quando houver internet.
+
+Não testado: celular de verdade (o sinal ruim foi simulado no navegador) e gravação da Frota pela tela no banco real.
 
 ## Ordem e paralelismo
 

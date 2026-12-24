@@ -71,7 +71,7 @@ export const MaintenanceManagement: React.FC = () => {
     pageSize,
     totalCount,
     setPage,
-    saveOrder,
+    saveOrderAsync,
     isSaving,
     updateStatus,
     isUpdatingStatus,
@@ -113,14 +113,18 @@ export const MaintenanceManagement: React.FC = () => {
   const handleFormSubmit = (data: any) => {
     // a OS nova nasce na fazenda em uso; editar uma OS existente não depende disso
     if (!canCreate && !selectedOrder) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.'
-      );
-      return;
+      const aviso =
+        'Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.';
+      toast.error(aviso);
+      throw new Error(aviso); // não salvou: o formulário mantém o rascunho
     }
-    saveOrder(
+    // devolve a promessa: o botão fica travado até a resposta (toque duplo não abre duas)
+    return saveOrderAsync(
       {
         id: selectedOrder?.id,
+        novo_id: data.novo_id,
+        esperado: data.esperado,
+        itens_conhecidos: data.itens_conhecidos,
         maquina_id: data.maquina_id,
         tipo: data.tipo,
         descricao: data.descricao,

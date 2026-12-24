@@ -74,6 +74,26 @@ describe('SidePanel', () => {
     expect(defaultProps.onSubmit).toHaveBeenCalled();
   });
 
+  it('toque duplo envia uma vez, mesmo quando a tela só dispara a gravação e volta na hora', async () => {
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <SidePanel {...defaultProps} onSubmit={onSubmit}>
+        Test Content
+      </SidePanel>
+    );
+    const form = document.querySelector('form')!;
+    fireEvent.submit(form);
+    await Promise.resolve();
+    await Promise.resolve();
+    fireEvent.submit(form);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await new Promise((r) => {
+      setTimeout(r, 450);
+    });
+    fireEvent.submit(form); // corrigiu o campo e tentou de novo
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it('hides submit button when hideSubmit is true', () => {
     render(
       <SidePanel {...defaultProps} hideSubmit={true}>

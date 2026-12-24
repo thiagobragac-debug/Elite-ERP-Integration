@@ -36,6 +36,7 @@ import {
   type LancamentoConsumo,
 } from '../../pages/Fleet/utils/consumo';
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
+import { novoId } from '../../pages/Fleet/utils/filaOffline';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
 import toast from 'react-hot-toast';
 import { hojeBrasilia } from '../../utils/date';
@@ -43,7 +44,8 @@ import { hojeBrasilia } from '../../utils/date';
 interface FuelFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  /** devolve a promessa do salvamento; recusado, o formulário continua aberto com o que foi digitado */
+  onSubmit: (data: any) => void | Promise<unknown>;
   initialData?: any;
   actionId?: number;
 }
@@ -75,6 +77,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     tanque_cheio: false,
     // posto: pago na hora, a prazo ou fora do Financeiro (PCT-16)
     pagamento_posto: 'VISTA' as 'VISTA' | 'PRAZO' | 'NAO_LANCAR',
+    novo_id: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -119,6 +122,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     queueMicrotask(() => {
       setActiveEtapa('contexto');
       setFormData({
+        novo_id: '',
         machine_id: initialData.maquina_id || '',
         date: initialData.data || getLocalDateISO(),
         meter_value: initialData.valor_medidor?.toString() || '',
@@ -317,10 +321,14 @@ export const FuelForm: React.FC<FuelFormProps> = ({
       );
       return;
     }
+    // o id nasce com o lançamento e fica no rascunho: salvar de novo depois de uma queda não repete
+    const novo_id = formData.novo_id || novoId();
+    setFormData((f) => ({ ...f, novo_id }));
     setLoading(true);
     try {
       await onSubmit({
         ...formData,
+        novo_id,
         items,
         // só abastecimento novo e em posto gera conta a pagar (a prazo ou já paga)
         conta_pagar:
@@ -335,6 +343,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               : { vencimento: contaPagar.vencimento, metodo: contaPagar.metodo },
       });
       clearDraft();
+    } catch {
+      // a página já mostrou o motivo
     } finally {
       setLoading(false);
     }

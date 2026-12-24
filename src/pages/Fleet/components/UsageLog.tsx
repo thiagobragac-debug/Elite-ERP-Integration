@@ -245,6 +245,7 @@ export const UsageLog: React.FC = () => {
               podeEscrever
                 ? () => {
                     setEmEdicao(null);
+                    setCorrigindoId(null);
                     setChave((n) => n + 1);
                     setAberto(true);
                   }
@@ -352,7 +353,10 @@ export const UsageLog: React.FC = () => {
         item={emEdicao}
         opcoes={opcoes}
         isSaving={isSaving}
-        onClose={() => setAberto(false)}
+        onClose={() => {
+          setAberto(false);
+          setCorrigindoId(null);
+        }}
         onSubmit={(d) => {
           if (corrigindoId) {
             corrigirGuardado(corrigindoId, d)

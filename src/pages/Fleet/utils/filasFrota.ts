@@ -1,4 +1,5 @@
 import { supabase } from '../../../lib/supabase';
+import { confirmar } from '../../../lib/dialogos';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
 import type { DadosChecklist } from '../hooks/useFleetControls';
 import { codigoDaRegra, criarFilaOffline, ehChaveDuplicada, lancarSeErro } from './filaOffline';
@@ -35,6 +36,43 @@ export async function enviarAbastecimento(g: AbastecimentoGuardado): Promise<voi
     err.regra = codigoDaRegra(err.message);
     err.message = traduzErroEstoque(err.message);
     throw err;
+  }
+}
+
+/** PCT-36 (FRO-11): combustível diferente do cadastro da máquina pede confirmação. null = desistiu. */
+export async function salvarAbastecimento<R>(
+  salvar: (g: AbastecimentoGuardado) => Promise<R>,
+  g: AbastecimentoGuardado
+): Promise<R | null> {
+  try {
+    return await salvar(g);
+  } catch (err: any) {
+    if (err?.regra !== 'COMBUSTIVEL_DIVERGENTE') {
+      throw err;
+    }
+    return (await confirmar(err.message))
+      ? salvar({ ...g, payload: { ...g.payload, confirmar_combustivel: true } })
+      : null;
+  }
+}
+
+/** Defeito avisado do campo: vira ordem de serviço corretiva. O id do aparelho impede a OS repetida. */
+export interface DefeitoGuardado {
+  id: string;
+  payload: Record<string, any>;
+  maquina_nome: string;
+}
+export const filaDefeitos = criarFilaOffline<DefeitoGuardado>('frota_defeitos_fila');
+
+export async function enviarDefeito(d: DefeitoGuardado): Promise<void> {
+  const res = await supabase.rpc('salvar_manutencao_frota', {
+    payload: { ...d.payload, novo_id: d.id },
+  });
+  lancarSeErro(res);
+  if (res.data && (res.data as any).success === false) {
+    throw Object.assign(new Error((res.data as any).error || 'não foi possível abrir a OS.'), {
+      code: 'P0001',
+    });
   }
 }
 

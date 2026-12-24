@@ -8,6 +8,11 @@
 -- 4) Checklist atrasado não é mais marcado como suspeito só porque a máquina já andou depois dele.
 -- 6) Checklist lançado na visão global fica na fazenda da máquina (e a OS que ele abre também).
 -- 5) Máquina reprovada no checklist não recebe apontamento do dia da reprovação em diante, até a OS ser concluída ou alguém liberar.
+--    Concluir outra corretiva não libera máquina com item crítico ainda reprovado; checklist atrasado que já foi superado não bloqueia.
+-- 7) Ordem de serviço: aviso de defeito repetido (novo_id) não abre duas; quem edita com a tela velha não desfaz o que outro gravou;
+--    não se conclui duas vezes; excluir ou reabrir a preventiva devolve a contagem do plano; a leitura de antes da troca do
+--    medidor é convertida para a contagem nova.
+-- 8) Máquina baixada recebe o serviço feito até o dia da baixa; abastecimento e plano preventivo acompanham a fazenda da máquina.
 do $guarda$
 declare r record;
 begin
@@ -39,6 +44,82 @@ comment on column public.abastecimentos.leitura_motivo is 'Por que uma leitura m
 comment on column public.frota_apontamentos.leitura_motivo is 'Por que uma leitura (ou uso em km) muito acima do esperado foi confirmada.';
 comment on column public.frota_checklists.leitura_motivo is 'Por que uma leitura muito acima da anterior foi confirmada.';
 comment on column public.manutencao_frota.leitura_motivo is 'Por que uma leitura muito acima da anterior foi confirmada.';
+
+alter table public.manutencao_planos add column if not exists desfazer jsonb;
+comment on column public.manutencao_planos.desfazer is 'Contagem de antes da última preventiva concluída (os, medidor, data, em), para devolver se ela for excluída ou reaberta.';
+
+-- Checklist que chegou atrasado (fila do celular) quando a máquina já tinha passado noutro posterior ou sido liberada.
+create or replace function public.fn_frota_checklist_superado(p_maquina uuid, p_data date, p_criado timestamptz)
+ returns boolean
+ language sql stable security definer set search_path to 'public', 'pg_temp'
+as $function$
+  select exists (select 1 from public.frota_checklists k
+                  where k.maquina_id = p_maquina and k.data > p_data and k.status <> 'BLOQUEIO' and k.created_at < p_criado)
+      or exists (select 1 from public.frota_liberacoes l
+                  where l.maquina_id = p_maquina and (l.created_at at time zone 'America/Sao_Paulo')::date > p_data
+                    and l.created_at < p_criado);
+$function$;
+revoke all on function public.fn_frota_checklist_superado(uuid, date, timestamptz) from public, anon, authenticated;
+
+-- Dia da última reprovação de item crítico que ninguém resolveu (nulo = nada bloqueia a máquina).
+create or replace function public.fn_frota_bloqueio_checklist(p_maquina uuid)
+ returns date
+ language sql stable security definer set search_path to 'public', 'pg_temp'
+as $function$
+  select max(c.data) from public.frota_checklists c
+   where c.maquina_id = p_maquina and c.status = 'BLOQUEIO'
+     and (auth.uid() is null or c.tenant_id = auth_helpers.get_auth_tenant() or auth_helpers.suporte_sessao_vigente(c.tenant_id))
+     and c.created_at > coalesce((select max(l.created_at) from public.frota_liberacoes l where l.maquina_id = p_maquina), '-infinity')
+     and not public.fn_frota_checklist_superado(c.maquina_id, c.data, c.created_at)
+     -- resolvido: a OS dele foi concluída, ou a falha entrou numa OS de checklist que já estava aberta e foi concluída
+     and not exists (select 1 from public.manutencao_frota o
+                      where o.maquina_id = c.maquina_id and o.status = 'completed' and o.checklist_id is not null
+                        and (o.checklist_id = c.id
+                             or (o.created_at <= c.created_at and position(to_char(c.data, 'DD/MM') || ': ' in coalesce(o.descricao, '')) > 0)));
+$function$;
+revoke all on function public.fn_frota_bloqueio_checklist(uuid) from public, anon;
+grant execute on function public.fn_frota_bloqueio_checklist(uuid) to authenticated, service_role;
+
+-- A preventiva deixou de valer (excluída, reaberta ou cancelada): a contagem do plano volta ao que era antes dela.
+create or replace function public.fn_frota_plano_desfaz(p_os public.manutencao_frota)
+ returns void
+ language plpgsql security definer set search_path to 'public', 'pg_temp'
+as $function$
+declare
+  p record;
+  v_ajuste numeric;
+begin
+  for p in select x.* from public.manutencao_planos x
+            where x.maquina_id = p_os.maquina_id and x.desfazer->>'os' = p_os.id::text for update loop
+    -- o medidor pode ter sido trocado depois da conclusão
+    select coalesce(sum(j.leitura_anterior - j.leitura_nova), 0) into v_ajuste
+      from public.frota_medidor_ajustes j
+     where j.maquina_id = p.maquina_id and j.created_at > (p.desfazer->>'em')::timestamptz;
+    update public.manutencao_planos
+       set ultimo_medidor = (p.desfazer->>'medidor')::numeric - v_ajuste,
+           ultima_data = (p.desfazer->>'data')::date,
+           desfazer = null
+     where id = p.id;
+  end loop;
+end;
+$function$;
+revoke all on function public.fn_frota_plano_desfaz(public.manutencao_frota) from public, anon, authenticated;
+
+-- O plano preventivo é da fazenda onde a máquina está.
+create or replace function public.fn_maquina_plano_acompanha_fazenda()
+ returns trigger
+ language plpgsql security definer set search_path to 'public', 'pg_temp'
+as $function$
+begin
+  update public.manutencao_planos set fazenda_id = new.fazenda_id
+   where maquina_id = new.id and fazenda_id is distinct from new.fazenda_id;
+  return null;
+end;
+$function$;
+revoke all on function public.fn_maquina_plano_acompanha_fazenda() from public, anon, authenticated;
+drop trigger if exists tg_maquina_plano_acompanha_fazenda on public.maquinas;
+create trigger tg_maquina_plano_acompanha_fazenda after update of fazenda_id on public.maquinas
+  for each row when (new.fazenda_id is distinct from old.fazenda_id) execute function public.fn_maquina_plano_acompanha_fazenda();
 
 -- Última leitura confiável da máquina até uma data, na contagem do medidor que valia naquela data.
 create or replace function public.fn_frota_leitura_referencia(p_maquina uuid, p_data date, p_excluir uuid default null)
@@ -288,7 +369,13 @@ DECLARE
     v_item_especifico boolean := false;
     v_leitura numeric;
     v_escala boolean;
+    v_dia date;
+    v_troca numeric;
 BEGIN
+    IF TG_OP <> 'INSERT' AND OLD.status = 'completed' AND OLD.tipo = 'preventiva'
+       AND (TG_OP = 'DELETE' OR NEW.status IS DISTINCT FROM 'completed') THEN
+        PERFORM public.fn_frota_plano_desfaz(OLD);
+    END IF;
     IF TG_OP = 'DELETE' THEN
         PERFORM public.fn_maquina_recalcula_situacao(OLD.maquina_id, OLD.tenant_id);
         RETURN NULL;
@@ -314,32 +401,27 @@ BEGIN
                horimetro_atual = CASE
                    WHEN v_escala AND NOT public.fn_maquina_usa_km(m.tipo_medidor) AND NEW.valor_medidor > COALESCE(m.horimetro_atual, 0)
                        THEN NEW.valor_medidor ELSE m.horimetro_atual END,
-               -- preventiva sem item (ou da revisão geral) zera a revisão geral;
-               -- a de um item específico só zera aquele item
-               ultimo_medidor_revisao = CASE
-                   WHEN NEW.tipo = 'preventiva' AND NOT v_item_especifico THEN
-                       COALESCE(NEW.valor_medidor,
-                                CASE WHEN public.fn_maquina_usa_km(m.tipo_medidor)
-                                     THEN COALESCE(m.quilometragem_atual, 0) ELSE COALESCE(m.horimetro_atual, 0) END)
-                   ELSE m.ultimo_medidor_revisao END,
-               -- corretiva concluída devolve a máquina quebrada à operação
-               status = CASE WHEN m.status = 'broken' AND NEW.tipo = 'corretiva' THEN 'active' ELSE m.status END
+               -- corretiva concluída devolve a máquina quebrada à operação, se não sobrou item crítico reprovado
+               status = CASE WHEN m.status = 'broken' AND NEW.tipo = 'corretiva'
+                              AND public.fn_frota_bloqueio_checklist(m.id) IS NULL THEN 'active' ELSE m.status END
          WHERE m.id = NEW.maquina_id AND m.tenant_id = NEW.tenant_id;
 
         IF NEW.tipo = 'preventiva' THEN
             SELECT CASE WHEN public.fn_maquina_usa_km(m.tipo_medidor) THEN COALESCE(m.quilometragem_atual, 0) ELSE COALESCE(m.horimetro_atual, 0) END
               INTO v_leitura FROM public.maquinas m WHERE m.id = NEW.maquina_id;
-            v_leitura := COALESCE(NEW.valor_medidor, v_leitura, 0);
-            IF v_item_especifico THEN
-                UPDATE public.manutencao_planos
-                   SET ultimo_medidor = v_leitura, ultima_data = COALESCE(NEW.data_fim, now())::date
-                 WHERE id = NEW.plano_id;
-            ELSE
-                -- a leitura da revisão geral já foi espelhada pelo cadastro; aqui entra a data
-                UPDATE public.manutencao_planos
-                   SET ultima_data = COALESCE(NEW.data_fim, now())::date
-                 WHERE maquina_id = NEW.maquina_id AND revisao_base;
-            END IF;
+            v_dia := (COALESCE(NEW.data_fim, now()) AT TIME ZONE 'America/Sao_Paulo')::date;
+            -- serviço de antes da troca do medidor: a leitura passa para a contagem de hoje
+            SELECT COALESCE(sum(j.leitura_anterior - j.leitura_nova), 0) INTO v_troca
+              FROM public.frota_medidor_ajustes j WHERE j.maquina_id = NEW.maquina_id AND j.data > v_dia;
+            v_leitura := COALESCE(NEW.valor_medidor - v_troca, v_leitura, 0);
+            -- item específico zera só ele; sem item, zera a revisão geral (o cadastro da máquina espelha).
+            -- Serviço mais antigo que o último registrado não volta a contagem para trás.
+            UPDATE public.manutencao_planos p
+               SET desfazer = jsonb_build_object('os', NEW.id, 'medidor', p.ultimo_medidor, 'data', p.ultima_data, 'em', now()),
+                   ultimo_medidor = v_leitura, ultima_data = v_dia
+             WHERE p.maquina_id = NEW.maquina_id
+               AND CASE WHEN v_item_especifico THEN p.id = NEW.plano_id ELSE p.revisao_base END
+               AND (p.ultima_data IS NULL OR p.ultima_data <= v_dia);
         END IF;
     END IF;
 
@@ -517,6 +599,10 @@ BEGIN
     IF v_status = 'inactive' THEN
         RETURN NEW;
     END IF;
+    -- subiu atrasado e a máquina já passou noutro checklist ou foi liberada: fica só no histórico
+    IF public.fn_frota_checklist_superado(NEW.maquina_id, NEW.data, NEW.created_at) THEN
+        RETURN NEW;
+    END IF;
 
     SELECT string_agg(i->>'item', ', ') FILTER (WHERE COALESCE((i->>'critico')::boolean, false)),
            string_agg(i->>'item', ', ') FILTER (WHERE NOT COALESCE((i->>'critico')::boolean, false))
@@ -594,7 +680,7 @@ DECLARE
     v_custo numeric;
     v_bloqueio date;
 BEGIN
-    SELECT m.tenant_id, m.fazenda_id, m.status, m.nome, public.fn_maquina_usa_km(m.tipo_medidor) AS usa_km
+    SELECT m.tenant_id, m.fazenda_id, m.status, m.nome, m.data_baixa, public.fn_maquina_usa_km(m.tipo_medidor) AS usa_km
       INTO v_maq FROM public.maquinas m WHERE m.id = NEW.maquina_id;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Selecione a máquina do apontamento.' USING ERRCODE = '23503';
@@ -602,16 +688,15 @@ BEGIN
     IF TG_OP = 'UPDATE' AND NEW.maquina_id IS DISTINCT FROM OLD.maquina_id THEN
         RAISE EXCEPTION 'O apontamento não muda de máquina: exclua e lance de novo.' USING ERRCODE = '22023';
     END IF;
-    IF TG_OP = 'INSERT' AND v_maq.status = 'inactive' THEN
-        RAISE EXCEPTION 'A máquina "%" está baixada (inativa): não recebe apontamento.', v_maq.nome USING ERRCODE = '22023';
+    -- o serviço feito até o dia da baixa pode subir depois (fila do celular)
+    IF TG_OP = 'INSERT' AND v_maq.status = 'inactive' AND (v_maq.data_baixa IS NULL OR NEW.data > v_maq.data_baixa) THEN
+        RAISE EXCEPTION 'A máquina "%" está baixada (inativa)%: não recebe apontamento depois disso.', v_maq.nome,
+            COALESCE(' desde ' || to_char(v_maq.data_baixa, 'DD/MM/YYYY'), '') USING ERRCODE = '22023';
     END IF;
     -- FRO-04: reprovada no checklist, não trabalha do dia da reprovação em diante (parâmetro do cliente; 0 desliga)
     IF TG_OP = 'INSERT' AND v_maq.status = 'broken'
        AND public.fn_pecuaria_parametro(v_maq.tenant_id, 'frotaChecklistBloqueia', 0, 1, 1) >= 1 THEN
-        SELECT max(c.data) INTO v_bloqueio FROM public.frota_checklists c
-         WHERE c.maquina_id = NEW.maquina_id AND c.status = 'BLOQUEIO'
-           AND c.created_at > COALESCE((SELECT max(l.created_at) FROM public.frota_liberacoes l WHERE l.maquina_id = NEW.maquina_id), '-infinity')
-           AND NOT EXISTS (SELECT 1 FROM public.manutencao_frota o WHERE o.checklist_id = c.id AND o.status = 'completed');
+        v_bloqueio := public.fn_frota_bloqueio_checklist(NEW.maquina_id);
         IF NEW.data >= v_bloqueio THEN
             RAISE EXCEPTION 'A máquina "%" foi reprovada no checklist de % e está bloqueada: não recebe apontamento dessa data em diante. Conclua a ordem de serviço ou peça a liberação, com o motivo, no cadastro da máquina.',
                 v_maq.nome, to_char(v_bloqueio, 'DD/MM/YYYY') USING ERRCODE = '22023';
@@ -735,7 +820,8 @@ BEGIN
     IF v_maquina IS NULL THEN
         RAISE EXCEPTION 'MAQUINA_OBRIGATORIA: selecione a máquina ou veículo abastecido.';
     END IF;
-    SELECT m.nome, m.combustivel, m.capacidade_tanque INTO v_maquina_nome, v_maquina_comb, v_capacidade
+    SELECT m.nome, m.combustivel, m.capacidade_tanque, COALESCE(m.fazenda_id, v_fazenda)
+      INTO v_maquina_nome, v_maquina_comb, v_capacidade, v_fazenda
       FROM maquinas m WHERE m.id = v_maquina AND m.tenant_id = v_tenant;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'MAQUINA_OBRIGATORIA: máquina inválida para este cliente.';
@@ -854,6 +940,8 @@ DECLARE
     v_manter uuid[] := ARRAY[]::uuid[];
     v_qtd numeric;
     v_com_itens boolean;
+    v_novo uuid := NULLIF(payload->>'novo_id', '')::uuid;
+    v_atual jsonb;
 BEGIN
     IF v_tenant IS NULL THEN
         RAISE EXCEPTION 'Cliente (tenant) não informado.' USING ERRCODE = '22023';
@@ -864,11 +952,18 @@ BEGIN
     END IF;
 
     IF v_id IS NULL THEN
+        -- reenvio do aparelho (ou toque duplo): a mesma OS já gravada vale como entregue
+        IF v_novo IS NOT NULL AND EXISTS (SELECT 1 FROM public.manutencao_frota o WHERE o.id = v_novo AND o.tenant_id = v_tenant) THEN
+            RETURN jsonb_build_object('success', true, 'id', v_novo, 'duplicado', true);
+        END IF;
         INSERT INTO public.manutencao_frota (
-            tenant_id, fazenda_id, maquina_id, tipo, descricao, data_inicio, responsavel, status,
+            id, tenant_id, fazenda_id, maquina_id, tipo, descricao, data_inicio, responsavel, status,
             valor_medidor, leitura_motivo, custo_pecas_externas, custo_mao_obra
         ) VALUES (
-            v_tenant, NULLIF(payload->>'fazenda_id', '')::uuid, NULLIF(payload->>'maquina_id', '')::uuid,
+            COALESCE(v_novo, gen_random_uuid()), v_tenant,
+            COALESCE((SELECT m.fazenda_id FROM public.maquinas m WHERE m.id = NULLIF(payload->>'maquina_id', '')::uuid AND m.tenant_id = v_tenant),
+                     NULLIF(payload->>'fazenda_id', '')::uuid),
+            NULLIF(payload->>'maquina_id', '')::uuid,
             payload->>'tipo', NULLIF(btrim(COALESCE(payload->>'descricao', '')), ''),
             COALESCE(NULLIF(payload->>'data_inicio', '')::date, (timezone('America/Sao_Paulo', now()))::date),
             NULLIF(btrim(COALESCE(payload->>'responsavel', '')), ''), COALESCE(payload->>'status', 'open'),
@@ -876,8 +971,18 @@ BEGIN
             COALESCE(NULLIF(payload->>'custo_pecas_externas', '')::numeric, 0),
             COALESCE(NULLIF(payload->>'custo_mao_obra', '')::numeric, 0)
         ) RETURNING id INTO v_id;
-    ELSIF NOT EXISTS (SELECT 1 FROM public.manutencao_frota o WHERE o.id = v_id AND o.tenant_id = v_tenant) THEN
-        RAISE EXCEPTION 'Ordem de serviço não encontrada.' USING ERRCODE = '23503';
+    ELSE
+        SELECT to_jsonb(o) INTO v_atual FROM public.manutencao_frota o WHERE o.id = v_id AND o.tenant_id = v_tenant FOR UPDATE;
+        IF v_atual IS NULL THEN
+            RAISE EXCEPTION 'Ordem de serviço não encontrada.' USING ERRCODE = '23503';
+        END IF;
+        -- 'esperado' = como a OS estava quando o formulário abriu
+        IF jsonb_typeof(payload->'esperado') = 'object' AND EXISTS (
+            SELECT 1 FROM jsonb_each(payload->'esperado') e WHERE v_atual ? e.key AND v_atual->e.key IS DISTINCT FROM e.value) THEN
+            RAISE EXCEPTION 'Esta ordem de serviço foi alterada em outro aparelho depois que você a abriu (agora está %). Feche, abra de novo e refaça a mudança.',
+                CASE v_atual->>'status' WHEN 'open' THEN 'aberta' WHEN 'in_progress' THEN 'na oficina' WHEN 'waiting_parts' THEN 'aguardando peças'
+                     WHEN 'completed' THEN 'concluída' ELSE 'cancelada' END USING ERRCODE = '22023';
+        END IF;
     END IF;
 
     v_com_itens := payload ? 'itens' AND jsonb_typeof(payload->'itens') = 'array';
@@ -889,7 +994,9 @@ BEGIN
          WHERE NULLIF(e->>'id', '') IS NOT NULL;
 
         DELETE FROM public.manutencao_frota_itens i
-         WHERE i.manutencao_id = v_id AND i.tenant_id = v_tenant AND NOT (i.id = ANY (v_manter));
+         WHERE i.manutencao_id = v_id AND i.tenant_id = v_tenant AND NOT (i.id = ANY (v_manter))
+           -- só sai a peça que a pessoa viu e tirou; a lançada em outro aparelho fica
+           AND (NOT payload ? 'itens_conhecidos' OR payload->'itens_conhecidos' ? i.id::text);
     END IF;
 
     -- 2º atualiza a OS (cancelar devolve o que ainda estiver lançado; reabrir libera novas peças)
@@ -949,6 +1056,7 @@ DECLARE
     v_id uuid := NULLIF(payload->>'id', '')::uuid;
     v_tenant uuid := NULLIF(payload->>'tenant_id', '')::uuid;
     v_res jsonb := '{}'::jsonb;
+    v_status text;
 BEGIN
     IF v_id IS NULL OR v_tenant IS NULL THEN
         RAISE EXCEPTION 'Ordem de serviço não informada.' USING ERRCODE = '22023';
@@ -956,6 +1064,12 @@ BEGIN
     IF auth.uid() IS NOT NULL AND v_tenant IS DISTINCT FROM auth_helpers.get_auth_tenant()
        AND NOT auth_helpers.suporte_sessao_vigente(v_tenant) THEN
         RAISE EXCEPTION 'Acesso Negado: tenant_id não corresponde à sessão autenticada.' USING ERRCODE = '42501';
+    END IF;
+
+    SELECT o.status INTO v_status FROM public.manutencao_frota o WHERE o.id = v_id AND o.tenant_id = v_tenant FOR UPDATE;
+    IF v_status IN ('completed', 'cancelled') THEN
+        RAISE EXCEPTION 'Esta ordem de serviço já está %. Atualize a lista: ela foi encerrada em outro aparelho ou por outra pessoa.',
+            CASE v_status WHEN 'completed' THEN 'concluída' ELSE 'cancelada' END USING ERRCODE = '22023';
     END IF;
 
     UPDATE public.manutencao_frota o

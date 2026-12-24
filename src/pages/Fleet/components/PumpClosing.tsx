@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
 import { Check, Edit3, Fuel, Plus, Search, Trash2, Wrench } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
@@ -492,22 +493,20 @@ const PumpForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Leitura inicial da bomba</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
-              step="0.1"
               value={leituraIni}
               onChange={(e) => setLeituraIni(e.target.value)}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Leitura final da bomba</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
-              step="0.1"
               value={leituraFim}
               onChange={(e) => setLeituraFim(e.target.value)}
             />
@@ -544,11 +543,10 @@ const PumpForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Saldo medido no tanque (L)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
-              step="0.1"
               placeholder="Régua ou visor do tanque"
               value={saldoMedido}
               onChange={(e) => setSaldoMedido(e.target.value)}

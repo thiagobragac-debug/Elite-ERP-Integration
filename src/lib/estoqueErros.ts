@@ -87,7 +87,7 @@ export function traduzErroEstoque(mensagem?: string): string {
   }
   const periodo = /(?:PERIOD_CLOSED|AUTO_LOCKED): (.*?\.)(?: Reabra|$)/s.exec(m);
   if (periodo) {
-    return `${periodo[1].trim()} Reabra o período em Administração para lançar ou alterar.`;
+    return `${periodo[1].trim()} Para lançar ou alterar, é preciso reabrir o período em Administração (no campo, peça ao escritório).`;
   }
   if (m.includes('ux_produtos_nome_tenant')) {
     return 'já existe um item com esse nome.';

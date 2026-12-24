@@ -1,4 +1,4 @@
-import React, { forwardRef, useId, useState } from 'react';
+import React, { forwardRef, useId, useRef, useState } from 'react';
 import { formatarNumeroCampo, lerNumeroDigitado } from '../../utils/numeroDigitado';
 import { ATRIBUTO_CAMPO_INVALIDO } from '../Layout/painelContexto';
 
@@ -23,11 +23,18 @@ interface CampoNumeroProps extends Omit<
  * navegador, apaga o que foi colado como "1.234,56" e muda de valor com a roda do mouse.
  */
 export const CampoNumero = forwardRef<HTMLInputElement, CampoNumeroProps>(
-  ({ value, casas = 2, casasMinimas = 0, onChange, onFocus, onBlur, ...props }, ref) => {
+  ({ value, casas = 2, casasMinimas = 0, onChange, onFocus, onBlur, onClick, ...props }, ref) => {
     // Enquanto a pessoa digita, o campo mostra o texto dela; fora disso, o valor formatado.
     const [edicao, setEdicao] = useState<{ texto: string; enviado: string } | null>(null);
     const [erro, setErro] = useState<string | null>(null);
     const idErro = useId();
+    // Entrou no campo e ainda não digitou nada: o conteúdo todo deve ficar selecionado.
+    const aSelecionar = useRef(false);
+    const selecionarTudo = (campo: HTMLInputElement) => {
+      if (aSelecionar.current && document.activeElement === campo) {
+        campo.select();
+      }
+    };
 
     // O valor mudou por fora (cálculo automático, balança, limpar): larga o texto digitado.
     if (edicao && Number(value || 0) !== Number(edicao.enviado || 0)) {
@@ -74,16 +81,24 @@ export const CampoNumero = forwardRef<HTMLInputElement, CampoNumeroProps>(
                 texto: formatarNumeroCampo(value, casas, casasMinimas, false),
                 enviado: atual,
               });
+              // Seleciona já (Tab), no clique (que desfaz a seleção) e no quadro seguinte (toque).
+              // Aparelho lento: a tecla pode vir antes do quadro, e selecionar depois a apagaria.
               const campo = e.currentTarget;
+              aSelecionar.current = true;
+              queueMicrotask(() => selecionarTudo(campo));
               requestAnimationFrame(() => {
-                if (document.activeElement === campo) {
-                  campo.select();
-                }
+                selecionarTudo(campo);
+                aSelecionar.current = false;
               });
             }
             onFocus?.(e);
           }}
+          onClick={(e) => {
+            selecionarTudo(e.currentTarget);
+            onClick?.(e);
+          }}
           onChange={(e) => {
+            aSelecionar.current = false;
             const texto = e.target.value.replace(/[^\d.,\-R$\skg]/gi, '');
             const n = lerNumeroDigitado(texto, casas);
             const enviado = n === null || Number.isNaN(n) ? '' : String(n);

@@ -12,7 +12,7 @@ const contar = (padrao: RegExp) =>
 
 describe('travas de formulário', () => {
   it('campo numérico novo usa CampoNumero ou CampoMoeda, não type="number"', () => {
-    expect(contar(/type="number"/g)).toBeLessThanOrEqual(364);
+    expect(contar(/type="number"/g)).toBeLessThanOrEqual(344);
   });
 
   it('campo de data novo usa DateInput, não o type="date" do navegador', () => {
@@ -25,6 +25,17 @@ describe('travas de formulário', () => {
       expect(readFileSync(`src/components/Forms/${nome}.tsx`, 'utf8')).not.toContain(
         'type="number"'
       );
+    }
+    // Lote 9: medidor e dinheiro da oficina e do tanque ("8.000" virava 8)
+    for (const nome of [
+      'components/Forms/MaintenanceForm',
+      'pages/Fleet/components/OSClosingPanel',
+      'pages/Fleet/components/PlanItemForm',
+      'pages/Fleet/components/PumpClosing',
+      'pages/Fleet/components/TireEventPanel',
+      'pages/Fleet/components/Tires',
+    ]) {
+      expect(readFileSync(`src/${nome}.tsx`, 'utf8')).not.toContain('type="number"');
     }
   });
 

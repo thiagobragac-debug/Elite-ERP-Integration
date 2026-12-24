@@ -7,9 +7,11 @@ import {
   enviarAbastecimento,
   enviarApontamento,
   enviarChecklist,
+  enviarDefeito,
   filaAbastecimento,
   filaApontamentosOffline,
   filaChecklist,
+  filaDefeitos,
 } from '../../pages/Fleet/utils/filasFrota';
 
 const INTERVALO_REENVIO_MS = 2 * 60 * 1000;
@@ -33,6 +35,14 @@ export const FilasDaFrota: React.FC = () => {
     rotulo: 'checklists',
     onde: 'Frota > Checklist',
   });
+  const defeitos = useFilaPendencias({
+    fila: filaDefeitos,
+    tenantId,
+    enviar: enviarDefeito,
+    aoEntregar,
+    rotulo: 'avisos de defeito',
+    onde: 'Frota no campo',
+  });
   const abastecimentos = useFilaPendencias({
     fila: filaAbastecimento,
     tenantId,
@@ -50,12 +60,11 @@ export const FilasDaFrota: React.FC = () => {
     onde: 'Frota no campo ou Apontamento de uso',
   });
 
-  const pendentes = checklists.pendentes + abastecimentos.pendentes + apontamentos.pendentes;
+  const filas = [checklists, defeitos, abastecimentos, apontamentos];
+  const pendentes = filas.reduce((n, f) => n + f.pendentes, 0);
   const enviar = () => {
     if (navigator.onLine) {
-      void checklists.tentarDeNovo();
-      void abastecimentos.tentarDeNovo();
-      void apontamentos.tentarDeNovo();
+      filas.forEach((f) => void f.tentarDeNovo());
     }
   };
   const enviarRef = React.useRef(enviar);

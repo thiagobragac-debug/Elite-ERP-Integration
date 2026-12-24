@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, LogOut, Settings, Lock, Edit2, FileText } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { confirmarSaida } from '../../lib/sairDaConta';
 import { useTenantProfile } from '../../contexts/TenantContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useNavigate } from 'react-router-dom';
@@ -25,6 +26,12 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ isOpen, onClose 
     setPrevIsOpen(isOpen);
     setAnalyticsOptOut(hasOptedOut());
   }
+
+  const sair = async () => {
+    if (await confirmarSaida()) {
+      await logout();
+    }
+  };
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -166,7 +173,7 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ isOpen, onClose 
 
               {/* Footer Actions */}
               <div className="slide-footer">
-                <button className="logout-full-btn" onClick={logout}>
+                <button className="logout-full-btn" onClick={sair}>
                   <LogOut size={18} />
                   <span>Encerrar Sessão</span>
                 </button>

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -48,7 +49,7 @@ export const Checklist: React.FC = () => {
   } = useChecklists();
   const { maquinas } = useMaquinasOpcoes();
   const { ativos: operadores } = useOperators();
-  const { modelos, itensDoTipo, salvarModelo, salvandoModelo, restaurarModelo } =
+  const { modelos, modelosProntos, itensDoTipo, salvarModelo, salvandoModelo, restaurarModelo } =
     useModelosChecklist();
   const [editorAberto, setEditorAberto] = useState(false);
   const { confirm } = useConfirm();
@@ -57,7 +58,10 @@ export const Checklist: React.FC = () => {
   const podeExcluir = can('frota', 'delete');
 
   const [busca, setBusca] = useState('');
-  const [aberto, setAberto] = useState(false);
+  // aberto pela tela de campo: a máquina escolhida lá já vem no formulário
+  const [params, setParams] = useSearchParams();
+  const maquinaDoCampo = params.get('maquina') || '';
+  const [aberto, setAberto] = useState(!!maquinaDoCampo && podeEscrever);
   const [chave, setChave] = useState(0);
   const [corrigindo, setCorrigindo] = useState<DadosChecklist | null>(null);
   const [ver, setVer] = useState<ChecklistRegistro | null>(null);
@@ -78,6 +82,21 @@ export const Checklist: React.FC = () => {
     setCorrigindo(null);
     setChave((n) => n + 1);
     setAberto(true);
+  };
+
+  const fechar = () => {
+    setAberto(false);
+    setCorrigindo(null);
+    if (maquinaDoCampo) {
+      setParams(
+        (p) => {
+          const n = new URLSearchParams(p);
+          n.delete('maquina');
+          return n;
+        },
+        { replace: true }
+      );
+    }
   };
 
   const excluir = async (c: ChecklistRegistro) => {
@@ -240,18 +259,17 @@ export const Checklist: React.FC = () => {
         itensDoTipo={itensDoTipo}
         novoId={novoIdChecklist}
         inicial={corrigindo}
-        onClose={() => setAberto(false)}
+        maquinaInicial={modelosProntos ? maquinaDoCampo : ''}
+        aguardando={!modelosProntos && !!maquinaDoCampo}
+        onClose={fechar}
         onSubmit={(d) => {
           if (corrigindo) {
             corrigirGuardado(d)
-              .then(() => {
-                setCorrigindo(null);
-                setAberto(false);
-              })
+              .then(fechar)
               .catch((err) => toast.error(`Não foi enviado: ${err?.message || 'sem conexão'}`));
             return;
           }
-          saveChecklist(d, { onSuccess: () => setAberto(false) });
+          saveChecklist(d, { onSuccess: fechar });
         }}
       />
 
@@ -328,6 +346,9 @@ const ChecklistForm: React.FC<{
   novoId: () => string;
   /** checklist guardado no aparelho e recusado, aberto para corrigir (mantém o mesmo id) */
   inicial?: import('../hooks/useFleetControls').DadosChecklist | null;
+  maquinaInicial?: string;
+  /** os itens do cliente ainda estão carregando */
+  aguardando?: boolean;
   onClose: () => void;
   onSubmit: (d: import('../hooks/useFleetControls').DadosChecklist) => void;
 }> = ({
@@ -338,6 +359,8 @@ const ChecklistForm: React.FC<{
   itensDoTipo,
   novoId,
   inicial,
+  maquinaInicial = '',
+  aguardando = false,
   onClose,
   onSubmit,
 }) => {
@@ -349,6 +372,14 @@ const ChecklistForm: React.FC<{
     inicial?.leitura_medidor != null ? String(inicial.leitura_medidor) : ''
   );
   const [itens, setItens] = useState<ItemChecklist[]>(inicial?.itens || []);
+  // a lista de máquinas (e o modelo do tipo) pode chegar depois do formulário
+  const doCampo = maquinas.find((m) => m.id === maquinaInicial);
+  const [preparado, setPreparado] = useState(!!inicial || (!maquinaInicial && !aguardando));
+  if (!preparado && doCampo) {
+    setPreparado(true);
+    setMaquina(doCampo.id);
+    setItens(itensDoTipo(doCampo.tipo));
+  }
   const [observacao, setObservacao] = useState(inicial?.observacao || '');
   // o id nasce com o formulário: reenviar o mesmo checklist nunca duplica
   const [id] = useState(() => inicial?.id || novoId());

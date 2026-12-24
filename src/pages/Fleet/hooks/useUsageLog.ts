@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { deveGuardarNaFila, novoId } from '../utils/filaOffline';
+import { novoId } from '../utils/filaOffline';
 import { enviarApontamento, filaApontamentosOffline } from '../utils/filasFrota';
 import { motivoDaLeitura } from '../utils/leituraMedidor';
 import { listaComCache } from '../../../lib/listaComCache';
@@ -224,7 +224,7 @@ export const useUsageLog = () => {
         }
         return 'enviado' as const;
       }
-      const registro = {
+      return fila.salvar({
         ...campos,
         id: novoId(),
         maquina_id: d.maquina_id,
@@ -232,18 +232,7 @@ export const useUsageLog = () => {
         ...(d.custo_unitario !== undefined && d.custo_unitario !== null
           ? { custo_unitario: d.custo_unitario }
           : {}),
-      };
-      try {
-        await enviarApontamento(registro);
-        return 'enviado' as const;
-      } catch (err: any) {
-        // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho (o que foi digitado não se perde).
-        if (activeTenantId && deveGuardarNaFila(err)) {
-          fila.guardar(registro);
-          return 'guardado' as const;
-        }
-        throw err;
-      }
+      });
     },
     onSuccess: (r, d) => {
       invalidar();
@@ -252,6 +241,9 @@ export const useUsageLog = () => {
           'Sem conexão: apontamento guardado no aparelho. Será enviado quando o sinal voltar.',
           { icon: '📶', duration: 6000 }
         );
+        return;
+      }
+      if (r === 'aguardando') {
         return;
       }
       toast.success(d.id ? 'Apontamento atualizado.' : 'Uso da máquina apontado.');
@@ -289,7 +281,7 @@ export const useUsageLog = () => {
     /** Corrige um apontamento guardado (recusado) e reenvia com o mesmo id. */
     corrigirGuardado: async (id: string, d: DadosApontamento & { maquina_id: string }) => {
       const leituraMotivo = await motivo(d);
-      fila.guardar({
+      return fila.salvar({
         ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         data: d.data,
         uso: d.uso,
@@ -306,7 +298,6 @@ export const useUsageLog = () => {
         tenant_id: activeTenantId,
         ...(d.custo_unitario != null ? { custo_unitario: d.custo_unitario } : {}),
       });
-      await fila.reenviarUm(id);
     },
     saveEntry: saveMutation.mutate,
     isSaving: saveMutation.isPending,

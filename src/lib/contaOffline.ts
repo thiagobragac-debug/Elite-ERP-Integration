@@ -5,8 +5,26 @@
  */
 import { cacheGet, cacheSet } from './offlineCache';
 
+let redeRuim = false;
+
+/** O aparelho diz que tem rede, mas o servidor não respondeu à renovação da sessão (sinal fraco). */
+export const marcarRedeRuim = (v: boolean): void => {
+  redeRuim = v;
+};
+
 export const semRede = (): boolean =>
-  typeof navigator !== 'undefined' && navigator.onLine === false;
+  redeRuim || (typeof navigator !== 'undefined' && navigator.onLine === false);
+
+/** Tira a sessão do aparelho quando o Supabase não conseguiu (sem rede ele a deixa guardada). */
+export function apagarSessaoGuardada(): void {
+  try {
+    Object.keys(localStorage)
+      .filter((k) => /^sb-.*-auth-token/.test(k))
+      .forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // armazenamento bloqueado: não havia sessão guardada
+  }
+}
 
 export interface SessaoGuardada {
   user: { id: string; email?: string; user_metadata: Record<string, any> };

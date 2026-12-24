@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { deveGuardarNaFila, novoId } from '../utils/filaOffline';
+import { novoId } from '../utils/filaOffline';
 import { enviarChecklist, filaChecklist } from '../utils/filasFrota';
 import { motivoDaLeitura } from '../utils/leituraMedidor';
 import { useFilaPendencias } from './useFilaPendencias';
@@ -951,28 +951,20 @@ export const useChecklists = () => {
     if (!activeTenantId) {
       return;
     }
-    fila.guardar({ ...(await comMotivo(d)), tenant_id: activeTenantId });
-    await fila.reenviarUm(d.id);
+    await fila.salvar({ ...(await comMotivo(d)), tenant_id: activeTenantId });
   };
 
   const salvar = useMutation({
     mutationFn: async (dados: DadosChecklist) => {
-      const d = { ...(await comMotivo(dados)), tenant_id: activeTenantId || '' };
-      try {
-        await enviarChecklist(d);
-        return { guardado: false };
-      } catch (err: any) {
-        if (deveGuardarNaFila(err) && activeTenantId) {
-          fila.guardar(d);
-          return { guardado: true };
-        }
-        throw err;
-      }
+      return fila.salvar({ ...(await comMotivo(dados)), tenant_id: activeTenantId || '' });
     },
     onSuccess: (r) => {
       invalidar();
+      if (r === 'aguardando') {
+        return;
+      }
       toast.success(
-        r.guardado
+        r === 'guardado'
           ? 'Sem sinal: checklist guardado no aparelho e será enviado quando a conexão voltar.'
           : 'Checklist registrado.'
       );
@@ -1023,7 +1015,7 @@ export const useModelosChecklist = () => {
   const { activeTenantId } = useFarmFilter();
   const queryClient = useQueryClient();
 
-  const { data: modelos = [] } = useQuery({
+  const { data: modelos = [], isFetched: modelosProntos } = useQuery({
     queryKey: ['frota_checklist_modelos', activeTenantId],
     queryFn: async () => {
       const { data } = await listaComCache<ModeloChecklist>(
@@ -1085,6 +1077,7 @@ export const useModelosChecklist = () => {
 
   return {
     modelos,
+    modelosProntos,
     itensDoTipo,
     salvarModelo: salvar.mutate,
     salvandoModelo: salvar.isPending,

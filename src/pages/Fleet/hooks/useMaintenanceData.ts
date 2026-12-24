@@ -251,7 +251,7 @@ export const useMaintenanceData = (
       toast.success(
         data.contaPagar
           ? 'Ordem de serviço concluída e conta a pagar gerada no Financeiro.'
-          : 'Ordem de serviço concluída. A máquina foi liberada.'
+          : 'Ordem de serviço concluída.'
       );
     },
     onError: (err: any) => {
@@ -340,7 +340,16 @@ export const useMaintenanceData = (
         const { data: res, error } = await supabase.rpc('salvar_manutencao_frota', {
           payload: {
             ...envio,
-            ...(data.id ? { id: data.id } : { fazenda_id: insertPayload.fazenda_id }),
+            ...(data.id
+              ? {
+                  id: data.id,
+                  ...(data.esperado ? { esperado: data.esperado } : {}),
+                  ...(data.itens_conhecidos ? { itens_conhecidos: data.itens_conhecidos } : {}),
+                }
+              : {
+                  fazenda_id: insertPayload.fazenda_id,
+                  ...(data.novo_id ? { novo_id: data.novo_id } : {}),
+                }),
             tenant_id: activeTenantId,
             ...(data.itens !== undefined ? { itens: data.itens } : {}),
           },
@@ -368,7 +377,7 @@ export const useMaintenanceData = (
       invalidar();
       toast.success(
         statusOS(data?.status) === 'completed' && data?.id
-          ? 'Ordem de serviço concluída. A máquina foi liberada.'
+          ? 'Ordem de serviço concluída.'
           : data?.id
             ? 'Ordem de serviço atualizada.'
             : 'Ordem de serviço aberta.'
@@ -381,13 +390,19 @@ export const useMaintenanceData = (
 
   const statusMutation = useMutation({
     mutationFn: async ({ orderId, status }: { orderId: string; status: MaintenanceStatus }) => {
-      const { error } = await supabase
+      // tela aberta há tempo: OS que alguém já concluiu ou cancelou não volta a abrir por aqui
+      const { data, error } = await supabase
         .from('manutencao_frota')
         .update({ status: statusOS(status) })
         .eq('id', orderId)
-        .eq('tenant_id', activeTenantId);
+        .eq('tenant_id', activeTenantId)
+        .in('status', STATUS_OS_ATIVOS)
+        .select('id');
       if (error) {
         throw error;
+      }
+      if (data?.length === 0) {
+        throw new Error('ela foi encerrada em outro aparelho. A lista foi atualizada.');
       }
     },
     onSuccess: () => {
@@ -395,6 +410,7 @@ export const useMaintenanceData = (
       toast.success('Status da ordem de serviço atualizado.');
     },
     onError: (err: any) => {
+      invalidar();
       toast.error(`Não foi possível mudar o status: ${mensagemErro(err)}`);
     },
   });
@@ -429,6 +445,7 @@ export const useMaintenanceData = (
     totalCount,
     setPage,
     saveOrder: saveMutation.mutate,
+    saveOrderAsync: saveMutation.mutateAsync,
     isSaving: saveMutation.isPending,
     updateStatus: statusMutation.mutate,
     isUpdatingStatus: statusMutation.isPending,

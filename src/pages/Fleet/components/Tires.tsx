@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CampoMoeda, CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
 import { Check, CircleDot, Edit3, History, Plus, Search, Trash2 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
@@ -380,9 +381,9 @@ const TireForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Medidor na instalação (h ou km)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
               value={medidor}
               onChange={(e) => setMedidor(e.target.value)}
@@ -390,9 +391,9 @@ const TireForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Vida útil prevista (h ou km)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={0}
               min="0"
               value={vida}
               onChange={(e) => setVida(e.target.value)}
@@ -400,11 +401,9 @@ const TireForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Custo, R$</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               value={custo}
               onChange={(e) => setCusto(e.target.value)}
             />

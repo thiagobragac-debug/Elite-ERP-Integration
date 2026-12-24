@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CampoMoeda, CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { Calendar, DollarSign, Wrench, Check, Gauge, User, Package } from 'lucide-react';
@@ -168,7 +169,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
       toast.error('A leitura do medidor é inválida.');
       return;
     }
-    if (leitura !== null && leitura < leituraAtual) {
+    // serviço de dias atrás leva a leitura daquele dia, que é menor que a de hoje
+    if (leitura !== null && leitura < leituraAtual && closingDate === getTodayStr()) {
       toast.error(
         `A leitura final (${formatarMedidor(leitura, unidade)}) é menor que a atual da máquina (${formatarMedidor(leituraAtual, unidade)}).`
       );
@@ -268,9 +270,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Peças e serviços de fora (R$)
             </label>
-            <input
-              type="number"
-              step="0.01"
+            <CampoMoeda
               min="0"
               className="tauze-input"
               value={pecasFora}
@@ -283,9 +283,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Mão de obra de terceiros (R$)
             </label>
-            <input
-              type="number"
-              step="0.01"
+            <CampoMoeda
               min="0"
               className="tauze-input"
               value={maoObra}
@@ -296,9 +294,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">Mecânico da fazenda: horas</label>
-            <input
-              type="number"
-              step="0.1"
+            <CampoNumero
+              casas={1}
               min="0"
               className="tauze-input"
               value={horasProprias}
@@ -309,9 +306,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">Mecânico da fazenda: R$/hora</label>
-            <input
-              type="number"
-              step="0.01"
+            <CampoMoeda
               min="0"
               className="tauze-input"
               value={valorHora}
@@ -368,12 +363,11 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
               <Gauge size={14} />{' '}
               {unidade === 'km' ? 'Hodômetro final (km)' : 'Horímetro final (h)'}
             </label>
-            <input
-              type="number"
-              step="0.1"
+            <CampoNumero
+              casas={1}
               min="0"
               className="tauze-input"
-              placeholder={unidade === 'km' ? 'Ex: 45500' : 'Ex: 1250,5'}
+              placeholder={unidade === 'km' ? 'Ex: 45.500' : 'Ex: 1.250,5'}
               value={horometroFinal}
               onChange={(e) => setHorometroFinal(e.target.value)}
             />

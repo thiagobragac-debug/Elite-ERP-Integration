@@ -3,7 +3,6 @@ import {
   classificarErro,
   codigoDaRegra,
   criarFilaOffline,
-  deveGuardarNaFila,
   EVENTO_FILA,
   ehChaveDuplicada,
   processarFila,
@@ -86,15 +85,20 @@ describe('fila offline — PCT-28 (FRO-09): nada é descartado sozinho', () => {
     );
     expect(classificarErro({ status: 503, message: 'x' }).tipo).toBe('TEMPORARIO');
     expect(classificarErro({ status: 429, message: 'x' }).tipo).toBe('TEMPORARIO');
-    expect(classificarErro({ code: '42501', message: 'permission denied' }).tipo).toBe(
-      'TEMPORARIO'
-    );
+    // permissão e erro desconhecido são só deste registro: não seguram os de trás
+    expect(classificarErro({ code: '42501', message: 'permission denied' }).tipo).toBe('DO_ITEM');
     expect(classificarErro({ code: 'P0001', message: 'Saldo insuficiente' }).tipo).toBe('RECUSADO');
     expect(classificarErro({ code: '23503', message: 'fk' }).tipo).toBe('RECUSADO');
     expect(classificarErro({ code: '22023', message: 'regra' }).tipo).toBe('RECUSADO');
     expect(classificarErro(new TypeError('Failed to fetch')).tipo).toBe('REDE');
     // erro que não conhecemos: nunca descarta
-    expect(classificarErro({ code: 'XX999', message: 'estranho' }).tipo).toBe('TEMPORARIO');
+    expect(classificarErro({ code: 'XX999', message: 'estranho' }).tipo).toBe('DO_ITEM');
+    expect(classificarErro({ status: 500, code: '57014', message: 'timeout' }).tipo).toBe(
+      'DO_ITEM'
+    );
+    expect(classificarErro({ status: 500, message: 'fora' }).tipo).toBe('TEMPORARIO');
+    // o supabase-js devolve status 0 quando a resposta não chegou
+    expect(classificarErro({ status: 0, message: 'x' }).tipo).toBe('REDE');
   });
 
   it('sessão vencida: os itens continuam na fila e o laço para', async () => {
@@ -202,11 +206,21 @@ describe('fila offline — PCT-28 (FRO-09): nada é descartado sozinho', () => {
     expect(ouvir).toHaveBeenCalledTimes(2);
   });
 
-  it('deveGuardarNaFila: rede, sessão e servidor fora; regra e permissão aparecem na tela', () => {
-    expect(deveGuardarNaFila(new TypeError('Failed to fetch'))).toBe(true);
-    expect(deveGuardarNaFila({ status: 401, message: 'JWT expired' })).toBe(true);
-    expect(deveGuardarNaFila({ status: 502, message: 'bad gateway' })).toBe(true);
-    expect(deveGuardarNaFila({ code: 'P0001', message: 'Saldo insuficiente' })).toBe(false);
-    expect(deveGuardarNaFila({ code: '42501', message: 'permission denied' })).toBe(false);
+  it('um registro sem permissão não segura os que vêm atrás', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const r = await processarFila({
+      fila,
+      tenantId: 't1',
+      enviar: async (reg) => {
+        if (reg.id === 'a') {
+          throw Object.assign(new Error('permission denied'), { code: '42501' });
+        }
+      },
+    });
+    expect(r).toMatchObject({ enviados: 1, parou: false });
+    expect(fila.ler('t1')).toMatchObject([{ id: 'a', situacao: 'PENDENTE' }]);
+    expect(fila.ler('t1')[0].ultimoErro).toMatch(/sem permissão/);
   });
 });
