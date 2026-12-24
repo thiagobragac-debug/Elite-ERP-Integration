@@ -61,9 +61,11 @@ import {
 import { usePermissions } from '../../hooks/usePermissions';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
+import { numeroDoTexto } from '../../utils/numeroDoTexto';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
 const PASTURES_PAGE_SIZE = 12;
+const emBR = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 // ─── Helper: display unificado de status (usa enum — sem strings hardcoded) ───
 function getPastureDisplay(
@@ -502,7 +504,7 @@ const PastureManagement: React.FC = () => {
       return;
     }
 
-    const areaNum = parseFloat((pasture.area || '').toString().replace(/[^\d.-]/g, ''));
+    const areaNum = numeroDoTexto(pasture.area);
     const area = isNaN(areaNum) ? 0 : areaNum;
 
     const isConfirmed = await confirm({
@@ -677,10 +679,10 @@ const PastureManagement: React.FC = () => {
     const matchesSearch = p.nome?.toLowerCase().includes(searchTerm.toLowerCase());
 
     // Parse values safely
-    const lotacaoNum = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+    const lotacaoNum = numeroDoTexto(p.lotacao);
     const lotacaoVal = isNaN(lotacaoNum) ? 0 : lotacaoNum;
 
-    const areaNum = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, ''));
+    const areaNum = numeroDoTexto(p.area);
     const areaVal = isNaN(areaNum) ? 0 : areaNum;
 
     // Tab Filter — usa enum canônico (sem strings hardcoded)
@@ -772,8 +774,8 @@ const PastureManagement: React.FC = () => {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     // Exporta TODOS os pastos do filtro atual (não só a página visível)
     const exportData = filteredPastures.map((p) => {
-      const area = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
-      const uas = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, '')) || 0;
+      const area = numeroDoTexto(p.area) || 0;
+      const uas = numeroDoTexto(p.lotacao) || 0;
       const density = area > 0 ? (uas / area).toFixed(2) : '0';
       let fertDias = '-';
       if (p.data_ultima_fertilizacao) {
@@ -828,7 +830,7 @@ const PastureManagement: React.FC = () => {
             className="sub-meta"
             style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
           >
-            Área: {item.area || 0} ha
+            Área: {emBR(Number(item.area) || 0)} ha
           </span>
         </div>
       ),
@@ -918,10 +920,10 @@ const PastureManagement: React.FC = () => {
     {
       header: 'Lotação & Pressão',
       accessor: (item: any) => {
-        const uasNum = parseFloat((item.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+        const uasNum = numeroDoTexto(item.lotacao);
         const uas = isNaN(uasNum) ? 0 : uasNum;
 
-        const areaNum = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, ''));
+        const areaNum = numeroDoTexto(item.area);
         const area = isNaN(areaNum) || areaNum <= 0 ? 0 : areaNum;
 
         const density = area > 0 ? (uas / area).toFixed(2) : '0';
@@ -944,7 +946,7 @@ const PastureManagement: React.FC = () => {
               }}
             >
               <Activity size={14} color="#6366f1" />
-              <span>{uas} UA</span>
+              <span>{emBR(uas)} UA</span>
             </div>
             <span
               style={{
@@ -956,7 +958,7 @@ const PastureManagement: React.FC = () => {
                 textTransform: 'uppercase',
               }}
             >
-              {density} UA/ha
+              {emBR(Number(density))} UA/ha
             </span>
           </div>
         );
@@ -966,11 +968,11 @@ const PastureManagement: React.FC = () => {
     {
       header: 'Status Pastejo',
       accessor: (item: any) => {
-        const uasNum = parseFloat((item.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+        const uasNum = numeroDoTexto(item.lotacao);
         const uas = isNaN(uasNum) ? 0 : uasNum;
         // capacidade_ua é UA/ha (mesma semântica do form de cadastro e do KPI
         // agregado "Capacidade Suporte") — precisa multiplicar pela área.
-        const area = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
+        const area = numeroDoTexto(item.area) || 0;
         const maxUa = capacidadeDoMomentoUA(
           { area, capacidade_ua: item.capacidade_ua },
           parametrosSeca
@@ -1309,10 +1311,10 @@ const PastureManagement: React.FC = () => {
               </div>
             ) : (
               pagedPastures.map((p) => {
-                const uasNum = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+                const uasNum = numeroDoTexto(p.lotacao);
                 const uas = isNaN(uasNum) ? 0 : uasNum;
 
-                const areaNum = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, ''));
+                const areaNum = numeroDoTexto(p.area);
                 const area = isNaN(areaNum) ? 0 : areaNum;
 
                 // capacidade_ua é UA/ha — precisa multiplicar pela área (ver
@@ -1497,7 +1499,7 @@ const PastureManagement: React.FC = () => {
                           />
                         </div>
                         <div className="occ-footer">
-                          {uas.toFixed(2)} / {maxUa > 0 ? maxUa.toFixed(2) : '∞'} UA
+                          {emBR(uas)} / {maxUa > 0 ? emBR(maxUa) : '∞'} UA
                           {/* P2: Cabeças alocadas */}
                           {p.cabecas_alocadas > 0 && (
                             <span
@@ -1517,7 +1519,7 @@ const PastureManagement: React.FC = () => {
                       <div className="card-footer-meta">
                         <div className="meta-item">
                           <Map size={12} />
-                          <span>{area.toFixed(2)} ha</span>
+                          <span>{emBR(area)} ha</span>
                         </div>
                         <div className="meta-item">
                           <Activity size={12} />

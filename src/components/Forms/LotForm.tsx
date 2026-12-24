@@ -35,6 +35,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { DateInput } from '../../components/Form/DateInput';
 import { errosDasMetas, gmdAltoDemais } from '../../utils/limitesZootecnicos';
 import { SectionBadge } from './SectionBadge';
+import { textoDeNumero } from '../../utils/numeroDoTexto';
 
 const getToday = () => new Date().toLocaleDateString('en-CA');
 
@@ -221,38 +222,26 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
         finalidade: initialData.finalidade || '',
         descricao: initialData.descricao || '',
         status: initialData.status || 'ATIVO',
-        capacidade: initialData.capacidade
-          ? initialData.capacidade.toString().replace(/[^\d.-]/g, '')
-          : '',
+        capacidade: initialData.capacidade ? textoDeNumero(initialData.capacidade) : '',
         data_inicio: initialData.data_inicio || getToday(),
         data_fim_prevista: initialData.data_fim_prevista || '',
-        dias_ciclo: initialData.dias_ciclo
-          ? initialData.dias_ciclo.toString().replace(/[^\d.-]/g, '')
-          : '',
-        peso_entrada: initialData.peso_entrada
-          ? initialData.peso_entrada.toString().replace(/[^\d.-]/g, '')
-          : '',
-        gmd_alvo: initialData.gmd_alvo
-          ? initialData.gmd_alvo.toString().replace(/[^\d.-]/g, '')
-          : '',
-        peso_alvo: initialData.peso_alvo
-          ? initialData.peso_alvo.toString().replace(/[^\d.-]/g, '')
-          : '',
+        dias_ciclo: initialData.dias_ciclo ? textoDeNumero(initialData.dias_ciclo) : '',
+        peso_entrada: initialData.peso_entrada ? textoDeNumero(initialData.peso_entrada) : '',
+        gmd_alvo: initialData.gmd_alvo ? textoDeNumero(initialData.gmd_alvo) : '',
+        peso_alvo: initialData.peso_alvo ? textoDeNumero(initialData.peso_alvo) : '',
         fazenda_id: initialData.fazenda_id || '',
         pasto_id: initialData.pasto_id || '',
         sexo_permitido: initialData.sexo_permitido || 'MISTO',
         regime_alimentar: initialData.regime_alimentar || '',
-        custo_diario: initialData.custo_diario
-          ? initialData.custo_diario.toString().replace(/[^\d.-]/g, '')
-          : '',
+        custo_diario: initialData.custo_diario ? textoDeNumero(initialData.custo_diario) : '',
         exige_rastreabilidade: initialData.exige_rastreabilidade || false,
         cor: initialData.cor || '#6366f1',
         programa_bonificacao: initialData.programa_bonificacao || '',
         meta_rendimento_carcaca: initialData.meta_rendimento_carcaca
-          ? initialData.meta_rendimento_carcaca.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.meta_rendimento_carcaca)
           : '',
         peso_carcaca_alvo: initialData.peso_carcaca_alvo
-          ? initialData.peso_carcaca_alvo.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.peso_carcaca_alvo)
           : '',
         // Campos NF/SLA
         data_limite: initialData.data_limite || '',
@@ -260,10 +249,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
         nf_numero: initialData.nf_numero || '',
         quantidade_nota: initialData.quantidade_nota ? String(initialData.quantidade_nota) : '',
         custo_total_aquisicao: initialData.custo_total_aquisicao
-          ? initialData.custo_total_aquisicao.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.custo_total_aquisicao)
           : '',
         custo_por_cabeca: initialData.custo_por_cabeca
-          ? initialData.custo_por_cabeca.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.custo_por_cabeca)
           : '',
       });
       setPesoAlvoEditadoManualmente(true);

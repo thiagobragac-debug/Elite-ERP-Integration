@@ -5,6 +5,7 @@ import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { EmptyState } from '../Feedback/EmptyState';
+import { numeroDoTexto } from '../../utils/numeroDoTexto';
 
 interface AnimalListModalProps {
   isOpen: boolean;
@@ -339,11 +340,7 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                       <Scale size={12} />
                       {typeof animal.currentWeight === 'number'
                         ? animal.currentWeight.toFixed(1)
-                        : (
-                            parseFloat(
-                              (animal.currentWeight || '0').toString().replace(/[^\d.-]/g, '')
-                            ) || 0
-                          ).toFixed(1)}{' '}
+                        : (numeroDoTexto(animal.currentWeight) || 0).toFixed(1)}{' '}
                       kg
                     </span>
                   </div>

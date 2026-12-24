@@ -128,7 +128,10 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
       node: (
         <span style={acimaDaEstacao ? { color: '#dc2626', fontWeight: 700 } : undefined}>
           Capacidade na {estacao === 'seca' ? 'seca' : 'época das águas'}:{' '}
-          {(estacao === 'seca' ? capacidadeSeca : capacidadeAguas).toFixed(1)} UA
+          {(estacao === 'seca' ? capacidadeSeca : capacidadeAguas).toLocaleString('pt-BR', {
+            maximumFractionDigits: 1,
+          })}{' '}
+          UA
           {acimaDaEstacao ? ' — acima do que o pasto sustenta na seca' : ''}
         </span>
       ),

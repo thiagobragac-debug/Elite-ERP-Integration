@@ -61,6 +61,7 @@ import {
   pressaoNivel,
   diasDesdeData,
 } from '../../constants/livestock';
+import { numeroDoTexto, textoDeNumero } from '../../utils/numeroDoTexto';
 
 // ---------------------------------------------------------------------------
 // Regex de validação de coordenadas  Ex: -15.7801, -47.9292
@@ -186,7 +187,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     }
     setFormData({
       nome: initialData.nome || '',
-      area: initialData.area ? initialData.area.toString().replace(/[^\d.-]/g, '') : '',
+      area: initialData.area ? textoDeNumero(initialData.area) : '',
       capacidade_ua: initialData.capacidade_ua?.toString() || String(CAPACIDADE_UA_HA_PADRAO),
       tipo_capim: initialData.tipo_capim || '',
       status: initialData.status || PASTURE_STATUS.GRAZING,
@@ -307,7 +308,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     if (!initialData?.lotacao || !totalCapacity) {
       return null;
     }
-    const lotacaoNum = parseFloat((initialData.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+    const lotacaoNum = numeroDoTexto(initialData.lotacao);
     const cap = parseFloat(totalCapacity);
     if (isNaN(lotacaoNum) || cap <= 0) {
       return null;

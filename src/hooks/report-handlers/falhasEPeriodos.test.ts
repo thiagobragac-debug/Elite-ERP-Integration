@@ -132,6 +132,16 @@ describe('todos os relatórios com o banco simulado', () => {
     expect(r.totalCount).toBeGreaterThanOrEqual(2300);
   });
 
+  it('Pastos: a linha leva número puro, porque a tela calcula e edita com ela', async () => {
+    m.linhas.pastos = [
+      { id: 'p', nome: 'Pasto', area: 10, animais: [{ peso_atual: 450, status: 'ATIVO' }] },
+    ];
+    const r = await handlers.pastagens(T, undefined, 1, 500);
+    expect(r.data[0]).toMatchObject({ area: 10, lotacao: 1 });
+    const area = r.columns.find((c: any) => c.header === 'Área') as any;
+    expect(area.accessor(r.data[0])).toBe('10,00 ha');
+  });
+
   it('inventário do rebanho: o total é o do filtro, não o do rebanho inteiro', async () => {
     m.linhas.animais = [{ id: 'a' }, { id: 'b' }];
     m.linhas.vw_animais_metricas_dashboard = [{ id: 'a' }, { id: 'b' }];

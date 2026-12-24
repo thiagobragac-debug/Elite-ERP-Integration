@@ -410,14 +410,17 @@ export const sanidadeAnimal: ReportHandler = async (
 export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
   const columns = [
     { header: 'Pasto / Piquete', accessor: 'nome' },
-    { header: 'Área', accessor: 'area' },
+    { header: 'Área', accessor: (row: any) => `${num(row.area, 2, 2)} ha` },
     { header: 'Capim', accessor: (row: any) => row.tipo_capim || '---' },
     {
       header: 'Capacidade UA/ha',
       accessor: (row: any) =>
         row.capacidade_ua ? `${num(Number(row.capacidade_ua), 1, 1)} UA/ha` : '---',
     },
-    { header: 'Lotação Atual', accessor: 'lotacao' },
+    {
+      header: 'Lotação Atual',
+      accessor: (row: any) => (row.lotacao > 0 ? `${num(row.lotacao, 2, 2)} UA` : '---'),
+    },
     {
       header: 'Status',
       accessor: (row: any) => PASTURE_STATUS_LABEL[normalizePastureStatus(row.status || '')],
@@ -564,8 +567,9 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
       data: pastos.map((p: any) => ({
         ...p,
         nome: p.nome || '---',
-        area: `${num(Number(p.area || 0), 2, 2)} ha`,
-        lotacao: p.ua_alocada > 0 ? `${num(p.ua_alocada, 2, 2)} UA` : '---',
+        // número puro: a tela Pastos usa esta mesma lista para calcular e para editar
+        area: Number(p.area || 0),
+        lotacao: Number(p.ua_alocada || 0),
       })),
       columns,
       stats: [

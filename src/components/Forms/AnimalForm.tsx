@@ -25,6 +25,7 @@ import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/Loca
 import { OriginSection } from './AnimalFormSections/OriginSection';
 import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
 import { SectionBadge } from './SectionBadge';
+import { textoDeNumero } from '../../utils/numeroDoTexto';
 
 // ─── RFID Formatter ──────────────────────────────────────────────────────────
 const formatRFID = (value: string) => {
@@ -262,9 +263,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         pasto_id: initialData.pasto_id || '',
         status: initialData.status || 'ATIVO',
         quarentena_ate: initialData.quarentena_ate || '',
-        peso_inicial: initialData.peso_inicial
-          ? initialData.peso_inicial.toString().replace(/[^\d.-]/g, '')
-          : '',
+        peso_inicial: initialData.peso_inicial ? textoDeNumero(initialData.peso_inicial) : '',
         pelagem: initialData.pelagem || '',
         origem: initialData.origem || 'Nascido',
         mae_brinco: initialData.mae_brinco || '',
@@ -279,9 +278,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         data_nascimento_estimada: !!initialData.data_nascimento_estimada,
         fornecedor: initialData.fornecedor || '',
         nota_fiscal: initialData.nota_fiscal || '',
-        valor_compra: initialData.valor_compra
-          ? initialData.valor_compra.toString().replace(/[^\d.-]/g, '')
-          : '',
+        valor_compra: initialData.valor_compra ? textoDeNumero(initialData.valor_compra) : '',
         doador: initialData.doador || '',
         categoria: initialData.categoria || '',
         finalidade: initialData.finalidade || 'Corte',
