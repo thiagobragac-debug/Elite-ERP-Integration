@@ -480,7 +480,21 @@ export const EntryInvoice: React.FC = () => {
           toast.error(`A nota foi lançada, mas o custo não foi apropriado: ${falha}.`);
         }
       }
-      return resultado as {
+      // CMP-01: com o mês da emissão fechado, o servidor lança as parcelas com a data da entrada.
+      const { data: parcela } = await supabase
+        .from('contas_pagar')
+        .select('data_emissao')
+        .eq('tenant_id', activeTenantId)
+        .eq('nota_entrada_id', notaId)
+        .limit(1)
+        .maybeSingle();
+      const lancadaEm = String(parcela?.data_emissao || '').slice(0, 10);
+      const emissao = String(payload.data_emissao || '').slice(0, 10);
+      return {
+        ...(resultado as object),
+        mes_fechado_lancada_em: lancadaEm && emissao && lancadaEm > emissao ? lancadaEm : null,
+      } as {
+        mes_fechado_lancada_em?: string | null;
         divergencias_recebimento?: unknown[];
         divergencia?: number;
         pedido_status?: string;
@@ -491,6 +505,12 @@ export const EntryInvoice: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
+      if (res?.mes_fechado_lancada_em) {
+        toast(
+          `O mês da emissão está fechado: a compra entrou no Financeiro com a data de entrada (${formatDateBR(res.mes_fechado_lancada_em)}).`,
+          { icon: 'ℹ️', duration: 9000 }
+        );
+      }
       if (res?.pedido_status === 'partial') {
         toast(
           'Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.',

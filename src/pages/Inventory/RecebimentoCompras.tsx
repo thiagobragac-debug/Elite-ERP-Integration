@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { avisoRetencao, resumoAbatimento } from '../Purchasing/utils/devolucao';
 import { hojeBrasilia } from '../../utils/date';
 import { montarItensRecebimento, type LinhaConferencia } from './recebimentoRegras';
 
@@ -154,9 +155,15 @@ export const RecebimentoCompras: React.FC = () => {
       if (r.error) {
         throw r.error;
       }
+      return r.data as any;
     },
-    onSuccess: () => {
-      toast.success('Feito.');
+    onSuccess: (r) => {
+      const valores = r && (Number(r.abatido) > 0 || Number(r.credito) > 0);
+      toast.success(valores ? `Feito: ${resumoAbatimento(r)}` : 'Feito.', { duration: 6000 });
+      const guia = avisoRetencao(r);
+      if (guia) {
+        toast(guia, { icon: '⚠️', duration: 12000 });
+      }
       atualizar();
     },
     onError: mensagem,

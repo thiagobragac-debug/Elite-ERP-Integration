@@ -5,7 +5,7 @@ import { Undo2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
-import { restanteDevolucao } from '../utils/devolucao';
+import { avisoRetencao, restanteDevolucao, resumoAbatimento } from '../utils/devolucao';
 import { numeroBr } from '../../../utils/numeroDigitado';
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -85,12 +85,11 @@ export const DevolucaoModal: React.FC<{
       return r.data as any;
     },
     onSuccess: (r) => {
-      toast.success(
-        `Devolução registrada: ${brl(Number(r.abatido))} abatido das parcelas${
-          Number(r.credito) > 0 ? ` e ${brl(Number(r.credito))} de crédito com o fornecedor.` : '.'
-        }`,
-        { duration: 8000 }
-      );
+      toast.success(`Devolução registrada: ${resumoAbatimento(r)}`, { duration: 8000 });
+      const guia = avisoRetencao(r);
+      if (guia) {
+        toast(guia, { icon: '⚠️', duration: 12000 });
+      }
       qc.invalidateQueries({ queryKey: ['purchasing_invoices'] });
       qc.invalidateQueries({ queryKey: ['devolucao_nota', nota.id] });
       onClose();
