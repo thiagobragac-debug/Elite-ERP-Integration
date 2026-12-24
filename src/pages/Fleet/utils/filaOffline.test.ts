@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   classificarErro,
+  codigoDaRegra,
   criarFilaOffline,
   deveGuardarNaFila,
+  EVENTO_FILA,
   ehChaveDuplicada,
   processarFila,
 } from './filaOffline';
@@ -146,6 +148,58 @@ describe('fila offline — PCT-28 (FRO-09): nada é descartado sozinho', () => {
     const r = await processarFila({ fila, tenantId: 't1', enviar });
     expect(r.enviados).toBe(1);
     expect(fila.ler('t1')).toEqual([]);
+  });
+
+  it('tela aberta e envio automático juntos: cada registro vai uma vez só', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const enviar = vi.fn(async () => {
+      await Promise.resolve();
+    });
+    const [r1, r2] = await Promise.all([
+      processarFila({ fila, tenantId: 't1', enviar }),
+      processarFila({ fila, tenantId: 't1', enviar }),
+    ]);
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(r1.enviados + r2.enviados).toBe(2);
+  });
+
+  it('registro descartado enquanto outro sobe não é enviado', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const enviar = vi.fn(async () => {
+      fila.remover('t1', 'b');
+    });
+    await processarFila({ fila, tenantId: 't1', enviar });
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa por regra guarda o código, para a tela pedir a confirmação certa', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    const enviar = vi.fn().mockRejectedValue({
+      code: '22023',
+      message: 'LEITURA_SUSPEITA: a leitura está 41.930 h acima',
+    });
+    await processarFila({ fila, tenantId: 't1', enviar });
+    expect(fila.ler('t1')[0]).toMatchObject({
+      situacao: 'RECUSADO',
+      regra: 'LEITURA_SUSPEITA',
+      ultimoErro: 'a leitura está 41.930 h acima',
+    });
+    expect(codigoDaRegra('Saldo insuficiente: falta')).toBeNull();
+  });
+
+  it('toda mudança na fila avisa as telas abertas', () => {
+    const ouvir = vi.fn();
+    window.addEventListener(EVENTO_FILA, ouvir);
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.remover('t1', 'a');
+    window.removeEventListener(EVENTO_FILA, ouvir);
+    expect(ouvir).toHaveBeenCalledTimes(2);
   });
 
   it('deveGuardarNaFila: rede, sessão e servidor fora; regra e permissão aparecem na tela', () => {

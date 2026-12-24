@@ -4,6 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { getTodayStr } from '../../../utils/date';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { traduzErroEstoque } from '../../../lib/estoqueErros';
+import { motivoDaLeitura } from '../utils/leituraMedidor';
 
 /** FRO-16: o operador avisa o defeito do campo e a OS corretiva nasce para o gestor tratar. */
 export const DefeitoCampo: React.FC<{
@@ -31,12 +34,18 @@ export const DefeitoCampo: React.FC<{
     try {
       const { data: maq, error: eMaq } = await supabase
         .from('maquinas')
-        .select('fazenda_id')
+        .select('fazenda_id, tipo_medidor, horimetro_atual, quilometragem_atual')
         .eq('id', maquinaId)
         .single();
       if (eMaq) {
         throw eMaq;
       }
+      const leituraMotivo = await motivoDaLeitura({
+        maquinaId,
+        data: getTodayStr(),
+        leitura: leitura === '' ? null : Number(leitura),
+        maquina: maq,
+      });
       const { data: res, error } = await supabase.rpc('salvar_manutencao_frota', {
         payload: {
           tenant_id: activeTenantId,
@@ -50,6 +59,7 @@ export const DefeitoCampo: React.FC<{
           status: parada ? 'in_progress' : 'open',
           responsavel: responsavel.trim() || null,
           valor_medidor: leitura === '' ? null : Number(leitura),
+          ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         },
       });
       if (error) {
@@ -62,7 +72,9 @@ export const DefeitoCampo: React.FC<{
       toast.success('Defeito avisado. A ordem de serviço foi aberta.');
       onVoltar();
     } catch (err: any) {
-      toast.error(`Não foi possível avisar: ${err?.message || 'sem conexão'}`);
+      toast.error(
+        `Não foi possível avisar: ${err?.message ? traduzErroEstoque(err.message) : 'sem conexão'}`
+      );
     } finally {
       setEnviando(false);
     }
@@ -82,9 +94,9 @@ export const DefeitoCampo: React.FC<{
       </label>
       <label style={{ display: 'block', marginBottom: 12 }}>
         <span className="tauze-label">Leitura do horímetro ou odômetro (opcional)</span>
-        <input
+        <CampoNumero
+          casas={1}
           className="tauze-input"
-          type="number"
           min="0"
           style={{ minHeight: 52, fontSize: 18 }}
           value={leitura}

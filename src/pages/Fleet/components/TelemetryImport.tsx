@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { traduzErroEstoque } from '../../../lib/estoqueErros';
 import { lerTelemetriaCsv, type ResultadoTelemetria } from './telemetriaCsv';
 
 /**
@@ -62,7 +63,9 @@ export const TelemetryImport: React.FC = () => {
         medidor_final: a.medidor_final,
       } as never);
       if (error) {
-        falhas.push(`${a.maquinaNome} ${a.data.split('-').reverse().join('/')}: ${error.message}`);
+        falhas.push(
+          `${a.maquinaNome} ${a.data.split('-').reverse().join('/')}: ${traduzErroEstoque(error.message)}`
+        );
       } else {
         ok += 1;
       }

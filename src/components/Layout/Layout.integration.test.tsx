@@ -31,6 +31,8 @@ vi.mock('../Billing/BillingBanner', () => ({
   BillingBanner: () => <div data-testid="billing-banner">BillingBanner</div>,
 }));
 
+vi.mock('../OfflineSync/FilasDaFrota', () => ({ FilasDaFrota: () => null }));
+
 vi.mock('../../contexts/useLiveSync', () => ({
   useLiveSync: () => ({}),
 }));

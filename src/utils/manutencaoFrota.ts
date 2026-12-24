@@ -123,7 +123,7 @@ export function infoStatusMaquina(valor?: string | null) {
 }
 
 // ── Medidor (horímetro x hodômetro) ──────────────────────────────────────────
-type MaquinaMedidor = {
+export type MaquinaMedidor = {
   tipo_medidor?: string | null;
   horimetro_atual?: number | string | null;
   quilometragem_atual?: number | string | null;
@@ -321,7 +321,7 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     ano_modelo: int(f.ano_modelo),
     placa: f.placa,
     chassi: f.chassi,
-    combustivel: f.combustivel,
+    combustivel: f.combustivel || null,
     capacidade_tanque: num(f.capacidade_tanque),
     valor_compra: num(f.valor_compra),
     potencia: int(f.potencia),

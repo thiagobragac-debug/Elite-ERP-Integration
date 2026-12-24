@@ -12,12 +12,12 @@ const contar = (padrao: RegExp) =>
 
 describe('travas de formulário', () => {
   it('campo numérico novo usa CampoNumero ou CampoMoeda, não type="number"', () => {
-    expect(contar(/type="number"/g)).toBeLessThanOrEqual(370);
+    expect(contar(/type="number"/g)).toBeLessThanOrEqual(364);
   });
 
   it('campo de data novo usa DateInput, não o type="date" do navegador', () => {
     // DateInput recebe type="date" por costume em várias telas; aqui conta só o <input> cru.
-    expect(contar(/<input\b[^>]*?type="date"/g)).toBeLessThanOrEqual(133);
+    expect(contar(/<input\b[^>]*?type="date"/g)).toBeLessThanOrEqual(130);
   });
 
   it('os formulários já migrados continuam sem type="number" ', () => {

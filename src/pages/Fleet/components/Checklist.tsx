@@ -11,12 +11,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { DateInput } from '../../../components/Form/DateInput';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR, hojeBrasilia } from '../../../utils/date';
+import { usaKm } from '../../../utils/manutencaoFrota';
 import { useOperators } from '../hooks/useOperators';
 import { PendenciasAparelho } from './PendenciasAparelho';
 import {
@@ -28,6 +31,7 @@ import {
   type Checklist as ChecklistRegistro,
   type ItemChecklist,
   type DadosChecklist,
+  type MaquinaOpcao,
 } from '../hooks/useFleetControls';
 
 /** Inspeção diária da máquina antes de operar; funciona sem sinal (fica guardada e é enviada depois). */
@@ -239,10 +243,12 @@ export const Checklist: React.FC = () => {
         onClose={() => setAberto(false)}
         onSubmit={(d) => {
           if (corrigindo) {
-            void corrigirGuardado(d).then(() => {
-              setCorrigindo(null);
-              setAberto(false);
-            });
+            corrigirGuardado(d)
+              .then(() => {
+                setCorrigindo(null);
+                setAberto(false);
+              })
+              .catch((err) => toast.error(`Não foi enviado: ${err?.message || 'sem conexão'}`));
             return;
           }
           saveChecklist(d, { onSuccess: () => setAberto(false) });
@@ -297,6 +303,12 @@ export const Checklist: React.FC = () => {
                 </div>
               </div>
             ))}
+            {ver.leitura_suspeita && (
+              <p style={{ marginTop: '12px', fontSize: '13px', color: '#b45309' }}>
+                A leitura informada ({Number(ver.leitura_medidor).toLocaleString('pt-BR')}) não
+                combina com as outras desta máquina e não foi usada no medidor.
+              </p>
+            )}
             {ver.observacao && (
               <p style={{ marginTop: '12px', fontSize: '13px' }}>{ver.observacao}</p>
             )}
@@ -310,7 +322,7 @@ export const Checklist: React.FC = () => {
 const ChecklistForm: React.FC<{
   isOpen: boolean;
   isSaving: boolean;
-  maquinas: { id: string; nome: string; tipo: string | null; placa: string | null }[];
+  maquinas: MaquinaOpcao[];
   operadores: string[];
   itensDoTipo: (tipo: string | null | undefined) => ItemChecklist[];
   novoId: () => string;
@@ -352,6 +364,7 @@ const ChecklistForm: React.FC<{
 
   const reprovados = itens.filter((i) => !i.ok);
   const criticos = reprovados.filter((i) => i.critico);
+  const maquinaEscolhida = maquinas.find((m) => m.id === maquina);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,6 +387,7 @@ const ChecklistForm: React.FC<{
     onSubmit({
       id,
       maquina_id: maquina,
+      fazenda_id: maquinaEscolhida?.fazenda_id ?? inicial?.fazenda_id ?? null,
       data,
       operador: operador.trim() || null,
       leitura_medidor: leitura === '' ? null : Number(leitura),
@@ -410,19 +424,18 @@ const ChecklistForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Data</label>
-            <input
-              className="tauze-input"
-              type="date"
-              value={data}
-              max={hoje}
-              onChange={(e) => setData(e.target.value)}
-            />
+            <DateInput value={data} max={hoje} onChange={(e) => setData(e.target.value)} />
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label">Leitura do medidor</label>
-            <input
-              className="tauze-input"
-              type="number"
+            <label className="tauze-label">
+              {!maquina
+                ? 'Leitura do medidor'
+                : usaKm(maquinaEscolhida?.tipo_medidor)
+                  ? 'Hodômetro (km)'
+                  : 'Horímetro (h)'}
+            </label>
+            <CampoNumero
+              casas={1}
               min="0"
               value={leitura}
               onChange={(e) => setLeitura(e.target.value)}

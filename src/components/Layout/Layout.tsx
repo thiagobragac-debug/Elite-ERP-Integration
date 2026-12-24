@@ -9,6 +9,7 @@ import { BillingBanner } from '../Billing/BillingBanner';
 import { ImpersonationBar } from './ImpersonationBar';
 import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
 import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
+import { FilasDaFrota } from '../OfflineSync/FilasDaFrota';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/TenantContext';
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
@@ -101,6 +102,7 @@ export const Layout: React.FC = () => {
       <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
       <OfflineSyncBanner />
       <OfflineJobsIndicator />
+      <FilasDaFrota />
 
       {isMobileNavOpen && (
         <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />

@@ -48,27 +48,19 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import type { MaquinaMedidor } from '../../utils/manutencaoFrota';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
 import { usePermissions } from '../../hooks/usePermissions';
 import { PendenciasAparelho } from './components/PendenciasAparelho';
 import { useFilaPendencias } from './hooks/useFilaPendencias';
-import { criarFilaOffline, deveGuardarNaFila, lancarSeErro, novoId } from './utils/filaOffline';
+import { deveGuardarNaFila, novoId } from './utils/filaOffline';
+import { enviarAbastecimento, filaAbastecimento } from './utils/filasFrota';
+import { motivoDaLeitura } from './utils/leituraMedidor';
+import { CorrigirAbastecimentoGuardado } from './components/CorrigirAbastecimentoGuardado';
 import { buildSparkline } from '../../utils/report-utils';
 
 const newActionId = () => Date.now();
-
-/**
- * Abastecimento guardado no aparelho (PCT-28 · FRO-09). O id nasce no aparelho: se o envio chegou ao
- * servidor mas a resposta se perdeu, o reenvio responde "já gravado" e não baixa o tanque de novo.
- */
-interface AbastecimentoGuardado {
-  id: string;
-  rpc: 'registrar_abastecimento' | 'registrar_abastecimento_com_titulo';
-  payload: Record<string, any>;
-  maquina_nome: string;
-}
-const filaAbastecimento = criarFilaOffline<AbastecimentoGuardado>('frota_abastecimento_fila');
 
 /** Filtro "Alta eficiência / Alto consumo": a mesma situação do trecho mostrada na coluna. */
 const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) => {
@@ -79,106 +71,6 @@ const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) =
     return false;
   }
   return filtro === 'efficient' ? status === 'NORMAL' || status === 'BAIXO' : status === 'ALTO';
-};
-
-/** Corrige um abastecimento guardado no aparelho e recusado (data, leitura e litros por item) e reenvia com o mesmo id. */
-const CorrigirAbastecimentoGuardado: React.FC<{
-  item: { registro: AbastecimentoGuardado; ultimoErro?: string | null } | null;
-  onClose: () => void;
-  onSalvar: (registro: AbastecimentoGuardado) => Promise<void>;
-}> = ({ item, onClose, onSalvar }) => {
-  const p = item?.registro.payload;
-  const [data, setData] = useState<string>(p?.data || '');
-  const [medidor, setMedidor] = useState<string>(
-    p?.valor_medidor != null ? String(p.valor_medidor) : ''
-  );
-  const [qtds, setQtds] = useState<string[]>(
-    (p?.itens || []).map((i: any) => String(i.quantidade))
-  );
-  const [salvando, setSalvando] = useState(false);
-  if (!item || !p) {
-    return null;
-  }
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!data || qtds.some((q) => !(Number(q) > 0))) {
-      toast.error('Informe a data e a quantidade (maior que zero) de cada item.');
-      return;
-    }
-    setSalvando(true);
-    try {
-      await onSalvar({
-        ...item.registro,
-        payload: {
-          ...p,
-          data,
-          valor_medidor: medidor === '' ? null : medidor,
-          itens: (p.itens || []).map((i: any, n: number) => ({
-            ...i,
-            quantidade: Number(qtds[n]),
-          })),
-        },
-      });
-    } finally {
-      setSalvando(false);
-    }
-  };
-  return (
-    <SidePanel
-      isOpen
-      onClose={onClose}
-      onSubmit={enviar}
-      title="Corrigir abastecimento guardado"
-      subtitle={item.registro.maquina_nome}
-      icon={Fuel}
-      loading={salvando}
-      submitLabel="Corrigir e reenviar"
-      iconSubmit={Check}
-    >
-      <section className="tauze-form-section" style={{ marginBottom: 0 }}>
-        {item.ultimoErro && (
-          <div
-            style={{ color: '#b91c1c', fontWeight: 600, fontSize: '13px', marginBottom: '12px' }}
-          >
-            Motivo da recusa: {item.ultimoErro}
-          </div>
-        )}
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group">
-            <label className="tauze-label">Data</label>
-            <input
-              className="tauze-input"
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-            />
-          </div>
-          <div className="tauze-field-group">
-            <label className="tauze-label">Leitura do medidor</label>
-            <CampoNumero
-              casas={1}
-              className="tauze-input"
-              min="0"
-              value={medidor}
-              onChange={(e) => setMedidor(e.target.value)}
-            />
-          </div>
-          {qtds.map((q, n) => (
-            <div className="tauze-field-group" key={n}>
-              <label className="tauze-label">Quantidade (item {n + 1})</label>
-              <CampoNumero
-                casas={2}
-                className="tauze-input"
-                min="0"
-                value={q}
-                onChange={(e) => setQtds((l) => l.map((x, i) => (i === n ? e.target.value : x)))}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-    </SidePanel>
-  );
 };
 
 export const FuelManagement: React.FC = () => {
@@ -195,9 +87,9 @@ export const FuelManagement: React.FC = () => {
     queryFn: async () => {
       const { data } = await supabase
         .from('maquinas')
-        .select('id, nome')
+        .select('id, nome, tipo_medidor, horimetro_atual, quilometragem_atual')
         .eq('tenant_id', activeTenantId);
-      return (data || []) as { id: string; nome: string }[];
+      return (data || []) as (MaquinaMedidor & { id: string; nome: string })[];
     },
     enabled: !!activeTenantId,
   });
@@ -212,20 +104,7 @@ export const FuelManagement: React.FC = () => {
     fila: filaAbastecimento,
     tenantId: activeTenantId,
     rotulo: 'abastecimentos',
-    enviar: async (g) => {
-      const res = await supabase.rpc(g.rpc, { payload: g.payload });
-      try {
-        lancarSeErro(res);
-        if (res.data && res.data.success === false) {
-          throw Object.assign(new Error(res.data.error || 'Erro ao registrar abastecimento'), {
-            code: 'P0001',
-          });
-        }
-      } catch (err: any) {
-        err.message = traduzErroEstoque(err.message);
-        throw err;
-      }
-    },
+    enviar: enviarAbastecimento,
     aoEntregar: invalidarAbastecimentos,
   });
   const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
@@ -440,10 +319,21 @@ export const FuelManagement: React.FC = () => {
       // Litros, combustível e data definem a baixa do tanque; para corrigi-los exclui-se o
       // lançamento (o combustível volta ao tanque) e lança-se de novo.
       if (selectedLog) {
+        const leitura = formData.meter_value === '' ? null : parseFloat(formData.meter_value);
+        const mudou = Number(leitura ?? 0) !== Number(selectedLog.valor_medidor ?? 0);
+        const motivo = mudou
+          ? await motivoDaLeitura({
+              maquinaId: selectedLog.maquina_id,
+              data: selectedLog.data,
+              leitura,
+              registroId: selectedLog.id,
+            })
+          : undefined;
         const { error } = await supabase
           .from('abastecimentos')
           .update({
-            valor_medidor: formData.meter_value === '' ? null : parseFloat(formData.meter_value),
+            valor_medidor: leitura,
+            ...(motivo ? { leitura_motivo: motivo } : {}),
             responsavel: formData.responsible || null,
             numero_recibo: formData.numero_recibo || null,
             tanque_cheio: !!formData.tanque_cheio,
@@ -475,7 +365,7 @@ export const FuelManagement: React.FC = () => {
       // Global não há fazenda ativa e o registro não pode ser abandonado em silêncio.
       const { data: maqFazenda } = await supabase
         .from('maquinas')
-        .select('fazenda_id')
+        .select('fazenda_id, tipo_medidor, horimetro_atual, quilometragem_atual')
         .eq('id', formData.machine_id)
         .eq('tenant_id', activeTenantId)
         .maybeSingle();
@@ -505,6 +395,12 @@ export const FuelManagement: React.FC = () => {
       }
 
       // Abastecimento, baixa do tanque e conta a pagar são uma operação só no servidor (tudo ou nada).
+      const leituraMotivo = await motivoDaLeitura({
+        maquinaId: formData.machine_id,
+        data: formData.date,
+        leitura: formData.meter_value === '' ? null : Number(formData.meter_value),
+        maquina: maqFazenda ?? nomesMaquinas.find((m) => m.id === formData.machine_id),
+      });
       const idAbastecimento = novoId();
       const rpc = comTitulo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento';
       const payloadAbastecimento = {
@@ -515,6 +411,7 @@ export const FuelManagement: React.FC = () => {
         maquina_id: formData.machine_id,
         data: formData.date,
         valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
+        ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         responsavel: formData.responsible,
         is_interno: interno,
         fornecedor_id: formData.fornecedor_id || null,

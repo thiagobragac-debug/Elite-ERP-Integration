@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Check, ClipboardList, Edit3, Plus, Trash2 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { DateInput } from '../../../components/Form/DateInput';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
@@ -353,10 +355,12 @@ export const UsageLog: React.FC = () => {
         onClose={() => setAberto(false)}
         onSubmit={(d) => {
           if (corrigindoId) {
-            void corrigirGuardado(corrigindoId, d).then(() => {
-              setCorrigindoId(null);
-              setAberto(false);
-            });
+            corrigirGuardado(corrigindoId, d)
+              .then(() => {
+                setCorrigindoId(null);
+                setAberto(false);
+              })
+              .catch((err) => toast.error(`Não foi enviado: ${err?.message || 'sem conexão'}`));
             return;
           }
           saveEntry(d, { onSuccess: () => setAberto(false) });
@@ -495,30 +499,22 @@ const UsageForm: React.FC<UsageFormProps> = ({
             )}
             {!item && motorizadas.find((m) => m.id === maquinaId)?.status === 'broken' && (
               <div className="tauze-field-hint" role="alert" style={{ color: '#b91c1c' }}>
-                Atenção: esta máquina está marcada como Quebrada/bloqueada (checklist reprovado ou
-                avaria). Confira antes de apontar o uso.
+                Esta máquina está Quebrada. Se foi reprovada no checklist, não recebe apontamento da
+                data da reprovação em diante até a ordem de serviço ser concluída ou alguém liberar.
               </div>
             )}
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Data</label>
-            <input
-              className="tauze-input"
-              type="date"
-              max={getTodayStr()}
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-            />
+            <DateInput max={getTodayStr()} value={data} onChange={(e) => setData(e.target.value)} />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
               {emKm ? 'Hodômetro' : 'Horímetro'} inicial (opcional)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={1}
               min="0"
-              step="0.1"
               placeholder={
                 leituraAtual ? `Leitura atual: ${leituraAtual.toLocaleString('pt-BR')}` : ''
               }
@@ -530,22 +526,18 @@ const UsageForm: React.FC<UsageFormProps> = ({
             <label className="tauze-label">
               {emKm ? 'Hodômetro' : 'Horímetro'} final (opcional)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={1}
               min="0"
-              step="0.1"
               value={medFim}
               onChange={(e) => setMedFim(e.target.value)}
             />
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Uso ({un})</label>
-            <input
-              className="tauze-input"
-              type="number"
+            <CampoNumero
+              casas={2}
               min="0"
-              step="0.5"
               placeholder={emKm ? 'Ex.: 80' : 'Ex.: 6,5'}
               value={
                 usoPeloMedidor !== null && usoPeloMedidor > 0
@@ -638,11 +630,9 @@ const UsageForm: React.FC<UsageFormProps> = ({
                 Custo por {emKm ? 'km' : 'hora'} (R$) — só se a máquina ainda não tem custo
                 calculado
               </label>
-              <input
-                className="tauze-input"
-                type="number"
+              <CampoNumero
+                casas={2}
                 min="0"
-                step="0.01"
                 placeholder="Deixe em branco para usar o custo da máquina"
                 value={custo}
                 onChange={(e) => setCusto(e.target.value)}

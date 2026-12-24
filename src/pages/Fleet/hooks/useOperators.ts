@@ -2,6 +2,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { listaComCache } from '../../../lib/listaComCache';
+import { listasFrotaCampo } from '../../../lib/listasFrotaCampo';
 
 export type SituacaoCNH = 'SEM_CNH' | 'VENCIDA' | 'VENCE_EM_BREVE' | 'VALIDA';
 
@@ -52,13 +54,12 @@ export const useOperators = () => {
   const { data: operadores = [], isLoading: loading } = useQuery({
     queryKey: ['frota_operadores', activeTenantId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('vw_frota_operadores')
-        .select('*')
-        .eq('tenant_id', activeTenantId)
-        .order('nome');
-      if (error) {
-        throw error;
+      const { data } = await listaComCache<Operador>(
+        listasFrotaCampo.operadores.chave(activeTenantId),
+        () => listasFrotaCampo.operadores.buscar(activeTenantId) as never
+      );
+      if (!data) {
+        throw new Error('Não foi possível carregar os operadores.');
       }
       // FRO-15: o custo/hora só volta para quem tem acesso ao Financeiro (o servidor decide)
       const { data: custos } = await supabase.rpc('frota_operadores_custos');
@@ -68,7 +69,7 @@ export const useOperators = () => {
           c.custo_hora,
         ])
       );
-      return ((data || []) as Operador[]).map((o) => ({
+      return data.map((o) => ({
         ...o,
         custo_hora: porId.get(o.id) ?? null,
       }));

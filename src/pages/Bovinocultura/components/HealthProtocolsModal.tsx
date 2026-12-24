@@ -737,7 +737,8 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         fontSize: '11px',
                         fontWeight: 800,
                         borderRadius: '8px',
-                        background: targetType === 'ANIMAL' ? 'white' : 'transparent',
+                        background: targetType === 'ANIMAL' ? 'hsl(var(--bg-card))' : 'transparent',
+                        color: 'hsl(var(--text-main))',
                         border: 'none',
                         cursor: 'pointer',
                       }}
@@ -753,7 +754,8 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         fontSize: '11px',
                         fontWeight: 800,
                         borderRadius: '8px',
-                        background: targetType === 'LOTE' ? 'white' : 'transparent',
+                        background: targetType === 'LOTE' ? 'hsl(var(--bg-card))' : 'transparent',
+                        color: 'hsl(var(--text-main))',
                         border: 'none',
                         cursor: 'pointer',
                       }}

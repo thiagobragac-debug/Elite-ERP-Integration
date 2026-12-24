@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { RENDIMENTO_CARCACA_PADRAO, QUEBRA_JEJUM_PCT_PADRAO } from '../../constants/livestock';
 import { AJUSTE_COCHO_PADRAO } from '../../utils/cocho';
 
@@ -108,6 +109,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     frotaChecklistBloqueia: 1,
     vendaVivaCarenciaBloqueia: 0,
     frotaBloqueiaCnhVencida: 0,
+    frotaKmDiaMax: 1200,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -173,6 +175,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
           vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
           frotaBloqueiaCnhVencida: configBovinocultura.frotaBloqueiaCnhVencida ?? 0,
+          frotaKmDiaMax: configBovinocultura.frotaKmDiaMax ?? 1200,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -670,6 +673,38 @@ export const BovinoculturaSettingsTab: React.FC<{
               }}
             >
               Vale para o operador cadastrado na Frota com a validade da CNH informada.
+            </span>
+          </div>
+        </div>
+
+        {/* Frota: leitura do hodômetro fora do possível (Lote 9, FRO-02) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Máximo que um veículo roda por dia (km)</label>
+            <CampoNumero
+              casas={0}
+              min={100}
+              max={5000}
+              value={formData.frotaKmDiaMax}
+              onChange={(e) => setFormData({ ...formData, frotaKmDiaMax: Number(e.target.value) })}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Leitura de hodômetro acima disso, contando os dias desde a última, só entra com
+              motivo. Para horímetro o limite é de 24 horas por dia.
             </span>
           </div>
         </div>

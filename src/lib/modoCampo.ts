@@ -8,6 +8,7 @@ import { supabase } from './supabase';
 import { fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import { listasFrotaCampo } from './listasFrotaCampo';
 import { chaveCochoDia } from './cochoOffline';
 import { hojeBrasilia } from '../utils/date';
 import {
@@ -283,6 +284,39 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       quantidade: 0,
       erro: String((e as Error)?.message ?? e),
     });
+  }
+
+  // 3c) Frota no campo: abastecer, apontar uso, avisar defeito e checklist (FRO-03)
+  const fr = 'Frota no campo';
+  const escopoFrota = isGlobalMode ? 'global' : farmId;
+  const L = listasFrotaCampo;
+  out.push(
+    await baixar(fr, 'Máquinas', L.maquinas.chave(t, escopoFrota), () =>
+      L.maquinas.buscar(t, applyFarmFilter)
+    ),
+    await baixar(fr, 'Lotes', L.lotes.chave(t, escopoFrota), () =>
+      L.lotes.buscar(t, applyFarmFilter)
+    ),
+    await baixar(fr, 'Pastos', L.pastos.chave(t, escopoFrota), () =>
+      L.pastos.buscar(t, applyFarmFilter)
+    ),
+    await baixar(fr, 'Operadores', L.operadores.chave(t), () => L.operadores.buscar(t)),
+    await baixar(fr, 'Modelos de checklist', L.checklistModelos.chave(t), () =>
+      L.checklistModelos.buscar(t)
+    ),
+    await baixar(fr, 'Tanques', L.tanques.chave(t, farmId), () =>
+      L.tanques.buscar(t, applyFarmFilter)
+    )
+  );
+  const tanques = (await cacheGet<{ id: string; nome: string }[]>(L.tanques.chave(t, farmId)))
+    ?.data;
+  for (const tq of tanques ?? []) {
+    out.push(
+      // eslint-disable-next-line no-await-in-loop
+      await baixar(fr, `Combustível · ${tq.nome}`, L.combustiveis.chave(t, tq.id), () =>
+        L.combustiveis.buscar(t, tq.id)
+      )
+    );
   }
 
   // Nascimento: fazenda e raça são obrigatórias no cadastro do animal

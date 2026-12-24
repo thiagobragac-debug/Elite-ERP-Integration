@@ -4,6 +4,7 @@ import { formatarNumeroCampo, lerNumeroDigitado, numeroBr } from './numeroDigita
 describe('numeroBr (campo de texto livre)', () => {
   it.each([
     ['5.000', 5000],
+    ['1.250,00', 1250],
     ['5.000,00', 5000],
     ['1.250,50', 1250.5],
     ['R$ 90.000', 90000],

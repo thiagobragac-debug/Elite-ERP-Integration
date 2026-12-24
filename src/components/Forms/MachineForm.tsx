@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { usePermissions } from '../../hooks/usePermissions';
 import { z } from 'zod';
@@ -154,6 +154,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     isEditMode: !!initialData,
   });
 
+  /** o cadastro como estava ao abrir a edição */
+  const gravadoRef = useRef<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(false);
   // FRO-24: com OS aberta a máquina não volta a Operacional pela edição do cadastro.
   const [osAberta, setOsAberta] = useState(false);
@@ -267,7 +269,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     }
 
     if (initialData) {
-      setFormData({
+      const gravado = {
         nome: initialData.nome || '',
         patrimonio: initialData.patrimonio || '',
         marca: initialData.marca || '',
@@ -276,18 +278,19 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         horimetro_inicial: initialData.horimetro_atual?.toString() || '0',
         quilometragem_inicial: initialData.quilometragem_atual?.toString() || '0',
         placa: initialData.placa || '',
-        ano_fabricacao: initialData.ano?.toString() || new Date().getFullYear().toString(),
-        ano_modelo: initialData.ano_modelo?.toString() || new Date().getFullYear().toString(),
+        // na edição, o que está vazio no cadastro abre vazio: um padrão aqui seria gravado como verdade
+        ano_fabricacao: initialData.ano?.toString() || '',
+        ano_modelo: initialData.ano_modelo?.toString() || '',
         status: initialData.status || 'active',
         classe: initialData.classe || 'OUTRO',
         chassi: initialData.chassi || '',
-        combustivel: initialData.combustivel || 'Diesel',
+        combustivel: initialData.combustivel || '',
         capacidade_tanque: initialData.capacidade_tanque?.toString() || '',
         valor_compra: initialData.valor_compra?.toString() || '',
         aluguel_mensal: initialData.aluguel_mensal?.toString() || '',
         garantia_ate: initialData.garantia_ate?.toString() || '',
         garantia_obs: initialData.garantia_obs?.toString() || '',
-        taxa_juros_aa: initialData.taxa_juros_aa?.toString() || '6',
+        taxa_juros_aa: initialData.taxa_juros_aa?.toString() || '',
         data_aquisicao: initialData.data_aquisicao || '',
         medidor_aquisicao: initialData.medidor_aquisicao
           ? String(initialData.medidor_aquisicao)
@@ -296,7 +299,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         valor_residual_pct: initialData.valor_residual_pct?.toString() || '',
         potencia: initialData.potencia?.toString() || '',
         peso_operacional: initialData.peso_operacional?.toString() || '',
-        intervalo_revisao: initialData.intervalo_revisao?.toString() || '250',
+        intervalo_revisao: initialData.intervalo_revisao?.toString() || '',
         consumo_estimado: initialData.consumo_estimado?.toString() || '',
         custo_hora_referencia: initialData.custo_hora_referencia?.toString() || '',
         consumo_alerta_atencao_pct: initialData.consumo_alerta_atencao_pct?.toString() || '',
@@ -309,7 +312,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         propriedade: initialData.propriedade || 'Próprio',
         telemetry_id: initialData.telemetry_id || '',
         telemetry_provider: initialData.telemetry_provider || 'Nenhum',
-      });
+      };
+      gravadoRef.current = gravado;
+      setFormData(gravado);
     }
   }, [initialData, isOpen, actionId]);
 
@@ -319,25 +324,27 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     const schema = getMachineSchema(formData.unidade_medida, formData.classe === 'IMPLEMENTO');
     const parsed = schema.safeParse(formData);
 
-    if (!parsed.success) {
-      const issues = parsed.error?.issues || (parsed.error as any)?.errors;
-      if (issues && issues.length > 0) {
-        toast.error(
-          <div>
-            <strong style={{ display: 'block', marginBottom: '4px' }}>
-              Verifique os campos obrigatórios:
-            </strong>
-            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', lineHeight: '1.4' }}>
-              {issues.map((err: any, idx: number) => (
-                <li key={idx}>{err.message}</li>
-              ))}
-            </ul>
-          </div>,
-          { duration: 6000 }
-        );
-      } else {
-        showValidationAlert('Preencha todos os campos obrigatórios.');
-      }
+    // máquina importada sem marca, placa ou chassi: não trava a edição do que já estava faltando
+    const jaEstavaAssim = (campo: string) =>
+      !!initialData &&
+      campo !== 'unidade_id' &&
+      (formData as Record<string, unknown>)[campo] === gravadoRef.current?.[campo];
+    const issues = (parsed.error?.issues ?? []).filter((i) => !jaEstavaAssim(String(i.path[0])));
+
+    if (issues.length > 0) {
+      toast.error(
+        <div>
+          <strong style={{ display: 'block', marginBottom: '4px' }}>
+            Verifique os campos obrigatórios:
+          </strong>
+          <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', lineHeight: '1.4' }}>
+            {issues.map((err: any, idx: number) => (
+              <li key={idx}>{err.message}</li>
+            ))}
+          </ul>
+        </div>,
+        { duration: 6000 }
+      );
       return;
     }
 
@@ -628,6 +635,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               value={formData.combustivel}
               onChange={(val: any) => setFormData({ ...formData, combustivel: val })}
               options={[
+                ...(formData.combustivel ? [] : [{ value: '', label: 'Não informado' }]),
                 { value: 'Diesel', label: 'Diesel' },
                 { value: 'Diesel S10', label: 'Diesel S10' },
                 { value: 'Gasolina', label: 'Gasolina' },
@@ -676,8 +684,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 gridTemplateColumns: 'repeat(2, 1fr)',
                 height: '42px',
                 padding: '4px',
-                background: 'var(--bg-card-hover, #f8fafc)',
-                border: '1px solid var(--border-color, #e2e8f0)',
+                background: 'hsl(var(--bg-main))',
+                border: '1px solid hsl(var(--border))',
                 borderRadius: '8px',
                 marginTop: '0',
               }}
@@ -712,14 +720,15 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                     boxSizing: 'border-box',
-                    background: formData.unidade_medida === t ? 'white' : 'transparent',
+                    background:
+                      formData.unidade_medida === t ? 'hsl(var(--bg-card))' : 'transparent',
                     boxShadow: formData.unidade_medida === t ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                     borderRadius: '6px',
                     cursor: initialData ? 'not-allowed' : 'pointer',
                     color:
                       formData.unidade_medida === t
-                        ? 'var(--text-primary, #0f172a)'
-                        : 'var(--text-muted, #64748b)',
+                        ? 'hsl(var(--text-main))'
+                        : 'hsl(var(--text-muted))',
                     transition: 'all 0.2s ease',
                   }}
                 >
@@ -928,6 +937,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               step="0.1"
               min="0"
               max="100"
+              placeholder="Padrão: 6"
               value={formData.taxa_juros_aa}
               onChange={(e) => setFormData({ ...formData, taxa_juros_aa: e.target.value })}
             />

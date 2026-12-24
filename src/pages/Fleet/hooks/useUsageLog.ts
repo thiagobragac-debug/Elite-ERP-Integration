@@ -2,13 +2,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { criarFilaOffline, deveGuardarNaFila, lancarSeErro, novoId } from '../utils/filaOffline';
+import { deveGuardarNaFila, novoId } from '../utils/filaOffline';
+import { enviarApontamento, filaApontamentosOffline } from '../utils/filasFrota';
+import { motivoDaLeitura } from '../utils/leituraMedidor';
+import { listaComCache } from '../../../lib/listaComCache';
+import { listasFrotaCampo } from '../../../lib/listasFrotaCampo';
 import { useFilaPendencias } from './useFilaPendencias';
-
-/** Mesma chave do armazenamento antigo: o que já estava guardado no aparelho continua valendo. */
-export const filaApontamentosOffline = criarFilaOffline<Record<string, unknown> & { id: string }>(
-  'frota_apontamentos_fila'
-);
 
 export interface Apontamento {
   id: string;
@@ -145,35 +144,24 @@ export const useUsageLog = () => {
   const { data: opcoes } = useQuery({
     queryKey: ['frota_apontamento_opcoes', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let m = supabase
-        .from('maquinas')
-        .select(
-          'id, nome, tipo, classe, tipo_medidor, status, horimetro_atual, quilometragem_atual'
-        )
-        .eq('tenant_id', activeTenantId)
-        .neq('status', 'inactive')
-        .order('nome');
-      m = applyFarmFilter(m);
-      let p = supabase
-        .from('pastos')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .order('nome');
-      p = applyFarmFilter(p);
-      let l = supabase
-        .from('lotes')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId)
-        .order('nome');
-      l = applyFarmFilter(l);
-      const [mr, pr, lr] = await Promise.all([m, p, l]);
+      // cópia no aparelho: sem lote e pasto na lista, o trato não podia ser apontado sem sinal
+      const escopo = isGlobalMode ? 'global' : activeFarmId;
+      const ler = async (lista: 'maquinas' | 'pastos' | 'lotes') =>
+        (
+          await listaComCache<any>(
+            listasFrotaCampo[lista].chave(activeTenantId, escopo),
+            () => listasFrotaCampo[lista].buscar(activeTenantId, applyFarmFilter) as never
+          )
+        ).data || [];
+      const [maquinas, pastos, lotes] = await Promise.all([
+        ler('maquinas'),
+        ler('pastos'),
+        ler('lotes'),
+      ]);
       return {
-        maquinas: mr.data || [],
-        pastos: pr.data || [],
-        lotes: (lr.data || []).filter(
-          (x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'
-        ),
+        maquinas,
+        pastos,
+        lotes: lotes.filter((x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'),
       };
     },
     enabled: habilitado,
@@ -191,9 +179,7 @@ export const useUsageLog = () => {
     fila: filaApontamentosOffline,
     tenantId: activeTenantId,
     rotulo: 'apontamentos',
-    enviar: async (registro) => {
-      lancarSeErro(await supabase.from('frota_apontamentos').insert([registro]));
-    },
+    enviar: enviarApontamento,
     aoEntregar: () => {
       queryClient.invalidateQueries({ queryKey: ['frota_apontamentos'] });
       queryClient.invalidateQueries({ queryKey: ['frota_rateio'] });
@@ -201,9 +187,21 @@ export const useUsageLog = () => {
     },
   });
 
+  const motivo = (d: DadosApontamento) =>
+    motivoDaLeitura({
+      maquinaId: d.maquina_id,
+      data: d.data,
+      leitura: d.medidor_final,
+      uso: d.uso,
+      registroId: d.id,
+      maquina: opcoes?.maquinas.find((m) => m.id === d.maquina_id),
+    });
+
   const saveMutation = useMutation({
     mutationFn: async (d: DadosApontamento) => {
+      const leituraMotivo = await motivo(d);
       const campos = {
+        ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         data: d.data,
         uso: d.uso,
         atividade: d.atividade.trim(),
@@ -236,7 +234,7 @@ export const useUsageLog = () => {
           : {}),
       };
       try {
-        lancarSeErro(await supabase.from('frota_apontamentos').insert([registro]));
+        await enviarApontamento(registro);
         return 'enviado' as const;
       } catch (err: any) {
         // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho (o que foi digitado não se perde).
@@ -290,7 +288,9 @@ export const useUsageLog = () => {
     fila,
     /** Corrige um apontamento guardado (recusado) e reenvia com o mesmo id. */
     corrigirGuardado: async (id: string, d: DadosApontamento & { maquina_id: string }) => {
+      const leituraMotivo = await motivo(d);
       fila.guardar({
+        ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         data: d.data,
         uso: d.uso,
         atividade: d.atividade.trim(),

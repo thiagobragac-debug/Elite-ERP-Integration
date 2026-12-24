@@ -60,6 +60,8 @@ export const MaintenanceManagement: React.FC = () => {
     maxCost: 1000000,
   });
 
+  // as OS que pedem ação cabem todas no quadro; o histórico cresce sem fim e vem em páginas
+  const quadroCompleto = viewMode === 'kanban' && activeTab !== 'HISTORY';
   const {
     orders,
     ordensIndicadores,
@@ -78,7 +80,7 @@ export const MaintenanceManagement: React.FC = () => {
     isClosing,
     generatePayable,
     isGeneratingPayable,
-  } = useMaintenanceData(filterValues, activeTab, searchTerm);
+  } = useMaintenanceData(filterValues, activeTab, searchTerm, quadroCompleto);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
@@ -204,6 +206,7 @@ export const MaintenanceManagement: React.FC = () => {
     closeOrder(
       {
         id: data.orderId,
+        maquina_id: closingOrder?.maquina_id,
         custo_pecas_externas: data.custoPecasExternas,
         custo_mao_obra: data.custoMaoObra,
         mao_obra_propria_horas: data.maoObraPropriaHoras,
@@ -372,22 +375,36 @@ export const MaintenanceManagement: React.FC = () => {
             podeExcluir={podeExcluir}
           />
         ) : viewMode === 'kanban' ? (
-          <MaintenanceKanban
-            orders={orders}
-            searchTerm={searchTerm}
-            onUpdateStatus={updateStatus}
-            onOpenClosingPanel={(o) => {
-              setClosingOrder(o);
-              setIsClosingPanelOpen(true);
-            }}
-            onViewDetails={handleViewDetails}
-            onGeneratePayable={podeGerarTitulo ? setPayableOrder : undefined}
-            onEdit={handleOpenEdit}
-            onDelete={handleDelete}
-            podeEscrever={podeEscrever}
-            podeExcluir={podeExcluir}
-            isUpdatingStatus={isUpdatingStatus}
-          />
+          <>
+            <MaintenanceKanban
+              orders={orders}
+              searchTerm={searchTerm}
+              onUpdateStatus={updateStatus}
+              onOpenClosingPanel={(o) => {
+                setClosingOrder(o);
+                setIsClosingPanelOpen(true);
+              }}
+              onViewDetails={handleViewDetails}
+              onGeneratePayable={podeGerarTitulo ? setPayableOrder : undefined}
+              onEdit={handleOpenEdit}
+              onDelete={handleDelete}
+              podeEscrever={podeEscrever}
+              podeExcluir={podeExcluir}
+              isUpdatingStatus={isUpdatingStatus}
+            />
+            {!quadroCompleto && (
+              <ModernTable
+                onlyPagination
+                data={orders}
+                columns={[]}
+                totalCount={totalCount}
+                currentPage={page}
+                onPageChange={setPage}
+                itemsPerPage={pageSize}
+                loading={loading}
+              />
+            )}
+          </>
         ) : (
           <ModernTable
             data={orders}

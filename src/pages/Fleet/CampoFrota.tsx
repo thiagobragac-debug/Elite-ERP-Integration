@@ -3,11 +3,11 @@ import { confirmar } from '../../lib/dialogos';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fuel, Gauge, Timer } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CampoNumero } from '../../components/Form/CampoNumero';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { getTodayStr } from '../../utils/date';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { useMaquinasOpcoes } from './hooks/useFleetControls';
 import { useUsageLog } from './hooks/useUsageLog';
@@ -15,15 +15,15 @@ import { useOperators } from './hooks/useOperators';
 import { DefeitoCampo } from './components/DefeitoCampo';
 import { LeitorCodigoBarras } from '../../components/Forms/LeitorCodigoBarras';
 import { maquinaPeloCodigo } from './utils/maquinaPorCodigo';
-import { criarFilaOffline, deveGuardarNaFila, novoId } from './utils/filaOffline';
-
-/** Mesma fila e mesma chave do abastecimento da escritório: o que sair daqui aparece nas pendências de lá. */
-const filaAbastecimento = criarFilaOffline<{
-  id: string;
-  rpc: 'registrar_abastecimento' | 'registrar_abastecimento_com_titulo';
-  payload: Record<string, any>;
-  maquina_nome: string;
-}>('frota_abastecimento_fila');
+import { deveGuardarNaFila, novoId } from './utils/filaOffline';
+import { enviarAbastecimento, filaAbastecimento } from './utils/filasFrota';
+import { motivoDaLeitura } from './utils/leituraMedidor';
+import { useFilaPendencias } from './hooks/useFilaPendencias';
+import { PendenciasAparelho } from './components/PendenciasAparelho';
+import { CorrigirAbastecimentoGuardado } from './components/CorrigirAbastecimentoGuardado';
+import { formatarMedidor, medidorAtual, unidadeMedidor, usaKm } from '../../utils/manutencaoFrota';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { listasFrotaCampo } from '../../lib/listasFrotaCampo';
 
 const ATIVIDADES = ['Roçada', 'Adubação', 'Plantio', 'Transporte', 'Trato de gado', 'Manutenção'];
 
@@ -58,9 +58,10 @@ export const CampoFrota: React.FC = () => {
   const queryClient = useQueryClient();
   const { motorizadas } = useMaquinasOpcoes();
   const { operadores } = useOperators();
-  const { saveEntry, isSaving, opcoes } = useUsageLog();
+  const { saveEntry, isSaving, opcoes, fila: filaUso } = useUsageLog();
+  const navigate = useNavigate();
   // destino no formato "lote:<id>" ou "pasto:<id>", lembrado no aparelho
-  const [destino, setDestino] = useState(lembrar('destino'));
+  const [destinoLembrado, setDestino] = useState(lembrar('destino'));
   const [modo, setModo] = useState<Modo>('menu');
   const [params] = useSearchParams();
   // QR da máquina abre esta tela já com a máquina escolhida
@@ -68,11 +69,15 @@ export const CampoFrota: React.FC = () => {
   const [litros, setLitros] = useState('');
   const [leitura, setLeitura] = useState('');
   const [cheio, setCheio] = useState(false);
-  const [tanque, setTanque] = useState(lembrar('tanque'));
+  const [tanqueLembrado, setTanque] = useState(lembrar('tanque'));
   const [produto, setProduto] = useState(lembrar('produto'));
   const [responsavel, setResponsavel] = useState(lembrar('responsavel'));
   const [atividade, setAtividade] = useState(ATIVIDADES[0]);
   const [horas, setHoras] = useState('');
+  // veículo: hodômetro na saída e na chegada (opcional; no lugar dos quilômetros rodados)
+  const [saida, setSaida] = useState('');
+  const [chegada, setChegada] = useState('');
+  const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   const { data: tanques = [] } = useQuery({
@@ -80,31 +85,23 @@ export const CampoFrota: React.FC = () => {
     enabled: !!activeTenantId && modo === 'abastecer',
     queryFn: async () => {
       const res = await listaComCache<{ id: string; nome: string }>(
-        chaveListaCampo('campo_tanques', activeTenantId, activeFarmId),
-        await applyFarmFilter(
-          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
-        )
-          .eq('status', 'ativo')
-          .is('deleted_at', null)
-          .eq('tipo', 'Tanque')
+        listasFrotaCampo.tanques.chave(activeTenantId, activeFarmId),
+        () => listasFrotaCampo.tanques.buscar(activeTenantId, applyFarmFilter)
       );
       return res.data || [];
     },
   });
+
+  // o tanque lembrado pode ser de outra fazenda: sem aparecer na lista, não vale
+  const tanque = tanques.some((t) => t.id === tanqueLembrado) ? tanqueLembrado : '';
 
   const { data: produtos = [] } = useQuery({
     queryKey: ['campo_produtos_tanque', activeTenantId, tanque],
     enabled: !!activeTenantId && !!tanque && modo === 'abastecer',
     queryFn: async () => {
       const res = await listaComCache<any>(
-        chaveListaCampo('campo_produtos_tanque', activeTenantId, tanque),
-        () =>
-          supabase
-            .from('saldos_estoque')
-            .select('produto_id, quantidade, produtos(nome, custo_medio)')
-            .eq('tenant_id', activeTenantId)
-            .eq('deposito_id', tanque)
-            .gt('quantidade', 0)
+        listasFrotaCampo.combustiveis.chave(activeTenantId, tanque),
+        () => listasFrotaCampo.combustiveis.buscar(activeTenantId, tanque) as never
       );
       return (res.data || []).map((r: any) => ({
         id: r.produto_id as string,
@@ -124,23 +121,51 @@ export const CampoFrota: React.FC = () => {
         () =>
           supabase
             .from('maquinas')
-            .select('horimetro_atual, quilometragem_atual, tipo_medidor, fazenda_id, nome')
+            .select('horimetro_atual, quilometragem_atual, tipo_medidor, fazenda_id, nome, status')
             .eq('id', maquina)
       );
       return data?.[0] ?? null;
     },
   });
-  const emKm = /od[oô]metro|km/i.test(ultima?.tipo_medidor || '');
-  const leituraAtual = emKm ? ultima?.quilometragem_atual : ultima?.horimetro_atual;
+  // sem sinal, a leitura da máquina pode não estar guardada: vale a da lista (o caminhão continua em km)
+  const maq = ultima ?? motorizadas.find((m) => m.id === maquina) ?? null;
+  const emKm = usaKm(maq?.tipo_medidor);
+  const leituraAtual = maq ? medidorAtual(maq) : 0;
+  const textoLeitura = formatarMedidor(leituraAtual, unidadeMedidor(maq));
+
+  const fila = useFilaPendencias({
+    fila: filaAbastecimento,
+    tenantId: activeTenantId,
+    rotulo: 'abastecimentos',
+    enviar: enviarAbastecimento,
+    aoEntregar: () => {
+      queryClient.invalidateQueries({ queryKey: ['fuel_logs'] });
+      queryClient.invalidateQueries({ queryKey: ['frota_maquinas_opcoes'] });
+      queryClient.invalidateQueries({ queryKey: ['campo_leitura'] });
+    },
+  });
 
   // se só há um combustível no tanque, já vem escolhido
-  const produtoEfetivo = produtos.length === 1 ? produtos[0].id : produto;
+  const produtoEfetivo =
+    produtos.length === 1 ? produtos[0].id : produtos.some((p) => p.id === produto) ? produto : '';
+  // idem para o lote ou pasto lembrado: encerrado ou de outra fazenda, não vale
+  const [tipoLembrado, idLembrado] = destinoLembrado.split(':');
+  const destino = (tipoLembrado === 'lote' ? opcoes.lotes : opcoes.pastos).some(
+    (x: any) => x.id === idLembrado
+  )
+    ? destinoLembrado
+    : '';
 
-  const opcoesMaquina = useMemo(
-    () =>
-      motorizadas.map((m) => ({ id: m.id, rotulo: m.placa ? `${m.nome} (${m.placa})` : m.nome })),
-    [motorizadas]
-  );
+  const opcoesMaquina = useMemo(() => {
+    const lista = motorizadas.map((m) => ({
+      id: m.id,
+      rotulo: m.placa ? `${m.nome} (${m.placa})` : m.nome,
+    }));
+    // o QR pode abrir uma máquina de outra fazenda: ela aparece escolhida, não em branco
+    return maquina && ultima?.nome && !lista.some((m) => m.id === maquina)
+      ? [{ id: maquina, rotulo: ultima.nome as string }, ...lista]
+      : lista;
+  }, [motorizadas, maquina, ultima]);
 
   const abastecer = async () => {
     const l = Number(litros);
@@ -150,21 +175,21 @@ export const CampoFrota: React.FC = () => {
     }
     // FRO-16: sem leitura não há custo por hora, depreciação nem plano preventivo.
     if (leitura === '') {
-      toast.error(`Informe a leitura do ${emKm ? 'odômetro' : 'horímetro'}.`);
+      toast.error(`Informe a leitura do ${emKm ? 'hodômetro' : 'horímetro'}.`);
       return;
     }
     if (Number(leitura) < 0) {
       toast.error('A leitura não pode ser negativa.');
       return;
     }
-    const fazenda = ultima?.fazenda_id || activeFarmId;
+    const fazenda = maq?.fazenda_id || activeFarmId;
     if (!fazenda || !activeTenantId) {
       toast.error('Não foi possível identificar a fazenda da máquina.');
       return;
     }
     const custo = produtos.find((p) => p.id === produtoEfetivo)?.custo || 0;
     const id = novoId();
-    const payload = {
+    const payload: Record<string, any> = {
       id,
       tenant_id: activeTenantId,
       fazenda_id: fazenda,
@@ -182,6 +207,15 @@ export const CampoFrota: React.FC = () => {
     };
     setEnviando(true);
     try {
+      const motivo = await motivoDaLeitura({
+        maquinaId: maquina,
+        data: payload.data,
+        leitura: Number(leitura),
+        maquina: maq,
+      });
+      if (motivo) {
+        payload.leitura_motivo = motivo;
+      }
       lembrar('tanque', tanque);
       lembrar('produto', produtoEfetivo);
       lembrar('responsavel', responsavel);
@@ -197,13 +231,15 @@ export const CampoFrota: React.FC = () => {
       }
       if (error) {
         if (deveGuardarNaFila(Object.assign(error, { status }))) {
-          filaAbastecimento.enfileirar(activeTenantId, {
+          fila.guardar({
             id,
             rpc: 'registrar_abastecimento',
             payload,
-            maquina_nome: ultima?.nome || 'Máquina',
+            maquina_nome: maq?.nome || 'Máquina',
           });
-          toast.success('Sem sinal: abastecimento guardado no aparelho. Envie em Abastecimentos.');
+          toast.success(
+            'Sem sinal: abastecimento guardado no aparelho. Ele sobe sozinho quando o sinal voltar.'
+          );
           // Sem limpar, o próximo já vinha com os litros deste e saía repetido.
           setLitros('');
           setLeitura('');
@@ -217,14 +253,15 @@ export const CampoFrota: React.FC = () => {
         throw new Error((data as any).error || 'Erro ao registrar abastecimento');
       }
       toast.success('Abastecimento registrado.');
-      queryClient.invalidateQueries({ queryKey: ['abastecimentos'] });
+      queryClient.invalidateQueries({ queryKey: ['fuel_logs'] });
+      queryClient.invalidateQueries({ queryKey: ['campo_leitura'] });
       queryClient.invalidateQueries({ queryKey: ['frota_maquinas_opcoes'] });
       setLitros('');
       setLeitura('');
       setCheio(false);
       setModo('menu');
     } catch (err: any) {
-      toast.error(String(err?.message || 'Não foi possível registrar o abastecimento.'));
+      toast.error(`Abastecimento não registrado: ${traduzErroEstoque(err?.message)}`);
     } finally {
       setEnviando(false);
     }
@@ -239,9 +276,24 @@ export const CampoFrota: React.FC = () => {
   };
 
   const apontar = () => {
-    const h = Number(horas);
+    const comMedidor = emKm && saida !== '' && chegada !== '';
+    if (emKm && (saida === '') !== (chegada === '')) {
+      toast.error('Informe o hodômetro na saída e na chegada, ou só os quilômetros rodados.');
+      return;
+    }
+    if (comMedidor && !(Number(chegada) > Number(saida))) {
+      toast.error('O hodômetro na chegada precisa ser maior que o da saída.');
+      return;
+    }
+    const h = comMedidor ? Number(chegada) - Number(saida) : Number(horas);
     if (!maquina || !(h > 0)) {
-      toast.error('Escolha a máquina e informe as horas trabalhadas.');
+      toast.error(
+        `Escolha a máquina e informe ${emKm ? 'os quilômetros rodados' : 'as horas trabalhadas'}.`
+      );
+      return;
+    }
+    if (!emKm && h > 24) {
+      toast.error('Um dia tem no máximo 24 horas.');
       return;
     }
     const [tipoDestino, idDestino] = destino.split(':');
@@ -257,6 +309,8 @@ export const CampoFrota: React.FC = () => {
         maquina_id: maquina,
         data: getTodayStr(),
         uso: h,
+        medidor_inicial: comMedidor ? Number(saida) : null,
+        medidor_final: comMedidor ? Number(chegada) : null,
         atividade,
         pasto_id: tipoDestino === 'pasto' ? idDestino : null,
         lote_id: tipoDestino === 'lote' ? idDestino : null,
@@ -266,6 +320,8 @@ export const CampoFrota: React.FC = () => {
       {
         onSuccess: () => {
           setHoras('');
+          setSaida('');
+          setChegada('');
           setModo('menu');
         },
       }
@@ -290,7 +346,14 @@ export const CampoFrota: React.FC = () => {
           className="tauze-input"
           style={{ minHeight: 52, fontSize: 18 }}
           value={maquina}
-          onChange={(e) => setMaquina(e.target.value)}
+          onChange={(e) => {
+            setMaquina(e.target.value);
+            // leitura e uso digitados eram da outra máquina
+            setLeitura('');
+            setHoras('');
+            setSaida('');
+            setChegada('');
+          }}
         >
           <option value="">Escolha...</option>
           {opcoesMaquina.map((m) => (
@@ -300,6 +363,12 @@ export const CampoFrota: React.FC = () => {
           ))}
         </select>
       </label>
+      {maq?.status === 'broken' && (
+        <div role="alert" style={{ marginTop: 8, color: '#b91c1c', fontWeight: 700 }}>
+          Esta máquina está quebrada ou foi reprovada no checklist. Não opere antes de alguém
+          liberar.
+        </div>
+      )}
       <span style={{ display: 'block', marginTop: 8 }}>
         <LeitorCodigoBarras
           onCodigo={lerQr}
@@ -321,12 +390,56 @@ export const CampoFrota: React.FC = () => {
       </datalist>
       <h2 style={{ marginTop: 0 }}>Frota no campo</h2>
       {modo === 'menu' && (
+        <>
+          <PendenciasAparelho
+            rotulo="abastecimento(s)"
+            linhas={fila.itens.map((i) => ({
+              id: i.id,
+              titulo: `${i.registro.maquina_nome} · abastecimento`,
+              detalhe: formatDateBR(String(i.registro.payload.data)),
+              guardadoEm: i.guardadoEm,
+              recusado: i.situacao === 'RECUSADO',
+              motivo: i.ultimoErro,
+              tentativas: i.tentativas,
+            }))}
+            onReenviar={(id) => (id ? fila.reenviarUm(id) : fila.enviarTudo())}
+            onDescartar={fila.descartar}
+            onCorrigir={setCorrigindoId}
+          />
+          <PendenciasAparelho
+            rotulo="apontamento(s)"
+            linhas={filaUso.itens.map((i) => ({
+              id: i.id,
+              titulo: `${motorizadas.find((m) => m.id === i.registro.maquina_id)?.nome || 'Máquina'} · ${String(i.registro.atividade || '')}`,
+              detalhe: formatDateBR(String(i.registro.data)),
+              guardadoEm: i.guardadoEm,
+              recusado: i.situacao === 'RECUSADO',
+              motivo: i.ultimoErro,
+              tentativas: i.tentativas,
+            }))}
+            onReenviar={(id) => (id ? filaUso.reenviarUm(id) : filaUso.enviarTudo())}
+            onDescartar={filaUso.descartar}
+            onCorrigir={() => navigate('/frota/maquina?aba=uso')}
+          />
+          <CorrigirAbastecimentoGuardado
+            key={corrigindoId || 'nenhum'}
+            item={fila.itens.find((i) => i.id === corrigindoId) || null}
+            onClose={() => setCorrigindoId(null)}
+            onSalvar={async (registro) => {
+              fila.guardar(registro);
+              await fila.reenviarUm(registro.id);
+              setCorrigindoId(null);
+            }}
+          />
+        </>
+      )}
+      {modo === 'menu' && (
         <div style={{ display: 'grid', gap: 12 }}>
           <button className="primary-btn" style={grande} onClick={() => setModo('abastecer')}>
             <Fuel size={22} /> Abastecer
           </button>
           <button className="primary-btn" style={grande} onClick={() => setModo('apontar')}>
-            <Timer size={22} /> Apontar horas
+            <Timer size={22} /> Apontar uso da máquina
           </button>
           <button className="glass-btn secondary" style={grande} onClick={() => setModo('defeito')}>
             Avisar defeito ou quebra
@@ -400,8 +513,8 @@ export const CampoFrota: React.FC = () => {
           </label>
           <label style={{ display: 'block', marginBottom: 12 }}>
             <span className="tauze-label">
-              {emKm ? 'Odômetro (km)' : 'Horímetro (h)'}
-              {leituraAtual != null ? ` — última leitura: ${leituraAtual}` : ''}
+              {emKm ? 'Hodômetro (km)' : 'Horímetro (h)'}
+              {leituraAtual > 0 ? `, última leitura: ${textoLeitura}` : ''}
             </span>
             <CampoNumero
               casas={1}
@@ -480,14 +593,44 @@ export const CampoFrota: React.FC = () => {
               </optgroup>
             </select>
           </label>
+          {emKm && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {(
+                [
+                  ['Hodômetro na saída', saida, setSaida],
+                  ['Hodômetro na chegada', chegada, setChegada],
+                ] as const
+              ).map(([rotulo, valor, mudar]) => (
+                <label key={rotulo} style={{ display: 'block', marginBottom: 12 }}>
+                  <span className="tauze-label">{rotulo}</span>
+                  <CampoNumero
+                    casas={1}
+                    className="tauze-input"
+                    style={{ minHeight: 52, fontSize: 22 }}
+                    min="0"
+                    placeholder={leituraAtual > 0 ? textoLeitura : ''}
+                    value={valor}
+                    onChange={(e) => mudar(e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
           <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">Horas trabalhadas</span>
+            <span className="tauze-label">
+              {emKm ? 'Ou só os quilômetros rodados' : 'Horas trabalhadas'}
+            </span>
             <CampoNumero
               casas={1}
               className="tauze-input"
               style={{ minHeight: 52, fontSize: 22 }}
               min="0"
-              value={horas}
+              disabled={emKm && saida !== '' && chegada !== ''}
+              value={
+                emKm && saida !== '' && chegada !== ''
+                  ? Math.max(Number(chegada) - Number(saida), 0)
+                  : horas
+              }
               onChange={(e) => setHoras(e.target.value)}
             />
           </label>
