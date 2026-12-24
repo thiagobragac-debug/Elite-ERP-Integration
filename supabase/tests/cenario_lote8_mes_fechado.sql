@@ -107,12 +107,17 @@ BEGIN
     EXCEPTION WHEN OTHERS THEN IF SQLERRM <> 'ZZVOLTA' THEN msg := 'recusou: ' || left(SQLERRM, 170); END IF; END;
     INSERT INTO zz(x) VALUES (CASE WHEN msg LIKE '*** %' OR msg IS NULL THEN 'FALHA ' ELSE 'OK    ' END || r.n || ' ' || r.nome || ' -> ' || coalesce(left(msg, 60), 'NULO'));
   END LOOP;
+  -- O DRE arredonda cada grupo em centavos: com outro consumo no mês, a diferença de duas somas pode variar 1 centavo.
   -- 16 em detalhe: o custo volta no mês do estorno, e só se o mês já estava fechado na hora do estorno
   SELECT COALESCE(sum(valor), 0) INTO sal0 FROM public.financeiro_dre(ini, hoje) WHERE grupo = 'INSUMO';   -- consumo que já havia no mês atual
   j := public.estornar_movimentacao(sai, t);
+  INSERT INTO zz(x) SELECT CASE WHEN count(*) = 1 THEN 'OK    ' ELSE 'FALHA ' END || 'o estorno devolve a mesma quantidade ao mesmo custo, sem arredondar'
+    FROM movimentacoes_estoque o JOIN movimentacoes_estoque e ON e.tenant_id = o.tenant_id AND e.produto_id = o.produto_id AND e.id <> o.id
+     AND upper(e.tipo) = 'ENTRADA' AND e.quantidade = o.quantidade AND e.custo_unitario = o.custo_unitario AND e.origem_destino ILIKE '%estorno%'
+   WHERE o.id = sai;
   SELECT COALESCE(sum(valor), 0) INTO dez1 FROM public.financeiro_dre(ini, hoje) WHERE grupo = 'INSUMO';
   SELECT COALESCE(sum(valor), 0) INTO dez0 FROM public.financeiro_dre(i0, i1) WHERE grupo = 'INSUMO';
-  INSERT INTO zz(x) VALUES (CASE WHEN dez0::numeric > 0 AND dez0::numeric = sal0 - dez1::numeric THEN 'OK    ' ELSE 'FALHA ' END || 'saída de mês fechado estornada: ' || dez0 || ' fica lá e ' || dez1::numeric - sal0 || ' entra agora');
+  INSERT INTO zz(x) VALUES (CASE WHEN dez0::numeric > 0 AND abs(dez0::numeric - (sal0 - dez1::numeric)) <= 0.01 THEN 'OK    ' ELSE 'FALHA ' END || 'saída de mês fechado estornada: ' || dez0 || ' fica lá e ' || dez1::numeric - sal0 || ' entra agora');
   UPDATE periodos_contabeis SET fechado_em = now() + interval '1 minute' WHERE tenant_id = t;
   SELECT COALESCE(sum(valor), 0) INTO dez1 FROM public.financeiro_dre(i0, hoje) WHERE grupo = 'INSUMO';
   SELECT COALESCE(sum(valor), 0) INTO dez0 FROM public.financeiro_dre(i0, i1) WHERE grupo = 'INSUMO';

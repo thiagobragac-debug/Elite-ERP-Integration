@@ -732,6 +732,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         loading={loading}
         submitLabel="Registrar Nota"
         submitDisabled={pendingMatches > 0}
+        submitDisabledHint="Resolva os itens sem vínculo antes de salvar"
         size="xxlarge"
       >
         <section className="tauze-form-section">

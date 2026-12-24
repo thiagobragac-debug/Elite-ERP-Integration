@@ -69,7 +69,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   customFooter,
   contentPadding,
   submitDisabled = false,
-  submitDisabledHint = 'Resolva os itens sem vínculo antes de salvar',
+  submitDisabledHint = 'Preencha os campos obrigatórios antes de salvar',
   onCancel,
   dirty,
   erro,

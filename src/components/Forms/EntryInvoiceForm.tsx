@@ -1367,6 +1367,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         loading={loading}
         submitLabel={initialData ? 'Salvar Alterações' : 'Processar Entrada'}
         submitDisabled={pendingMatches > 0}
+        submitDisabledHint="Resolva os itens sem vínculo antes de salvar"
         size="xxlarge"
       >
         {isEdit && (

@@ -240,6 +240,11 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
         faltaGta ||
         (pesoSuspeito && !confirmaPeso)
       }
+      submitDisabledHint={
+        faltaGta
+          ? 'Informe a GTA ou justifique a chegada sem ela'
+          : 'Confira a data e o peso da chegada'
+      }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div className="tauze-field-group">
@@ -614,7 +619,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
           </div>
         ) : (
           <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
-            Ao confirmar, os animais saem da quarentena de trânsito e passam a ATIVO.
+            Ao confirmar, os animais deixam de estar “A chegar” e entram no rebanho.
           </div>
         )}
       </div>
