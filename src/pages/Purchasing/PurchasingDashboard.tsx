@@ -50,6 +50,7 @@ export const PurchasingDashboard: React.FC = () => {
         fetchAllRows<any>((from, to) =>
           applyFarmFilter(supabase.from(nome).select(colunas).eq('tenant_id', activeTenantId))
             .order('created_at', { ascending: false })
+            .order('id')
             .range(from, to)
         );
 
@@ -70,6 +71,7 @@ export const PurchasingDashboard: React.FC = () => {
             .select('nota_entrada_id')
             .eq('tenant_id', activeTenantId)
             .not('nota_entrada_id', 'is', null)
+            .order('id')
             .range(from, to)
         ),
         fetchAllRows<any>((from, to) =>
@@ -79,6 +81,7 @@ export const PurchasingDashboard: React.FC = () => {
             .eq('tenant_id', activeTenantId)
             .eq('reference_table', 'pedidos_compra')
             .not('approved_at', 'is', null)
+            .order('id')
             .range(from, to)
         ),
       ]);

@@ -674,6 +674,7 @@ export const NutritionManagement: React.FC = () => {
         .eq('is_nutrition_feed', true)
         .is('deleted_at', null)
         .order('nome')
+        .order('id')
         .range(from, to);
 
       // A busca vale também nesta aba (antes ela ignorava o que o usuário digitava).

@@ -35,6 +35,31 @@ export async function fetchAllRows<T>(
   throw new Error(mensagemTeto(maxRows));
 }
 
+/** Como `fetchAllRows`, com até 4 páginas ao mesmo tempo: para relatório que soma o rebanho inteiro. */
+export async function lerPaginasEmParalelo<T>(
+  build: Parameters<typeof fetchAllRows<T>>[0]
+): Promise<T[]> {
+  const pagina = async (n: number) => {
+    const { data, error } = await build(n * PAGINA, (n + 1) * PAGINA - 1);
+    if (error) {
+      throw new Error(error.message);
+    }
+    return data ?? [];
+  };
+  const todas = await pagina(0);
+  let cheia = todas.length === PAGINA;
+  for (let n = 1; cheia; n += 4) {
+    if (n * PAGINA >= TETO_LINHAS) {
+      throw new Error(mensagemTeto(TETO_LINHAS));
+    }
+    // eslint-disable-next-line no-await-in-loop
+    const grupo = await Promise.all([n, n + 1, n + 2, n + 3].map(pagina));
+    grupo.forEach((g) => todas.push(...g));
+    cheia = grupo.every((g) => g.length === PAGINA);
+  }
+  return todas;
+}
+
 /** O que a consulta do Supabase precisa oferecer para ser lida por páginas. */
 interface ConsultaPaginavel<T> {
   range: (

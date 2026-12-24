@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // o 1º import dinâmico do exceljs (945 KB) é lento sob carga: dá folga aos testes de planilha
 vi.setConfig({ testTimeout: 30000 });
-import { exportToCSV, exportToExcel, exportToPDF } from './export';
+import { exportToBrazilianCSV, exportToCSV, exportToExcel, exportToPDF } from './export';
 
 // Create mock instances that will be shared
 const mockDoc = {
@@ -122,6 +122,33 @@ describe('exportToCSV', () => {
   it('should not alter real negative or signed numbers', () => {
     exportToCSV([{ n: -5, s: '-5,2', p: '+3' }], 'test');
     expect(capturedBlobContent).toContain('"-5";"-5,2";"+3"');
+  });
+
+  it('relatório: zero sai como 0, traço e número com unidade não viram texto com apóstrofo', () => {
+    exportToBrazilianCSV(
+      [{ n: 0, v: '-R$ 1.234,50', g: '+12,5 kg', t: '---', f: '=1+1' }],
+      ['n', 'v', 'g', 't', 'f'].map((k) => ({ header: k === 'f' ? 'Fim; "x"' : k, accessor: k })),
+      'Teste'
+    );
+    expect(capturedBlobContent).toContain('"0";"-R$ 1.234,50";"+12,5 kg";"---";"\'=1+1"');
+    expect(capturedBlobContent).toContain('"Fim; ""x"""');
+  });
+
+  it('planilha diz de onde e de quando são os números, e valor negativo entra como número', () => {
+    exportToBrazilianCSV(
+      [{ v: '-R$\u00a01.234,50' }, { v: '\u2212R$\u00a010,00' }],
+      [{ header: 'Valor', accessor: 'v' }],
+      'Teste',
+      [
+        ['Fazenda', 'Boa Vista'],
+        ['Período', '01/12/2026 a 31/12/2026'],
+      ]
+    );
+    const linhas = capturedBlobContent.replace('\uFEFF', '').split('\n');
+    expect(linhas[0]).toBe('"Fazenda";"Boa Vista"');
+    expect(linhas[1]).toBe('"Período";"01/12/2026 a 31/12/2026"');
+    expect(linhas[2]).toMatch(/^"Gerado em";"\d/);
+    expect(linhas.slice(3)).toEqual(['', '"Valor"', '"-R$ 1.234,50"', '"-R$ 10,00"']);
   });
 
   it('should handle empty array by showing error toast', () => {

@@ -3,7 +3,8 @@
  * contratado), se mostra dinheiro (só com leitura de Financeiro), para onde o clique leva e como se
  * calcula a partir dos dados já carregados. Regra: sem dado → "---" com o motivo; nunca valor inventado.
  *
- * Os ids são os mesmos que o Studio de métricas grava nas preferências do usuário.
+ * Os ids são os que ficam gravados na preferência de cada usuário e no padrão da empresa.
+ * PNL-03: cada indicador declara as `fontes` de que depende; se uma não carregou, o cartão diz isso (`montarKpi`).
  */
 import {
   Activity,
@@ -17,14 +18,10 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  PRESSAO_IDEAL_MIN_PCT,
-  PRESSAO_ATENCAO_PCT,
-  PRESSAO_LIMITE_PCT,
-} from '../../constants/livestock';
 import { dataBR, formatarCotacao, sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { fmtMoeda, fmtNum } from './homeCalc';
-import type { HomeData } from './hooks/useExecutiveData';
+import { pressaoDePastejo } from '../../utils/pastagem';
+import type { FonteHome, HomeData } from './hooks/useExecutiveData';
 
 export interface KpiView {
   value: string;
@@ -42,9 +39,11 @@ interface KpiCtx {
   d: HomeData;
   /** meta de GMD (kg/dia); null = ninguém definiu */
   gmdMeta: number | null;
+  /** a meta dos lotes não carregou: não pedir para definir o que pode já estar definido */
+  metaFalhou?: boolean;
 }
 
-interface KpiDef {
+export interface KpiDef {
   id: string;
   label: string;
   icon: LucideIcon;
@@ -56,6 +55,9 @@ interface KpiDef {
   permissao?: 'bovinocultura' | 'frota';
   href: string;
   hint: string;
+  /** o que o indicador mostra, em uma linha, para quem está escolhendo */
+  descricao: string;
+  fontes: FonteHome[];
   build: (c: KpiCtx) => KpiView;
 }
 
@@ -70,6 +72,8 @@ const SEM_DADO = (change: string, color: string, subtitle?: string): KpiView => 
   vazio: true,
 });
 
+export const DEFINA_A_META = 'Defina a meta no lote ou nas Configurações';
+
 const virg = (n: number, casas: number) => fmtNum(n, casas);
 
 export const KPI_CATALOGO: KpiDef[] = [
@@ -83,6 +87,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'bovinocultura',
     href: '/bovinocultura/animal',
     hint: 'Abrir Animais',
+    descricao: 'Cabeças na fazenda e @ em pé.',
+    fontes: ['resumo'],
     build: ({ d }) => {
       const r = d.resumo;
       if (!r) {
@@ -92,13 +98,18 @@ export const KPI_CATALOGO: KpiDef[] = [
       if (n === 0) {
         return SEM_DADO('Sem animais ativos', '#f97316', 'Cadastre ou importe o rebanho');
       }
+      const arrobas = d.categorias.reduce((s, l) => s + l.arrobas, 0);
+      const semPeso = d.categorias.reduce((s, l) => s + l.cabecas - l.comPeso, 0);
       return {
         value: `${fmtNum(n)} cab.`,
         subtitle:
+          arrobas > 0
+            ? `${fmtNum(arrobas)} @ em pé${semPeso > 0 ? ` (${fmtNum(semPeso)} sem peso)` : ''}`
+            : 'Na fazenda agora',
+        change:
           Number(r.quarentena) > 0
             ? `${fmtNum(Number(r.quarentena))} em quarentena`
-            : 'Na fazenda agora',
-        change: 'Ativos + quarentena',
+            : 'Nenhum em quarentena',
         trend: 'neutral',
         progress: 100,
         color: '#f97316',
@@ -116,7 +127,9 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'bovinocultura',
     href: '/bovinocultura/pesagem',
     hint: 'Abrir Pesagens',
-    build: ({ d, gmdMeta }) => {
+    descricao: 'Ganho médio diário dos últimos 30 dias contra a meta.',
+    fontes: ['gmd'],
+    build: ({ d, gmdMeta, metaFalhou }) => {
       const spark = d.serie
         .filter((p) => p.gmd !== null)
         .map((p) => ({
@@ -139,8 +152,8 @@ export const KPI_CATALOGO: KpiDef[] = [
       if (gmdMeta === null) {
         return {
           value: `${virg(g, 3)} kg/dia`,
-          subtitle: `${d.gmd?.animais ?? 0} animais`,
-          change: g < 0 ? 'Perdendo peso' : 'Defina a meta no lote ou no Studio',
+          subtitle: `${d.gmd?.animais ?? 0} ${d.gmd?.animais === 1 ? 'animal' : 'animais'}`,
+          change: g < 0 ? 'Perdendo peso' : metaFalhou ? 'A meta não carregou' : DEFINA_A_META,
           trend: g < 0 ? 'down' : 'neutral',
           progress: 0,
           color: g < 0 ? '#ef4444' : '#10b981',
@@ -149,7 +162,7 @@ export const KPI_CATALOGO: KpiDef[] = [
       }
       return {
         value: `${virg(g, 3)} kg/dia`,
-        subtitle: `Meta ${virg(gmdMeta, 2)} · ${d.gmd?.animais ?? 0} animais`,
+        subtitle: `Meta ${virg(gmdMeta, 2)} · ${d.gmd?.animais ?? 0} ${d.gmd?.animais === 1 ? 'animal' : 'animais'}`,
         change: g >= gmdMeta ? 'Dentro da meta' : g < 0 ? 'Perdendo peso' : 'Abaixo da meta',
         trend: g >= gmdMeta ? 'up' : 'down',
         progress: Math.max(0, Math.min(100, Math.round((g / gmdMeta) * 100))),
@@ -168,6 +181,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'bovinocultura',
     href: '/bovinocultura/pasto',
     hint: 'Abrir Pastos',
+    descricao: 'UA por hectare e quanto da capacidade está em uso.',
+    fontes: ['lotacao'],
     build: ({ d }) => {
       const l = d.lotacao;
       const cap = Number(l?.capacidade_total || 0);
@@ -175,28 +190,12 @@ export const KPI_CATALOGO: KpiDef[] = [
         return SEM_DADO('Cadastre pastos com área e capacidade', '#3b82f6');
       }
       const ua = Number(l.ua_total || 0);
-      const pct = (ua / cap) * 100;
-      const faixa =
-        pct < PRESSAO_IDEAL_MIN_PCT
-          ? 'subutilizado'
-          : pct <= PRESSAO_ATENCAO_PCT
-            ? 'pressão adequada'
-            : pct <= PRESSAO_LIMITE_PCT
-              ? 'atenção'
-              : 'sobrelotado';
-      const cor =
-        pct < PRESSAO_IDEAL_MIN_PCT
-          ? '#3b82f6'
-          : pct <= PRESSAO_ATENCAO_PCT
-            ? '#10b981'
-            : pct <= PRESSAO_LIMITE_PCT
-              ? '#f59e0b'
-              : '#ef4444';
+      const { pct, faixa, cor, sobrelotado } = pressaoDePastejo(ua, cap);
       return {
         value: `${virg(Number(l.media_lotacao || 0), 2)} UA/ha`,
-        subtitle: `${virg(ua, 1)} UA para ${virg(cap, 0)} UA de capacidade`,
+        subtitle: `${virg(ua, 1)} UA para ${virg(cap, 0)} UA de capacidade${l.seca ? ' na seca' : ''}`,
         change: `${virg(pct, 0)}% da capacidade · ${faixa}`,
-        trend: pct > PRESSAO_LIMITE_PCT ? 'down' : 'neutral',
+        trend: sobrelotado ? 'down' : 'neutral',
         progress: Math.min(100, Math.round(pct)),
         color: cor,
         sparkline: [],
@@ -213,6 +212,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'bovinocultura',
     href: '/bovinocultura/reproducao',
     hint: 'Abrir Reprodução',
+    descricao: 'Matrizes prenhas sobre as diagnosticadas.',
+    fontes: ['prenhez'],
     build: ({ d }) => {
       const p = d.prenhez;
       if (!p || p.taxa === null) {
@@ -239,6 +240,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'bovinocultura',
     href: '/bovinocultura/reproducao',
     hint: 'Abrir Reprodução',
+    descricao: 'Animais com escore corporal abaixo de 3.',
+    fontes: ['ecc'],
     build: ({ d }) => {
       const e = d.ecc;
       if (!e || e.avaliados === 0) {
@@ -271,6 +274,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'bovinocultura',
     href: '/bovinocultura/animal',
     hint: 'Abrir Animais',
+    descricao: 'Mortes em 12 meses sobre o rebanho médio.',
+    fontes: ['mortalidade'],
     build: ({ d }) => {
       const m = d.mortalidade;
       if (!m || m.pct === null) {
@@ -279,7 +284,7 @@ export const KPI_CATALOGO: KpiDef[] = [
       return {
         value: `${virg(m.pct, 1)}%`,
         subtitle: `${m.mortes} ${m.mortes === 1 ? 'morte' : 'mortes'} sobre o rebanho médio`,
-        change: m.pct <= 2 ? 'Baixa (≤ 2%)' : m.pct <= 4 ? 'Atenção' : 'Alta — investigar',
+        change: m.pct <= 2 ? 'Baixa (≤ 2%)' : m.pct <= 4 ? 'Atenção' : 'Alta: investigar',
         trend: m.pct <= 2 ? 'up' : m.pct <= 4 ? 'neutral' : 'down',
         progress: Math.min(100, Math.round(m.pct * 10)),
         color: m.pct <= 2 ? '#10b981' : m.pct <= 4 ? '#f59e0b' : '#ef4444',
@@ -296,23 +301,27 @@ export const KPI_CATALOGO: KpiDef[] = [
     financeiro: true,
     href: '/financeiro/contas',
     hint: 'Abrir Contas Bancárias',
+    descricao: 'Saldo das contas, a pagar e a receber em 7 dias.',
+    fontes: ['financeiro'],
     build: ({ d }) => {
       const c = d.caixa;
       if (!c) {
         return SEM_DADO('Indisponível agora', '#f59e0b');
       }
       const venc = d.titulos?.pagarVencidas;
-      const sem = d.titulos?.pagarSemana;
+      const pagar = d.titulos?.pagarSemana.valor ?? 0;
+      const receber = d.titulos?.receberSemana.valor ?? 0;
       return {
         value: fmtMoeda(c.saldo),
-        subtitle: 'Soma das contas bancárias',
+        subtitle:
+          pagar > 0 || receber > 0
+            ? `Em 7 dias: pagar ${fmtMoeda(pagar)} · receber ${fmtMoeda(receber)}`
+            : 'Nada a pagar ou receber em 7 dias',
         change:
           venc && venc.qtd > 0
             ? `${venc.qtd} ${venc.qtd === 1 ? 'conta vencida' : 'contas vencidas'} (${fmtMoeda(venc.valor)})`
-            : sem && sem.qtd > 0
-              ? `A pagar em 7 dias: ${fmtMoeda(sem.valor)}`
-              : 'Sem contas vencendo em 7 dias',
-        trend: c.saldo < 0 ? 'down' : 'neutral',
+            : 'Nenhuma conta vencida',
+        trend: c.saldo < 0 || (venc && venc.qtd > 0) ? 'down' : 'neutral',
         progress: 0,
         color: c.saldo < 0 ? '#ef4444' : '#f59e0b',
         sparkline: c.spark,
@@ -328,6 +337,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     financeiro: true,
     href: '/financeiro/dre',
     hint: 'Abrir o resultado (DRE)',
+    descricao: 'Receitas menos custos e despesas do mês.',
+    fontes: ['financeiro'],
     build: ({ d }) => {
       const r = d.resultadoMes;
       if (!r || (r.receita === 0 && r.despesas === 0)) {
@@ -353,6 +364,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     financeiro: true,
     href: '/estoque/dashboard',
     hint: 'Abrir Estoque',
+    descricao: 'Valor dos insumos guardados e itens abaixo do mínimo.',
+    fontes: ['estoque'],
     build: ({ d }) => {
       const e = d.estoque;
       if (!e || e.valor === null) {
@@ -382,6 +395,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     permissao: 'frota',
     href: '/frota/abastecimento',
     hint: 'Abrir Abastecimentos',
+    descricao: 'Litros e gasto com abastecimento em 30 dias.',
+    fontes: ['diesel'],
     build: ({ d }) => {
       const x = d.diesel;
       if (!x || x.abastecimentos === 0) {
@@ -410,6 +425,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     financeiro: true,
     href: '/bovinocultura/dashboard',
     hint: 'Abrir o painel',
+    descricao: 'Nutrição, sanidade e maquinário por @ ganha.',
+    fontes: ['custeio'],
     build: ({ d }) => {
       const c = d.custeio;
       if (!c || c.sem_permissao) {
@@ -447,6 +464,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     financeiro: true,
     href: '/mercado/indicadores',
     hint: 'Abrir Mercado',
+    descricao: 'Quanto vale hoje o gado de venda.',
+    fontes: ['valorRebanho'],
     build: ({ d }) => {
       const v = d.valorRebanho;
       if (!v || (v.arrobas <= 0 && !v.bezerros)) {
@@ -496,6 +515,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     financeiro: false,
     href: '/mercado/indicadores',
     hint: 'Abrir Mercado',
+    descricao: 'Preço de mercado do boi gordo.',
+    fontes: ['cotacao'],
     build: ({ d }) => {
       const c = d.cotacao;
       if (!c) {
@@ -518,5 +539,70 @@ export const KPI_CATALOGO: KpiDef[] = [
   },
 ];
 
-export const KPI_IDS_DISPONIVEIS = new Set(KPI_CATALOGO.map((k) => k.id));
-export const KPI_PADRAO = ['rebanho', 'gmd', 'lotacao', 'caixa'];
+/** PNL-04: na ordem em que o dono pergunta: dinheiro, o gado que vale dinheiro, desempenho, perdas. */
+export const KPI_PADRAO = [
+  'caixa',
+  'ebitda',
+  'rebanho',
+  'valor_rebanho',
+  'preco_arroba',
+  'gmd',
+  'lotacao',
+  'mortalidade',
+];
+
+/** Conjuntos prontos por tipo de fazenda. */
+export const MODELOS_DE_PAINEL: { nome: string; ids: string[] }[] = [
+  { nome: 'Ciclo completo', ids: KPI_PADRAO },
+  {
+    nome: 'Cria',
+    ids: ['caixa', 'rebanho', 'prenhez', 'ecc', 'mortalidade', 'lotacao', 'ebitda', 'estoque'],
+  },
+  {
+    nome: 'Recria e engorda',
+    ids: [
+      'caixa',
+      'rebanho',
+      'valor_rebanho',
+      'preco_arroba',
+      'gmd',
+      'lotacao',
+      'arroba_custo',
+      'mortalidade',
+    ],
+  },
+  {
+    nome: 'Confinamento',
+    ids: [
+      'caixa',
+      'gmd',
+      'arroba_custo',
+      'preco_arroba',
+      'valor_rebanho',
+      'estoque',
+      'diesel',
+      'mortalidade',
+    ],
+  },
+];
+
+/** PNL-03: número que não veio. Nunca zero, nunca "sem cadastro". */
+export const NAO_CARREGOU: KpiView = {
+  ...SEM_DADO('Use “Atualizar” para tentar de novo', '#94a3b8', 'Não foi possível carregar'),
+};
+
+/** O cartão pronto; null enquanto carrega. */
+export function montarKpi(
+  def: KpiDef,
+  ctx: KpiCtx,
+  estado: {
+    falhou: ReadonlySet<FonteHome>;
+    carregandoFonte: ReadonlySet<FonteHome>;
+    dreFalhou: boolean;
+  }
+): KpiView | null {
+  if (def.fontes.some((f) => estado.falhou.has(f)) || (def.id === 'ebitda' && estado.dreFalhou)) {
+    return NAO_CARREGOU;
+  }
+  return def.fontes.some((f) => estado.carregandoFonte.has(f)) ? null : def.build(ctx);
+}

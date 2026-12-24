@@ -13,6 +13,9 @@ DECLARE
 BEGIN
   SELECT user_id INTO v_adm FROM tenant_membros WHERE tenant_id = v_t AND upper(role::text) IN ('ADMIN','ADMINISTRADOR') LIMIT 1;
 
+  -- a conta de teste pode ter faturas de testes na tela (a cancelada vale como perdoada); some só nesta transação
+  DELETE FROM saas_invoices WHERE tenant_id = v_t;
+
   ------------------------------------------------------------ SAAS-01: rotina diária
   UPDATE tenants SET plano = 'Plano Engorda', status = 'ativo', valid_until = now() - interval '40 days', settings = COALESCE(settings,'{}') - 'acesso_ate' - 'assinatura_cancelada_em',
          gateway_ids = '{"assinatura":{"gateway":"asaas","subscriptionId":"sub_zz4","forma":"pix"},"asaas":{"customerId":"cus_zz4"}}' WHERE id = v_t;

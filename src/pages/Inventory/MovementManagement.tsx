@@ -256,6 +256,7 @@ export const MovementManagement: React.FC = () => {
         .is('deleted_at', null)
         .order('data_movimentacao', { ascending: false })
         .order('created_at', { ascending: false })
+        .order('id')
         .range(from, to);
 
       if (error) {

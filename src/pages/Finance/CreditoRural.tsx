@@ -272,7 +272,11 @@ export const CreditoRural: React.FC = () => {
   const saldoPrincipal = (c: Financiamento) =>
     parcelas
       .filter((p) => p.financiamento_id === c.id && p.status === 'PENDENTE')
-      .reduce((s, p) => s + Number(p.valor_amortizacao ?? p.valor_total), 0);
+      // parcela paga em parte: valor_total já é o que falta, e o pagamento cobre os juros primeiro
+      .reduce(
+        (s, p) => s + Math.min(Number(p.valor_amortizacao ?? p.valor_total), Number(p.valor_total)),
+        0
+      );
 
   const abrirEdicao = (c: Financiamento) => {
     setForm({

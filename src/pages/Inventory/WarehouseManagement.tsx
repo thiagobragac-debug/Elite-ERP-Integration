@@ -175,7 +175,8 @@ export const WarehouseManagement: React.FC = () => {
           { count: 'exact' }
         )
         .is('deleted_at', null)
-        .order('nome', { ascending: true });
+        .order('nome', { ascending: true })
+        .order('id');
       query = applyFarmFilter(query);
       const range = getRange();
       const { data, count, error } = await query.range(range.from, range.to);

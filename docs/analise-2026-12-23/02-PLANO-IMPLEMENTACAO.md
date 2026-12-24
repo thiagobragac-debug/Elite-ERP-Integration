@@ -214,6 +214,26 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 - REL-05: inventário por categoria, movimentação do rebanho, GMD por lote, sanitário com carência e fechamento de confinamento, com fazenda, produtor, período e totais.
 - **Pronto quando:** falha de consulta mostra "não foi possível carregar", nunca R$ 0; PDF tem texto selecionável e páginas numeradas.
 
+> **Situação em 24/12/2026: código pronto no branch `correcoes/lote-11`; duas migrations escritas e ensaiadas, não aplicadas** (`20270503100000` painel somado no servidor; `20270503200000` relatórios de caixa com baixa parcial e saldo devedor de financiamento). As telas funcionam sem elas: o painel soma no navegador, mais devagar, e os quatro relatórios de caixa seguem com a conta antiga até a aplicação.
+>
+> - As duas condições do "pronto quando" passaram. Os 40 relatórios abrem na conta ZZ; PDF de 10 mil linhas sai em 2 segundos, com 1,2 MB.
+> - Trava nova: um teste roda todos os relatórios derrubando uma consulta por vez e reprova o que não virar erro ou aviso (`falhasEPeriodos.test.ts`). Na primeira execução achou 17 consultas em 8 relatórios que falhavam caladas; corrigidas.
+> - Relatórios novos: Inventário por Categoria, Movimentação do Rebanho, Ganho de Peso por Lote, Fechamento de Confinamento. Manejos Sanitários ganhou partida, validade, responsável e carência.
+> - Retirados: código de relatórios que mostravam dado fictício ou de outro assunto (REL-01), e o botão "Filtros Avançados" que não fazia nada.
+>
+> **Regras novas, para quem usa:**
+>
+> - Relatório de caixa conta o dinheiro no dia em que andou, inclusive a parte paga de um título. Razão, Fluxo Mensal, Resultado por Centro e gasto de 90 dias **mudam** para quem usa baixa parcial.
+> - A @ do rebanho usa o rendimento de carcaça da fazenda sobre todos os animais (antes: só os ativos, peso ÷ 30). A lotação do painel divide pela área em uso, como em Pastos.
+> - Fluxo de Caixa: os cartões somam o período escolhido; o fôlego sempre desconta o vencido e o que vence nos próximos 30 dias, qualquer que seja o período.
+> - A ficha do animal não é gerada se a carência não puder ser conferida.
+> - A planilha começa com relatório, empresa, fazenda, período e data de emissão, antes da tabela.
+> - Cada pessoa escolhe os indicadores do próprio painel.
+>
+> **Ficou para depois (REL-05):** DRE por fazenda lado a lado, extrato de movimentos por produto, reprodução por estação, custo da @ por lote e sanidade por campanha.
+>
+> **Melhorias anotadas:** a categoria que o animal tinha em cada data não é guardada (Evolução usa a de hoje e avisa); o painel abre com cerca de 80 consultas, muitas repetidas pelo cabeçalho e pelo menu; acerto de compra com parcela já paga em parte é recusado e pede estorno da baixa.
+
 ## LOTE 12 — Landing que vende (P1/P2)
 
 **IDs:** LAND-03, LAND-04, LAND-08, LAND-09, LAND-10 a LAND-20
@@ -273,6 +293,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | 23/12/2026 | 8    | Contador com o mês fechado: 39 operações depois do fechamento, comparando DRE, banco e estoque | 0      | 3            | 1           |
 | 24/12/2026 | 9    | Motorista sem sinal e encarregado da oficina com outra pessoa mexendo na mesma ordem           | 0      | 22           | 10          |
 | 24/12/2026 | 10   | Dono de duas fazendas comparando a Frota com o custo do animal, com 20 mil apontamentos        | 0      | 4            | 1           |
+| 24/12/2026 | 11   | Quem recebe o relatório sem ter o sistema (banco, contador, fiscal, sócio) e conta quase vazia | 0      | 10           | 2           |
 
 **Achados da rodada do Lote 6**
 
@@ -405,6 +426,28 @@ A soma da Frota bateu com a dos animais ao centavo, com máquina de uma fazenda 
 Importante, **não corrigido** (não é da Frota e já existia): **lentidão com muito volume, no sistema todo.** As regras de acesso de 184 tabelas (344 regras de leitura) chamam `auth_helpers.get_auth_tenant()` e `auth_helpers.is_saas_admin()` a cada linha lida, cerca de 0,2 ms por linha. O custo por lote com 20 mil apontamentos levou 12 s, e o banco corta em 8 s. Correção: pôr as duas chamadas dentro de `(SELECT ...)`, para calcular uma vez por consulta, sem mudar quem vê o quê. Mexe na regra de acesso de quase todas as tabelas: fazer em entrega própria, comparando antes e depois o que cada perfil enxerga, com OK do dono. O ensaio não foi feito.
 
 Não testado: gravação da Frota pela tela no banco real (o plano do tenant ZZ não inclui o módulo).
+
+**Achados da rodada do Lote 11**
+
+Graves, corrigidos com trava:
+
+1. Animal em quarentena e em carência saía na ficha como "LIBERADO, Sem Restrições".
+2. Se a consulta de carência falhasse, a ficha afirmava "Sem carência sanitária".
+3. O painel descontava duas vezes a parte já paga de um título em aberto.
+4. Fluxo de Caixa: o fôlego mudava conforme o período escolhido, e os cartões eram sempre do mês atual.
+5. Inventário do Rebanho com filtro mostrava o total errado e podia cortar a planilha sem avisar.
+6. Relatórios de fechamento, inclusive o extrato por conta, paravam em mil linhas sem avisar. O DRE também, em períodos de vários anos.
+7. DRE em PDF saía incompleto (sem depreciação nem variação do rebanho) sem dizer.
+8. DRE, Fluxo de Caixa e Desmama diziam "Sem filtro de período" quando usavam um período padrão.
+9. Valor negativo virava texto na planilha, e o arquivo não dizia fazenda, período nem data.
+10. Listas com muitas linhas na mesma data repetiam e pulavam registros entre páginas (auditoria, títulos, pesagens, pastos, reprodução, compras, estoque, faturas).
+
+Leves:
+
+1. Evolução do Rebanho usa a categoria de hoje para datas passadas. Agora avisa.
+2. Mortalidade do painel usava a data do cadastro no lugar da data de entrada.
+
+Corrigidos na mesma passada: a auditoria separava os dias três horas fora de Brasília; financiamento com parcela paga em parte mostrava saldo devedor maior; Resultado por Lote Vendido não avisava quando não há custo lançado.
 
 ## Ordem e paralelismo
 

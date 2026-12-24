@@ -811,6 +811,42 @@ body.tv-mode-active .page-container {
 .today-row .today-go {
   color: hsl(var(--text-muted));
 }
+.today-row.falha {
+  border-style: dashed;
+}
+
+.categorias-rolagem {
+  overflow-x: auto;
+}
+.categorias-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.categorias-tabela th,
+.categorias-tabela td {
+  padding: 8px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.categorias-tabela th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.categorias-tabela thead th {
+  color: hsl(var(--text-muted));
+  font-weight: 600;
+}
+.categorias-tabela tbody th {
+  font-weight: 600;
+}
+.categorias-tabela tfoot th,
+.categorias-tabela tfoot td {
+  font-weight: 800;
+  border-bottom: 0;
+}
 
 .activity-item.clickable {
   cursor: pointer;

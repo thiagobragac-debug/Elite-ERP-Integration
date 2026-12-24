@@ -157,6 +157,7 @@ BEGIN
   EXECUTE 'RESET ROLE';
 
   -- ── PAS-01 ───────────────────────────────────────────────────────────────────────────
+  INSERT INTO pastos (tenant_id, fazenda_id, nome, area) VALUES (t, f, 'ZZ8o PASTO SEM GADO', 10) RETURNING id INTO pasto;
   PERFORM public.register_pasture_renovation_step(json_build_object('reforma', json_build_object('pasto_id', pasto, 'status', 'em_andamento'),
      'nova_etapa', json_build_object('tipo_etapa', 'gradagem', 'data_registro', hoje, 'servico_terceiros', 700, 'fornecedor_id', forn, 'vencimento', hoje + 10)), t, f);
   SELECT e.id, e.conta_pagar_id INTO x, y FROM reforma_etapas e WHERE e.tenant_id = t ORDER BY created_at DESC LIMIT 1;

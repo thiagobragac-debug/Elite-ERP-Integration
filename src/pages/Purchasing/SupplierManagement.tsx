@@ -153,6 +153,7 @@ export const SupplierManagement: React.FC = () => {
           .eq('tenant_id', activeTenantId)
           .eq('is_supplier', true)
           .order('nome', { ascending: true })
+          .order('id')
           .range(from, to);
 
         query = query.eq('tenant_id', activeTenantId);

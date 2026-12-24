@@ -1,8 +1,21 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { todayBR, fmtDateBR, withTimeout, buildSparkline } from '../../utils/report-utils';
+import {
+  todayBR,
+  fmtDateBR,
+  withTimeout,
+  buildSparkline,
+  FALHA_AO_CARREGAR,
+} from '../../utils/report-utils';
+import { cartao, num } from './base';
 import { parseLocalDate } from '../../utils/zootecnia';
+
+const ACOES: Record<string, string> = {
+  INSERT: 'Inclusão',
+  UPDATE: 'Alteração',
+  DELETE: 'Exclusão',
+};
 
 /**
  * Governança: Logs de Auditoria
@@ -16,7 +29,7 @@ export const auditLogs: ReportHandler = async (
 ) => {
   const columns = [
     { header: 'Módulo', accessor: 'table_name' },
-    { header: 'Ação', accessor: 'action' },
+    { header: 'Ação', accessor: (row: any) => ACOES[row.action] ?? row.action },
     {
       header: 'Data / Hora',
       accessor: (row: any) =>
@@ -38,6 +51,7 @@ export const auditLogs: ReportHandler = async (
       )
       .eq('tenant_id', tenantId)
       .order('created_at', { ascending: false })
+      .order('id')
       .range(from, to);
 
     if (filters.action && filters.action !== 'ALL') {
@@ -47,11 +61,12 @@ export const auditLogs: ReportHandler = async (
       query = query.eq('entity', filters.module);
     }
     if (filters.dateStart) {
-      query = query.gte('created_at', filters.dateStart);
+      // o dia é o de Brasília: sem o fuso, o que aconteceu das 21h à meia-noite trocava de dia
+      query = query.gte('created_at', `${String(filters.dateStart).slice(0, 10)}T00:00:00-03:00`);
     }
     if (filters.dateEnd) {
       // dia inteiro: sem isto o último dia do período ficava de fora
-      query = query.lte('created_at', `${String(filters.dateEnd).slice(0, 10)}T23:59:59.999`);
+      query = query.lte('created_at', `${String(filters.dateEnd).slice(0, 10)}T23:59:59.999-03:00`);
     }
     if (filters.search) {
       // Vírgula/parênteses quebrariam a sintaxe do .or() do PostgREST.
@@ -140,11 +155,6 @@ export const auditLogs: ReportHandler = async (
       );
     }
 
-    const inserts = logs.filter((l) => l.action === 'INSERT').length;
-    const deletes = logs.filter((l) => l.action === 'DELETE').length;
-    const integrity = Math.max(0, 100 - deletes * 5);
-    const _lastLogDate = logs.length > 0 ? fmtDateBR(logs[0].created_at) : null;
-
     return {
       data: logs.map((l) => ({
         id: l.id,
@@ -160,162 +170,12 @@ export const auditLogs: ReportHandler = async (
           l.entity === 'pesagens' ? (brincoPorAnimal.get(registroDe(l).animal_id) ?? null) : null,
       })),
       columns,
-      stats: [
-        {
-          label: 'Atividade (24h)',
-          subtitle: _lastLogDate ? `Última atividade: ${_lastLogDate}` : 'Sem atividade recente',
-          sparkline: buildSparkline(logs, 'created_at', null),
-          value: count !== null ? String(count) : '---',
-          icon: Activity,
-          color: '#3b82f6',
-          progress: count && count > 0 ? Math.min(100, count * 5) : 0,
-          change: inserts > 0 ? `${inserts} novos registros` : 'Sem atividade',
-          trend: 'neutral' as const,
-          periodLabel: 'Logs Processados',
-        },
-        {
-          label: 'Alertas Críticos',
-          subtitle:
-            deletes > 0 && _lastLogDate
-              ? `Último alerta em ${_lastLogDate}`
-              : `Status em ${todayBR()}`,
-          sparkline: buildSparkline(
-            logs.filter((l: any) => l.action === 'DELETE'),
-            'created_at',
-            null
-          ),
-          value: count !== null ? String(deletes) : '---',
-          icon: AlertCircle,
-          color: '#ef4444',
-          progress: count ? (deletes / count) * 100 : 0,
-          change: deletes > 0 ? 'Exclusões detectadas' : 'Estável',
-          periodLabel: 'High Severity',
-          trend: deletes > 0 ? ('down' as const) : ('up' as const),
-        },
-        {
-          label: 'Cobertura Global',
-          subtitle: 'Monitoramento em tempo real',
-          sparkline: buildSparkline(logs, 'created_at', null),
-          value: '100%',
-          icon: CheckCircle2,
-          color: '#10b981',
-          progress: 100,
-          change: 'Todos os módulos ativos',
-          trend: 'neutral' as const,
-          periodLabel: 'Real-time Sync',
-        },
-      ],
+      stats: [cartao('Registros', num(count), 'No período e nos filtros escolhidos')],
       totalCount: count || 0,
     };
   } catch (error: any) {
-    console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
-  }
-};
-
-/**
- * Governança: Perfis de Usuário
- */
-export const perfisUsuario: ReportHandler = async (
-  tenantId,
-  fazendaId,
-  page = 1,
-  pageSize = 25
-) => {
-  const columns = [
-    { header: 'Colaborador', accessor: 'nome' },
-    { header: 'Cargo/Função', accessor: 'cargo' },
-    { header: 'Status', accessor: 'status' },
-  ];
-
-  try {
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const [usersRes, acessosRes, tenantRes] = await Promise.all([
-      withTimeout(
-        supabase
-          .from('perfis_usuario')
-          .select('*', { count: 'exact' })
-          .eq('tenant_id', tenantId)
-          .range(from, to) as unknown as Promise<any>
-      ),
-      withTimeout(
-        supabase
-          .from('audit_logs')
-          .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', tenantId)
-          .gte('created_at', today.toISOString()) as unknown as Promise<any>
-      ),
-      withTimeout(
-        supabase
-          .from('tenants')
-          .select('plano, max_usuarios')
-          .eq('id', tenantId)
-          .single() as unknown as Promise<any>
-      ),
-    ]);
-
-    if (usersRes.error) {
-      throw usersRes.error;
-    }
-
-    const users = usersRes.data || [];
-    const count = usersRes.count || 0;
-    const acessosHoje = acessosRes.count || 0;
-    const plano = tenantRes.data?.plano || '---';
-    const maxUsuarios = tenantRes.data?.max_usuarios || 25;
-
-    return {
-      data: users.map((u: any) => ({
-        id: u.id,
-        nome: u.nome,
-        cargo: u.cargo || '---',
-        status: u.ativo ? 'Ativo' : 'Inativo',
-      })),
-      columns,
-      totalCount: count,
-      stats: [
-        {
-          label: 'Total Equipe',
-          subtitle: `Inventário em ${todayBR()}`,
-          sparkline: buildSparkline(users, 'created_at', null),
-          value: count > 0 ? count : '---',
-          change: count > 0 ? 'Usuários cadastrados' : 'Sem dados',
-          trend: 'neutral' as const,
-        },
-        {
-          label: 'Acessos Hoje',
-          subtitle: `Em ${todayBR()}`,
-          sparkline: buildSparkline(users, 'created_at', null),
-          value: acessosHoje > 0 ? acessosHoje : '0',
-          change: acessosHoje > 0 ? 'Atividades registradas' : 'Nenhuma atividade',
-          trend: 'neutral' as const,
-        },
-        {
-          label: 'Licenças Ativas',
-          subtitle: `Plano ativo em ${todayBR()}`,
-          sparkline: buildSparkline(users, 'created_at', null),
-          value: count > 0 ? `${count}/${maxUsuarios}` : '---',
-          change: plano !== '---' ? `Plano ${plano}` : 'Sem dados',
-          trend: 'neutral' as const,
-        },
-        {
-          label: 'Grupos de Segurança',
-          subtitle: 'Integração pendente',
-          sparkline: buildSparkline(users, 'created_at', null),
-          value: '---',
-          change: 'Integração pendente',
-          trend: 'neutral' as const,
-        },
-      ],
-    };
-  } catch (error: any) {
-    console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    console.error('[auditoria]', error);
+    return { data: [], stats: [], columns, totalCount: 0, error: FALHA_AO_CARREGAR };
   }
 };
 
@@ -438,6 +298,12 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
     };
   } catch (error) {
     console.error('[AdminOverview] Critical Failure:', error);
-    return { data: [], stats: [], columns: mockData.columns, totalCount: 0 };
+    return {
+      data: [],
+      stats: [],
+      columns: mockData.columns,
+      totalCount: 0,
+      error: FALHA_AO_CARREGAR,
+    };
   }
 };

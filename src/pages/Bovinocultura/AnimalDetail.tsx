@@ -15,7 +15,11 @@ import {
   Undo2,
   HandCoins,
 } from 'lucide-react';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../utils/date';
+import { emitenteAtual } from '../../utils/export';
+import { descreverFazenda } from '../../lib/descreverFazenda';
+import { situacaoSanitaria } from '../../utils/situacaoSanitaria';
+import { kg } from '../../hooks/report-handlers/base';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 import {
   animalPodeReceberBaixa,
@@ -24,6 +28,8 @@ import {
   calculateGMD,
   calculateDiasParaAbate,
   calculateCustoArrobaProduzida,
+  calculateIdadeMeses,
+  statusDoAnimal,
 } from '../../utils/animalUtils';
 import { supabase } from '../../lib/supabase';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -104,6 +110,18 @@ const fmtDiaMes = (iso: string) => {
   return `${d}/${m}`;
 };
 
+const NOME_DO_EVENTO: Record<string, string> = {
+  PESAGEM: 'Pesagem',
+  SANIDADE: 'Sanidade',
+  NUTRICAO: 'Nutrição',
+  NUTRIÇÃO: 'Nutrição',
+  REPRODUCAO: 'Reprodução',
+  MOVIMENTACAO: 'Movimentação',
+  ENTRADA: 'Entrada',
+  BAIXA: 'Baixa',
+  CASTRACAO: 'Castração',
+};
+
 export const AnimalDetail: React.FC = () => {
   const { id } = useParams();
   const queryClient = useQueryClient();
@@ -112,7 +130,7 @@ export const AnimalDetail: React.FC = () => {
   // Escrita no módulo: sem ela, esconde Editar / Novo manejo (o servidor também bloqueia).
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
-  const { farms } = useTenant();
+  const { farms, userProfile } = useTenant();
   const parametrosPecuaria = useParametrosPecuaria();
   const [showRastreabilidade, setShowRastreabilidade] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -420,7 +438,11 @@ export const AnimalDetail: React.FC = () => {
     return gmdHistoryData;
   }, [weights]);
 
-  const { data: timelineData = [], isLoading: timelineLoading } = useQuery({
+  const {
+    data: timelineData = [],
+    isLoading: timelineLoading,
+    isError: timelineFalhou,
+  } = useQuery({
     queryKey: ['animal_timeline', id],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_animal_timeline', {
@@ -598,17 +620,24 @@ export const AnimalDetail: React.FC = () => {
   const isSubmitting = editAnimalMutation.isPending;
 
   // REB-26: a carência de abate vem da visão do servidor (mesma regra de Animais, Remanejar e Romaneio)
-  const { data: carenciaServidor } = useQuery({
+  const {
+    data: carenciaServidor,
+    isError: carenciaFalhou,
+    isPending: carenciaPendente,
+  } = useQuery({
     queryKey: ['animal_carencia_abate', id],
     enabled: !!id && !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('vw_animais_metricas_dashboard')
         .select('carencia_abate_ate, em_carencia_abate')
         .eq('id', id)
         .eq('tenant_id', activeTenantId)
         .maybeSingle();
+      if (error) {
+        throw error;
+      }
       return data as {
         carencia_abate_ate: string | null;
         em_carencia_abate: boolean | null;
@@ -617,56 +646,18 @@ export const AnimalDetail: React.FC = () => {
   });
 
   const carenciaStatus = React.useMemo(() => {
-    const statusAnimal = String(animal?.status || '').toUpperCase();
-    if (statusAnimal === 'A_CHEGAR') {
-      return {
-        status: 'a_chegar',
-        text: 'Comprado, ainda não chegou',
-        color: '#64748b',
-        bg: 'rgba(100, 116, 139, 0.12)',
-      };
-    }
-    if (statusAnimal === 'QUARENTENA') {
-      return {
-        status: 'quarentena',
-        text: 'Em quarentena',
-        color: '#64748b',
-        bg: 'rgba(100, 116, 139, 0.12)',
-      };
-    }
-    if (carenciaServidor?.em_carencia_abate) {
-      const ate = String(carenciaServidor.carencia_abate_ate || '')
-        .slice(0, 10)
-        .split('-')
-        .reverse()
-        .join('/');
-      return {
-        status: 'carencia',
-        text: `Em carência até ${ate}`,
-        color: '#f59e0b',
-        bg: 'rgba(245, 158, 11, 0.15)',
-      };
-    }
     const ultimoPeso = Number(weights[weights.length - 1]?.peso ?? animal?.peso_inicial ?? 0);
     const meta = animal
       ? metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo)
       : Infinity;
     const ehCorte = !!animal && elegivelAbate(animal);
-    if (statusAnimal === 'ATIVO' && ehCorte && ultimoPeso >= meta) {
-      return {
-        status: 'liberado',
-        text: 'Pronto para abate',
-        color: '#10b981',
-        bg: 'rgba(16, 185, 129, 0.1)',
-      };
-    }
-    return {
-      status: 'sem_carencia',
-      text: 'Sem carência sanitária',
-      color: '#64748b',
-      bg: 'rgba(100, 116, 139, 0.12)',
-    };
-  }, [animal, weights, carenciaServidor, parametrosPecuaria.pesoBoiGordo]);
+    return situacaoSanitaria({
+      status: animal?.status,
+      carencia: carenciaServidor,
+      falhou: carenciaFalhou,
+      prontoParaAbate: ehCorte && ultimoPeso >= meta,
+    });
+  }, [animal, weights, carenciaServidor, carenciaFalhou, parametrosPecuaria.pesoBoiGordo]);
 
   if (loading) {
     return (
@@ -831,307 +822,75 @@ export const AnimalDetail: React.FC = () => {
 
   // Regra de Negócio: Carência Sanitária (Simulando verificação em registros de manejo)
   // Usa o status de carência já calculado (os campos antigos da linha do tempo não existem).
-  const isUnderGracePeriod = carenciaStatus.status === 'carencia';
+  const sanidadeLiberada = carenciaStatus.valor === 'LIBERADO';
+
+  /** Ficha do animal em PDF: cadastro, desempenho e a linha do tempo inteira. */
+  const gerarFicha = async () => {
+    if (timelineFalhou || timelineLoading) {
+      throw new Error('O histórico do animal não foi carregado. Tente de novo.');
+    }
+    // a ficha vai para comprador e fiscal: sem conferir a carência, não sai
+    if (carenciaFalhou || carenciaPendente) {
+      throw new Error('A carência do animal não foi conferida. Tente de novo.');
+    }
+    const [{ montarRelatorioPdf, baixarArquivo }, fazenda] = await Promise.all([
+      import('../../utils/relatorioPdf'),
+      descreverFazenda(activeTenantId as string, animal.fazenda_id),
+    ]);
+    const meses = animal.data_nascimento ? calculateIdadeMeses(animal.data_nascimento) : null;
+    const pdf = await montarRelatorioPdf({
+      titulo: `Ficha do animal ${animal.brinco}`,
+      empresa: emitenteAtual(),
+      fazenda,
+      periodo: `Posição em ${formatDateBR(hojeBrasilia())}`,
+      filtros: [],
+      resumo: [
+        { rotulo: 'Situação', valor: statusDoAnimal(animal.status) },
+        { rotulo: 'Carência', valor: carenciaStatus.text },
+        { rotulo: 'Lote', valor: animal.lotes?.nome || 'Sem lote' },
+        { rotulo: 'Raça', valor: animal.raca || 'Não informada' },
+        { rotulo: 'Sexo', valor: animal.sexo === 'M' ? 'Macho' : 'Fêmea' },
+        {
+          rotulo: 'Nascimento',
+          valor: animal.data_nascimento
+            ? `${formatDateBR(animal.data_nascimento)} (${meses} meses)`
+            : 'Não informado',
+        },
+        { rotulo: 'Pai', valor: animal.pai_brinco || animal.pai_nome_externo || 'Não informado' },
+        { rotulo: 'Mãe', valor: animal.mae_brinco || 'Não informada' },
+        { rotulo: 'Origem', valor: animal.origem || 'Não informada' },
+        { rotulo: 'Peso de entrada', valor: kg(animal.peso_inicial, 1) },
+        { rotulo: 'Peso atual', valor: kg(currentWeight, 1) },
+        {
+          rotulo: 'GMD entre pesagens',
+          valor:
+            weightHistory.length > 1
+              ? `${realGmd.toFixed(3).replace('.', ',')} kg/dia`
+              : 'Sem duas pesagens',
+        },
+        ...(animal.id_oficial
+          ? [{ rotulo: 'Identificação oficial', valor: String(animal.id_oficial) }]
+          : []),
+      ],
+      colunas: [
+        { header: 'Data', accessor: (e) => formatDateBR(e.date) },
+        { header: 'Evento', accessor: (e) => NOME_DO_EVENTO[e.type] ?? e.type },
+        { header: 'Descrição', accessor: 'desc' },
+      ],
+      linhas: events,
+      avisos: events.length >= 300 ? ['Só os 300 eventos mais recentes.'] : [],
+      usuario: userProfile?.full_name || userProfile?.email,
+      emitidoEm: new Date(),
+    });
+    baixarArquivo(pdf, `Ficha_${String(animal.brinco).replace(/[^\w-]+/g, '_')}.pdf`);
+  };
 
   const handleRelatorio = () => {
-    if (!animal) {
-      toast.error('Dados do animal não carregados.');
-      return;
-    }
-
-    // Link INTERNO (exige login no sistema). Não há mais envio do ID a serviço externo de QR.
-    const publicLink = `${window.location.origin}/bovinocultura/animal/${animal.id}`;
-
-    toast.promise(
-      new Promise<void>((resolve, reject) => {
-        void (async () => {
-          try {
-            setTimeout(async () => {
-              try {
-                // jsPDF só é baixado quando o usuário gera o PDF
-                const { jsPDF } = await import('jspdf');
-                const doc = new jsPDF({
-                  orientation: 'portrait',
-                  unit: 'mm',
-                  format: 'a4',
-                });
-
-                const wGain = currentWeight - (animal.peso_inicial || 0);
-                let ageStr = 'Não Informada';
-                if (animal.data_nascimento) {
-                  const months = Math.floor(
-                    (new Date().getTime() - new Date(animal.data_nascimento).getTime()) /
-                      (1000 * 3600 * 24 * 30.44)
-                  );
-                  ageStr = `${months} meses`;
-                }
-
-                // ─── HEADER ───
-                // Slate Background
-                doc.setFillColor(15, 23, 42);
-                doc.rect(0, 0, 210, 42, 'F');
-
-                // Accent Emerald Bar
-                doc.setFillColor(16, 185, 129);
-                doc.rect(0, 42, 210, 3, 'F');
-
-                // Brand Label
-                doc.setTextColor(255, 255, 255);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(16);
-                doc.text('TAUZE PECUÁRIA', 15, 18);
-
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(9);
-                doc.setTextColor(148, 163, 184);
-                doc.text('REGISTRO DE RASTREABILIDADE INDIVIDUAL', 15, 25);
-                doc.text(`Fazenda: ${animal.fazendas?.nome || 'Visão Geral'}`, 15, 30);
-
-                // Big ID Pill Badge on the Right
-                doc.setFillColor(16, 185, 129);
-                doc.roundedRect(145, 13, 50, 16, 4, 4, 'F');
-                doc.setTextColor(255, 255, 255);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(14);
-                doc.text(`#${animal.brinco}`, 170, 23, { align: 'center' });
-                doc.setFontSize(8);
-                doc.text(`BRINCO ${String(animal.status || 'ATIVO').toUpperCase()}`, 170, 27, {
-                  align: 'center',
-                });
-
-                // ─── GRID DE DADOS (DADOS CADASTRAIS vs MÉTRICAS) ───
-                // Left Box - Cadastro
-                doc.setDrawColor(226, 232, 240);
-                doc.setFillColor(255, 255, 255);
-                doc.roundedRect(15, 53, 85, 102, 4, 4, 'FD');
-
-                doc.setTextColor(15, 23, 42);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(10);
-                doc.text('DADOS CADASTRAIS', 22, 62);
-                doc.setDrawColor(241, 245, 249);
-                doc.line(22, 65, 92, 65);
-
-                const drawField = (label: string, val: string, x: number, y: number) => {
-                  doc.setFont('helvetica', 'bold');
-                  doc.setFontSize(7.5);
-                  doc.setTextColor(100, 116, 139);
-                  doc.text(label.toUpperCase(), x, y);
-                  doc.setFont('helvetica', 'bold');
-                  doc.setFontSize(9.5);
-                  doc.setTextColor(15, 23, 42);
-                  doc.text(val || '-', x, y + 4.5);
-                };
-
-                drawField('Raça / Genética', animal.raca, 22, 73);
-                drawField('Sexo', animal.sexo === 'M' ? 'Macho' : 'Fêmea', 22, 87);
-                drawField('Idade Cronológica', ageStr, 22, 101);
-                drawField('Pelagem', animal.pelagem || 'Não Informada', 22, 115);
-                drawField('Pai (Genealogia)', animal.pai_brinco || 'Não Informado', 22, 129);
-                drawField('Mãe (Genealogia)', animal.mae_brinco || 'Não Informada', 22, 143);
-
-                // Right Box - Metricas
-                doc.roundedRect(110, 53, 85, 102, 4, 4, 'FD');
-
-                doc.setTextColor(15, 23, 42);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(10);
-                doc.text('DESEMPENHO OPERACIONAL', 117, 62);
-                doc.line(117, 65, 187, 65);
-
-                drawField('Peso de Entrada', `${animal.peso_inicial || 0} kg`, 117, 73);
-                drawField('Peso Atual (Último)', `${currentWeight || 0} kg`, 117, 87);
-
-                // Ganho de peso com cor verde se positivo
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(7.5);
-                doc.setTextColor(100, 116, 139);
-                doc.text('GANHO DE PESO ACUMULADO', 117, 101);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(9.5);
-                doc.setTextColor(
-                  wGain >= 0 ? 16 : 220,
-                  wGain >= 0 ? 185 : 38,
-                  wGain >= 0 ? 129 : 38
-                );
-                doc.text(`${wGain >= 0 ? '+' : ''}${wGain.toFixed(1)} kg`, 117, 105.5);
-
-                drawField('GMD Médio Diário', `${realGmd.toFixed(3)} kg/dia`, 117, 115);
-                drawField('Lote de Manejo', animal.lotes?.nome || 'Sem Lote', 117, 129);
-                drawField('Origem do Animal', animal.origem || 'Nascimento', 117, 143);
-
-                // ─── TIMELINE (HISTÓRICO E MANEJOS) ───
-                doc.setDrawColor(226, 232, 240);
-                doc.setFillColor(255, 255, 255);
-                doc.roundedRect(15, 163, 180, 95, 4, 4, 'FD');
-
-                doc.setTextColor(15, 23, 42);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(10);
-                doc.text('HISTÓRICO DE MANEJOS E EVENTOS', 22, 172);
-                doc.line(22, 175, 188, 175);
-
-                // Vertical timeline line
-                doc.setDrawColor(16, 185, 129);
-                doc.line(30, 184, 30, 242);
-
-                const listEvents = events.slice(0, 4); // Limit to last 4 events to fit nicely
-                listEvents.forEach((ev: any, idx: number) => {
-                  const evY = 188 + idx * 14;
-
-                  // Draw bullet point
-                  doc.setFillColor(255, 255, 255);
-                  doc.setDrawColor(16, 185, 129);
-                  doc.circle(30, evY - 1, 1.8, 'FD');
-
-                  // Date
-                  doc.setFont('helvetica', 'bold');
-                  doc.setFontSize(8);
-                  doc.setTextColor(100, 116, 139);
-                  doc.text(
-                    (parseLocalDate(ev.date) ?? new Date(ev.date)).toLocaleDateString('pt-BR'),
-                    36,
-                    evY - 1.5
-                  );
-
-                  // Event description text
-                  doc.setFont('helvetica', 'normal');
-                  doc.setFontSize(8.5);
-                  doc.setTextColor(15, 23, 42);
-                  doc.text(`${ev.type}: ${ev.desc}`, 36, evY + 2.5);
-                });
-
-                if (listEvents.length === 0) {
-                  doc.setFont('helvetica', 'normal');
-                  doc.setFontSize(9);
-                  doc.setTextColor(148, 163, 184);
-                  doc.text('Nenhum evento registrado na linha do tempo.', 36, 190);
-                }
-
-                // ─── FOOTER CONTEÚDO (CÓDIGO DE BARRAS / SEGURANÇA) ───
-                doc.setDrawColor(241, 245, 249);
-                doc.setFillColor(248, 250, 252);
-                doc.roundedRect(15, 264, 180, 20, 3, 3, 'FD');
-
-                // Define and draw a mathematically valid Code 39 barcode
-                const drawCode39 = (
-                  x: number,
-                  y: number,
-                  textStr: string,
-                  barHeight: number = 10,
-                  barWidth: number = 0.28
-                ) => {
-                  const code39Map: Record<string, string> = {
-                    '0': '101001101101',
-                    '1': '110100101011',
-                    '2': '101100101011',
-                    '3': '110110010101',
-                    '4': '101001101011',
-                    '5': '110100110101',
-                    '6': '101100110101',
-                    '7': '101001011011',
-                    '8': '110100101101',
-                    '9': '101100101101',
-                    A: '110101001011',
-                    B: '101101001011',
-                    C: '110110100101',
-                    D: '101011001011',
-                    E: '110101100101',
-                    F: '101101100101',
-                    G: '101010011011',
-                    H: '110101001101',
-                    I: '101101001101',
-                    J: '101011001101',
-                    K: '110101010011',
-                    L: '101101010011',
-                    M: '110110101001',
-                    N: '101011010011',
-                    O: '110101101001',
-                    P: '101101101001',
-                    Q: '101010110011',
-                    R: '110101011001',
-                    S: '101101011001',
-                    T: '101011011001',
-                    U: '110010101011',
-                    V: '100110101011',
-                    W: '110011010101',
-                    X: '100101101011',
-                    Y: '110010110101',
-                    Z: '100110110101',
-                    '-': '100101011011',
-                    '.': '110010101101',
-                    ' ': '100110101101',
-                    '*': '100101101101',
-                  };
-
-                  const cleanText = `*${textStr.toUpperCase().replace(/[^A-Z0-9.\s-]/g, '')}*`;
-                  let currentX = x;
-                  doc.setFillColor(15, 23, 42);
-
-                  for (let i = 0; i < cleanText.length; i++) {
-                    const char = cleanText[i];
-                    const pattern = code39Map[char] || code39Map['*'];
-
-                    for (let p = 0; p < pattern.length; p++) {
-                      if (pattern[p] === '1') {
-                        doc.rect(currentX, y, barWidth, barHeight, 'F');
-                      }
-                      currentX += barWidth;
-                    }
-                    currentX += barWidth;
-                  }
-                };
-
-                drawCode39(22, 269, animal.brinco || '00000');
-
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(7);
-                doc.setTextColor(100, 116, 139);
-                doc.text('ID DE VERIFICAÇÃO INTEGRADO', 62, 273);
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(7.5);
-                doc.setTextColor(15, 23, 42);
-                doc.text(`Código Único: ${animal.id?.slice(0, 18).toUpperCase()}`, 62, 277);
-                doc.text(
-                  'Certificado emitido digitalmente pelo módulo Tauze Rastreabilidade.',
-                  62,
-                  281
-                );
-
-                // Sem QR Code (não há gerador local no projeto e o link público antigo não existia):
-                // imprime o endereço interno do animal em texto.
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(6.5);
-                doc.setTextColor(100, 116, 139);
-                doc.text(`Consulta no sistema (login): ${publicLink}`, 62, 284, {
-                  maxWidth: 130,
-                });
-
-                // Page numbers and metadata
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(7.5);
-                doc.setTextColor(148, 163, 184);
-                doc.text(`Página 1 de 1`, 195, 290, { align: 'right' });
-
-                const blob = doc.output('blob');
-                const blobUrl = URL.createObjectURL(blob);
-                window.open(blobUrl, '_blank');
-                resolve();
-              } catch (err) {
-                reject(err);
-              }
-            }, 1200);
-          } catch (outerErr) {
-            reject(outerErr);
-          }
-        })();
-      }),
-      {
-        loading: 'Gerando dossiê de identidade do animal…',
-        success: '📊 Visualização do relatório aberta em nova guia!',
-        error: 'Erro ao gerar dossiê.',
-      }
-    );
+    void toast.promise(gerarFicha(), {
+      loading: 'Gerando a ficha do animal...',
+      success: 'Ficha baixada em PDF.',
+      error: (e: Error) => `A ficha não foi gerada: ${e.message}`,
+    });
   };
 
   return (
@@ -1248,7 +1007,8 @@ export const AnimalDetail: React.FC = () => {
             </button>
             <button
               className="glass-btn secondary"
-              title="Exportar Relatório em PDF"
+              title="Baixar a ficha em PDF"
+              aria-label="Baixar a ficha em PDF"
               onClick={handleRelatorio}
               style={{ padding: '8px 12px' }}
             >
@@ -1362,23 +1122,13 @@ export const AnimalDetail: React.FC = () => {
         />
         <TauzeStatCard
           label="Segurança Sanitária"
-          value={isUnderGracePeriod ? 'BLOQUEADO' : 'LIBERADO'}
+          value={carenciaStatus.valor}
           icon={ShieldCheck}
-          color={isUnderGracePeriod ? '#ef4444' : '#166534'}
-          progress={isUnderGracePeriod ? 40 : 100}
-          change={isUnderGracePeriod ? carenciaStatus.text : 'Sem Restrições'}
-          periodLabel="Manejo Sanitário"
-          sparkline={
-            isUnderGracePeriod
-              ? []
-              : [
-                  { value: 100, label: 'Livre' },
-                  { value: 100, label: 'Livre' },
-                  { value: 100, label: 'Livre' },
-                  { value: 100, label: 'Livre' },
-                  { value: 100, label: 'Livre' },
-                ]
-          }
+          color={sanidadeLiberada ? '#166534' : '#b45309'}
+          progress={sanidadeLiberada ? 100 : 40}
+          change={carenciaStatus.text}
+          periodLabel="Carência de abate"
+          sparkline={[]}
           interpolate={false}
         />
       </div>
@@ -1895,7 +1645,9 @@ export const AnimalDetail: React.FC = () => {
                     fontSize: '13px',
                   }}
                 >
-                  Nenhum evento registrado.
+                  {timelineFalhou
+                    ? 'Não foi possível carregar o histórico deste animal.'
+                    : 'Nenhum evento registrado.'}
                 </div>
               )}
               {events

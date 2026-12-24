@@ -8,8 +8,9 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { SearchableSelect } from '../../components/Forms/SearchableSelect';
-import { exportToBrazilianCSV } from '../../utils/export';
-import { getTodayStr } from '../../utils/date';
+import { emitenteAtual, exportToBrazilianCSV } from '../../utils/export';
+import { lerTudo } from '../../utils/supabasePaging';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 import {
   intervaloDre,
   montarDre,
@@ -54,13 +55,20 @@ export const Dre: React.FC = () => {
     queryKey: ['financeiro_dre', activeTenantId, activeFarmId, inicio, fim, regime, centro],
     enabled: !!activeTenantId && periodoValido,
     queryFn: async () => {
-      const { data: linhas, error: erro } = await supabase.rpc('financeiro_dre', {
-        p_inicio: inicio,
-        p_fim: fim,
-        p_fazenda: activeFarmId || null,
-        p_regime: regime,
-        p_centro_custo: centro || null,
-      });
+      // uma linha por conta e por mês: período de vários anos passa de mil linhas
+      const { data: linhas, error: erro } = await lerTudo<LinhaServidorDre>(
+        supabase
+          .rpc('financeiro_dre', {
+            p_inicio: inicio,
+            p_fim: fim,
+            p_fazenda: activeFarmId || null,
+            p_regime: regime,
+            p_centro_custo: centro || null,
+          })
+          .order('mes')
+          .order('grupo')
+          .order('linha') as any
+      );
       if (erro) {
         throw erro;
       }
@@ -153,7 +161,17 @@ export const Dre: React.FC = () => {
           accessor: (l: LinhaDre) => (l.pct === null ? '' : String(l.pct).replace('.', ',')),
         },
       ],
-      `DRE_${caixa ? 'caixa' : 'competencia'}_${inicio}_a_${fim}`
+      `DRE_${caixa ? 'caixa' : 'competencia'}_${inicio}_a_${fim}`,
+      [
+        ['Relatório', `DRE por ${caixa ? 'caixa' : 'competência'}`],
+        ['Empresa', emitenteAtual()?.nome ?? ''],
+        ['Período', `${formatDateBR(inicio)} a ${formatDateBR(fim)}`],
+        ['Centro de custo', centro || 'Todos'],
+        ...(economicoFalhou && !caixa
+          ? [['Atenção', 'Incompleto: sem depreciação das máquinas nem variação do rebanho.']]
+          : []),
+        ...(avisoOrigem && !caixa ? [['Atenção', avisoOrigem]] : []),
+      ]
     );
   };
 

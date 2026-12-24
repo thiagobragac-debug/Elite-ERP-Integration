@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { metaGmdDosLotes } from './homeCalc';
-import { KPI_CATALOGO } from './kpiCatalog';
-import type { HomeData } from './hooks/useExecutiveData';
+import { KPI_CATALOGO, KPI_PADRAO, MODELOS_DE_PAINEL, montarKpi } from './kpiCatalog';
+import type { FonteHome, HomeData } from './hooks/useExecutiveData';
 
 const kpi = (id: string) => KPI_CATALOGO.find((k) => k.id === id);
 const custo = (custeio: Partial<HomeData['custeio']> | null) =>
@@ -56,5 +56,71 @@ describe('indicadores do painel', () => {
       'mortalidade',
     ]);
     expect(kpi('diesel')?.permissao).toBe('frota');
+  });
+
+  // PNL-03: falha de consulta nunca vira zero nem "sem cadastro"
+  it('todo cartão com a fonte em falha diz que não carregou; carregando não mostra nada', () => {
+    const vazio = { serie: [], categorias: [] } as unknown as HomeData;
+    const nenhuma = new Set<FonteHome>();
+    for (const def of KPI_CATALOGO) {
+      expect(def.fontes.length, def.id).toBeGreaterThan(0);
+      for (const fonte of def.fontes) {
+        const v = montarKpi(
+          def,
+          { d: vazio, gmdMeta: null },
+          { falhou: new Set([fonte]), carregandoFonte: nenhuma, dreFalhou: false }
+        );
+        expect(v?.value, def.id).toBe('---');
+        expect(v?.subtitle, def.id).toBe('Não foi possível carregar');
+        expect(
+          montarKpi(
+            def,
+            { d: vazio, gmdMeta: null },
+            { falhou: nenhuma, carregandoFonte: new Set([fonte]), dreFalhou: false }
+          )
+        ).toBeNull();
+      }
+    }
+  });
+  it('se só o DRE falhar, o caixa continua e o resultado avisa', () => {
+    const d = {
+      caixa: { saldo: 1000, spark: [] },
+      titulos: {
+        pagarVencidas: { qtd: 0, valor: 0 },
+        pagarSemana: { qtd: 2, valor: 300 },
+        receberVencidas: { qtd: 0, valor: 0 },
+        receberSemana: { qtd: 1, valor: 900 },
+      },
+      resultadoMes: null,
+    } as unknown as HomeData;
+    const estado = {
+      falhou: new Set<FonteHome>(),
+      carregandoFonte: new Set<FonteHome>(),
+      dreFalhou: true,
+    };
+    const v = (id: string) => montarKpi(kpi(id)!, { d, gmdMeta: null }, estado);
+    expect(v('caixa')?.subtitle).toMatch(/pagar.*300.*receber.*900/);
+    expect(v('ebitda')?.subtitle).toBe('Não foi possível carregar');
+  });
+  it('padrão e modelos só citam indicadores que existem, sem repetir', () => {
+    const ids = new Set(KPI_CATALOGO.map((k) => k.id));
+    expect(KPI_PADRAO.slice(0, 2)).toEqual(['caixa', 'ebitda']);
+    for (const m of MODELOS_DE_PAINEL) {
+      expect(
+        m.ids.filter((id) => !ids.has(id)),
+        m.nome
+      ).toEqual([]);
+      expect(new Set(m.ids).size, m.nome).toBe(m.ids.length);
+    }
+  });
+  it('lotação na seca diz que a capacidade é a da seca', () => {
+    const v = kpi('lotacao')?.build({
+      d: {
+        lotacao: { ua_total: 90, capacidade_total: 60, media_lotacao: 1, seca: true },
+      } as unknown as HomeData,
+      gmdMeta: null,
+    });
+    expect(v?.subtitle).toContain('60 UA de capacidade na seca');
+    expect(v?.change).toContain('150%');
   });
 });

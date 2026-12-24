@@ -1,12 +1,8 @@
-/** Evolução do rebanho por categoria no período, com desfrute e mortalidade (cálculo puro). */
-export interface AnimalEvolucao {
-  categoria: string | null;
-  status: string | null;
-  data_entrada: string | null;
-  data_nascimento: string | null;
-  created_at: string | null;
-  baixa_data: string | null;
-}
+/**
+ * Evolução do rebanho por categoria no período, com desfrute e mortalidade (cálculo puro). Quem estava, entrou e saiu
+ * vem de `rebanhoNoPeriodo`, a mesma regra da tela Evolução do Rebanho e dos outros relatórios.
+ */
+import { movimentosEntre, type AnimalDoPeriodo, type Permanencia } from './rebanhoNoPeriodo';
 
 interface LinhaEvolucao {
   categoria: string;
@@ -19,23 +15,13 @@ interface LinhaEvolucao {
   fim: number;
 }
 
-const dia = (s: string | null | undefined) => (s ? s.slice(0, 10) : '');
-const NO_REBANHO = ['ATIVO', 'QUARENTENA', 'ENFERMARIA'];
-
-export function evolucaoRebanho(animais: AnimalEvolucao[], inicio: string, fim: string) {
+export function evolucaoRebanho<A extends AnimalDoPeriodo & { categoria: string | null }>(
+  trechos: Permanencia<A>[],
+  inicio: string,
+  fim: string
+) {
   const mapa = new Map<string, LinhaEvolucao>();
-  for (const a of animais) {
-    const status = (a.status || '').toUpperCase();
-    // nascido na fazenda não tem data de entrada: vale o nascimento
-    const entrou = dia(a.data_entrada) || dia(a.data_nascimento) || dia(a.created_at);
-    const saiu = NO_REBANHO.includes(status) ? '' : dia(a.baixa_data);
-    // baixado sem data: não dá para situar no tempo, fica fora
-    if (!NO_REBANHO.includes(status) && !saiu) {
-      continue;
-    }
-    if (entrou > fim || (saiu && saiu < inicio)) {
-      continue;
-    }
+  const linha = (a: A) => {
     const categoria = a.categoria || 'Sem categoria';
     const l = mapa.get(categoria) ?? {
       categoria,
@@ -47,25 +33,30 @@ export function evolucaoRebanho(animais: AnimalEvolucao[], inicio: string, fim: 
       outras: 0,
       fim: 0,
     };
-    if (entrou < inicio) {
-      l.inicio++;
-    } else {
-      l.entradas++;
-    }
-    if (saiu && saiu <= fim) {
-      if (status === 'VENDIDO') {
-        l.vendidos++;
-      } else if (status === 'ABATIDO') {
-        l.abatidos++;
-      } else if (status === 'MORTO') {
-        l.mortos++;
-      } else {
-        l.outras++;
-      }
-    } else {
-      l.fim++;
-    }
     mapa.set(categoria, l);
+    return l;
+  };
+  for (const t of trechos) {
+    if (t.inicio < inicio && (t.fim === null || t.fim >= inicio)) {
+      linha(t.animal).inicio++;
+    }
+    if (t.inicio <= fim && (t.fim === null || t.fim > fim)) {
+      linha(t.animal).fim++;
+    }
+  }
+  for (const m of movimentosEntre(trechos, inicio, fim)) {
+    const l = linha(m.trecho.animal);
+    if (m.sentido === 'entrada') {
+      l.entradas++;
+    } else if (m.tipo === 'Venda') {
+      l.vendidos++;
+    } else if (m.tipo === 'Abate') {
+      l.abatidos++;
+    } else if (m.tipo === 'Morte') {
+      l.mortos++;
+    } else {
+      l.outras++;
+    }
   }
   const linhas = [...mapa.values()].sort((x, y) => x.categoria.localeCompare(y.categoria, 'pt-BR'));
   const soma = (k: Exclude<keyof LinhaEvolucao, 'categoria'>) =>

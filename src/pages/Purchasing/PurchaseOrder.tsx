@@ -146,6 +146,7 @@ export const PurchaseOrder: React.FC = () => {
         .select('*, parceiros(nome)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
+        .order('id')
         .range(from, to);
 
       query = applyFarmFilter(query);

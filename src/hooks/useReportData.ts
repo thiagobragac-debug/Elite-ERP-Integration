@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useFarmFilter } from './useFarmFilter';
 import { isValidUUID } from '../utils/validation';
 import type { ReportData } from '../types/reports';
-import { handlers } from './report-handlers';
+import { handlers, LEEM_TUDO } from './report-handlers';
 import { withTimeoutResilience, getGenericMockData } from '../utils/resilience';
 
 import { paginarExportacao } from './report-handlers/paginarExportacao';
@@ -30,7 +30,7 @@ export const fetchReportDataById = async (
 
   if (!handler) {
     console.warn(`[fetchReportDataById] Report ID ${reportId} not found in registry.`);
-    return { data: [], stats: [], columns: [], totalCount: 0 };
+    return { data: [], stats: [], columns: [], totalCount: 0, error: 'Relatório não encontrado.' };
   }
 
   const fetchPromise = (async (): Promise<ReportData> => {
@@ -45,26 +45,31 @@ export const fetchReportDataById = async (
     };
   })();
 
-  // Padrão Diamond Precision 5.0: Resiliência com timeout de 3s e fallback para mock
+  // Cada consulta já tem limite no servidor; aqui é o tempo total, maior para quem soma o rebanho inteiro
   return await withTimeoutResilience(
     fetchPromise,
     { ...getGenericMockData(reportId), totalCount: 0 },
-    10000
+    LEEM_TUDO.has(reportId) ? 45000 : 10000
   );
 };
 
 /** Todas as linhas do relatório, página a página, para exportar/imprimir (FRO-18). */
-export const fetchReportForExport = (
+export const fetchReportForExport = async (
   reportId: string,
   tenantId: string,
   fazendaId: string | undefined,
   filters: Record<string, unknown>,
   limite = LIMITE_EXPORTACAO
-): Promise<ReportData & { truncado?: boolean }> =>
-  paginarExportacao(
+): Promise<ReportData & { truncado?: boolean }> => {
+  if (LEEM_TUDO.has(reportId)) {
+    const r = await fetchReportDataById(reportId, tenantId, fazendaId, 1, limite, filters);
+    return { ...r, truncado: (r.totalCount ?? 0) > r.data.length };
+  }
+  return paginarExportacao(
     (page, pageSize) => fetchReportDataById(reportId, tenantId, fazendaId, page, pageSize, filters),
     limite
   );
+};
 
 interface UseReportOptions {
   page?: number;

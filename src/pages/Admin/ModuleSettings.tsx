@@ -70,8 +70,8 @@ export const ModuleSettings: React.FC = () => {
           { id: 'cargos', label: 'Cargos Corporativos' },
           { id: 'governance', label: 'Políticas' },
           { id: 'certificados', label: 'Certificados Fiscais' },
-          { id: 'bi', label: 'BI' },
-          { id: 'canvas', label: 'Canvas' },
+          { id: 'bi', label: 'Metas do painel' },
+          { id: 'canvas', label: 'Indicadores do painel' },
           { id: 'importacao', label: 'Importar planilhas' },
         ];
       case 'estoque':

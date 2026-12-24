@@ -331,23 +331,20 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     } = useTenantFarm();
     const { tenant } = useTenantCore();
     const { userProfile } = useTenantProfile();
-    // tenant.settings é necessário para alertPrefs — lemos via useTenantFarm não expõe tenant,
-    // mas userProfile.settings contém sidebar_alerts quando definido pelo admin
-    const tenantSidebarAlerts = (userProfile?.settings as Record<string, unknown> | null)
-      ?.sidebar_alerts as Record<string, unknown> | undefined;
     const [pendingApprovals, setPendingApprovals] = useState(0);
 
     const { alerts } = useSidebarAlerts();
     const { preventivasVencidas } = useFrotaAlerts();
     const alertPrefs = useMemo<AlertPrefs>(() => {
-      const raw =
-        (userProfile?.settings?.sidebar_alerts as Partial<AlertPrefs> | undefined) ??
-        (tenantSidebarAlerts as Partial<AlertPrefs> | undefined);
+      // Configurações › Sistema grava para a empresa toda; o do perfil é de antes
+      const raw = (tenant?.settings?.sidebar_alerts ?? userProfile?.settings?.sidebar_alerts) as
+        | Partial<AlertPrefs>
+        | undefined;
       if (!raw) {
         return DEFAULT_ALERT_PREFS;
       }
       return { ...DEFAULT_ALERT_PREFS, ...raw };
-    }, [userProfile?.settings, tenantSidebarAlerts]);
+    }, [tenant?.settings, userProfile?.settings]);
 
     useEffect(() => {
       if (!activeTenantId) {

@@ -455,6 +455,7 @@ export const TenantBilling: React.FC = () => {
               .select('*', { count: 'exact' })
               .eq('tenant_id', tenant.id)
               .order('due_date', { ascending: false })
+              .order('id')
               .range(from, to);
 
             if (searchQuery) {

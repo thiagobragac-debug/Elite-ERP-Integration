@@ -1,5 +1,17 @@
 /** G-06: valor do rebanho por categoria (cálculo puro). */
-interface AnimalValor {
+
+/** Cabeças de mesma categoria e mesmo destino, já somadas (o servidor manda assim; ver `agruparRebanho`). */
+export interface GrupoRebanho {
+  categoria: string | null;
+  /** finalidade de corte, engorda ou descarte: separa a vaca de venda da matriz */
+  corte: boolean;
+  cabecas: number;
+  /** cabeças com peso conhecido */
+  comPeso: number;
+  pesoTotal: number;
+}
+
+export interface AnimalValor {
   categoria: string | null;
   finalidade: string | null;
   peso_atual: number | null;
@@ -9,10 +21,31 @@ interface AnimalValor {
 /** Deságio da vaca gorda sobre a @ do boi, na falta de cotação própria da vaca. */
 const DESAGIO_VACA = 0.12;
 
+/** A mesma expressão está em get_painel_executivo: mudar nos dois lugares. */
 const VACA_DE_CORTE = /corte|engorda|descarte/i;
 
+export function agruparRebanho(animais: AnimalValor[]): GrupoRebanho[] {
+  const grupos = new Map<string, GrupoRebanho>();
+  for (const a of animais) {
+    const categoria = (a.categoria || '').trim() || null;
+    const corte = VACA_DE_CORTE.test(a.finalidade || '');
+    const chave = `${categoria ?? ''}|${corte}`;
+    const g = grupos.get(chave) ?? { categoria, corte, cabecas: 0, comPeso: 0, pesoTotal: 0 };
+    const kg = Number(a.peso_atual) || Number(a.peso_inicial) || 0;
+    g.cabecas++;
+    if (kg > 0) {
+      g.comPeso++;
+      g.pesoTotal += kg;
+    }
+    grupos.set(chave, g);
+  }
+  return [...grupos.values()];
+}
+
+const ehVaca = (cat: string) => cat.startsWith('vaca') || cat.startsWith('matriz');
+
 export function valorDoRebanho(
-  animais: AnimalValor[],
+  grupos: GrupoRebanho[],
   precoArroba: number | null,
   precoBezerroCab: number | null,
   rendimentoPct: number
@@ -24,32 +57,28 @@ export function valorDoRebanho(
   let bezerros = 0;
   let matrizes = 0;
   let touros = 0;
-  for (const a of animais) {
-    const cat = (a.categoria || '').toLowerCase();
+  for (const g of grupos) {
+    const cat = (g.categoria || '').toLowerCase();
     // matrizes e touros são imobilizado: não entram no valor de venda
     if (cat.startsWith('touro')) {
-      touros++;
+      touros += g.cabecas;
       continue;
     }
-    const vaca = cat.startsWith('vaca') || cat.startsWith('matriz');
-    if (vaca && !VACA_DE_CORTE.test(a.finalidade || '')) {
-      matrizes++;
+    const vaca = ehVaca(cat);
+    if (vaca && !g.corte) {
+      matrizes += g.cabecas;
       continue;
     }
     if (cat.startsWith('bezerr') && precoBezerroCab) {
-      bezerros++;
-      valor += precoBezerroCab;
+      bezerros += g.cabecas;
+      valor += g.cabecas * precoBezerroCab;
       continue;
     }
-    const kg = Number(a.peso_atual) || Number(a.peso_inicial) || 0;
-    if (kg <= 0) {
-      semPeso++;
-      continue;
-    }
-    const arr = (kg * (rendimentoPct / 100)) / 15;
+    semPeso += g.cabecas - g.comPeso;
+    const arr = (g.pesoTotal * (rendimentoPct / 100)) / 15;
     arrobas += arr;
     if (vaca) {
-      vacas++;
+      vacas += g.comPeso;
     }
     if (precoArroba) {
       valor += arr * precoArroba * (vaca ? 1 - DESAGIO_VACA : 1);
@@ -64,4 +93,55 @@ export function valorDoRebanho(
     matrizes,
     touros,
   };
+}
+
+export interface LinhaCategoria {
+  categoria: string;
+  cabecas: number;
+  comPeso: number;
+  pesoMedio: number | null;
+  /** @ estimadas dos animais com peso (peso vivo × rendimento ÷ 15) */
+  arrobas: number;
+}
+
+/** Ordem de leitura do rebanho: vacas, novilhas, bezerros, garrotes, bois, touros; o resto no fim. */
+const ORDEM = [
+  /^(vaca|matriz)/,
+  /^novilha/,
+  /^bezerr/,
+  /^(garrote|novilho)/,
+  /^boi/,
+  /^touro/,
+  /./,
+];
+const ordemDaCategoria = (c: string) => ORDEM.findIndex((r) => r.test(c.toLowerCase()));
+
+/** PNL-04: cabeças, peso médio e @ por categoria. */
+export function rebanhoPorCategoria(
+  grupos: GrupoRebanho[],
+  rendimentoPct: number
+): LinhaCategoria[] {
+  const mapa = new Map<string, { cabecas: number; comPeso: number; pesoTotal: number }>();
+  for (const g of grupos) {
+    const nome = (g.categoria || '').trim() || 'Sem categoria';
+    const l = mapa.get(nome) ?? { cabecas: 0, comPeso: 0, pesoTotal: 0 };
+    l.cabecas += g.cabecas;
+    l.comPeso += g.comPeso;
+    l.pesoTotal += g.pesoTotal;
+    mapa.set(nome, l);
+  }
+  return [...mapa]
+    .map(([categoria, l]) => ({
+      categoria,
+      cabecas: l.cabecas,
+      comPeso: l.comPeso,
+      pesoMedio: l.comPeso > 0 ? l.pesoTotal / l.comPeso : null,
+      arrobas: (l.pesoTotal * (rendimentoPct / 100)) / 15,
+    }))
+    .sort((a, b) =>
+      a.categoria === 'Sem categoria' || b.categoria === 'Sem categoria'
+        ? Number(a.categoria === 'Sem categoria') - Number(b.categoria === 'Sem categoria')
+        : ordemDaCategoria(a.categoria) - ordemDaCategoria(b.categoria) ||
+          a.categoria.localeCompare(b.categoria, 'pt-BR')
+    );
 }

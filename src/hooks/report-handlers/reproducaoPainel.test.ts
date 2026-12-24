@@ -108,7 +108,7 @@ describe('reproducao via RPC reproducao_painel (REP-19)', () => {
     const cartoes = Object.fromEntries(r.stats.map((s: any) => [s.label, s.value]));
     expect(cartoes['Total Prenhas']).toBe('12');
     expect(cartoes['Partos Previstos (30d)']).toBe('4');
-    expect(cartoes['Taxa de Prenhez']).toBe('60.0%');
+    expect(cartoes['Taxa de Prenhez']).toBe('60,0%');
     expect(cartoes['Intervalo Entre Partos']).toBe('380 d');
     // a linha com gestação ativa recebe previsão e progresso do servidor
     expect(r.data[0].diasGestacao).toBe(70);
