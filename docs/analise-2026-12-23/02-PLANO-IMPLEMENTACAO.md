@@ -148,6 +148,21 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 8 — Financeiro ligado às origens (P1)
 
+> **Situação em 23/12/2026:** código e banco prontos em `correcoes/lote-8`, ensaiados no banco real com rollback (três cenários, 0 falhas). **Nenhuma migration aplicada**, nada enviado ao GitHub. Falta a decisão do dono no FIN-17.
+>
+> Migrations, na ordem:
+>
+> 1. `20270430100000_titulo_reconhece_todas_as_origens`: FIN-06 e PAS-01.
+> 2. `20270430200000_financiamento_liquidar_com_mes_fechado_e_alcada`: FIN-04. Com alçada, a liquidação espera aprovação e pagamento; dá para desistir.
+> 3. `20270430300000_estorno_reabre_a_conciliacao`: FIN-07.
+> 4. `20270430400000_compra_competencia_e_devolucao`: CMP-01, CMP-02, CMP-03 e FIN-09. Mês fechado nunca é reescrito: a devolução vira crédito já descontado.
+> 5. `20270430500000_nota_do_romaneio_em_arroba`: ROM-01.
+> 6. `20270430600000_quem_altera_nao_aprova`: FIN-18.
+> 7. `20270430700000_entrada_sem_nota_com_conta_a_pagar`: EST-06.
+> 8. `20270430800000_mes_fechado_protege_o_rebanho`: achado da exploração.
+>
+> **Travas:** `cenario_lote8_financeiro`, `cenario_lote8_compras`, `cenario_lote8_mes_fechado` e `src/lib/lote8Origens.test.ts`.
+
 **IDs:** FIN-06, FIN-07, FIN-04, CMP-01, CMP-02, CMP-03, PAS-01, ROM-01, FIN-09, EST-06
 
 - Regra: título com origem só muda valor, favorecido ou existência na origem. No Financeiro, permitir vencimento, conta e anexo, com o botão "Abrir origem".
@@ -228,10 +243,11 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 - Rodada sem nenhum achado: trocar o ângulo e repetir antes de dar por encerrado.
 - Simulação não substitui uso: pôr uma ou duas pessoas da fazenda na rotina real por algumas semanas.
 
-| Data       | Lote | Ângulo                                                                                       | Voltou | Novo e grave | Novo e leve |
-| ---------- | ---- | -------------------------------------------------------------------------------------------- | ------ | ------------ | ----------- |
-| 23/12/2026 | 6    | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou) | 0      | 5            | 6           |
-| 23/12/2026 | 7    | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno  | 0      | 3            | 7           |
+| Data       | Lote | Ângulo                                                                                         | Voltou | Novo e grave | Novo e leve |
+| ---------- | ---- | ---------------------------------------------------------------------------------------------- | ------ | ------------ | ----------- |
+| 23/12/2026 | 6    | Peão no curral: celular, sinal caindo e pressa (mais a tela em branco que o usuário mostrou)   | 0      | 5            | 6           |
+| 23/12/2026 | 7    | Dono conferindo as contas: compra ao abate com data passada, morte, transferência e estorno    | 0      | 3            | 7           |
+| 23/12/2026 | 8    | Contador com o mês fechado: 39 operações depois do fechamento, comparando DRE, banco e estoque | 0      | 3            | 1           |
 
 **Achados da rodada do Lote 6**
 
@@ -279,6 +295,20 @@ Leves, anotados como melhoria:
 2. Animal que sai vivo no meio do ciclo (transferido ou remanejado) deixa o custo no ciclo e não as arrobas que ganhou: o custo da arroba fica um pouco maior.
 
 Conferido com o banco real, depois de aplicar: evolução, indicadores, DRE, romaneio e dossiê do animal. Só com respostas simuladas: fechamento e ficha do curral (a conta ZZ não tem curral). Não testado: gravar uma importação de planilha pela tela. A única transferência entre fazendas já concluída não tem animal vinculado, então não há histórico antigo a recompor.
+
+**Achados da rodada do Lote 8**
+
+Graves, corrigidos com trava em `cenario_lote8_mes_fechado`:
+
+1. O mês contábil fechado não protegia o gado: lançar, desfazer ou mudar a data de uma morte, trocar o valor de compra ou excluir o animal mudava o DRE já entregue. Agora recusa. Animal sem valor de compra (nascido na fazenda) segue livre, porque não entra no resultado.
+2. Saída de estoque de mês fechado, estornada depois, sumia do DRE daquele mês. Agora fica no mês dela e o estorno entra no mês em que foi feito.
+3. Acerto do frigorífico lançado depois de fechar o mês da baixa tirava o custo dos animais do mês fechado. Agora recusa e pede para reabrir.
+
+Leve, corrigido:
+
+1. Centro de custo e fazenda de um título de mês fechado podiam ser trocados e mudavam o resultado filtrado.
+
+A rodada foi feita só no banco. Não testado: dois usuários ao mesmo tempo no mesmo registro e volume. Nas telas, com respostas simuladas: "Abrir origem", desistir da liquidação e os campos da conta na entrada de estoque. Falta conferir com o banco real, depois de aplicar: gravar a entrada com conta, desfazer a conta do veterinário, avisos da devolução e da entrega que não converte.
 
 ## Ordem e paralelismo
 
