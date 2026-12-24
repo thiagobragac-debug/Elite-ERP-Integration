@@ -1,3 +1,4 @@
+import { concordar } from '../../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Globe,
@@ -627,7 +628,9 @@ export const useSaaSAdminState = () => {
         id: 'alert-pending-sum',
         title: 'Faturamento Pendente',
         type: 'warning',
-        desc: `Existem ${pendingInvoices.length} fatura(s) aguardando pagamento, totalizando R$ ${totalPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`,
+        desc: concordar(
+          `Existem ${pendingInvoices.length} fatura(s) aguardando pagamento, totalizando R$ ${totalPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`
+        ),
         time: 'Aviso',
       });
     }

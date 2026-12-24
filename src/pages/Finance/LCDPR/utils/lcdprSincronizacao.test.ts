@@ -21,7 +21,7 @@ describe('sincronização do LCDPR com o Financeiro', () => {
     const plano = planejarSincronizacao({ ano: 2026, existentes, desejados });
     expect(plano.orfaos.map((o) => o.origem_id)).toEqual(['b2']);
     expect(plano.iguais).toBe(1);
-    expect(resumoDoPlano(plano)).toContain('1 lançamento(s) sem baixa correspondente');
+    expect(resumoDoPlano(plano)).toContain('1 lançamento sem baixa correspondente');
   });
 
   it('data ou valor corrigido no Financeiro vira divergente e o patch traz só o que mudou', () => {

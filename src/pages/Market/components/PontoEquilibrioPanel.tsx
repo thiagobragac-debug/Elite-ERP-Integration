@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -239,7 +240,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
     e.preco.origem === 'INDICADOR_SP_SEM_BASE' && AVISO_SEM_BASE,
     idadePeso !== null &&
       idadePeso > LIMITE_PESAGEM_DIAS &&
-      `Há animal pesado pela última vez em ${dataBR(e.data_peso_mais_antiga)} (há ${idadePeso} dias). Pese antes de decidir a venda.`,
+      `Há animal pesado pela última vez em ${dataBR(e.data_peso_mais_antiga)} (há ${quantos(idadePeso, 'dia', 'dias')}). Pese antes de decidir a venda.`,
     semPesagem > 0 &&
       `${semPesagem} ${semPesagem === 1 ? 'animal nunca foi pesado' : 'animais nunca foram pesados'}: vale o peso do cadastro.`,
     Number(e.animais_na_base) > 0 &&
@@ -404,8 +405,8 @@ export const PontoEquilibrioPanel: React.FC = () => {
                   {formatarCotacao(Math.abs(segurar.ganhoDia))} por cabeça
                 </div>
                 <div className="rtp-linha">
-                  Em {num(dias, 0)} dias: {num(segurar.arrobasFinal)} @ · resultado{' '}
-                  <strong>{sinal(segurar.margemFinalCabeca)}</strong> (
+                  Em {quantos(num(dias, 0), 'dia', 'dias')}: {num(segurar.arrobasFinal)} @ ·
+                  resultado <strong>{sinal(segurar.margemFinalCabeca)}</strong> (
                   {sinal(segurar.diferencaVsHoje)} contra vender hoje)
                 </div>
                 {segurar.precoMinimoParaSegurar !== null && (

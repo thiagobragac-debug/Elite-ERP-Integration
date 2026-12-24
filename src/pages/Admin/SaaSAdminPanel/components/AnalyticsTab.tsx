@@ -174,7 +174,6 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
             borderRadius: '12px',
             padding: '12px 16px',
             boxShadow: '0 10px 25px rgba(0,0,0,0.3)',
-            backdropFilter: 'blur(8px)',
           }}
         >
           <p
@@ -183,7 +182,6 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
               fontSize: '11px',
               fontWeight: 900,
               color: '#94a3b8',
-              textTransform: 'uppercase',
             }}
           >
             {label}

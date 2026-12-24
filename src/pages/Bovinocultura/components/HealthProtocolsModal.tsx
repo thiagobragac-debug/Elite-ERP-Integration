@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { parseLocalDate } from '../../../utils/zootecnia';
 import {
@@ -562,7 +563,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                   setIsEditingId(null);
                 }}
               >
-                <Plus size={14} /> NOVO PROTOCOLO
+                <Plus size={14} /> Novo protocolo
               </button>
             )}
           </div>
@@ -570,7 +571,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
             style={{
               fontSize: '10px',
               fontWeight: 900,
-              textTransform: 'uppercase',
               color: 'hsl(var(--text-muted))',
               marginBottom: '8px',
             }}
@@ -649,7 +649,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                 fontSize: '8px',
                               }}
                             >
-                              SISTEMA
+                              Sistema
                             </span>
                           )}
                         </div>
@@ -708,7 +708,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       marginBottom: '4px',
                     }}
                   >
-                    APLICAÇÃO
+                    Aplicação
                   </div>
                   <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 900 }}>
                     Destino do Manejo
@@ -743,7 +743,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         cursor: 'pointer',
                       }}
                     >
-                      ANIMAL INDIVIDUAL
+                      Animal individual
                     </button>
                     <button
                       type="button"
@@ -760,7 +760,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         cursor: 'pointer',
                       }}
                     >
-                      LOTE COLETIVO
+                      Lote coletivo
                     </button>
                   </div>
 
@@ -797,7 +797,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         fontSize: '10px',
                         fontWeight: 900,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         marginBottom: '8px',
                       }}
                     >
@@ -945,7 +944,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         fontSize: '10px',
                         fontWeight: 900,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         marginBottom: '16px',
                       }}
                     >
@@ -1126,7 +1124,14 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                             lineHeight: '1.4',
                           }}
                         >
-                          Ao confirmar, <strong>{smartSchedule.length} eventos sanitários</strong>{' '}
+                          Ao confirmar,{' '}
+                          <strong>
+                            {quantos(
+                              smartSchedule.length,
+                              'evento sanitário',
+                              'eventos sanitários'
+                            )}
+                          </strong>{' '}
                           serão adicionados ao calendário oficial da fazenda para este{' '}
                           {targetType.toLowerCase()}.
                         </div>
@@ -1151,7 +1156,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       marginBottom: '4px',
                     }}
                   >
-                    CONSTRUTOR
+                    Construtor
                   </div>
                   <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 900 }}>
                     Novo Protocolo Sanitário
@@ -1200,7 +1205,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                           color: 'hsl(var(--text-muted))',
                         }}
                       >
-                        ETAPAS DO CRONOGRAMA
+                        Etapas do cronograma
                       </span>
                       <button
                         type="button"
@@ -1243,7 +1248,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 800,
                                 color: 'hsl(var(--text-muted))',
-                                textTransform: 'uppercase',
                                 borderBottom: '1px solid hsl(var(--border))',
                                 width: '70px',
                               }}
@@ -1257,7 +1261,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 800,
                                 color: 'hsl(var(--text-muted))',
-                                textTransform: 'uppercase',
                                 borderBottom: '1px solid hsl(var(--border))',
                                 width: '220px',
                               }}
@@ -1271,7 +1274,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 800,
                                 color: 'hsl(var(--text-muted))',
-                                textTransform: 'uppercase',
                                 borderBottom: '1px solid hsl(var(--border))',
                                 width: '100px',
                               }}
@@ -1285,7 +1287,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 800,
                                 color: 'hsl(var(--text-muted))',
-                                textTransform: 'uppercase',
                                 borderBottom: '1px solid hsl(var(--border))',
                                 width: '130px',
                               }}
@@ -1566,7 +1567,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       fontSize: '10px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       marginBottom: '16px',
                     }}
                   >

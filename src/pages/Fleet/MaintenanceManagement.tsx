@@ -114,7 +114,7 @@ export const MaintenanceManagement: React.FC = () => {
     // a OS nova nasce na fazenda em uso; editar uma OS existente não depende disso
     if (!canCreate && !selectedOrder) {
       const aviso =
-        'Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.';
+        'Selecione uma unidade específica para registrar uma manutenção. Em “Todas as fazendas”, a fazenda deve ser definida.';
       toast.error(aviso);
       throw new Error(aviso); // não salvou: o formulário mantém o rascunho
     }
@@ -251,7 +251,7 @@ export const MaintenanceManagement: React.FC = () => {
         <div className="page-actions">
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
-              <Plus size={18} /> NOVA ORDEM
+              <Plus size={18} /> Nova ordem
             </button>
           )}
         </div>

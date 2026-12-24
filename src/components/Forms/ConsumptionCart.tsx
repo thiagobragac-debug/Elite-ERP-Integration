@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -567,7 +568,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   fontSize: '10px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   borderBottom: '1px solid hsl(var(--border))',
                   width: '200px',
                 }}
@@ -582,7 +582,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     fontSize: '10px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     borderBottom: '1px solid hsl(var(--border))',
                     width: '115px',
                   }}
@@ -601,7 +600,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   fontSize: '10px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   borderBottom: '1px solid hsl(var(--border))',
                   width: mode === 'formulation' ? '70px' : comAlvo ? '110px' : '80px',
                 }}
@@ -623,7 +621,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '75px',
                     }}
@@ -637,7 +634,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '90px',
                     }}
@@ -657,7 +653,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         fontSize: '10px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         borderBottom: '1px solid hsl(var(--border))',
                         width: '100px',
                       }}
@@ -672,7 +667,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '120px',
                     }}
@@ -686,7 +680,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '120px',
                     }}
@@ -704,7 +697,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     fontSize: '10px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     borderBottom: '1px solid hsl(var(--border))',
                     width: '90px',
                   }}
@@ -1170,8 +1162,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             )}
                             {modoPV && (targetAnimals.semPeso || 0) > 0 && (
                               <span style={{ color: '#b45309', fontWeight: 700 }}>
-                                {targetAnimals.semPeso} animal(is) sem peso registrado: o servidor
-                                recusa dose por peso nesses casos.
+                                {concordar(
+                                  `${targetAnimals.semPeso} animal(is) sem peso registrado: o servidor recusa dose por peso nesses casos.`
+                                )}
                               </span>
                             )}
                           </div>
@@ -1233,8 +1226,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         fontSize: '11px',
                         fontWeight: 700,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Proporção Total da Formulação
@@ -1305,7 +1296,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               {comAlvo && targetAnimals

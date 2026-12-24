@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import {
@@ -80,7 +81,7 @@ export function buildPastureAlerts(
     if (ocup.passouDoAlvo) {
       passouPrazo.push({
         ...base,
-        detalhe: `ocupado há ${ocup.dias} dias (alvo ${ocup.alvo})`,
+        detalhe: `ocupado há ${quantos(ocup.dias, 'dia', 'dias')} (alvo ${ocup.alvo})`,
       });
     }
     if (ocup.prontoParaEntrar) {
@@ -104,7 +105,10 @@ export function buildPastureAlerts(
 
     const carencia = carenciaDoPasto(p, hoje, seca.carenciaAdubacaoDias);
     if (carencia.ativa && carencia.diasRestantes <= CARENCIA_LIBERA_EM_DIAS) {
-      carenciaFim.push({ ...base, detalhe: `libera em ${carencia.diasRestantes} dia(s)` });
+      carenciaFim.push({
+        ...base,
+        detalhe: concordar(`libera em ${carencia.diasRestantes} dia(s)`),
+      });
     }
 
     const dias = diasDesdeData(p.data_ultima_fertilizacao);
@@ -118,15 +122,15 @@ export function buildPastureAlerts(
     ) {
       adubacao.push({
         ...base,
-        detalhe: `${dias} dias sem adubação (intervalo de ${intervalo} d)`,
+        detalhe: `${quantos(dias, 'dia', 'dias')} sem adubação (intervalo de ${intervalo} d)`,
       });
     }
 
     if (status === PASTURE_STATUS.RESTING && cabecas > 0) {
-      descansoComGado.push({ ...base, detalhe: `${cabecas} animal(is) dentro` });
+      descansoComGado.push({ ...base, detalhe: concordar(`${cabecas} animal(is) dentro`) });
     }
     if (status === PASTURE_STATUS.RENOVATION && cabecas > 0) {
-      reformaComGado.push({ ...base, detalhe: `${cabecas} animal(is) dentro` });
+      reformaComGado.push({ ...base, detalhe: concordar(`${cabecas} animal(is) dentro`) });
     }
   }
 
@@ -185,8 +189,6 @@ export const PastureAlerts: React.FC<{ pastures: any[] }> = ({ pastures }) => {
               gap: 6,
               fontSize: 11,
               fontWeight: 800,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
               color: '#d97706',
               marginBottom: 6,
             }}
@@ -203,7 +205,7 @@ export const PastureAlerts: React.FC<{ pastures: any[] }> = ({ pastures }) => {
             ))}
             {a.itens.length > 4 && (
               <li style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-                +{a.itens.length - 4} outro(s)
+                {concordar(`+${a.itens.length - 4} outro(s)`)}
               </li>
             )}
           </ul>

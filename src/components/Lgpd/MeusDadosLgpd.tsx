@@ -66,7 +66,7 @@ export const MeusDadosLgpd: React.FC = () => {
           <p>
             Isso remove seu acesso e anonimiza seu cadastro. Não pode ser desfeito. Se você for o
             único administrador da organização, a exclusão é recusada. Digite{' '}
-            <strong>EXCLUIR</strong> para confirmar.
+            <strong>Excluir</strong> para confirmar.
           </p>
           <input
             value={texto}

@@ -54,11 +54,36 @@ interface CommandItem {
   shortcut?: string;
 }
 
+/** Tarefas do Campo: "morreu", "pesar" ou "nasceu" na busca abre direto o lançamento. */
+const PALAVRAS_DO_CAMPO: Record<string, string[]> = {
+  Pesar: ['pesagem', 'balança', 'peso'],
+  'Manejo (vacina e remédio)': ['vacina', 'vacinar', 'tratar', 'vermífugo', 'sanidade'],
+  Nasceu: ['nascimento', 'parto', 'bezerro'],
+  Morreu: ['morte', 'óbito', 'baixa'],
+  'Mudar lote': ['apartar', 'apartação', 'lote'],
+  'Mudar de pasto': ['mover', 'pasto', 'manejo'],
+  Trato: ['trato', 'ração', 'nutrição'],
+  Abastecer: ['diesel', 'combustível', 'abastecimento'],
+};
+const COMANDOS_DO_CAMPO: CommandItem[] = (
+  menuItems.find((i) => i.title === 'Campo')?.subItems ?? []
+)
+  .filter((s) => s.href.includes('?'))
+  .map((s) => ({
+    id: `campo-${s.href}`,
+    title: s.title,
+    icon: Activity,
+    path: s.href,
+    category: 'Campo',
+    keywords: PALAVRAS_DO_CAMPO[s.title],
+  }));
+
 const COMMANDS: CommandItem[] = [
+  ...COMANDOS_DO_CAMPO,
   // Quick Navigation - Major Modules
   {
     id: 'nav-dashboard',
-    title: 'Ir para Dashboard',
+    title: 'Ir para o Início',
     icon: LayoutDashboard,
     path: '/painel',
     category: 'Navegação Rápida',
@@ -67,7 +92,7 @@ const COMMANDS: CommandItem[] = [
   },
   {
     id: 'nav-pecuaria',
-    title: 'Abrir Bovinocultura',
+    title: 'Abrir Rebanho',
     icon: Activity,
     path: '/bovinocultura/dashboard',
     category: 'Navegação Rápida',
@@ -94,7 +119,7 @@ const COMMANDS: CommandItem[] = [
   },
   {
     id: 'nav-frota',
-    title: 'Abrir Frota',
+    title: 'Abrir Máquinas',
     icon: Truck,
     path: '/frota/dashboard',
     category: 'Navegação Rápida',
@@ -299,137 +324,138 @@ const COMMANDS: CommandItem[] = [
   // Bovinocultura
   {
     id: 'pec-dashboard',
-    title: 'Dashboard de Bovinocultura',
+    title: 'Painel do rebanho',
     icon: Activity,
+    keywords: ['dashboard', 'bovinocultura'],
     path: '/bovinocultura/dashboard',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-animal',
     title: 'Gestão de Animais',
     icon: Activity,
     path: '/bovinocultura/animal',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-campo',
     title: 'Modo Campo (pesar, mover, nasceu, morreu)',
     icon: Activity,
     path: '/bovinocultura/campo',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-evolucao',
     title: 'Evolução do Rebanho',
     icon: Activity,
     path: '/bovinocultura/evolucao',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-indicadores',
     title: 'Indicadores do Rebanho',
     icon: Activity,
     path: '/bovinocultura/indicadores',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-compras',
     title: 'Compras & Entrada',
     icon: Activity,
     path: '/bovinocultura/compras',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-romaneio',
     title: 'Embarques & Romaneios',
     icon: Activity,
     path: '/bovinocultura/romaneios',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-lote',
     title: 'Gestão de Lotes',
     icon: Activity,
     path: '/bovinocultura/lote',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-pasto',
     title: 'Gestão de Pastos',
     icon: Activity,
     path: '/bovinocultura/pasto',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-pesagem',
     title: 'Gestão de Pesagens & GMD',
     icon: Activity,
     path: '/bovinocultura/pesagem',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-confinamento',
     title: 'Confinamento',
     icon: Activity,
     path: '/bovinocultura/confinamento',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-reproducao',
     title: 'Reprodução',
     icon: Activity,
     path: '/bovinocultura/reproducao',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-nutricao',
     title: 'Nutrição',
     icon: Activity,
     path: '/bovinocultura/nutricao',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
   {
     id: 'pec-sanidade',
     title: 'Sanidade',
     icon: Activity,
     path: '/bovinocultura/sanidade',
-    category: 'Bovinocultura',
+    category: 'Rebanho',
   },
 
   // Máquina & Frota
   {
     id: 'frota-dashboard',
-    title: 'Dashboard de Frota',
+    title: 'Painel das máquinas',
     icon: Truck,
     path: '/frota/dashboard',
-    category: 'Máquina & Frota',
+    category: 'Máquinas',
   },
   {
     id: 'frota-maquina',
     title: 'Máquinas & Equipamentos',
     icon: Truck,
     path: '/frota/maquina',
-    category: 'Máquina & Frota',
+    category: 'Máquinas',
   },
   {
     id: 'frota-abastecimento',
     title: 'Abastecimentos',
     icon: Truck,
     path: '/frota/abastecimento',
-    category: 'Máquina & Frota',
+    category: 'Máquinas',
   },
   {
     id: 'frota-manutencao',
     title: 'Manutenções',
     icon: Truck,
     path: '/frota/manutencao',
-    category: 'Máquina & Frota',
+    category: 'Máquinas',
   },
 
   // Compra & Cotação
   {
     id: 'compras-dashboard',
-    title: 'Dashboard de Compras',
+    title: 'Painel de compras',
     icon: ShoppingCart,
     path: '/compras/dashboard',
     category: 'Compras',
@@ -473,7 +499,7 @@ const COMMANDS: CommandItem[] = [
   // Venda & CRM
   {
     id: 'vendas-dashboard',
-    title: 'Dashboard de Vendas',
+    title: 'Painel de vendas',
     icon: TrendingUp,
     path: '/vendas/dashboard',
     category: 'Vendas & CRM',
@@ -510,7 +536,7 @@ const COMMANDS: CommandItem[] = [
   // Estoque
   {
     id: 'estoque-dashboard',
-    title: 'Dashboard de Estoque',
+    title: 'Painel do estoque',
     icon: Package,
     path: '/estoque/dashboard',
     category: 'Estoque',
@@ -575,7 +601,7 @@ const COMMANDS: CommandItem[] = [
   // Financeiro
   {
     id: 'fin-intelligence',
-    title: 'Dashboard Financeiro',
+    title: 'Painel do financeiro',
     icon: Wallet,
     path: '/financeiro/intelligence',
     category: 'Financeiro',
@@ -931,7 +957,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
               position: fixed;
               inset: 0;
               background: hsla(222, 47%, 11%, 0.8);
-              backdrop-filter: blur(12px);
               display: flex;
               align-items: flex-start;
               justify-content: center;
@@ -1197,7 +1222,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
               position: fixed;
               inset: 0;
               background: hsla(222, 47%, 11%, 0.8);
-              backdrop-filter: blur(12px);
               display: flex;
               align-items: flex-start;
               justify-content: center;

@@ -25,7 +25,7 @@ describe('conferência da bomba com o comboio (FRO-08)', () => {
 describe('recalcular apontamentos sem custo (FRO-05)', () => {
   it('diz o que ficou de fora e por quê', () => {
     const t = textoRecalculo({ atualizados: 3, sem_base: 2, mes_fechado: 1, recusados: 0 });
-    expect(t).toMatch(/Custo preenchido em 3 apontamento\(s\)/);
+    expect(t).toMatch(/Custo preenchido em 3 apontamentos/);
     expect(t).toMatch(/Sem custo ainda: 2/);
     expect(t).toMatch(/mês fechado, que não muda: 1/);
     expect(t).not.toMatch(/Recusados/);

@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -545,7 +546,9 @@ const PastureManagement: React.FC = () => {
             .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
           if (count && count > 0) {
             throw new Error(
-              `Há ${count} animal(is) neste pasto. Remaneje-os antes de mudar a fazenda do pasto.`
+              concordar(
+                `Há ${count} animal(is) neste pasto. Remaneje-os antes de mudar a fazenda do pasto.`
+              )
             );
           }
         }
@@ -598,13 +601,14 @@ const PastureManagement: React.FC = () => {
       status: data.status || PASTURE_STATUS.GRAZING,
       sistema_pastejo: data.sistema_pastejo || 'Contínuo',
       data_ultima_fertilizacao: data.data_ultima_fertilizacao || null,
-      topografia: data.topografia,
-      tipo_solo: data.tipo_solo,
-      agua: data.agua,
+      // vazio = ninguém avaliou; não inventar
+      topografia: data.topografia || null,
+      tipo_solo: data.tipo_solo || null,
+      agua: data.agua || null,
       observacoes: data.observacoes,
-      estado_cerca: data.estado_cerca || 'Bom',
-      sombreamento: data.sombreamento || 'Natural (Árvores)',
-      plantas_daninhas: data.plantas_daninhas || 'Baixa Infestação',
+      estado_cerca: data.estado_cerca || null,
+      sombreamento: data.sombreamento || null,
+      plantas_daninhas: data.plantas_daninhas || null,
       coordenadas: data.coordenadas || null,
       // Campos condicionais — Rotacionado
       num_piquetes: data.num_piquetes ? parseInt(data.num_piquetes) : null,
@@ -862,12 +866,10 @@ const PastureManagement: React.FC = () => {
               style={{
                 fontWeight: 700,
                 fontSize: '9px',
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
                 color: needsFert ? '#f43f5e' : '#64748b',
               }}
             >
-              {fertDays >= 0 ? `${fertDays} dias sem adubo` : 'Sem adubação'}
+              {fertDays >= 0 ? `${quantos(fertDays, 'dia', 'dias')} sem adubo` : 'Sem adubação'}
             </span>
           </div>
         );
@@ -879,18 +881,17 @@ const PastureManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-            {item.tipo_solo || 'Solo: N/A'}
+            {item.tipo_solo || 'Solo não avaliado'}
           </span>
           <span
             className="sub-meta"
             style={{
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
               color: '#94a3b8',
             }}
           >
-            {item.topografia || 'Relevo: N/A'}
+            {item.topografia || 'Relevo não avaliado'}
           </span>
         </div>
       ),
@@ -954,8 +955,6 @@ const PastureManagement: React.FC = () => {
                 color: '#94a3b8',
                 fontWeight: 700,
                 marginTop: '4px',
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
               }}
             >
               {emBR(Number(density))} UA/ha
@@ -1022,11 +1021,11 @@ const PastureManagement: React.FC = () => {
             <>
               <button className="glass-btn secondary" onClick={() => setIsAssignOpen(true)}>
                 <UserPlus size={18} />
-                ASSOCIAR ANIMAIS
+                Associar animais
               </button>
               <button className="glass-btn secondary" onClick={() => setIsRelocateOpen(true)}>
                 <RefreshCw size={18} />
-                REMANEJAR
+                Remanejar
               </button>
               <button className="primary-btn" onClick={handleOpenCreate}>
                 <Plus size={18} />
@@ -1305,7 +1304,7 @@ const PastureManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO PASTO</span>
+                    <span>Novo pasto</span>
                   </button>
                 )}
               </div>
@@ -1420,7 +1419,9 @@ const PastureManagement: React.FC = () => {
                           {/* P2: Indicador de carência química */}
                           {emCarencia && (
                             <span
-                              title={`Carência ativa (${carencia.origem}): faltam ${carencia.diasRestantes} dia(s)`}
+                              title={concordar(
+                                `Carência ativa (${carencia.origem}): faltam ${carencia.diasRestantes} dia(s)`
+                              )}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -1463,7 +1464,7 @@ const PastureManagement: React.FC = () => {
                           let texto = '';
                           if (p.sistema_pastejo === 'Rotacionado') {
                             const partes = [
-                              p.num_piquetes ? `${p.num_piquetes} piquetes` : '',
+                              p.num_piquetes ? quantos(p.num_piquetes, 'piquete', 'piquetes') : '',
                               p.dias_ocupacao ? `ocupação ${p.dias_ocupacao} d` : '',
                               p.dias_descanso ? `descanso ${p.dias_descanso} d` : '',
                             ].filter(Boolean);
@@ -1487,7 +1488,7 @@ const PastureManagement: React.FC = () => {
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>OCUPAÇÃO ATUAL</span>
+                          <span>Ocupação atual</span>
                           <span className={occupancyPercent > PRESSAO_LIMITE_PCT ? 'critical' : ''}>
                             {Math.round(occupancyPercent)}%
                           </span>
@@ -1536,7 +1537,7 @@ const PastureManagement: React.FC = () => {
             {podeEditar && (
               <button className="add-pasture-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
-                <span>NOVO PASTO</span>
+                <span>Novo pasto</span>
               </button>
             )}
           </div>
@@ -1564,7 +1565,8 @@ const PastureManagement: React.FC = () => {
               Anterior
             </button>
             <span>
-              Página <b>{currentPage}</b> de <b>{totalPages}</b> · {filteredCount} pastos
+              Página <b>{currentPage}</b> de <b>{totalPages}</b> ·{' '}
+              {quantos(filteredCount, 'pasto', 'pastos')}
             </span>
             <button
               type="button"
@@ -1789,8 +1791,6 @@ const PastureManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {

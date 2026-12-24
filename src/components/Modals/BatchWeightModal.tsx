@@ -1,3 +1,5 @@
+import { lerComSinal, semSinalAgora } from '../../lib/conexao';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
@@ -108,7 +110,6 @@ const thCurral: React.CSSProperties = {
   fontSize: '11px',
   fontWeight: 900,
   color: 'hsl(var(--text-muted))',
-  textTransform: 'uppercase',
   textAlign: 'center',
 };
 
@@ -415,7 +416,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     if (!rascunhoAvisadoRef.current) {
       rascunhoAvisadoRef.current = true;
       toast(
-        `Recuperamos o que faltava salvar de ${volta.devolvidas} animal(is), de ${fmtSalvoEm(rascunho.salvoEm)}, com data ${fmtDia(rascunho.data)}.`,
+        concordar(
+          `Recuperamos o que faltava salvar de ${volta.devolvidas} animal(is), de ${fmtSalvoEm(rascunho.salvoEm)}, com data ${fmtDia(rascunho.data)}.`
+        ),
         { icon: '📝', duration: 7000 }
       );
     }
@@ -438,7 +441,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const montarLinhas = async (animData: any[]): Promise<WeightRow[]> => {
     const { linhas, invalidos } = await montarLinhasPesagem(activeTenantId as string, animData);
     if (invalidos > 0) {
-      toast(`${invalidos} animal(is) com brinco inválido foram ocultados da listagem.`, {
+      toast(concordar(`${invalidos} animal(is) com brinco inválido foram ocultados da listagem.`), {
         icon: '⚠️',
       });
     }
@@ -449,7 +452,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const seq = ++animalsSeqRef.current;
     setLoadingAnimals(true);
     // Aparelho sabidamente sem rede: nem tenta o servidor (o cliente refaria a busca 3x, ~8 s).
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    if (semSinalAgora()) {
       const usouCache = await carregarAnimaisDoCache(loteId, 'Sem conexão');
       if (usouCache) {
         if (seq === animalsSeqRef.current) {
@@ -468,7 +471,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     try {
       // Paginado: o Supabase corta SELECT em 1.000 linhas (rebanhos maiores perdiam
       // animais e "peso anterior"). Só animais ainda pesáveis (status em MAIÚSCULAS).
-      const animData = await buscarAnimaisPesaveis(escopoPesagem, loteId);
+      const animData = await lerComSinal(() => buscarAnimaisPesaveis(escopoPesagem, loteId));
 
       if (animData && animData.length > 0) {
         const initialRows = await montarLinhas(animData);
@@ -535,7 +538,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       rascunhoAvisadoRef.current = true;
       guardarDigitado();
       toast(
-        `${digitados} animal(is) já preenchidos continuam guardados. Só são salvos os que estão na lista.`,
+        concordar(
+          `${digitados} animal(is) já preenchidos continuam guardados. Só são salvos os que estão na lista.`
+        ),
         { duration: 6000 }
       );
     }
@@ -655,7 +660,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const local = localizarAnimalPorLeitura(rows, texto);
     if (local.tipo === 'varios') {
       toast.error(
-        `"${texto}" corresponde a ${local.quantidade} animais. Digite o brinco completo.`
+        `"${texto}" corresponde a ${quantos(local.quantidade, 'animal', 'animais')}. Digite o brinco completo.`
       );
       return;
     }
@@ -677,7 +682,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       }
       if (achados.length > 1) {
         toast.error(
-          `Há ${achados.length} animais com o brinco "${texto}" em fazendas diferentes. Escolha a fazenda ou leia o chip.`
+          `Há ${quantos(achados.length, 'animal', 'animais')} com o brinco "${texto}" em fazendas diferentes. Escolha a fazenda ou leia o chip.`
         );
         return;
       }
@@ -949,11 +954,13 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const soPesagens = r.operacoes.length === 1 && r.operacoes[0].chave === 'PESAGENS';
       if (soPesagens && r.operacoes[0].status === 'fila') {
         toast(
-          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
+          concordar(
+            `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`
+          ),
           { duration: 9000 }
         );
       } else if (soPesagens) {
-        toast.success(`${payloads.length} pesagem(ns) registrada(s).`);
+        toast.success(concordar(`${payloads.length} pesagem(ns) registrada(s).`));
       } else {
         toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
       }
@@ -987,7 +994,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         })
         .join(', ');
       toast.error(
-        `❌ Peso fora da faixa da categoria em ${foraDaFaixa.length} animal(is): ${lista}${foraDaFaixa.length > 5 ? '…' : ''}. Corrija os valores destacados.`,
+        concordar(
+          `❌ Peso fora da faixa da categoria em ${foraDaFaixa.length} animal(is): ${lista}${foraDaFaixa.length > 5 ? '…' : ''}. Corrija os valores destacados.`
+        ),
         { duration: 7000 }
       );
       return;
@@ -1001,7 +1010,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         .map((r) => `#${r.brinco} (${r.dateError})`)
         .join(', ');
       toast.error(
-        `❌ Data da pesagem inválida em ${comErroData.length} animal(is): ${lista}${comErroData.length > 5 ? '…' : ''}. Ajuste a data padrão ou remova a pesagem desses animais.`,
+        concordar(
+          `❌ Data da pesagem inválida em ${comErroData.length} animal(is): ${lista}${comErroData.length > 5 ? '…' : ''}. Ajuste a data padrão ou remova a pesagem desses animais.`
+        ),
         { duration: 7000 }
       );
       return;
@@ -1054,7 +1065,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const jaPesados = new Set<string>();
       // Sem conexão a checagem é pulada (o servidor/fila reconcilia depois); com sinal ruim ela
       // não pode travar o curral: 4 s e segue.
-      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      if (!semSinalAgora()) {
         await withTimeout(
           Promise.all(
             chunk(
@@ -1087,7 +1098,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           title: 'Animais já pesados nesta data',
           description:
             restantes > 0
-              ? `${duplicados.length} animal(is) já têm pesagem em ${dataTxt}: ${lista}. Salvar apenas os outros ${restantes}? (As pesagens existentes não serão alteradas.)`
+              ? concordar(
+                  `${duplicados.length} animal(is) já têm pesagem em ${dataTxt}: ${lista}. Salvar apenas os outros ${restantes}? (As pesagens existentes não serão alteradas.)`
+                )
               : `Todos os ${duplicados.length} animais digitados já têm pesagem em ${dataTxt}: ${lista}. Edite as pesagens existentes ou escolha outra data.`,
           confirmText: restantes > 0 ? 'Salvar os demais' : 'Entendi',
           cancelText: 'Cancelar',
@@ -1107,7 +1120,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const nAviso = toInsert.filter((r) => r.isTypoWarning).length;
       const confirmSave = await confirm({
         title: 'Atenção',
-        description: `⚠️ ${nAviso} animal(is) com variação de peso acima de 30% em relação à última pesagem ou GMD improvável (acima de ${GMD_MAX_PLAUSIVEL} kg/dia). Deseja salvar as pesagens mesmo assim?`,
+        description: concordar(
+          `⚠️ ${nAviso} animal(is) com variação de peso acima de 30% em relação à última pesagem ou GMD improvável (acima de ${GMD_MAX_PLAUSIVEL} kg/dia). Deseja salvar as pesagens mesmo assim?`
+        ),
         confirmText: 'Confirmar',
         cancelText: 'Cancelar',
         variant: 'danger',
@@ -1231,7 +1246,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                     fontSize: '11px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -1449,7 +1463,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 </>
               ) : (
                 <>
-                  <CheckCircle2 size={16} /> Salvar {filledCount} Pesagens
+                  <CheckCircle2 size={16} /> Salvar {quantos(filledCount, 'pesagem', 'pesagens')}
                 </>
               )}
             </button>
@@ -1523,7 +1537,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '8px',
               }}
             >
@@ -1540,7 +1553,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                     borderRadius: '8px',
                   }}
                 >
-                  {rows.length} animais
+                  {quantos(rows.length, 'animal', 'animais')}
                 </span>
               )}
             </label>
@@ -1565,7 +1578,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '8px',
               }}
             >
@@ -1613,7 +1625,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '8px',
               }}
             >
@@ -1643,7 +1654,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '8px',
               }}
             >
@@ -1686,7 +1696,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
               gap: '8px',
               fontSize: '11px',
               fontWeight: 800,
-              textTransform: 'uppercase',
               color: 'hsl(var(--text-muted))',
             }}
           >
@@ -1842,7 +1851,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                   fontSize: '11px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
@@ -1903,7 +1911,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -2109,7 +2116,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       width: '260px',
                     }}
                   >
@@ -2121,7 +2127,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       textAlign: 'center',
                     }}
                   >
@@ -2133,7 +2138,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       textAlign: 'center',
                       width: '160px',
                     }}
@@ -2146,7 +2150,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       textAlign: 'center',
                     }}
                   >
@@ -2158,7 +2161,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       textAlign: 'center',
                     }}
                   >
@@ -2170,7 +2172,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       textAlign: 'center',
                       width: '200px',
                     }}
@@ -2580,7 +2581,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                                 fontSize: '9px',
                                 fontWeight: 800,
                                 color: 'hsl(38 92% 50%)',
-                                textTransform: 'uppercase',
                               }}
                             >
                               {(() => {
@@ -2754,7 +2754,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                   fontSize: '12px',
                   fontWeight: 900,
                   color: 'hsl(var(--brand))',
-                  textTransform: 'uppercase',
                 }}
               >
                 Resumo da Sessão — Confirme antes de salvar
@@ -2776,7 +2775,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 },
                 {
                   label: 'Pendentes',
-                  value: `${pendingCount} animais`,
+                  value: quantos(pendingCount, 'animal', 'animais'),
                   color: pendingCount > 0 ? 'hsl(38 92% 50%)' : '#10b981',
                 },
                 {
@@ -2801,7 +2800,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                       fontSize: '10px',
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       marginBottom: '4px',
                     }}
                   >
@@ -2823,8 +2821,12 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 }}
               >
                 <AlertTriangle size={12} />
-                {pendingCount} animal{pendingCount > 1 ? 'is' : ''} sem peso serão ignorados.
-                Somente {filledCount} pesagens serão salvas.
+                {quantos(
+                  pendingCount,
+                  'animal sem peso fica de fora',
+                  'animais sem peso ficam de fora'
+                )}
+                . {quantos(filledCount, 'pesagem será salva', 'pesagens serão salvas')}.
               </div>
             )}
             <div style={{ display: 'flex', gap: '10px', marginTop: '12px' }}>
@@ -2863,7 +2865,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 }}
               >
                 {isSubmitting ? <Loader2 size={13} className="spin" /> : <CheckCircle2 size={13} />}
-                Confirmar e Salvar {filledCount} Pesagens
+                Confirmar e salvar {quantos(filledCount, 'pesagem', 'pesagens')}
               </button>
             </div>
           </div>

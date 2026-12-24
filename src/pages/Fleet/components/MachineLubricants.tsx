@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,8 +96,9 @@ export const MachineLubricants: React.FC<{ maquinaId: string }> = ({ maquinaId }
               <tr key={c.compartimento}>
                 <td>{COMPARTIMENTOS[c.compartimento] ?? c.compartimento}</td>
                 <td style={{ textAlign: 'right' }}>
-                  {Number(c.litros_repostos ?? 0).toLocaleString('pt-BR')} L em {c.reposicoes}{' '}
-                  reposição(ões) desde a última troca
+                  {concordar(
+                    `${Number(c.litros_repostos ?? 0).toLocaleString('pt-BR')} L em ${c.reposicoes} reposição(ões) desde a última troca`
+                  )}
                 </td>
                 <td style={{ textAlign: 'right' }}>
                   {c.litros_por_100 !== null

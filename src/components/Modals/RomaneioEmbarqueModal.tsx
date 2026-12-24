@@ -1,5 +1,5 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
 import {
   FORMA_NEGOCIACAO_LABEL,
@@ -276,7 +276,7 @@ const AnimalCard: React.FC<{
                   gap: '3px',
                 }}
               >
-                <ShieldAlert size={9} /> CARÊNCIA
+                <ShieldAlert size={9} /> Carência
               </span>
             )}
           </div>
@@ -479,26 +479,23 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   const [showFilters, setShowFilters] = useState(false);
 
   // ── Step 2 state ─────────────────────────────────────────────────────────
-  const [formData, setFormData] = usePersistentState<FormData>(
-    'RomaneioEmbarqueModal_formData_v2',
-    {
-      comprador: '',
-      comprador_cnpj: '',
-      data_embarque: getTodayStr(),
-      destino: '',
-      tipo_destino: 'ABATE',
-      fazenda_destino_id: '',
-      gta_numero: '',
-      gta_serie: '',
-      gta_validade: '',
-      nfe_numero: '',
-      placa_veiculo: '',
-      tipo_veiculo: 'TRUCK',
-      motorista: '',
-      preco_por_arroba: PRECO_ARROBA_DEFAULT,
-      observacoes: '',
-    }
-  );
+  const [formData, setFormData] = useState<FormData>({
+    comprador: '',
+    comprador_cnpj: '',
+    data_embarque: getTodayStr(),
+    destino: '',
+    tipo_destino: 'ABATE',
+    fazenda_destino_id: '',
+    gta_numero: '',
+    gta_serie: '',
+    gta_validade: '',
+    nfe_numero: '',
+    placa_veiculo: '',
+    tipo_veiculo: 'TRUCK',
+    motorista: '',
+    preco_por_arroba: PRECO_ARROBA_DEFAULT,
+    observacoes: '',
+  });
 
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [saving, setSaving] = useState(false);
@@ -612,7 +609,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     if (removidos.length > 0) {
       const ids = new Set(removidos.map((a) => a.id));
       setAnimaisSelecionados((sel) => sel.filter((a) => !ids.has(a.id)));
-      toast(`${removidos.length} animal(is) em carência removido(s) da seleção.`, { icon: '⚠️' });
+      toast(concordar(`${removidos.length} animal(is) em carência removido(s) da seleção.`), {
+        icon: '⚠️',
+      });
     }
   };
   // Sem outra fazenda cadastrada, a transferência só pode ser para propriedade de terceiro.
@@ -798,6 +797,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   // O rascunho salvo guarda a data do dia em que foi criado: formulário ainda sem comprador abre com hoje.
   useEffect(() => {
     if (isOpen && !initialData?.id) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- embarque novo começa com a data de hoje
       setFormData((f) => (f.comprador ? f : { ...f, data_embarque: getTodayStr() }));
     }
   }, [isOpen, initialData?.id, setFormData]);
@@ -807,6 +807,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     if (!isOpen || !initialData?.id) {
       return;
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reinicia o embarque a cada abertura
     setFormData({
       comprador: initialData.comprador || '',
       comprador_cnpj: initialData.comprador_cnpj || '',
@@ -827,7 +828,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       preco_por_arroba: String(initialData.preco_por_arroba ?? PRECO_ARROBA_DEFAULT),
       observacoes: initialData.observacoes || '',
     });
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+
     setCurrentStep(2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialData?.id]);
@@ -863,11 +864,13 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       toast('Nenhum animal ativo neste lote na fazenda selecionada.', { icon: 'ℹ️' });
     } else if (validos.length < doLote.length) {
       toast(
-        `${validos.length} animal(is) do lote pré-selecionado(s); ${doLote.length - validos.length} em carência de abate ficaram de fora.`,
+        concordar(
+          `${validos.length} animal(is) do lote pré-selecionado(s); ${doLote.length - validos.length} em carência de abate ficaram de fora.`
+        ),
         { icon: '⚠️' }
       );
     } else {
-      toast.success(`${validos.length} animal(is) do lote pré-selecionado(s).`);
+      toast.success(concordar(`${validos.length} animal(is) do lote pré-selecionado(s).`));
     }
   }, [isOpen, isEdit, preselectLoteId, activeFarmId, loadingAnimais, realAnimais]);
 
@@ -964,7 +967,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     const semPeso = animaisSelecionados.filter((a) => !(a.peso_atual > 0));
     if (semPeso.length > 0) {
       toast.error(
-        `${semPeso.length} animal(is) sem peso registrado (ex.: brinco ${semPeso[0].brinco}). Pese antes de embarcar — o peso define arrobas e valor da carga.`
+        concordar(
+          `${semPeso.length} animal(is) sem peso registrado (ex.: brinco ${semPeso[0].brinco}). Pese antes de embarcar — o peso define arrobas e valor da carga.`
+        )
       );
       return;
     }
@@ -992,7 +997,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         .pop();
       const ok = await confirm({
         title: 'Animais em carência de abate',
-        description: `${emCarenciaSel.length} animal(is) estão em carência de abate (ex.: brinco ${emCarenciaSel[0].brinco}${ate ? `, a última liberação é em ${formatarDataBR(ate)}` : ''}). Vender vivo é permitido, mas o comprador deve ser informado: a lista e a data de liberação ficam gravadas no romaneio e saem no PDF. Confirmar a venda?`,
+        description: concordar(
+          `${emCarenciaSel.length} animal(is) estão em carência de abate (ex.: brinco ${emCarenciaSel[0].brinco}${ate ? `, a última liberação é em ${formatarDataBR(ate)}` : ''}). Vender vivo é permitido, mas o comprador deve ser informado: a lista e a data de liberação ficam gravadas no romaneio e saem no PDF. Confirmar a venda?`
+        ),
         confirmText: 'Confirmar venda',
         cancelText: 'Voltar',
         variant: 'warning',
@@ -1006,7 +1013,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       const emCarencia = bloqueiaCarencia ? emCarenciaSel : [];
       if (emCarencia.length > 0) {
         toast.error(
-          `${emCarencia.length} animal(is) em carência de abate (ex.: brinco ${emCarencia[0].brinco}) não podem ir para ${formData.tipo_destino === 'ABATE' ? 'abate' : 'venda'}. Remova-os ou escolha Transferência.`
+          concordar(
+            `${emCarencia.length} animal(is) em carência de abate (ex.: brinco ${emCarencia[0].brinco}) não podem ir para ${formData.tipo_destino === 'ABATE' ? 'abate' : 'venda'}. Remova-os ou escolha Transferência.`
+          )
         );
         return;
       }
@@ -1034,7 +1043,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         const leves = animaisSelecionados.filter((a) => a.peso_atual < pesoMinimoConfig);
         if (leves.length > 0) {
           toast.error(
-            `${leves.length} animal(is) abaixo do peso mínimo de abate (${pesoMinimoConfig} kg), ex.: brinco ${leves[0].brinco} com ${leves[0].peso_atual} kg. Remova-os ou escolha Venda/Transferência.`
+            concordar(
+              `${leves.length} animal(is) abaixo do peso mínimo de abate (${pesoMinimoConfig} kg), ex.: brinco ${leves[0].brinco} com ${leves[0].peso_atual} kg. Remova-os ou escolha Venda/Transferência.`
+            )
           );
           return;
         }
@@ -1064,7 +1075,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     if (pesagemVelha.length > 0) {
       const ok = await confirm({
         title: 'Pesagens antigas na carga',
-        description: `${pesagemVelha.length} animal(is) foram pesados há mais de ${DIAS_PESAGEM_VELHA} dias (ex.: brinco ${pesagemVelha[0].brinco}). O peso usado no romaneio pode estar defasado. Embarcar mesmo assim?`,
+        description: concordar(
+          `${pesagemVelha.length} animal(is) foram pesados há mais de ${DIAS_PESAGEM_VELHA} dias (ex.: brinco ${pesagemVelha[0].brinco}). O peso usado no romaneio pode estar defasado. Embarcar mesmo assim?`
+        ),
         confirmText: 'Embarcar mesmo assim',
         cancelText: 'Voltar e revisar',
         variant: 'warning',
@@ -1147,7 +1160,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       }
 
       toast.success(
-        `Romaneio criado com sucesso! ${animaisSelecionados.length} animais marcados como Em Embarque.`
+        `Romaneio criado com sucesso! ${quantos(animaisSelecionados.length, 'animal está', 'animais estão')} em embarque.`
       );
 
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
@@ -1326,7 +1339,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
             </div>
           )}
           <button type="button" onClick={onClose} className="glass-btn" disabled={saving}>
-            CANCELAR
+            Cancelar
           </button>
           {isEdit ? (
             <button
@@ -1338,7 +1351,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                 (!emTransito && (!formData.gta_numero || !formData.destino || !formData.comprador))
               }
             >
-              {saving ? 'SALVANDO...' : 'SALVAR ALTERAÇÕES'} <Check size={16} />
+              {saving ? 'Salvando...' : 'Salvar alterações'} <Check size={16} />
             </button>
           ) : currentStep === 1 ? (
             <button
@@ -1362,7 +1375,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                 className="primary-btn"
                 disabled={saving || faltamNoRomaneio.length > 0}
               >
-                {saving ? 'SALVANDO...' : 'CONFIRMAR EMBARQUE'} <ArrowRight size={16} />
+                {saving ? 'Salvando...' : 'Confirmar embarque'} <ArrowRight size={16} />
               </button>
             </>
           )}
@@ -1893,8 +1906,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             fontSize: '12px',
                             fontWeight: 800,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
                           }}
                         >
                           Disponíveis
@@ -2069,8 +2080,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             fontSize: '12px',
                             fontWeight: 800,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
                           }}
                         >
                           Selecionados
@@ -2350,8 +2359,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                       fontSize: '10px',
                                       fontWeight: 700,
                                       color: 'hsl(var(--text-muted))',
-                                      textTransform: 'uppercase',
-                                      letterSpacing: '0.05em',
                                     }}
                                   >
                                     Peso Total
@@ -2368,8 +2375,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                       fontSize: '10px',
                                       fontWeight: 700,
                                       color: 'hsl(var(--text-muted))',
-                                      textTransform: 'uppercase',
-                                      letterSpacing: '0.05em',
                                     }}
                                   >
                                     Total Arrobas
@@ -2390,8 +2395,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                       fontSize: '10px',
                                       fontWeight: 700,
                                       color: 'hsl(var(--text-muted))',
-                                      textTransform: 'uppercase',
-                                      letterSpacing: '0.05em',
                                     }}
                                   >
                                     Média por Animal
@@ -2415,8 +2418,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                       fontSize: '10px',
                                       fontWeight: 700,
                                       color: 'hsl(var(--text-muted))',
-                                      textTransform: 'uppercase',
-                                      letterSpacing: '0.05em',
                                     }}
                                   >
                                     {carga.transferencia
@@ -2593,8 +2594,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         fontSize: '11px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.08em',
                         marginBottom: '14px',
                         display: 'flex',
                         alignItems: 'center',
@@ -2781,8 +2780,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         fontSize: '11px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.08em',
                         marginBottom: '14px',
                         display: 'flex',
                         alignItems: 'center',
@@ -2897,8 +2894,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         fontSize: '11px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.08em',
                         marginBottom: '14px',
                         display: 'flex',
                         alignItems: 'center',
@@ -2923,8 +2918,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           }
                           style={{
                             fontWeight: 800,
-                            letterSpacing: '0.06em',
-                            textTransform: 'uppercase',
                           }}
                         />
                       </div>
@@ -2969,8 +2962,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         fontSize: '11px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.08em',
                         marginBottom: '14px',
                         display: 'flex',
                         alignItems: 'center',
@@ -3093,7 +3084,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             fontSize: '10px',
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
                           }}
                         >
                           Valor Total Estimado
@@ -3158,7 +3148,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           fontSize: 10,
                           fontWeight: 700,
                           color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase',
                         }}
                       >
                         Preço por categoria (R$/@)

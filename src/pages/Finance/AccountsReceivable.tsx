@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -202,7 +203,9 @@ export const AccountsReceivable: React.FC = () => {
           { icon: '⚠️', duration: 8000 }
         );
       } else if (resultado.parcelasCriadas) {
-        toast.success(`${resultado.parcelasCriadas} parcelas lançadas com sucesso!`);
+        toast.success(
+          `${quantos(resultado.parcelasCriadas, 'parcela lançada', 'parcelas lançadas')} com sucesso!`
+        );
       } else {
         toast.success('Receita salva com sucesso!');
       }
@@ -233,7 +236,7 @@ export const AccountsReceivable: React.FC = () => {
   const handleSubmit = async (formData: TituloFormData) => {
     if (!canCreate && !selectedInvoice) {
       throw new Error(
-        'Selecione uma unidade específica para registrar uma nova receita. No modo Visão Global, a fazenda beneficiária deve ser definida.'
+        'Selecione uma unidade específica para registrar uma nova receita. Em “Todas as fazendas”, a fazenda beneficiária deve ser definida.'
       );
     }
     await saveMutation.mutateAsync(formData);
@@ -288,7 +291,7 @@ export const AccountsReceivable: React.FC = () => {
       } else {
         exportToPDF(exportData, 'contas_receber', 'Relatório de Contas a Receber');
       }
-      toast.success(`${rows.length} título(s) exportado(s).`, { id: aviso });
+      toast.success(concordar(`${rows.length} título(s) exportado(s).`), { id: aviso });
     } catch (err) {
       console.error('[AccountsReceivable] Erro ao exportar:', err);
       toast.error('Não foi possível exportar. Tente novamente.', { id: aviso });
@@ -377,7 +380,6 @@ export const AccountsReceivable: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             DOC: {item.documento || item.id?.slice(0, 8).toUpperCase() || 'N/A'}
@@ -429,7 +431,6 @@ export const AccountsReceivable: React.FC = () => {
               fontSize: '12px',
               fontWeight: 600,
               color: '#334155',
-              textTransform: 'uppercase',
             }}
           >
             {item.categoria || 'Geral'}
@@ -440,7 +441,6 @@ export const AccountsReceivable: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.metodo_recebimento || 'Pix'}
@@ -493,7 +493,7 @@ export const AccountsReceivable: React.FC = () => {
             ? 'CANCELADO'
             : atrasado
               ? 'EM ATRASO'
-              : 'EM ABERTO';
+              : 'Em aberto';
         return (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
             <span
@@ -544,20 +544,20 @@ export const AccountsReceivable: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn primary" onClick={() => setIsCalendarOpen(true)}>
             <Calendar size={18} />
-            PREVISÃO
+            Previsão
           </button>
           <button className="glass-btn secondary" onClick={() => setIsAgingOpen(true)}>
             <Hourglass size={18} />
-            INADIMPLÊNCIA
+            Inadimplência
           </button>
           <button className="glass-btn secondary" onClick={() => setRecorrentesAbertas(true)}>
             <Repeat size={18} />
-            RECORRENTES
+            Recorrentes
           </button>
           {canWrite && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA RECEITA
+              Nova receita
             </button>
           )}
         </div>
@@ -848,7 +848,7 @@ export const AccountsReceivable: React.FC = () => {
             </div>
             <div className="batch-actions">
               <button className="batch-btn secondary" onClick={() => setSelectedItems([])}>
-                CANCELAR
+                Cancelar
               </button>
               <button
                 className="batch-btn success"
@@ -858,7 +858,7 @@ export const AccountsReceivable: React.FC = () => {
                 }}
               >
                 <Check size={18} />
-                LIQUIDAR EM LOTE
+                Liquidar em lote
               </button>
             </div>
           </motion.div>
@@ -899,7 +899,7 @@ export const AccountsReceivable: React.FC = () => {
         subtitle={
           baixaIds.length === 1
             ? invoices.find((i) => i.id === baixaIds[0])?.descricao
-            : `${baixaIds.length} títulos selecionados.`
+            : `${quantos(baixaIds.length, 'título selecionado', 'títulos selecionados')}.`
         }
       />
 

@@ -1,4 +1,5 @@
 // ADM-12: o checklist do hub lê o que a aba Segurança grava (tenant_security_settings) e fatos do banco.
+import { concordar } from '../../../lib/concordar';
 import { perfilTemAcessoTotal } from '../../../utils/permissoesPerfil';
 
 export interface ItemChecklist {
@@ -33,7 +34,9 @@ export function montarChecklist(e: EntradasChecklist): ItemChecklist[] {
       id: 'mfa',
       label: 'Verificação em duas etapas',
       status: ligado('mfa_required', false) ? 'active' : 'warning',
-      desc: `${ligado('mfa_required', false) ? 'Obrigatória para administradores' : 'Não obrigatória'} · ${e.usuariosComMfa} de ${e.usuariosAtivos} usuário(s) com 2FA (${cobertura}%)`,
+      desc: concordar(
+        `${ligado('mfa_required', false) ? 'Obrigatória para administradores' : 'Não obrigatória'} · ${e.usuariosComMfa} de ${e.usuariosAtivos} usuário(s) com 2FA (${cobertura}%)`
+      ),
       to: aba,
     },
     {
@@ -76,7 +79,7 @@ export function montarChecklist(e: EntradasChecklist): ItemChecklist[] {
       desc:
         acessoTotal === 0
           ? 'Nenhum perfil com acesso total'
-          : `${acessoTotal} perfil(is) com acesso total: confira quem usa`,
+          : concordar(`${acessoTotal} perfil(is) com acesso total: confira quem usa`),
       to: aba,
     },
     {

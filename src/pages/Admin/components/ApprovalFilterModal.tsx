@@ -282,7 +282,6 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: 700,
                         color: '#94a3b8',
-                        textTransform: 'uppercase',
                       }}
                     >
                       Data Inicial
@@ -300,7 +299,6 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: 700,
                         color: '#94a3b8',
-                        textTransform: 'uppercase',
                       }}
                     >
                       Data Final
@@ -342,14 +340,14 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#3b82f6' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

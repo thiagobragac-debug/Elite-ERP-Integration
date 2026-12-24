@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import { fetchAllRows, lerTudo } from '../../utils/supabasePaging';
 import type { ReportHandler } from '../../types/reports';
@@ -119,7 +120,7 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
               : 'Entre a 1ª e a última leitura (12 meses)',
           sparkline: [],
           value: soma('custo_total') > 0 ? brlN(soma('custo_total')) : '---',
-          change: `${linhas.length} máquinas`,
+          change: quantos(linhas.length, 'máquina', 'máquinas'),
           trend: 'neutral' as const,
         },
         {

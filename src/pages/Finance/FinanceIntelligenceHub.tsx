@@ -204,7 +204,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => refresh()}>
             <RefreshCw size={18} />
-            RECALCULAR
+            Recalcular
           </button>
           <button
             className="primary-btn"
@@ -222,7 +222,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
             }}
           >
             <PieChart size={18} />
-            EXPORTAR RESUMO
+            Exportar resumo
           </button>
         </div>
       </header>
@@ -273,7 +273,6 @@ export const FinanceIntelligenceHub: React.FC = () => {
                             borderRadius: '16px',
                             border: '1px solid var(--border)',
                             background: 'rgba(255, 255, 255, 0.9)',
-                            backdropFilter: 'blur(8px)',
                             boxShadow: '0 10px 30px rgba(0,0,0,0.08)',
                             fontWeight: 800,
                             fontFamily: 'Outfit, sans-serif',
@@ -314,8 +313,6 @@ export const FinanceIntelligenceHub: React.FC = () => {
                           fontSize: '10px',
                           fontWeight: 800,
                           color: 'var(--text-muted)',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
                         }}
                       >
                         Ativo Líquido
@@ -472,7 +469,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
               </svg>
               <div className="score-value">
                 <span className="num">{healthScore}</span>
-                <span className="label">HEALTH SCORE</span>
+                <span className="label">Saúde financeira</span>
               </div>
             </div>
             <div className="score-footer">
@@ -637,7 +634,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
         .card-header-hub { margin-bottom: 24px; display: flex; flex-direction: column; gap: 4px; }
         .h-left { display: flex; align-items: center; gap: 12px; }
         .h-left h3 { font-size: 1rem; font-weight: 800; color: hsl(var(--text-main)); margin: 0; letter-spacing: -0.01em; }
-        .card-header-hub .subtitle { font-size: 0.75rem; color: hsl(var(--text-muted)); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+        .card-header-hub .subtitle { font-size: 0.75rem; color: hsl(var(--text-muted)); font-weight: 600;}
 
         .chart-composition-wrapper {
           display: grid;

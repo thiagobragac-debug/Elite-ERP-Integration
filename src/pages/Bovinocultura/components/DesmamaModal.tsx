@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -181,7 +182,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
           ctx: {
             tenantId: activeTenantId as string,
             chave,
-            label: `Desmama · ${selecionados.length} bezerro(s) · ${formatDateBR(data)}`,
+            label: concordar(`Desmama · ${selecionados.length} bezerro(s) · ${formatDateBR(data)}`),
             payload,
           },
         });
@@ -256,7 +257,9 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
       icon={Scale}
       size="large"
       submitLabel={
-        selecionados.length > 0 ? `Desmamar ${selecionados.length} bezerro(s)` : 'Desmamar'
+        selecionados.length > 0
+          ? concordar(`Desmamar ${selecionados.length} bezerro(s)`)
+          : 'Desmamar'
       }
       submitDisabled={selecionados.length === 0}
       loading={salvar.isPending}
@@ -419,7 +422,9 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <p className="estacao-aviso">
                   {resumo !== null && `Média ajustada a 205 dias: ${numero(resumo)} kg. `}
                   {semPeso > 0 &&
-                    `${semPeso} marcado(s) sem peso: entram na taxa de desmama, mas não nos quilos por vaca.`}
+                    concordar(
+                      `${semPeso} marcado(s) sem peso: entram na taxa de desmama, mas não nos quilos por vaca.`
+                    )}
                 </p>
               </>
             ) : null}

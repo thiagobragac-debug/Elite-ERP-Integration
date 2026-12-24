@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -97,7 +98,6 @@ function CapacityBar({ current, max, adding }: { current: number; max: number; a
             fontSize: '10px',
             fontWeight: 700,
             color: 'hsl(var(--text-muted))',
-            textTransform: 'uppercase',
           }}
         >
           Cap. do destino
@@ -232,7 +232,7 @@ function LotSearch({
               marginLeft: '6px',
             }}
           >
-            {animalCount} animais
+            {quantos(animalCount, 'animal', 'animais')}
           </span>
         )}
       </label>
@@ -399,7 +399,7 @@ function LotSearch({
                         padding: '2px 6px',
                       }}
                     >
-                      {lot._animalCount} animais
+                      {quantos(lot._animalCount, 'animal', 'animais')}
                     </span>
                   )}
                   {lot.capacidade && (
@@ -659,7 +659,9 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       return ok;
     });
     if (blocked > 0) {
-      toast.error(`${blocked} animais ignorados por restrições do lote (sexo ou falta de RFID).`);
+      toast.error(
+        `${quantos(blocked, 'animal ignorado', 'animais ignorados')} por restrições do lote (sexo ou falta de RFID).`
+      );
     }
     return allowed;
   };
@@ -774,7 +776,9 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
             chave,
           },
           {
-            label: `Remanejamento · ${selectedAnimals.length} animal(is) → ${formData.targetLotName}`,
+            label: concordar(
+              `Remanejamento · ${selectedAnimals.length} animal(is) → ${formData.targetLotName}`
+            ),
             sentOnce,
             motivo,
           }
@@ -823,7 +827,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
           action: 'TRANSFER_BATCH',
           entity: 'Lote',
           entity_id: formData.sourceLotId,
-          description: `${selectedAnimals.length} animais transferidos de "${formData.sourceLotName}" → "${formData.targetLotName}" | ${motivoEfetivo} | ${formData.date}`,
+          description: `${quantos(selectedAnimals.length, 'animal transferido', 'animais transferidos')} de "${formData.sourceLotName}" → "${formData.targetLotName}" | ${motivoEfetivo} | ${formData.date}`,
           old_data: { lote_id: formData.sourceLotId },
           new_data: { lote_id: formData.targetLotId, motivo: motivoEfetivo },
         });
@@ -1172,7 +1176,6 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                 gap: '6px',
                 fontSize: '11px',
                 fontWeight: 700,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >
@@ -1225,7 +1228,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                 disabled={animals.length === 0}
                 title="Selecionar todos os animais do lote"
               >
-                <Beef size={11} /> LOTE TODO
+                <Beef size={11} /> Lote todo
               </button>
               <button
                 type="button"
@@ -1235,7 +1238,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
               >
                 {selectedAnimals.length === filteredAnimals.length && filteredAnimals.length > 0
                   ? 'DESMARCAR'
-                  : 'MARCAR VISÍVEIS'}
+                  : 'Marcar visíveis'}
               </button>
             </div>
           </div>

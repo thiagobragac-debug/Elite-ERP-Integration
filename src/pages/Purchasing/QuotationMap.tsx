@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -198,7 +199,8 @@ export const QuotationMap: React.FC = () => {
     },
     {
       label: 'Densidade de Rede',
-      value: quotations.length > 0 && totalBids > 0 ? `${avgBids} propostas` : '---',
+      value:
+        quotations.length > 0 && totalBids > 0 ? quantos(avgBids, 'proposta', 'propostas') : '---',
       icon: Building2,
       color: '#f59e0b',
       progress: quotations.length > 0 ? Math.min(100, Number(avgBids) * 20) : 0,
@@ -319,7 +321,7 @@ export const QuotationMap: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar um mapa de cotação. No modo Visão Global, a fazenda emitente deve ser definida.'
+        '⚠️ Selecione uma unidade específica para criar um mapa de cotação. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
       );
       // Rejeita para o formulário manter o rascunho.
       throw new Error('SEM_FAZENDA');
@@ -557,7 +559,9 @@ export const QuotationMap: React.FC = () => {
     }
     const ok = await confirm({
       title: 'Contratar este fornecedor?',
-      description: `${chosenSupplier.nome} — custo total ${brl(chosenSupplier.custoTotal)}, prazo de ${chosenSupplier.prazo} dia(s). O mapa será encerrado e não poderá ser reaberto.`,
+      description: concordar(
+        `${chosenSupplier.nome} — custo total ${brl(chosenSupplier.custoTotal)}, prazo de ${chosenSupplier.prazo} dia(s). O mapa será encerrado e não poderá ser reaberto.`
+      ),
       confirmText: 'Contratar',
       cancelText: 'Voltar',
       variant: 'warning',
@@ -697,7 +701,6 @@ export const QuotationMap: React.FC = () => {
                 color: '#94a3b8',
                 fontSize: '9px',
                 fontWeight: 700,
-                textTransform: 'uppercase',
               }}
             >
               Prazo: {vencedor.prazo} {vencedor.prazo === 1 ? 'dia' : 'dias'}
@@ -792,7 +795,7 @@ export const QuotationMap: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA COTAÇÃO
+              Nova cotação
             </button>
           )}
         </div>

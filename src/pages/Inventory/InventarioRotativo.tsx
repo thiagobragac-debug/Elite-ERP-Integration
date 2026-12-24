@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -94,7 +95,7 @@ export const InventarioRotativo: React.FC<Props> = ({
             ? 'nenhum depósito programado'
             : vencidos.length === 0
               ? 'em dia'
-              : `${vencidos.length} depósito(s) para contar`}
+              : concordar(`${vencidos.length} depósito(s) para contar`)}
         </strong>
         {podeEditar && (
           <button type="button" className="btn-secondary" onClick={() => setAberto(!aberto)}>

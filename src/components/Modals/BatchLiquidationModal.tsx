@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { calcularEncargos } from '../../utils/encargosFinanceiros';
 
@@ -193,7 +194,9 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
       toast.success(
         calc && calc.parcial
           ? `${isPayable ? 'Pagamento' : 'Recebimento'} parcial de ${brl(totalFinal)}. Ficam ${brl(calc.restante)} em aberto.`
-          : `${titulos.length} título(s) ${isPayable ? 'pago(s)' : 'recebido(s)'} — ${brl(totalFinal)}.`
+          : concordar(
+              `${titulos.length} título(s) ${isPayable ? 'pago(s)' : 'recebido(s)'} — ${brl(totalFinal)}.`
+            )
       );
       onSuccess();
       onClose();
@@ -214,7 +217,7 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
       onClose={onClose}
       onSubmit={handleBatchLiquidation}
       title={title || (isPayable ? 'Pagar título' : 'Receber título')}
-      subtitle={subtitle || `Liquidando ${selectedIds.length} título(s) selecionado(s).`}
+      subtitle={subtitle || concordar(`Liquidando ${selectedIds.length} título(s) selecionado(s).`)}
       icon={CheckCircle2}
       loading={loading || carregando}
       submitLabel={isPayable ? 'Confirmar pagamento' : 'Confirmar recebimento'}
@@ -290,7 +293,9 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
                     type="button"
                     className="btn-secondary"
                     style={{ alignSelf: 'flex-start', marginBottom: 6 }}
-                    title={`Multa 2% (${brl(enc.multa)}) + juros 1% a.m. pro rata (${brl(enc.juros)}), ${enc.dias} dia(s) de atraso`}
+                    title={concordar(
+                      `Multa 2% (${brl(enc.multa)}) + juros 1% a.m. pro rata (${brl(enc.juros)}), ${enc.dias} dia(s) de atraso`
+                    )}
                     onClick={() => setJuros(String(enc.total))}
                   >
                     Calcular encargos: {brl(enc.total)} ({enc.dias} d de atraso)
@@ -357,7 +362,7 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
             ))}
             {titulos.length > 6 && (
               <div style={{ padding: '8px 14px', color: 'hsl(var(--text-muted))' }}>
-                e mais {titulos.length - 6} título(s)
+                {concordar(`e mais ${titulos.length - 6} título(s)`)}
               </div>
             )}
           </div>
@@ -382,7 +387,6 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Valor total a {isPayable ? 'pagar' : 'receber'}
@@ -441,8 +445,9 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
         )}
         {naoAbertos.length > 0 && (
           <div style={{ marginTop: 10, fontSize: 12, color: '#ef4444', fontWeight: 600 }}>
-            {naoAbertos.length} título(s) selecionado(s) não estão em aberto — feche e selecione de
-            novo.
+            {concordar(
+              `${naoAbertos.length} título(s) selecionado(s) não estão em aberto — feche e selecione de novo.`
+            )}
           </div>
         )}
         <p style={{ margin: '12px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>

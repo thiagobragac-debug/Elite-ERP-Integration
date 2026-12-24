@@ -144,7 +144,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* COMERCIAL */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">COMERCIAL</div>
+            <div className="tauze-section-badge">Comercial</div>
             <h4 className="tauze-section-title">Definições do Produto</h4>
           </div>
 
@@ -184,7 +184,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               className="tauze-section-badge"
               style={{ background: 'hsl(var(--warning)/0.1)', color: 'hsl(var(--warning))' }}
             >
-              POLÍTICAS
+              Políticas
             </div>
             <h4 className="tauze-section-title">Regras de Venda & Excedente</h4>
           </div>
@@ -315,7 +315,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* LIMITES DE OPERAÇÃO */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">LIMITES</div>
+            <div className="tauze-section-badge">Limites</div>
             <h4 className="tauze-section-title">Regras de Operação</h4>
           </div>
 
@@ -404,7 +404,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* FINANCEIRO E GATEWAY */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">FINANCEIRO & GATEWAY</div>
+            <div className="tauze-section-badge">Financeiro & gateway</div>
             <h4 className="tauze-section-title">Regras de Cobrança & Integrações</h4>
           </div>
 
@@ -456,7 +456,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* MÓDULOS ECOSSISTEMA */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">ECOSSISTEMA</div>
+            <div className="tauze-section-badge">Ecossistema</div>
             <h4 className="tauze-section-title">Módulos de Acesso Default</h4>
           </div>
 
@@ -596,7 +596,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* NOTAS COMERCIAIS */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">EXTRAS</div>
+            <div className="tauze-section-badge">Extras</div>
             <h4 className="tauze-section-title">Notas Comerciais</h4>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>

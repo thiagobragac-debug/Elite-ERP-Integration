@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -38,7 +39,6 @@ const rotulo: React.CSSProperties = {
   fontSize: '10px',
   fontWeight: 800,
   color: 'hsl(var(--text-muted))',
-  textTransform: 'uppercase',
   marginBottom: '4px',
 };
 const campo: React.CSSProperties = {
@@ -110,7 +110,7 @@ export const SessaoCurralPanel: React.FC<Props> = ({
   const alterarFaixa = (i: number, patch: Partial<FaixaApartacao>) =>
     onFaixas(faixas.map((f, k) => (k === i ? { ...f, ...patch } : f)));
   const resumoFechado = [
-    faixas.length > 0 ? `${faixas.length} faixa(s) de apartação` : null,
+    faixas.length > 0 ? concordar(`${faixas.length} faixa(s) de apartação`) : null,
     sanitario.ativo ? `manejo: ${sanitario.titulo || '(sem título)'}` : null,
     totalCastrar > 0 ? `${totalCastrar} a castrar` : null,
     totalDesmamar > 0 ? `${totalDesmamar} a desmamar` : null,
@@ -276,7 +276,6 @@ export const SessaoCurralPanel: React.FC<Props> = ({
                 fontSize: '11px',
                 fontWeight: 900,
                 color: 'hsl(var(--text-main))',
-                textTransform: 'uppercase',
                 marginBottom: '8px',
               }}
             >

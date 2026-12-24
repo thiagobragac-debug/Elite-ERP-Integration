@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
@@ -249,7 +250,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
                 display: 'block',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -273,7 +273,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
                 display: 'block',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -315,7 +314,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
               margin: 0,
               fontSize: '11px',
               fontWeight: 900,
-              textTransform: 'uppercase',
               color: 'hsl(var(--text-muted))',
               borderBottom: '1px solid hsl(var(--border))',
               paddingBottom: '6px',
@@ -409,7 +407,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 margin: 0,
                 fontSize: '11px',
                 fontWeight: 900,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >
@@ -466,7 +463,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 margin: 0,
                 fontSize: '11px',
                 fontWeight: 900,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >
@@ -590,13 +586,12 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
                   display: 'block',
-                  textTransform: 'uppercase',
                 }}
               >
                 Volume Total
               </label>
               <span style={{ fontSize: '16px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
-                {romaneio.animais_qtd} cabeças
+                {quantos(romaneio.animais_qtd, 'cabeça', 'cabeças')}
               </span>
             </div>
           </div>
@@ -629,7 +624,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
                   display: 'block',
-                  textTransform: 'uppercase',
                 }}
               >
                 {romaneio.acerto_data ? 'Faturamento (acerto)' : 'Faturamento Est.'}
@@ -650,7 +644,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
               margin: 0,
               fontSize: '11px',
               fontWeight: 900,
-              textTransform: 'uppercase',
               color: 'hsl(var(--text-muted))',
             }}
           >
@@ -687,7 +680,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 margin: 0,
                 fontSize: '11px',
                 fontWeight: 900,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >

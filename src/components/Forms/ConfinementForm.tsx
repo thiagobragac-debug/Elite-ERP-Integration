@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -361,7 +362,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
         );
       } else if (capacidade !== noLote) {
         alertas.push(
-          `O lote tem ${noLote} animais cadastrados, mas a capacidade informada é ${capacidade}. Confira.`
+          `O lote tem ${quantos(noLote, 'animal cadastrado', 'animais cadastrados')}, mas a capacidade informada é ${capacidade}. Confira.`
         );
       }
     }
@@ -762,7 +763,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           value: String(lot.id),
                           label: `${String(
                             lot.nome
-                          )} · ${Number(lot.animais?.[0]?.count ?? 0)} animais${
+                          )} · ${quantos(Number(lot.animais?.[0]?.count ?? 0), 'animal', 'animais')}${
                             !activeFarm && lot.fazendas?.nome ? ` (${lot.fazendas.nome})` : ''
                           }`,
                           fazenda_id: lot.fazenda_id, // guardando referencia extra
@@ -830,7 +831,6 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           fontWeight: 800,
                           fontSize: '13px',
                           marginBottom: '8px',
-                          textTransform: 'uppercase',
                         }}
                       >
                         <Target size={18} /> Projeção do Lote
@@ -900,7 +900,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           marginBottom: '4px',
                         }}
                       >
-                        <AlertTriangle size={18} /> ALERTAS DE VIABILIDADE
+                        <AlertTriangle size={18} /> Alertas de viabilidade
                       </div>
                       <div
                         style={{

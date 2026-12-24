@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { salvarManejoSanitario } from '../../../lib/offlineJobHandlers';
@@ -140,7 +141,7 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
         disabled={salvando || animais.length === 0}
         onClick={() => void salvar()}
       >
-        {salvando ? 'Salvando…' : `Registrar em ${animais.length} animal(is)`}
+        {salvando ? 'Salvando…' : concordar(`Registrar em ${animais.length} animal(is)`)}
       </button>
     </div>
   );

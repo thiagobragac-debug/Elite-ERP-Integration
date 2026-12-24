@@ -5,7 +5,8 @@ import { z } from 'zod';
 
 import { Beef } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
-import { useRascunhoNoPainel } from '../Layout/painelContexto';
+import { useRascunho } from '../../hooks/useFormDraft';
+import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { supabase } from '../../lib/supabase';
 import { cacheGet } from '../../lib/offlineCache';
 import { chaveListaCampo, copiaMaisRecente, listaComCache } from '../../lib/listaComCache';
@@ -188,53 +189,30 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       : `draft_animal_${activeTenantId}_new`;
   }, [activeTenantId, initialData?.id]);
 
-  const clearDraft = useCallback(() => {
-    if (draftKey) {
-      sessionStorage.removeItem(draftKey);
-    }
-  }, [draftKey]);
-
-  // Só no cadastro novo: na edição o formulário sempre recarrega do banco e o rascunho não volta.
-  useRascunhoNoPainel(isOpen && !!draftKey && !initialData, {
-    guardar: () => {
-      if (draftKey) {
-        sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      }
+  // Só no cadastro novo: na edição o formulário sempre recarrega do banco.
+  const { clearDraft } = useRascunho({
+    chave: draftKey,
+    ativo: isOpen && !!draftKey && !initialData,
+    dados: formData,
+    vale: (d) =>
+      !!(
+        d.brinco ||
+        d.raca ||
+        d.peso_inicial ||
+        d.nome ||
+        d.mae_brinco ||
+        d.fornecedor ||
+        d.valor_compra ||
+        d.doador
+      ),
+    aoContinuar: (d) => {
+      setFormData({ ...getInitialForm(tenant?.settings), ...d });
+      setCategoriaEditadaManualmente(false);
+      setDuplicateBrinco(false);
     },
-    descartar: clearDraft,
   });
 
-  // Auto-save: persiste o rascunho no sessionStorage com debounce de 800ms
-  // Isso garante que navegar para outra tela e voltar restaura o progresso
-  React.useEffect(() => {
-    if (!draftKey || !isOpen) {
-      return;
-    }
-    const timeout = setTimeout(() => {
-      const hasData =
-        formData.brinco ||
-        formData.raca ||
-        formData.peso_inicial ||
-        formData.nome ||
-        formData.fazenda_id ||
-        formData.mae_brinco ||
-        formData.fornecedor ||
-        formData.valor_compra ||
-        formData.doador;
-      if (hasData) {
-        sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      }
-    }, 800);
-    return () => clearTimeout(timeout);
-  }, [formData, draftKey, isOpen]);
-
-  // ── Reset + Draft Restore baseado em isOpen ───────────────────────────────
+  // ── Início do formulário a cada abertura ──────────────────────────────────
   React.useEffect(() => {
     if (!isOpen) {
       return;
@@ -294,116 +272,20 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       return;
     }
 
-    // ── NOVO CADASTRO: verificar se existe rascunho salvo ────────────────────
-    if (draftKey) {
-      try {
-        const raw = sessionStorage.getItem(draftKey);
-        if (raw) {
-          const { data: draftData, savedAt } = JSON.parse(raw);
-          const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
-          const hasData =
-            draftData.brinco ||
-            draftData.raca ||
-            draftData.peso_inicial ||
-            draftData.nome ||
-            draftData.fazenda_id;
-
-          if (hasData) {
-            // Restaurar o rascunho imediatamente e mostrar toast de controle
-            setFormData(draftData);
-            setCategoriaEditadaManualmente(false);
-            setDuplicateBrinco(false);
-
-            const label =
-              minutesAgo < 1
-                ? 'agora mesmo'
-                : minutesAgo === 1
-                  ? 'há 1 minuto'
-                  : `há ${minutesAgo} minutos`;
-
-            toast(
-              (t) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '16px' }}>📋</span>
-                    <div>
-                      <p style={{ fontWeight: 800, fontSize: '13px', margin: 0, color: '#1e293b' }}>
-                        Rascunho restaurado
-                      </p>
-                      <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>
-                        Você tinha campos preenchidos ({label})
-                      </p>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => toast.dismiss(t.id)}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: '#10b981',
-                        color: 'white',
-                        fontWeight: 800,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Manter
-                    </button>
-                    <button
-                      onClick={() => {
-                        clearDraft();
-                        setFormData(getInitialForm(tenant?.settings));
-                        setCategoriaEditadaManualmente(false);
-                        toast.dismiss(t.id);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: '1px solid #e2e8f0',
-                        background: 'white',
-                        color: '#64748b',
-                        fontWeight: 700,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Descartar
-                    </button>
-                  </div>
-                </div>
-              ),
-              {
-                id: 'draft-restore-animal',
-                duration: 8000,
-                style: {
-                  maxWidth: '320px',
-                  padding: '16px',
-                  borderRadius: '16px',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-                },
-              }
-            );
-            return;
-          }
-        }
-      } catch {
-        // sessionStorage corrompido — continuar com form limpo
-      }
-    }
-
-    // Sem rascunho: iniciar form limpo
+    // Cadastro novo abre sempre limpo; havendo rascunho, o painel pergunta se é para continuar.
     setFormData({
       ...getInitialForm(tenant?.settings),
       ...(nascimentoHoje ? { data_nascimento: getTodayStr(), idade_meses: '0' } : {}),
     });
     setCategoriaEditadaManualmente(false);
     setDuplicateBrinco(false);
-  }, [isOpen, initialData, draftKey, nascimentoHoje]);
+  }, [isOpen, initialData, nascimentoHoje]);
+
+  useFazendaPadrao({
+    ativo: isOpen && !initialData,
+    fazendas,
+    aplicar: (id) => setFormData((p: any) => (p.fazenda_id ? p : { ...p, fazenda_id: id })),
+  });
 
   // ── Data Fetchers ─────────────────────────────────────────────────────────
   const fetchFazendas = async () => {
@@ -910,7 +792,6 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
             )));
       await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
-      toast.dismiss('draft-restore-animal');
     } catch {
       // REB-23: o erro já foi mostrado por quem salvou; o rascunho fica para o usuário corrigir e reenviar
     } finally {
@@ -954,7 +835,6 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       onClose={onClose}
       onCancel={() => {
         clearDraft();
-        toast.dismiss('draft-restore-animal');
         onClose();
       }}
       onSubmit={handleSubmit}

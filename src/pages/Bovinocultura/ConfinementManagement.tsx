@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -391,7 +392,9 @@ export const ConfinementManagement: React.FC = () => {
       if (idsEmPasto.length > 0) {
         const ok = await confirm({
           title: 'Animais alocados em pasto',
-          description: `${idsEmPasto.length} animal(is) deste lote estão alocados em pasto. Ao confinar, eles serão removidos da lotação do pasto. Continuar?`,
+          description: concordar(
+            `${idsEmPasto.length} animal(is) deste lote estão alocados em pasto. Ao confinar, eles serão removidos da lotação do pasto. Continuar?`
+          ),
           confirmText: 'Remover do pasto e confinar',
           cancelText: 'Cancelar',
           variant: 'danger',
@@ -478,7 +481,9 @@ export const ConfinementManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       toast.success(
         r?.liberados
-          ? `✅ Lote fechado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
+          ? concordar(
+              `✅ Lote fechado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
+            )
           : '✅ Lote fechado com sucesso!'
       );
     },
@@ -632,7 +637,6 @@ export const ConfinementManagement: React.FC = () => {
                 color: '#94a3b8',
                 fontSize: '9px',
                 fontWeight: 700,
-                textTransform: 'uppercase',
               }}
             >
               Confinamento
@@ -703,7 +707,7 @@ export const ConfinementManagement: React.FC = () => {
               }}
             >
               <span>
-                {item.dof} / {item.dof_alvo} dias
+                {item.dof} / {quantos(item.dof_alvo, 'dia', 'dias')}
                 {item.diasAtraso > 0 && (
                   <span style={{ color: '#ef4444' }}> · +{item.diasAtraso}d acima da meta</span>
                 )}
@@ -837,7 +841,7 @@ export const ConfinementManagement: React.FC = () => {
               </button>
               <button className="primary-btn" onClick={handleOpenNew}>
                 <Plus size={18} />
-                NOVO REGISTRO
+                Novo registro
               </button>
             </>
           )}
@@ -1117,7 +1121,7 @@ export const ConfinementManagement: React.FC = () => {
                       minHeight: 'auto',
                     }}
                   >
-                    <Plus size={14} /> NOVA ENTRADA
+                    <Plus size={14} /> Nova entrada
                   </button>
                 )}
               </div>
@@ -1202,7 +1206,7 @@ export const ConfinementManagement: React.FC = () => {
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>DIAS DE COCHO</span>
+                          <span>Dias de cocho</span>
                           <span className={progress > 90 ? 'critical' : ''}>
                             {Math.round(progress)}%
                           </span>
@@ -1323,7 +1327,7 @@ export const ConfinementManagement: React.FC = () => {
             {can('bovinocultura_confinamento', 'write') && (
               <button className="add-confinement-card-premium" onClick={handleOpenNew}>
                 <Plus size={32} />
-                <span>NOVA ENTRADA</span>
+                <span>Nova entrada</span>
               </button>
             )}
           </div>

@@ -571,7 +571,7 @@ export const FleetManagement: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!formData.unidade_id && !canCreate && !selectedMachine) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para cadastrar um novo ativo. No modo Visão Global, a fazenda proprietária deve ser definida.'
+        '⚠️ Selecione uma unidade específica para cadastrar um novo ativo. Em “Todas as fazendas”, a fazenda proprietária deve ser definida.'
       );
       return;
     }
@@ -743,7 +743,7 @@ export const FleetManagement: React.FC = () => {
             className="sub-meta"
             style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
           >
-            {item.placa || item.modelo || 'SEM PLACA'}
+            {item.placa || item.modelo || 'Sem placa'}
           </span>
         </div>
       ),
@@ -770,7 +770,6 @@ export const FleetManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.combustivel || 'Sem combustível informado'}
@@ -942,7 +941,7 @@ export const FleetManagement: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO ATIVO
+              Novo ativo
             </button>
           )}
         </div>
@@ -1306,7 +1305,7 @@ export const FleetManagement: React.FC = () => {
                             }}
                           >
                             <Plus size={12} />
-                            <span>NOVO ATIVO</span>
+                            <span>Novo ativo</span>
                           </button>
                         )}
                       </div>
@@ -1662,8 +1661,6 @@ export const FleetManagement: React.FC = () => {
           font-size: 9px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
           margin-bottom: 4px;
         }
 

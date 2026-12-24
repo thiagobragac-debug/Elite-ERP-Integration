@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link2, Zap, Ban, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -93,7 +94,9 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
       if (error) {
         throw error;
       }
-      toast.success(`Lançamento conciliado com ${marcados.length} títulos, todos baixados.`);
+      toast.success(
+        `Lançamento conciliado com ${quantos(marcados.length, 'título', 'títulos')}, todos baixados.`
+      );
       onDone();
       onClose();
     } catch (err) {

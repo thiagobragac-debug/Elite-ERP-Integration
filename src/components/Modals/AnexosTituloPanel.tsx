@@ -154,7 +154,7 @@ export const AnexosTituloPanel: React.FC<{
             disabled={enviando}
             onClick={() => input.current?.click()}
           >
-            <Upload size={16} /> {enviando ? 'ENVIANDO...' : 'ANEXAR ARQUIVO'}
+            <Upload size={16} /> {enviando ? 'Enviando...' : 'Anexar arquivo'}
           </button>
         )}
         <input

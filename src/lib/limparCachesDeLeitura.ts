@@ -5,6 +5,7 @@
  */
 import { queryClient } from '../contexts/QueryProvider';
 import { cacheLimparTudo } from './offlineCache';
+import { apagarTodosOsRascunhos } from './rascunhos';
 
 export async function limparCachesDeLeitura(): Promise<void> {
   try {
@@ -27,5 +28,6 @@ export async function limparCachesDeLeitura(): Promise<void> {
   } catch {
     // armazenamento bloqueado
   }
+  apagarTodosOsRascunhos();
   await cacheLimparTudo();
 }

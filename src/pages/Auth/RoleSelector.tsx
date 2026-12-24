@@ -479,7 +479,7 @@ export const RoleSelector: React.FC = () => {
                     letterSpacing: '0.06em',
                   }}
                 >
-                  SUPER ADMIN
+                  Super admin
                 </span>
               </div>
               <div

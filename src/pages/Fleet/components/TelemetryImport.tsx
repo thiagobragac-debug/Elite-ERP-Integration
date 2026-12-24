@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -75,7 +76,9 @@ export const TelemetryImport: React.FC = () => {
     qc.invalidateQueries({ queryKey: ['frota_apontamentos'] });
     qc.invalidateQueries({ queryKey: ['machines'] });
     toast[falhas.length ? 'error' : 'success'](
-      `${ok} apontamento(s) importado(s)${falhas.length ? `; ${falhas.length} recusado(s)` : ''}.`
+      concordar(
+        `${ok} apontamento(s) importado(s)${falhas.length ? `; ${falhas.length} recusado(s)` : ''}.`
+      )
     );
   };
 
@@ -91,13 +94,15 @@ export const TelemetryImport: React.FC = () => {
       <input type="file" accept=".csv,text/csv" onChange={aoEscolher} aria-label="Arquivo CSV" />
       {previa && (
         <div style={{ marginTop: 8, fontSize: 13 }}>
-          <strong>{previa.apontamentos.length} apontamento(s) a importar.</strong>
+          <strong>{concordar(`${previa.apontamentos.length} apontamento(s) a importar.`)}</strong>
           {previa.avisos.length > 0 && (
             <ul style={{ margin: '6px 0', paddingLeft: 18 }}>
               {previa.avisos.slice(0, 10).map((a) => (
                 <li key={a}>{a}</li>
               ))}
-              {previa.avisos.length > 10 && <li>…e mais {previa.avisos.length - 10} aviso(s).</li>}
+              {previa.avisos.length > 10 && (
+                <li>{concordar(`…e mais ${previa.avisos.length - 10} aviso(s).`)}</li>
+              )}
             </ul>
           )}
           {previa.apontamentos.length > 0 && (

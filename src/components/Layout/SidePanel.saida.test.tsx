@@ -7,6 +7,7 @@ import { SidePanel } from './SidePanel';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { DateInput } from '../Form/DateInput';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { definirDonoDosRascunhos } from '../../lib/rascunhos';
 
 vi.mock('react-hot-toast', () => {
   const t: any = vi.fn();
@@ -33,7 +34,8 @@ const digitar = () => fireEvent.input(screen.getByLabelText('nome'), { target: {
 describe('SidePanel: sair com algo digitado', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    sessionStorage.clear();
+    localStorage.clear();
+    definirDonoDosRascunhos({ usuario: 'u1', fazenda: 'f1' });
   });
 
   it('Cancelar de rodapé próprio também pergunta (pesagem em massa apagava tudo)', () => {
@@ -156,7 +158,7 @@ describe('SidePanel: sair com algo digitado', () => {
     esc();
     fireEvent.click(screen.getByText('Sair e guardar rascunho'));
     expect(screen.queryByText('Painel')).not.toBeInTheDocument();
-    expect(JSON.parse(sessionStorage.getItem('tauze_draft_t')!).data).toEqual({ nome: 'x' });
+    expect(JSON.parse(localStorage.getItem('tauze_draft_t|u1|f1')!).data).toEqual({ nome: 'x' });
   });
 
   it('"Descartar" apaga o rascunho', () => {
@@ -164,7 +166,44 @@ describe('SidePanel: sair com algo digitado', () => {
     digitar();
     esc();
     fireEvent.click(screen.getByText('Descartar'));
-    expect(sessionStorage.getItem('tauze_draft_t')).toBeNull();
+    expect(localStorage.getItem('tauze_draft_t|u1|f1')).toBeNull();
+  });
+
+  const guardar = (chave: string, nome: string, diasAtras = 0) =>
+    localStorage.setItem(
+      chave,
+      JSON.stringify({
+        data: { nome },
+        savedAt: new Date(Date.now() - diasAtras * 86_400_000).toISOString(),
+      })
+    );
+
+  it('com rascunho guardado o formulário abre limpo e pergunta; "Continuar" traz o que foi digitado', () => {
+    guardar('tauze_draft_t|u1|f1', 'Lote 7');
+    render(<ComRascunho />);
+    expect(screen.getByLabelText('nome')).toHaveValue('');
+    expect(screen.getByRole('region', { name: 'Rascunho encontrado' })).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Continuar de onde parei'));
+    expect(screen.getByLabelText('nome')).toHaveValue('Lote 7');
+    expect(screen.queryByRole('region', { name: 'Rascunho encontrado' })).not.toBeInTheDocument();
+  });
+
+  it('"Começar do zero" apaga o rascunho e deixa o formulário limpo', () => {
+    guardar('tauze_draft_t|u1|f1', 'Lote 7');
+    render(<ComRascunho />);
+    fireEvent.click(screen.getByText('Começar do zero'));
+    expect(screen.getByLabelText('nome')).toHaveValue('');
+    expect(localStorage.getItem('tauze_draft_t|u1|f1')).toBeNull();
+  });
+
+  it.each([
+    ['de outra fazenda', 'tauze_draft_t|u1|f2', 0],
+    ['de outra pessoa', 'tauze_draft_t|u2|f1', 0],
+    ['de mais de 7 dias', 'tauze_draft_t|u1|f1', 8],
+  ])('não oferece rascunho %s', (_n, chave, dias) => {
+    guardar(chave, 'x', dias);
+    render(<ComRascunho />);
+    expect(screen.queryByRole('region', { name: 'Rascunho encontrado' })).not.toBeInTheDocument();
   });
 
   it('na edição não promete rascunho', () => {

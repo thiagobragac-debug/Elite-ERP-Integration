@@ -260,6 +260,13 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 - **UX-25 (corrigido, 23/12/2026):** a janela de pagamento (`EmbeddedCheckoutModal`) não rolava; no celular, o botão Pagar do cartão ficava fora da tela.
 - **UX-26 (corrigido, 23/12/2026):** no teste grátis com cobrança pendente, "Vigência do plano" mostrava os dias até o vencimento da cobrança. Agora mostra o fim do teste, e cobrança cancelada não serve mais de data (`vigenciaDoPlano`).
 - **UX-22 (corrigido, 23/12/2026):** abrir ou recarregar um endereço interno quando a sessão falhava ou vencia terminava em `/painel`. O app agora guarda o endereço nesta aba e volta a ele depois do login (`src/lib/destinoAposLogin.ts`); a página de um usuário não abre para outro que entre em seguida.
+
+  > **Situação em 24/12/2026: feito no código, sem migration.** Insumo abre com 7 campos e a compra rápida com 9 (travas `ProductForm.enxuto` e `PurchaseForm.rapida`). Conferido na conta de teste: insumo, pasto, caixa e compra rápida gravados; pesagem feita sem sinal subiu sozinha e a recusada explicou o motivo.
+  >
+  > Feito: grupo Campo no menu e barra fixa no celular (UX-04); telas de dados nunca vêm de cópia velha (UX-05); sem vidro fosco nem títulos em maiúsculas (UX-06); aviso de sinal por tentativa real e um só lugar para as pendências (UX-07); ajuda por tela e dica de primeira visita (UX-09); rascunho que pergunta antes de voltar (UX-11); insumo enxuto (V-09); compra rápida (V-13); caixa em dinheiro (V-14); pasto "não avaliado" em vez de nota inventada (V-16); singular e plural certos e corretor diferente do comprador (V-17).
+  >
+  > **Para o contador validar:** o caixa em dinheiro vai no LCDPR com o código 000.
+
 - Menu por função: capataz vê Pesar, Manejo, Nasceu, Morreu, Mudar lote, Trato e Abastecer a um toque.
 - **Pronto quando:** cadastrar insumo mostra até 8 campos iniciais, e a compra rápida até 10.
 
@@ -303,6 +310,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | 24/12/2026 | 10   | Dono de duas fazendas comparando a Frota com o custo do animal, com 20 mil apontamentos        | 0      | 4            | 1           |
 | 24/12/2026 | 11   | Quem recebe o relatório sem ter o sistema (banco, contador, fiscal, sócio) e conta quase vazia | 0      | 10           | 2           |
 | 24/12/2026 | 12   | Visitante fora do comum: sem JavaScript, 320 px, letra dobrada, teclado, sessão vencida        | 0      | 1            | 10          |
+| 24/12/2026 | 13   | Aparelho difícil: Wi-Fi sem internet, celular deitado, 320 px, letra dobrada, tela parada      | 0      | 3            | 5           |
 
 **Achados da rodada do Lote 6**
 
@@ -478,6 +486,22 @@ Leves, corrigidos:
 10. O login ficava em branco até o código chegar.
 
 Também mudou: o aplicativo só é guardado no aparelho de quem entra (antes, qualquer visita baixava cerca de 10 MB). Conferido que o Modo Campo continua abrindo sem internet depois do login.
+
+**Achados da rodada do Lote 13**
+
+Graves, corrigidos com trava:
+
+1. A lista de animais do Modo Campo e a de mudar de pasto buscavam em laço, sem parar, com a tela aberta: gastava bateria e internet e a tela ficava em "Carregando". O filtro de fazenda mudava a cada desenho da tela (`useFarmFilter`). As 67 telas do menu foram conferidas paradas: nenhuma outra busca em laço.
+2. Com Wi-Fi ligado e sem internet, "Morreu" passava de 35 s em "Carregando animais". Agora abre a cópia do aparelho em menos de 1 s (`lerComSinal`).
+3. Na compra, peso "1.200" era lido como 1,2 kg (erro criado neste lote, antes de publicar).
+
+Leves, corrigidos:
+
+1. Com o celular deitado, a folha "Lançar" passava por baixo do cabeçalho.
+2. O Modo Campo sobrava 4 px para o lado em tela de 320 px.
+3. "19 animalis", "Salvar 1 Pesagens" e data 2026-12-24 nas mensagens de pesagem.
+4. "ZZ FAZENDA - null" na escolha da empresa da conta bancária.
+5. A busca rápida não achava "morreu", "vacina" nem "parto".
 
 ## Ordem e paralelismo
 

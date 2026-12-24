@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { HandCoins, Plus, Scale, Undo2, Ban, ListChecks } from 'lucide-react';
@@ -225,7 +226,7 @@ export const Adiantamentos: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={() => setNovoAberto(true)}>
               <Plus size={18} />
-              NOVO ADIANTAMENTO
+              Novo adiantamento
             </button>
           )}
         </div>
@@ -303,7 +304,7 @@ export const Adiantamentos: React.FC = () => {
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       {podeEscrever && p.situacao === 'APROVADO' && (
                         <button className="primary-btn" onClick={() => setPagar(p)}>
-                          PAGAR
+                          Pagar
                         </button>
                       )}
                       {podeEscrever && (
@@ -377,7 +378,7 @@ export const Adiantamentos: React.FC = () => {
                     alertaDias != null &&
                     diasAberto(a.data) >= alertaDias && (
                       <div style={{ fontSize: 11, color: '#d97706' }}>
-                        sem compensar há {diasAberto(a.data)} dias
+                        sem compensar há {quantos(diasAberto(a.data), 'dia', 'dias')}
                       </div>
                     )}
                 </td>
@@ -905,10 +906,10 @@ const CompensacoesPanel: React.FC<{
             />
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button className="primary-btn" disabled={loading} onClick={estornar}>
-                CONFIRMAR ESTORNO
+                Confirmar estorno
               </button>
               <button className="glass-btn secondary" onClick={() => setAlvo(null)}>
-                VOLTAR
+                Voltar
               </button>
             </div>
           </div>

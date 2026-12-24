@@ -236,7 +236,6 @@ const CheckoutConteudo = ({
         justifyContent: 'center',
         padding: 16,
         background: 'rgba(0,0,0,0.6)',
-        backdropFilter: 'blur(4px)',
       }}
     >
       <motion.div

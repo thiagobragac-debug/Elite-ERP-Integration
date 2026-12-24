@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   RefreshCw,
@@ -296,9 +297,11 @@ export const BankReconciliation: React.FC = () => {
       const novas = Number((data as any)?.inseridas || 0);
       const repetidas = lido.linhas.length - novas;
       toast.success(
-        `${novas} lançamento(s) importado(s)${
-          repetidas > 0 ? `; ${repetidas} já estava(m) importado(s).` : '.'
-        }${lido.ignoradas > 0 ? ` ${lido.ignoradas} linha(s) do arquivo foram ignoradas por falta de data ou valor.` : ''}`
+        concordar(
+          `${novas} lançamento(s) importado(s)${
+            repetidas > 0 ? `; ${repetidas} já estava(m) importado(s).` : '.'
+          }${lido.ignoradas > 0 ? ` ${lido.ignoradas} linha(s) do arquivo foram ignoradas por falta de data ou valor.` : ''}`
+        )
       );
       // O OFX traz o saldo final: guarda para conferir com o saldo do sistema na mesma data.
       if (lido.saldoFinal) {
@@ -470,17 +473,17 @@ export const BankReconciliation: React.FC = () => {
       header: aba === 'PENDENTE' ? 'Sugestão' : 'Situação',
       accessor: (l: Linha) => {
         if (l.status === 'CONCILIADA') {
-          return <span className="status-pill active">CONCILIADA</span>;
+          return <span className="status-pill active">Conciliada</span>;
         }
         if (l.status === 'IGNORADA') {
-          return <span className="status-pill pending">IGNORADA</span>;
+          return <span className="status-pill pending">Ignorada</span>;
         }
         const mv = sugestoesMov.get(l.id);
         if (mv) {
           return (
             <div style={{ textAlign: 'left', fontSize: 11 }}>
               <span className="status-pill active" style={{ marginBottom: 2 }}>
-                JÁ LANÇADO NO SISTEMA
+                Já lançado no sistema
               </span>
               <div style={{ color: '#475569', fontWeight: 600 }}>
                 {mv.descricao || 'Movimento da conta'}
@@ -502,7 +505,7 @@ export const BankReconciliation: React.FC = () => {
           </div>
         ) : (
           <span className="status-pill warning">
-            <AlertCircle size={12} /> SEM PAR
+            <AlertCircle size={12} /> Sem par
           </span>
         );
       },
@@ -583,7 +586,7 @@ export const BankReconciliation: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={aposMudanca}>
             <RefreshCw size={18} />
-            ATUALIZAR
+            Atualizar
           </button>
           {canWrite && (
             <label
@@ -591,7 +594,7 @@ export const BankReconciliation: React.FC = () => {
               style={{ cursor: 'pointer' }}
             >
               <Upload size={18} />
-              {importando ? 'IMPORTANDO...' : 'IMPORTAR EXTRATO (OFX/CSV)'}
+              {importando ? 'Importando...' : 'Importar extrato (OFX/CSV)'}
               <input
                 type="file"
                 style={{ display: 'none' }}

@@ -210,8 +210,8 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                 {saveMutation.isPending
                   ? 'Salvando...'
                   : isEdit
-                    ? 'SALVAR ALTERAÇÕES'
-                    : 'CRIAR TEMPLATE'}
+                    ? 'Salvar alterações'
+                    : 'Criar template'}
               </button>
             )}
           </div>
@@ -301,7 +301,7 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                 <span
                   style={{ fontSize: '10px', fontWeight: 800, color: cor, letterSpacing: '0.05em' }}
                 >
-                  PREVIEW
+                  Prévia
                 </span>
               </div>
               <div
@@ -456,8 +456,6 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                         fontSize: '10px',
                         fontWeight: 700,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.06em',
                       }}
                     >
                       <span>#</span>

@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useSearchParams } from 'react-router-dom';
@@ -190,7 +191,7 @@ export const PurchaseRequest: React.FC = () => {
             0
           ) / pendentes.length;
         const mediaDias = mediaMs / (1000 * 3600 * 24);
-        return `${mediaDias.toFixed(1)} dias`;
+        return quantos(mediaDias.toFixed(1), 'dia', 'dias');
       })(),
       icon: Clock,
       color: '#f59e0b',
@@ -319,7 +320,7 @@ export const PurchaseRequest: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar uma nova solicitação. No modo Visão Global, o cadastro requer uma fazenda definida.'
+        '⚠️ Selecione uma unidade específica para criar uma nova solicitação. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
       );
       // Rejeita para o formulário continuar aberto com o que foi digitado.
       throw new Error('SEM_FAZENDA');
@@ -435,7 +436,7 @@ export const PurchaseRequest: React.FC = () => {
             ? 'Cotação encerrada (fornecedor contratado)'
             : 'Cotação em análise',
         subtitle: `${c.quantidade} ${c.unidade}`,
-        value: c.status === 'closed' ? 'CONTRATADO' : 'EM ANÁLISE',
+        value: c.status === 'closed' ? 'Contratado' : 'Em análise',
         status: c.status === 'closed' ? 'success' : 'info',
       })
     );
@@ -455,7 +456,7 @@ export const PurchaseRequest: React.FC = () => {
           date: req.decidido_em || req.created_at,
           title: `Não cotado: ${it?.nome || it?.produto || `item ${idx + 1}`}`,
           subtitle: `${it?.quantidade ?? ''} ${it?.unidade ?? ''}`.trim(),
-          value: 'NÃO COTADO',
+          value: 'Não cotado',
           status: 'warning',
         });
       });
@@ -638,7 +639,6 @@ export const PurchaseRequest: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             Solicitante: {item.solicitante || 'N/A'}
@@ -762,12 +762,12 @@ export const PurchaseRequest: React.FC = () => {
             }
           >
             <Zap size={18} fill={showOnlyUrgent ? 'currentColor' : 'none'} />
-            {showOnlyUrgent ? 'FILTRO ATIVO' : 'PRIORIDADES'}
+            {showOnlyUrgent ? 'Filtro ativo' : 'Prioridades'}
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA REQUISIÇÃO
+              Nova requisição
             </button>
           )}
         </div>

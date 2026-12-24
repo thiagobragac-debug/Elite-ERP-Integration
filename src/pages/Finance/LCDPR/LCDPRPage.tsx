@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -270,11 +271,15 @@ export const LCDPRPage: React.FC = () => {
   const avisoSemCategoria =
     titulosSemCategoria === 0
       ? ''
-      : `${titulosSemCategoria} conta(s) de ${anoCalendario} sem categoria: saem no livro sem natureza. Classifique em Financeiro > Resultado (DRE) > Classificar antes de importar.`;
+      : concordar(
+          `${titulosSemCategoria} conta(s) de ${anoCalendario} sem categoria: saem no livro sem natureza. Classifique em Financeiro > Resultado (DRE) > Classificar antes de importar.`
+        );
   const avisoSemNatureza =
     categoriasSemNatureza.length === 0
       ? ''
-      : `${categoriasSemNatureza.length} categoria(s) em uso em ${anoCalendario} sem natureza do LCDPR (${categoriasSemNatureza.slice(0, 4).join(', ')}${categoriasSemNatureza.length > 4 ? '…' : ''}): os lançamentos delas saem com a natureza padrão. Defina a natureza em Plano de contas antes de importar.`;
+      : concordar(
+          `${categoriasSemNatureza.length} categoria(s) em uso em ${anoCalendario} sem natureza do LCDPR (${categoriasSemNatureza.slice(0, 4).join(', ')}${categoriasSemNatureza.length > 4 ? '…' : ''}): os lançamentos delas saem com a natureza padrão. Defina a natureza em Plano de contas antes de importar.`
+        );
 
   const loading = loadingLancamentos || loadingFazendas || loadingUnidade || loadingContas;
 
@@ -721,36 +726,50 @@ export const LCDPRPage: React.FC = () => {
       }
       toast.success(
         res.modo === 'sincronizar'
-          ? `Livro sincronizado: ${res.plano.novos.length} novo(s), ${res.plano.divergentes.length} regravado(s), ${res.plano.orfaos.length} removido(s).`
-          : `${res.plano.novos.length} lançamento(s) importado(s) do Financeiro.`
+          ? concordar(
+              `Livro sincronizado: ${res.plano.novos.length} novo(s), ${res.plano.divergentes.length} regravado(s), ${res.plano.orfaos.length} removido(s).`
+            )
+          : concordar(`${res.plano.novos.length} lançamento(s) importado(s) do Financeiro.`)
       );
       const notas: string[] = [];
       if (res.modo === 'importar' && res.plano.orfaos.length + res.plano.divergentes.length > 0) {
         notas.push(
-          `${res.plano.orfaos.length} lançamento(s) sem baixa correspondente e ${res.plano.divergentes.length} diferente(s) do Financeiro: use Sincronizar`
+          concordar(
+            `${res.plano.orfaos.length} lançamento(s) sem baixa correspondente e ${res.plano.divergentes.length} diferente(s) do Financeiro: use Sincronizar`
+          )
         );
       }
       if (res.semNatureza > 0) {
         notas.push(
-          `${res.semNatureza} lançamento(s) com categoria sem natureza do LCDPR (saem com a natureza padrão): classifique em Plano de contas`
+          concordar(
+            `${res.semNatureza} lançamento(s) com categoria sem natureza do LCDPR (saem com a natureza padrão): classifique em Plano de contas`
+          )
         );
       }
       if (res.financiamentoSoJuros > 0) {
         notas.push(
-          `${res.financiamentoSoJuros} parcela(s) de financiamento entraram só pelo juro; o tratamento da amortização está pendente do contador`
+          concordar(
+            `${res.financiamentoSoJuros} parcela(s) de financiamento entraram só pelo juro; o tratamento da amortização está pendente do contador`
+          )
         );
       }
       if (res.financiamentoOmitido > 0) {
-        notas.push(`${res.financiamentoOmitido} parcela(s) de financiamento ficaram fora do livro`);
+        notas.push(
+          concordar(`${res.financiamentoOmitido} parcela(s) de financiamento ficaram fora do livro`)
+        );
       }
       if (res.pagasSemData > 0) {
         notas.push(
-          `${res.pagasSemData} título(s) pagos estão sem data de pagamento no Financeiro e não foram importados (regime de caixa)`
+          concordar(
+            `${res.pagasSemData} título(s) pagos estão sem data de pagamento no Financeiro e não foram importados (regime de caixa)`
+          )
         );
       }
       if (res.semParticipante > 0) {
         notas.push(
-          `${res.semParticipante} importado(s) sem CPF/CNPJ do participante: preencha antes de gerar o arquivo`
+          concordar(
+            `${res.semParticipante} importado(s) sem CPF/CNPJ do participante: preencha antes de gerar o arquivo`
+          )
         );
       }
       if (res.linhas.length > 0) {
@@ -803,7 +822,9 @@ export const LCDPRPage: React.FC = () => {
     const { plano } = conferencia;
     const ok = await confirm({
       title: 'Sincronizar com o Financeiro',
-      description: `Serão removidos ${plano.orfaos.length} lançamento(s) sem baixa correspondente, regravados ${plano.divergentes.length} com dados diferentes e incluídos ${plano.novos.length} novo(s). Lançamentos manuais não são tocados. Participante, natureza e conta ajustados à mão são mantidos.`,
+      description: concordar(
+        `Serão removidos ${plano.orfaos.length} lançamento(s) sem baixa correspondente, regravados ${plano.divergentes.length} com dados diferentes e incluídos ${plano.novos.length} novo(s). Lançamentos manuais não são tocados. Participante, natureza e conta ajustados à mão são mantidos.`
+      ),
       confirmText: 'Sincronizar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -865,7 +886,9 @@ export const LCDPRPage: React.FC = () => {
     if (erros.length > 0) {
       const baixar = await confirm({
         title: 'Arquivo com pendências',
-        description: `Foram encontradas ${erros.length} pendência(s) que o validador da Receita deve rejeitar. Baixar mesmo assim, apenas para conferência?`,
+        description: concordar(
+          `Foram encontradas ${erros.length} pendência(s) que o validador da Receita deve rejeitar. Baixar mesmo assim, apenas para conferência?`
+        ),
         confirmText: 'Baixar para conferência',
         cancelText: 'Voltar',
         variant: 'danger',
@@ -884,7 +907,7 @@ export const LCDPRPage: React.FC = () => {
         erros.length > 0 ? '_INCOMPLETO' : ''
       );
       toast.success(
-        `Arquivo gerado (${resultado.totalLinhas} registros). Valide no validador da Receita antes de entregar.`
+        `Arquivo gerado (${quantos(resultado.totalLinhas, 'registro', 'registros')}). Valide no validador da Receita antes de entregar.`
       );
     } catch (err) {
       console.error(err);
@@ -1134,7 +1157,11 @@ export const LCDPRPage: React.FC = () => {
             value: fmtBRL(kpis.receitas),
             color: '#10b981',
             Icon: ArrowUpRight,
-            sub: `${lancamentos.filter((l) => l.tipo === 'R').length} lançamentos`,
+            sub: quantos(
+              lancamentos.filter((l) => l.tipo === 'R').length,
+              'lançamento',
+              'lançamentos'
+            ),
             sparkline: resumoMensal.map((m) => ({ value: m.rec, label: m.mes })),
           },
           {
@@ -1142,7 +1169,11 @@ export const LCDPRPage: React.FC = () => {
             value: fmtBRL(kpis.despesas),
             color: '#ef4444',
             Icon: ArrowDownRight,
-            sub: `${lancamentos.filter((l) => l.tipo === 'D').length} lançamentos`,
+            sub: quantos(
+              lancamentos.filter((l) => l.tipo === 'D').length,
+              'lançamento',
+              'lançamentos'
+            ),
             sparkline: resumoMensal.map((m) => ({ value: m.desp, label: m.mes })),
           },
           {
@@ -1207,7 +1238,6 @@ export const LCDPRPage: React.FC = () => {
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
               marginRight: 8,
-              textTransform: 'uppercase',
             }}
           >
             Ano Base:
@@ -1381,8 +1411,6 @@ export const LCDPRPage: React.FC = () => {
                       fontSize: 11,
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
                     }}
                   >
                     {h}
@@ -1632,12 +1660,12 @@ export const LCDPRPage: React.FC = () => {
                     fontSize: 11,
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
                     marginBottom: 10,
                   }}
                 >
-                  Pendências de validação ({erros.length} erro(s), {avisos.length} aviso(s))
+                  {concordar(
+                    `Pendências de validação (${erros.length} erro(s), ${avisos.length} aviso(s))`
+                  )}
                 </h3>
                 <ul
                   style={{
@@ -1669,7 +1697,7 @@ export const LCDPRPage: React.FC = () => {
                 </ul>
                 {pendencias.length > 60 && (
                   <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 6 }}>
-                    ... e mais {pendencias.length - 60} pendência(s).
+                    {concordar(`... e mais ${pendencias.length - 60} pendência(s).`)}
                   </p>
                 )}
                 <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 10 }}>
@@ -1741,8 +1769,6 @@ export const LCDPRPage: React.FC = () => {
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
                 marginBottom: 12,
                 borderBottom: '1px solid hsl(var(--border))',
                 paddingBottom: 8,
@@ -1802,8 +1828,6 @@ export const LCDPRPage: React.FC = () => {
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
                 marginBottom: 12,
                 borderBottom: '1px solid hsl(var(--border))',
                 paddingBottom: 8,
@@ -1876,8 +1900,6 @@ export const LCDPRPage: React.FC = () => {
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
                 marginBottom: 12,
                 borderBottom: '1px solid hsl(var(--border))',
                 paddingBottom: 8,

@@ -803,7 +803,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             <div className="tauze-input-grid grid-col-4">
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  TRUCK
+                  Truck
                 </label>
                 <input
                   type="number"
@@ -823,7 +823,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  CARRETA
+                  Carreta
                 </label>
                 <input
                   type="number"
@@ -843,7 +843,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  BI-TREM
+                  Bi-trem
                 </label>
                 <input
                   type="number"
@@ -863,7 +863,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  RODO-TREM
+                  Rodo-trem
                 </label>
                 <input
                   type="number"

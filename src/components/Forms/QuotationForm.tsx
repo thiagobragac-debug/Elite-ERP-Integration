@@ -533,7 +533,7 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
             onClick={addSupplier}
             style={{ fontSize: '11px', height: '32px' }}
           >
-            <Plus size={14} /> NOVO FORNECEDOR
+            <Plus size={14} /> Novo fornecedor
           </button>
         </div>
 
@@ -583,7 +583,7 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                       }}
                     >
                       <Trophy size={12} />
-                      MENOR CUSTO TCO
+                      Menor custo TCO
                     </div>
                   )}
 
@@ -744,7 +744,6 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                           fontSize: '10px',
                           fontWeight: 800,
                           color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase',
                         }}
                       >
                         CUSTO TOTAL (TCO)

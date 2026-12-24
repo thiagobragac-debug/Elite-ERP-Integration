@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -265,7 +266,7 @@ export const LotManagement: React.FC = () => {
 
       if (count && count > 0) {
         toast.error(
-          `Lote "${lot.nome}" possui ${count} animais ativos. Remaneje antes de arquivar.`
+          `Lote "${lot.nome}" possui ${quantos(count, 'animal ativo', 'animais ativos')}. Remaneje antes de arquivar.`
         );
         return;
       }
@@ -345,7 +346,9 @@ export const LotManagement: React.FC = () => {
       return;
     }
     if (count && count > 0) {
-      toast.error(`Lote "${lot.nome}" ainda tem ${count} animal(is). Remaneje antes de finalizar.`);
+      toast.error(
+        concordar(`Lote "${lot.nome}" ainda tem ${count} animal(is). Remaneje antes de finalizar.`)
+      );
       return;
     }
 
@@ -421,7 +424,9 @@ export const LotManagement: React.FC = () => {
       return;
     }
     if (count && count > 0) {
-      toast.error(`Este lote possui ${count} animal(is). Remaneje os animais antes de excluir.`);
+      toast.error(
+        concordar(`Este lote possui ${count} animal(is). Remaneje os animais antes de excluir.`)
+      );
       return;
     }
 
@@ -672,10 +677,8 @@ export const LotManagement: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              textTransform: 'uppercase',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#94a3b8',
             }}
           >
@@ -715,7 +718,7 @@ export const LotManagement: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Users size={10} /> OCUPAÇÃO
+                <Users size={10} /> Ocupação
               </span>
               <span style={{ color: isOvercrowded ? '#f43f5e' : '#6366f1' }}>{occupancy}%</span>
             </div>
@@ -739,7 +742,9 @@ export const LotManagement: React.FC = () => {
             </div>
             <span style={{ fontSize: '9px', fontWeight: 700, color: '#94a3b8', marginTop: '2px' }}>
               {currentAnimals} /{' '}
-              {item.capacidade ? `${item.capacidade} cabeças` : '--- (capacidade não definida)'}
+              {item.capacidade
+                ? quantos(item.capacidade, 'cabeça', 'cabeças')
+                : '--- (capacidade não definida)'}
             </span>
           </div>
         );
@@ -779,8 +784,6 @@ export const LotManagement: React.FC = () => {
               fontSize: '9px',
               fontWeight: 700,
               color: '#94a3b8',
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
             }}
           >
             {item.gmd_real != null
@@ -813,7 +816,7 @@ export const LotManagement: React.FC = () => {
             }}
           >
             <Calendar size={14} />
-            <span>{days > 0 ? `${days} dias` : 'Hoje'}</span>
+            <span>{days > 0 ? quantos(days, 'dia', 'dias') : 'Hoje'}</span>
           </div>
         );
       },
@@ -849,7 +852,7 @@ export const LotManagement: React.FC = () => {
         const isActive = st === 'ATIVO';
         const label =
           st === 'ATIVO'
-            ? 'EM USO'
+            ? 'Em uso'
             : st === 'PENDENTE'
               ? 'PENDENTE (NF)'
               : st === 'FINALIZADO'
@@ -884,19 +887,19 @@ export const LotManagement: React.FC = () => {
           {can('bovinocultura_lotes', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsAssignModalOpen(true)}>
               <UserPlus size={18} />
-              ASSOCIAR ANIMAIS
+              Associar animais
             </button>
           )}
           {can('bovinocultura_lotes', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsRelocateModalOpen(true)}>
               <ArrowRightLeft size={18} />
-              REMANEJAR
+              Remanejar
             </button>
           )}
           {can('bovinocultura_lotes', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO LOTE
+              Novo lote
             </button>
           )}
         </div>
@@ -1268,7 +1271,7 @@ export const LotManagement: React.FC = () => {
                         minHeight: 'auto',
                       }}
                     >
-                      <Plus size={14} /> NOVO LOTE
+                      <Plus size={14} /> Novo lote
                     </button>
                   )}
               </div>
@@ -1340,7 +1343,7 @@ export const LotManagement: React.FC = () => {
                             margin: '4px 0',
                           }}
                         >
-                          NF DE ENTRADA
+                          NF de entrada
                         </span>
                       </div>
 
@@ -1395,15 +1398,15 @@ export const LotManagement: React.FC = () => {
                           >
                             {isSlaExpired ? (
                               <>
-                                <AlertTriangle size={10} /> SLA EXPIRADO
+                                <AlertTriangle size={10} /> Prazo vencido
                               </>
                             ) : isSlaWarning ? (
                               <>
-                                <Clock size={10} /> VENCENDO
+                                <Clock size={10} /> Vencendo
                               </>
                             ) : (
                               <>
-                                <CheckCircle2 size={10} /> AGUARDANDO
+                                <CheckCircle2 size={10} /> Aguardando
                               </>
                             )}
                           </span>
@@ -1427,7 +1430,6 @@ export const LotManagement: React.FC = () => {
                                 fontSize: '9px',
                                 fontWeight: 800,
                                 color: '#94a3b8',
-                                textTransform: 'uppercase',
                               }}
                             >
                               Animais na NF
@@ -1448,7 +1450,6 @@ export const LotManagement: React.FC = () => {
                                 fontSize: '9px',
                                 fontWeight: 800,
                                 color: '#94a3b8',
-                                textTransform: 'uppercase',
                               }}
                             >
                               Custo/Cab.
@@ -1468,7 +1469,6 @@ export const LotManagement: React.FC = () => {
                                 fontSize: '9px',
                                 fontWeight: 800,
                                 color: '#94a3b8',
-                                textTransform: 'uppercase',
                               }}
                             >
                               Total NF
@@ -1541,7 +1541,7 @@ export const LotManagement: React.FC = () => {
                               setIsProcessModalOpen(true);
                             }}
                           >
-                            PROCESSAR AGORA
+                            Processar agora
                           </button>
                         </div>
                       </div>
@@ -1729,7 +1729,7 @@ export const LotManagement: React.FC = () => {
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>OCUPAÇÃO ATUAL</span>
+                          <span>Ocupação atual</span>
                           <span className={occupancyPercent > 100 ? 'critical' : ''}>
                             {Math.round(occupancyPercent)}%
                           </span>
@@ -1816,7 +1816,7 @@ export const LotManagement: React.FC = () => {
                           className="meta-item"
                           title={
                             cvPeso != null && pesoMedio
-                              ? `Peso médio ${Math.round(pesoMedio)} kg · CV (uniformidade) ${cvPeso.toFixed(1).replace('.', ',')}% em ${animaisPesados} animais`
+                              ? `Peso médio ${Math.round(pesoMedio)} kg · CV (uniformidade) ${cvPeso.toFixed(1).replace('.', ',')}% em ${quantos(animaisPesados, 'animal', 'animais')}`
                               : 'CV de peso exige ao menos 3 animais pesados no lote'
                           }
                         >
@@ -1842,7 +1842,7 @@ export const LotManagement: React.FC = () => {
             {can('bovinocultura_lotes', 'write') && (
               <button className="add-lot-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
-                <span>NOVO LOTE</span>
+                <span>Novo lote</span>
               </button>
             )}
           </div>
@@ -2054,8 +2054,6 @@ export const LotManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {
@@ -2108,7 +2106,7 @@ export const LotManagement: React.FC = () => {
           border: 1px solid hsl(var(--border) / 0.6);
         }
         .card-perf-grid > div { display: flex; flex-direction: column; min-width: 0; }
-        .perf-label { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; }
+        .perf-label { font-size: 9px; font-weight: 800;color: #94a3b8; }
         .card-perf-grid strong { font-size: 14px; font-weight: 900; color: hsl(var(--text-main)); }
         .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; }
 

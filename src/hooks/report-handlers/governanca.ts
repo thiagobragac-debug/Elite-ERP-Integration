@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -284,7 +285,9 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
         {
           id: 'saude',
           label: 'Usuários com 2FA',
-          subtitle: `${comMfa} de ${userCount} usuário(s) com verificação em duas etapas`,
+          subtitle: concordar(
+            `${comMfa} de ${userCount} usuário(s) com verificação em duas etapas`
+          ),
           sparkline: spark,
           value: `${coberturaMfa}%`,
           change: coberturaMfa >= 80 ? 'Boa cobertura' : 'Ative o 2FA da equipe',

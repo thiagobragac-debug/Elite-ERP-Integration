@@ -393,7 +393,6 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
           font-weight: 800;
           padding: 4px 8px;
           border-radius: 6px;
-          text-transform: uppercase;
         }
 
         .card-date {

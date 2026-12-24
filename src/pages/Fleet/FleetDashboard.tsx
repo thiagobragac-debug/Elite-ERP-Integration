@@ -381,7 +381,7 @@ export const FleetDashboard: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn primary" onClick={() => navigate('/relatorios')}>
             <BarChart3 size={18} />
-            RELATÓRIOS
+            Relatórios
           </button>
         </div>
       </header>
@@ -473,7 +473,7 @@ export const FleetDashboard: React.FC = () => {
 
                   <div className="asset-card-actions">
                     <button className="asset-btn" onClick={() => navigate('/frota/manutencao')}>
-                      VER ORDENS DE SERVIÇO
+                      Ver ordens de serviço
                     </button>
                   </div>
                 </div>
@@ -504,7 +504,7 @@ export const FleetDashboard: React.FC = () => {
                   className="asset-btn"
                   onClick={() => navigate('/frota/manutencao?tab=PLANS')}
                 >
-                  VER PLANO
+                  Ver plano
                 </button>
               </div>
               <div style={{ display: 'grid', gap: '6px' }}>
@@ -585,7 +585,7 @@ export const FleetDashboard: React.FC = () => {
           </div>
 
           <button className="view-all-btn" onClick={() => navigate('/frota/abastecimento')}>
-            VER ABASTECIMENTOS
+            Ver abastecimentos
             <ChevronRight size={16} />
           </button>
         </section>
@@ -661,7 +661,6 @@ export const FleetDashboard: React.FC = () => {
           background: hsl(var(--brand) / 0.1);
           padding: 4px 10px;
           border-radius: 8px;
-          text-transform: uppercase;
         }
 
         .critical-assets-grid {
@@ -724,7 +723,6 @@ export const FleetDashboard: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           margin-bottom: 8px;
-          text-transform: uppercase;
         }
 
         .urgent {

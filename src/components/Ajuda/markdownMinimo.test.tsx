@@ -17,6 +17,9 @@ describe('markdownMinimo', () => {
     expect(slugDaAjuda('/bovinocultura/animal/1')).toBe('bovinocultura');
     expect(slugDaAjuda('/admin/usuarios')).toBe('admin');
     expect(slugDaAjuda('/')).toBe('inicio');
-    expect(slugDaAjuda('/mercado')).toBe('inicio');
+    expect(slugDaAjuda('/bovinocultura/campo')).toBe('campo');
+    expect(slugDaAjuda('/bovinocultura/compras')).toBe('compras');
+    expect(slugDaAjuda('/bovinocultura/romaneios')).toBe('vendas');
+    expect(slugDaAjuda('/painel')).toBe('inicio');
   });
 });

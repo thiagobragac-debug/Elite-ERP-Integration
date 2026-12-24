@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Calendar, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -91,7 +92,7 @@ export const QuarentenaModal: React.FC<QuarentenaModalProps> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title={colocar ? 'Colocar em quarentena' : 'Liberar da quarentena'}
-      subtitle={`${elegiveis.length} animal(is)`}
+      subtitle={concordar(`${elegiveis.length} animal(is)`)}
       icon={Icone}
       iconSubmit={Icone}
       submitLabel={colocar ? 'Colocar em quarentena' : 'Liberar animais'}
@@ -149,7 +150,7 @@ export const QuarentenaModal: React.FC<QuarentenaModalProps> = ({
             lineHeight: 1.6,
           }}
         >
-          <b>{elegiveis.length}</b> animal(is)
+          <b>{concordar(`${elegiveis.length} animal(is)`)}</b>
           {elegiveis.length > 0
             ? `: ${elegiveis
                 .slice(0, 8)
@@ -161,8 +162,9 @@ export const QuarentenaModal: React.FC<QuarentenaModalProps> = ({
           {ignorados > 0 && (
             <div style={{ color: '#b45309', marginTop: '6px', display: 'flex', gap: '6px' }}>
               <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-              {ignorados} selecionado(s) não {colocar ? 'estão ativos' : 'estão em quarentena'} e
-              ficam de fora.
+              {concordar(
+                `${ignorados} selecionado(s) não ${colocar ? 'estão ativos' : 'estão em quarentena'} e ficam de fora.`
+              )}
             </div>
           )}
         </div>

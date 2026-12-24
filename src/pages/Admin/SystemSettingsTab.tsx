@@ -534,13 +534,11 @@ export const SystemSettingsTab: React.FC<{
           font-weight: 800; 
           color: hsl(var(--text-main)); 
           margin: 0; 
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .field-group { display: flex; flex-direction: column; gap: 20px; }
         .tauze-field { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
-        .tauze-field label { font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+        .tauze-field label { font-size: 11px; font-weight: 800; color: #94a3b8;}
         .tauze-field input, .tauze-field select {
           padding: 14px 18px;
           border-radius: 14px;
@@ -615,8 +613,6 @@ export const SystemSettingsTab: React.FC<{
           cursor: pointer;
           transition: all 0.2s;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
         .theme-card.active {
           border-color: hsl(var(--brand));

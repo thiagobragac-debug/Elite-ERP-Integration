@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { BarChart2, ShoppingCart } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -89,7 +90,7 @@ export const QuotationGroupModal: React.FC<Props> = ({
         onClose();
       }}
       title="Cotação de vários itens"
-      subtitle={`${mapas.length} itens da mesma solicitação`}
+      subtitle={`${quantos(mapas.length, 'item', 'itens')} da mesma solicitação`}
       icon={BarChart2}
       hideSubmit={true}
       size="xlarge"

@@ -1,3 +1,6 @@
+import { semSinalAgora } from '../../lib/conexao';
+import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -292,8 +295,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Ganho Médio Diário (Lote)
@@ -398,8 +399,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Arrobas de Carcaça por Cabeça (@)
@@ -446,8 +445,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Valor Comercial do Lote
@@ -567,8 +564,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Target Terminação
@@ -1243,7 +1238,7 @@ export const WeightManagement: React.FC = () => {
       toast.error('❌ Data da pesagem no futuro. Informe hoje ou uma data passada.');
       throw new Error('Data da pesagem no futuro.');
     }
-    if (dia && formData.animal_id && navigator.onLine !== false) {
+    if (dia && formData.animal_id && !semSinalAgora()) {
       const entrada = await buscarEntradaAnimal(formData.animal_id, editId);
       if (entrada && dia < entrada) {
         const msgData = `Data da pesagem (${parseLocalDate(dia)?.toLocaleDateString('pt-BR') ?? dia}) é anterior à entrada do animal na fazenda (${parseLocalDate(entrada)?.toLocaleDateString('pt-BR') ?? entrada}).`;
@@ -1358,7 +1353,10 @@ export const WeightManagement: React.FC = () => {
       } else {
         exportToPDF(exportData, 'log_pesagens', 'Relatório de Pesagens');
       }
-      toast.success(`${exportData.length} registros exportados.`, { id: toastId });
+      toast.success(
+        `${quantos(exportData.length, 'registro exportado', 'registros exportados')}.`,
+        { id: toastId }
+      );
     } catch (err: any) {
       toast.error(`Erro ao exportar: ${err?.message || 'falha desconhecida'}`, { id: toastId });
     } finally {
@@ -1542,7 +1540,7 @@ export const WeightManagement: React.FC = () => {
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <span className={`status-pill ${days <= 30 ? 'warning' : 'active'}`} title={title}>
-                ~{days} dias
+                ~{quantos(days, 'dia', 'dias')}
               </span>
             </div>
           );
@@ -1617,16 +1615,21 @@ export const WeightManagement: React.FC = () => {
                 onClick={() => setIsBatchModalOpen(true)}
               >
                 <Layers size={18} />
-                PESAGEM EM MASSA
+                Pesagem em massa
               </button>
               <button className="primary-btn" onClick={handleOpenCreate}>
                 <Plus size={18} />
-                NOVO REGISTRO
+                Novo registro
               </button>
             </>
           )}
         </div>
       </header>
+
+      <DicaDePrimeiraVisita tela="pesagem">
+        Para um lote inteiro use “Pesagem em massa”. O ganho por dia aparece a partir da segunda
+        pesagem do animal.
+      </DicaDePrimeiraVisita>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1719,7 +1722,7 @@ export const WeightManagement: React.FC = () => {
               className={`icon-btn-secondary ${showAdvancedFilters || activeFilterCount > 0 ? 'active' : ''}`}
               title={
                 activeFilterCount > 0
-                  ? `Filtros avançados (${activeFilterCount} ativos)`
+                  ? `Filtros avançados (${quantos(activeFilterCount, 'ativo', 'ativos')})`
                   : 'Filtros Avançados'
               }
               aria-label="Filtros avançados"
@@ -1814,8 +1817,8 @@ export const WeightManagement: React.FC = () => {
               }}
             >
               Filtro de GMD aplicado só nesta página: {filteredWeighings.length} de{' '}
-              {weighings.length} pesagens exibidas (página {page}). O total e a paginação contam
-              todas; a exportação respeita o filtro em todas as páginas.
+              {quantos(weighings.length, 'pesagem exibida', 'pesagens exibidas')} (página {page}). O
+              total e a paginação contam todas; a exportação respeita o filtro em todas as páginas.
             </span>
           )}
           <button

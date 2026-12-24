@@ -110,8 +110,6 @@
   font-size: 11px;
   font-weight: 900;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
 }
 
 .cat-value {
@@ -138,8 +136,7 @@
 .summary-box {
   padding: 24px;
   border-radius: 24px;
-  background: hsl(var(--bg-card) / 0.4);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--bg-card));
   border: 1px solid hsl(var(--border));
   box-shadow: var(--shadow-sm);
 }
@@ -149,8 +146,6 @@
   font-weight: 900;
   margin-bottom: 24px;
   color: hsl(var(--text-main));
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   opacity: 0.8;
 }
 
@@ -285,7 +280,6 @@
   right: 0;
   bottom: 0;
   background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(8px);
   z-index: 100;
   display: flex;
   align-items: center;

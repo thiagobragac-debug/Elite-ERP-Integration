@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Boxes } from 'lucide-react';
@@ -133,7 +134,7 @@ export const PosicaoEstoque: React.FC = () => {
           pdf
         </button>
         <strong style={{ marginLeft: 'auto' }}>
-          {tot.itens} item(ns) em {tot.depositos} depósito(s) · {moeda(tot.valor)}
+          {concordar(`${tot.itens} item(ns) em ${tot.depositos} depósito(s) · ${moeda(tot.valor)}`)}
         </strong>
       </div>
       <ModernTable

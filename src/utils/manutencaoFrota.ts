@@ -1,3 +1,4 @@
+import { quantos } from '../lib/concordar';
 /**
  * Frota — vocabulário único de ordem de serviço, situação e medidor da máquina.
  *
@@ -238,7 +239,7 @@ function descreveDias(dias: number): string {
     const meses = dias / 30;
     return `${meses} ${meses === 1 ? 'mês' : 'meses'}`;
   }
-  return `${dias} dias`;
+  return quantos(dias, 'dia', 'dias');
 }
 
 /** "a cada 250 h" · "a cada 10.000 km ou 6 meses" */

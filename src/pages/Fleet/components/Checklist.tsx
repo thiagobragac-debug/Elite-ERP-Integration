@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useSearchParams } from 'react-router-dom';
@@ -153,7 +154,7 @@ export const Checklist: React.FC = () => {
           Inspeção diária antes de operar: óleo, água, freios, luzes e vazamentos.
           {bloqueiosHoje > 0 && (
             <strong style={{ color: '#dc2626', marginLeft: '6px' }}>
-              {bloqueiosHoje} máquina(s) reprovada(s) hoje
+              {concordar(`${bloqueiosHoje} máquina(s) reprovada(s) hoje`)}
             </strong>
           )}
         </div>
@@ -227,8 +228,8 @@ export const Checklist: React.FC = () => {
                   </span>
                   <span className="sub-meta" style={{ fontSize: '11px', marginTop: '2px' }}>
                     {c.qtd_reprovados > 0
-                      ? `${c.qtd_reprovados} item(ns) reprovado(s)`
-                      : `${c.itens.length} itens conferidos`}
+                      ? concordar(`${c.qtd_reprovados} item(ns) reprovado(s)`)
+                      : quantos(c.itens.length, 'item conferido', 'itens conferidos')}
                   </span>
                 </div>
               );
@@ -313,7 +314,7 @@ export const Checklist: React.FC = () => {
                     {i.item}
                     {i.critico ? (
                       <span className="sub-meta" style={{ marginLeft: '6px', fontSize: '10px' }}>
-                        CRÍTICO
+                        Crítico
                       </span>
                     ) : null}
                   </div>
@@ -507,7 +508,7 @@ const ChecklistForm: React.FC<{
                     {i.item}
                     {i.critico && (
                       <span className="sub-meta" style={{ marginLeft: '6px', fontSize: '10px' }}>
-                        CRÍTICO
+                        Crítico
                       </span>
                     )}
                   </span>
@@ -575,7 +576,9 @@ const ChecklistForm: React.FC<{
           >
             {criticos.length > 0
               ? `Item crítico reprovado (${criticos.map((c) => c.item).join(', ')}): a máquina não deve operar até a manutenção avaliar.`
-              : `${reprovados.length} item(ns) com problema: registre e avise a manutenção.`}
+              : concordar(
+                  `${reprovados.length} item(ns) com problema: registre e avise a manutenção.`
+                )}
           </div>
         )}
 

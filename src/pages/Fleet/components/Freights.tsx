@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -157,11 +158,13 @@ export const Freights: React.FC = () => {
         >
           Fretes de animais (compra e venda), do caminhão próprio e de serviço a terceiros.
           <strong style={{ color: 'hsl(var(--text-main))' }}>
-            {' '}
-            Este mês: {resumo.qtd} frete(s) · custo {brl(resumo.custo)}
-            {resumo.receita > 0
-              ? ` · cobrado ${brl(resumo.receita)} · margem ${brl(resumo.margem)}`
-              : ''}
+            {concordar(
+              ` Este mês: ${resumo.qtd} frete(s) · custo ${brl(resumo.custo)}${
+                resumo.receita > 0
+                  ? ` · cobrado ${brl(resumo.receita)} · margem ${brl(resumo.margem)}`
+                  : ''
+              }`
+            )}
           </strong>
         </div>
         <button type="button" className="secondary-btn" onClick={() => setRelatorio(true)}>

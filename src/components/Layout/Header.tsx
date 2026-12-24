@@ -41,6 +41,13 @@ export const Header: React.FC<HeaderProps> = ({
   const [ajudaAberta, setAjudaAberta] = React.useState(false);
   const handleOpenSupport = () => setAjudaAberta(true);
 
+  // no celular a Ajuda abre pela gaveta do menu
+  React.useEffect(() => {
+    const abrir = () => setAjudaAberta(true);
+    window.addEventListener('abrir-ajuda', abrir);
+    return () => window.removeEventListener('abrir-ajuda', abrir);
+  }, []);
+
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -111,7 +118,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         <NotificationCenter />
 
-        <button className="action-btn" onClick={handleOpenSupport} title="Ajuda & Suporte">
+        <button className="action-btn" onClick={handleOpenSupport} title="Ajuda e suporte">
           <HelpCircle size={20} />
         </button>
 

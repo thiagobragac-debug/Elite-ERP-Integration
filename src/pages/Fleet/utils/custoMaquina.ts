@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 /**
  * Textos do custo por hora/km da máquina (PCT-11 · FRO-01). Os números vêm da visão
  * `vw_frota_custo_maquina`, que calcula o custo do MESMO período do uso medido (da primeira à
@@ -51,7 +52,9 @@ export function textoCustoMaquina(c: CustoMaquinaLinha | undefined, unidade: 'h'
 export function textoMotivoSemCusto(c: CustoMaquinaLinha, unidade: 'h' | 'km'): string {
   switch (c.motivo_sem_custo) {
     case 'TRECHO_CURTO':
-      return `As leituras de medidor cobrem só ${numBR(c.dias_trecho)} dia(s); para calcular o custo por ${unidade} precisa de 30 dias ou mais.`;
+      return concordar(
+        `As leituras de medidor cobrem só ${numBR(c.dias_trecho)} dia(s); para calcular o custo por ${unidade} precisa de 30 dias ou mais.`
+      );
     case 'USO_BAIXO':
       return `O uso medido (${numBR(c.uso)} ${unidade}) é pequeno demais para um custo confiável; precisa de pelo menos ${unidade === 'km' ? '1.000 km' : '50 h'}.`;
     case 'POUCAS_LEITURAS':

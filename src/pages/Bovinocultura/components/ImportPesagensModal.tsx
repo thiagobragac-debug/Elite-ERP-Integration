@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -155,7 +156,9 @@ export const ImportPesagensModal: React.FC<Props> = ({
         }
         throw error;
       }
-      toast.success(`${(data as any)?.importados ?? linhas.length} pesagem(ns) importada(s).`);
+      toast.success(
+        concordar(`${(data as any)?.importados ?? linhas.length} pesagem(ns) importada(s).`)
+      );
       queryClient.invalidateQueries({ queryKey: ['report'] });
       fechar();
     } catch (err: any) {
@@ -174,7 +177,7 @@ export const ImportPesagensModal: React.FC<Props> = ({
       title="Importar pesagens"
       subtitle="Pesagens históricas por brinco ou chip. Se uma linha falhar, nada é importado."
       icon={Scale}
-      submitLabel={`Importar ${linhas.length.toLocaleString('pt-BR')} pesagem(ns)`}
+      submitLabel={concordar(`Importar ${linhas.length.toLocaleString('pt-BR')} pesagem(ns)`)}
       submitDisabled={linhas.length === 0 || problemas.length > 0}
       loading={enviando}
     >
@@ -190,7 +193,9 @@ export const ImportPesagensModal: React.FC<Props> = ({
         onChange={(e) => abrirArquivo(e.target.files?.[0])}
       />
       {linhas.length > 0 && (
-        <p style={{ fontSize: 13 }}>{linhas.length.toLocaleString('pt-BR')} linha(s) lida(s).</p>
+        <p style={{ fontSize: 13 }}>
+          {concordar(`${linhas.length.toLocaleString('pt-BR')} linha(s) lida(s).`)}
+        </p>
       )}
       {problemas.length > 0 && (
         <ul style={{ color: '#b91c1c', fontSize: 12, paddingLeft: 18 }}>

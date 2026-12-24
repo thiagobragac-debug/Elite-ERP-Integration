@@ -338,7 +338,7 @@ export const AuditManagement: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!activeFarm) {
       toast.error(
-        'Selecione uma fazenda para abrir o inventário (não é possível na Visão Global).'
+        'Selecione uma fazenda para abrir o inventário (não é possível em “Todas as fazendas”).'
       );
       return;
     }
@@ -513,10 +513,7 @@ export const AuditManagement: React.FC = () => {
           <span className="main-text" style={{ fontSize: '12px', fontWeight: 600 }}>
             {item.categoria || 'Geral'}
           </span>
-          <span
-            className="sub-meta"
-            style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
-          >
+          <span className="sub-meta" style={{ fontSize: '9px', fontWeight: 700 }}>
             Estoque
           </span>
         </div>
@@ -550,10 +547,7 @@ export const AuditManagement: React.FC = () => {
           <span className="main-text" style={{ fontSize: '12px', fontWeight: 600 }}>
             {item.responsavel || 'N/A'}
           </span>
-          <span
-            className="sub-meta"
-            style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
-          >
+          <span className="sub-meta" style={{ fontSize: '9px', fontWeight: 700 }}>
             Verificado
           </span>
         </div>
@@ -582,7 +576,7 @@ export const AuditManagement: React.FC = () => {
               fontWeight: 900,
             }}
           >
-            <span>PERCENTUAL</span>
+            <span>Percentual</span>
             <span
               style={{
                 color:
@@ -657,7 +651,7 @@ export const AuditManagement: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO INVENTÁRIO
+              Novo inventário
             </button>
           )}
         </div>

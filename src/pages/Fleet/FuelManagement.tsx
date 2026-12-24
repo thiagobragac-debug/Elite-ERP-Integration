@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -282,7 +283,8 @@ export const FuelManagement: React.FC = () => {
         icon: Gauge,
         color: '#3b82f6',
         progress: 0,
-        change: logs.length > 0 ? `${logs.length} abastecimento(s) no período` : 'Sem dados',
+        change:
+          logs.length > 0 ? concordar(`${logs.length} abastecimento(s) no período`) : 'Sem dados',
         sparkline: buildSparkline(logs, 'data', 'litros'),
       },
       {
@@ -604,7 +606,6 @@ export const FuelManagement: React.FC = () => {
               fontSize: '12px',
               fontWeight: 700,
               color: '#475569',
-              textTransform: 'uppercase',
             }}
           >
             {item.tipo_combustivel || 'Diesel'}
@@ -746,7 +747,7 @@ export const FuelManagement: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO REGISTRO
+              Novo registro
             </button>
           )}
         </div>
@@ -1041,7 +1042,6 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1075,7 +1075,6 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1110,7 +1109,6 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 700,
                       color: '#ef4444',
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1189,7 +1187,7 @@ export const FuelManagement: React.FC = () => {
                                   borderRadius: '12px',
                                 }}
                               >
-                                MAIOR GASTO
+                                Maior gasto
                               </span>
                             )}
                           </span>
@@ -1233,7 +1231,6 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Trabalho (Período)
@@ -1250,7 +1247,6 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Volume
@@ -1266,7 +1262,6 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Custo Total
@@ -1285,7 +1280,6 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Abastecimentos

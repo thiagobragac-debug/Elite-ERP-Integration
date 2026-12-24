@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -516,7 +517,7 @@ export const ReproductionManagement: React.FC = () => {
       toast.success(
         r.queued
           ? 'Sem conexão: lote guardado no aparelho. Será enviado quando a rede voltar.'
-          : `✅ Lançamento em lote salvo (${r.total} matriz(es))!`
+          : concordar(`✅ Lançamento em lote salvo (${r.total} matriz(es))!`)
       );
     },
     onError: (err: any) => {
@@ -846,10 +847,9 @@ export const ReproductionManagement: React.FC = () => {
               fontSize: '9px',
               fontWeight: 800,
               color: '#94a3b8',
-              textTransform: 'uppercase',
             }}
           >
-            {item.diasGestacao || 0} dias de gestação
+            {quantos(item.diasGestacao || 0, 'dia', 'dias')} de gestação
             {item.atrasada ? ' · PREVISÃO VENCIDA' : ''}
             {item.concepcaoEstimada ? ' · estimado pela data do toque' : ''}
           </span>
@@ -956,8 +956,6 @@ export const ReproductionManagement: React.FC = () => {
                 fontSize: '9px',
                 fontWeight: 800,
                 color: '#475569',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Touro: {item.touro}
@@ -1001,7 +999,6 @@ export const ReproductionManagement: React.FC = () => {
             style={{
               fontSize: '10px',
               fontWeight: 800,
-              textTransform: 'uppercase',
               color: STATUS_COLOR[item.status ?? 'completed'] ?? '#94a3b8',
             }}
           >
@@ -1035,7 +1032,7 @@ export const ReproductionManagement: React.FC = () => {
             can('bovinocultura_reproducao', 'write') && (
               <button className="glass-btn secondary" onClick={() => setIsDesmamaOpen(true)}>
                 <Scale size={18} />
-                DESMAMAR LOTE
+                Desmamar lote
               </button>
             )}
           {activeTab !== 'PROTOCOLOS' &&
@@ -1048,7 +1045,7 @@ export const ReproductionManagement: React.FC = () => {
                 onClick={() => setIsBatchModalOpen(true)}
               >
                 <ClipboardCheck size={18} />
-                LANÇAMENTO LOTE
+                Lançamento lote
               </button>
             )}
 
@@ -1056,7 +1053,7 @@ export const ReproductionManagement: React.FC = () => {
             ? can('bovinocultura_reproducao', 'write') && (
                 <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
                   <Plus size={18} />
-                  NOVO TEMPLATE
+                  Novo template
                 </button>
               )
             : activeTab === 'PROTOCOLOS'
@@ -1068,7 +1065,7 @@ export const ReproductionManagement: React.FC = () => {
                     onClick={() => setIsProtocolModalOpen(true)}
                   >
                     <Plus size={18} />
-                    NOVO PROTOCOLO
+                    Novo protocolo
                   </button>
                 )
               : can('bovinocultura_reproducao', 'write') && (
@@ -1079,7 +1076,7 @@ export const ReproductionManagement: React.FC = () => {
                     onClick={handleOpenCreate}
                   >
                     <Plus size={18} />
-                    NOVO REGISTRO
+                    Novo registro
                   </button>
                 )}
         </div>

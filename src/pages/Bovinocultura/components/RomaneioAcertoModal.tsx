@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -201,6 +202,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
       return (rows || []) as { id: string; nome: string }[];
     },
   });
+  // quem compra não recebe comissão da própria compra
+  const corretoresPossiveis = corretores.filter((c) => c.nome !== romaneio.comprador);
   const { config: configFiscal } = useConfigFiscal();
   const baseFunrural = configFiscal?.funrural_venda_base || 'BRUTO_BONIF';
   // PCT-18 (ROM-04): acerto por categoria / por animal, ajustes nomeados e divergência de cabeças
@@ -1143,8 +1146,9 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
         {divergente && (
           <div style={campo}>
             <span role="alert" style={{ ...ajuda, color: '#b45309', fontWeight: 600 }}>
-              Divergência: {cabecasInformadas} cabeça(s) no acerto contra {animais} que chegaram
-              vivas.
+              {concordar(
+                `Divergência: ${cabecasInformadas} cabeça(s) no acerto contra ${animais} que chegaram vivas.`
+              )}
             </span>
             <input
               aria-label="Motivo da divergência"
@@ -1375,10 +1379,9 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
             }}
           >
             <span>
-              ⚠️ Rendimento real {num(resultado.rendimentoPct ?? 0, 2)}% está{' '}
-              {num(abaixoContrato.pontos, 2)} ponto(s) abaixo do mínimo do contrato{' '}
-              {contratoRend.numero || ''} ({num(contratoRend.minimo, 1)}%). O comprador costuma
-              descontar a diferença: sugestão de {brl(abaixoContrato.desconto)}.
+              {concordar(
+                `⚠️ Rendimento real ${num(resultado.rendimentoPct ?? 0, 2)}% está ${num(abaixoContrato.pontos, 2)} ponto(s) abaixo do mínimo do contrato ${contratoRend.numero || ''} (${num(contratoRend.minimo, 1)}%). O comprador costuma descontar a diferença: sugestão de ${brl(abaixoContrato.desconto)}.`
+              )}
             </span>
             {!descontoContratoAplicado && abaixoContrato.desconto > 0 && (
               <button
@@ -1419,7 +1422,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               onChange={(e) => setComissionadoId(e.target.value)}
             >
               <option value="">Sem comissão</option>
-              {corretores.map((c) => (
+              {corretoresPossiveis.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nome}
                 </option>

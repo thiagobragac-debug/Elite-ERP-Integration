@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { confirmar } from '../../lib/dialogos';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import {
   Sprout,
   Calendar,
@@ -93,7 +92,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   };
 
   // Master Reforma State
-  const [reforma, setReforma] = usePersistentState('PastureRenovationForm_reforma', {
+  const [reforma, setReforma] = useState({
     id: '', // vazio = reforma nova; preenchido = continua a reforma em andamento
     objetivo: 'Reforma Total',
     data_inicio: hojeIso(),
@@ -129,6 +128,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
 
   useEffect(() => {
     if (initialData) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega a reforma ao abrir a edição
       setReforma({
         id: initialData.id || '',
         objetivo: initialData.objetivo || 'Reforma Total',
@@ -144,7 +144,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
 
       setEtapasSalvas(initialData.etapas || []);
       // Ao trocar de pasto, insumos/horas da etapa anterior não podem vazar para a nova.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- idem: zera a etapa em edição ao trocar de pasto
+
       setItems([]);
       setEtapaData({
         data_registro: hojeIso(),
@@ -350,7 +350,6 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -379,7 +378,6 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
               fontSize: '11px',
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
               marginBottom: '12px',
             }}
           >

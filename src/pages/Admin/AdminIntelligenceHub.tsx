@@ -132,7 +132,7 @@ export const AdminIntelligenceHub: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => refresh()}>
             <Clock size={18} />
-            ATUALIZAR DASHBOARD
+            Atualizar dashboard
           </button>
         </div>
       </header>
@@ -158,7 +158,7 @@ export const AdminIntelligenceHub: React.FC = () => {
               </div>
             </div>
             <div className="header-action">
-              <span className="live-pulse">LIVE</span>
+              <span className="live-pulse">Ao vivo</span>
             </div>
           </div>
           <div className="chart-container-tauze">
@@ -279,8 +279,6 @@ export const AdminIntelligenceHub: React.FC = () => {
           font-weight: 800;
           color: #0f172a;
           margin: 0;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
         [data-theme='dark'] .panel-header-tauze h3 { color: #f8fafc; }
 

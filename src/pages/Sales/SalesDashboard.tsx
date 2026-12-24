@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SalesOrder, CepeaQuote, PriceAlert, Partner } from '../../types/pages';
@@ -398,7 +399,9 @@ export const SalesDashboard: React.FC = () => {
           progress: 0,
           change:
             abertas.length > 0
-              ? `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
+              ? concordar(
+                  `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
+                )
               : 'Sem posição aberta',
           trend: caixa >= 0 ? ('up' as const) : ('down' as const),
           periodLabel: 'Ajustes lançados',
@@ -454,11 +457,11 @@ export const SalesDashboard: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => navigate('/relatorios')}>
             <History size={18} />
-            RELATÓRIOS
+            Relatórios
           </button>
           <button className="primary-btn" onClick={() => navigate('/vendas/pedido')}>
             <Plus size={18} />
-            PEDIDOS DE VENDA
+            Pedidos de venda
           </button>
         </div>
       </header>
@@ -510,7 +513,7 @@ export const SalesDashboard: React.FC = () => {
             <div className="funnel-viz">
               <div className="funnel-step lead">
                 <div className="step-bar" style={{ height: '100%' }}>
-                  <span className="step-label">REGISTRADOS</span>
+                  <span className="step-label">Registrados</span>
                   <span className="step-value">
                     {funnelData.opps.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -530,7 +533,7 @@ export const SalesDashboard: React.FC = () => {
                         : '0%',
                   }}
                 >
-                  <span className="step-label">EM ABERTO</span>
+                  <span className="step-label">Em aberto</span>
                   <span className="step-value">
                     {funnelData.orders.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -550,7 +553,7 @@ export const SalesDashboard: React.FC = () => {
                         : '0%',
                   }}
                 >
-                  <span className="step-label">ENTREGUES</span>
+                  <span className="step-label">Entregues</span>
                   <span className="step-value">
                     {funnelData.revenue.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -729,7 +732,7 @@ export const SalesDashboard: React.FC = () => {
         .step-bar { background: linear-gradient(180deg, hsl(var(--brand)), hsl(var(--brand) / 0.7)); border-radius: 12px 12px 4px 4px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
         .funnel-step.order .step-bar { background: linear-gradient(180deg, #3b82f6, #3b82f6aa); }
         .funnel-step.delivered .step-bar { background: linear-gradient(180deg, #10b981, #10b981aa); }
-        .step-label { font-size: 10px; font-weight: 900; opacity: 0.8; text-transform: uppercase; }
+        .step-label { font-size: 10px; font-weight: 900; opacity: 0.8;}
         .step-value { font-size: 18px; font-weight: 900; }
         .atencao-card { background: linear-gradient(145deg, hsl(var(--bg-card)), hsl(var(--bg-main))); border: 1px solid hsl(var(--border)); }
         .atencao-content { display: flex; flex-direction: column; gap: 16px; }

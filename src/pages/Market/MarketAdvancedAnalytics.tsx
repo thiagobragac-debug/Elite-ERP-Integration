@@ -369,8 +369,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Indicador
@@ -397,8 +395,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Filtro Rápido (Ano)
@@ -432,8 +428,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Período Customizado (De / Até)

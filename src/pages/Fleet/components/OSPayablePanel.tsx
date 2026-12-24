@@ -91,7 +91,6 @@ export const OSPayablePanel: React.FC<OSPayablePanelProps> = ({
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Valor do título

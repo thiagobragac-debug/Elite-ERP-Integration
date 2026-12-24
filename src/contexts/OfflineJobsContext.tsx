@@ -1,3 +1,4 @@
+import { concordar } from '../lib/concordar';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -69,7 +70,9 @@ export const OfflineJobsProvider: React.FC<{ children: React.ReactNode }> = ({ c
       try {
         const r = await processQueue(uid, { handlers: jobHandlers });
         if (r.done > 0) {
-          toast.success(`${r.done} envio(s) guardado(s) no aparelho foram sincronizados.`);
+          toast.success(
+            concordar(`${r.done} lançamento(s) guardado(s) no aparelho foram enviado(s).`)
+          );
           // Sem isto o histórico de tratos seguia sem o trato enviado (cache de 10 min) e dava a
           // impressão de que ele se perdeu.
           ['report', 'tratosHistory', 'cochoDia', 'insumosList'].forEach((k) =>
@@ -78,12 +81,14 @@ export const OfflineJobsProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
         if (r.rejected > 0) {
           toast.error(
-            `${r.rejected} envio(s) foram recusados pelo servidor. Abra "Pendências de envio" para ver o motivo.`,
+            concordar(
+              `${r.rejected} lançamento(s) foram recusado(s) pelo sistema. Abra "Pendências de envio" para ver o motivo.`
+            ),
             { duration: 8000 }
           );
         }
         if (manual && r.done === 0 && r.rejected === 0 && r.stillPending > 0) {
-          toast.error('Ainda sem conexão com o servidor. Os registros continuam guardados.');
+          toast.error('Ainda sem sinal. Os lançamentos continuam guardados neste aparelho.');
         }
       } finally {
         setSyncing(false);

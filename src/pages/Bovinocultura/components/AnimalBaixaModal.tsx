@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { Calendar, AlertTriangle, type LucideIcon } from 'lucide-react';
 import { IconeObito } from './IconesCampo';
@@ -150,7 +151,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       const r = await enfileirarOuExecutar('baixar_animais', {
         tenantId: activeTenantId,
         chave: payload.chave,
-        label: `Baixa (${tipoInfo.label}) · ${elegiveis.length} animal(is) · ${fmtBR(data)}`,
+        label: concordar(
+          `Baixa (${tipoInfo.label}) · ${elegiveis.length} animal(is) · ${fmtBR(data)}`
+        ),
         payload,
       });
       if (r === 'queued') {
@@ -184,7 +187,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title="Registrar baixa"
-      subtitle={`${elegiveis.length} animal(is) · ${tipoInfo.label}`}
+      subtitle={concordar(`${elegiveis.length} animal(is) · ${tipoInfo.label}`)}
       icon={icone}
       iconSubmit={icone}
       submitLabel="Confirmar baixa"
@@ -332,7 +335,8 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
             lineHeight: 1.6,
           }}
         >
-          <b>{elegiveis.length}</b> animal(is) receberão a baixa
+          <b>{concordar(`${elegiveis.length} animal(is)`)}</b>{' '}
+          {elegiveis.length === 1 ? 'receberá' : 'receberão'} a baixa
           {brincos ? `: ${brincos}${elegiveis.length > 8 ? '…' : ''}` : '.'}
           {ignorados > 0 && (
             <div
@@ -345,8 +349,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
               }}
             >
               <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-              {ignorados} animal(is) selecionado(s) já saíram do rebanho (vendido, abatido, baixado
-              ou em embarque) e foram desconsiderados.
+              {concordar(
+                `${ignorados} animal(is) selecionado(s) já saíram do rebanho (vendido, abatido, baixado ou em embarque) e foram desconsiderados.`
+              )}
             </div>
           )}
           {excedeLimite && (

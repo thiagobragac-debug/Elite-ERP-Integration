@@ -8,6 +8,7 @@ import {
   maskCpfCnpj,
   maskTelefone,
   montarCamposOpcionais,
+  nomeDaConta,
   parsePercentual,
   resumirSomaImovel,
   sugerirCodigoBanco,
@@ -270,5 +271,20 @@ describe('acharMunicipio (código IBGE por nome)', () => {
   });
   it('os códigos da lista passam no DV', () => {
     lista.forEach((m) => expect(ibgeDvValido(m.codigo_ibge)).toBe(true));
+  });
+});
+
+describe('nomeDaConta (V-14)', () => {
+  it('dinheiro em mãos não precisa de banco: vale o nome que a pessoa deu', () => {
+    expect(nomeDaConta({ tipo: 'CAIXA', banco: '', descricao: ' Caixa da sede ' })).toBe(
+      'Caixa da sede'
+    );
+    // caixa antigo, gravado só com o "banco"
+    expect(nomeDaConta({ tipo: 'CAIXA', banco: 'Cofre', descricao: null })).toBe('Cofre');
+    expect(nomeDaConta({ tipo: 'CAIXA' })).toBe('');
+  });
+  it('conta de banco continua exigindo o banco, mesmo com apelido', () => {
+    expect(nomeDaConta({ tipo: 'CONTA CORRENTE', banco: '', descricao: 'Principal' })).toBe('');
+    expect(nomeDaConta({ tipo: 'CONTA CORRENTE', banco: 'Sicredi' })).toBe('Sicredi');
   });
 });

@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React, { useState, useCallback, useEffect } from 'react';
 import { arrobasProduzidasPorAnimal } from '../../../utils/zootecnia';
 import {
@@ -260,8 +261,6 @@ const SimKPI: React.FC<{
         fontSize: '10px',
         fontWeight: 800,
         color: 'hsl(var(--text-muted))',
-        textTransform: 'uppercase',
-        letterSpacing: '0.5px',
         marginBottom: '6px',
       }}
     >
@@ -498,7 +497,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
           ['Peso de Entrada Médio', `${pesoEntrada} kg`],
           ['Peso Final Projetado', `${fmtNum(sim1.pesoFinal, 1)} kg`],
           ['Peso Médio do Período', `${fmtNum(sim1.pesoMedioPeriodo, 1)} kg`],
-          ['Janela de Simulação', `${diasTrato} dias`],
+          ['Janela de Simulação', quantos(diasTrato, 'dia', 'dias')],
           ['Consumo de MS (% PV)', `${percPV}%`],
           ['GMD Alvo', `${gmd} kg/dia`],
           ['Preço de Venda da @', `R$ ${preco}`],
@@ -654,7 +653,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
         {/* ── Painel Esquerdo: Parâmetros ─────────────────────────────── */}
         <div style={{ flex: '0 0 340px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Seleção de Dieta(s) */}
+          {/* Seleção de dieta */}
           <div
             style={{
               padding: '16px',
@@ -672,10 +671,9 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   fontSize: '12px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
-                Dieta(s)
+                {modoComparacao ? 'Dietas' : 'Dieta'}
               </span>
               <button
                 type="button"
@@ -877,7 +875,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   fontSize: '12px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 <Users size={12} style={{ display: 'inline', marginRight: 5 }} />
@@ -912,7 +909,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 fontSize: '12px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Parâmetros do Lote
@@ -975,7 +971,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 fontSize: '12px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Metas Zootécnicas & Econômicas
@@ -1092,7 +1087,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   fontSize: '12px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 Custo de Aquisição
@@ -1159,8 +1153,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 fontSize: '13px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Resultados em Tempo Real
@@ -1220,7 +1212,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <SimKPI
-                  label={`Custo Alimentar em ${diasTrato} dias`}
+                  label={`Custo Alimentar em ${quantos(diasTrato, 'dia', 'dias')}`}
                   value={money(sim1.custoAlimLotePeriodo)}
                   sub={semDieta ? undefined : `${fmtBrl(sim1.custoAlimCabPeriodo)}/cab`}
                 />
@@ -1238,8 +1230,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                         fontSize: '10px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.5px',
                         marginBottom: '6px',
                       }}
                     >
@@ -1276,7 +1266,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     <SimKPI
                       label="Ganho de Peso / cab"
                       value={`+${fmtNum(sim1.ganhoPesoCabPeriodo, 1)} kg`}
-                      sub={`em ${diasTrato} dias`}
+                      sub={`em ${quantos(diasTrato, 'dia', 'dias')}`}
                       color="hsl(217 91% 50%)"
                     />
                     <SimKPI
@@ -1319,7 +1309,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     fontSize: '10px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     marginBottom: '6px',
                   }}
                 >
@@ -1380,7 +1369,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       marginBottom: '6px',
                     }}
                   >
@@ -1522,7 +1510,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                         fontSize: '9px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         marginBottom: '4px',
                       }}
                     >

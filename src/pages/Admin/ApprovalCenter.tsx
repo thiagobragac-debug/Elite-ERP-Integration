@@ -549,10 +549,8 @@ export const ApprovalCenter: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              textTransform: 'uppercase',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#94a3b8',
             }}
           >
@@ -611,7 +609,7 @@ export const ApprovalCenter: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Layers size={10} /> ETAPA ATUAL
+                <Layers size={10} /> Etapa atual
               </span>
               <span
                 style={{
@@ -694,10 +692,8 @@ export const ApprovalCenter: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              textTransform: 'uppercase',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#94a3b8',
             }}
           >
@@ -755,7 +751,7 @@ export const ApprovalCenter: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Layers size={10} /> NÍVEIS
+                <Layers size={10} /> Níveis
               </span>
               <span style={{ color: '#6366f1' }}>{item.stages}</span>
             </div>
@@ -882,7 +878,7 @@ export const ApprovalCenter: React.FC = () => {
               }}
             >
               <Plus size={18} />
-              <span>NOVA REGRA</span>
+              <span>Nova regra</span>
             </button>
           )}
         </div>
@@ -1020,7 +1016,6 @@ export const ApprovalCenter: React.FC = () => {
                             borderRadius: '6px',
                             fontWeight: 700,
                             fontSize: '11px',
-                            textTransform: 'uppercase',
                           }}
                           title="Aprovar"
                           onClick={() => handleApprove(item)}
@@ -1037,7 +1032,6 @@ export const ApprovalCenter: React.FC = () => {
                             borderRadius: '6px',
                             fontWeight: 700,
                             fontSize: '11px',
-                            textTransform: 'uppercase',
                           }}
                           title="Rejeitar"
                           onClick={() => abrirMotivo(item, 'rejected')}
@@ -1276,7 +1270,7 @@ export const ApprovalCenter: React.FC = () => {
                           }}
                         >
                           <Plus size={12} />
-                          <span>NOVA REGRA</span>
+                          <span>Nova regra</span>
                         </button>
                       )}
                     </div>
@@ -1355,13 +1349,13 @@ export const ApprovalCenter: React.FC = () => {
                                 <span className={`status-pill mini ${badgeClass}`}>
                                   {badgeText}
                                 </span>
-                                <div className="card-type-meta">REGRA DE APROVAÇÃO</div>
+                                <div className="card-type-meta">Regra de aprovação</div>
                               </div>
                             </div>
 
                             <div className="card-occupation-section">
                               <div className="occ-header">
-                                <span>HIERARQUIA</span>
+                                <span>Hierarquia</span>
                                 <span>
                                   {rule.stages} {rule.stages === 1 ? 'NÍVEL' : 'NÍVEIS'}
                                 </span>
@@ -1400,7 +1394,7 @@ export const ApprovalCenter: React.FC = () => {
                     }}
                   >
                     <Plus size={32} />
-                    <span>NOVA REGRA</span>
+                    <span>Nova regra</span>
                   </button>
                 </div>
               )}
@@ -1547,8 +1541,6 @@ export const ApprovalCenter: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
@@ -675,9 +676,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     const toAdd = candidatos.filter((l) => (l.num_animais ?? 0) > 0);
     const vazios = candidatos.length - toAdd.length;
     if (vazios > 0) {
-      toast(`${vazios} lote(s) sem animais ativos ou em quarentena não foram carregados.`, {
-        icon: 'ℹ️',
-      });
+      toast(
+        concordar(`${vazios} lote(s) sem animais ativos ou em quarentena não foram carregados.`),
+        {
+          icon: 'ℹ️',
+        }
+      );
     }
     const newLines: FeedLine[] = toAdd.map((l) => ({
       id: `${l.id}-${Date.now()}`,
@@ -756,7 +760,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         setDepositoId(deposito);
       }
       toast.success(
-        `Trato de ${dia.split('-').reverse().join('/')} repetido em ${ativos.length} lote(s): ajuste os kg se precisar.`
+        concordar(
+          `Trato de ${dia.split('-').reverse().join('/')} repetido em ${ativos.length} lote(s): ajuste os kg se precisar.`
+        )
       );
     } catch (err: any) {
       toast.error(err?.message || 'Não foi possível buscar o último trato.');
@@ -795,7 +801,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       })
     );
     setMode('LOTE');
-    toast.success(`Ficha do dia: ${daDieta.length} lote(s) com o previsto preenchido.`);
+    toast.success(concordar(`Ficha do dia: ${daDieta.length} lote(s) com o previsto preenchido.`));
   };
 
   const handleFillAllSuggested = () => {
@@ -1079,7 +1085,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         const maior = desviados.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
         const ok = await confirm({
           title: 'Trato fora do previsto',
-          description: `${desviados.length} linha(s) com mais de 30% de diferença do previsto (maior: ${maior > 0 ? '+' : ''}${Math.round(maior * 100)}%). Confira os quilos; lançar assim mesmo?`,
+          description: concordar(
+            `${desviados.length} linha(s) com mais de 30% de diferença do previsto (maior: ${maior > 0 ? '+' : ''}${Math.round(maior * 100)}%). Confira os quilos; lançar assim mesmo?`
+          ),
           confirmText: 'Lançar mesmo assim',
         });
         if (!ok) {
@@ -1674,7 +1682,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                           fontSize: '11px',
                           fontWeight: 700,
                           color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase',
                         }}
                       >
                         {mode === 'LOTE' ? 'Lote / Curral' : 'Animal'}
@@ -1687,7 +1694,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             fontSize: '11px',
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
                             width: '90px',
                           }}
                         >
@@ -1711,7 +1717,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             fontSize: '11px',
                             fontWeight: 700,
                             color: 'hsl(217 91% 50%)',
-                            textTransform: 'uppercase',
                             width: '110px',
                           }}
                         >
@@ -1734,7 +1739,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                           fontSize: '11px',
                           fontWeight: 700,
                           color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase',
                           width: '140px',
                         }}
                       >
@@ -1748,7 +1752,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             fontSize: '11px',
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
                             width: '90px',
                           }}
                         >
@@ -2052,7 +2055,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         fontSize: '11px',
                         fontWeight: 700,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         marginBottom: '4px',
                       }}
                     >
@@ -2189,7 +2191,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     fontSize: '12px',
                     fontWeight: 700,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     marginBottom: '8px',
                   }}
                 >
@@ -2214,7 +2215,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               fontSize: '11px',
                               fontWeight: 700,
                               color: 'hsl(var(--text-muted))',
-                              textTransform: 'uppercase',
                             }}
                           >
                             {h}
@@ -2361,7 +2361,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                       fontSize: '10px',
                     }}
                   >
@@ -2382,7 +2381,6 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                       fontSize: '10px',
                     }}
                   >
@@ -2441,7 +2439,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 gap: '8px',
               }}
             >
-              <ArrowLeft size={16} /> ANTERIOR
+              <ArrowLeft size={16} /> Anterior
             </button>
 
             {etapa < 2 ? (

@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { CampoTecnico } from './CampoTecnico';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -607,7 +608,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         // Menos de ~200 dias não é parto de bovino (aborto tardio ou natimorto: usar o resultado correto).
         if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < 200) {
           toast.error(
-            `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+            concordar(
+              `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+            )
           );
           return;
         }
@@ -735,7 +738,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         const d = diasAte(ultimoParto.data_evento);
         if (d >= 0 && d < diasMinimosPosParto) {
           avisos.push(
-            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (${diasMinimosPosParto} dias, configurado na fazenda). Fertilidade reduzida.`
+            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (${quantos(diasMinimosPosParto, 'dia', 'dias')}, configurado na fazenda). Fertilidade reduzida.`
           );
         }
       }
@@ -754,7 +757,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         informado > 0 ? informado : ultimaCobertura ? diasAte(ultimaCobertura.data_evento) : null;
       if (desdeCobertura !== null && desdeCobertura >= 0 && desdeCobertura < 28) {
         avisos.push(
-          `Diagnóstico de prenhez com ${desdeCobertura} dia(s) de gestação: antes de ~28–30 dias (ultrassom) o resultado não é confiável.`
+          concordar(
+            `Diagnóstico de prenhez com ${desdeCobertura} dia(s) de gestação: antes de ~28–30 dias (ultrassom) o resultado não é confiável.`
+          )
         );
       }
     }

@@ -216,7 +216,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                   }}
                 >
                   <Plus size={12} />
-                  <span>NOVO USUÁRIO</span>
+                  <span>Novo usuário</span>
                 </button>
               )}
             </div>
@@ -398,7 +398,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
           )}
           <button className="add-user-card-premium" onClick={() => setIsUserModalOpen(true)}>
             <Plus size={32} />
-            <span>NOVO USUÁRIO</span>
+            <span>Novo usuário</span>
           </button>
         </motion.div>
       )}

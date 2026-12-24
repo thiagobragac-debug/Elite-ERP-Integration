@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -673,7 +674,6 @@ export const TenantBilling: React.FC = () => {
               fontWeight: 800,
               color: 'hsl(var(--text-main))',
               fontSize: '13px',
-              textTransform: 'uppercase',
             }}
           >
             Fatura - {item.plan_name}
@@ -752,7 +752,6 @@ export const TenantBilling: React.FC = () => {
               fontWeight: 800,
               cursor: 'pointer',
               fontSize: '11px',
-              textTransform: 'uppercase',
             }}
           >
             Pagar Agora
@@ -884,7 +883,9 @@ export const TenantBilling: React.FC = () => {
         />
         <TauzeStatCard
           label="Vigência do plano"
-          value={billingStats.daysLeft === null ? '—' : `${billingStats.daysLeft} dias`}
+          value={
+            billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias')
+          }
           change={billingStats.legendaVigencia}
           trend="down"
           icon={Clock}
@@ -1067,9 +1068,7 @@ export const TenantBilling: React.FC = () => {
                       margin: 0,
                       fontSize: '12px',
                       color: '#64748b',
-                      textTransform: 'uppercase',
                       fontWeight: 800,
-                      letterSpacing: '1.5px',
                       marginBottom: '12px',
                     }}
                   >
@@ -1132,7 +1131,7 @@ export const TenantBilling: React.FC = () => {
                         {/* Decorative background blur */}
                         {plan.isPopular && <div className="popular-blur-bg" />}
 
-                        {plan.isPopular && <div className="popular-badge">MAIS ESCOLHIDO</div>}
+                        {plan.isPopular && <div className="popular-badge">Mais escolhido</div>}
 
                         <div className="plan-header-content">
                           <div className="plan-icon-wrapper">
@@ -1215,8 +1214,8 @@ export const TenantBilling: React.FC = () => {
                                 ? `TROCA AGENDADA PARA ${dataCurta(trocaAgendadaEm)}`
                                 : ehAtual
                                   ? trocaAgendadaEm
-                                    ? 'MANTER ESTE PLANO'
-                                    : 'PLANO ATUAL'
+                                    ? 'Manter este plano'
+                                    : 'Plano atual'
                                   : isChangingPlan
                                     ? 'AGUARDE...'
                                     : `MUDAR PARA ${plan.name}`}
@@ -1463,7 +1462,7 @@ export const TenantBilling: React.FC = () => {
                                 fontWeight: 800,
                               }}
                             >
-                              ATIVO
+                              Ativo
                             </div>
                           )}
                           <h4
@@ -1677,7 +1676,7 @@ export const TenantBilling: React.FC = () => {
         .popular .plan-icon-wrapper { background: rgba(16, 185, 129, 0.1); }
         .standard-icon { color: #3b82f6; }
 
-        .plan-name { font-size: 13px; font-weight: 900; text-transform: uppercase; margin: 0 0 16px; letter-spacing: 1.5px; }
+        .plan-name { font-size: 13px; font-weight: 900;margin: 0 0 16px;}
         .standard .plan-name { color: #64748b; }
         .popular .plan-name { color: #059669; }
 
@@ -1705,12 +1704,12 @@ export const TenantBilling: React.FC = () => {
 
         .standard-action-btn {
           width: 100%; padding: 20px; border-radius: 16px; font-weight: 900; font-size: 13px; 
-          text-transform: uppercase; letter-spacing: 1px; cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
+cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
           background: hsl(var(--bg-card)); color: hsl(var(--text-main)); border: 2px solid #e2e8f0;
         }
         .popular-btn {
           width: 100%; padding: 20px; border-radius: 16px; font-weight: 900; font-size: 13px; 
-          text-transform: uppercase; letter-spacing: 1px; cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
+cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
           background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; box-shadow: 0 15px 30px -10px rgba(16, 185, 129, 0.4);
         }
 

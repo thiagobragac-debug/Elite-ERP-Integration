@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -181,7 +182,9 @@ export const CalendarioSanitarioModal: React.FC<{
       status: 'PENDENTE',
       origem: 'CALENDARIO',
       calendario_item_id: item.id,
-      observacao: `Agendado pelo calendário sanitário (${g.animais.length} animal(is) pendente(s)).`,
+      observacao: concordar(
+        `Agendado pelo calendário sanitário (${g.animais.length} animal(is) pendente(s)).`
+      ),
     };
     // SAN-02: só os animais que estão pendentes. Agendar o LOTE vacinava no sistema quem não podia tomar
     // (ex.: brucelose B19, só para fêmea de 3 a 8 meses, registrada em macho e vaca adulta).
@@ -337,7 +340,7 @@ export const CalendarioSanitarioModal: React.FC<{
     }
     toast.success(
       novos
-        ? `${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`
+        ? concordar(`${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`)
         : 'Esse modelo já estava no calendário.'
     );
     await carregar();
@@ -396,7 +399,7 @@ export const CalendarioSanitarioModal: React.FC<{
             Pendências ({pendencias.length})
             {foraDoPrazo > 0 && (
               <span style={{ color: 'hsl(var(--destructive))', marginLeft: 8, fontSize: 13 }}>
-                {foraDoPrazo} animal(is) passaram da idade sem a dose
+                {concordar(`${foraDoPrazo} animal(is) passaram da idade sem a dose`)}
               </span>
             )}
           </h4>
@@ -427,8 +430,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 >
                   <span>
                     <strong>{g.item_nome}</strong>
-                    {g.obrigatoria ? ' (obrigatória)' : ''} · {g.lote_nome} · {g.animais.length}{' '}
-                    animal(is)
+                    {concordar(
+                      `${g.obrigatoria ? ' (obrigatória)' : ''} · ${g.lote_nome} · ${g.animais.length} animal(is)`
+                    )}
                     <br />
                     <span style={{ color: 'hsl(var(--muted-foreground))' }}>
                       {g.animais
@@ -687,7 +691,7 @@ export const CalendarioSanitarioModal: React.FC<{
                 />
               </div>
               <div className="tauze-field-group">
-                <span className="tauze-label">Mês(es) de campanha (opcional)</span>
+                <span className="tauze-label">Meses de campanha (opcional)</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {MESES.map((nome, idx) => {
                     const mes = idx + 1;

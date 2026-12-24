@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { formatCurrency } from '../../utils/format';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -307,7 +308,7 @@ export const Invoices: React.FC = () => {
     }
     if (!canCreate) {
       toast.error(
-        'Selecione uma unidade específica (fazenda) para registrar uma nota. No modo Visão Global não há fazenda emitente.'
+        'Selecione uma unidade específica (fazenda) para registrar uma nota. Em “Todas as fazendas” não há fazenda emitente.'
       );
       return;
     }
@@ -593,7 +594,7 @@ export const Invoices: React.FC = () => {
   const handleSubmit = async (data: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma nota fiscal. No modo Visão Global, a fazenda emitente deve ser definida.'
+        '⚠️ Selecione uma unidade específica para registrar uma nota fiscal. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
       );
       return false;
     }
@@ -815,7 +816,9 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
               id: 'estoque',
               date: inv.data_emissao,
               title: 'Saída de estoque',
-              subtitle: `${movs.length} lançamento(s), ${movs.reduce((a: number, m: any) => a + Number(m.quantidade || 0), 0).toLocaleString('pt-BR')} na unidade base`,
+              subtitle: concordar(
+                `${movs.length} lançamento(s), ${movs.reduce((a: number, m: any) => a + Number(m.quantidade || 0), 0).toLocaleString('pt-BR')} na unidade base`
+              ),
               value: 'Baixado',
               status: 'success',
             }
@@ -954,9 +957,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
       accessor: (item: any) => (
         <div className="table-cell-title text-left">
           <span className="main-text font-bold text-slate-800">NF {item.numero_nota}</span>
-          <div className="sub-meta uppercase font-bold text-[10px] tracking-wider text-slate-500">
-            Série {item.serie}
-          </div>
+          <div className="sub-meta font-bold text-[10px] text-slate-500">Série {item.serie}</div>
         </div>
       ),
       align: 'left' as const,
@@ -1017,11 +1018,11 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
         <div className="flex justify-center">
           {item.chave_acesso ? (
             <span className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black">
-              COM DOCUMENTO FISCAL
+              Com documento fiscal
             </span>
           ) : (
             <span className="text-slate-500 bg-slate-50 px-1.5 py-0.5 rounded-full border border-slate-200 text-[9px] font-black">
-              SÓ REGISTRO INTERNO
+              Só registro interno
             </span>
           )}
         </div>
@@ -1034,14 +1035,14 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
         <div className="flex justify-center">
           {item.hasFinancialLink ? (
             <div className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black flex items-center gap-1">
-              <CheckCircle2 size={10} /> COM TÍTULO
+              <CheckCircle2 size={10} /> Com título
               {item.recebimento === 'RECEBIDO' && ' · RECEBIDO'}
               {item.recebimento === 'PARCIAL' && ' · PARCIAL'}
               {item.recebimento === 'EM_ABERTO' && ' · A RECEBER'}
             </div>
           ) : (
             <div className="text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-100 text-[9px] font-black">
-              SEM TÍTULO
+              Sem título
             </div>
           )}
         </div>
@@ -1071,7 +1072,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              REGISTRAR NOTA
+              Registrar nota
             </button>
           )}
         </div>

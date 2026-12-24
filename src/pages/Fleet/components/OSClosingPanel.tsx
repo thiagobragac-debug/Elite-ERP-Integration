@@ -256,7 +256,6 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Custo final

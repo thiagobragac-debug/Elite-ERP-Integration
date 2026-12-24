@@ -26,7 +26,7 @@ describe('sair da conta', () => {
     jobs = [{}];
     expect(await contarNaoEnviados()).toBe(3);
     expect(await confirmarSaida()).toBe(false);
-    expect(confirmar.mock.calls[0][0]).toMatch(/Há 3 registro\(s\)/);
+    expect(confirmar.mock.calls[0][0]).toMatch(/Há 3 registros/);
   });
 
   it('sem internet, avisa que não dá para entrar de novo', async () => {

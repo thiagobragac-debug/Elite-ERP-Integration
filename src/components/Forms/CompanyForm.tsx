@@ -720,7 +720,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
             }}
             onClick={() => setContadorOpen(!contadorOpen)}
           >
-            <div className="tauze-section-badge">CONTABILIDADE</div>
+            <div className="tauze-section-badge">Contabilidade</div>
             <h4 className="tauze-section-title" style={{ flex: 1 }}>
               Contador Responsável
             </h4>

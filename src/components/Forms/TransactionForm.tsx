@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import toast from 'react-hot-toast';
@@ -217,7 +218,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       return;
     }
     const r = data as { criadas: number };
-    toast.success(`Plano de contas padrão carregado (${r.criadas} categoria(s) nova(s)).`);
+    toast.success(
+      concordar(`Plano de contas padrão carregado (${r.criadas} categoria(s) nova(s)).`)
+    );
     fetchCategories();
   };
 
@@ -531,7 +534,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
                 style={{ marginTop: 6, fontSize: 11 }}
                 onClick={carregarPlanoPadrao}
               >
-                CARREGAR PLANO DE CONTAS RURAL PADRÃO
+                Carregar plano de contas rural padrão
               </button>
             )}
           </div>
@@ -555,7 +558,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
                   onChange={(e) => setNovoCentro(e.target.value)}
                 />
                 <button type="button" className="glass-btn secondary" onClick={handleCriarCentro}>
-                  CRIAR
+                  Criar
                 </button>
               </div>
             ) : (
@@ -586,7 +589,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
                 style={{ marginTop: 8 }}
                 onClick={copiarPix}
               >
-                COPIAR PIX DO FORNECEDOR
+                Copiar PIX do fornecedor
               </button>
             )}
           </div>

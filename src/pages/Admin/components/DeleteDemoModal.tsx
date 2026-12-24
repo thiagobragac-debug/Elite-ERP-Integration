@@ -62,7 +62,6 @@ export const DeleteDemoModal: React.FC<DeleteDemoModalProps> = ({
             fontSize: '11px',
             fontWeight: 800,
             color: '#475569',
-            textTransform: 'uppercase',
             marginBottom: '8px',
           }}
         >

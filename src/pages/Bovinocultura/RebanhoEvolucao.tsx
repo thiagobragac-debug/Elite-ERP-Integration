@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
@@ -174,8 +175,9 @@ export const RebanhoEvolucao: React.FC = () => {
               role="alert"
               style={{ color: '#b45309', fontSize: '13px', marginBottom: '12px', fontWeight: 600 }}
             >
-              {data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: a evolução
-              não fecha enquanto isso não for corrigido.
+              {concordar(
+                `${data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: a evolução não fecha enquanto isso não for corrigido.`
+              )}
             </div>
           )}
           <div style={{ overflowX: 'auto' }}>
@@ -213,7 +215,7 @@ export const RebanhoEvolucao: React.FC = () => {
                   </tr>
                 ))}
                 <tr style={{ fontWeight: 800 }}>
-                  <td>TOTAL</td>
+                  <td>Total</td>
                   {COLUNAS.map((c) => (
                     <td key={c.chave} style={{ textAlign: 'right' }}>
                       {data.totais[c.chave] ?? 0}

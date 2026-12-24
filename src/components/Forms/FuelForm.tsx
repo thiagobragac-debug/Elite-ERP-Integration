@@ -811,7 +811,6 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '8px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Consumo desde o último tanque cheio

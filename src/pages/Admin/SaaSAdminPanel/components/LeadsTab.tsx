@@ -445,8 +445,6 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
                           fontWeight: 800,
                           fontSize: '13px',
                           color: 'hsl(var(--text-main))',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
                         }}
                       >
                         {status}

@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import {
@@ -1018,13 +1019,13 @@ export const AnimalDetail: React.FC = () => {
               <button className="glass-btn secondary" onClick={() => setIsIndenizacaoOpen(true)}>
                 <HandCoins size={18} />{' '}
                 {animal.baixa_indenizacao_recebida_em
-                  ? 'DESFAZER INDENIZAÇÃO'
-                  : 'REGISTRAR INDENIZAÇÃO'}
+                  ? 'Desfazer indenização'
+                  : 'Registrar indenização'}
               </button>
             )}
             {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
               <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
-                <Undo2 size={18} /> DESFAZER BAIXA
+                <Undo2 size={18} /> Desfazer baixa
               </button>
             )}
             {podeEscrever &&
@@ -1036,7 +1037,7 @@ export const AnimalDetail: React.FC = () => {
               )}
             {podeEscrever && animalPodeReceberBaixa(animal.status) && (
               <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
-                <Activity size={18} /> NOVO MANEJO
+                <Activity size={18} /> Novo manejo
               </button>
             )}
           </div>
@@ -1084,7 +1085,7 @@ export const AnimalDetail: React.FC = () => {
           }
           periodLabel={
             gmdJanela
-              ? `${fmtDiaMes(gmdJanela.ini)} a ${fmtDiaMes(gmdJanela.fim)} · ${gmdJanela.dias} dias`
+              ? `${fmtDiaMes(gmdJanela.ini)} a ${fmtDiaMes(gmdJanela.fim)} · ${quantos(gmdJanela.dias, 'dia', 'dias')}`
               : 'Menos de 21 dias entre pesagens'
           }
           sparkline={gmdHistory}
@@ -1112,7 +1113,7 @@ export const AnimalDetail: React.FC = () => {
             currentWeight >= targetWeight && elegivelAbate(animal)
               ? 'Pronto para Abate'
               : daysToTarget > 0
-                ? `${daysToTarget} dias restantes`
+                ? quantos(daysToTarget, 'dia restante', 'dias restantes')
                 : 'Requer 2+ pesagens com ganho de peso'
           }
           trend="up"
@@ -1272,7 +1273,6 @@ export const AnimalDetail: React.FC = () => {
                       fontSize: '10px',
                       display: 'block',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Custo Aquisição
@@ -1296,7 +1296,6 @@ export const AnimalDetail: React.FC = () => {
                       fontSize: '10px',
                       display: 'block',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Custo Nutrição
@@ -1320,7 +1319,6 @@ export const AnimalDetail: React.FC = () => {
                       fontSize: '10px',
                       display: 'block',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Custo Sanidade
@@ -1359,7 +1357,6 @@ export const AnimalDetail: React.FC = () => {
                       fontSize: '10px',
                       display: 'block',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Custo Reprodução
@@ -1384,7 +1381,6 @@ export const AnimalDetail: React.FC = () => {
                       fontSize: '10px',
                       display: 'block',
                       marginBottom: '4px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Custo Diversos
@@ -1408,7 +1404,6 @@ export const AnimalDetail: React.FC = () => {
                       color: '#fca5a5',
                       fontWeight: 800,
                       fontSize: '10px',
-                      textTransform: 'uppercase',
                       display: 'block',
                       marginBottom: '4px',
                     }}
@@ -1441,7 +1436,6 @@ export const AnimalDetail: React.FC = () => {
                       color: '#93c5fd',
                       fontWeight: 800,
                       fontSize: '10px',
-                      textTransform: 'uppercase',
                       display: 'block',
                       marginBottom: '4px',
                     }}
@@ -1467,7 +1461,6 @@ export const AnimalDetail: React.FC = () => {
                       color: '#fcd34d',
                       fontWeight: 800,
                       fontSize: '10px',
-                      textTransform: 'uppercase',
                       display: 'block',
                       marginBottom: '4px',
                     }}
@@ -1499,7 +1492,6 @@ export const AnimalDetail: React.FC = () => {
                       color: '#6ee7b7',
                       fontWeight: 800,
                       fontSize: '10px',
-                      textTransform: 'uppercase',
                       display: 'block',
                       marginBottom: '4px',
                     }}

@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileText } from 'lucide-react';
@@ -133,7 +134,7 @@ export const RebanhoIndicadores: React.FC = () => {
         'Mortalidade',
         'Taxa no período',
         pct(data.mortalidade.taxa_pct),
-        `${data.mortalidade.mortes} mortes sobre ${data.mortalidade.base} cabeças expostas`
+        `${quantos(data.mortalidade.mortes, 'morte', 'mortes')} em ${quantos(data.mortalidade.base, 'cabeça', 'cabeças')}`
       ),
       ...data.mortalidade.por_categoria.map((c) =>
         i(
@@ -173,7 +174,7 @@ export const RebanhoIndicadores: React.FC = () => {
         'Vendas e abates',
         'Idade média (meses)',
         num(data.saidas_comerciais.idade_media_meses, 1),
-        `${data.saidas_comerciais.cabecas} cabeças`
+        quantos(data.saidas_comerciais.cabecas, 'cabeça', 'cabeças')
       ),
       i('Vendas e abates', 'Peso médio (kg)', num(data.saidas_comerciais.peso_medio_kg, 1)),
     ];
@@ -291,8 +292,9 @@ export const RebanhoIndicadores: React.FC = () => {
               role="alert"
               style={{ color: '#b45309', fontSize: '13px', marginBottom: '12px', fontWeight: 600 }}
             >
-              {data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: os números
-              do período podem ficar incompletos até isso ser corrigido.
+              {concordar(
+                `${data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: os números do período podem ficar incompletos até isso ser corrigido.`
+              )}
             </div>
           )}
 
@@ -300,7 +302,7 @@ export const RebanhoIndicadores: React.FC = () => {
             {cartao(
               'Mortalidade',
               pct(data.mortalidade.taxa_pct),
-              `${data.mortalidade.mortes} mortes sobre ${data.mortalidade.base} cabeças`
+              `${data.mortalidade.mortes} mortes sobre ${quantos(data.mortalidade.base, 'cabeça', 'cabeças')}`
             )}
             {cartao(
               'Desfrute',
@@ -344,7 +346,7 @@ export const RebanhoIndicadores: React.FC = () => {
                 : `${num(data.saidas_comerciais.idade_media_meses, 1)} meses`,
               data.saidas_comerciais.cabecas === 0
                 ? 'Nenhuma venda ou abate no período'
-                : `Peso médio ${num(data.saidas_comerciais.peso_medio_kg, 1)} kg · ${data.saidas_comerciais.cabecas} cabeças`
+                : `Peso médio ${num(data.saidas_comerciais.peso_medio_kg, 1)} kg · ${quantos(data.saidas_comerciais.cabecas, 'cabeça', 'cabeças')}`
             )}
           </div>
 

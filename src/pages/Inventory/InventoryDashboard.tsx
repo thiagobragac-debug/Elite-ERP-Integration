@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -273,7 +274,7 @@ export const InventoryDashboard: React.FC = () => {
       {
         rota: '/estoque/lotes?faixa=ate30',
         label: 'Vencimentos Próximos',
-        value: `${maturityCount} itens`,
+        value: quantos(maturityCount, 'item', 'itens'),
         icon: FlaskConical,
         color: '#f59e0b',
         progress: maturityCount > 0 ? 100 : 0,
@@ -375,7 +376,7 @@ export const InventoryDashboard: React.FC = () => {
           )}
           <button className="primary-btn" onClick={handleValoracao}>
             <Calculator size={18} />
-            VALORAÇÃO TOTAL
+            Valoração total
           </button>
         </div>
       </header>
@@ -525,7 +526,7 @@ export const InventoryDashboard: React.FC = () => {
                       onClick={solicitarReposicao}
                       title="Gera uma única solicitação de compra com todos os itens abaixo do ponto de reposição desta fazenda, até o estoque máximo de cada um"
                     >
-                      SOLICITAR COMPRA
+                      Solicitar compra
                     </button>
                   </div>
                 </div>
@@ -583,7 +584,7 @@ export const InventoryDashboard: React.FC = () => {
           </div>
 
           <button className="view-all-btn" onClick={() => navigate('/estoque/movimentacao')}>
-            VER LOG DE MOVIMENTOS
+            Ver log de movimentos
             <ChevronRight size={16} />
           </button>
         </section>
@@ -614,7 +615,8 @@ export const InventoryDashboard: React.FC = () => {
                   const pct = grupo.reduce((s, x) => s + Number(x.percentage || 0), 0);
                   return (
                     <span key={c}>
-                      <strong>{c}</strong>: {grupo.length} iten(s), {pct.toFixed(0)}% do valor
+                      <strong>{c}</strong>
+                      {concordar(`: ${grupo.length} iten(s), ${pct.toFixed(0)}% do valor`)}
                     </span>
                   );
                 })}
@@ -724,16 +726,16 @@ export const InventoryDashboard: React.FC = () => {
         .title-group { display: flex; align-items: center; gap: 12px; }
         .section-icon { color: hsl(var(--brand)); }
         .section-header h3 { font-size: 18px; font-weight: 800; color: hsl(var(--text-main)); letter-spacing: -0.02em; }
-        .header-meta { font-size: 10px; font-weight: 800; color: #ef4444; background: #ef444415; padding: 4px 10px; border-radius: 8px; text-transform: uppercase; }
+        .header-meta { font-size: 10px; font-weight: 800; color: #ef4444; background: #ef444415; padding: 4px 10px; border-radius: 8px;}
         .critical-assets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
         .asset-health-card { background: hsl(var(--bg-main) / 0.3); border-radius: 20px; border: 1px solid hsl(var(--border)); padding: 20px; transition: 0.2s; }
         .asset-health-card:hover { border-color: #ef444444; transform: translateY(-4px); }
         .asset-header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
         .asset-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; }
         .asset-name-group h4 { font-size: 15px; font-weight: 800; color: hsl(var(--text-main)); margin: 0; }
-        .asset-name-group span { font-size: 11px; color: hsl(var(--text-muted)); font-weight: 600; text-transform: uppercase; }
+        .asset-name-group span { font-size: 11px; color: hsl(var(--text-muted)); font-weight: 600;}
         .health-status-bar { margin-bottom: 16px; }
-        .bar-label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; margin-bottom: 8px; text-transform: uppercase; }
+        .bar-label { display: flex; justify-content: space-between; font-size: 10px; font-weight: 800; margin-bottom: 8px;}
         .urgent { color: #ef4444; }
         .bar-progress-bg { height: 8px; background: hsl(var(--border)); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
         .bar-progress-fill { height: 100%; border-radius: 4px; }
@@ -751,7 +753,7 @@ export const InventoryDashboard: React.FC = () => {
         .act-content { flex: 1; }
         .act-main-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
         .act-title { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
-        .act-value { font-size: 11px; font-weight: 900; text-transform: uppercase; }
+        .act-value { font-size: 11px; font-weight: 900;}
         .act-meta-row { display: flex; gap: 8px; font-size: 11px; color: hsl(var(--text-muted)); font-weight: 600; }
         .view-all-btn { width: 100%; margin-top: 24px; padding: 14px; border-radius: 16px; border: 1px solid hsl(var(--border)); background: hsl(var(--bg-main) / 0.5); color: hsl(var(--text-main)); font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: 0.2s; }
         .view-all-btn:hover { background: hsl(var(--bg-card)); border-color: hsl(var(--brand)); color: hsl(var(--brand)); }

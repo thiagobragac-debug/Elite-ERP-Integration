@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
@@ -116,7 +117,7 @@ export const PumpClosing: React.FC = () => {
           Compara o medidor da bomba com o diesel baixado do estoque nos abastecimentos do período.
           {divergentes > 0 && (
             <strong style={{ color: '#dc2626', marginLeft: '6px' }}>
-              {divergentes} fechamento(s) com diferença
+              {concordar(`${divergentes} fechamento(s) com diferença`)}
             </strong>
           )}
         </div>
@@ -151,8 +152,8 @@ export const PumpClosing: React.FC = () => {
         >
           {avisosSemFechamento.map((a) => (
             <div key={a.nome}>
-              Há {a.dias} dias sem fechamento no tanque {a.nome}. O desvio de combustível acontece
-              no intervalo que ninguém fecha.
+              Há {quantos(a.dias, 'dia', 'dias')} sem fechamento no tanque {a.nome}. O desvio de
+              combustível acontece no intervalo que ninguém fecha.
             </div>
           ))}
         </div>

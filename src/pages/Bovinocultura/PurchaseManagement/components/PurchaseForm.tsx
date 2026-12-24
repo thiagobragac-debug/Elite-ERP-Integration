@@ -1,3 +1,6 @@
+import { CampoNumero } from '../../../../components/Form/CampoNumero';
+import { useFazendaPadrao } from '../../../../hooks/useFazendaPadrao';
+import { concordar } from '../../../../lib/concordar';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -54,6 +57,9 @@ import {
   loteAceitaAnimais,
   validarCompra,
   validarEntradaAnimais,
+  dividirSexoNaRapida,
+  faltaCampoDaRapida,
+  semNumeroDaEtapa,
   todayISO,
   KG_POR_ARROBA_VIVA,
   STATUS_INICIAL_ANIMAL_COMPRA,
@@ -308,8 +314,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
   const [activeEtapa, setActiveEtapa] = useState('negociacao');
   // Entrada rápida: as quatro seções numa tela só, sem avançar etapa. O salvar é o mesmo (handleSubmit).
-  const [modoRapido, setModoRapido] = useState(false);
-  const mostra = (id: string) => modoRapido || activeEtapa === id;
+  const [rapidoEscolhido, setRapidoEscolhido] = useState(false);
+  const modoRapido = rapidoEscolhido && !initialData;
+  // Na rápida só o indispensável aparece (V-13); GTA, nota, frete, corretor e quarentena ficam em
+  // "Mais detalhes".
+  const [detalhes, setDetalhes] = useState(false);
+  const mostra = (id: string) => (modoRapido ? detalhes : activeEtapa === id);
   const [saving, setSaving] = useState(false);
   // Painel estreito (celular): o stepper passa para cima do formulário em vez de ocupar 220px ao lado.
   const [estreito, setEstreito] = useState(false);
@@ -480,6 +490,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     setLastResetKey(resetKey);
     if (resetKey) {
       setActiveEtapa('negociacao');
+      setDetalhes(false);
     }
     if (resetKey && initialData) {
       const d = initialData;
@@ -677,6 +688,22 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       cancelado = true;
     };
   }, [editId, activeTenantId]);
+
+  // Compra nova já aponta para a fazenda aberta (ou a única que existe)
+  useFazendaPadrao({
+    ativo: isOpen && !initialData,
+    fazendas,
+    aplicar: (id) =>
+      setFormData((p) =>
+        p.fazenda_destino_id
+          ? p
+          : {
+              ...p,
+              fazenda_destino_id: id,
+              fazenda_destino_nome: fazendas.find((f) => f.id === id)?.nome || '',
+            }
+      ),
+  });
 
   // ── Computed / derived ──
   const filteredForn = useMemo(
@@ -953,6 +980,17 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     setActiveEtapa(ETAPAS[etapaIndex + 1].id);
   };
 
+  /** Leva a pessoa ao campo com problema; na compra rápida ele pode estar em "Mais detalhes". */
+  const avisarErro = (erro: { etapa: string; mensagem: string }) => {
+    showValidationAlert(modoRapido ? semNumeroDaEtapa(erro.mensagem) : erro.mensagem);
+    setActiveEtapa(erro.etapa);
+    // peso fora da faixa também está à vista
+    const pesoEstranho = formData.desm_mode === 'media' && erro.etapa === 'desmembramento';
+    if (modoRapido && !pesoEstranho && !faltaCampoDaRapida(formData)) {
+      setDetalhes(true);
+    }
+  };
+
   // ── Submit ──
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -962,8 +1000,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
     const erro = validarCompra(formData);
     if (erro) {
-      showValidationAlert(erro.mensagem);
-      setActiveEtapa(erro.etapa);
+      avisarErro(erro);
       return;
     }
 
@@ -975,8 +1012,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     if (!isEdit) {
       const erroEntrada = validarEntradaAnimais(formData);
       if (erroEntrada) {
-        showValidationAlert(erroEntrada.mensagem);
-        setActiveEtapa(erroEntrada.etapa);
+        avisarErro(erroEntrada);
         return;
       }
       if (formData.desm_mode === 'grid') {
@@ -993,6 +1029,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           });
           if (!seguir) {
             setActiveEtapa('desmembramento');
+            setDetalhes(true);
             return;
           }
         }
@@ -1023,6 +1060,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         if (dupLote && dupLote.length > 0) {
           showValidationAlert(`Já existe uma compra com a NF ${nf} para este fornecedor.`);
           setActiveEtapa('negociacao');
+          setDetalhes(true);
           return;
         }
         if (
@@ -1034,6 +1072,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             'Escolha a nota de entrada já lançada deste fornecedor (etapa Peso & Financeiro).'
           );
           setActiveEtapa('financeiro');
+          setDetalhes(true);
           return;
         }
         if (!isEdit && formData.integracao_financeira !== 'existing') {
@@ -1052,6 +1091,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               `A NF ${nf} deste fornecedor já foi lançada em Notas de Entrada. Marque "NF já lançada — não gerar duplicata" ou corrija o número.`
             );
             setActiveEtapa('financeiro');
+            setDetalhes(true);
             return;
           }
         }
@@ -1069,6 +1109,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             `Estes brincos já são de animais vivos na fazenda de destino: ${existentes.slice(0, 5).join(', ')}${existentes.length > 5 ? '…' : ''}.`
           );
           setActiveEtapa('desmembramento');
+          setDetalhes(true);
           return;
         }
       }
@@ -1291,6 +1332,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             'Informe o corretor/leiloeiro: a comissão gera um título a pagar e precisa de um terceiro.'
           );
           setActiveEtapa('negociacao');
+          setDetalhes(true);
           return;
         }
         const parcelas = [
@@ -1407,7 +1449,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       const totalAnimais = resultado?.animais ?? animaisPayload.length;
       const totalParcelas = resultado?.contas ?? contasPayload.length;
       toast.success(
-        `✅ Compra registrada: ${totalAnimais} animais${totalParcelas ? ` e ${totalParcelas} parcela(s) no Contas a Pagar` : ''}.`
+        `✅ Compra registrada: ${totalAnimais} animais${totalParcelas ? concordar(` e ${totalParcelas} parcela(s) no Contas a Pagar`) : ''}.`
       );
       onSubmit(payload);
     } catch (err: any) {
@@ -1426,6 +1468,569 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     v !== null
       ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : '—';
+
+  // ── Campos que aparecem no passo a passo e também na compra rápida ──
+  const campoFornecedor = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <User size={14} /> Fornecedor (Vendedor)
+      </label>
+      <div style={{ position: 'relative' }}>
+        <input
+          className="tauze-input"
+          type="text"
+          placeholder="Buscar fornecedor cadastrado..."
+          value={fornSearch}
+          onChange={(e) => {
+            setFornSearch(e.target.value);
+            set('fornecedor_id', '');
+            setShowFornDrop(true);
+          }}
+          onFocus={() => setShowFornDrop(true)}
+          onBlur={() => setTimeout(() => setShowFornDrop(false), 180)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setShowFornDrop(false);
+            }
+          }}
+          autoComplete="off"
+          disabled={lockFin}
+          title={
+            lockFin
+              ? 'O fornecedor não pode ser trocado: já há animais/contas gerados por esta compra. Cancele a compra e refaça.'
+              : undefined
+          }
+          style={{ paddingRight: '36px' }}
+        />
+        <Search
+          size={16}
+          style={{
+            position: 'absolute',
+            right: '12px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            color: 'hsl(var(--text-muted))',
+            pointerEvents: 'none',
+          }}
+        />
+        {showFornDrop && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 'calc(100% + 4px)',
+              left: 0,
+              width: '100%',
+              maxHeight: '200px',
+              overflowY: 'auto',
+              background: 'hsl(var(--bg-card))',
+              border: '1px solid hsl(var(--border))',
+              borderRadius: '12px',
+              zIndex: 999,
+              boxShadow: '0 12px 40px rgba(0,0,0,0.2)',
+            }}
+          >
+            {filteredForn.length === 0 ? (
+              <div
+                style={{
+                  padding: '14px',
+                  color: 'hsl(var(--text-muted))',
+                  fontSize: '13px',
+                  textAlign: 'center',
+                }}
+              >
+                Nenhum fornecedor encontrado
+                {!lockFin && (
+                  <button
+                    type="button"
+                    className="glass-btn secondary"
+                    style={{ display: 'flex', margin: '8px auto 0', fontSize: '12px' }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setNovoForn((p) => ({
+                        ...p,
+                        aberto: true,
+                        nome: p.nome || fornSearch.trim(),
+                      }));
+                      setShowFornDrop(false);
+                    }}
+                  >
+                    <UserPlus size={13} /> Cadastrar fornecedor
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredForn.map((f) => (
+                <div
+                  key={f.id}
+                  className="autocomplete-option"
+                  onClick={() => {
+                    set('fornecedor_id', f.id);
+                    set('fornecedor_nome', f.nome);
+                    setFornSearch(f.nome);
+                    setShowFornDrop(false);
+                  }}
+                  style={{
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: 'hsl(var(--text-main))',
+                    borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                  }}
+                >
+                  {f.nome}
+                  {f.fantasia && (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        color: 'hsl(var(--text-muted))',
+                        marginLeft: '8px',
+                      }}
+                    >
+                      ({f.fantasia})
+                    </span>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+      {formData.fornecedor_id && (
+        <span
+          style={{
+            fontSize: '11px',
+            color: 'hsl(var(--brand))',
+            marginTop: '4px',
+            display: 'block',
+          }}
+        >
+          ✓ Fornecedor selecionado
+        </span>
+      )}
+      {!lockFin && !novoForn.aberto && (
+        <button
+          type="button"
+          onClick={() =>
+            setNovoForn((p) => ({
+              ...p,
+              aberto: true,
+              nome: p.nome || fornSearch.trim(),
+            }))
+          }
+          style={{
+            marginTop: '6px',
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            cursor: 'pointer',
+            color: 'hsl(var(--brand))',
+            fontSize: '12px',
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
+          <UserPlus size={13} /> Cadastrar fornecedor
+        </button>
+      )}
+      {!lockFin && novoForn.aberto && (
+        <div
+          style={{
+            marginTop: '8px',
+            padding: '12px',
+            borderRadius: '12px',
+            background: 'hsl(var(--bg-main))',
+            border: '1px solid hsl(var(--border))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <span style={{ fontWeight: 700, fontSize: '12px' }}>Novo fornecedor</span>
+          <input
+            type="text"
+            className="tauze-input"
+            placeholder="Nome / Razão social *"
+            value={novoForn.nome}
+            onChange={(e) => setNovoForn((p) => ({ ...p, nome: e.target.value }))}
+          />
+          <div className="tauze-input-grid grid-col-2">
+            <input
+              type="text"
+              className="tauze-input"
+              placeholder="CNPJ/CPF (opcional)"
+              value={novoForn.documento}
+              onChange={(e) =>
+                setNovoForn((p) => ({ ...p, documento: formatCpfCnpj(e.target.value) }))
+              }
+            />
+            <input
+              type="text"
+              className="tauze-input"
+              placeholder="Telefone (opcional)"
+              value={novoForn.telefone}
+              onChange={(e) => setNovoForn((p) => ({ ...p, telefone: e.target.value }))}
+            />
+          </div>
+          <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+            O CPF/CNPJ é necessário para o Funrural e para o LCDPR.
+          </span>
+          {novoForn.documento.replace(/\D/g, '').length === 11 && (
+            <label
+              style={{
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'center',
+                fontSize: '12px',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={novoForn.produtor !== false}
+                onChange={(e) => setNovoForn((p) => ({ ...p, produtor: e.target.checked }))}
+              />
+              Produtor rural pessoa física (a empresa retém o Funrural, se ligado na Configuração
+              fiscal)
+            </label>
+          )}
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              style={{ fontSize: '12px' }}
+              disabled={novoForn.salvando}
+              onClick={() =>
+                setNovoForn({
+                  aberto: false,
+                  nome: '',
+                  documento: '',
+                  telefone: '',
+                  salvando: false,
+                })
+              }
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="primary-btn"
+              style={{ fontSize: '12px' }}
+              disabled={novoForn.salvando}
+              onClick={salvarNovoFornecedor}
+            >
+              {novoForn.salvando ? 'Salvando...' : 'Salvar fornecedor'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+  const campoData = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <Calendar size={14} /> Data da Compra
+      </label>
+      <input
+        type="date"
+        className="tauze-input"
+        value={formData.data_compra}
+        max={todayISO()}
+        disabled={lockFin}
+        onChange={(e) => set('data_compra', e.target.value)}
+      />
+    </div>
+  );
+  const campoCabecas = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <ListOrdered size={14} /> Quantidade de Cabeças
+      </label>
+      <CampoNumero
+        className="tauze-input"
+        placeholder="Ex: 120"
+        min="1"
+        value={formData.quantidade_cabecas}
+        disabled={!!initialData}
+        title={
+          initialData
+            ? 'A quantidade não pode ser alterada após o registro (os animais já foram cadastrados).'
+            : undefined
+        }
+        onChange={(e) => {
+          const quantidade_cabecas = e.target.value;
+          setFormData((p) =>
+            modoRapido
+              ? dividirSexoNaRapida(p, { quantidade_cabecas })
+              : { ...p, quantidade_cabecas }
+          );
+        }}
+        casas={0}
+      />
+    </div>
+  );
+  const campoPeso = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <Scale size={14} /> Peso Total Balança (kg)
+      </label>
+      <CampoNumero
+        className="tauze-input"
+        placeholder="Ex: 54000"
+        min="0"
+        value={formData.peso_total_kg}
+        onChange={(e) => set('peso_total_kg', e.target.value)}
+      />
+    </div>
+  );
+  const campoValor = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <DollarSign size={14} /> Valor Total do Lote (R$)
+      </label>
+      <CampoNumero
+        className="tauze-input"
+        placeholder="0,00"
+        min="0"
+        value={formData.valor_total}
+        readOnly={formData.forma_negociacao !== 'TOTAL'}
+        onChange={(e) => set('valor_total', e.target.value)}
+        casasMinimas={2}
+      />
+      {formData.forma_negociacao !== 'TOTAL' && (
+        <p
+          style={{
+            fontSize: '11px',
+            color: 'hsl(var(--text-muted))',
+            marginTop: '4px',
+          }}
+        >
+          {valorNegociado === null
+            ? formData.forma_negociacao === 'CABECA'
+              ? 'Calculado do preço × cabeças: informe os dois.'
+              : 'Calculado do preço × peso de balança: informe os dois.'
+            : 'Calculado do preço combinado. Para digitar o valor, escolha "Valor fechado".'}
+        </p>
+      )}
+      {divergenciaValor && (
+        <p style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px' }}>
+          ⚠ Preço/@ × arrobas = R${' '}
+          {divergenciaValor.esperado.toLocaleString('pt-BR', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}{' '}
+          ({(divergenciaValor.diffPct * 100).toFixed(0)}% de diferença). Confira os valores.
+        </p>
+      )}
+    </div>
+  );
+  const campoVencimento = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <Calendar size={14} /> 1º Vencimento
+      </label>
+      <input
+        type="date"
+        className="tauze-input"
+        value={formData.data_primeiro_vencimento}
+        onChange={(e) => set('data_primeiro_vencimento', e.target.value)}
+      />
+    </div>
+  );
+  const campoFazenda = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <MapPin size={14} /> Fazenda de Destino
+      </label>
+      <select
+        className="tauze-input"
+        value={formData.fazenda_destino_id}
+        onChange={(e) => {
+          const f = fazendas.find((x) => x.id === e.target.value);
+          set('fazenda_destino_id', e.target.value);
+          set('fazenda_destino_nome', f?.nome || '');
+          // Lote de outra fazenda deixa de valer (o banco moveria os animais para a fazenda do lote).
+          const loteAtual = lotes.find((l) => l.id === formData.lote_destino_id);
+          if (loteAtual && e.target.value && loteAtual.fazenda_id !== e.target.value) {
+            set('lote_destino_id', '');
+            set('lote_destino_nome', '');
+            setLoteSearch('');
+          }
+        }}
+      >
+        <option value="">Selecione a fazenda...</option>
+        {fazendas.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.nome}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  const campoLote = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <Layers size={14} /> Lote / Pasto de Destino
+      </label>
+      <div style={{ position: 'relative' }}>
+        <input
+          className="tauze-input"
+          type="text"
+          placeholder="Buscar lote cadastrado..."
+          value={loteSearch}
+          onChange={(e) => {
+            setLoteSearch(e.target.value);
+            set('lote_destino_id', '');
+            setShowLoteDrop(true);
+          }}
+          onFocus={() => setShowLoteDrop(true)}
+          onBlur={() => setTimeout(() => setShowLoteDrop(false), 180)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setShowLoteDrop(false);
+            }
+          }}
+          autoComplete="off"
+          style={{ paddingRight: '36px' }}
+        />
+        <Search
+          size={16}
+          style={{
+            position: 'absolute',
+            right: '12px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            color: 'hsl(var(--text-muted))',
+            pointerEvents: 'none',
+          }}
+        />
+        {showLoteDrop && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 'calc(100% + 4px)',
+              left: 0,
+              width: '100%',
+              maxHeight: '160px',
+              overflowY: 'auto',
+              background: 'hsl(var(--bg-card))',
+              border: '1px solid hsl(var(--border))',
+              borderRadius: '12px',
+              zIndex: 999,
+              boxShadow: '0 12px 40px rgba(0,0,0,0.2)',
+            }}
+          >
+            {filteredLotes.length === 0 ? (
+              <div
+                style={{
+                  padding: '12px',
+                  color: 'hsl(var(--text-muted))',
+                  fontSize: '13px',
+                  textAlign: 'center',
+                }}
+              >
+                Nenhum lote encontrado
+              </div>
+            ) : (
+              filteredLotes.map((l) => (
+                <div
+                  key={l.id}
+                  className="autocomplete-option"
+                  onClick={() => {
+                    set('lote_destino_id', l.id);
+                    set('lote_destino_nome', l.nome);
+                    setLoteSearch(l.nome);
+                    setShowLoteDrop(false);
+                  }}
+                  style={{
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: 'hsl(var(--text-main))',
+                    borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                  }}
+                >
+                  {l.nome}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+  const campoCategoria = (
+    <div className="tauze-field-group">
+      <label className="tauze-label">
+        <Target size={14} /> Categoria Predominante
+      </label>
+      <select
+        className="tauze-input"
+        value={formData.categoria_predominante}
+        onChange={(e) => {
+          const cat = e.target.value;
+          // Sugere a idade típica da categoria enquanto o usuário não digitou a dele.
+          setFormData((prev) => {
+            const sugeridaAntes = idadePadraoMeses(prev.categoria_predominante);
+            const livre =
+              prev.idade_media_meses === '' ||
+              prev.idade_media_meses === String(sugeridaAntes ?? '');
+            const nova = idadePadraoMeses(cat);
+            const base = modoRapido
+              ? dividirSexoNaRapida(prev, { categoria_predominante: cat })
+              : prev;
+            return {
+              ...base,
+              categoria_predominante: cat,
+              idade_media_meses: livre
+                ? nova === null
+                  ? ''
+                  : String(nova)
+                : prev.idade_media_meses,
+            };
+          });
+        }}
+      >
+        <option value="">Selecione...</option>
+        <option value="Bezerro">Bezerro (0–12m)</option>
+        <option value="Novilha">Novilha (13–24m)</option>
+        <option value="Garrote">Garrote (13–24m)</option>
+        <option value="Boi">Boi (25–36m)</option>
+        <option value="Vaca">Vaca (&gt; 36m)</option>
+        <option value="Touro">Touro (&gt; 36m)</option>
+        <option value="Misto">Misto</option>
+      </select>
+    </div>
+  );
+  const campoMachos = (
+    <div className="tauze-field-group">
+      <label className="tauze-label" htmlFor="compra-rapida-machos">
+        Quantos são machos
+      </label>
+      <CampoNumero
+        id="compra-rapida-machos"
+        className="tauze-input"
+        min="0"
+        placeholder="0 se forem só fêmeas"
+        value={formData.qtd_machos}
+        onChange={(e) => {
+          const qtd_machos = e.target.value;
+          setFormData((p) => dividirSexoNaRapida(p, { qtd_machos }));
+        }}
+        casas={0}
+      />
+      {formData.qtd_machos !== '' && formData.qtd_femeas !== '' && (
+        <span className="tauze-field-hint">
+          {concordar(`${formData.qtd_machos} macho(s) e ${formData.qtd_femeas} fêmea(s)`)}
+        </span>
+      )}
+    </div>
+  );
+  const pedeVencimento =
+    formData.integracao_financeira === 'new' &&
+    ['prazo', 'entrada_parcelas'].includes(formData.forma_pagamento);
 
   return (
     <SidePanel
@@ -1532,7 +2137,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             <button
               type="button"
               data-testid="alternar-entrada-rapida"
-              onClick={() => setModoRapido((v) => !v)}
+              onClick={() => {
+                setRapidoEscolhido((v) => !v);
+                // na rápida se digita o valor do lote; quem combinou por @ muda em "Mais detalhes"
+                if (!modoRapido && !formData.preco_arroba) {
+                  set('forma_negociacao', 'TOTAL');
+                }
+              }}
               style={{
                 padding: '10px 12px',
                 borderRadius: '12px',
@@ -1545,7 +2156,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                 width: estreito ? '100%' : undefined,
               }}
             >
-              {modoRapido ? '← Voltar ao passo a passo' : '⚡ Entrada rápida (tela única)'}
+              {modoRapido ? 'Voltar ao passo a passo' : 'Compra rápida (uma tela só)'}
             </button>
           )}
 
@@ -1567,8 +2178,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   fontWeight: 700,
                   color: 'hsl(var(--text-muted))',
                   marginBottom: '10px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
                 }}
               >
                 Custo Real do Lote
@@ -1629,12 +2238,42 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             }}
           >
             <h3 style={{ margin: '0 0 4px 0', fontSize: '17px', color: 'hsl(var(--text-main))' }}>
-              {ETAPAS.find((e) => e.id === activeEtapa)?.label}
+              {modoRapido ? 'Compra rápida' : ETAPAS.find((e) => e.id === activeEtapa)?.label}
             </h3>
             <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-              {ETAPAS.find((e) => e.id === activeEtapa)?.desc}
+              {modoRapido
+                ? 'Só o indispensável para registrar. O que faltar pode ser completado depois.'
+                : ETAPAS.find((e) => e.id === activeEtapa)?.desc}
             </p>
           </div>
+
+          {modoRapido && (
+            <div data-testid="compra-rapida" style={{ marginBottom: '20px' }}>
+              <div className="tauze-input-grid grid-col-2">
+                {campoFornecedor}
+                {campoData}
+                {campoCabecas}
+                {campoPeso}
+                {campoValor}
+                {pedeVencimento && campoVencimento}
+                {campoCategoria}
+                {formData.desm_mode === 'media' && campoMachos}
+                {fazendas.length > 1 && campoFazenda}
+                {campoLote}
+              </div>
+              <button
+                type="button"
+                className="secondary-btn"
+                aria-expanded={detalhes}
+                onClick={() => setDetalhes((v) => !v)}
+                style={{ marginTop: '16px', width: '100%' }}
+              >
+                {detalhes
+                  ? 'Esconder os detalhes'
+                  : 'Mais detalhes (GTA, nota, preço por @, parcelas, frete, corretor, quarentena)'}
+              </button>
+            </div>
+          )}
 
           {/* ══════════════════════════════════════════════════
               ETAPA 1 — Documento & Origem
@@ -1646,278 +2285,10 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             >
               <div className="tauze-input-grid grid-col-2">
                 {/* Fornecedor */}
-                <div className="tauze-field-group">
-                  <label className="tauze-label">
-                    <User size={14} /> Fornecedor (Vendedor)
-                  </label>
-                  <div style={{ position: 'relative' }}>
-                    <input
-                      className="tauze-input"
-                      type="text"
-                      placeholder="Buscar fornecedor cadastrado..."
-                      value={fornSearch}
-                      onChange={(e) => {
-                        setFornSearch(e.target.value);
-                        set('fornecedor_id', '');
-                        setShowFornDrop(true);
-                      }}
-                      onFocus={() => setShowFornDrop(true)}
-                      onBlur={() => setTimeout(() => setShowFornDrop(false), 180)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          setShowFornDrop(false);
-                        }
-                      }}
-                      autoComplete="off"
-                      disabled={lockFin}
-                      title={
-                        lockFin
-                          ? 'O fornecedor não pode ser trocado: já há animais/contas gerados por esta compra. Cancele a compra e refaça.'
-                          : undefined
-                      }
-                      style={{ paddingRight: '36px' }}
-                    />
-                    <Search
-                      size={16}
-                      style={{
-                        position: 'absolute',
-                        right: '12px',
-                        top: '50%',
-                        transform: 'translateY(-50%)',
-                        color: 'hsl(var(--text-muted))',
-                        pointerEvents: 'none',
-                      }}
-                    />
-                    {showFornDrop && (
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: 'calc(100% + 4px)',
-                          left: 0,
-                          width: '100%',
-                          maxHeight: '200px',
-                          overflowY: 'auto',
-                          background: 'hsl(var(--bg-card))',
-                          border: '1px solid hsl(var(--border))',
-                          borderRadius: '12px',
-                          zIndex: 999,
-                          boxShadow: '0 12px 40px rgba(0,0,0,0.2)',
-                        }}
-                      >
-                        {filteredForn.length === 0 ? (
-                          <div
-                            style={{
-                              padding: '14px',
-                              color: 'hsl(var(--text-muted))',
-                              fontSize: '13px',
-                              textAlign: 'center',
-                            }}
-                          >
-                            Nenhum fornecedor encontrado
-                            {!lockFin && (
-                              <button
-                                type="button"
-                                className="glass-btn secondary"
-                                style={{ display: 'flex', margin: '8px auto 0', fontSize: '12px' }}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setNovoForn((p) => ({
-                                    ...p,
-                                    aberto: true,
-                                    nome: p.nome || fornSearch.trim(),
-                                  }));
-                                  setShowFornDrop(false);
-                                }}
-                              >
-                                <UserPlus size={13} /> Cadastrar fornecedor
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          filteredForn.map((f) => (
-                            <div
-                              key={f.id}
-                              className="autocomplete-option"
-                              onClick={() => {
-                                set('fornecedor_id', f.id);
-                                set('fornecedor_nome', f.nome);
-                                setFornSearch(f.nome);
-                                setShowFornDrop(false);
-                              }}
-                              style={{
-                                padding: '10px 14px',
-                                cursor: 'pointer',
-                                fontSize: '13px',
-                                fontWeight: 600,
-                                color: 'hsl(var(--text-main))',
-                                borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                              }}
-                            >
-                              {f.nome}
-                              {f.fantasia && (
-                                <span
-                                  style={{
-                                    fontSize: '11px',
-                                    color: 'hsl(var(--text-muted))',
-                                    marginLeft: '8px',
-                                  }}
-                                >
-                                  ({f.fantasia})
-                                </span>
-                              )}
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  {formData.fornecedor_id && (
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        color: 'hsl(var(--brand))',
-                        marginTop: '4px',
-                        display: 'block',
-                      }}
-                    >
-                      ✓ Fornecedor selecionado
-                    </span>
-                  )}
-                  {!lockFin && !novoForn.aberto && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setNovoForn((p) => ({
-                          ...p,
-                          aberto: true,
-                          nome: p.nome || fornSearch.trim(),
-                        }))
-                      }
-                      style={{
-                        marginTop: '6px',
-                        background: 'none',
-                        border: 'none',
-                        padding: 0,
-                        cursor: 'pointer',
-                        color: 'hsl(var(--brand))',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      <UserPlus size={13} /> Cadastrar fornecedor
-                    </button>
-                  )}
-                  {!lockFin && novoForn.aberto && (
-                    <div
-                      style={{
-                        marginTop: '8px',
-                        padding: '12px',
-                        borderRadius: '12px',
-                        background: 'hsl(var(--bg-main))',
-                        border: '1px solid hsl(var(--border))',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                      }}
-                    >
-                      <span style={{ fontWeight: 700, fontSize: '12px' }}>Novo fornecedor</span>
-                      <input
-                        type="text"
-                        className="tauze-input"
-                        placeholder="Nome / Razão social *"
-                        value={novoForn.nome}
-                        onChange={(e) => setNovoForn((p) => ({ ...p, nome: e.target.value }))}
-                      />
-                      <div className="tauze-input-grid grid-col-2">
-                        <input
-                          type="text"
-                          className="tauze-input"
-                          placeholder="CNPJ/CPF (opcional)"
-                          value={novoForn.documento}
-                          onChange={(e) =>
-                            setNovoForn((p) => ({ ...p, documento: formatCpfCnpj(e.target.value) }))
-                          }
-                        />
-                        <input
-                          type="text"
-                          className="tauze-input"
-                          placeholder="Telefone (opcional)"
-                          value={novoForn.telefone}
-                          onChange={(e) => setNovoForn((p) => ({ ...p, telefone: e.target.value }))}
-                        />
-                      </div>
-                      <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                        O CPF/CNPJ é necessário para o Funrural e para o LCDPR.
-                      </span>
-                      {novoForn.documento.replace(/\D/g, '').length === 11 && (
-                        <label
-                          style={{
-                            display: 'flex',
-                            gap: '8px',
-                            alignItems: 'center',
-                            fontSize: '12px',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={novoForn.produtor !== false}
-                            onChange={(e) =>
-                              setNovoForn((p) => ({ ...p, produtor: e.target.checked }))
-                            }
-                          />
-                          Produtor rural pessoa física (a empresa retém o Funrural, se ligado na
-                          Configuração fiscal)
-                        </label>
-                      )}
-                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                        <button
-                          type="button"
-                          className="glass-btn secondary"
-                          style={{ fontSize: '12px' }}
-                          disabled={novoForn.salvando}
-                          onClick={() =>
-                            setNovoForn({
-                              aberto: false,
-                              nome: '',
-                              documento: '',
-                              telefone: '',
-                              salvando: false,
-                            })
-                          }
-                        >
-                          Cancelar
-                        </button>
-                        <button
-                          type="button"
-                          className="primary-btn"
-                          style={{ fontSize: '12px' }}
-                          disabled={novoForn.salvando}
-                          onClick={salvarNovoFornecedor}
-                        >
-                          {novoForn.salvando ? 'Salvando...' : 'Salvar fornecedor'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {!modoRapido && campoFornecedor}
 
                 {/* Data da Compra */}
-                <div className="tauze-field-group">
-                  <label className="tauze-label">
-                    <Calendar size={14} /> Data da Compra
-                  </label>
-                  <input
-                    type="date"
-                    className="tauze-input"
-                    value={formData.data_compra}
-                    max={todayISO()}
-                    disabled={lockFin}
-                    onChange={(e) => set('data_compra', e.target.value)}
-                  />
-                </div>
+                {!modoRapido && campoData}
 
                 {/* NF-e */}
                 <div className="tauze-field-group">
@@ -2029,7 +2400,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         marginLeft: 'auto',
                       }}
                     >
-                      <AlertTriangle size={12} /> GTA VENCIDA
+                      <AlertTriangle size={12} /> GTA vencida
                     </span>
                   )}
                 </div>
@@ -2144,15 +2515,14 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   <label className="tauze-label">
                     <DollarSign size={14} /> Comissão do Corretor (R$)
                   </label>
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="0,00"
                     min="0"
-                    step="0.01"
                     value={formData.comissao_corretor}
                     disabled={lockFin}
                     onChange={(e) => set('comissao_corretor', e.target.value)}
+                    casasMinimas={2}
                   />
                 </div>
               </div>
@@ -2218,40 +2588,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   </span>
                 </div>
                 <div className="tauze-input-grid grid-col-3">
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <ListOrdered size={14} /> Quantidade de Cabeças
-                    </label>
-                    <input
-                      type="number"
-                      className="tauze-input"
-                      placeholder="Ex: 120"
-                      min="1"
-                      step="1"
-                      value={formData.quantidade_cabecas}
-                      disabled={!!initialData}
-                      title={
-                        initialData
-                          ? 'A quantidade não pode ser alterada após o registro (os animais já foram cadastrados).'
-                          : undefined
-                      }
-                      onChange={(e) => set('quantidade_cabecas', e.target.value)}
-                    />
-                  </div>
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <Scale size={14} /> Peso Total Balança (kg)
-                    </label>
-                    <input
-                      type="number"
-                      className="tauze-input"
-                      placeholder="Ex: 54000"
-                      min="0"
-                      step="0.001"
-                      value={formData.peso_total_kg}
-                      onChange={(e) => set('peso_total_kg', e.target.value)}
-                    />
-                  </div>
+                  {!modoRapido && campoCabecas}
+                  {!modoRapido && campoPeso}
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <Scale size={14} /> Peso Médio (calculado)
@@ -2354,59 +2692,18 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   ))}
                 </div>
                 <div className="tauze-input-grid grid-col-2">
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <DollarSign size={14} /> Valor Total do Lote (R$)
-                    </label>
-                    <input
-                      type="number"
-                      className="tauze-input"
-                      placeholder="0,00"
-                      min="0"
-                      step="0.01"
-                      value={formData.valor_total}
-                      readOnly={formData.forma_negociacao !== 'TOTAL'}
-                      onChange={(e) => set('valor_total', e.target.value)}
-                    />
-                    {formData.forma_negociacao !== 'TOTAL' && (
-                      <p
-                        style={{
-                          fontSize: '11px',
-                          color: 'hsl(var(--text-muted))',
-                          marginTop: '4px',
-                        }}
-                      >
-                        {valorNegociado === null
-                          ? formData.forma_negociacao === 'CABECA'
-                            ? 'Calculado do preço × cabeças: informe os dois.'
-                            : 'Calculado do preço × peso de balança: informe os dois.'
-                          : 'Calculado do preço combinado. Para digitar o valor, escolha "Valor fechado".'}
-                      </p>
-                    )}
-                    {divergenciaValor && (
-                      <p style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px' }}>
-                        ⚠ Preço/@ × arrobas = R${' '}
-                        {divergenciaValor.esperado.toLocaleString('pt-BR', {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}{' '}
-                        ({(divergenciaValor.diffPct * 100).toFixed(0)}% de diferença). Confira os
-                        valores.
-                      </p>
-                    )}
-                  </div>
+                  {!modoRapido && campoValor}
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <DollarSign size={14} /> {PRECO_NEGOCIACAO_LABEL[formData.forma_negociacao]}
                     </label>
-                    <input
-                      type="number"
+                    <CampoNumero
                       className="tauze-input"
                       placeholder="Ex: 295,00"
                       min="0"
-                      step="0.01"
                       value={formData.preco_arroba}
                       onChange={(e) => set('preco_arroba', e.target.value)}
+                      casasMinimas={2}
                     />
                     {(formData.forma_negociacao === 'ARROBA' ||
                       formData.forma_negociacao === 'TOTAL') && (
@@ -2421,14 +2718,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     <label className="tauze-label">
                       <DollarSign size={14} /> Desconto Negociado (R$)
                     </label>
-                    <input
-                      type="number"
+                    <CampoNumero
                       className="tauze-input"
                       placeholder="0,00"
                       min="0"
-                      step="0.01"
                       value={formData.valor_desconto}
                       onChange={(e) => set('valor_desconto', e.target.value)}
+                      casasMinimas={2}
                     />
                   </div>
                   {!initialData?.id && (
@@ -2471,16 +2767,15 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         </select>
                       </div>
                       {formData.base_peso === 'ORIGEM_COM_QUEBRA' && (
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input"
                           style={{ marginTop: '8px' }}
                           placeholder="Quebra combinada (%) — ex.: 3"
                           min="0"
                           max="15"
-                          step="0.1"
                           value={formData.quebra_combinada_pct}
                           onChange={(e) => set('quebra_combinada_pct', e.target.value)}
+                          casas={1}
                         />
                       )}
                       <p
@@ -2723,42 +3018,32 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     {(formData.forma_pagamento === 'entrada_parcelas' ||
                       formData.forma_pagamento === 'prazo') && (
                       <>
-                        <div className="tauze-field-group">
-                          <label className="tauze-label">
-                            <Calendar size={14} /> 1º Vencimento
-                          </label>
-                          <input
-                            type="date"
-                            className="tauze-input"
-                            value={formData.data_primeiro_vencimento}
-                            onChange={(e) => set('data_primeiro_vencimento', e.target.value)}
-                          />
-                        </div>
+                        {!modoRapido && campoVencimento}
                         {formData.forma_pagamento === 'entrada_parcelas' && (
                           <>
                             <div className="tauze-field-group">
                               <label className="tauze-label">
                                 <DollarSign size={14} /> Valor da Entrada (R$)
                               </label>
-                              <input
-                                type="number"
+                              <CampoNumero
                                 className="tauze-input"
                                 placeholder="0,00"
                                 value={formData.valor_entrada}
                                 onChange={(e) => set('valor_entrada', e.target.value)}
+                                casasMinimas={2}
                               />
                             </div>
                             <div className="tauze-field-group">
                               <label className="tauze-label">
                                 <Hash size={14} /> Nº de Parcelas
                               </label>
-                              <input
-                                type="number"
+                              <CampoNumero
                                 className="tauze-input"
                                 min="1"
                                 max="120"
                                 value={formData.num_parcelas}
                                 onChange={(e) => set('num_parcelas', e.target.value)}
+                                casas={0}
                               />
                             </div>
                             <div className="tauze-field-group">
@@ -2823,182 +3108,23 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   className="tauze-input-grid grid-col-2"
                   style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
                 >
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <MapPin size={14} /> Fazenda de Destino
-                    </label>
-                    <select
-                      className="tauze-input"
-                      value={formData.fazenda_destino_id}
-                      onChange={(e) => {
-                        const f = fazendas.find((x) => x.id === e.target.value);
-                        set('fazenda_destino_id', e.target.value);
-                        set('fazenda_destino_nome', f?.nome || '');
-                        // Lote de outra fazenda deixa de valer (o banco moveria os animais para a fazenda do lote).
-                        const loteAtual = lotes.find((l) => l.id === formData.lote_destino_id);
-                        if (
-                          loteAtual &&
-                          e.target.value &&
-                          loteAtual.fazenda_id !== e.target.value
-                        ) {
-                          set('lote_destino_id', '');
-                          set('lote_destino_nome', '');
-                          setLoteSearch('');
-                        }
-                      }}
-                    >
-                      <option value="">Selecione a fazenda...</option>
-                      {fazendas.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.nome}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <Layers size={14} /> Lote / Pasto de Destino
-                    </label>
-                    <div style={{ position: 'relative' }}>
-                      <input
-                        className="tauze-input"
-                        type="text"
-                        placeholder="Buscar lote cadastrado..."
-                        value={loteSearch}
-                        onChange={(e) => {
-                          setLoteSearch(e.target.value);
-                          set('lote_destino_id', '');
-                          setShowLoteDrop(true);
-                        }}
-                        onFocus={() => setShowLoteDrop(true)}
-                        onBlur={() => setTimeout(() => setShowLoteDrop(false), 180)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') {
-                            setShowLoteDrop(false);
-                          }
-                        }}
-                        autoComplete="off"
-                        style={{ paddingRight: '36px' }}
-                      />
-                      <Search
-                        size={16}
-                        style={{
-                          position: 'absolute',
-                          right: '12px',
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          color: 'hsl(var(--text-muted))',
-                          pointerEvents: 'none',
-                        }}
-                      />
-                      {showLoteDrop && (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: 'calc(100% + 4px)',
-                            left: 0,
-                            width: '100%',
-                            maxHeight: '160px',
-                            overflowY: 'auto',
-                            background: 'hsl(var(--bg-card))',
-                            border: '1px solid hsl(var(--border))',
-                            borderRadius: '12px',
-                            zIndex: 999,
-                            boxShadow: '0 12px 40px rgba(0,0,0,0.2)',
-                          }}
-                        >
-                          {filteredLotes.length === 0 ? (
-                            <div
-                              style={{
-                                padding: '12px',
-                                color: 'hsl(var(--text-muted))',
-                                fontSize: '13px',
-                                textAlign: 'center',
-                              }}
-                            >
-                              Nenhum lote encontrado
-                            </div>
-                          ) : (
-                            filteredLotes.map((l) => (
-                              <div
-                                key={l.id}
-                                className="autocomplete-option"
-                                onClick={() => {
-                                  set('lote_destino_id', l.id);
-                                  set('lote_destino_nome', l.nome);
-                                  setLoteSearch(l.nome);
-                                  setShowLoteDrop(false);
-                                }}
-                                style={{
-                                  padding: '10px 14px',
-                                  cursor: 'pointer',
-                                  fontSize: '13px',
-                                  fontWeight: 600,
-                                  color: 'hsl(var(--text-main))',
-                                  borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                                }}
-                              >
-                                {l.nome}
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <Target size={14} /> Categoria Predominante
-                    </label>
-                    <select
-                      className="tauze-input"
-                      value={formData.categoria_predominante}
-                      onChange={(e) => {
-                        const cat = e.target.value;
-                        // Sugere a idade típica da categoria enquanto o usuário não digitou a dele.
-                        setFormData((prev) => {
-                          const sugeridaAntes = idadePadraoMeses(prev.categoria_predominante);
-                          const livre =
-                            prev.idade_media_meses === '' ||
-                            prev.idade_media_meses === String(sugeridaAntes ?? '');
-                          const nova = idadePadraoMeses(cat);
-                          return {
-                            ...prev,
-                            categoria_predominante: cat,
-                            idade_media_meses: livre
-                              ? nova === null
-                                ? ''
-                                : String(nova)
-                              : prev.idade_media_meses,
-                          };
-                        });
-                      }}
-                    >
-                      <option value="">Selecione...</option>
-                      <option value="Bezerro">Bezerro (0–12m)</option>
-                      <option value="Novilha">Novilha (13–24m)</option>
-                      <option value="Garrote">Garrote (13–24m)</option>
-                      <option value="Boi">Boi (25–36m)</option>
-                      <option value="Vaca">Vaca (&gt; 36m)</option>
-                      <option value="Touro">Touro (&gt; 36m)</option>
-                      <option value="Misto">Misto</option>
-                    </select>
-                  </div>
+                  {!modoRapido && campoFazenda}
+                  {!modoRapido && campoLote}
+                  {!modoRapido && campoCategoria}
                   {!initialData && (
                     <div className="tauze-field-group">
                       <label className="tauze-label" htmlFor="compra-idade-media">
                         <Calendar size={14} /> Idade média (meses)
                       </label>
-                      <input
+                      <CampoNumero
                         id="compra-idade-media"
-                        type="number"
                         className="tauze-input"
                         placeholder="Ex: 18"
                         min="1"
                         max="360"
-                        step="1"
                         value={formData.idade_media_meses}
                         onChange={(e) => set('idade_media_meses', e.target.value)}
+                        casas={0}
                       />
                       <p
                         style={{
@@ -3392,58 +3518,59 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         As fichas provisórias nascem com o sexo informado aqui (a soma precisa
                         fechar com as {formData.quantidade_cabecas || '—'} cabeças).
                       </p>
-                      <div className="tauze-input-grid grid-col-2">
-                        <div className="tauze-field-group">
-                          <label className="tauze-label">♂ Machos</label>
-                          <input
-                            type="number"
-                            className="tauze-input"
-                            min="0"
-                            step="1"
-                            placeholder="0"
-                            value={formData.qtd_machos}
-                            onChange={(e) => {
-                              const qtd = parseInt(formData.quantidade_cabecas) || 0;
-                              const m = Math.max(0, parseInt(e.target.value) || 0);
-                              set('qtd_machos', e.target.value);
-                              if (qtd > 0 && e.target.value !== '') {
-                                set('qtd_femeas', String(Math.max(0, qtd - m)));
-                              }
-                            }}
-                          />
+                      {!modoRapido && (
+                        <div className="tauze-input-grid grid-col-2">
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">♂ Machos</label>
+                            <input
+                              type="number"
+                              className="tauze-input"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              value={formData.qtd_machos}
+                              onChange={(e) => {
+                                const qtd = parseInt(formData.quantidade_cabecas) || 0;
+                                const m = Math.max(0, parseInt(e.target.value) || 0);
+                                set('qtd_machos', e.target.value);
+                                if (qtd > 0 && e.target.value !== '') {
+                                  set('qtd_femeas', String(Math.max(0, qtd - m)));
+                                }
+                              }}
+                            />
+                          </div>
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">♀ Fêmeas</label>
+                            <input
+                              type="number"
+                              className="tauze-input"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              value={formData.qtd_femeas}
+                              onChange={(e) => {
+                                const qtd = parseInt(formData.quantidade_cabecas) || 0;
+                                const f = Math.max(0, parseInt(e.target.value) || 0);
+                                set('qtd_femeas', e.target.value);
+                                if (qtd > 0 && e.target.value !== '') {
+                                  set('qtd_machos', String(Math.max(0, qtd - f)));
+                                }
+                              }}
+                            />
+                          </div>
                         </div>
-                        <div className="tauze-field-group">
-                          <label className="tauze-label">♀ Fêmeas</label>
-                          <input
-                            type="number"
-                            className="tauze-input"
-                            min="0"
-                            step="1"
-                            placeholder="0"
-                            value={formData.qtd_femeas}
-                            onChange={(e) => {
-                              const qtd = parseInt(formData.quantidade_cabecas) || 0;
-                              const f = Math.max(0, parseInt(e.target.value) || 0);
-                              set('qtd_femeas', e.target.value);
-                              if (qtd > 0 && e.target.value !== '') {
-                                set('qtd_machos', String(Math.max(0, qtd - f)));
-                              }
-                            }}
-                          />
-                        </div>
-                      </div>
+                      )}
                       {(parseInt(formData.qtd_machos) || 0) > 0 && (
                         <div className="tauze-field-group" style={{ marginTop: '12px' }}>
                           <label className="tauze-label">Dos machos, quantos são castrados?</label>
-                          <input
-                            type="number"
+                          <CampoNumero
                             className="tauze-input"
                             min="0"
                             max={formData.qtd_machos}
-                            step="1"
                             placeholder="0"
                             value={formData.qtd_castrados}
                             onChange={(e) => set('qtd_castrados', e.target.value)}
+                            casas={0}
                           />
                         </div>
                       )}
@@ -3531,8 +3658,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             fontSize: '11px',
                             fontWeight: 600,
                             color: 'hsl(220 30% 65%)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             marginBottom: '5px',
                             display: 'block',
                           }}
@@ -3555,22 +3680,20 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             fontSize: '11px',
                             fontWeight: 600,
                             color: 'hsl(220 30% 65%)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             marginBottom: '5px',
                             display: 'block',
                           }}
                         >
                           Número Inicial
                         </label>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input"
                           placeholder="1"
                           min="0"
                           style={{ fontSize: '13px' }}
                           value={seqConfig.numInicial}
                           onChange={(e) => setSeq('numInicial', parseInt(e.target.value) || 1)}
+                          casas={0}
                         />
                       </div>
                       <div className="tauze-field-group">
@@ -3579,8 +3702,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             fontSize: '11px',
                             fontWeight: 600,
                             color: 'hsl(220 30% 65%)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             marginBottom: '5px',
                             display: 'block',
                           }}
@@ -3605,8 +3726,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             fontSize: '11px',
                             fontWeight: 600,
                             color: 'hsl(220 30% 65%)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             marginBottom: '5px',
                             display: 'block',
                           }}
@@ -3674,7 +3793,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 600,
                                 color: 'hsl(220 30% 65%)',
-                                textTransform: 'uppercase',
                                 marginBottom: '4px',
                                 display: 'block',
                               }}
@@ -3695,21 +3813,20 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 600,
                                 color: 'hsl(220 30% 65%)',
-                                textTransform: 'uppercase',
                                 marginBottom: '4px',
                                 display: 'block',
                               }}
                             >
                               Nº Inicial Sequência
                             </label>
-                            <input
-                              type="number"
+                            <CampoNumero
                               className="tauze-input"
                               style={{ fontSize: '12px', padding: '6px 8px' }}
                               value={seqConfig.rfidNumInicial}
                               onChange={(e) =>
                                 setSeq('rfidNumInicial', parseInt(e.target.value) || 1)
                               }
+                              casas={0}
                             />
                           </div>
                           <div className="tauze-field-group">
@@ -3718,7 +3835,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                 fontSize: '10px',
                                 fontWeight: 600,
                                 color: 'hsl(220 30% 65%)',
-                                textTransform: 'uppercase',
                                 marginBottom: '4px',
                                 display: 'block',
                               }}
@@ -3812,8 +3928,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             fontSize: '11px',
                             fontWeight: 600,
                             color: 'hsl(220 30% 65%)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             marginBottom: '5px',
                             display: 'block',
                           }}
@@ -3863,16 +3977,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             fontSize: '11px',
                             fontWeight: 600,
                             color: 'hsl(220 30% 65%)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.06em',
                             marginBottom: '5px',
                             display: 'block',
                           }}
                         >
                           Peso Padrão (kg)
                         </label>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input"
                           placeholder={
                             pesoMedio ? `${pesoMedio.toFixed(1)} (médio calculado)` : 'Ex: 350'
@@ -3948,14 +4059,14 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           alignItems: 'center',
                         }}
                       >
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input"
                           placeholder="Peso único (kg)"
                           min="0"
                           style={{ fontSize: '12px', width: '150px' }}
                           value={massWeightInput}
                           onChange={(e) => setMassWeightInput(e.target.value)}
+                          casas={2}
                         />
                         <button
                           type="button"
@@ -4142,8 +4253,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                   fontWeight: 700,
                                   color: 'hsl(var(--text-muted))',
                                   fontSize: '10px',
-                                  textTransform: 'uppercase',
-                                  letterSpacing: '0.05em',
                                 }}
                               >
                                 {h}
@@ -4235,8 +4344,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                                 />
                               </td>
                               <td style={{ padding: '4px', width: '90px' }}>
-                                <input
-                                  type="number"
+                                <CampoNumero
                                   className="tauze-input"
                                   placeholder="0.0"
                                   style={{ fontSize: '12px' }}

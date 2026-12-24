@@ -248,7 +248,6 @@ export const ChargeForm: React.FC<ChargeFormProps> = ({
                 fontSize: '11px',
                 color: 'hsl(var(--text-muted))',
                 fontWeight: 800,
-                textTransform: 'uppercase',
               }}
             >
               Valor Líquido da Fatura

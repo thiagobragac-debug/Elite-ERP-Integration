@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -200,7 +201,9 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
               {item.descricao}
             </div>
           ))}
-          {dayData.length > 2 && <div className="more-count">+{dayData.length - 2} itens</div>}
+          {dayData.length > 2 && (
+            <div className="more-count">+{quantos(dayData.length - 2, 'item', 'itens')}</div>
+          )}
         </div>
       </div>
     );
@@ -365,7 +368,6 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
           font-size: 20px;
           font-weight: 800;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
           letter-spacing: -0.02em;
           min-width: 200px;
           text-align: center;
@@ -539,7 +541,6 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
         }
 
         .dashboard-card .value {

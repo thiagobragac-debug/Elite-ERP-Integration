@@ -92,7 +92,7 @@ describe('AuditManagement', () => {
   it('renders headers and new inventory button', () => {
     renderComponent();
     expect(screen.getAllByText('Inventário & Auditoria').length).toBeGreaterThan(0);
-    expect(screen.getByText('NOVO INVENTÁRIO')).toBeInTheDocument();
+    expect(screen.getByText('Novo inventário')).toBeInTheDocument();
   });
 
   it('renders stats correctly', () => {

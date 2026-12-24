@@ -1,3 +1,4 @@
+import { concordar } from '../lib/concordar';
 /**
  * Leitura da dose digitada, com as mesmas regras do servidor (fn_dose_normaliza e fn_dose_para_estoque): serve para
  * mostrar na tela, antes de salvar, o que será aplicado por animal e quanto sai do estoque.
@@ -95,7 +96,9 @@ export const resumoDaDose = (
   }
   const semPeso = pesos.filter((p) => !(Number(p) > 0)).length;
   if (semPeso > 0) {
-    return `Dose por peso, mas ${semPeso} animal(is) sem peso registrado: pese antes de aplicar.`;
+    return concordar(
+      `Dose por peso, mas ${semPeso} animal(is) sem peso registrado: pese antes de aplicar.`
+    );
   }
   const { porKg } = d;
   const doses = pesos.map((p) => (d.valor * Number(p)) / porKg);

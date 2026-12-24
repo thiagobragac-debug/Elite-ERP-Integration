@@ -42,7 +42,6 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
         position: 'fixed',
         inset: 0,
         background: 'rgba(15, 23, 42, 0.4)',
-        backdropFilter: 'blur(4px)',
         zIndex: 10000,
       }}
     >
@@ -126,7 +125,6 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '16px',
               }}
             >
@@ -150,7 +148,6 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    textTransform: 'uppercase',
                   }}
                   onClick={() => setFilters({ ...filters, status })}
                 >
@@ -171,7 +168,6 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '16px',
               }}
             >
@@ -223,7 +219,6 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '16px',
               }}
             >
@@ -269,7 +264,7 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
             }}
             onClick={handleClear}
           >
-            LIMPAR
+            Limpar
           </button>
           <button
             type="button"
@@ -286,7 +281,7 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
             }}
             onClick={onClose}
           >
-            APLICAR FILTROS
+            Aplicar filtros
           </button>
         </div>
       </motion.div>

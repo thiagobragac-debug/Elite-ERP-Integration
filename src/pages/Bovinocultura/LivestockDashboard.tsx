@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import {
   Beef,
@@ -354,11 +355,11 @@ export const LivestockDashboard: React.FC = () => {
             }}
           >
             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-            SINCRONIZAR
+            Sincronizar
           </button>
           <button className="primary-btn" onClick={() => navigate('/bovinocultura/animal')}>
             <Plus size={18} />
-            GERENCIAR REBANHO
+            Gerenciar rebanho
           </button>
         </div>
       </header>
@@ -426,9 +427,9 @@ export const LivestockDashboard: React.FC = () => {
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
-                      <th style={{ padding: '8px 0' }}>BRINCO</th>
-                      <th>MANEJO</th>
-                      <th style={{ textAlign: 'right' }}>LIVRE A PARTIR DE</th>
+                      <th style={{ padding: '8px 0' }}>Brinco</th>
+                      <th>Manejo</th>
+                      <th style={{ textAlign: 'right' }}>Livre a partir de</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -461,7 +462,7 @@ export const LivestockDashboard: React.FC = () => {
               }}
             >
               <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
-                ABRIR SANIDADE
+                Abrir sanidade
               </button>
             </div>
           </div>
@@ -562,7 +563,9 @@ export const LivestockDashboard: React.FC = () => {
                   custeioErro
                     ? 'Cálculo indisponível no momento'
                     : custoCabecaDia !== null
-                      ? `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
+                      ? concordar(
+                          `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
+                        )
                       : 'Lotes com animais e pesagem de entrada'
                 }
                 change={
@@ -586,7 +589,7 @@ export const LivestockDashboard: React.FC = () => {
                 isEmpty={custoJanela?.custo_arroba_produzida == null}
                 subtitle={
                   custoJanela
-                    ? `${custoJanela.animais_com_pesagem} animais pesados · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
+                    ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
                     : 'Pesagens dos últimos 90 dias'
                 }
                 change="Custos do período + custo fixo ÷ @ ganhas nas pesagens"
@@ -794,7 +797,7 @@ export const LivestockDashboard: React.FC = () => {
               })()}
             </div>
             <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
-              VER AGENDA COMPLETA
+              Ver agenda completa
             </button>
           </div>
 
@@ -821,7 +824,9 @@ export const LivestockDashboard: React.FC = () => {
               >
                 <span className="m-label">Autonomia Silo</span>
                 <span className="m-value">
-                  {silo?.dias !== null && silo?.dias !== undefined ? `${silo.dias} dias` : '---'}
+                  {silo?.dias !== null && silo?.dias !== undefined
+                    ? quantos(silo.dias, 'dia', 'dias')
+                    : '---'}
                 </span>
                 <div
                   className={`m-trend ${
@@ -855,7 +860,7 @@ export const LivestockDashboard: React.FC = () => {
                           ? 'Sem estoque de ração em kg'
                           : 'Sem consumo registrado'}
                   {silo && silo.produtos_sem_conversao > 0
-                    ? ` · ${silo.produtos_sem_conversao} insumo(s) fora de kg`
+                    ? concordar(` · ${silo.produtos_sem_conversao} insumo(s) fora de kg`)
                     : ''}
                 </div>
               </div>

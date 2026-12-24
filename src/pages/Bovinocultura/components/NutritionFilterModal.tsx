@@ -342,10 +342,10 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
         {/* Rodap\u00e9 */}
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button className="primary-btn" style={{ flex: 1 }} onClick={onClose}>
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

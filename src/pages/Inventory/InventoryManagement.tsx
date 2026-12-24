@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useNavigate } from 'react-router-dom';
@@ -709,7 +710,7 @@ export const InventoryManagement: React.FC = () => {
     }
     if (!canCreate && !selectedProduct) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para cadastrar um novo produto. No modo Visão Global, a fazenda deve ser definida.'
+        '⚠️ Selecione uma unidade específica para cadastrar um novo produto. Em “Todas as fazendas”, a fazenda deve ser definida.'
       );
       return;
     }
@@ -1050,7 +1051,7 @@ export const InventoryManagement: React.FC = () => {
     {
       rota: '/estoque/lotes?faixa=ate30',
       label: 'Maturidade (30d)',
-      value: dashboardData ? `${dashboardData.itens_maturidade} itens` : '---',
+      value: dashboardData ? quantos(dashboardData.itens_maturidade, 'item', 'itens') : '---',
       icon: FlaskConical,
       color: '#f59e0b',
       progress:
@@ -1142,7 +1143,6 @@ export const InventoryManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.tipo === 'servico' ? 'Serviço' : item.marca || 'Sem Marca'}
@@ -1166,7 +1166,6 @@ export const InventoryManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.tipo === 'servico' ? 'Mão de Obra / Execução' : 'Estoque Físico'}
@@ -1291,10 +1290,7 @@ export const InventoryManagement: React.FC = () => {
                   currency: 'BRL',
                 })}
               </span>
-              <span
-                className="sub-meta"
-                style={{ fontSize: '9px', textTransform: 'uppercase', color: '#94a3b8' }}
-              >
+              <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8' }}>
                 Por {item.unidade || 'un'}
               </span>
             </div>
@@ -1314,10 +1310,7 @@ export const InventoryManagement: React.FC = () => {
             <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
               {totalValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
             </span>
-            <span
-              className="sub-meta"
-              style={{ fontSize: '9px', textTransform: 'uppercase', color: '#94a3b8' }}
-            >
+            <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8' }}>
               {Number(item.custo_medio || 0).toLocaleString('pt-BR', {
                 style: 'currency',
                 currency: 'BRL',
@@ -1377,7 +1370,7 @@ export const InventoryManagement: React.FC = () => {
               onClick={() => {
                 if (!activeFarmId || isGlobalMode) {
                   toast.error(
-                    '⚠️ Selecione uma unidade/fazenda específica no menu superior para lançar movimentações. Não é possível movimentar no modo Visão Global.'
+                    '⚠️ Selecione uma unidade/fazenda específica no alto do menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
                   );
                   return;
                 }
@@ -1385,11 +1378,11 @@ export const InventoryManagement: React.FC = () => {
               }}
             >
               <ArrowRightLeft size={18} />
-              MOVIMENTAÇÃO
+              Movimentação
             </button>
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO ITEM
+              Novo item
             </button>
           </div>
         )}
@@ -1708,7 +1701,7 @@ export const InventoryManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO ITEM</span>
+                    <span>Novo item</span>
                   </button>
                 )}
               </div>
@@ -1960,7 +1953,7 @@ export const InventoryManagement: React.FC = () => {
             {podeEscrever && (
               <button className="add-product-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
-                <span>NOVO ITEM</span>
+                <span>Novo item</span>
               </button>
             )}
           </motion.div>
@@ -1987,7 +1980,8 @@ export const InventoryManagement: React.FC = () => {
               Anterior
             </button>
             <span style={{ fontSize: '12px', fontWeight: 700 }}>
-              Página {page} de {Math.max(1, Math.ceil(totalCount / pageSize))} · {totalCount} itens
+              Página {page} de {Math.max(1, Math.ceil(totalCount / pageSize))} ·{' '}
+              {quantos(totalCount, 'item', 'itens')}
             </span>
             <button
               className="icon-btn-secondary"
@@ -2206,7 +2200,7 @@ export const InventoryManagement: React.FC = () => {
           color: white;
         }
 
-        .tauze-label { display: block; font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .tauze-label { display: block; font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 8px;}
         .tauze-input { width: 100%; padding: 12px 16px; border-radius: 12px; border: 1px solid hsl(var(--border)); font-size: 14px; transition: 0.2s; background: hsl(var(--bg-main)); color: #1e293b; font-weight: 600; }
         .tauze-input:focus { border-color: #3b82f6; background: hsl(var(--bg-card)); outline: none; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1); }
 

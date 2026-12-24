@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { createPortal } from 'react-dom';
@@ -218,7 +219,9 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
       }
 
       toast.success(
-        `Lote ativado com sucesso. ${result.activated ?? selectedIds.length} animal(is) vinculado(s).`
+        concordar(
+          `Lote ativado com sucesso. ${result.activated ?? selectedIds.length} animal(is) vinculado(s).`
+        )
       );
       onSuccess();
     } catch (err: any) {
@@ -373,8 +376,6 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                         fontSize: 9,
                         fontWeight: 800,
                         color: active ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.04em',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -428,8 +429,6 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                         fontSize: 10,
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                         display: 'flex',
                         alignItems: 'center',
                         gap: 6,
@@ -714,8 +713,8 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                       }}
                     >
                       {selectedIds.length === filteredAnimals.length
-                        ? 'DESMARCAR TODOS'
-                        : 'MARCAR TODOS'}
+                        ? 'Desmarcar todos'
+                        : 'Marcar todos'}
                     </button>
                   </div>
 
@@ -747,8 +746,8 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                       }}
                     >
                       <AlertTriangle size={14} />
-                      Você selecionou {selectedIds.length} animais, mas a NF prevê {qtdRecebida}{' '}
-                      cabeças.
+                      Você selecionou {quantos(selectedIds.length, 'animal', 'animais')}, mas a NF
+                      prevê {qtdRecebida} cabeças.
                     </div>
                   )}
 
@@ -861,7 +860,10 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                         label: 'Data de Recebimento',
                         value: new Date(dataRecebimento).toLocaleDateString('pt-BR'),
                       },
-                      { label: 'Animais a Vincular', value: `${selectedIds.length} cabeças` },
+                      {
+                        label: 'Animais a Vincular',
+                        value: quantos(selectedIds.length, 'cabeça', 'cabeças'),
+                      },
                       {
                         label: 'Peso Médio de Entrada',
                         value: skipPesagem ? 'Não registrado (pular)' : `${pesoMedio} kg`,
@@ -923,7 +925,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
               onClick={() => setStep((s) => s - 1)}
               disabled={submitting}
             >
-              <ChevronLeft size={16} /> VOLTAR
+              <ChevronLeft size={16} /> Voltar
             </button>
           )}
           {step < 4 ? (
@@ -945,11 +947,11 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
               {submitting ? (
                 <>
                   <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} />{' '}
-                  PROCESSANDO...
+                  Processando...
                 </>
               ) : (
                 <>
-                  <CheckCircle2 size={16} /> CONFIRMAR RECEBIMENTO
+                  <CheckCircle2 size={16} /> Confirmar recebimento
                 </>
               )}
             </button>

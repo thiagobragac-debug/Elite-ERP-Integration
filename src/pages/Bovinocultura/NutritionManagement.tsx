@@ -1,3 +1,5 @@
+import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -153,7 +155,16 @@ export const NutritionManagement: React.FC = () => {
   };
   const [isModalOpen, setIsModalOpen] = useState(false);
   // ?lancar=1: quem vem do Cocho do Modo Campo já chega com o lançamento aberto
-  const [isFeedModalOpen, setIsFeedModalOpen] = useState(() => searchParams.get('lancar') === '1');
+  const pediuTrato = searchParams.get('lancar') === '1';
+  const [isFeedModalOpen, setIsFeedModalOpen] = useState(pediuTrato);
+  // o atalho do menu também vale com esta tela já aberta
+  const [pedidoVisto, setPedidoVisto] = useState(pediuTrato);
+  if (pediuTrato !== pedidoVisto) {
+    setPedidoVisto(pediuTrato);
+    if (pediuTrato) {
+      setIsFeedModalOpen(true);
+    }
+  }
   // usado uma vez: fica fora do endereço para recarregar ou voltar não reabrirem o formulário
   useEffect(() => {
     if (searchParams.has('lancar')) {
@@ -375,7 +386,9 @@ export const NutritionManagement: React.FC = () => {
       );
       if (!result?.duplicado && result?.aviso_duplicado?.length) {
         toast(
-          `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`,
+          concordar(
+            `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`
+          ),
           { duration: 9000 }
         );
       }
@@ -500,7 +513,9 @@ export const NutritionManagement: React.FC = () => {
       // Dieta em uso — oferecer Arquivar como alternativa segura
       const shouldArchive = await confirm({
         title: 'Dieta em uso',
-        description: `Esta dieta possui lançamentos de trato vinculados (${tratoCount} registro(s)). Excluí-la quebraria o histórico nutricional. Deseja arquivá-la (fica inativa mas preserva o histórico)?`,
+        description: concordar(
+          `Esta dieta possui lançamentos de trato vinculados (${tratoCount} registro(s)). Excluí-la quebraria o histórico nutricional. Deseja arquivá-la (fica inativa mas preserva o histórico)?`
+        ),
         confirmText: 'Arquivar dieta',
         cancelText: 'Cancelar',
         variant: 'danger',
@@ -928,9 +943,7 @@ export const NutritionManagement: React.FC = () => {
               gap: '4px',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#64748b',
-              textTransform: 'uppercase',
             }}
           >
             <Wheat size={12} color="#10b981" />
@@ -1100,7 +1113,7 @@ export const NutritionManagement: React.FC = () => {
           </span>
           <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
             {item.lotes
-              ? `Lote${item.animais_count > 1 ? ` · ${item.animais_count} animais` : ''}`
+              ? `Lote${item.animais_count > 1 ? ` · ${quantos(item.animais_count, 'animal', 'animais')}` : ''}`
               : item.animais
                 ? `${item.animais.raca || 'Animal'}`
                 : ''}
@@ -1227,28 +1240,33 @@ export const NutritionManagement: React.FC = () => {
         <div className="page-actions">
           {podeEscrever && (
             <button className="glass-btn secondary" onClick={() => setLimitesAbertos(true)}>
-              LIMITES
+              Limites
             </button>
           )}
           <button className="glass-btn secondary" onClick={() => setIsSimulatorOpen(true)}>
             <Scale size={18} />
-            SIMULADOR
+            Simulador
           </button>
 
           {podeEscrever && (
             <button className="glass-btn secondary" onClick={() => setIsFeedModalOpen(true)}>
               <Wheat size={18} />
-              LANÇAR TRATO
+              Lançar trato
             </button>
           )}
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA DIETA
+              Nova dieta
             </button>
           )}
         </div>
       </header>
+
+      <DicaDePrimeiraVisita tela="trato">
+        Lance os quilos fornecidos por lote: o estoque dos ingredientes baixa junto e o custo vai
+        para os animais.
+      </DicaDePrimeiraVisita>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1548,7 +1566,7 @@ export const NutritionManagement: React.FC = () => {
               <span
                 style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', paddingBottom: '10px' }}
               >
-                {tratosTotal.toLocaleString('pt-BR')} trato(s) no período
+                {concordar(`${tratosTotal.toLocaleString('pt-BR')} trato(s) no período`)}
               </span>
             </div>
             <ModernTable

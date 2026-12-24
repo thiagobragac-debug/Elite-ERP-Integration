@@ -222,9 +222,7 @@ describe('ProcessarLoteModal', () => {
         p_user_id: 'user-1',
       })
     );
-    expect(mockToastSuccess).toHaveBeenCalledWith(
-      expect.stringContaining('2 animal(is) vinculado(s)')
-    );
+    expect(mockToastSuccess).toHaveBeenCalledWith(expect.stringContaining('2 animais vinculados'));
   });
 
   it('envia o peso médio informado quando a pesagem não é pulada', async () => {

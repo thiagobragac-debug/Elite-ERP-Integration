@@ -13,7 +13,7 @@ import {
   precacheAndRoute,
 } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { NetworkFirst, CacheFirst, StaleWhileRevalidate, NetworkOnly } from 'workbox-strategies';
+import { CacheFirst, StaleWhileRevalidate, NetworkOnly } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { ExpirationPlugin } from 'workbox-expiration';
 
@@ -41,22 +41,12 @@ clientsClaim();
 // Workbox Caching Strategies
 // ===========================
 
-// API calls - Network First with fallback to cache
+// Dados do sistema nunca saem da memória do navegador (UX-05): ela devolvia saldo e estoque de minutos
+// atrás como se fossem de agora, e valia para quem entrasse depois no mesmo aparelho. Sem sinal, quem
+// mostra a última cópia é o próprio app, com a data dela (offlineCache).
 registerRoute(
   ({ url }) => url.hostname.includes('supabase.co') && url.pathname.includes('/rest/'),
-  new NetworkFirst({
-    cacheName: 'supabase-api',
-    plugins: [
-      new CacheableResponsePlugin({
-        statuses: [0, 200],
-      }),
-      new ExpirationPlugin({
-        maxEntries: 100,
-        maxAgeSeconds: 5 * 60, // 5 minutes
-      }),
-    ],
-    networkTimeoutSeconds: 10,
-  })
+  new NetworkOnly()
 );
 
 // Auth endpoints - Network Only (never cache)
@@ -286,7 +276,9 @@ self.addEventListener('install', () => {
   console.log('[SW] Service worker installed');
 });
 
-self.addEventListener('activate', () => {
+self.addEventListener('activate', (event) => {
+  // o que versões antigas guardaram da API
+  event.waitUntil(caches.delete('supabase-api'));
   console.log('[SW] Service worker activated');
 });
 

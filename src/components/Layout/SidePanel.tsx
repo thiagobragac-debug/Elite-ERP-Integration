@@ -9,6 +9,7 @@ import {
   PainelContexto,
   rascunhoDoPainel,
   registrarPainel,
+  useOfertaDeRascunho,
 } from './painelContexto';
 
 /** Digitar numa busca ou escolher um arquivo de filtro não é alterar o formulário. */
@@ -75,6 +76,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const [id] = useState(() => Symbol('painel'));
+  const oferta = useOfertaDeRascunho(id);
   const [perguntando, setPerguntando] = useState(false);
   const focoAntesRef = useRef<HTMLElement | null>(null);
   // Ref, e não estado: marcar cada tecla não pode redesenhar o formulário inteiro.
@@ -263,7 +265,6 @@ export const SidePanel: React.FC<SidePanelProps> = ({
         right: 0,
         bottom: 0,
         backgroundColor: 'rgba(5, 8, 15, 0.6)',
-        backdropFilter: 'blur(5px)',
         zIndex: 9999,
         display: 'flex',
         justifyContent: 'flex-end',
@@ -417,6 +418,29 @@ export const SidePanel: React.FC<SidePanelProps> = ({
               }
             }}
           >
+            {oferta && (
+              <div role="region" aria-label="Rascunho encontrado" className="tauze-rascunho">
+                <p>
+                  Você começou este lançamento {oferta.quando} e não salvou.
+                  {rascunhoDoPainel(id)?.semItens ? ' A lista de itens não foi guardada.' : ''}
+                </p>
+                <div>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => {
+                      oferta.continuar();
+                      marcarAlterado();
+                    }}
+                  >
+                    Continuar de onde parei
+                  </button>
+                  <button type="button" className="secondary-btn" onClick={oferta.comecarDoZero}>
+                    Começar do zero
+                  </button>
+                </div>
+              </div>
+            )}
             <fieldset
               disabled={isReadOnly}
               style={{ border: 'none', padding: 0, margin: 0, display: 'contents' }}

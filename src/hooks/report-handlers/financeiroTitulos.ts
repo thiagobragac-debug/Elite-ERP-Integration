@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { comFalhas } from './base';
@@ -209,7 +210,7 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           value: emAberto > 0 ? fmt(emAberto) : '---',
           color: pagar ? '#6366f1' : '#10b981',
           progress: emAberto > 0 ? 100 : 0,
-          change: `${r.em_aberto_qtd || 0} título(s)`,
+          change: concordar(`${r.em_aberto_qtd || 0} título(s)`),
           periodLabel: 'Total em aberto',
           trend: 'neutral' as const,
         },
@@ -220,7 +221,8 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           value: vencido > 0 ? fmt(vencido) : '---',
           color: '#ef4444',
           progress: emAberto > 0 ? Math.min(100, (vencido / emAberto) * 100) : 0,
-          change: r.vencido_qtd > 0 ? `${r.vencido_qtd} título(s) vencido(s)` : 'Nada vencido',
+          change:
+            r.vencido_qtd > 0 ? concordar(`${r.vencido_qtd} título(s) vencido(s)`) : 'Nada vencido',
           periodLabel: 'Até hoje',
           trend: r.vencido_qtd > 0 ? ('down' as const) : ('neutral' as const),
         },
@@ -244,7 +246,7 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           value: baixadoMes > 0 ? fmt(baixadoMes) : '---',
           color: '#3b82f6',
           progress: baixadoMes > 0 ? 100 : 0,
-          change: `${r.baixado_mes_qtd || 0} baixa(s) no mês`,
+          change: concordar(`${r.baixado_mes_qtd || 0} baixa(s) no mês`),
           periodLabel: 'Mês atual',
           trend: baixadoMes > 0 ? ('up' as const) : ('neutral' as const),
         },

@@ -17,7 +17,9 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
   setFilters,
   modules,
 }) => {
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const severityOptions = [
     { id: 'low', label: 'Baixa (Insert)', color: '#10b981' },
@@ -40,7 +42,9 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
     <div
       className="tauze-sidebar-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
       }}
     >
       <motion.div
@@ -198,14 +202,14 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#3b82f6' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

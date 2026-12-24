@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 /**
  * AssignToPastoForm.tsx
@@ -444,8 +445,6 @@ function CapacityBarUa({
             fontSize: '11px',
             fontWeight: 700,
             color: 'hsl(var(--text-muted))',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
@@ -688,7 +687,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
     if (carencia.ativa) {
       setDestBloqueio('carencia');
       setDestBloqueioMsg(
-        `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação.`
+        concordar(
+          `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação.`
+        )
       );
       return;
     }
@@ -833,7 +834,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       await guardarNoAparelho('mover_pasto_animais', {
         tenantId: activeTenantId,
         chave: payload.chave,
-        label: `Animais para o pasto ${selectedPasto?.nome ?? ''} · ${selectedIds.length} animal(is)`,
+        label: concordar(
+          `Animais para o pasto ${selectedPasto?.nome ?? ''} · ${selectedIds.length} animal(is)`
+        ),
         payload,
         sentOnce: true,
         motivo: motivoErro,
@@ -1195,7 +1198,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   onClick={() => setShowFilters((s) => !s)}
                   disabled={animals.length === 0}
                 >
-                  <Filter size={11} /> FILTROS
+                  <Filter size={11} /> Filtros
                   {filterSexo || filterCategoria || searchTerm ? ' \u25cf' : ''}
                 </button>
                 <button
@@ -1205,8 +1208,8 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   disabled={filteredAnimals.length === 0}
                 >
                   {selectedIds.length === filteredAnimals.length && filteredAnimals.length > 0
-                    ? 'DESMARCAR TODOS'
-                    : 'MARCAR TODOS'}
+                    ? 'Desmarcar todos'
+                    : 'Marcar todos'}
                 </button>
               </div>
             </div>

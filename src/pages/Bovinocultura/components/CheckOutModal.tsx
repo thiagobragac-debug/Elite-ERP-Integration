@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Beef,
@@ -118,9 +119,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         }
         if (c.bloqueados > 0) {
           setBloqueioCarencia(
-            `${c.bloqueados} animal(is) do lote estão em carência de abate${
-              c.liberacao ? ` (liberação em ${c.liberacao.split('-').reverse().join('/')})` : ''
-            }. Aguarde a liberação ou escolha outro destino.`
+            concordar(
+              `${c.bloqueados} animal(is) do lote estão em carência de abate${
+                c.liberacao ? ` (liberação em ${c.liberacao.split('-').reverse().join('/')})` : ''
+              }. Aguarde a liberação ou escolha outro destino.`
+            )
           );
           return;
         }
@@ -136,7 +139,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           .or('status.ilike.ativo,status.ilike.quarentena');
         if (count) {
           toast(
-            `O lote ainda tem ${count} animal(is): monte o romaneio antes de encerrar o curral.`,
+            concordar(
+              `O lote ainda tem ${count} animal(is): monte o romaneio antes de encerrar o curral.`
+            ),
             { icon: '🚚', duration: 8000 }
           );
           onClose();
@@ -279,7 +284,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           label: 'Cabeças',
           value: `${cabecasDe(selectedPen) || '—'}${cabecasEstimadas ? ' (estimado)' : ''}`,
         },
-        { Icon: Clock, label: 'DOF', value: `${getDOF(selectedPen)} dias` },
+        { Icon: Clock, label: 'DOF', value: quantos(getDOF(selectedPen), 'dia', 'dias') },
         {
           Icon: Scale,
           label: 'Peso Ent.',
@@ -348,8 +353,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     fontSize: 11,
                     fontWeight: 700,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.06em',
                     marginBottom: 10,
                   }}
                 >
@@ -477,8 +480,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     fontSize: 11,
                     fontWeight: 700,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.06em',
                     marginBottom: 10,
                   }}
                 >
@@ -538,8 +539,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                           fontSize: 9,
                           fontWeight: 800,
                           opacity: 0.75,
-                          letterSpacing: '0.1em',
-                          textTransform: 'uppercase',
                         }}
                       >
                         Curral Selecionado
@@ -577,8 +576,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               fontSize: 10,
                               fontWeight: 700,
                               color: 'hsl(var(--text-muted))',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.04em',
                               marginBottom: 3,
                             }}
                           >
@@ -626,7 +623,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 <Target size={18} />
                 <div>
                   <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.65 }}>
-                    FINALIZANDO CICLO
+                    Finalizando ciclo
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 800 }}>
                     {[selectedPen?.nome_curral, selectedPen?.lotes?.nome || 'Sem lote'].join(' • ')}
@@ -754,9 +751,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                       fontSize: 11,
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       marginBottom: 12,
-                      letterSpacing: '0.05em',
                     }}
                   >
                     Resumo do Fechamento
@@ -938,7 +933,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               marginBottom: 4,
                             }}
                           >
-                            GMD REALIZADO
+                            GMD realizado
                           </div>
                           <div
                             style={{
@@ -975,7 +970,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               marginBottom: 4,
                             }}
                           >
-                            ARROBAS PRODUZIDAS
+                            Arrobas produzidas
                           </div>
                           <div
                             style={{
@@ -1073,7 +1068,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                                   color: 'hsl(var(--text-muted))',
                                 }}
                               >
-                                MARGEM DO LOTE
+                                Margem do lote
                               </div>
                               <strong>
                                 {previa.resultado_pendente_acerto

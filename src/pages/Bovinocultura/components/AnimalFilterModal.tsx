@@ -369,10 +369,10 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button className="primary-btn" style={{ flex: 1 }} onClick={onClose}>
-            FILTRAR REBANHO
+            Filtrar rebanho
           </button>
         </div>
       </motion.div>
@@ -449,8 +449,6 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
           font-size: 11px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .tauze-range-slider {

@@ -2,6 +2,7 @@
  * Hook for handling payment mutations (create, update, delete)
  */
 
+import { quantos } from '../../../lib/concordar';
 import { useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
@@ -46,7 +47,9 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
           { icon: '⚠️', duration: 8000 }
         );
       } else if (resultado.parcelasCriadas) {
-        toast.success(`${resultado.parcelasCriadas} parcelas lançadas com sucesso!`);
+        toast.success(
+          `${quantos(resultado.parcelasCriadas, 'parcela lançada', 'parcelas lançadas')} com sucesso!`
+        );
       } else {
         toast.success('Título salvo com sucesso!');
       }
@@ -77,7 +80,7 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
   const handleSubmit = async (formData: TituloFormData) => {
     if (!canCreate && !selectedBill) {
       throw new Error(
-        'Selecione uma unidade específica para registrar uma nova conta. No modo Visão Global, a fazenda devedora deve ser definida.'
+        'Selecione uma unidade específica para registrar uma nova conta. Em “Todas as fazendas”, a fazenda devedora deve ser definida.'
       );
     }
     await saveMutation.mutateAsync(formData);

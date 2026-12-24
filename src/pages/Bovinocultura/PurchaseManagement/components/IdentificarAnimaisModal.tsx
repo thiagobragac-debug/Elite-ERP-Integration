@@ -1,3 +1,4 @@
+import { concordar } from '../../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Tag } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -124,7 +125,9 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       return novo;
     });
     toast.success(
-      `${casados.length} linha(s) aplicada(s)${sobras ? `; ${sobras} sem animal provisório para receber` : ''}. Confira e grave.`
+      concordar(
+        `${casados.length} linha(s) aplicada(s)${sobras ? `; ${sobras} sem animal provisório para receber` : ''}. Confira e grave.`
+      )
     );
   };
 
@@ -207,7 +210,9 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       }
       const r = data as { identificados?: number; provisorios?: number } | null;
       toast.success(
-        `${r?.identificados ?? itens.length} animal(is) identificado(s). Restam ${r?.provisorios ?? 0} com brinco provisório.`
+        concordar(
+          `${r?.identificados ?? itens.length} animal(is) identificado(s). Restam ${r?.provisorios ?? 0} com brinco provisório.`
+        )
       );
       onDone();
       onClose();
@@ -240,7 +245,7 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       subtitle={`${identificados} de ${total} identificados · ${animais.length} com brinco provisório`}
       icon={Tag}
       iconSubmit={Tag}
-      submitLabel={`Gravar ${preenchidas.length} identificação(ões)`}
+      submitLabel={concordar(`Gravar ${preenchidas.length} identificação(ões)`)}
       loading={salvando}
       submitDisabled={preenchidas.length === 0 || salvando}
     >

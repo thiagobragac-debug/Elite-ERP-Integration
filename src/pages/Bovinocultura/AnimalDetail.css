@@ -123,8 +123,6 @@
   font-size: 0.65rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .info-item span {
@@ -197,8 +195,6 @@
   font-size: 0.7rem;
   font-weight: 900;
   color: hsl(var(--brand));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .event-date {

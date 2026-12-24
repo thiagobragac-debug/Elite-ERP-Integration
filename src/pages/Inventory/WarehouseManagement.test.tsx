@@ -117,7 +117,7 @@ describe('WarehouseManagement', () => {
   it('renders headers and new warehouse button', () => {
     renderComponent();
     expect(screen.getAllByText('Depósitos').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('NOVO DEPÓSITO').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Novo depósito').length).toBeGreaterThan(0);
   });
 
   it('renders stats correctly', () => {

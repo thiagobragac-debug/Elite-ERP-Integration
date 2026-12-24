@@ -1,85 +1,142 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import toast from 'react-hot-toast';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRascunhoNoPainel } from '../components/Layout/painelContexto';
+import {
+  apagarRascunho,
+  chaveDoRascunho,
+  guardarRascunho,
+  interrompidoAgora,
+  lerRascunho,
+  quandoFoi,
+  type Rascunho,
+} from '../lib/rascunhos';
 
 /**
- * useFormDraft — Persistência de rascunho para formulários do Tauze ERP
- *
- * Resolve dois problemas críticos do padrão anterior (usePersistentState):
- * 1. Chaves estáticas → dados compartilhados entre tenants na mesma máquina
- * 2. useEffect([isOpen]) sobrescrevia o estado restaurado com INITIAL_FORM
- *
- * Uso:
- * ```tsx
- * const { formData, setFormData, clearDraft } = useFormDraft({
- *   key: `client_${activeTenantId}`,   // chave SEMPRE com tenantId
- *   initialState: INITIAL_FORM,
- *   isOpen,
- *   isEditMode: !!initialData,          // desativa draft em modo edição
- * });
- * ```
- *
- * Ao fechar o SidePanel com sucesso, chamar clearDraft() no handler de submit.
+ * A pessoa trocou de tela com o formulário aberto? A página usa para reabri-lo ao voltar. Rascunho de outro
+ * dia, ou guardado em "Sair e guardar rascunho", não reabre nada: aparece quando ela tocar em "Novo".
  */
+export const hasDraftForKey = (key: string): boolean => interrompidoAgora(key);
 
-const DRAFT_PREFIX = 'tauze_draft_';
-
-/**
- * Verifica se existe um rascunho salvo para a chave informada.
- * Use nas páginas para auto-abrir o formulário ao retornar:
- * ```tsx
- * const [isFormOpen, setIsFormOpen] = useState(() =>
- *   hasDraftForKey(`client_form_${activeTenantId}`)
- * );
- * ```
- */
-export function hasDraftForKey(key: string): boolean {
-  try {
-    const raw = sessionStorage.getItem(`${DRAFT_PREFIX}${key}`);
-    if (!raw) {
-      return false;
-    }
-    const { data } = JSON.parse(raw);
-    return hasContent(data);
-  } catch {
-    return false;
-  }
+interface OpcoesRascunho<T> {
+  /** Chave do formulário, sempre com a empresa. Pessoa e fazenda entram sozinhas. */
+  chave: string | null;
+  /** Formulário aberto, em cadastro novo. */
+  ativo: boolean;
+  dados: T;
+  /** Há algo digitado que valha a pena guardar? */
+  vale: (dados: T) => boolean;
+  /** A pessoa escolheu continuar de onde parou. */
+  aoContinuar: (dados: T) => void;
+  itensForaDoRascunho?: boolean;
 }
 
 /**
- * Versão sem prefixo — use para AnimalForm e LotForm que usam chaves customizadas.
- * Ex: hasDraftForFullKey(`draft_animal_${activeTenantId}_new`)
+ * Guarda o que está sendo digitado e, na próxima abertura, PERGUNTA dentro do próprio painel se é para
+ * continuar. O formulário nunca volta preenchido sozinho (UX-11): data, peso ou lote de um lançamento antigo
+ * iam parar no novo.
  */
-export function hasDraftForFullKey(fullKey: string): boolean {
-  try {
-    const raw = sessionStorage.getItem(fullKey);
-    if (!raw) {
-      return false;
+export function useRascunho<T>({
+  chave,
+  ativo,
+  dados,
+  vale,
+  aoContinuar,
+  itensForaDoRascunho = false,
+}: OpcoesRascunho<T>) {
+  const [oferta, setOferta] = useState<Rascunho<T> | null>(null);
+  const [usouRascunho, setUsouRascunho] = useState(false);
+  // Calculada na abertura: trocar de fazenda no meio não muda o dono do que já estava sendo digitado.
+  const chaveRef = useRef<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const valeRef = useRef(vale);
+  const dadosRef = useRef(dados);
+  useEffect(() => {
+    valeRef.current = vale;
+    dadosRef.current = dados;
+  });
+
+  const cancelarTimer = () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
-    const { data } = JSON.parse(raw);
-    return hasContent(data);
-  } catch {
-    return false;
-  }
+  };
+
+  useEffect(() => {
+    chaveRef.current = ativo && chave ? chaveDoRascunho(chave) : null;
+    const achado = chaveRef.current ? lerRascunho<T>(chaveRef.current) : null;
+    if (achado && chaveRef.current && !valeRef.current(achado.data)) {
+      apagarRascunho(chaveRef.current);
+    }
+
+    setOferta(achado && valeRef.current(achado.data) ? achado : null);
+    setUsouRascunho(false);
+  }, [ativo, chave]);
+
+  useEffect(() => {
+    // Com a pergunta na tela, o rascunho anterior não pode ser coberto pelo que ainda nem foi decidido.
+    if (!ativo || oferta || !valeRef.current(dados)) {
+      return;
+    }
+    const t = setTimeout(() => {
+      timerRef.current = null;
+      if (chaveRef.current) {
+        guardarRascunho(chaveRef.current, dados);
+      }
+    }, 800);
+    timerRef.current = t;
+    return () => clearTimeout(t);
+  }, [dados, ativo, oferta]);
+
+  const temOferta = oferta !== null;
+  /** Salvou ou cancelou. Se a pergunta não foi respondida, o rascunho antigo continua guardado. */
+  const clearDraft = useCallback(() => {
+    cancelarTimer();
+    if (!temOferta && chaveRef.current) {
+      apagarRascunho(chaveRef.current);
+    }
+    setUsouRascunho(false);
+  }, [temOferta]);
+
+  useRascunhoNoPainel(ativo && !!chave, {
+    guardar: () => {
+      cancelarTimer();
+      if (chaveRef.current) {
+        guardarRascunho(chaveRef.current, dadosRef.current, true);
+      }
+    },
+    descartar: clearDraft,
+    semItens: itensForaDoRascunho,
+    oferta: oferta
+      ? {
+          quando: quandoFoi(oferta.savedAt),
+          continuar: () => {
+            aoContinuar(oferta.data);
+            setOferta(null);
+            setUsouRascunho(true);
+          },
+          comecarDoZero: () => {
+            if (chaveRef.current) {
+              apagarRascunho(chaveRef.current);
+            }
+            setOferta(null);
+          },
+        }
+      : undefined,
+  });
+
+  return { clearDraft, hasDraft: usouRascunho };
 }
 
 export interface UseFormDraftOptions<T> {
-  /** Chave única do rascunho — DEVE incluir activeTenantId para isolamento multi-tenant */
+  /** Chave do formulário: DEVE incluir activeTenantId. */
   key: string;
   /** Estado inicial do formulário (constante INITIAL_FORM) */
   initialState: T;
   /** Controla abertura/fechamento do formulário (isOpen do SidePanel) */
   isOpen: boolean;
-  /**
-   * Se true (modo edição), o hook não toca no estado — o formulário
-   * gerencia sua própria inicialização via useEffect([isOpen, initialData]).
-   * Default: false
-   */
+  /** Edição: o formulário carrega os próprios dados e o rascunho não interfere. */
   isEditMode?: boolean;
-  /**
-   * Desativa toda a lógica de draft para formulários transacionais
-   * (ex: RelocateForm, AssignToLoteForm). Default: true
-   */
+  /** false desliga o rascunho (formulários transacionais). */
   enabled?: boolean;
   /** A lista de itens do formulário fica fora do `formData` e não volta com o rascunho: avisa ao sair. */
   itensForaDoRascunho?: boolean;
@@ -88,14 +145,14 @@ export interface UseFormDraftOptions<T> {
 export interface UseFormDraftReturn<T> {
   formData: T;
   setFormData: React.Dispatch<React.SetStateAction<T>>;
-  /** Limpar rascunho — chamar SEMPRE no submit bem-sucedido */
+  /** Limpar rascunho: chamar SEMPRE no envio bem-sucedido. */
   clearDraft: () => void;
-  /** true quando há rascunho restaurado — útil para UI opcional */
+  /** true depois que a pessoa escolheu continuar um rascunho */
   hasDraft: boolean;
 }
 
 /** Verifica se o objeto tem ao menos um campo preenchido pelo usuário */
-function hasContent<T>(data: T): boolean {
+function hasContent(data: unknown): boolean {
   if (!data || typeof data !== 'object') {
     return false;
   }
@@ -106,22 +163,28 @@ function hasContent<T>(data: T): boolean {
     if (typeof v === 'number') {
       return v !== 0;
     }
-    if (Array.isArray(v)) {
-      return v.length > 0;
-    }
-    return true;
+    return Array.isArray(v) ? v.length > 0 : true;
   });
 }
 
-/** true quando o formulário ainda é idêntico ao estado inicial (nada foi digitado). */
-function isSameAsInitial<T>(data: T, initial: T): boolean {
+/** Nada foi digitado: igual ao formulário recém-aberto. A fazenda preenchida sozinha não conta. */
+function igualAoInicial(data: unknown, inicial: unknown): boolean {
+  const limpo = (o: unknown) => JSON.stringify({ ...(o as object), fazenda_id: undefined });
   try {
-    return JSON.stringify(data) === JSON.stringify(initial);
+    return limpo(data) === limpo(inicial);
   } catch {
     return false;
   }
 }
 
+/**
+ * Formulário com rascunho.
+ * ```tsx
+ * const { formData, setFormData, clearDraft } = useFormDraft({
+ *   key: `client_${activeTenantId}`, initialState: INITIAL_FORM, isOpen, isEditMode: !!initialData,
+ * });
+ * ```
+ */
 export function useFormDraft<T>({
   key,
   initialState,
@@ -131,211 +194,27 @@ export function useFormDraft<T>({
   itensForaDoRascunho = false,
 }: UseFormDraftOptions<T>): UseFormDraftReturn<T> {
   const [formData, setFormData] = useState<T>(initialState);
-  const [hasDraft, setHasDraft] = useState(false);
-  // Timer do auto-save: precisa ser cancelável pelo clearDraft (senão um salvamento
-  // feito em <800 ms após a última digitação é regravado depois de limpo).
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Ref estável para initialState — evita re-triggers desnecessários nos effects
   const initialStateRef = useRef(initialState);
   useEffect(() => {
     initialStateRef.current = initialState;
   });
+  const ativo = isOpen && enabled && !isEditMode;
 
-  const storageKey = `${DRAFT_PREFIX}${key}`;
-  const toastId = `draft-restore-${key}`;
-
-  // ── Inicialização ao abrir o formulário ──────────────────────────────────
+  // Abriu um cadastro novo: começa sempre do zero.
   useEffect(() => {
-    if (!isOpen) {
-      // Garante que o toast seja dispensado ao fechar o form sem submeter
-      toast.dismiss(toastId);
-      return;
-    }
-
-    // Em modo edição: o componente pai gerencia a inicialização com os dados
-    // existentes. O hook não interfere para não sobrescrever initialData.
-    if (!enabled || isEditMode) {
-      return;
-    }
-
-    try {
-      const raw = sessionStorage.getItem(storageKey);
-
-      if (!raw) {
-        setFormData(initialStateRef.current);
-        setHasDraft(false);
-        return;
-      }
-
-      const { data, savedAt } = JSON.parse(raw) as {
-        data: T;
-        savedAt: string;
-      };
-
-      // Vazio, ou só os valores padrão (rascunho antigo gravado sem o usuário digitar nada)
-      if (!hasContent(data) || isSameAsInitial(data, initialStateRef.current)) {
-        sessionStorage.removeItem(storageKey);
-        setFormData(initialStateRef.current);
-        setHasDraft(false);
-        return;
-      }
-
-      // Rascunho válido encontrado — restaurar e notificar o usuário
-      setFormData(data);
-      setHasDraft(true);
-
-      const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
-      const label =
-        minutesAgo < 1
-          ? 'agora mesmo'
-          : minutesAgo === 1
-            ? 'há 1 minuto'
-            : `há ${minutesAgo} minutos`;
-
-      toast(
-        (t) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '16px' }}>📋</span>
-              <div>
-                <p
-                  style={{
-                    fontWeight: 800,
-                    fontSize: '13px',
-                    margin: 0,
-                    color: '#1e293b',
-                  }}
-                >
-                  Rascunho restaurado
-                </p>
-                <p
-                  style={{
-                    fontSize: '11px',
-                    color: '#64748b',
-                    margin: 0,
-                  }}
-                >
-                  Campos preenchidos {label}
-                </p>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                onClick={() => toast.dismiss(t.id)}
-                style={{
-                  flex: 1,
-                  padding: '6px 0',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: '#10b981',
-                  color: 'white',
-                  fontWeight: 800,
-                  fontSize: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                Manter
-              </button>
-              <button
-                onClick={() => {
-                  sessionStorage.removeItem(storageKey);
-                  setFormData(initialStateRef.current);
-                  setHasDraft(false);
-                  toast.dismiss(t.id);
-                }}
-                style={{
-                  flex: 1,
-                  padding: '6px 0',
-                  borderRadius: '8px',
-                  border: '1px solid #e2e8f0',
-                  background: 'white',
-                  color: '#64748b',
-                  fontWeight: 700,
-                  fontSize: '12px',
-                  cursor: 'pointer',
-                }}
-              >
-                Descartar
-              </button>
-            </div>
-          </div>
-        ),
-        {
-          id: toastId,
-          duration: 8000,
-          style: {
-            maxWidth: '320px',
-            padding: '16px',
-            borderRadius: '16px',
-            border: '1px solid #e2e8f0',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-          },
-        }
-      );
-    } catch {
-      // sessionStorage corrompido — limpar e inicializar com padrão
-      sessionStorage.removeItem(storageKey);
+    if (ativo) {
       setFormData(initialStateRef.current);
-      setHasDraft(false);
     }
-  }, [isOpen, isEditMode, enabled, storageKey, toastId]);
+  }, [ativo, key]);
 
-  // ── Auto-save com debounce ───────────────────────────────────────────────
-  useEffect(() => {
-    if (!isOpen || !enabled || isEditMode) {
-      return;
-    }
-    // Sem nada digitado (só valores padrão) não há o que guardar
-    if (!hasContent(formData) || isSameAsInitial(formData, initialStateRef.current)) {
-      return;
-    }
-
-    const timeout = setTimeout(() => {
-      saveTimerRef.current = null;
-      try {
-        sessionStorage.setItem(
-          storageKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      } catch {
-        // sessionStorage cheio ou indisponível — silent fail
-      }
-    }, 800);
-    saveTimerRef.current = timeout;
-
-    return () => clearTimeout(timeout);
-  }, [formData, isOpen, enabled, isEditMode, storageKey]);
-
-  // ── clearDraft — chamar no submit bem-sucedido ───────────────────────────
-  const clearDraft = useCallback(() => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    sessionStorage.removeItem(storageKey);
-    setHasDraft(false);
-    toast.dismiss(toastId);
-  }, [storageKey, toastId]);
-
-  // O painel usa isto em "Sair e guardar rascunho": grava na hora, sem esperar os 800 ms.
-  useRascunhoNoPainel(isOpen && enabled && !isEditMode, {
-    guardar: () => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      try {
-        sessionStorage.setItem(
-          storageKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      } catch {
-        // sessionStorage cheio ou indisponível
-      }
-    },
-    descartar: clearDraft,
-    semItens: itensForaDoRascunho,
+  const { clearDraft, hasDraft } = useRascunho<T>({
+    chave: key,
+    ativo,
+    dados: formData,
+    vale: (d) => hasContent(d) && !igualAoInicial(d, initialStateRef.current),
+    // Campo criado depois que o rascunho foi guardado entra com o valor inicial, em vez de vir faltando.
+    aoContinuar: (d) => setFormData({ ...initialStateRef.current, ...d }),
+    itensForaDoRascunho,
   });
 
   return { formData, setFormData, clearDraft, hasDraft };

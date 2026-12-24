@@ -187,7 +187,7 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
 
           <div className="sidebar-section">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h4>RESUMO DA REDE</h4>
+              <h4>Resumo da rede</h4>
               {selectedIds.length > 0 && (
                 <button
                   onClick={() => setSelectedIds([])}
@@ -213,7 +213,7 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
           </div>
 
           <div className="sidebar-section">
-            <h4>CATEGORIA DE RISCO</h4>
+            <h4>Categoria de risco</h4>
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
@@ -241,7 +241,7 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
             className="sidebar-section"
             style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
           >
-            <h4>FILTRAR POR ESTADO</h4>
+            <h4>Filtrar por estado</h4>
             <div className="state-list" style={{ overflowY: 'auto', paddingRight: '4px' }}>
               {Object.entries(stateStats).length > 0 ? (
                 Object.entries(stateStats)
@@ -312,7 +312,7 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
               style={{ background: 'hsl(var(--brand))', color: 'white' }}
             >
               <Navigation size={14} />
-              OTIMIZAR SELEÇÃO
+              Otimizar seleção
             </button>
           </div>
         </div>
@@ -470,7 +470,7 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
               }}
             />
             <div>
-              <h5 style={{ color: 'hsl(var(--brand))' }}>HUB LOGÍSTICO ATIVO</h5>
+              <h5 style={{ color: 'hsl(var(--brand))' }}>Hub logístico ativo</h5>
               <p style={{ color: '#64748b' }}>Otimização baseada na Localização Principal</p>
             </div>
           </div>
@@ -579,10 +579,8 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
         .sidebar-section h4 {
           font-size: 10px;
           font-weight: 900;
-          letter-spacing: 0.1em;
           margin-bottom: 12px;
           color: #94a3b8;
-          text-transform: uppercase;
         }
 
         .map-label.force-visible {

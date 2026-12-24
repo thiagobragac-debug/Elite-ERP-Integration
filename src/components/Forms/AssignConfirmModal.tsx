@@ -66,7 +66,6 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(0,0,0,0.65)',
-            backdropFilter: 'blur(6px)',
             zIndex: 99999,
             display: 'flex',
             alignItems: 'center',

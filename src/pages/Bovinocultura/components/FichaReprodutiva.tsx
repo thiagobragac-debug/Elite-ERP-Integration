@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -161,21 +162,19 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
               'Intervalo entre partos',
               data.iep_medio_dias == null
                 ? '—'
-                : `${data.iep_medio_dias} dias (médio) · ${data.iep_ultimo_dias} (último)`
+                : `${quantos(data.iep_medio_dias, 'dia', 'dias')} (médio) · ${data.iep_ultimo_dias} (último)`
             )}
             {item('Dias em aberto', data.dias_em_aberto ?? '—')}
             {item(
               'Desmamados',
-              `${data.crias_desmamadas ?? 0} cria(s) · ${kg(data.kg_desmamados)}`
+              concordar(`${data.crias_desmamadas ?? 0} cria(s) · ${kg(data.kg_desmamados)}`)
             )}
           </>
         )}
       </div>
       {lista.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
-            {macho ? 'Filhos' : 'Crias'}
-          </label>
+          <label style={{ fontSize: 11, fontWeight: 800 }}>{macho ? 'Filhos' : 'Crias'}</label>
           <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
             {lista.map((c) => (
               <li key={c.id} style={{ fontSize: 13 }}>

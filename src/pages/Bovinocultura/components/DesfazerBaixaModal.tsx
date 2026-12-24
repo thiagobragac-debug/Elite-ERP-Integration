@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -71,7 +72,7 @@ export const DesfazerBaixaModal: React.FC<DesfazerBaixaModalProps> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title="Desfazer baixa"
-      subtitle={`${animals.length} animal(is)`}
+      subtitle={concordar(`${animals.length} animal(is)`)}
       icon={Undo2}
       iconSubmit={Undo2}
       submitLabel="Desfazer baixa"

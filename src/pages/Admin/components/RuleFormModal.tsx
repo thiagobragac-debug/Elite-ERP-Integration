@@ -1,5 +1,5 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
-import { usePersistentState } from '../../../hooks/usePersistentState';
 
 import {
   Shield,
@@ -43,7 +43,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
   initialData,
 }) => {
   const { activeTenantId } = useTenant();
-  const [formData, setFormData] = usePersistentState('RuleFormModal_formData', {
+  const [formData, setFormData] = useState({
     module: '',
     stages: 1,
     active: true,
@@ -233,7 +233,9 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
       maxSLA += a.slaHours || 0;
     });
 
-    return `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo esperado para a aprovação final é de ${maxSLA}h. Quem lançou o documento não aprova, e cada etapa precisa de uma pessoa diferente.`;
+    return concordar(
+      `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo esperado para a aprovação final é de ${maxSLA}h. Quem lançou o documento não aprova, e cada etapa precisa de uma pessoa diferente.`
+    );
   }, [formData.module, formData.stages, conditions, approvers]);
 
   return (
@@ -594,7 +596,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 900,
                 color: 'hsl(var(--brand))',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -618,8 +619,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
           font-size: 13px;
           font-weight: 800;
           color: hsl(var(--brand));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
           margin-bottom: 4px;
         }
 

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -333,7 +334,7 @@ export const MovementManagement: React.FC = () => {
             icon: ArrowDownLeft,
             color: '#3b82f6',
             progress: total > 0 ? (entradas / total) * 100 : 0,
-            change: `${entradas} lançamento(s), sem estornos`,
+            change: concordar(`${entradas} lançamento(s), sem estornos`),
             trend: 'neutral',
             sparkline: [],
           },
@@ -343,7 +344,7 @@ export const MovementManagement: React.FC = () => {
             icon: ArrowUpRight,
             color: '#ef4444',
             progress: total > 0 ? (saidas / total) * 100 : 0,
-            change: `${saidas} lançamento(s), sem estornos`,
+            change: concordar(`${saidas} lançamento(s), sem estornos`),
             trend: 'neutral',
             sparkline: [],
           },
@@ -383,7 +384,7 @@ export const MovementManagement: React.FC = () => {
     }
     if (!activeFarmId || isGlobalMode) {
       toast.error(
-        '⚠️ Selecione uma unidade/fazenda específica no menu superior para lançar movimentações. Não é possível movimentar no modo Visão Global.'
+        '⚠️ Selecione uma unidade/fazenda específica no alto do menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
       );
       return;
     }
@@ -610,7 +611,7 @@ export const MovementManagement: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
             className={`status-pill ${rotuloMovimentacao(item).variante}`}
-            style={{ textTransform: 'uppercase', fontWeight: 900 }}
+            style={{ fontWeight: 900 }}
             title={rotuloMotivo(item.motivo) || undefined}
           >
             {rotuloMovimentacao(item).curto}
@@ -664,7 +665,6 @@ export const MovementManagement: React.FC = () => {
                 fontSize: '9px',
                 fontWeight: 800,
                 color: '#94a3b8',
-                textTransform: 'uppercase',
               }}
               className="truncate max-w-[150px]"
             >
@@ -723,7 +723,6 @@ export const MovementManagement: React.FC = () => {
               fontSize: '9px',
               fontWeight: 700,
               color: '#94a3b8',
-              textTransform: 'uppercase',
             }}
           >
             {item.responsavel || 'Sistema'}
@@ -753,15 +752,15 @@ export const MovementManagement: React.FC = () => {
           <div className="page-actions">
             <button className="glass-btn secondary" onClick={() => handleOpenCreate('transfer')}>
               <ArrowRightLeft size={18} />
-              TRANSFERÊNCIA
+              Transferência
             </button>
             <button className="glass-btn secondary" onClick={() => handleOpenCreate('out')}>
               <Plus size={18} />
-              LANÇAR SAÍDA
+              Lançar saída
             </button>
             <button className="primary-btn" onClick={() => handleOpenCreate('in')}>
               <Plus size={18} />
-              LANÇAR ENTRADA
+              Lançar entrada
             </button>
           </div>
         )}

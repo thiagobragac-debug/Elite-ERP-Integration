@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import './DietForm.css';
@@ -990,8 +991,9 @@ export const DietForm: React.FC<DietFormProps> = ({
                   )}
                   {!msAuto && form.tipo !== 'Sal Mineral' && ingredients.length > 0 && (
                     <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                      {composicao.semMs} insumo(s) sem MS no cadastro: digite a MS ou cadastre o
-                      teor no insumo para calcular sozinha.
+                      {concordar(
+                        `${composicao.semMs} insumo(s) sem MS no cadastro: digite a MS ou cadastre o teor no insumo para calcular sozinha.`
+                      )}
                     </span>
                   )}
                 </div>
@@ -1183,7 +1185,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                 gap: '8px',
               }}
             >
-              <ArrowLeft size={16} /> ANTERIOR
+              <ArrowLeft size={16} /> Anterior
             </button>
 
             {etapaAtual < 2 ? (

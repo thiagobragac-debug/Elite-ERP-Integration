@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fuel, Gauge, Timer } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CampoNumero } from '../../components/Form/CampoNumero';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -69,8 +69,18 @@ export const CampoFrota: React.FC = () => {
   const navigate = useNavigate();
   // destino no formato "lote:<id>" ou "pasto:<id>", lembrado no aparelho
   const [destinoLembrado, setDestino] = useState(lembrar('destino'));
-  const [modo, setModo] = useState<Modo>('menu');
   const [params] = useSearchParams();
+  // atalho "Abastecer" do menu; vale também com esta tela já aberta
+  const { key: visita } = useLocation();
+  const modoPedido: Modo = params.get('tarefa') === 'abastecer' ? 'abastecer' : 'menu';
+  const [modo, setModo] = useState<Modo>(modoPedido);
+  const [visitaVista, setVisitaVista] = useState(visita);
+  if (visita !== visitaVista) {
+    setVisitaVista(visita);
+    if (modoPedido !== 'menu') {
+      setModo(modoPedido);
+    }
+  }
   // QR da máquina abre esta tela já com a máquina escolhida
   const [maquina, setMaquina] = useState(params.get('maquina') || '');
   const [litros, setLitros] = useState('');

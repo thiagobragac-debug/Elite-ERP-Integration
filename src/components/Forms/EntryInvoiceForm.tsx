@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -904,10 +905,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         }));
 
         setItems(xmlItems);
-        toast.success(`NF-e importada com sucesso! ${nfe.itens.length} item(s) carregados.`, {
-          id: loadingToast,
-          duration: 3000,
-        });
+        toast.success(
+          concordar(`NF-e importada com sucesso! ${nfe.itens.length} item(s) carregados.`),
+          {
+            id: loadingToast,
+            duration: 3000,
+          }
+        );
         // Nota emitida pelo próprio comprador em nome do produtor rural: o emitente
         // é a empresa do tenant e o fornecedor real é o destinatário (CPF/CNPJ do produtor).
         const onlyDigits = (v?: string) => (v || '').replace(/\D/g, '');
@@ -1114,7 +1118,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(5, 8, 15, 0.75)',
-            backdropFilter: 'blur(4px)',
             zIndex: 999999,
             display: 'flex',
             alignItems: 'center',
@@ -1226,7 +1229,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(5, 8, 15, 0.75)',
-            backdropFilter: 'blur(4px)',
             zIndex: 999999,
             display: 'flex',
             alignItems: 'center',
@@ -1407,7 +1409,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   borderRadius: '4px',
                 }}
               >
-                <Lock size={12} /> DADOS BLINDADOS
+                <Lock size={12} /> Dados blindados
               </div>
             ) : (
               <div
@@ -1423,7 +1425,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   borderRadius: '4px',
                 }}
               >
-                <AlertTriangle size={12} /> DIGITAÇÃO MANUAL
+                <AlertTriangle size={12} /> Digitação manual
               </div>
             )}
           </div>
@@ -2024,7 +2026,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 className="tauze-section-badge"
                 style={{ background: 'rgba(99,102,241,0.1)', color: 'rgb(99,102,241)' }}
               >
-                IMPOSTOS
+                Impostos
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
@@ -2260,7 +2262,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   style={{
                     fontWeight: '800',
                     color: 'hsl(var(--danger))',
-                    textTransform: 'uppercase',
                   }}
                 >
                   Total Retido
@@ -2495,7 +2496,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                       fontWeight: '800',
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '12px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Faturas (Espelho do XML)

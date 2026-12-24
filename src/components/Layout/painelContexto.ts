@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 
 /**
  * Aviso ao painel de que algo mudou por um caminho que não gera digitação (escolher numa lista com o
@@ -19,10 +19,40 @@ export interface RascunhoDoPainel {
   descartar: () => void;
   /** O rascunho guarda os campos, mas não a lista de itens. */
   semItens?: boolean;
+  /** Há um cadastro começado e não salvo: o painel pergunta se é para continuar. */
+  oferta?: OfertaDeRascunho;
+}
+
+interface OfertaDeRascunho {
+  /** "hoje às 14:32" */
+  quando: string;
+  continuar: () => void;
+  comecarDoZero: () => void;
 }
 
 const paineis: symbol[] = [];
 const rascunhos = new Map<symbol, RascunhoDoPainel>();
+
+const ouvintes = new Set<() => void>();
+const ofertas = new Map<symbol, OfertaDeRascunho>();
+const publicarOferta = (id: symbol, oferta?: OfertaDeRascunho) => {
+  if (oferta) {
+    ofertas.set(id, oferta);
+  } else if (!ofertas.delete(id)) {
+    return;
+  }
+  ouvintes.forEach((avisar) => avisar());
+};
+
+/** O painel redesenha quando o formulário acha (ou resolve) um rascunho. */
+export const useOfertaDeRascunho = (id: symbol): OfertaDeRascunho | undefined =>
+  useSyncExternalStore(
+    (avisar) => {
+      ouvintes.add(avisar);
+      return () => ouvintes.delete(avisar);
+    },
+    () => ofertas.get(id)
+  );
 
 export function registrarPainel(id: symbol): () => void {
   paineis.push(id);
@@ -40,6 +70,7 @@ export const rascunhoDoPainel = (id: symbol): RascunhoDoPainel | undefined => ra
  */
 export function useRascunhoNoPainel(ativo: boolean, rascunho: RascunhoDoPainel): void {
   const atual = useRef(rascunho);
+  const idRef = useRef<symbol | null>(null);
   useEffect(() => {
     atual.current = rascunho;
   });
@@ -48,6 +79,7 @@ export function useRascunhoNoPainel(ativo: boolean, rascunho: RascunhoDoPainel):
     if (!ativo || !id || rascunhos.has(id)) {
       return;
     }
+    idRef.current = id;
     rascunhos.set(id, {
       guardar: () => atual.current.guardar(),
       descartar: () => atual.current.descartar(),
@@ -55,6 +87,24 @@ export function useRascunhoNoPainel(ativo: boolean, rascunho: RascunhoDoPainel):
     });
     return () => {
       rascunhos.delete(id);
+      idRef.current = null;
+      publicarOferta(id);
     };
   }, [ativo]);
+
+  const quando = rascunho.oferta?.quando;
+  useEffect(() => {
+    if (idRef.current) {
+      publicarOferta(
+        idRef.current,
+        quando
+          ? {
+              quando,
+              continuar: () => atual.current.oferta?.continuar(),
+              comecarDoZero: () => atual.current.oferta?.comecarDoZero(),
+            }
+          : undefined
+      );
+    }
+  }, [ativo, quando]);
 }

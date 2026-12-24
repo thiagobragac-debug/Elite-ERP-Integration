@@ -558,8 +558,6 @@ export const NotificationCenter: React.FC = () => {
                     fontSize: '0.65rem',
                     fontWeight: 600,
                     color: 'hsl(var(--brand))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
                     padding: '4px 8px',
                     borderRadius: '6px',
                     transition: 'background 0.2s',

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -282,7 +283,7 @@ export const CashFlow: React.FC = () => {
   const handleSubmit = async (data: TituloFormData) => {
     if (!canCreate && !selectedTransaction) {
       throw new Error(
-        'Selecione uma unidade específica para lançar uma nova operação. No modo Visão Global, o caixa deve ser vinculado a uma fazenda.'
+        'Selecione uma unidade específica para lançar uma nova operação. Em “Todas as fazendas”, o caixa deve ser vinculado a uma fazenda.'
       );
     }
     const tipo = selectedTransaction
@@ -427,7 +428,7 @@ export const CashFlow: React.FC = () => {
                   fontStyle: 'normal',
                 }}
               >
-                {item.atrasado ? 'ATRASADO' : 'A REALIZAR'}
+                {item.atrasado ? 'Atrasado' : 'A realizar'}
               </span>
             )}
           </span>
@@ -437,7 +438,6 @@ export const CashFlow: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             DOC: {item.id?.slice(0, 8).toUpperCase() || 'PROVISIONADO'}
@@ -463,7 +463,6 @@ export const CashFlow: React.FC = () => {
               fontSize: '12px',
               fontWeight: 600,
               color: '#334155',
-              textTransform: 'uppercase',
             }}
           >
             {item.category}
@@ -633,7 +632,7 @@ export const CashFlow: React.FC = () => {
         </div>
         <div className="page-actions" style={{ display: 'flex', gap: '12px' }}>
           <button className="glass-btn secondary" onClick={() => setIsLivroOpen(true)}>
-            <FileText size={18} /> EXPORTAR PARA O CONTADOR
+            <FileText size={18} /> Exportar para o contador
           </button>
           {canWriteFin && (
             <button
@@ -652,7 +651,7 @@ export const CashFlow: React.FC = () => {
                 fontSize: '13px',
               }}
             >
-              <ArrowUpRight size={18} /> NOVA RECEITA
+              <ArrowUpRight size={18} /> Nova receita
             </button>
           )}
           {canWriteFin && (
@@ -672,7 +671,7 @@ export const CashFlow: React.FC = () => {
                 fontSize: '13px',
               }}
             >
-              <ArrowDownLeft size={18} /> NOVA DESPESA
+              <ArrowDownLeft size={18} /> Nova despesa
             </button>
           )}
           <button
@@ -681,7 +680,7 @@ export const CashFlow: React.FC = () => {
             title="Estimativa: peso atual + ganho de peso diário até o peso de abate × rendimento × preço da @ cadastrado na fazenda"
           >
             <Sparkles size={18} />{' '}
-            {incluirVendas ? 'OCULTAR VENDAS PREVISTAS' : 'VENDAS PREVISTAS DOS LOTES'}
+            {incluirVendas ? 'Ocultar vendas previstas' : 'Vendas previstas dos lotes'}
           </button>
           <button
             className="glass-btn secondary"
@@ -689,7 +688,7 @@ export const CashFlow: React.FC = () => {
             title="Parcelas programadas no cronograma dos contratos de venda. Previsão: o título a receber nasce na nota de saída."
           >
             <Sparkles size={18} />{' '}
-            {incluirContratos ? 'OCULTAR PARCELAS DE CONTRATOS' : 'PARCELAS DOS CONTRATOS'}
+            {incluirContratos ? 'Ocultar parcelas de contratos' : 'Parcelas dos contratos'}
           </button>
         </div>
       </header>
@@ -756,8 +755,9 @@ export const CashFlow: React.FC = () => {
             </span>
           )}
           <span style={{ fontSize: 11, color: '#94a3b8' }}>
-            {transactions.length} lançamento(s) no período, com todos os títulos em aberto até a
-            data final (vencidos inclusive).
+            {concordar(
+              `${transactions.length} lançamento(s) no período, com todos os títulos em aberto até a data final (vencidos inclusive).`
+            )}
           </span>
         </div>
 
@@ -969,7 +969,7 @@ export const CashFlow: React.FC = () => {
             hideHeader={true}
             actions={(item) =>
               (item as any).estimated ? (
-                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>ESTIMADO</span>
+                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>Estimado</span>
               ) : !(item as any).titulo_id ? (
                 <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>
                   {String((item as any).origem || '') === 'ADIANTAMENTO'
@@ -1090,8 +1090,6 @@ export const CashFlow: React.FC = () => {
           font-size: 11px;
           font-weight: 900;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
           opacity: 0.6;
         }
 
@@ -1119,7 +1117,6 @@ export const CashFlow: React.FC = () => {
           padding: 24px;
           border-radius: 24px;
           background: hsl(var(--bg-card) / 0.4);
-          backdrop-filter: blur(20px);
           border: 1px solid hsl(var(--border));
           box-shadow: var(--shadow-sm);
         }
@@ -1129,8 +1126,6 @@ export const CashFlow: React.FC = () => {
           font-weight: 900;
           margin-bottom: 24px;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
           opacity: 0.8;
         }
 

@@ -2,6 +2,7 @@
  * Execução do contrato: entregas (notas de saída vinculadas) abatendo o saldo e fixações
  * parciais de preço. Tudo vem do banco (notas_saida.contrato_id e contratos_fixacoes).
  */
+import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Layers, Trash2, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -1380,9 +1381,9 @@ export const ContractExecutionModal: React.FC<Props> = ({
           )}
           {cobertura && (
             <span>
-              {cobertura.contratos} contrato(s) de {num(tamanhoCfg, 0)} @ cobrem{' '}
-              {num(cobertura.cobertas, 0)} @
-              {cobertura.descobertas > 0 ? `; descoberto: ${num(cobertura.descobertas, 0)} @` : ''}
+              {concordar(
+                `${cobertura.contratos} contrato(s) de ${num(tamanhoCfg, 0)} @ cobrem ${num(cobertura.cobertas, 0)} @${cobertura.descobertas > 0 ? `; descoberto: ${num(cobertura.descobertas, 0)} @` : ''}`
+              )}
             </span>
           )}
           <span>
@@ -1442,7 +1443,9 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 a R$ {num(h.preco_travado)} • vence {formatDateBR(h.vencimento)}
                 {h.corretora ? ` • ${h.corretora}` : ''} •{' '}
                 {h.contratos_qtd
-                  ? ` • ${h.contratos_qtd} contrato(s) de ${num(h.tamanho_contrato_arroba, 0)} @`
+                  ? concordar(
+                      ` • ${h.contratos_qtd} contrato(s) de ${num(h.tamanho_contrato_arroba, 0)} @`
+                    )
                   : ''}
                 {Number(h.custos) > 0 ? ` • custos R$ ${num(h.custos)}` : ''} •{' '}
                 {descricaoSituacao(h)}

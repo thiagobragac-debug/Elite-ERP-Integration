@@ -9,6 +9,7 @@
  * - Types for audit log entries (types.ts)
  */
 
+import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { camposEdicaoMaquina } from '@/utils/manutencaoFrota';
 import {
@@ -327,7 +328,7 @@ export const AuditLog: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" disabled={loading}>
             <RefreshCw size={18} className={loading ? 'spin' : ''} />
-            SINCRONIZAR LOGS
+            Sincronizar logs
           </button>
         </div>
       </header>
@@ -757,7 +758,7 @@ export const AuditLog: React.FC = () => {
                       }
                     }
                     if (Array.isArray(value)) {
-                      return `[${value.length} itens]`;
+                      return `[${quantos(value.length, 'item', 'itens')}]`;
                     }
                     if (typeof value === 'object') {
                       return JSON.stringify(value);
@@ -881,7 +882,6 @@ export const AuditLog: React.FC = () => {
                       style={{
                         fontSize: '10px',
                         fontWeight: 900,
-                        textTransform: 'uppercase',
                         color: 'hsl(var(--text-muted))',
                       }}
                     >
@@ -909,7 +909,6 @@ export const AuditLog: React.FC = () => {
                       style={{
                         fontSize: '10px',
                         fontWeight: 900,
-                        textTransform: 'uppercase',
                         color: 'hsl(var(--text-muted))',
                       }}
                     >
@@ -950,7 +949,6 @@ export const AuditLog: React.FC = () => {
                   fontSize: '10px',
                   fontWeight: 700,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 <span>ID: {selectedLog.id}</span>
@@ -1593,7 +1591,6 @@ export const AuditLog: React.FC = () => {
 
         .audit-module-name {
           font-size: 0.7rem; font-weight: 800;
-          text-transform: uppercase; letter-spacing: 0.05em;
           color: hsl(var(--text-main)); white-space: nowrap;
         }
 
@@ -1627,7 +1624,6 @@ export const AuditLog: React.FC = () => {
           background: hsl(var(--brand) / 0.05);
           color: hsl(var(--brand));
           font-size: 0.65rem; font-weight: 800;
-          text-transform: uppercase; letter-spacing: 0.05em;
           margin-left: auto;
         }
 
@@ -1685,7 +1681,6 @@ export const AuditLog: React.FC = () => {
         }
         .dossier-slip-category {
           font-size: 0.65rem; font-weight: 950;
-          text-transform: uppercase; letter-spacing: 0.08em;
           color: hsl(var(--text-muted));
         }
         .dossier-slip-amount {
@@ -1728,7 +1723,6 @@ export const AuditLog: React.FC = () => {
         }
         .diff-grid-title {
           font-size: 0.72rem; font-weight: 950;
-          text-transform: uppercase; letter-spacing: 0.05em;
           color: hsl(var(--text-muted));
         }
 
@@ -1742,7 +1736,6 @@ export const AuditLog: React.FC = () => {
           background: hsl(var(--bg-sidebar));
           padding: 10px 14px; text-align: left;
           font-size: 0.67rem; font-weight: 850;
-          text-transform: uppercase; letter-spacing: 0.05em;
           color: hsl(var(--text-muted));
           border-bottom: 1px solid hsl(var(--border));
         }

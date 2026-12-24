@@ -237,7 +237,7 @@ describe('ConfinementManagement', () => {
 
     await waitFor(() => {
       // In grid mode, we see DIAS DE COCHO
-      expect(screen.getAllByText('DIAS DE COCHO').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Dias de cocho').length).toBeGreaterThan(0);
     });
   });
 

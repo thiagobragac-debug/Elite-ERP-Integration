@@ -117,7 +117,6 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                 fontSize: '13px',
                 fontWeight: '900',
                 color: '#0f172a',
-                textTransform: 'uppercase',
                 letterSpacing: '-0.01em',
                 whiteSpace: 'nowrap',
               }}
@@ -632,8 +631,6 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                             fontSize: 11,
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
                           }}
                         >
                           Status

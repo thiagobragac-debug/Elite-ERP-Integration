@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Download, Loader2, ShieldAlert } from 'lucide-react';
@@ -114,7 +115,9 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
       setExportacao(r);
       if (r.tabelas_com_erro && r.tabelas_com_erro.length > 0) {
         toast.error(
-          `O arquivo saiu sem ${r.tabelas_com_erro.length} tabela(s). Veja o LEIA-ME dentro do ZIP.`
+          concordar(
+            `O arquivo saiu sem ${r.tabelas_com_erro.length} tabela(s). Veja o LEIA-ME dentro do ZIP.`
+          )
         );
       } else {
         toast.success('Seus dados estão prontos para baixar.');
@@ -243,7 +246,7 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
             {exportacao && (
               <p style={{ margin: 0, fontSize: 13 }}>
                 Arquivo pronto ({tamanhoLegivel(exportacao.tamanho_bytes)},{' '}
-                {exportacao.linhas.toLocaleString('pt-BR')} linhas em {exportacao.tabelas} tabelas).{' '}
+                {quantos(exportacao.linhas, 'linha', 'linhas')} em {exportacao.tabelas} tabelas).{' '}
                 <a href={exportacao.url} download="meus-dados-tauze.zip">
                   Baixar de novo
                 </a>{' '}

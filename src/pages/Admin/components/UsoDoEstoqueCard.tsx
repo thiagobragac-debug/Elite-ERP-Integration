@@ -50,9 +50,7 @@ export const UsoDoEstoqueCard: React.FC<{ tenantId: string }> = ({ tenantId }) =
       <div className="flex items-center gap-3">
         <Warehouse size={20} className="text-primary" aria-hidden />
         <div>
-          <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
-            Estoque no seu plano
-          </h3>
+          <h3 className="text-sm font-black text-text-main">Estoque no seu plano</h3>
           <p className="text-xs text-text-muted">
             {alerta
               ? 'Você está perto do limite. O que já existe continua funcionando; só o novo cadastro é bloqueado.'

@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React from 'react';
 import { Building2, Award, MapPin, AlertTriangle, CalendarDays } from 'lucide-react';
 import { getTodayStr } from '../../../utils/date';
@@ -18,7 +19,9 @@ export function motivoPastoBloqueado(pasto: any, diasAdubacao?: number): string 
   }
   const carencia = carenciaDoPasto(pasto, new Date(), diasAdubacao);
   if (carencia.ativa) {
-    return `está em carência de ${carencia.origem} por mais ${carencia.diasRestantes} dia(s)`;
+    return concordar(
+      `está em carência de ${carencia.origem} por mais ${carencia.diasRestantes} dia(s)`
+    );
   }
   return null;
 }

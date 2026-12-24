@@ -1,3 +1,4 @@
+import { semSinalAgora } from '../../../lib/conexao';
 import { supabase } from '../../../lib/supabase';
 import { perguntar } from '../../../lib/dialogos';
 import { medidorAtual, unidadeMedidor, type MaquinaMedidor } from '../../../utils/manutencaoFrota';
@@ -41,7 +42,7 @@ export async function conferirLeitura(l: LeituraInformada): Promise<string | nul
   if (!(Number(l.leitura) > 0) && !(Number(l.uso) > 0)) {
     return null;
   }
-  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+  if (!semSinalAgora()) {
     try {
       const res: any = await Promise.race([
         supabase.rpc(

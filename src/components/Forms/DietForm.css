@@ -78,8 +78,6 @@
   font-size: 0.68rem;
   color: hsl(var(--text-muted));
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   white-space: nowrap;
 }
 
@@ -147,8 +145,6 @@
 .nrs-stepper-label {
   font-size: 0.66rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: hsl(var(--text-muted));
   padding: 0 4px 10px;
   margin: 0;
@@ -339,8 +335,6 @@
   font-size: 0.72rem;
   font-weight: 600;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin: 0;
 }
 

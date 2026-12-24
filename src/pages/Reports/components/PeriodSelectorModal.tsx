@@ -127,7 +127,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
               >
                 <div className="date-inputs-grid">
                   <div className="input-group">
-                    <label>DATA INICIAL</label>
+                    <label>Data inicial</label>
                     <div className="date-input-wrapper">
                       <Calendar size={14} className="input-icon" />
                       <DateInput
@@ -138,7 +138,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
                     </div>
                   </div>
                   <div className="input-group">
-                    <label>DATA FINAL</label>
+                    <label>Data final</label>
                     <div className="date-input-wrapper">
                       <Calendar size={14} className="input-icon" />
                       <DateInput
@@ -156,7 +156,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
                   onClick={handleApplyCustom}
                 >
                   <Send size={18} />
-                  APLICAR INTERVALO
+                  Aplicar intervalo
                 </button>
               </motion.div>
             )}
@@ -179,8 +179,6 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
           width: 100vw;
           height: 100vh;
           background: rgba(15, 23, 42, 0.6);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
           display: flex;
           align-items: center;
           justify-content: center;

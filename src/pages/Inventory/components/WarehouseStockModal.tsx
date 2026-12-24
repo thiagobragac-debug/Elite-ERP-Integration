@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../lib/supabase';
 import toast from 'react-hot-toast';
@@ -103,7 +104,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
         return sit === 'vencido'
           ? 'Vencido'
           : sit === 'vence_logo'
-            ? `Vence em ${l.dias_para_vencer} dia(s)`
+            ? concordar(`Vence em ${l.dias_para_vencer} dia(s)`)
             : sit === 'ok'
               ? 'Dentro da validade'
               : '—';
@@ -128,7 +129,6 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
               fontSize: '10px',
               fontWeight: 700,
               color: '#94a3b8',
-              textTransform: 'uppercase',
             }}
           >
             {item.categoria || 'Geral'}

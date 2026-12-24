@@ -3,6 +3,7 @@
  * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
  */
 
+import { concordar, quantos } from '../../../../lib/concordar';
 import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 
 export type FormaPagamento = 'avista' | 'prazo' | 'entrada_parcelas' | 'troca';
@@ -388,7 +389,9 @@ export const descricaoStatusInicial = (
   return {
     valor: 'A CHEGAR',
     explicacao: exigeQuarentena
-      ? `Fora do rebanho até a chegada; depois dela, ${dias} dia(s) em quarentena e liberação automática (ATIVO) no fim do prazo.`
+      ? concordar(
+          `Fora do rebanho até a chegada; depois dela, ${dias} dia(s) em quarentena e liberação automática (ATIVO) no fim do prazo.`
+        )
       : 'Fora do rebanho até a chegada: ao registrar a chegada da compra os animais viram ATIVO.',
   };
 };
@@ -452,7 +455,7 @@ export const distribuirSexo = (
   if (m + f !== quantidade) {
     return {
       ok: false,
-      mensagem: `Informe quantos são machos e quantos são fêmeas: a soma (${m + f}) precisa ser igual às ${quantidade} cabeças da compra.`,
+      mensagem: `Informe quantos são machos e quantos são fêmeas: a soma (${m + f}) precisa ser igual às ${quantos(quantidade, 'cabeça', 'cabeças')} da compra.`,
     };
   }
   return {
@@ -517,7 +520,7 @@ export const validarEntradaAnimais = (f: {
     if (linhas.length !== qtd) {
       return {
         etapa,
-        mensagem: `Você informou ${qtd} cabeças na Etapa 2, mas identificou ${linhas.length} na grid. Complete todas as linhas (ou use "Lote Fechado").`,
+        mensagem: `Você informou ${quantos(qtd, 'cabeça', 'cabeças')} na Etapa 2, mas identificou ${linhas.length} na grid. Complete todas as linhas (ou use "Lote Fechado").`,
       };
     }
     const brincos = linhas.map((a) => a.brinco.trim());
@@ -806,3 +809,69 @@ export const ratearCustoPorAnimal = (
   }
   return arred;
 };
+
+// ── Compra rápida (V-13) ──────────────────────────────────────────────────────
+
+const SO_MACHOS = ['Garrote', 'Boi', 'Touro'];
+const SO_FEMEAS = ['Novilha', 'Vaca'];
+
+type SexoDaRapida = {
+  quantidade_cabecas: string;
+  categoria_predominante: string;
+  qtd_machos: string;
+  qtd_femeas: string;
+};
+
+/** Machos que a categoria já responde: boi é tudo macho, vaca é tudo fêmea; bezerro precisa perguntar. */
+const machosPelaCategoria = (f: SexoDaRapida): string =>
+  SO_FEMEAS.includes(f.categoria_predominante)
+    ? '0'
+    : SO_MACHOS.includes(f.categoria_predominante) && f.quantidade_cabecas !== ''
+      ? f.quantidade_cabecas
+      : '';
+
+/**
+ * Na rápida só se pergunta quantos são machos: o resto entra como fêmea. A categoria sugere o número
+ * enquanto a pessoa não digitou outro.
+ */
+export const dividirSexoNaRapida = <T extends SexoDaRapida>(
+  antes: T,
+  mudanca: Partial<SexoDaRapida>
+): T => {
+  const f = { ...antes, ...mudanca };
+  const digitou = antes.qtd_machos !== '' && antes.qtd_machos !== machosPelaCategoria(antes);
+  if (mudanca.qtd_machos === undefined && !digitou) {
+    f.qtd_machos = machosPelaCategoria(f);
+  }
+  const total = parseInt(f.quantidade_cabecas) || 0;
+  f.qtd_femeas =
+    f.qtd_machos === '' || !total ? '' : String(Math.max(0, total - (parseInt(f.qtd_machos) || 0)));
+  return f;
+};
+
+/** Falta algo que está à vista na compra rápida? (se não, o erro está em "Mais detalhes") */
+export const faltaCampoDaRapida = (
+  f: SexoDaRapida & {
+    fornecedor_id: string;
+    data_compra: string;
+    valor_total: string;
+    desm_mode: string;
+    integracao_financeira: string;
+    forma_pagamento: string;
+    data_primeiro_vencimento: string;
+  }
+): boolean =>
+  !f.fornecedor_id ||
+  !f.data_compra ||
+  !(parseInt(f.quantidade_cabecas) > 0) ||
+  !(num(f.valor_total) > 0) ||
+  (f.desm_mode === 'media' &&
+    num(f.qtd_machos) + num(f.qtd_femeas) !== parseInt(f.quantidade_cabecas)) ||
+  (f.desm_mode === 'media' && f.qtd_machos === '') ||
+  (f.integracao_financeira === 'new' &&
+    ['prazo', 'entrada_parcelas'].includes(f.forma_pagamento) &&
+    !f.data_primeiro_vencimento);
+
+/** A compra rápida não tem etapas: tira "(Etapa 2)" e parecidos da mensagem. */
+export const semNumeroDaEtapa = (mensagem: string): string =>
+  mensagem.replace(/\s*\(Etapa \d\)/gi, '').replace(/ na Etapa \d/gi, '');

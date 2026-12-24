@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -85,7 +86,7 @@ export const LivroCaixaPanel: React.FC<{ isOpen: boolean; onClose: () => void }>
         })),
         `livro_caixa_${ini}_a_${fim}`
       );
-      toast.success(`${rows.length} movimentação(ões) exportada(s).`);
+      toast.success(concordar(`${rows.length} movimentação(ões) exportada(s).`));
       onClose();
     } catch (err) {
       toast.error(traduzirErroFinanceiro(err));

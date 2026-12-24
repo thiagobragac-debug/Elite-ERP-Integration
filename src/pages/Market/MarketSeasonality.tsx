@@ -388,8 +388,6 @@ export const MarketSeasonality: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Indicador
@@ -416,8 +414,6 @@ export const MarketSeasonality: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Anos Selecionados para Comparativo

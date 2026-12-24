@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -20,8 +21,6 @@ interface Opcoes<T extends { id: string }> {
   aoEntregar: () => void;
   /** nome no plural para os avisos ("apontamentos", "checklists", "abastecimentos") */
   rotulo: string;
-  /** onde a pessoa acha os recusados (padrão: a própria tela) */
-  onde?: string;
 }
 
 /** Com sinal fraco a resposta pode nunca vir. Desistir de esperar é seguro: o id impede a repetição. */
@@ -44,7 +43,6 @@ export function useFilaPendencias<T extends { id: string }>({
   enviar,
   aoEntregar,
   rotulo,
-  onde,
 }: Opcoes<T>) {
   const [itens, setItens] = useState<ItemFilaOffline<T>[]>(() =>
     tenantId ? fila.ler(tenantId) : []
@@ -97,11 +95,11 @@ export function useFilaPendencias<T extends { id: string }>({
       recarregar();
       if (r.enviados > 0) {
         entregarRef.current();
-        toast.success(`${r.enviados} ${rotulo} guardado(s) no aparelho foram enviados.`);
+        toast.success(concordar(`${r.enviados} ${rotulo} guardado(s) no aparelho foram enviados.`));
       }
       if (r.recusados > 0) {
         toast.error(
-          `${r.recusados} ${rotulo} foram recusados pelo sistema e continuam guardados: veja o motivo em "Pendências do aparelho"${onde ? `, em ${onde}` : ''}.`
+          `${r.recusados} ${rotulo} foram recusados pelo sistema e continuam guardados: veja o motivo em "Pendências de envio".`
         );
       }
       const falha = r.ultimaFalha;
@@ -109,7 +107,7 @@ export function useFilaPendencias<T extends { id: string }>({
         toast.error(`${falha.mensagem} Os registros continuam guardados neste aparelho.`);
       }
     },
-    [fila, tenantId, recarregar, rotulo, onde, enviarUmRegistro]
+    [fila, tenantId, recarregar, rotulo, enviarUmRegistro]
   );
 
   /**
@@ -157,7 +155,7 @@ export function useFilaPendencias<T extends { id: string }>({
           if (deixar) {
             fila.atualizar(tenantId, registro.id, { situacao: 'RECUSADO' });
             recarregar();
-            toast('Guardado em "Pendências do aparelho". Reenvie quando estiver resolvido.', {
+            toast('Guardado em "Pendências de envio". Reenvie quando estiver resolvido.', {
               duration: 7000,
             });
             return 'aguardando';

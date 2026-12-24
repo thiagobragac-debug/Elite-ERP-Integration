@@ -261,7 +261,7 @@ export const Reports: React.FC = () => {
           {/* Sidebar de Navegação */}
           <aside className="report-sidebar-nav">
             <div className="nav-section">
-              <span className="section-label">CATEGORIAS</span>
+              <span className="section-label">Categorias</span>
               <div className="nav-items">
                 <button
                   className={`nav-item-btn ${activeCategory === 'all' ? 'active' : ''}`}
@@ -347,7 +347,7 @@ export const Reports: React.FC = () => {
             </div>
 
             <div className="nav-section" style={{ marginTop: '32px' }}>
-              <span className="section-label">PREFERIDOS</span>
+              <span className="section-label">Preferidos</span>
               <div className="nav-items">
                 {favorites.length > 0 ? (
                   accessibleReports
@@ -372,9 +372,9 @@ export const Reports: React.FC = () => {
           {/* Lista Principal de Documentos */}
           <main className="report-document-list">
             <div className={`list-header-meta ${viewMode === 'grid' ? 'hidden' : ''}`}>
-              <div className="col-name">NOME DO DOCUMENTO</div>
-              <div className="col-meta">METADADOS TÉCNICOS</div>
-              <div className="col-last">ÚLTIMA GERAÇÃO</div>
+              <div className="col-name">Nome do documento</div>
+              <div className="col-meta">Metadados técnicos</div>
+              <div className="col-last">Última geração</div>
               <div className="col-actions" />
             </div>
 

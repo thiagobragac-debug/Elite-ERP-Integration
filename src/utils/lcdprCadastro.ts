@@ -412,3 +412,10 @@ export const algumPreenchido = (
       !(v === null || v === undefined || String(v).trim() === '') &&
       !ignorar.map(String).includes(String(v))
   );
+
+/** Nome gravado na conta: o banco; no dinheiro em mãos, o nome que a pessoa deu ao caixa (V-14). */
+export const nomeDaConta = (c: {
+  tipo?: string | null;
+  banco?: string | null;
+  descricao?: string | null;
+}): string => String((c.tipo === 'CAIXA' ? c.descricao || c.banco : c.banco) ?? '').trim();

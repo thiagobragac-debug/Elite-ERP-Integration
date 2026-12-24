@@ -6,6 +6,7 @@
  * Os ids são os que ficam gravados na preferência de cada usuário e no padrão da empresa.
  * PNL-03: cada indicador declara as `fontes` de que depende; se uma não carregou, o cartão diz isso (`montarKpi`).
  */
+import { concordar } from '../../lib/concordar';
 import {
   Activity,
   Beef,
@@ -492,9 +493,9 @@ export const KPI_CATALOGO: KpiDef[] = [
             ? `Faltam ${v.semPeso} ${v.semPeso === 1 ? 'animal' : 'animais'} sem peso`
             : [
                 v.vacas ? `vaca gorda −12%` : '',
-                v.bezerros ? `${v.bezerros} bezerro(s) por cabeça` : '',
+                v.bezerros ? concordar(`${v.bezerros} bezerro(s) por cabeça`) : '',
                 v.matrizes || v.touros
-                  ? `fora: ${v.matrizes} matriz(es) e ${v.touros} touro(s)`
+                  ? concordar(`fora: ${v.matrizes} matriz(es) e ${v.touros} touro(s)`)
                   : '',
               ]
                 .filter(Boolean)

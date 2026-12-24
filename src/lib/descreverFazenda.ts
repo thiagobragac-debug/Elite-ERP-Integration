@@ -1,3 +1,4 @@
+import { quantos } from './concordar';
 import { supabase } from './supabase';
 
 /** Fazenda do documento com inscrição e município; no modo geral, as fazendas que a pessoa enxerga. */
@@ -28,6 +29,6 @@ export async function descreverFazenda(
   }
   const nomes = (data ?? []).map((x) => x.nome);
   return nomes.length > 6
-    ? `${nomes.length} fazendas`
+    ? quantos(nomes.length, 'fazenda', 'fazendas')
     : `${nomes.length === 1 ? 'Fazenda' : 'Fazendas'}: ${nomes.join(', ')}`;
 }

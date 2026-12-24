@@ -1,3 +1,5 @@
+import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -294,7 +296,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '3',
         date: event.data_manejo,
-        title: `🥩 Carência Abate — ${diasAbate} dias`,
+        title: `🥩 Carência Abate — ${quantos(diasAbate, 'dia', 'dias')}`,
         subtitle:
           event.status !== 'REALIZADO'
             ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
@@ -316,7 +318,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '4',
         date: event.data_manejo,
-        title: `🥛 Carência Leite — ${diasLeite} dias`,
+        title: `🥛 Carência Leite — ${quantos(diasLeite, 'dia', 'dias')}`,
         subtitle:
           event.status !== 'REALIZADO'
             ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
@@ -404,8 +406,6 @@ export const HealthManagement: React.FC = () => {
               fontWeight: 700,
               fontSize: '10px',
               color: 'hsl(var(--text-muted))',
-              letterSpacing: '0.05em',
-              textTransform: 'uppercase',
             }}
           >
             <HeartPulse
@@ -431,10 +431,8 @@ export const HealthManagement: React.FC = () => {
           <span
             className="sub-meta"
             style={{
-              textTransform: 'uppercase',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#94a3b8',
             }}
           >
@@ -505,8 +503,6 @@ export const HealthManagement: React.FC = () => {
                   fontSize: '9px',
                   fontWeight: 700,
                   color: '#94a3b8',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
                 }}
               >
                 Bloqueado até:{' '}
@@ -537,7 +533,7 @@ export const HealthManagement: React.FC = () => {
             }}
           >
             <CheckCircle2 size={14} />
-            <span>LIBERADO</span>
+            <span>Liberado</span>
           </div>
         );
       },
@@ -597,7 +593,7 @@ export const HealthManagement: React.FC = () => {
                       : undefined
                 }
               >
-                {atrasado ? 'ATRASADO' : item.status}
+                {atrasado ? 'Atrasado' : item.status}
               </span>
             );
           })()}
@@ -992,7 +988,7 @@ export const HealthManagement: React.FC = () => {
         Validade: item.validade_produto ? fmtDateBR(item.validade_produto as string) : '',
         Veterinário: (item.veterinario as string) || '',
         Custo: Number(item.custo ?? 0),
-        'Carência abate': dias > 0 ? `${dias} dias` : 'Isento',
+        'Carência abate': dias > 0 ? quantos(dias, 'dia', 'dias') : 'Isento',
         'Liberado a partir de': lib ? lib.dataLiberacao.toLocaleDateString('pt-BR') : '—',
       };
     });
@@ -1025,15 +1021,15 @@ export const HealthManagement: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => setIsCalendarioOpen(true)}>
             <CalendarCheck size={18} />
-            CALENDÁRIO
+            Calendário
           </button>
           <button className="glass-btn secondary" onClick={() => setIsCasosOpen(true)}>
             <Stethoscope size={18} />
-            CASOS CLÍNICOS
+            Casos clínicos
           </button>
           <button className="glass-btn secondary" onClick={() => setIsReservasOpen(true)}>
             <ClipboardList size={18} />
-            RESERVAS E RECEITAS
+            Reservas e receitas
           </button>
           {can('bovinocultura_sanidade', 'write') && (
             <button
@@ -1043,7 +1039,7 @@ export const HealthManagement: React.FC = () => {
               onClick={() => setIsProtocolsModalOpen(true)}
             >
               <ShieldCheck size={18} />
-              PROTOCOLOS
+              Protocolos
             </button>
           )}
           {can('bovinocultura_sanidade', 'write') && (
@@ -1058,7 +1054,7 @@ export const HealthManagement: React.FC = () => {
               onClick={() => setIsCurralOpen(true)}
             >
               <ScanLine size={18} />
-              SESSÃO DE CURRAL
+              Sessão de curral
             </button>
           )}
           {can('bovinocultura_sanidade', 'write') && (
@@ -1069,13 +1065,18 @@ export const HealthManagement: React.FC = () => {
               onClick={handleOpenCreate}
             >
               <Plus size={18} />
-              NOVO REGISTRO
+              Novo registro
             </button>
           )}
         </div>
       </header>
 
       <SanidadePainelResumo fazendaId={activeFarmId || null} />
+
+      <DicaDePrimeiraVisita tela="sanidade">
+        Ao lançar um remédio, a carência vem do cadastro do insumo e o animal fica bloqueado para
+        abate até a data certa.
+      </DicaDePrimeiraVisita>
 
       <div className="next-gen-kpi-grid">
         {loading

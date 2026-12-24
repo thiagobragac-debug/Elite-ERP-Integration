@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import toast from 'react-hot-toast';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -240,7 +241,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     );
     if (doGrupo.length > 1) {
       toast.success(
-        `${doGrupo.length} itens do grupo com este fornecedor. Os demais vencedores geram outro pedido.`
+        `${quantos(doGrupo.length, 'item', 'itens')} do grupo com este fornecedor. Os demais vencedores geram outro pedido.`
       );
     }
   };
@@ -669,7 +670,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                       fontSize: '11px',
                       color: 'hsl(var(--text-muted))',
                       fontWeight: 800,
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -740,7 +740,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                   letterSpacing: '0.05em',
                 }}
               >
-                TOTAL DO PEDIDO
+                Total do pedido
               </span>
               <span
                 style={{
@@ -888,7 +888,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                   fontWeight: '800',
                   color: 'hsl(var(--text-muted))',
                   marginBottom: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 Cronograma de Pagamento

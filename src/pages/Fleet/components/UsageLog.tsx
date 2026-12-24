@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Check, ClipboardList, Edit3, Plus, RefreshCw, Trash2 } from 'lucide-react';
@@ -751,7 +752,7 @@ const ConciliacaoMensal: React.FC<{ linhas: ConciliacaoLinha[] }> = ({ linhas })
         Conciliação do mês: medido pelo medidor × apontado
         {semDono > 0 && (
           <span style={{ color: '#b45309', fontWeight: 700 }}>
-            ⚠ {semDono} máquina(s) com mais de 10% do uso sem apontamento
+            {concordar(`⚠ ${semDono} máquina(s) com mais de 10% do uso sem apontamento`)}
           </span>
         )}
         <select

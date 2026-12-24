@@ -508,7 +508,6 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   fontSize: '11px',
                   fontWeight: 700,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   marginBottom: '4px',
                 }}
               >
@@ -525,7 +524,6 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   fontSize: '11px',
                   fontWeight: 700,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   marginBottom: '4px',
                 }}
               >

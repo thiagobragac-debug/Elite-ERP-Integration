@@ -520,7 +520,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                 }}
               />
               <span>
-                Ver todas as fazendas juntas (Visão Global)
+                Ver todas as fazendas juntas
                 <span
                   style={{ display: 'block', fontSize: '11px', color: 'hsl(var(--text-muted))' }}
                 >
@@ -654,7 +654,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Módulo do Sistema
@@ -665,7 +664,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                     }}
                   >
                     <Eye size={14} style={{ margin: '0 auto 4px' }} /> Visualizar
@@ -676,7 +674,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                     }}
                   >
                     <Edit2 size={14} style={{ margin: '0 auto 4px' }} /> Criar/Editar
@@ -687,7 +684,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(var(--success))',
-                      textTransform: 'uppercase',
                     }}
                   >
                     <CheckSquare size={14} style={{ margin: '0 auto 4px' }} /> Aprovar
@@ -698,7 +694,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(var(--danger))',
-                      textTransform: 'uppercase',
                     }}
                   >
                     <Trash2 size={14} style={{ margin: '0 auto 4px' }} /> Excluir

@@ -32,7 +32,9 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
   setFilters,
   fornecedores = [],
 }) => {
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const handleClear = () => setFilters(DEFAULT_FILTERS);
 
@@ -48,7 +50,9 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
     <div
       className="tauze-sidebar-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
       }}
     >
       <motion.div
@@ -215,10 +219,10 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
         {/* Rodapé */}
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button className="primary-btn" style={{ flex: 1 }} onClick={onClose}>
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

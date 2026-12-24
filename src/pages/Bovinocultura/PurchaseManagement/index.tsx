@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useTenantFarm } from '../../../contexts/TenantContext';
@@ -140,7 +141,7 @@ export const PurchaseManagement: React.FC = () => {
       if (cancelado || n <= 0) {
         return;
       }
-      toast.success(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`);
+      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
       queryClient.invalidateQueries({ queryKey: ['report'] });
     });
     return () => {
@@ -245,7 +246,7 @@ export const PurchaseManagement: React.FC = () => {
         icon: Truck,
         color: '#3b82f6',
         subtitle: 'Cabeças (exclui cancelados)',
-        change: validos.length > 0 ? `${validos.length} lotes` : 'Sem compras',
+        change: validos.length > 0 ? quantos(validos.length, 'lote', 'lotes') : 'Sem compras',
         trend: validos.length > 0 ? ('up' as const) : ('down' as const),
         sparkline,
         periodLabel: 'Histórico',
@@ -282,7 +283,7 @@ export const PurchaseManagement: React.FC = () => {
         icon: TrendingDown,
         color: '#8b5cf6',
         subtitle: 'Custo real ÷ cabeças compradas',
-        change: totalCabecas > 0 ? `${totalCabecas.toLocaleString('pt-BR')} cabeças` : 'Sem dados',
+        change: totalCabecas > 0 ? quantos(totalCabecas, 'cabeça', 'cabeças') : 'Sem dados',
         trend: undefined,
         periodLabel: 'Histórico',
       },
@@ -425,7 +426,7 @@ export const PurchaseManagement: React.FC = () => {
                         ? encerrada
                           ? `QUARENTENA ENCERRADA EM ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
                           : `⚠ QUARENTENA ATÉ ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
-                        : `⚠ QUARENTENA (${item.dias_quarentena || 14} dias após a chegada)`}
+                        : `⚠ QUARENTENA (${quantos(item.dias_quarentena || 14, 'dia', 'dias')} após a chegada)`}
                     </span>
                   );
                 })()}
@@ -483,7 +484,9 @@ export const PurchaseManagement: React.FC = () => {
     );
     if (fora.length > 0) {
       throw new Error(
-        `${fora.length} animal(is) desta compra já foram vendidos, abatidos, movimentados ou baixados. Não é possível desfazer a compra.`
+        concordar(
+          `${fora.length} animal(is) desta compra já foram vendidos, abatidos, movimentados ou baixados. Não é possível desfazer a compra.`
+        )
       );
     }
     const { data: contas, error: cErr } = await supabase
@@ -511,7 +514,9 @@ export const PurchaseManagement: React.FC = () => {
       const ef = await desfazerEfeitos(item);
       const ok = await confirm({
         title: 'Excluir definitivamente esta compra?',
-        description: `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A nota de entrada gerada por esta compra também será apagada. Esta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`,
+        description: concordar(
+          `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A nota de entrada gerada por esta compra também será apagada. Esta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`
+        ),
         confirmText: 'Excluir',
         cancelText: 'Voltar',
         variant: 'danger',
@@ -546,7 +551,9 @@ export const PurchaseManagement: React.FC = () => {
         const ef = await desfazerEfeitos(item);
         const ok = await confirm({
           title: 'Cancelar esta compra?',
-          description: `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A compra fica no histórico como Cancelada (a nota de entrada que esta compra criou é removida; uma nota já lançada e apenas vinculada é mantida).`,
+          description: concordar(
+            `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A compra fica no histórico como Cancelada (a nota de entrada que esta compra criou é removida; uma nota já lançada e apenas vinculada é mantida).`
+          ),
           confirmText: 'Cancelar compra',
           cancelText: 'Voltar',
           variant: 'danger',
@@ -627,7 +634,7 @@ export const PurchaseManagement: React.FC = () => {
           quebra != null
             ? ` — quebra de transporte de ${Number(quebra).toLocaleString('pt-BR')}%`
             : ' — compra concluída'
-        }${mortos > 0 ? ` · ${mortos} morte(s) no transporte baixada(s)` : ''}.`
+        }${mortos > 0 ? concordar(` · ${mortos} morte(s) no transporte baixada(s)`) : ''}.`
       );
       setChegadaItem(null);
     } catch (err: any) {
@@ -685,7 +692,7 @@ export const PurchaseManagement: React.FC = () => {
           {can('bovinocultura_compras', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA COMPRA
+              Nova compra
             </button>
           )}
         </div>
@@ -827,7 +834,7 @@ export const PurchaseManagement: React.FC = () => {
                     ? `Não há lotes com status "${STATUS_LABEL[activeTab] || activeTab}" registrados.`
                     : 'Você ainda não registrou nenhum lote de compra. Clique em Nova Compra para começar.'
                 }
-                actionLabel={can('bovinocultura_compras', 'write') ? 'NOVA COMPRA' : undefined}
+                actionLabel={can('bovinocultura_compras', 'write') ? 'Nova compra' : undefined}
                 onAction={can('bovinocultura_compras', 'write') ? handleOpenCreate : undefined}
                 icon={Truck}
               />

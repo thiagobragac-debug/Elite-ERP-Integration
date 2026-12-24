@@ -3,6 +3,7 @@
  * apartação por faixa de peso, agrupamento de remanejamentos e resumo por operação.
  * Sem tela e sem banco: a tela e o executor (lib/sessaoCurral) só chamam estas funções.
  */
+import { concordar } from '../lib/concordar';
 import { computeGmd } from './zootecnia';
 import { erroDaDose } from './dose';
 
@@ -271,9 +272,11 @@ export function textoOperacao(o: ResultadoOperacao): string {
   const rot = ROTULO_OPERACAO[o.chave];
   switch (o.status) {
     case 'feito':
-      return `${rot}: ${o.entrou} de ${o.total} gravado(s).`;
+      return concordar(`${rot}: ${o.entrou} de ${o.total} gravado(s).`);
     case 'fila':
-      return `${rot}: ${o.entrou} de ${o.total} guardado(s) no aparelho; seguem quando o sinal voltar.`;
+      return concordar(
+        `${rot}: ${o.entrou} de ${o.total} guardado(s) no aparelho; seguem quando o sinal voltar.`
+      );
     case 'recusado':
       return `${rot}: recusado pelo servidor${o.mensagem ? ` (${o.mensagem})` : ''}. Nada foi gravado nesta operação.`;
     case 'pendente':

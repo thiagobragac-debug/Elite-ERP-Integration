@@ -1,4 +1,5 @@
 /** FIN-14: contas a pagar recorrentes (energia, arrendamento, mensalidades). */
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { Repeat, Edit3, Ban, Plus } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -174,7 +175,9 @@ export const RecorrentesPanel: React.FC<{
     }
     const geradas = Number((data as any)?.geradas || 0);
     toast.success(
-      geradas > 0 ? `Salvo. ${geradas} título(s) gerado(s) para os próximos 3 meses.` : 'Salvo.'
+      geradas > 0
+        ? concordar(`Salvo. ${geradas} título(s) gerado(s) para os próximos 3 meses.`)
+        : 'Salvo.'
     );
     atualizar();
     setEditando(null);
@@ -225,7 +228,7 @@ export const RecorrentesPanel: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {!readOnly && !error && (
             <button type="button" className="primary-btn" onClick={() => abrir()}>
-              <Plus size={16} /> NOVA RECORRÊNCIA
+              <Plus size={16} /> Nova recorrência
             </button>
           )}
           {error && <p role="alert">{INDISPONIVEL}</p>}
@@ -352,9 +355,9 @@ export const RecorrentesPanel: React.FC<{
                 disabled={!!editando}
                 {...campo('unidade')}
               >
-                <option value="DIA">dia(s)</option>
-                <option value="SEMANA">semana(s)</option>
-                <option value="MES">mês(es)</option>
+                <option value="DIA">dias</option>
+                <option value="SEMANA">semanas</option>
+                <option value="MES">meses</option>
               </select>
             </div>
           </div>

@@ -254,7 +254,7 @@ export const PurchasingDashboard: React.FC = () => {
         <div className="page-actions">
           <button className="primary-btn">
             <Plus size={18} />
-            NOVA REQUISIÇÃO
+            Nova requisição
           </button>
         </div>
       </header>
@@ -459,14 +459,14 @@ export const PurchasingDashboard: React.FC = () => {
         .section-header h3 { font-size: 16px; font-weight: 800; color: hsl(var(--text-main)); }
         .funnel-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 24px; }
         .summary-card { display: flex; flex-direction: column; align-items: center; padding: 12px; background: hsl(var(--bg-main) / 0.3); border-radius: 16px; border: 1px solid hsl(var(--border)); }
-        .summary-card .label { font-size: 10px; font-weight: 800; color: hsl(var(--text-muted)); text-transform: uppercase; margin-bottom: 4px; }
+        .summary-card .label { font-size: 10px; font-weight: 800; color: hsl(var(--text-muted));margin-bottom: 4px; }
         .summary-card .value { font-size: 18px; font-weight: 900; color: hsl(var(--text-main)); }
         .tauze-data-table { width: 100%; border-collapse: collapse; }
-        .tauze-data-table th { text-align: left; font-size: 10px; font-weight: 800; color: hsl(var(--text-muted)); text-transform: uppercase; padding: 12px 0; border-bottom: 1px solid hsl(var(--border)); }
+        .tauze-data-table th { text-align: left; font-size: 10px; font-weight: 800; color: hsl(var(--text-muted));padding: 12px 0; border-bottom: 1px solid hsl(var(--border)); }
         .tauze-data-table td { padding: 16px 0; border-bottom: 1px solid hsl(var(--bg-main)); }
         .item-info { display: flex; flex-direction: column; }
         .item-name { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
-        .item-sub { font-size: 10px; font-weight: 700; color: hsl(var(--text-muted)); text-transform: uppercase; }
+        .item-sub { font-size: 10px; font-weight: 700; color: hsl(var(--text-muted));}
         .item-price { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
         .status-tag { font-size: 9px; font-weight: 900; padding: 4px 8px; border-radius: 6px; text-transform: uppercase; }
         .status-tag.warning { background: #f59e0b15; color: #f59e0b; }
@@ -483,7 +483,7 @@ export const PurchasingDashboard: React.FC = () => {
         .quick-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .action-card { background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; transition: 0.2s; }
         .action-card:hover { background: hsl(var(--bg-main) / 0.5); border-color: #6366f1; color: #6366f1; }
-        .action-card span { font-size: 10px; font-weight: 800; text-transform: uppercase; }
+        .action-card span { font-size: 10px; font-weight: 800;}
         .mt-6 { margin-top: 24px; }
         .text-right { text-align: right; }
         @media (max-width: 1100px) { .purchasing-hub-grid { grid-template-columns: 1fr; } }

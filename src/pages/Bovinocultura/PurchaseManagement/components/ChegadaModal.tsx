@@ -1,3 +1,4 @@
+import { concordar } from '../../../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -201,7 +202,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title="Registrar chegada"
-      subtitle={`Compra #${String(compra.id).slice(0, 8).toUpperCase()} · ${qtd} cabeça(s)`}
+      subtitle={concordar(
+        `Compra #${String(compra.id).slice(0, 8).toUpperCase()} · ${qtd} cabeça(s)`
+      )}
       icon={CheckCircle}
       iconSubmit={CheckCircle}
       submitLabel="Confirmar chegada"

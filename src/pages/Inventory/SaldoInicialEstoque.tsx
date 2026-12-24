@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -120,11 +121,11 @@ export const SaldoInicialEstoque: React.FC = () => {
   } else if (!canCreate) {
     recado = 'Escolha uma fazenda no topo da tela para lançar o saldo inicial.';
   }
-  let resumo = `${preenchidas} linha(s) prontas para lançar.`;
+  let resumo = concordar(`${preenchidas} linha(s) prontas para lançar.`);
   if (preenchidas === 0) {
     resumo = 'Nenhuma linha preenchida.';
   } else if (comErro > 0) {
-    resumo = `${comErro} de ${preenchidas} linha(s) precisam de ajuste.`;
+    resumo = concordar(`${comErro} de ${preenchidas} linha(s) precisam de ajuste.`);
   }
   const gravar = useMutation({
     mutationFn: () =>
@@ -136,8 +137,10 @@ export const SaldoInicialEstoque: React.FC = () => {
     onSuccess: (r) => {
       toast.success(
         r.criados > 0
-          ? `Saldo lançado em ${r.lancadas} linha(s); ${r.criados} produto(s) novo(s) cadastrado(s).`
-          : `Saldo lançado em ${r.lancadas} linha(s).`
+          ? concordar(
+              `Saldo lançado em ${r.lancadas} linha(s); ${r.criados} produto(s) novo(s) cadastrado(s).`
+            )
+          : concordar(`Saldo lançado em ${r.lancadas} linha(s).`)
       );
       setLinhas([linhaVazia(), linhaVazia()]);
       qc.invalidateQueries({ queryKey: ['saldo_inicial_base'] });
@@ -172,7 +175,7 @@ export const SaldoInicialEstoque: React.FC = () => {
     }
     setColado('');
     setMostrarColar(false);
-    toast.success(`${lidas.length} linha(s) trazida(s). Confira antes de lançar.`);
+    toast.success(concordar(`${lidas.length} linha(s) trazida(s). Confira antes de lançar.`));
   };
 
   const lerArquivo = async (f?: File | null) => {

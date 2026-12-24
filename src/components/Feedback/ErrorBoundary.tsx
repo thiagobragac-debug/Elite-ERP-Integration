@@ -44,8 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
               maxWidth: '500px',
               padding: '32px',
               borderRadius: '16px',
-              backgroundColor: 'rgba(17, 24, 39, 0.7)',
-              backdropFilter: 'blur(12px)',
+              backgroundColor: '#111827',
               border: '1px solid rgba(255, 255, 255, 0.08)',
               boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3)',
             }}

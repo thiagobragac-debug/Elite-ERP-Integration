@@ -171,8 +171,6 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               fontSize: 12,
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
               marginBottom: 10,
             }}
           >
@@ -279,8 +277,6 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               fontSize: 12,
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
               marginBottom: 10,
             }}
           >
@@ -296,8 +292,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               title={!BT_SUPPORT ? 'Use Chrome ou Edge no computador ou Android' : undefined}
             >
               <Bluetooth size={22} />
-              BLUETOOTH
-              {!BT_SUPPORT && <span className="scale-conn-soon">CHROME</span>}
+              Bluetooth
+              {!BT_SUPPORT && <span className="scale-conn-soon">Chrome</span>}
             </button>
 
             {/* Wi-Fi — Em breve */}
@@ -308,8 +304,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               title="Integração Wi-Fi disponível em breve"
             >
               <Wifi size={22} />
-              WI-FI / IP
-              <span className="scale-conn-soon">EM BREVE</span>
+              Wi-Fi / IP
+              <span className="scale-conn-soon">Em breve</span>
             </button>
 
             {/* USB */}
@@ -321,8 +317,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               title={!SERIAL_SUPPORT ? 'Use Chrome ou Edge no computador' : undefined}
             >
               <Usb size={22} />
-              USB / SERIAL
-              {!SERIAL_SUPPORT && <span className="scale-conn-soon">CHROME</span>}
+              USB / Serial
+              {!SERIAL_SUPPORT && <span className="scale-conn-soon">Chrome</span>}
             </button>
           </div>
         </div>
@@ -372,7 +368,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             {brand !== 'OUTRO' && brand !== 'COIMMA' && (
               <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 8 }}>
                 A lista do navegador mostra só aparelhos {brand}. Não apareceu o seu? Escolha a
-                marca <strong>OUTRO</strong> para listar todos os dispositivos Bluetooth.
+                marca <strong>Outro</strong> para listar todos os dispositivos Bluetooth.
               </p>
             )}
           </div>
@@ -470,7 +466,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 }}
               >
                 <X size={12} style={{ display: 'inline', marginRight: 4 }} />
-                DESCONECTAR
+                Desconectar
               </button>
             </div>
 
@@ -506,7 +502,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                   <span style={{ fontSize: 11, fontWeight: 700, color: 'hsl(120 50% 55%)' }}>
                     Raw Data Console
                   </span>
-                  <span className="scale-live-badge">LIVE</span>
+                  <span className="scale-live-badge">Ao vivo</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button

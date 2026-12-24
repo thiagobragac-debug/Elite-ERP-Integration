@@ -90,13 +90,10 @@
 
 .modern-table th {
   padding: 14px 20px;
-  background: hsl(var(--bg-main) / 0.5);
-  backdrop-filter: blur(8px);
+  background: hsl(var(--bg-main));
   font-size: 0.75rem;
   font-weight: 800;
   color: hsl(var(--brand));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   border-bottom: 1px solid hsl(var(--border) / 0.5);
   position: sticky;
   top: 0;
@@ -461,8 +458,6 @@
     flex-shrink: 0;
     font-size: 0.6875rem;
     font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: hsl(var(--text-muted, var(--brand)));
     text-align: left;
   }

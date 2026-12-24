@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -531,11 +532,11 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               setFormData((prev) => ({ ...prev, items: [...prev.items, itemVazio()] }))
             }
           >
-            <Plus size={16} /> ADICIONAR ITEM
+            <Plus size={16} /> Adicionar item
           </button>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
-              VALOR TOTAL DO PEDIDO
+              Valor total do pedido
             </div>
             <div style={{ fontSize: '20px', fontWeight: 900, color: 'hsl(var(--success))' }}>
               {brl(total)}
@@ -551,7 +552,9 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               >
                 Custo {brl(custoTotal)} • margem {brl(margemLiquida)} ({margemPct.toFixed(1)}%)
                 {comissaoValor > 0 ? ' já descontada a comissão' : ''}
-                {itensSemCusto > 0 ? ` • ${itensSemCusto} item(ns) sem custo cadastrado` : ''}
+                {itensSemCusto > 0
+                  ? concordar(` • ${itensSemCusto} item(ns) sem custo cadastrado`)
+                  : ''}
               </div>
             )}
           </div>
@@ -664,10 +667,10 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, comissionado_id: val })}
               options={[
                 { value: '', label: 'Selecione quem recebe a comissão...' },
-                ...(parceirosTodos || []).map((c) => ({
-                  value: String(c.id),
-                  label: String(c.nome),
-                })),
+                // quem compra não recebe comissão da própria compra
+                ...(parceirosTodos || [])
+                  .filter((c) => String(c.id) !== String(formData.clientId))
+                  .map((c) => ({ value: String(c.id), label: String(c.nome) })),
               ]}
             />
             {comissaoValor > 0 && !formData.comissionado_id && (

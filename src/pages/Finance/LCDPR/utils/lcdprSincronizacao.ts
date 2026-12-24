@@ -11,6 +11,7 @@
  * Lançamento MANUAL nunca é tocado. Ao regravar um divergente só se mexe nos campos que vêm do Financeiro
  * (data, valor, documento, tipo do documento): participante, natureza e conta ajustados à mão ficam.
  */
+import { concordar } from '../../../../lib/concordar';
 import type { Row } from './lcdprMapeamento';
 import {
   ORIGEM_ADIANTAMENTO,
@@ -116,13 +117,13 @@ export const planoTemDiferencas = (pl: PlanoSincronizacao): boolean =>
 export const resumoDoPlano = (pl: PlanoSincronizacao): string => {
   const partes: string[] = [];
   if (pl.orfaos.length) {
-    partes.push(`${pl.orfaos.length} lançamento(s) sem baixa correspondente`);
+    partes.push(concordar(`${pl.orfaos.length} lançamento(s) sem baixa correspondente`));
   }
   if (pl.divergentes.length) {
     partes.push(`${pl.divergentes.length} com data, valor ou documento diferente do Financeiro`);
   }
   if (pl.novos.length) {
-    partes.push(`${pl.novos.length} novo(s) a importar`);
+    partes.push(concordar(`${pl.novos.length} novo(s) a importar`));
   }
   return partes.length ? partes.join(' · ') : 'O livro está igual ao Financeiro.';
 };

@@ -14,10 +14,11 @@ import { useMetaDaRotaPublica } from './hooks/useMetaDaRotaPublica';
 
 // Contexts
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { TenantProvider } from './contexts/TenantContext';
+import { TenantProvider, useTenantCore } from './contexts/TenantContext';
+import { usePermissions } from './hooks/usePermissions';
+import { ehPerfilDeCampo } from './utils/menuAcesso';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { CepeaProvider } from './contexts/CepeaContext';
-import { OfflineSyncProvider } from './contexts/OfflineSyncContext';
 import { OfflineJobsProvider } from './contexts/OfflineJobsContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
 import { SystemSettingsProvider } from './contexts/SystemSettingsContext';
@@ -111,6 +112,8 @@ function IrParaLogin() {
 function RootIndex() {
   const { isAuthenticated, user } = useAuth();
   const { isSuperAdmin, loading } = useSuperAdmin();
+  const { loading: lendoConta } = useTenantCore();
+  const { can } = usePermissions();
   const uid = user?.id;
   // lido uma vez ao entrar: depois de apagado, uma nova renderização não pode mandar para o painel
   const [destino] = React.useState(() => (uid ? lerDestino(uid) : null));
@@ -128,7 +131,7 @@ function RootIndex() {
     );
   }
 
-  if (loading) {
+  if (loading || lendoConta) {
     return <TelaDeEspera />;
   }
 
@@ -138,7 +141,7 @@ function RootIndex() {
   if (isSuperAdmin) {
     return <Navigate to="/select-role" replace />;
   }
-  return <Navigate to="/painel" replace />;
+  return <Navigate to={ehPerfilDeCampo(can) ? '/bovinocultura/campo' : '/painel'} replace />;
 }
 
 // ── AppContent ────────────────────────────────────────────────────────────────
@@ -450,53 +453,52 @@ import { createPortal } from 'react-dom';
 export function App() {
   return (
     <ThemeProvider>
-      <OfflineSyncProvider>
-        <AuthProvider>
-          <OfflineJobsProvider>
-            <TenantProvider>
-              <CepeaProvider>
-                <ConfirmProvider>
-                  <ScaleProvider>
-                    <SystemSettingsProvider>
-                      <ErrorBoundary>
-                        {createPortal(
-                          <Toaster
-                            position="bottom-left"
-                            containerStyle={{ zIndex: 2147483647, left: 20, bottom: 20 }}
-                            toastOptions={{
-                              duration: 4000,
-                              style: {
-                                background: '#ffffff',
-                                color: '#0f172a',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: '8px',
-                                fontSize: '14px',
-                                fontWeight: 600,
-                                boxShadow:
-                                  '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2)',
-                              },
-                              success: {
-                                iconTheme: { primary: '#10b981', secondary: 'white' },
-                                style: { borderLeft: '4px solid #10b981' },
-                              },
-                              error: {
-                                iconTheme: { primary: '#ef4444', secondary: 'white' },
-                                style: { borderLeft: '4px solid #ef4444' },
-                              },
-                            }}
-                          />,
-                          document.body
-                        )}
-                        <AppContent />
-                      </ErrorBoundary>
-                    </SystemSettingsProvider>
-                  </ScaleProvider>
-                </ConfirmProvider>
-              </CepeaProvider>
-            </TenantProvider>
-          </OfflineJobsProvider>
-        </AuthProvider>
-      </OfflineSyncProvider>
+      <AuthProvider>
+        <OfflineJobsProvider>
+          <TenantProvider>
+            <CepeaProvider>
+              <ConfirmProvider>
+                <ScaleProvider>
+                  <SystemSettingsProvider>
+                    <ErrorBoundary>
+                      {createPortal(
+                        <Toaster
+                          position="bottom-left"
+                          containerClassName="avisos-do-sistema"
+                          containerStyle={{ zIndex: 2147483647, left: 20, bottom: 20 }}
+                          toastOptions={{
+                            duration: 4000,
+                            style: {
+                              background: '#ffffff',
+                              color: '#0f172a',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '8px',
+                              fontSize: '14px',
+                              fontWeight: 600,
+                              boxShadow:
+                                '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2)',
+                            },
+                            success: {
+                              iconTheme: { primary: '#10b981', secondary: 'white' },
+                              style: { borderLeft: '4px solid #10b981' },
+                            },
+                            error: {
+                              iconTheme: { primary: '#ef4444', secondary: 'white' },
+                              style: { borderLeft: '4px solid #ef4444' },
+                            },
+                          }}
+                        />,
+                        document.body
+                      )}
+                      <AppContent />
+                    </ErrorBoundary>
+                  </SystemSettingsProvider>
+                </ScaleProvider>
+              </ConfirmProvider>
+            </CepeaProvider>
+          </TenantProvider>
+        </OfflineJobsProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

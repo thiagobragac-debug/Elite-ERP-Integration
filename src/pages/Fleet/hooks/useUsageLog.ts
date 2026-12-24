@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -96,7 +97,7 @@ export interface ResultadoRecalculo {
 export const textoRecalculo = (r: ResultadoRecalculo): string => {
   const partes = [
     r.atualizados > 0
-      ? `Custo preenchido em ${r.atualizados} apontamento(s).`
+      ? concordar(`Custo preenchido em ${r.atualizados} apontamento(s).`)
       : 'Nenhum apontamento mudou.',
   ];
   if (r.sem_base > 0) {

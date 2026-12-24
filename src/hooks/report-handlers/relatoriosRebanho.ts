@@ -1,4 +1,5 @@
 /** Relatórios que o produtor entrega a banco, contador, defesa sanitária e sócio (REL-05). */
+import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ColunaRelatorio, ReportHandler } from '../../types/reports';
 import { calculateAnimalCategory } from '../../utils/animalUtils';
@@ -278,7 +279,7 @@ export const inventarioPorCategoria: ReportHandler = async (
         periodo: `Posição em ${br(dia)}`,
         avisos: [
           ...(semPeso > 0
-            ? [`${num(semPeso)} cabeça(s) sem peso ficaram fora do peso total e das @.`]
+            ? [concordar(`${num(semPeso)} cabeça(s) sem peso ficaram fora do peso total e das @.`)]
             : []),
           ...conferencia(total, oficial?.saldo_final, 'o total de cabeças'),
         ],
@@ -593,7 +594,7 @@ export const ganhoDePeso: ReportHandler = async (
         gmd(diasTotal > 0 ? ganhoTotal / diasTotal : null),
         'Ganho total ÷ dias entre pesagens'
       ),
-      cartao('Pesagens', num(doPeriodo.length), `${num(animais)} animais`),
+      cartao('Pesagens', num(doPeriodo.length), quantos(num(animais), 'animal', 'animais')),
       cartao(
         'Último peso médio',
         animais > 0 ? kg(somaDe([...ultimoPeso.values()], (v) => v) / animais, 1) : '---',
@@ -605,7 +606,9 @@ export const ganhoDePeso: ReportHandler = async (
       avisos:
         descartadas > 0
           ? [
-              `${num(descartadas)} intervalo(s) com ganho acima de 5 kg por dia ficaram fora do GMD: confira o peso digitado.`,
+              concordar(
+                `${num(descartadas)} intervalo(s) com ganho acima de 5 kg por dia ficaram fora do GMD: confira o peso digitado.`
+              ),
             ]
           : [],
     },

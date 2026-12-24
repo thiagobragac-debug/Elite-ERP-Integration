@@ -630,7 +630,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           {!isReadOnly && (
             <button type="button" className="add-insumo-btn" onClick={handleAddItem}>
               <Plus size={14} />
-              ADICIONAR ITEM
+              Adicionar item
             </button>
           )}
         </div>
@@ -883,8 +883,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                               fontWeight: 800,
                               color: 'hsl(var(--text-muted))',
                               marginBottom: '2px',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.5px',
                               fontStyle: 'normal',
                             }}
                           >
@@ -1216,8 +1214,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           font-size: 14px;
           font-weight: 800;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
         .add-insumo-btn {
           display: flex;
@@ -1251,8 +1247,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
           border-bottom: 1px solid hsl(var(--border));
           background: hsl(var(--bg-main)/0.2);
           white-space: nowrap;
@@ -1284,8 +1278,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
             margin-bottom: 4px;
             font-size: 10px;
             font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
             color: hsl(var(--text-muted));
           }
           .insumo-batch-table td[data-label="Produto"],

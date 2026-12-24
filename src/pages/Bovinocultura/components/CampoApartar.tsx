@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { enfileirarOuExecutar, novaChave, usuarioAtualId } from '../../../lib/offlineJobHandlers';
@@ -31,7 +32,11 @@ export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeit
       let naFila = false;
       for (const g of grupos) {
         const chave = novaChave();
-        const ctx = { tenantId, chave, label: `Apartar ${g.ids.length} animal(is) para ${nome}` };
+        const ctx = {
+          tenantId,
+          chave,
+          label: concordar(`Apartar ${g.ids.length} animal(is) para ${nome}`),
+        };
         // eslint-disable-next-line no-await-in-loop
         const r = await (g.origem
           ? enfileirarOuExecutar('remanejar_animais', {
@@ -96,7 +101,7 @@ export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeit
         disabled={salvando || !destino || animais.length === 0}
         onClick={() => void salvar()}
       >
-        {salvando ? 'Salvando…' : `Apartar ${animais.length} animal(is)`}
+        {salvando ? 'Salvando…' : concordar(`Apartar ${animais.length} animal(is)`)}
       </button>
     </div>
   );

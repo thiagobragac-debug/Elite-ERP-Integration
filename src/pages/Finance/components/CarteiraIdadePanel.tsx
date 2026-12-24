@@ -110,7 +110,7 @@ export const CarteiraIdadePanel: React.FC<{
                 )
               }
             >
-              EXPORTAR
+              Exportar
             </button>
           )}
         </div>

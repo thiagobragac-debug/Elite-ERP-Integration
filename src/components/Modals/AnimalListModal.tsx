@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Beef, Scale } from 'lucide-react';
@@ -165,7 +166,6 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
@@ -187,7 +187,6 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
@@ -209,7 +208,6 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: 'hsl(var(--brand))',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
@@ -233,14 +231,13 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: '#ef4444',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
                 Outliers
               </div>
               <div style={{ fontSize: '20px', fontWeight: 900, color: '#ef4444' }}>
-                {outliersCount} animais
+                {quantos(outliersCount, 'animal', 'animais')}
               </div>
             </div>
           </div>

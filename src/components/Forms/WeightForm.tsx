@@ -1,3 +1,5 @@
+import { semSinalAgora } from '../../lib/conexao';
+import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 /* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable react-hooks/exhaustive-deps */
@@ -480,7 +482,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     // Validação 5: pesagem duplicada no mesmo dia
     try {
       // Sem sinal não há o que conferir (a consulta tentaria por ~15 s); o servidor confere no envio.
-      if (navigator.onLine === false) {
+      if (semSinalAgora()) {
         throw new Error('sem rede');
       }
       let dupQuery = supabase
@@ -1075,8 +1077,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                     fontSize: '10px',
                                     fontWeight: 700,
                                     color: 'hsl(var(--text-muted))',
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.05em',
                                     borderTop:
                                       todayWeighedAnimals.length > 0
                                         ? '1px solid hsl(var(--border) / 0.5)'
@@ -1349,8 +1349,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   color: isTypoWarning ? 'hsl(0 84% 60%)' : 'hsl(var(--brand))',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
                 }}
               >
                 <Activity size={16} style={{ animation: 'pulse 2s infinite' }} />
@@ -1396,7 +1394,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     fontSize: '11px',
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
                   }}
                 >
                   Peso Anterior
@@ -1442,7 +1439,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     fontSize: '11px',
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
                   }}
                 >
                   Evolução
@@ -1541,7 +1537,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     fontSize: '11px',
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
                   }}
                 >
                   GMD Projetado
@@ -1729,8 +1724,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(142 71% 45%)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                       marginBottom: '4px',
                     }}
                   >
@@ -1746,8 +1739,10 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   >
                     Neste ritmo ({gmd.toFixed(2)} kg/dia), o animal estará pronto para o frigorífico
                     em{' '}
-                    <strong style={{ color: 'hsl(142 71% 45%)' }}>~{daysToSlaughter} dias</strong>.
-                    (Previsto: {slaughterDateStr})
+                    <strong style={{ color: 'hsl(142 71% 45%)' }}>
+                      ~{quantos(daysToSlaughter, 'dia', 'dias')}
+                    </strong>
+                    . (Previsto: {slaughterDateStr})
                   </div>
                 </div>
               </div>
@@ -1926,8 +1921,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       style={{
                         fontSize: '9px',
                         fontWeight: 700,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.03em',
                       }}
                     >
                       {eccLabels[score].label}

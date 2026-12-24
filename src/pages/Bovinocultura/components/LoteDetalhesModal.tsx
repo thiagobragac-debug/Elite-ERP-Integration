@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Layers, Beef, CheckCircle2, ArrowRight, FileDown } from 'lucide-react';
@@ -56,15 +57,12 @@ const rotulo: React.CSSProperties = {
   fontSize: 10,
   fontWeight: 800,
   color: 'hsl(var(--text-muted))',
-  textTransform: 'uppercase',
-  letterSpacing: '0.04em',
   marginBottom: 6,
 };
 const valor: React.CSSProperties = { fontSize: 18, fontWeight: 800 };
 const tituloSecao: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 800,
-  textTransform: 'uppercase',
   color: 'hsl(var(--text-muted))',
   margin: '24px 0 10px',
 };
@@ -454,7 +452,7 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                   <div style={valor}>{brl(Number(custoSanidade.custo) || 0)}</div>
                   <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
                     {brl(Number(custoSanidade.custo_por_cabeca) || 0)}/cab ·{' '}
-                    {Number(custoSanidade.cabecas) || 0} animais
+                    {quantos(Number(custoSanidade.cabecas) || 0, 'animal', 'animais')}
                   </div>
                 </div>
               )}

@@ -1,3 +1,4 @@
+import { concordar } from './concordar';
 import { confirmar } from './dialogos';
 import { semRede } from './contaOffline';
 import { getJobStore } from './offlineJobs';
@@ -36,7 +37,9 @@ export async function confirmarSaida(): Promise<boolean> {
   }
   const partes = [
     n > 0 &&
-      `Há ${n} registro(s) neste aparelho que ainda não foram enviados. Eles continuam guardados, mas só sobem depois que você entrar de novo aqui.`,
+      concordar(
+        `Há ${n} registro(s) neste aparelho que ainda não foram enviados. Eles continuam guardados, mas só sobem depois que você entrar de novo aqui.`
+      ),
     offline && 'Você está sem internet: para entrar de novo vai precisar de sinal.',
   ].filter(Boolean);
   return confirmar(partes.join(' '), {

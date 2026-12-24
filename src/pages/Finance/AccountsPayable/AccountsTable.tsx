@@ -137,7 +137,6 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             DOC: {(item as any).documento || item.id?.slice(0, 8).toUpperCase() || 'N/A'}
@@ -183,7 +182,6 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               fontSize: '12px',
               fontWeight: 600,
               color: '#334155',
-              textTransform: 'uppercase',
             }}
           >
             {item.categoria || 'Geral'}
@@ -194,7 +192,6 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.metodo_pagamento || 'Boleto'}

@@ -226,7 +226,7 @@ export const RatearLotesPanel: React.FC<{
           )}
           {criterio !== 'MANUAL' && (
             <button type="button" className="glass-btn secondary" onClick={sugerir}>
-              SUGERIR DIVISÃO
+              Sugerir divisão
             </button>
           )}
         </div>
@@ -273,7 +273,7 @@ export const RatearLotesPanel: React.FC<{
           style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 12 }}
         >
           <button type="button" className="glass-btn secondary" onClick={igual}>
-            DIVIDIR IGUALMENTE
+            Dividir igualmente
           </button>
           <span
             style={{
@@ -291,7 +291,7 @@ export const RatearLotesPanel: React.FC<{
           style={{ marginTop: 10 }}
           onClick={() => salvar(undefined, true)}
         >
-          REMOVER RATEIO
+          Remover rateio
         </button>
       </section>
     </SidePanel>

@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo } from 'react';
 import { Fuel, TrendingDown, TrendingUp } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -129,7 +130,9 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
         const status: StatusConsumo = an?.status ?? 'SEM_BASE';
         const dica =
           an && an.media !== null
-            ? `${descreverConsumo(an.media, an.referencia, an.desvio, an.unidade)} · ${an.trechos.length} trecho(s) de tanque cheio a tanque cheio`
+            ? concordar(
+                `${descreverConsumo(an.media, an.referencia, an.desvio, an.unidade)} · ${an.trechos.length} trecho(s) de tanque cheio a tanque cheio`
+              )
             : 'Sem trecho de tanque cheio a tanque cheio com leitura do medidor.';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>

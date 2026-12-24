@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { perguntar } from '../../lib/dialogos';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -345,24 +346,24 @@ export const ProtocolDetail: React.FC = () => {
             onClick={() => navigate('/bovinocultura/reproducao?tab=PROTOCOLOS')}
           >
             <ChevronLeft size={18} />
-            VOLTAR
+            Voltar
           </button>
           {podeExcluir &&
             ultimaRealizada &&
             (protocolo.status === 'ativo' || protocolo.status === 'concluido') && (
               <button className="glass-btn secondary" onClick={handleDesfazerUltima}>
-                DESFAZER ÚLTIMA ETAPA
+                Desfazer última etapa
               </button>
             )}
           {podeEscrever && protocolo.status === 'ativo' && nenhumaObrigatoriaRealizada && (
             <button className="glass-btn secondary" onClick={handleIncluir}>
-              INCLUIR MATRIZ
+              Incluir matriz
             </button>
           )}
           {podeEscrever && protocolo.status === 'ativo' && proximaEtapa && (
             <button className="primary-btn" onClick={() => handleExecuteStep(proximaEtapa)}>
               <Play size={18} />
-              EXECUTAR PRÓXIMA ETAPA
+              Executar próxima etapa
             </button>
           )}
         </div>
@@ -384,7 +385,7 @@ export const ProtocolDetail: React.FC = () => {
             value: totalAnimais,
             sub: [
               'matrizes ativas',
-              encerradasPrenhas > 0 && `${encerradasPrenhas} encerrada(s) prenha(s)`,
+              encerradasPrenhas > 0 && concordar(`${encerradasPrenhas} encerrada(s) prenha(s)`),
               foraDoProtocolo > 0 && `${foraDoProtocolo} fora do protocolo`,
             ]
               .filter(Boolean)
@@ -397,7 +398,9 @@ export const ProtocolDetail: React.FC = () => {
             value: diagnosticados > 0 ? prenhas : '—',
             sub:
               diagnosticados > 0
-                ? `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))`
+                ? concordar(
+                    `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))`
+                  )
                 : 'Aguardando diagnóstico',
             color: 'hsl(142 71% 45%)',
           },
@@ -593,7 +596,7 @@ export const ProtocolDetail: React.FC = () => {
                           gap: '4px',
                         }}
                       >
-                        <Play size={10} /> EXECUTAR
+                        <Play size={10} /> Executar
                       </button>
                     )}
                   </div>

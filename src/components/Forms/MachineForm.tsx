@@ -798,7 +798,6 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 >
                   <span
                     style={{
-                      textTransform: 'uppercase',
                       fontSize: '12px',
                       fontWeight: formData.unidade_medida === t ? 700 : 500,
                     }}

@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
 import {
@@ -402,7 +403,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     if (achados.length > 1) {
       setSearchTerm(achados[0].nome);
       setUltimaLeitura(
-        `${achados[0].nome} tem ${achados.length} lotes: informe a quantidade no lote.`
+        `${achados[0].nome} tem ${quantos(achados.length, 'lote', 'lotes')}: informe a quantidade no lote.`
       );
       return;
     }
@@ -521,7 +522,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       return;
     }
     queryClient.invalidateQueries({ queryKey: ['audit_contagem_salva'] });
-    toast.success(`Contagem salva (${data ?? itens.length} itens). Você pode continuar depois.`);
+    toast.success(
+      `Contagem salva (${quantos(data ?? itens.length, 'item', 'itens')}). Você pode continuar depois.`
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -572,7 +575,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         )
         .join(' • ');
       const ok = await confirm({
-        title: `${divergentes.length} item(ns) divergem do sistema`,
+        title: concordar(`${divergentes.length} item(ns) divergem do sistema`),
         description: `${lista}${divergentes.length > 8 ? ' • ...' : ''}. Este inventário é só conferência: o estoque não será alterado. Quer recontar antes?`,
         confirmText: 'Confirmar contagem',
         cancelText: 'Recontar',
@@ -766,7 +769,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                 }}
               >
-                PRODUTO
+                Produto
               </th>
               <th
                 style={{
@@ -776,7 +779,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                 }}
               >
-                LOTE / VAL.
+                Lote / val.
               </th>
               <th
                 style={{
@@ -786,7 +789,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                 }}
               >
-                QTD FÍSICA
+                Qtd física
               </th>
               <th
                 style={{

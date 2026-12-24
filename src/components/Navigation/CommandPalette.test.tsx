@@ -85,6 +85,19 @@ describe('CommandPalette', () => {
     );
   };
 
+  it('"morreu", "vacina" e "parto" levam direto ao lançamento do Campo', async () => {
+    renderCommandPalette();
+    const campo = screen.getByPlaceholderText(/busque telas/i);
+    for (const [texto, tarefa] of [
+      ['morreu', 'Morreu'],
+      ['vacina', 'Manejo (vacina e remédio)'],
+      ['parto', 'Nasceu'],
+    ]) {
+      fireEvent.change(campo, { target: { value: texto } });
+      await waitFor(() => expect(screen.getByText(tarefa)).toBeInTheDocument());
+    }
+  });
+
   describe('Fuzzy Search', () => {
     it('should show all commands when search is empty', () => {
       renderCommandPalette();
@@ -99,7 +112,7 @@ describe('CommandPalette', () => {
       await userEvent.type(searchInput, 'Bovinocultura');
 
       await waitFor(() => {
-        expect(screen.getByText('Abrir Bovinocultura')).toBeInTheDocument();
+        expect(screen.getByText('Abrir Rebanho')).toBeInTheDocument();
       });
     });
 
@@ -107,11 +120,11 @@ describe('CommandPalette', () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
-      // Type "pcr" which should fuzzy match "Bovinocultura"
-      await userEvent.type(searchInput, 'pcr');
+      // letras salteadas de "Abrir Rebanho"
+      await userEvent.type(searchInput, 'abrrb');
 
       await waitFor(() => {
-        const results = screen.queryAllByText(/bovinocultura/i);
+        const results = screen.queryAllByText(/rebanho/i);
         expect(results.length).toBeGreaterThan(0);
       });
     });
@@ -219,7 +232,7 @@ describe('CommandPalette', () => {
 
       await userEvent.type(searchInput, 'Dashboard');
 
-      const dashboardCommand = screen.getByText('Ir para Dashboard');
+      const dashboardCommand = screen.getByText('Ir para o Início');
       await userEvent.click(dashboardCommand);
 
       await waitFor(() => {

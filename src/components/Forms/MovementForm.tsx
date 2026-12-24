@@ -559,7 +559,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     >
       <section className="tauze-form-section">
         <div className="tauze-section-header">
-          <div className="tauze-section-badge">INFORMAÇÕES GERAIS</div>
+          <div className="tauze-section-badge">Informações gerais</div>
           <h4 className="tauze-section-title">Dados da Movimentação</h4>
         </div>
 
@@ -958,7 +958,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
       <section className="tauze-form-section">
         <div className="tauze-section-header">
-          <div className="tauze-section-badge">ITENS DA MOVIMENTAÇÃO</div>
+          <div className="tauze-section-badge">Itens da movimentação</div>
           <h4 className="tauze-section-title">{initialData ? 'Detalhes do Insumo' : 'Insumos'}</h4>
         </div>
 
@@ -1195,7 +1195,6 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                   color: '#991b1b',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 <AlertTriangle size={16} /> Compliance Ambiental (Defensivos)

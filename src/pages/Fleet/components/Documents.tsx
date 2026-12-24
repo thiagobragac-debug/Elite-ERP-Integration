@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -132,7 +133,7 @@ export const Documents: React.FC = () => {
           Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso antes de vencer.
           {(vencidos > 0 || aVencer > 0) && (
             <strong style={{ color: vencidos > 0 ? '#dc2626' : '#b45309', marginLeft: '6px' }}>
-              {vencidos > 0 ? `${vencidos} vencido(s)` : ''}
+              {vencidos > 0 ? concordar(`${vencidos} vencido(s)`) : ''}
               {vencidos > 0 && aVencer > 0 ? ' · ' : ''}
               {aVencer > 0 ? `${aVencer} vencendo em 30 dias` : ''}
             </strong>

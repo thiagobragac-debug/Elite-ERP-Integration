@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { applyScope, withTimeout, fmtDateBR } from '../../utils/report-utils';
@@ -111,7 +112,7 @@ async function buscarFila(tenantId: string, fazendaId?: string) {
               ? 'Hoje'
               : diff === 1
                 ? 'Amanhã'
-                : `em ${diff} dias`;
+                : `em ${quantos(diff, 'dia', 'dias')}`;
       return {
         id: m.id || String(i),
         type: String(m.tipo || '').toLowerCase() === 'vacina' ? 'VACINA' : 'MANEJO',
@@ -317,7 +318,9 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...r
           subtitle: `Ganho ÷ dias-animal · ${gmdCard.animais} ${gmdCard.animais > 1 ? 'animais' : 'animal'}, últimos 30 dias`,
           change:
             Number(gmdCard.animais) < 5
-              ? `Amostra pequena: só ${gmdCard.animais} ${gmdCard.animais > 1 ? 'animais' : 'animal'} pesado(s)`
+              ? concordar(
+                  `Amostra pequena: só ${gmdCard.animais} ${gmdCard.animais > 1 ? 'animais' : 'animal'} pesado(s)`
+                )
               : 'Performance global',
           trend:
             Number(gmdCard.animais) < 5

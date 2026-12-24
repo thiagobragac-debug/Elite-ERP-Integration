@@ -1,4 +1,5 @@
 /** Listagens de estoque, compras, vendas e frota: leem o conjunto do filtro, então os cartões batem com as linhas. */
+import { quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
@@ -211,12 +212,12 @@ export const pedidosCompra: ReportHandler = async (
       cartao(
         'Comprado',
         reais(somaDe(validos, (l) => l.valor)),
-        `${num(validos.length)} pedidos, sem os cancelados`
+        `${quantos(num(validos.length), 'pedido', 'pedidos')}, sem os cancelados`
       ),
       cartao(
         'A receber',
         reais(somaDe(abertos, (l) => l.valor)),
-        `${num(abertos.length)} pedidos em aberto`
+        `${quantos(num(abertos.length), 'pedido', 'pedidos')} em aberto`
       ),
       cartao('Entrega atrasada', num(atrasados.length), 'Previsão já passou'),
     ],
@@ -317,12 +318,12 @@ export const pedidosVenda: ReportHandler = async (
       cartao(
         'Entregue',
         reais(somaDe(de('Entregue'), (l) => l.valor)),
-        `${num(de('Entregue').length)} pedidos`
+        quantos(num(de('Entregue').length), 'pedido', 'pedidos')
       ),
       cartao(
         'Em aberto',
         reais(somaDe(de('Em aberto'), (l) => l.valor)),
-        `${num(de('Em aberto').length)} pedidos`
+        quantos(num(de('Em aberto').length), 'pedido', 'pedidos')
       ),
       cartao(
         'Pedidos entregues',

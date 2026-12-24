@@ -410,7 +410,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                 marginBottom: '8px',
               }}
             >
-              <Info size={14} /> DICA TAUZE
+              <Info size={14} /> Dica Tauze
             </div>
             <p
               style={{
@@ -448,7 +448,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                   fontSize: '11px',
                   fontWeight: 900,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 Valor Físico (S/ Hedge)
@@ -478,7 +477,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                   fontSize: '11px',
                   fontWeight: 900,
                   opacity: 0.9,
-                  textTransform: 'uppercase',
                 }}
               >
                 Piso Protegido (C/ Hedge)
@@ -598,7 +596,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                             fontSize: '10px',
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
                           }}
                         >
                           Físico
@@ -627,7 +624,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                             fontSize: '10px',
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
                           }}
                         >
                           Bolsa/Opção
@@ -663,7 +659,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                             fontSize: '10px',
                             fontWeight: 800,
                             color: 'hsl(var(--brand))',
-                            textTransform: 'uppercase',
                             marginBottom: '2px',
                           }}
                         >

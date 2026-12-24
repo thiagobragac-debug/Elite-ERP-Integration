@@ -829,7 +829,6 @@ export const SupplierManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             Documento
@@ -851,7 +850,6 @@ export const SupplierManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             Insumos
@@ -906,7 +904,6 @@ export const SupplierManagement: React.FC = () => {
               fontSize: '9px',
               fontWeight: 700,
               color: '#94a3b8',
-              textTransform: 'uppercase',
             }}
           >
             {item.email || 'Sem E-mail'}
@@ -925,7 +922,7 @@ export const SupplierManagement: React.FC = () => {
             <Building2 size={64} className="mx-auto mb-6 opacity-20" />
             <h2 className="text-2xl font-bold mb-2">Unidade não Selecionada</h2>
             <p className="text-slate-400">
-              Selecione uma fazenda no menu lateral ou ative a Visão Global para gerenciar
+              Selecione uma fazenda no menu lateral ou escolha “Todas as fazendas” para gerenciar
               fornecedores.
             </p>
           </div>
@@ -945,12 +942,12 @@ export const SupplierManagement: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => setIsMapOpen(true)}>
             <Globe size={18} />
-            MAPA DE REDE
+            MAPA de rede
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO FORNECEDOR
+              Novo fornecedor
             </button>
           )}
         </div>
@@ -1224,7 +1221,7 @@ export const SupplierManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO FORNECEDOR</span>
+                    <span>Novo fornecedor</span>
                   </button>
                 )}
               </div>
@@ -1333,8 +1330,6 @@ export const SupplierManagement: React.FC = () => {
                         fontSize: '9px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase' as const,
-                        letterSpacing: '0.05em',
                         marginBottom: '10px',
                       }}
                     >
@@ -1356,11 +1351,9 @@ export const SupplierManagement: React.FC = () => {
                           fontSize: '10px',
                           fontWeight: 800,
                           color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase' as const,
-                          letterSpacing: '0.05em',
                         }}
                       >
-                        VOLUME COMPRAS
+                        Volume compras
                       </span>
                       <span style={{ fontSize: '15px', fontWeight: 900, color: '#059669' }}>
                         R$ {Number(sup.totalSpend || 0).toLocaleString('pt-BR')}
@@ -1439,7 +1432,7 @@ export const SupplierManagement: React.FC = () => {
             {podeEscrever && (
               <button className="add-supplier-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
-                <span>NOVO FORNECEDOR</span>
+                <span>Novo fornecedor</span>
               </button>
             )}
           </motion.div>

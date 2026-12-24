@@ -101,7 +101,7 @@ export const SalesOrders: React.FC = () => {
     }
     if (!canCreate) {
       toast.error(
-        'Selecione uma unidade específica (fazenda) para registrar um pedido. No modo Visão Global não há fazenda emitente.'
+        'Selecione uma unidade específica (fazenda) para registrar um pedido. Em “Todas as fazendas” não há fazenda emitente.'
       );
       return;
     }
@@ -123,7 +123,7 @@ export const SalesOrders: React.FC = () => {
   const handleSubmit = async (data: SalesOrderFormData) => {
     if (!canCreate && !selectedOrder) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar um pedido. No modo Visão Global, defina a fazenda emitente antes de prosseguir.'
+        '⚠️ Selecione uma unidade específica para registrar um pedido. Em “Todas as fazendas”, defina a fazenda emitente antes de prosseguir.'
       );
       return false;
     }
@@ -268,7 +268,7 @@ export const SalesOrders: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO PEDIDO
+              Novo pedido
             </button>
           )}
         </div>

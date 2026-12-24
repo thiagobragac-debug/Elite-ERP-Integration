@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
@@ -115,7 +116,7 @@ export const RastreabilidadeLote: React.FC = () => {
         </button>
         {consulta && !isLoading && (
           <strong style={{ marginLeft: 'auto', alignSelf: 'center' }}>
-            {linhas.length} aplicação(ões) em {animais} animal(is)
+            {concordar(`${linhas.length} aplicação(ões) em ${animais} animal(is)`)}
           </strong>
         )}
       </form>

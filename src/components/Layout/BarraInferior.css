@@ -1,0 +1,141 @@
+.barra-inferior,
+.lancar-folha,
+.lancar-fundo {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .barra-inferior {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 9980; /* abaixo da gaveta e dos painéis, que têm os próprios botões */
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid hsl(var(--border));
+    background: hsl(var(--bg-card));
+  }
+
+  .barra-inferior > * {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 58px;
+    border: 0;
+    background: none;
+    color: hsl(var(--text-muted));
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .barra-inferior > [aria-current='page'],
+  .barra-inferior > [aria-expanded='true'] {
+    color: hsl(var(--brand));
+  }
+
+  .barra-inferior-conta {
+    position: absolute;
+    top: 5px;
+    left: calc(50% + 6px);
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: #b45309;
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  .barra-inferior-conta[data-recusado] {
+    background: #b91c1c;
+  }
+
+  .lancar-fundo {
+    position: fixed;
+    inset: 0;
+    z-index: 9978;
+    display: block;
+    background: rgba(2, 6, 23, 0.5);
+  }
+
+  .lancar-folha {
+    position: fixed;
+    inset: auto 0 calc(58px + env(safe-area-inset-bottom));
+    z-index: 9979;
+    display: block;
+    /* deitado, a folha não pode passar por baixo do cabeçalho */
+    max-height: min(70vh, calc(100dvh - 150px));
+    overflow-y: auto;
+    padding: 14px 16px 16px;
+    border-radius: 14px 14px 0 0;
+    background: hsl(var(--bg-card));
+    color: hsl(var(--text-main));
+  }
+
+  .lancar-folha > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 16px;
+  }
+
+  .lancar-folha > div button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+
+  .lancar-folha ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .lancar-folha a {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    min-height: 52px;
+    padding: 8px 12px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 10px;
+    color: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+
+  /* o fim da página e os avisos não ficam atrás da barra */
+  .layout .page-container {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+
+  .pendencias-envio {
+    right: 12px;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+
+  .avisos-do-sistema {
+    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .kiosk-mode .barra-inferior {
+    display: none;
+  }
+}

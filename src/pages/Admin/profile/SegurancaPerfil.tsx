@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, KeyRound, Monitor, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -229,7 +230,9 @@ export const SegurancaPerfil: React.FC = () => {
       return;
     }
     toast.success(
-      Number(data) > 0 ? `${data} sessão(ões) encerrada(s).` : 'Não havia outras sessões abertas.'
+      Number(data) > 0
+        ? concordar(`${data} sessão(ões) encerrada(s).`)
+        : 'Não havia outras sessões abertas.'
     );
     void carregarSessoes();
   };

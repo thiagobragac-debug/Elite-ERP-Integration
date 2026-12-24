@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus,
@@ -257,7 +258,9 @@ export const CreditoRural: React.FC = () => {
       }
       const r = data as { parcelas: number; total_a_pagar: number; juros_totais: number };
       toast.success(
-        `Contrato criado: ${r.parcelas} parcela(s) em Contas a Pagar, total ${brl(Number(r.total_a_pagar))} (juros ${brl(Number(r.juros_totais))}).`,
+        concordar(
+          `Contrato criado: ${r.parcelas} parcela(s) em Contas a Pagar, total ${brl(Number(r.total_a_pagar))} (juros ${brl(Number(r.juros_totais))}).`
+        ),
         { duration: 7000 }
       );
       setAberto(false);
@@ -421,7 +424,9 @@ export const CreditoRural: React.FC = () => {
         );
       } else {
         toast.success(
-          `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`,
+          concordar(
+            `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`
+          ),
           { duration: 7000 }
         );
       }
@@ -584,11 +589,11 @@ export const CreditoRural: React.FC = () => {
         </div>
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => navigate('/financeiro/pagar')}>
-            <CalendarClock size={18} /> VER CONTAS A PAGAR
+            <CalendarClock size={18} /> Ver contas a pagar
           </button>
           {can('financeiro', 'write') && (
             <button className="primary-btn" onClick={abrirNovo}>
-              <Plus size={18} /> NOVO FINANCIAMENTO
+              <Plus size={18} /> Novo financiamento
             </button>
           )}
         </div>
@@ -601,7 +606,7 @@ export const CreditoRural: React.FC = () => {
           icon={Landmark}
           color="#7c3aed"
           progress={100}
-          change={`${contratos.length} contrato(s)`}
+          change={concordar(`${contratos.length} contrato(s)`)}
           periodLabel="Todos os contratos"
         />
         <TauzeStatCard
@@ -619,7 +624,9 @@ export const CreditoRural: React.FC = () => {
           icon={CalendarClock}
           color="#f59e0b"
           progress={0}
-          change={resumo.vencidas ? `${resumo.vencidas} parcela(s) vencida(s)` : 'Nada vencido'}
+          change={
+            resumo.vencidas ? concordar(`${resumo.vencidas} parcela(s) vencida(s)`) : 'Nada vencido'
+          }
           periodLabel="Vencimento"
         />
         <TauzeStatCard

@@ -59,9 +59,15 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
 }) => {
   const activeFilterCount = React.useMemo(() => {
     let count = 0;
-    if (filterValues.status && filterValues.status !== 'all') count++;
-    if (filterValues.minDiscount > 0 || filterValues.maxDiscount < 100) count++;
-    if (filterValues.dateStart || filterValues.dateEnd) count++;
+    if (filterValues.status && filterValues.status !== 'all') {
+      count++;
+    }
+    if (filterValues.minDiscount > 0 || filterValues.maxDiscount < 100) {
+      count++;
+    }
+    if (filterValues.dateStart || filterValues.dateEnd) {
+      count++;
+    }
     return count;
   }, [filterValues]);
 
@@ -89,9 +95,15 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
       list = list.filter((camp: any) => {
         const isExpired = new Date(camp.end_date) < new Date();
         const isActive = camp.is_active && !isExpired;
-        if (localStatusFilter === 'active') return isActive;
-        if (localStatusFilter === 'expired') return isExpired;
-        if (localStatusFilter === 'paused') return !camp.is_active && !isExpired;
+        if (localStatusFilter === 'active') {
+          return isActive;
+        }
+        if (localStatusFilter === 'expired') {
+          return isExpired;
+        }
+        if (localStatusFilter === 'paused') {
+          return !camp.is_active && !isExpired;
+        }
         return true;
       });
     }
@@ -382,8 +394,6 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                           fontSize: '12px',
                           fontWeight: 800,
                           color: '#00b865',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
                         }}
                       >
                         Desconto: {camp.discount_percentage}% OFF

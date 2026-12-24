@@ -139,10 +139,10 @@ export const ReportFilterModal: React.FC<ReportFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR TUDO
+            Limpar tudo
           </button>
           <button className="primary-btn" style={{ flex: 1 }} onClick={onClose}>
-            APLICAR FILTROS
+            Aplicar filtros
           </button>
         </div>
       </motion.div>

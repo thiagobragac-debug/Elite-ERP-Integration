@@ -272,7 +272,6 @@ export const OnboardingWizard = () => {
           maxWidth: '520px',
           width: '100%',
           border: '1px solid rgba(255,255,255,0.08)',
-          backdropFilter: 'blur(20px)',
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',
           position: 'relative',
           zIndex: 10,

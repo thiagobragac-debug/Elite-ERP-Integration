@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -269,7 +270,9 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
           </div>
           <span style={ajuda}>
             {mortos.size > 0
-              ? `${mortos.size} morto(s) → status MORTO · ${vivos} chegaram vivos → ${statusFinal}`
+              ? concordar(
+                  `${mortos.size} morto(s) → status MORTO · ${vivos} chegaram vivos → ${statusFinal}`
+                )
               : 'Nenhum marcado: todos chegaram vivos.'}
           </span>
         </div>

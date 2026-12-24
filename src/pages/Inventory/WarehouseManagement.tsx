@@ -329,7 +329,7 @@ export const WarehouseManagement: React.FC = () => {
     }
     if (!canCreate && !selectedWarehouse) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar um novo depósito. No modo Visão Global, o cadastro requer uma fazenda definida.'
+        '⚠️ Selecione uma unidade específica para criar um novo depósito. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
       );
       return;
     }
@@ -551,7 +551,6 @@ export const WarehouseManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             Local: {item.localizacao_tecnica || 'Sede'}
@@ -597,7 +596,7 @@ export const WarehouseManagement: React.FC = () => {
                 color: '#64748b',
               }}
             >
-              <span>OCUPAÇÃO</span>
+              <span>Ocupação</span>
               <span style={{ color: isOvercrowded ? '#f43f5e' : '#6366f1' }}>
                 {Math.round(perc)}%
               </span>
@@ -687,7 +686,7 @@ export const WarehouseManagement: React.FC = () => {
               }}
             >
               <Plus size={18} />
-              NOVO DEPÓSITO
+              Novo depósito
             </button>
           </div>
         )}
@@ -1000,7 +999,7 @@ export const WarehouseManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO DEPÓSITO</span>
+                    <span>Novo depósito</span>
                   </button>
                 )}
               </div>
@@ -1084,13 +1083,13 @@ export const WarehouseManagement: React.FC = () => {
                         >
                           {w.status === 'ativo' ? 'ATIVO' : 'INATIVO'}
                         </span>
-                        <div className="card-type-meta">{w.tipo || 'DEPÓSITO GERAL'}</div>
+                        <div className="card-type-meta">{w.tipo || 'Depósito geral'}</div>
                         {w.de_terceiros && (
                           <span
                             title={`Estoque de ${w.proprietario_nome || 'terceiros'}: custo zero, fora do patrimônio`}
                             style={{ fontSize: 10, fontWeight: 800, color: '#c2410c' }}
                           >
-                            TERCEIROS
+                            Terceiros
                           </span>
                         )}
                       </div>
@@ -1098,7 +1097,7 @@ export const WarehouseManagement: React.FC = () => {
 
                     <div className="card-occupation-section">
                       <div className="occ-header">
-                        <span>OCUPAÇÃO ATUAL</span>
+                        <span>Ocupação atual</span>
                         <span
                           className={
                             w.capacidade_maxima > 0 && w.saldo_atual / w.capacidade_maxima > 0.9
@@ -1162,7 +1161,7 @@ export const WarehouseManagement: React.FC = () => {
                 }}
               >
                 <Plus size={32} />
-                <span>NOVO DEPÓSITO</span>
+                <span>Novo depósito</span>
               </button>
             )}
           </div>
@@ -1296,8 +1295,6 @@ export const WarehouseManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {
@@ -1469,7 +1466,7 @@ export const WarehouseManagement: React.FC = () => {
         <div className="form-grid">
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
-              <Warehouse size={14} className="text-muted" /> NOME DO DEPÓSITO
+              <Warehouse size={14} className="text-muted" /> Nome do depósito
             </label>
             <input
               name="nome"
@@ -1483,7 +1480,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Layout size={14} className="text-muted" /> TIPO DE ESTRUTURA
+              <Layout size={14} className="text-muted" /> Tipo de estrutura
             </label>
             <select
               name="tipo"
@@ -1521,7 +1518,6 @@ export const WarehouseManagement: React.FC = () => {
                   color: '#991b1b',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 <ShieldAlert size={16} />{' '}
@@ -1579,7 +1575,6 @@ export const WarehouseManagement: React.FC = () => {
                   color: 'hsl(var(--brand))',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 <Zap size={16} /> Infraestrutura Ativa
@@ -1645,7 +1640,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Scale size={14} className="text-muted" /> CAPACIDADE MÁXIMA
+              <Scale size={14} className="text-muted" /> Capacidade máxima
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
@@ -1685,7 +1680,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
-              <Boxes size={14} className="text-muted" /> CATEGORIAS ACEITAS
+              <Boxes size={14} className="text-muted" /> Categorias aceitas
             </label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {categoriasEstoque.map((c) => {
@@ -1730,7 +1725,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Layout size={14} className="text-muted" /> FAZENDA VINCULADA
+              <Layout size={14} className="text-muted" /> Fazenda vinculada
             </label>
             {activeFarm ? (
               <>
@@ -1765,7 +1760,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Activity size={14} className="text-muted" /> STATUS DO ATIVO
+              <Activity size={14} className="text-muted" /> Status do ativo
             </label>
             <select
               name="status"

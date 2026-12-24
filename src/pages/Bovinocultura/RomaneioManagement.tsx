@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -418,7 +419,7 @@ export default function RomaneioManagement() {
           foot: [
             [
               '',
-              `${animaisPdf.length} cabeças`,
+              quantos(animaisPdf.length, 'cabeça', 'cabeças'),
               '',
               '',
               '',
@@ -558,7 +559,7 @@ export default function RomaneioManagement() {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
-      toast.success('Romaneio confirmado como Em Trânsito. Animais marcados como EM_TRANSITO.');
+      toast.success('Romaneio confirmado: os animais estão em trânsito.');
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });
@@ -658,7 +659,7 @@ export default function RomaneioManagement() {
   const handleConfirmTransit = async (row: any) => {
     const ok = await confirm({
       title: 'Confirmar Em Trânsito',
-      description: `Confirma que o Romaneio ${row.codigo || row.id} saiu da fazenda? Os animais serão marcados como EM_TRANSITO.`,
+      description: `Confirma que o Romaneio ${row.codigo || row.id} saiu da fazenda? Os animais passam para “em trânsito”.`,
       confirmText: 'Confirmar Saída',
       cancelText: 'Cancelar',
       variant: 'primary',
@@ -796,7 +797,9 @@ export default function RomaneioManagement() {
       const avisos = [
         'Os animais voltaram para "Em trânsito"; realoque os pastos ao concluir de novo ou ao cancelar.',
         res?.sem_lote
-          ? `${res.sem_lote} animal(is) ficaram sem lote (o lote de origem não existe mais).`
+          ? concordar(
+              `${res.sem_lote} animal(is) ficaram sem lote (o lote de origem não existe mais).`
+            )
           : '',
         res?.frete_vinculado
           ? `Há frete ligado a este romaneio (${res.frete_vinculado}): confira na Frota, ele não foi alterado.`
@@ -1152,7 +1155,7 @@ export default function RomaneioManagement() {
 
         <div className="page-actions">
           <button className="secondary-btn" onClick={() => setRendimentoAberto(true)}>
-            RENDIMENTO DE ABATE
+            Rendimento de abate
           </button>
           {can('bovinocultura_romaneios', 'write') && (
             <button
@@ -1169,7 +1172,7 @@ export default function RomaneioManagement() {
               }}
             >
               <Plus size={18} />
-              NOVO EMBARQUE
+              Novo embarque
             </button>
           )}
         </div>

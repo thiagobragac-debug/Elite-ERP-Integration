@@ -1,3 +1,4 @@
+import { concordar } from '../../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { Dna, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -145,8 +146,9 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
                 1 : {numero(r.femeasPorTouro, 0)}
               </div>
               <div className="conta">
-                {r.touros} touro(s) para {r.femeas} fêmea(s)
-                {r.acima && ` · acima de 1:${limite}`}
+                {concordar(
+                  `${r.touros} touro(s) para ${r.femeas} fêmea(s)${r.acima ? ` · acima de 1:${limite}` : ''}`
+                )}
               </div>
             </div>
           ))}

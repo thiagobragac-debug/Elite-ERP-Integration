@@ -582,7 +582,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(5, 8, 15, 0.75)',
-            backdropFilter: 'blur(4px)',
             zIndex: 999999,
             display: 'flex',
             alignItems: 'center',
@@ -1162,7 +1161,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 className="tauze-section-badge"
                 style={{ background: 'rgba(99,102,241,0.1)', color: 'rgb(99,102,241)' }}
               >
-                IMPOSTOS
+                Impostos
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
@@ -1373,7 +1372,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   style={{
                     fontWeight: '800',
                     color: 'hsl(var(--danger))',
-                    textTransform: 'uppercase',
                   }}
                 >
                   Total Retido
@@ -1567,7 +1565,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                     fontWeight: '800',
                     color: 'hsl(var(--text-muted))',
                     marginBottom: '12px',
-                    textTransform: 'uppercase',
                   }}
                 >
                   Cronograma de Recebimentos (Boletos)

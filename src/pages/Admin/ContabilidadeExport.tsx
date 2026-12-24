@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { FileSpreadsheet } from 'lucide-react';
@@ -38,7 +39,7 @@ export const ContabilidadeExport: React.FC = () => {
       a.download = `lancamentos-contabilidade-${regime}-${de}-a-${ate}.csv`;
       a.click();
       URL.revokeObjectURL(a.href);
-      toast.success(`${itens.length} lançamento(s) exportado(s).`);
+      toast.success(concordar(`${itens.length} lançamento(s) exportado(s).`));
     } catch (err) {
       // arquivo pela metade é pior que nenhum: qualquer leitura que falhe cancela a geração
       toast.error(`O arquivo não foi gerado: ${mensagemAmigavel(err)}`);

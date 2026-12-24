@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -383,7 +384,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     }
     const semResultado = aplicados.filter((pa) => !diagDe(pa.animal_id).resultado).length;
     if (semResultado > 0) {
-      return `Falta o resultado de ${semResultado} matriz(es).`;
+      return concordar(`Falta o resultado de ${semResultado} matriz(es).`);
     }
     for (const pa of aplicados) {
       const d = diagDe(pa.animal_id);
@@ -478,7 +479,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     },
     onSuccess: (r) => {
       if (r?.prenhas_encerradas) {
-        toast.success(`${r.prenhas_encerradas} prenha(s) encerrada(s) no protocolo.`);
+        toast.success(concordar(`${r.prenhas_encerradas} prenha(s) encerrada(s) no protocolo.`));
       }
       if (r?.protocolo_concluido) {
         toast.success('Última etapa concluída: protocolo encerrado.');
@@ -597,9 +598,9 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     style={{ marginTop: 2 }}
                   />
                   <span>
-                    Esta etapa estava prevista para {prevista.split('-').reverse().join('/')}.
-                    Reagendar as {etapasSeguintes.length} etapa(s) seguinte(s) mantendo os
-                    intervalos do protocolo.
+                    {concordar(
+                      `Esta etapa estava prevista para ${prevista.split('-').reverse().join('/')}. Reagendar as ${etapasSeguintes.length} etapa(s) seguinte(s) mantendo os intervalos do protocolo.`
+                    )}
                   </span>
                 </label>
               )}
@@ -821,7 +822,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                       fontSize: '12px',
                     }}
                   >
-                    <Syringe size={14} /> FÁRMACOS APLICADOS
+                    <Syringe size={14} /> Fármacos aplicados
                   </div>
                   <button
                     type="button"
@@ -957,8 +958,12 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                 fontWeight: 700,
               }}
             >
-              <span style={{ color: 'hsl(142 71% 45%)' }}>✓ {aplicados.length} aplicados</span>
-              <span style={{ color: 'hsl(38 92% 45%)' }}>↷ {pulados.length} pulados</span>
+              <span style={{ color: 'hsl(142 71% 45%)' }}>
+                ✓ {quantos(aplicados.length, 'aplicado', 'aplicados')}
+              </span>
+              <span style={{ color: 'hsl(38 92% 45%)' }}>
+                ↷ {quantos(pulados.length, 'pulado', 'pulados')}
+              </span>
               <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
                 <button
                   onClick={marcarTodos}
@@ -998,7 +1003,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             {publico !== 'TODAS' && (
               <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', margin: '0 0 12px' }}>
                 Etapa só para {publico === 'VAZIAS' ? 'vazias' : 'prenhas'}.
-                {encerradas > 0 && ` ${encerradas} prenha(s) encerrada(s) no diagnóstico.`}
+                {encerradas > 0 &&
+                  concordar(` ${encerradas} prenha(s) encerrada(s) no diagnóstico.`)}
                 {animaisAtivos.length === 0 &&
                   ' Nenhuma matriz se encaixa; confirme para seguir com o protocolo.'}
               </p>
@@ -1213,7 +1219,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
           {/* Footer */}
           <div className="tauze-sidebar-footer">
             <button className="glass-btn secondary" style={{ flex: 1 }} onClick={onClose}>
-              CANCELAR
+              Cancelar
             </button>
             <button
               className="primary-btn"
@@ -1223,7 +1229,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             >
               {executeMutation.isPending
                 ? 'Salvando...'
-                : `CONFIRMAR (${aplicados.length} animais)`}
+                : `CONFIRMAR (${quantos(aplicados.length, 'animal', 'animais')})`}
             </button>
           </div>
         </motion.div>

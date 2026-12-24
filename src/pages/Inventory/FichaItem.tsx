@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, BookOpen } from 'lucide-react';
@@ -331,7 +332,7 @@ export const FichaItem: React.FC = () => {
                         return s === 'vencido'
                           ? 'Vencido'
                           : s === 'vence_logo'
-                            ? `Vence em ${l.dias_para_vencer} dia(s)`
+                            ? concordar(`Vence em ${l.dias_para_vencer} dia(s)`)
                             : s === 'ok'
                               ? 'Dentro da validade'
                               : 'Sem validade';

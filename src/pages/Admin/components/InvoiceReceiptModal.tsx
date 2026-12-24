@@ -150,7 +150,7 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-sm">
               <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Prestador</p>
+                <p className="text-xs text-slate-500 mb-1">Prestador</p>
                 <p className="text-slate-200 font-medium">
                   {prestador.empresa_razao_social || 'Dados da empresa não informados'}
                 </p>
@@ -158,16 +158,14 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
                 <p className="text-slate-400">{prestador.empresa_endereco || ''}</p>
               </div>
               <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Tomador</p>
+                <p className="text-xs text-slate-500 mb-1">Tomador</p>
                 <p className="text-slate-200 font-medium">{t?.nome || '—'}</p>
                 <p className="text-slate-400">CPF/CNPJ: {documentoTomador}</p>
               </div>
             </div>
 
             <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 mb-6">
-              <h4 className="text-sm font-semibold text-slate-300 mb-4 uppercase tracking-wider">
-                Discriminação
-              </h4>
+              <h4 className="text-sm font-semibold text-slate-300 mb-4">Discriminação</h4>
               <div className="space-y-4">
                 <div className="flex justify-between items-center pb-4 border-b border-slate-800">
                   <div>
@@ -199,17 +197,13 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
 
             <div className="grid grid-cols-2 gap-4">
               <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">
-                  Forma de pagamento
-                </p>
+                <p className="text-xs text-slate-500 mb-1">Forma de pagamento</p>
                 <p className="text-sm text-slate-300 font-medium">
                   {invoice.forma || invoice.gateway || 'Automático'}
                 </p>
               </div>
               <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">
-                  ID da transação
-                </p>
+                <p className="text-xs text-slate-500 mb-1">ID da transação</p>
                 <p className="text-sm text-slate-300 font-medium font-mono text-ellipsis overflow-hidden">
                   {invoice.id}
                 </p>

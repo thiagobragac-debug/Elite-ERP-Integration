@@ -1,8 +1,6 @@
 /* Premium Permission Matrix Styling */
 .permission-matrix-card {
-  background: rgba(255, 255, 255, 0.45) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: hsl(var(--bg-card)) !important;
   border: 1px solid rgba(255, 255, 255, 0.6) !important;
   border-radius: 24px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.04) !important;
@@ -18,11 +16,8 @@
 
 .matrix-table th {
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   border-bottom: 1px solid rgba(226, 232, 240, 0.8) !important;
-  background: rgba(248, 250, 252, 0.6) !important;
-  backdrop-filter: blur(5px);
+  background: hsl(var(--bg-card)) !important;
 }
 
 .matrix-row {
@@ -70,9 +65,7 @@
 }
 
 .terminal-panel.terminal-light {
-  background: rgba(255, 255, 255, 0.45) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: hsl(var(--bg-card)) !important;
   border: 1px solid rgba(255, 255, 255, 0.6) !important;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.04) !important;
 }
@@ -310,9 +303,7 @@
 
 /* Anomalies Panel Styling */
 .anomalies-panel {
-  background: rgba(255, 255, 255, 0.45) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: hsl(var(--bg-card)) !important;
   border: 1px solid rgba(255, 255, 255, 0.6) !important;
   border-radius: 24px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.04) !important;
@@ -390,8 +381,6 @@
   font-size: 0.8125rem;
   font-weight: 800;
   color: var(--text-main);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   margin: 0;
 }
 .security-panel p {
@@ -497,7 +486,6 @@
   border-radius: 10px;
   font-size: 0.625rem;
   font-weight: 800;
-  text-transform: uppercase;
   transition: all 0.3s ease;
 }
 .pulsing-dot {

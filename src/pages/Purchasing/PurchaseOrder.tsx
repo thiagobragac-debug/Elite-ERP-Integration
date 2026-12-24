@@ -638,7 +638,7 @@ export const PurchaseOrder: React.FC = () => {
         order.status === 'received'
           ? 'RECEBIDO'
           : order.status === 'partial'
-            ? 'RECEBIDO PARCIAL'
+            ? 'Recebido parcial'
             : 'AGUARDANDO',
       status: order.status === 'received' ? 'success' : 'info',
     });
@@ -744,21 +744,21 @@ export const PurchaseOrder: React.FC = () => {
                 className="status-pill warning"
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
-                AGUARDANDO APROVAÇÃO
+                Aguardando aprovação
               </span>
             ) : item.status === 'partial' ? (
               <span
                 className="status-pill info"
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
-                RECEBIDO PARCIAL
+                Recebido parcial
               </span>
             ) : item.status === 'cancelled' ? (
               <span
                 className="status-pill stopped"
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
-                CANCELADO
+                Cancelado
               </span>
             ) : STATUS_ABERTOS.includes(item.status) && item.previsao_entrega ? (
               <span
@@ -799,7 +799,6 @@ export const PurchaseOrder: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.status === 'received'
@@ -849,7 +848,7 @@ export const PurchaseOrder: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA ORDEM
+              Nova ordem
             </button>
           )}
         </div>

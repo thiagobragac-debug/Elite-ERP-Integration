@@ -635,7 +635,7 @@ export const FiscalSettings: React.FC = () => {
           <div>
             <button type="submit" className="primary-btn" disabled={salvando}>
               <Save size={18} />
-              {salvando ? 'SALVANDO...' : 'SALVAR CONFIGURAÇÃO'}
+              {salvando ? 'Salvando...' : 'Salvar configuração'}
             </button>
           </div>
         ) : (

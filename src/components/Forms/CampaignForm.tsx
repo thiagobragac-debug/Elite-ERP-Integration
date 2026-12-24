@@ -391,7 +391,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
               }}
             >
               Selecione os planos que aceitam esta campanha. Se nenhum for marcado, ela será válida
-              para <strong>TODOS</strong> os planos pagos.
+              para <strong>Todos</strong> os planos pagos.
             </span>
             <div
               style={{

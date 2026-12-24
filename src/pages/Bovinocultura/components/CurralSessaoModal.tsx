@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, ScanLine, Trash2, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -172,7 +173,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
         const r = await salvarManejoSanitario(itens as unknown as HealthItem[], {
           tenantId: activeTenantId,
           fazendaId,
-          label: `Sessão de curral · ${lidos.length} animal(is)`,
+          label: concordar(`Sessão de curral · ${lidos.length} animal(is)`),
         });
         fila += r === 'queued' ? 1 : 0;
       }
@@ -185,8 +186,8 @@ export const CurralSessaoModal: React.FC<Props> = ({
       }
       toast.success(
         fila > 0
-          ? `📵 Sessão guardada neste aparelho (${lidos.length} animais); sobe ao voltar o sinal.`
-          : `Sessão encerrada: ${lidos.length} animal(is).`
+          ? `📵 Sessão guardada neste aparelho (${quantos(lidos.length, 'animal', 'animais')}); sobe ao voltar o sinal.`
+          : concordar(`Sessão encerrada: ${lidos.length} animal(is).`)
       );
       onSuccess();
       onClose();

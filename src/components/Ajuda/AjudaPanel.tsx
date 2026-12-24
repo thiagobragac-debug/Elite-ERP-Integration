@@ -51,6 +51,19 @@ export const AjudaPanel: React.FC<{ aberto: boolean; onFechar: () => void }> = (
     };
   }, [aberto, pathname]);
 
+  useEffect(() => {
+    if (!aberto) {
+      return;
+    }
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onFechar();
+      }
+    };
+    window.addEventListener('keydown', aoTeclar);
+    return () => window.removeEventListener('keydown', aoTeclar);
+  }, [aberto, onFechar]);
+
   if (!aberto) {
     return null;
   }

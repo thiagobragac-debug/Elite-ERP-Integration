@@ -125,7 +125,7 @@ describe('FleetManagement', () => {
   it('renders headers and new machine button', () => {
     renderComponent();
     expect(screen.getAllByText('Máquinas & Equipamentos').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('NOVO ATIVO').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Novo ativo').length).toBeGreaterThan(0);
   });
 
   it('renders stats correctly', async () => {

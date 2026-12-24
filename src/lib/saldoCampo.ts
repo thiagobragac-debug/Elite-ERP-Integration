@@ -8,6 +8,7 @@
 import { supabase } from './supabase';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import { lerComSinal, semSinalAgora } from './conexao';
 
 interface SaldoGuardado {
   produto_id: string;
@@ -18,8 +19,6 @@ interface SaldoGuardado {
 
 export const chaveSaldoDeposito = (tenantId: string, depositoId: string) =>
   chaveListaCampo('saldo_deposito', tenantId, depositoId);
-
-const SEM_REDE = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 /** Mesma consulta da tela: quantas unidades de cada produto há no depósito. */
 async function consultar(tenantId: string, depositoId: string, produtoIds: string[]) {
@@ -58,9 +57,9 @@ export async function saldosDoDeposito(
   depositoId: string,
   produtoIds: string[]
 ): Promise<SaldosLidos> {
-  if (!SEM_REDE()) {
+  if (!semSinalAgora()) {
     try {
-      const { data, error } = await consultar(tenantId, depositoId, produtoIds);
+      const { data, error } = await lerComSinal(() => consultar(tenantId, depositoId, produtoIds));
       if (!error && data) {
         void guardar(tenantId, depositoId, data);
         const saldos: Record<string, number> = {};

@@ -1,3 +1,5 @@
+import { lerComSinal } from '../../lib/conexao';
+import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
@@ -343,8 +345,6 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
             fontSize: '11px',
             fontWeight: 700,
             color: 'hsl(var(--text-muted))',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
@@ -537,22 +537,21 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     setSelectedAnimals([]);
     try {
       // ATIVO + QUARENTENA, sem excluídos, paginado (o PostgREST corta em 1.000 linhas).
-      // sem rede, vai direto à cópia do aparelho (o cliente repetiria a chamada por ~15 s)
-      if (navigator.onLine === false) {
-        throw new Error('sem rede');
-      }
-      const data = await fetchAllRows<any>(
-        (from, to) =>
-          supabase
-            .from('animais')
-            .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
-            .eq('tenant_id', activeTenantId)
-            .eq('pasto_id', pastureId)
-            .in('status', STATUS_OCUPA_PASTO as unknown as string[])
-            .is('deleted_at', null)
-            .order('brinco', { ascending: true })
-            .order('id', { ascending: true })
-            .range(from, to) as any
+      // sem sinal, vai direto à cópia do aparelho
+      const data = await lerComSinal(() =>
+        fetchAllRows<any>(
+          (from, to) =>
+            supabase
+              .from('animais')
+              .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
+              .eq('tenant_id', activeTenantId)
+              .eq('pasto_id', pastureId)
+              .in('status', STATUS_OCUPA_PASTO as unknown as string[])
+              .is('deleted_at', null)
+              .order('brinco', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to) as any
+        )
       );
       void cacheSet(chaveListaCampo('animais_do_pasto', activeTenantId, pastureId), data);
       setAnimals(data);
@@ -642,7 +641,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       if (carencia.ativa) {
         setDestBloqueio('carencia');
         setDestBloqueioMsg(
-          `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`
+          concordar(
+            `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`
+          )
         );
         return;
       }
@@ -861,7 +862,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       await guardarNoAparelho('mover_pasto_animais', {
         tenantId: activeTenantId,
         chave: payload.chave,
-        label: `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`,
+        label: concordar(
+          `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`
+        ),
         payload,
         sentOnce: true,
         motivo: motivoErro,
@@ -1269,8 +1272,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 style={{ opacity: filteredAnimals.length === 0 ? 0.35 : 1 }}
               >
                 {selectedAnimals.length === filteredAnimals.length && filteredAnimals.length > 0
-                  ? 'DESMARCAR TODOS'
-                  : 'MARCAR TODOS'}
+                  ? 'Desmarcar todos'
+                  : 'Marcar todos'}
               </button>
             </div>
           </div>
@@ -1518,7 +1521,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       <style>{`
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
         .tauze-selection-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-        .text-btn-sm { background: none; border: none; font-size: 10px; font-weight: 800; color: hsl(var(--brand)); cursor: pointer; letter-spacing: 0.05em; text-transform: uppercase; display: inline-flex; align-items: center; }
+        .text-btn-sm { background: none; border: none; font-size: 10px; font-weight: 800; color: hsl(var(--brand)); cursor: pointer;display: inline-flex; align-items: center; }
         .tauze-animal-picker { max-height: 400px; overflow-y: auto; background: hsl(var(--bg-main)); border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; }
         .picker-list-adv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
         .picker-list-item { display: flex; align-items: center; padding: 10px 14px; background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 12px; cursor: pointer; transition: all 0.15s; }

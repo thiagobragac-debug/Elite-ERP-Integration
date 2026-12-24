@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 // CONF-08: transforma o retorno de get_confinamento_ficha nos itens do painel "Ficha do ciclo".
 interface FichaEvento {
   data: string;
@@ -64,7 +65,7 @@ export function fichaParaItens(
       date: ficha.data_inicio,
       title: `Resumo — ${ficha.curral || pen?.nome_curral || 'curral'}`,
       subtitle:
-        `${ficha.dias} dias de cocho${ficha.dof_alvo ? ` (meta ${ficha.dof_alvo})` : ''} · ` +
+        `${quantos(ficha.dias, 'dia', 'dias')} de cocho${ficha.dof_alvo ? ` (meta ${ficha.dof_alvo})` : ''} · ` +
         `${ficha.tratos} ${ficha.tratos === 1 ? 'trato' : 'tratos'}, ${Math.round(ficha.kg_fornecidos).toLocaleString('pt-BR')} kg fornecidos · ` +
         `${mortes} mortes${ficha.peso_entrada ? ` · entrada ${ficha.peso_entrada} kg` : ''}`,
       value: `${brl(ficha.custo_alimentacao)} em alimentação${cab ? ` · ${cab}` : ''}`,

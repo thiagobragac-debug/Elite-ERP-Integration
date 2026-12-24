@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { useState, useEffect } from 'react';
 import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -264,7 +265,7 @@ export const EntryInvoice: React.FC = () => {
       trend: fiscalCredits > 0 ? ('up' as const) : ('neutral' as const),
       change:
         notasComImpostos.length > 0
-          ? `${notasComImpostos.length} de ${invoices.length} nota(s) com XML`
+          ? concordar(`${notasComImpostos.length} de ${invoices.length} nota(s) com XML`)
           : 'Nenhuma nota com XML importado',
       sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
     },
@@ -736,7 +737,7 @@ export const EntryInvoice: React.FC = () => {
             }}
           >
             <Building2 size={12} color="#94a3b8" />
-            {item.parceiros?.nome || 'FORNECEDOR N/A'}
+            {item.parceiros?.nome || 'Fornecedor N/A'}
           </span>
           <span
             className="sub-meta"
@@ -744,7 +745,6 @@ export const EntryInvoice: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             ID: {item.id?.slice(0, 8).toUpperCase()}
@@ -878,12 +878,12 @@ export const EntryInvoice: React.FC = () => {
             }
           >
             <Activity size={18} />
-            {showDivergences ? 'AUDITORIA ATIVA' : 'DIVERGÊNCIAS'}
+            {showDivergences ? 'Auditoria ativa' : 'Divergências'}
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              LANÇAR NOTA
+              Lançar nota
             </button>
           )}
         </div>

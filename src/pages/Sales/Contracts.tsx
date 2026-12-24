@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -250,7 +251,8 @@ export const Contracts: React.FC = () => {
         icon: BarChart2,
         color: '#ef4444',
         progress: vigentes.length > 0 ? (aVencer / vigentes.length) * 100 : 0,
-        change: vencidos > 0 ? `${vencidos} vigente(s) já passou do prazo` : 'Nenhum vencido',
+        change:
+          vencidos > 0 ? concordar(`${vencidos} vigente(s) já passou do prazo`) : 'Nenhum vencido',
         sparkline: serie,
       },
     ];
@@ -278,7 +280,7 @@ export const Contracts: React.FC = () => {
     if (!podeEscrever || !canCreate) {
       if (isGlobalMode) {
         toast.error(
-          'Selecione uma unidade específica (fazenda) para registrar o contrato. No modo Visão Global não há fazenda contratante.'
+          'Selecione uma unidade específica (fazenda) para registrar o contrato. Em “Todas as fazendas” não há fazenda contratante.'
         );
       }
       return;
@@ -305,7 +307,7 @@ export const Contracts: React.FC = () => {
     }
     if (!canCreate) {
       toast.error(
-        'Selecione uma unidade específica (fazenda) para registrar um contrato. No modo Visão Global não há fazenda contratante.'
+        'Selecione uma unidade específica (fazenda) para registrar um contrato. Em “Todas as fazendas” não há fazenda contratante.'
       );
       return;
     }
@@ -457,7 +459,7 @@ export const Contracts: React.FC = () => {
   const handleSubmit = async (data: any) => {
     if (!canCreate && !selectedContract?.id) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar um novo contrato. No modo Visão Global, a fazenda contratante deve ser definida.'
+        '⚠️ Selecione uma unidade específica para registrar um novo contrato. Em “Todas as fazendas”, a fazenda contratante deve ser definida.'
       );
       return false;
     }
@@ -635,8 +637,8 @@ export const Contracts: React.FC = () => {
           <span className="main-text font-bold text-slate-800">
             #{item.id?.slice(0, 8).toUpperCase()}
           </span>
-          <span className="sub-meta uppercase font-bold text-[10px] tracking-wider text-slate-500">
-            {item.parceiros?.nome || 'CLIENTE NÃO IDENTIFICADO'}
+          <span className="sub-meta font-bold text-[10px] text-slate-500">
+            {item.parceiros?.nome || 'Cliente não identificado'}
           </span>
         </div>
       ),
@@ -701,7 +703,6 @@ export const Contracts: React.FC = () => {
             className="sub-meta"
             style={{
               fontSize: '9px',
-              textTransform: 'uppercase',
               color: '#94a3b8',
               fontWeight: 700,
             }}
@@ -744,7 +745,7 @@ export const Contracts: React.FC = () => {
                 style={{ fontSize: 9 }}
                 title={item.encerramento_obs || ''}
               >
-                {item.encerramento_motivo === 'ENTREGA' ? 'POR ENTREGA' : 'ENCERRADO À MÃO'}
+                {item.encerramento_motivo === 'ENTREGA' ? 'Por entrega' : 'Encerrado à mão'}
               </span>
             )}
             {item.aprovacao && item.aprovacao !== 'APROVADO' && (
@@ -753,7 +754,7 @@ export const Contracts: React.FC = () => {
                 title={item.aprovacao_motivo || ''}
                 style={{ fontSize: 9 }}
               >
-                {item.aprovacao === 'PENDENTE' ? 'AGUARDA APROVAÇÃO' : 'REJEITADO'}
+                {item.aprovacao === 'PENDENTE' ? 'Aguarda aprovação' : 'Rejeitado'}
               </span>
             )}
           </div>
@@ -787,17 +788,17 @@ export const Contracts: React.FC = () => {
               title="Valor a partir do qual o contrato precisa de aprovação"
             >
               <Scale size={18} />
-              ALÇADA
+              Alçada
             </button>
           )}
           <button className="glass-btn secondary" onClick={() => setIsHedgeModalOpen(true)}>
             <BarChart2 size={18} />
-            SIMULAÇÃO HEDGE
+            Simulação hedge
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO CONTRATO
+              Novo contrato
             </button>
           )}
         </div>

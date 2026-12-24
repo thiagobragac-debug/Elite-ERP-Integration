@@ -138,7 +138,7 @@ describe('trava: toda fila da Frota sobe sozinha e ninguém envia por fora', () 
       ...ler('pages/Fleet/utils/filasFrota.ts').matchAll(/export const (fila\w+) = criarFila/g),
     ].map((m) => m[1]);
     expect(filas.length).toBeGreaterThanOrEqual(4);
-    const automatico = ler('components/OfflineSync/FilasDaFrota.tsx');
+    const automatico = ler('components/OfflineSync/useFilasDaFrota.ts');
     expect(filas.filter((f) => !automatico.includes(`fila: ${f}`))).toEqual([]);
   });
 

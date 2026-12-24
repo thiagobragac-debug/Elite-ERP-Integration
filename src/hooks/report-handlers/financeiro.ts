@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { comFalhas, num } from './base';
@@ -148,7 +149,7 @@ export const fluxoCaixa: ReportHandler = async (
           value: totalBalance !== 0 ? fmt(totalBalance) : '---',
           change:
             vencidosPagar > 0
-              ? `${vencidosPagar} título(s) a pagar vencido(s)`
+              ? concordar(`${vencidosPagar} título(s) a pagar vencido(s)`)
               : 'Contas bancárias e caixa',
           trend: 'neutral' as const,
           color: '#10b981',
@@ -193,7 +194,7 @@ export const fluxoCaixa: ReportHandler = async (
           sparkline: [],
           value: cpvMes ? fmt(Number(cpvMes.cpv_total || 0)) : '---',
           change: cpvMes
-            ? `${cpvMes.animais_baixados} animal(is) baixado(s)`
+            ? concordar(`${cpvMes.animais_baixados} animal(is) baixado(s)`)
             : 'Sem animais vendidos',
           trend: 'neutral' as const,
           color: '#f59e0b',
@@ -509,7 +510,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             id: 1,
             type: 'opportunity',
             title: 'Contas a receber em aberto',
-            desc: `Você tem ${fmt(totalReceivable)} a receber${overdueReceivable > 0 ? `, sendo ${overdueReceivable} título(s) em atraso` : ''}.`,
+            desc: `Você tem ${fmt(totalReceivable)} a receber${overdueReceivable > 0 ? concordar(`, sendo ${overdueReceivable} título(s) em atraso`) : ''}.`,
             impact: overdueReceivable > 0 ? 'ALTO' : 'MÉDIO',
             color: '#10b981',
           },
@@ -517,7 +518,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             id: 2,
             type: 'warning',
             title: 'Títulos Vencidos a Pagar',
-            desc: `${overduePayable} título(s) de contas a pagar estão vencidos. Risco de multa e juros.`,
+            desc: concordar(
+              `${overduePayable} título(s) de contas a pagar estão vencidos. Risco de multa e juros.`
+            ),
             impact: 'ALTO',
             color: '#ef4444',
           },
@@ -525,7 +528,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             id: 3,
             type: 'warning',
             title: 'Inadimplência Detectada',
-            desc: `${overdueReceivable} título(s) a receber em atraso. Acionar cobrança.`,
+            desc: concordar(
+              `${overdueReceivable} título(s) a receber em atraso. Acionar cobrança.`
+            ),
             impact: 'MÉDIO',
             color: '#f59e0b',
           },
@@ -534,7 +539,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
               id: 4,
               type: 'warning',
               title: 'Pouca folga para pagar as contas',
-              desc: `O saldo mais o que há a receber cobre ${currentRatio.toFixed(2).replace('.', ',')} vez(es) o que há a pagar. Vale reforçar o capital de giro.`,
+              desc: concordar(
+                `O saldo mais o que há a receber cobre ${currentRatio.toFixed(2).replace('.', ',')} vez(es) o que há a pagar. Vale reforçar o capital de giro.`
+              ),
               impact: 'ALTO',
               color: '#ef4444',
             },

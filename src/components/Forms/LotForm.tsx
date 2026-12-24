@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import toast from 'react-hot-toast';
@@ -27,7 +28,8 @@ import {
 } from 'lucide-react';
 import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
-import { useRascunhoNoPainel } from '../Layout/painelContexto';
+import { useRascunho } from '../../hooks/useFormDraft';
+import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { SearchableSelect } from './SearchableSelect';
 import { ColorPicker } from './ColorPicker';
 import { supabase } from '../../lib/supabase';
@@ -174,48 +176,26 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       : `draft_lot_${activeTenantId}_new`;
   }, [activeTenantId, initialData?.id]);
 
-  const clearDraft = useCallback(() => {
-    if (draftKey) {
-      sessionStorage.removeItem(draftKey);
-    }
-  }, [draftKey]);
-
-  // Só no cadastro novo: na edição o formulário sempre recarrega do banco e o rascunho não volta.
-  useRascunhoNoPainel(isOpen && !!draftKey && !initialData, {
-    guardar: () => {
-      if (draftKey) {
-        sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      }
+  // Só no cadastro novo: na edição o formulário sempre recarrega do banco.
+  const { clearDraft } = useRascunho({
+    chave: draftKey,
+    ativo: isOpen && !!draftKey && !initialData,
+    dados: formData,
+    vale: (d) => !!(d.nome || d.finalidade || d.peso_entrada),
+    aoContinuar: (d) => {
+      setFormData({ ...INITIAL_FORM, ...d });
+      setPesoAlvoEditadoManualmente(false);
+      setPesoCarcacaEditadoManualmente(false);
+      setDuplicateNome(false);
     },
-    descartar: clearDraft,
   });
-
-  useEffect(() => {
-    if (!draftKey || !isOpen) {
-      return;
-    }
-    const timeout = setTimeout(() => {
-      const hasData =
-        formData.nome || formData.finalidade || formData.fazenda_id || formData.peso_entrada;
-      if (hasData) {
-        sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      }
-    }, 800);
-    return () => clearTimeout(timeout);
-  }, [formData, draftKey, isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
     if (initialData) {
-      // Reinicia o formulário ao abrir (e restaura rascunho com toast): reset intencional dirigido pela abertura.
+      // Reinicia o formulário ao abrir : reset intencional dirigido pela abertura.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setFormData({
         nome: initialData.nome || '',
@@ -260,108 +240,17 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       setDuplicateNome(false);
       return;
     }
-    if (draftKey) {
-      try {
-        const raw = sessionStorage.getItem(draftKey);
-        if (raw) {
-          const { data: draftData, savedAt } = JSON.parse(raw);
-          const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
-          const hasData =
-            draftData.nome ||
-            draftData.finalidade ||
-            draftData.fazenda_id ||
-            draftData.peso_entrada;
-          if (hasData) {
-            setFormData(draftData);
-            setPesoAlvoEditadoManualmente(false);
-            setPesoCarcacaEditadoManualmente(false);
-            setDuplicateNome(false);
-            const label =
-              minutesAgo < 1
-                ? 'agora mesmo'
-                : minutesAgo === 1
-                  ? 'há 1 minuto'
-                  : `há ${minutesAgo} minutos`;
-            toast(
-              (t) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '16px' }}>📋</span>
-                    <div>
-                      <p style={{ fontWeight: 800, fontSize: '13px', margin: 0, color: '#1e293b' }}>
-                        Rascunho restaurado
-                      </p>
-                      <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>
-                        Você tinha campos preenchidos ({label})
-                      </p>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => toast.dismiss(t.id)}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: '#10b981',
-                        color: 'white',
-                        fontWeight: 800,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Manter
-                    </button>
-                    <button
-                      onClick={() => {
-                        clearDraft();
-                        setFormData(INITIAL_FORM);
-                        setPesoAlvoEditadoManualmente(false);
-                        setPesoCarcacaEditadoManualmente(false);
-                        toast.dismiss(t.id);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: '1px solid #e2e8f0',
-                        background: 'white',
-                        color: '#64748b',
-                        fontWeight: 700,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Descartar
-                    </button>
-                  </div>
-                </div>
-              ),
-              {
-                id: 'draft-restore-lot',
-                duration: 8000,
-                style: {
-                  maxWidth: '320px',
-                  padding: '16px',
-                  borderRadius: '16px',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-                },
-              }
-            );
-            return;
-          }
-        }
-      } catch {
-        /* corrompido */
-      }
-    }
     setFormData(INITIAL_FORM);
     setPesoAlvoEditadoManualmente(false);
     setPesoCarcacaEditadoManualmente(false);
     setDuplicateNome(false);
-  }, [isOpen, initialData, draftKey]);
+  }, [isOpen, initialData]);
+
+  useFazendaPadrao({
+    ativo: isOpen && !initialData,
+    fazendas,
+    aplicar: (id) => setFormData((p) => (p.fazenda_id ? p : { ...p, fazenda_id: id })),
+  });
 
   const handleDiasCicloChange = (dias: string) => {
     setFormData((prev) => {
@@ -459,7 +348,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     }
     const cap = parseInt(formData.capacidade);
     return !isNaN(cap) && cap < animaisAtuais
-      ? `⚠ Capacidade menor que os ${animaisAtuais} animais atuais no lote`
+      ? `⚠ Capacidade menor que o rebanho atual do lote (${quantos(animaisAtuais, 'animal', 'animais')})`
       : null;
   }, [formData.capacidade, animaisAtuais]);
 
@@ -515,7 +404,6 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     try {
       await onSubmit(formData);
       clearDraft();
-      toast.dismiss('draft-restore-lot');
     } catch {
       // Quem salvou já mostrou o erro; o painel e o rascunho ficam.
     } finally {
@@ -561,7 +449,6 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       onClose={onClose}
       onCancel={() => {
         clearDraft();
-        toast.dismiss('draft-restore-lot');
         onClose();
       }}
       onSubmit={handleSubmit}
@@ -1138,8 +1025,6 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 fontSize: '12px',
                 fontWeight: 800,
                 color: 'hsl(var(--brand))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Estratégia do Lote
@@ -1155,7 +1040,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               O animal entrará com{' '}
               <strong>{formData.peso_entrada ? `${formData.peso_entrada}kg` : '___kg'}</strong>,
               ficará{' '}
-              <strong>{formData.dias_ciclo ? `${formData.dias_ciclo} dias` : '___ dias'}</strong>
+              <strong>
+                {formData.dias_ciclo ? quantos(formData.dias_ciclo, 'dia', 'dias') : '___ dias'}
+              </strong>
               {formData.gmd_alvo ? ` ganhando ${formData.gmd_alvo}kg/dia` : ''}, e sairá com{' '}
               <strong style={{ color: 'hsl(var(--brand))' }}>
                 {formData.peso_alvo ? `${formData.peso_alvo}kg` : '___kg'}
@@ -1216,7 +1103,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 lineHeight: 1.6,
               }}
             >
-              Este lote ficará <strong style={{ color: '#f59e0b' }}>PENDENTE</strong> até ser
+              Este lote ficará <strong style={{ color: '#f59e0b' }}>Pendente</strong> até ser
               processado via <strong>Processar Lote</strong>. Preencha os dados da NF para facilitar
               a conferência no recebimento.
             </p>

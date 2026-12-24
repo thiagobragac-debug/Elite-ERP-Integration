@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React from 'react';
 import { RefreshCw, Trash2, WifiOff, Pencil } from 'lucide-react';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -86,7 +87,9 @@ export const PendenciasAparelho: React.FC<Props> = ({
         }}
       >
         <WifiOff size={16} />
-        Pendências do aparelho: {linhas.length} {rotulo} guardado(s), ainda não enviado(s).
+        {concordar(
+          `Pendências de envio: ${linhas.length} ${rotulo} guardado(s), ainda não enviado(s).`
+        )}
         <button
           type="button"
           className="secondary-btn"
@@ -115,7 +118,7 @@ export const PendenciasAparelho: React.FC<Props> = ({
               {l.detalhe && <span style={{ color: 'hsl(var(--text-muted))' }}> · {l.detalhe}</span>}
               <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
                 Guardado em {quando(l.guardadoEm)}
-                {l.tentativas ? ` · ${l.tentativas} tentativa(s)` : ''}
+                {l.tentativas ? concordar(` · ${l.tentativas} tentativa(s)`) : ''}
               </div>
               {l.motivo && (
                 <div

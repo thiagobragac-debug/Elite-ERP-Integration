@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
 import {
   Trees,
@@ -153,18 +152,15 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
   const [depositos, setDepositos] = useState<any[]>([]);
   const [maquinas, setMaquinas] = useState<any[]>([]);
 
-  const [formData, setFormData] = usePersistentState(
-    'PastureManejoForm_formData',
-    emptyForm(initialPastureId)
-  );
+  const [formData, setFormData] = useState(() => emptyForm(initialPastureId));
 
   const canFetch = !!activeTenantId && (!!activeFarmId || isGlobalMode);
 
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- formulário em branco a cada abertura
       setFormData(emptyForm(initialPastureId));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPastureId, isOpen]);
 
   const fetchPastures = async () => {

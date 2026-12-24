@@ -1,0 +1,133 @@
+/* Acima da barra de botões dos painéis: embaixo ela cobria o "Salvar". */
+.pendencias-envio {
+  position: fixed;
+  right: 20px;
+  bottom: 96px;
+  z-index: 2147483000;
+  width: min(420px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.pendencias-envio > * {
+  pointer-events: auto;
+}
+
+.pendencias-envio-faixa {
+  display: flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid #b45309;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #713f12;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.pendencias-envio-faixa[data-recusado] {
+  border-color: #b91c1c;
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.pendencias-envio-faixa button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pendencias-envio-faixa button svg {
+  flex-shrink: 0;
+}
+
+.pendencias-envio-faixa button + button {
+  border-left: 1px solid currentColor;
+}
+
+.pendencias-envio-lista {
+  width: 100%;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
+  color: hsl(var(--text-main));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+}
+
+.pendencias-envio-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pendencias-envio-topo button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -10px -10px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pendencias-envio-lista p {
+  margin: 6px 0 10px;
+  color: hsl(var(--text-muted));
+}
+
+.pendencias-envio-lista ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pendencias-envio-lista li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+}
+
+.pendencias-envio-lista li > span {
+  color: hsl(var(--text-muted));
+}
+
+.pendencias-envio-lista li[data-recusado] {
+  border-color: #dc2626;
+}
+
+.pendencias-envio-lista li > .pendencias-envio-motivo {
+  color: inherit;
+  font-weight: 600;
+}
+
+.pendencias-envio-lista li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}

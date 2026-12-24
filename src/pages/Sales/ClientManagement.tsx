@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import { confirmar } from '../../lib/dialogos';
 
@@ -366,7 +367,9 @@ export const ClientManagement: React.FC = () => {
             : 0;
         })(),
         change: clients.some((c) => c.titulos > 0)
-          ? `${clients.filter((c) => c.rating === 'INADIMPLENTE').length} inadimplente(s)`
+          ? concordar(
+              `${clients.filter((c) => c.rating === 'INADIMPLENTE').length} inadimplente(s)`
+            )
           : 'Sem títulos',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
@@ -550,10 +553,10 @@ export const ClientManagement: React.FC = () => {
         contar('contas_receber'),
       ]);
       const vinculos = [
-        pedidos && `${pedidos} pedido(s)`,
-        notas && `${notas} nota(s) fiscal(is)`,
-        contratos && `${contratos} contrato(s)`,
-        titulos && `${titulos} título(s) a receber`,
+        pedidos && concordar(`${pedidos} pedido(s)`),
+        notas && concordar(`${notas} nota(s) fiscal(is)`),
+        contratos && concordar(`${contratos} contrato(s)`),
+        titulos && concordar(`${titulos} título(s) a receber`),
       ].filter(Boolean);
       if (vinculos.length > 0) {
         throw new Error(
@@ -794,7 +797,6 @@ export const ClientManagement: React.FC = () => {
             className="sub-meta"
             style={{
               fontSize: '10px',
-              textTransform: 'uppercase',
               color: '#94a3b8',
               fontWeight: 700,
             }}
@@ -819,7 +821,6 @@ export const ClientManagement: React.FC = () => {
             className="sub-meta"
             style={{
               fontSize: '9px',
-              textTransform: 'uppercase',
               color: '#94a3b8',
               fontWeight: 700,
             }}
@@ -850,7 +851,7 @@ export const ClientManagement: React.FC = () => {
               className="status-pill danger"
               style={{ fontSize: '8px', padding: '2px 6px', fontWeight: 900, borderRadius: '99px' }}
             >
-              RISCO CHURN
+              Risco de perder o cliente
             </span>
           )}
         </div>
@@ -880,7 +881,7 @@ export const ClientManagement: React.FC = () => {
             <Building2 size={64} className="mx-auto mb-6 opacity-20" />
             <h2 className="text-2xl font-bold mb-2">Unidade não Selecionada</h2>
             <p className="text-slate-400">
-              Selecione uma fazenda no menu lateral ou ative a Visão Global para gerenciar
+              Selecione uma fazenda no menu lateral ou escolha “Todas as fazendas” para gerenciar
               parceiros.
             </p>
           </div>
@@ -915,12 +916,12 @@ export const ClientManagement: React.FC = () => {
             }
           >
             <Star size={18} fill={selectedSegment !== 'TODOS' ? 'currentColor' : 'none'} />
-            {selectedSegment === 'TODOS' ? 'SITUAÇÃO COMERCIAL' : selectedSegment.toUpperCase()}
+            {selectedSegment === 'TODOS' ? 'Situação comercial' : selectedSegment.toUpperCase()}
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO CLIENTE
+              Novo cliente
             </button>
           )}
         </div>
@@ -1219,7 +1220,7 @@ export const ClientManagement: React.FC = () => {
                         }}
                       >
                         <Plus size={12} />
-                        <span>NOVO CLIENTE</span>
+                        <span>Novo cliente</span>
                       </button>
                     )}
                   </div>
@@ -1360,8 +1361,6 @@ export const ClientManagement: React.FC = () => {
                             fontSize: '9px',
                             fontWeight: 800,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
                             marginBottom: '10px',
                           }}
                         >
@@ -1382,11 +1381,9 @@ export const ClientManagement: React.FC = () => {
                               fontSize: '10px',
                               fontWeight: 800,
                               color: 'hsl(var(--text-muted))',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.05em',
                             }}
                           >
-                            LTV TOTAL
+                            Total comprado
                           </span>
                           <span
                             style={{
@@ -1483,7 +1480,7 @@ export const ClientManagement: React.FC = () => {
                 {podeEscrever && (
                   <button className="add-client-card-premium" onClick={handleOpenCreate}>
                     <Plus size={32} />
-                    <span>NOVO CLIENTE</span>
+                    <span>Novo cliente</span>
                   </button>
                 )}
               </motion.div>

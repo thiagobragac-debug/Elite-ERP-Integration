@@ -40,7 +40,6 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
         position: 'fixed',
         inset: 0,
         background: 'rgba(5, 8, 15, 0.75)',
-        backdropFilter: 'blur(4px)',
         zIndex: 999999,
         display: 'flex',
         alignItems: 'center',

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { DreConciliacaoLotes } from './components/DreConciliacaoLotes';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -351,7 +352,9 @@ export const Dre: React.FC = () => {
               <span>
                 {caixa
                   ? 'Há pagamentos ou recebimentos de títulos sem categoria neste período.'
-                  : `${dre.qtdSemCategoria} lançamento(s) sem categoria neste período.`}{' '}
+                  : concordar(
+                      `${dre.qtdSemCategoria} lançamento(s) sem categoria neste período.`
+                    )}{' '}
                 Classifique para aparecerem na linha certa e com a natureza no LCDPR.
               </span>
               <button

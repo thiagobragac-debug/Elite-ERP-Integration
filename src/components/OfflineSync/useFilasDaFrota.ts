@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTenantCore } from '../../contexts/TenantContext';
+import { formatDateBR } from '../../utils/date';
 import { useFilaPendencias } from '../../pages/Fleet/hooks/useFilaPendencias';
 import {
   CONSULTAS_DA_FROTA,
@@ -13,14 +14,17 @@ import {
   filaChecklist,
   filaDefeitos,
 } from '../../pages/Fleet/utils/filasFrota';
+import type { PendenciaDeEnvio } from './pendenciasContexto';
 
 const INTERVALO_REENVIO_MS = 2 * 60 * 1000;
 
+const doDia = (dia: unknown) => (dia ? ` de ${formatDateBR(String(dia))}` : '');
+
 /**
- * FRO-03: o que foi lançado sem sinal na Frota sobe sozinho, com qualquer tela aberta: ao abrir o app,
- * ao voltar o sinal, ao voltar para o app e a cada 2 minutos (sinal fraco não avisa que voltou).
+ * FRO-03: o que foi lançado sem sinal nas máquinas sobe sozinho, com qualquer tela aberta: ao abrir o
+ * app, ao voltar o sinal, ao voltar para o app e a cada 2 minutos (sinal fraco não avisa que voltou).
  */
-export const FilasDaFrota: React.FC = () => {
+export function useFilasDaFrota() {
   const { activeTenantId: tenantId } = useTenantCore();
   const queryClient = useQueryClient();
   const aoEntregar = () =>
@@ -33,7 +37,6 @@ export const FilasDaFrota: React.FC = () => {
     enviar: enviarChecklist,
     aoEntregar,
     rotulo: 'checklists',
-    onde: 'Frota > Checklist',
   });
   const defeitos = useFilaPendencias({
     fila: filaDefeitos,
@@ -41,7 +44,6 @@ export const FilasDaFrota: React.FC = () => {
     enviar: enviarDefeito,
     aoEntregar,
     rotulo: 'avisos de defeito',
-    onde: 'Frota no campo',
   });
   const abastecimentos = useFilaPendencias({
     fila: filaAbastecimento,
@@ -49,7 +51,6 @@ export const FilasDaFrota: React.FC = () => {
     enviar: enviarAbastecimento,
     aoEntregar,
     rotulo: 'abastecimentos',
-    onde: 'Frota no campo ou Abastecimentos',
   });
   const apontamentos = useFilaPendencias({
     fila: filaApontamentosOffline,
@@ -57,7 +58,6 @@ export const FilasDaFrota: React.FC = () => {
     enviar: enviarApontamento,
     aoEntregar,
     rotulo: 'apontamentos',
-    onde: 'Frota no campo ou Apontamento de uso',
   });
 
   const filas = [checklists, defeitos, abastecimentos, apontamentos];
@@ -67,7 +67,7 @@ export const FilasDaFrota: React.FC = () => {
       filas.forEach((f) => void f.tentarDeNovo());
     }
   };
-  const enviarRef = React.useRef(enviar);
+  const enviarRef = useRef(enviar);
   useEffect(() => {
     enviarRef.current = enviar;
   });
@@ -88,5 +88,54 @@ export const FilasDaFrota: React.FC = () => {
     };
   }, [pendentes]);
 
-  return null;
-};
+  const CAMPO = '/frota/campo';
+  const itens: PendenciaDeEnvio[] = [
+    ...checklists.itens.map((i) => ({
+      ...comum(i, checklists),
+      titulo: `Checklist de máquina${doDia(i.registro.data)}`,
+      corrigirEm: '/frota/maquina',
+    })),
+    ...defeitos.itens.map((i) => ({
+      ...comum(i, defeitos),
+      titulo: `Defeito em ${i.registro.maquina_nome}${doDia(i.registro.payload.data_inicio)}`,
+      corrigirEm: CAMPO,
+    })),
+    ...abastecimentos.itens.map((i) => ({
+      ...comum(i, abastecimentos),
+      titulo: `Abastecimento de ${i.registro.maquina_nome}${doDia(i.registro.payload.data)}`,
+      corrigirEm: CAMPO,
+    })),
+    ...apontamentos.itens.map((i) => ({
+      ...comum(i, apontamentos),
+      titulo: `Uso de máquina${doDia(i.registro.data)}`,
+      corrigirEm: CAMPO,
+    })),
+  ];
+
+  return {
+    itens,
+    /** Pedido da pessoa: tenta mesmo que o aparelho diga estar sem rede e avisa o resultado. */
+    enviarTudo: () => filas.filter((f) => f.pendentes > 0).forEach((f) => void f.enviarTudo()),
+  };
+}
+
+function comum(
+  i: {
+    id: string;
+    guardadoEm: string;
+    tentativas?: number;
+    situacao?: string;
+    ultimoErro?: string | null;
+  },
+  fila: { reenviarUm: (id: string) => Promise<void>; descartar: (id: string) => void }
+) {
+  return {
+    id: i.id,
+    feitoEm: i.guardadoEm,
+    tentativas: i.tentativas ?? 0,
+    recusado: i.situacao === 'RECUSADO',
+    motivo: i.ultimoErro,
+    reenviar: () => fila.reenviarUm(i.id),
+    descartar: () => fila.descartar(i.id),
+  };
+}

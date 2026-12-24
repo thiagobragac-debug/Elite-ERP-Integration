@@ -50,6 +50,6 @@ describe('leitura da dose (SAN-04, SAN-08)', () => {
       'De 6 a 8 ml por animal, conforme o peso. Total: 14 ml.'
     );
     expect(resumoDaDose('5 ml', [300, 400, null])).toBe('5 ml por animal × 3 = 15 ml.');
-    expect(resumoDaDose('1 ml/50 kg', [300, null])).toMatch(/1 animal\(is\) sem peso/);
+    expect(resumoDaDose('1 ml/50 kg', [300, null])).toMatch(/1 animal sem peso/);
   });
 });

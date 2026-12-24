@@ -64,9 +64,7 @@ export const UsoDaFrotaCard: React.FC<{ tenantId: string }> = ({ tenantId }) => 
       <div className="flex items-center gap-3">
         <Truck size={20} className="text-primary" aria-hidden />
         <div>
-          <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
-            Frota no seu plano
-          </h3>
+          <h3 className="text-sm font-black text-text-main">Frota no seu plano</h3>
           <p className="text-xs text-text-muted">
             {cheio
               ? 'Limite atingido. As máquinas já cadastradas continuam funcionando; só uma nova é bloqueada.'

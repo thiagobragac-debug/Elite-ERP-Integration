@@ -1,4 +1,5 @@
 /** ADM-12: importar cadastros e títulos em aberto por planilha (modelo, prévia, relatório e desfazer). */
+import { concordar } from '../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { Download, Upload, Undo2 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -153,7 +154,9 @@ export const ImportarPlanilhasTab: React.FC = () => {
   const desfazer = async (item: any) => {
     const ok = await confirm({
       title: 'Desfazer importação',
-      description: `Os ${item.ids.length} registro(s) de "${item.arquivo}" serão excluídos. O que já estiver em uso (baixado ou vinculado) é mantido.`,
+      description: concordar(
+        `${item.ids.length} registro(s) de "${item.arquivo}" serão excluídos. O que já estiver em uso (baixado ou vinculado) é mantido.`
+      ),
       confirmText: 'Desfazer',
       cancelText: 'Voltar',
       variant: 'danger',
@@ -171,11 +174,11 @@ export const ImportarPlanilhasTab: React.FC = () => {
     }
     const r = data as unknown as { removidos: number; mantidos: number; motivo: string | null };
     if (r.mantidos > 0) {
-      toast.error(`${r.removidos} excluído(s); ${r.mantidos} mantido(s): ${r.motivo}`, {
+      toast.error(concordar(`${r.removidos} excluído(s); ${r.mantidos} mantido(s): ${r.motivo}`), {
         duration: 10000,
       });
     } else {
-      toast.success(`${r.removidos} registro(s) excluído(s).`);
+      toast.success(concordar(`${r.removidos} registro(s) excluído(s).`));
     }
     limpar();
     atualizar();
@@ -266,9 +269,9 @@ export const ImportarPlanilhasTab: React.FC = () => {
             </p>
           ) : (
             <span>
-              {validas.length} linha(s) pronta(s) e {comErro.length} com erro.
-              {validacao.ignoradas.length > 0 &&
-                ` Colunas ignoradas: ${validacao.ignoradas.join(', ')}.`}
+              {concordar(
+                `${validas.length} linha(s) pronta(s) e ${comErro.length} com erro.${validacao.ignoradas.length > 0 ? ` Colunas ignoradas: ${validacao.ignoradas.join(', ')}.` : ''}`
+              )}
             </span>
           )}
           {validacao.linhas.length > 0 && (
@@ -303,7 +306,7 @@ export const ImportarPlanilhasTab: React.FC = () => {
               disabled={!!progresso || validas.length === 0 || (def.usaFazenda && !fazendaId)}
               onClick={importar}
             >
-              {progresso ?? `Importar ${validas.length} registro(s)`}
+              {progresso ?? concordar(`Importar ${validas.length} registro(s)`)}
             </button>
             {comErro.length > 0 && (
               <button
@@ -326,8 +329,9 @@ export const ImportarPlanilhasTab: React.FC = () => {
       {resultado && validacao && (
         <div style={cartao} role="status">
           <strong>
-            {resultado.importados} registro(s) importado(s);{' '}
-            {resultado.falhas.length + comErro.length} linha(s) com erro.
+            {concordar(
+              `${resultado.importados} registro(s) importado(s); ${resultado.falhas.length + comErro.length} linha(s) com erro.`
+            )}
           </strong>
           {resultado.interrompido && <p role="alert">{resultado.interrompido}</p>}
           {resultado.falhas.slice(0, 20).map((f) => (
@@ -360,8 +364,9 @@ export const ImportarPlanilhasTab: React.FC = () => {
           {historico.map((h) => (
             <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
               <span style={{ fontSize: 13 }}>
-                {TIPOS_IMPORTACAO[h.tipo as TipoImportacao]?.rotulo} · {h.arquivo} · {h.ids.length}{' '}
-                registro(s) · {new Date(h.created_at).toLocaleString('pt-BR')}
+                {concordar(
+                  `${TIPOS_IMPORTACAO[h.tipo as TipoImportacao]?.rotulo ?? h.tipo} · ${h.arquivo} · ${h.ids.length} registro(s) · ${new Date(h.created_at).toLocaleString('pt-BR')}`
+                )}
               </span>
               <button type="button" className="glass-btn secondary" onClick={() => desfazer(h)}>
                 <Undo2 size={14} /> Desfazer

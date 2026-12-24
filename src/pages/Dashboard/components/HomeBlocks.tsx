@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -262,7 +263,7 @@ export const RebanhoPorCategoria: React.FC<{
             <p className="today-empty">
               {semPeso === 1
                 ? '1 animal sem peso ficou fora das @ e do peso médio.'
-                : `${fmtNum(semPeso)} animais sem peso ficaram fora das @ e do peso médio.`}
+                : `${quantos(fmtNum(semPeso), 'animal', 'animais')} sem peso ficaram fora das @ e do peso médio.`}
             </p>
           )}
         </div>

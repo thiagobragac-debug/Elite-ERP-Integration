@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
@@ -658,7 +659,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
             .map((x) => `• ${x.produto} em #${x.brinco}: ${x.motivo}`)
             .join('\n');
           const ok = await confirm({
-            title: `${e.total} animal(is) fora da faixa de aplicação`,
+            title: concordar(`${e.total} animal(is) fora da faixa de aplicação`),
             description: `${linhas}${Number(e.total) > 8 ? `\n… e mais ${Number(e.total) - 8}.` : ''}\n\nAplicar assim mesmo?`,
             confirmText: 'Aplicar assim mesmo',
             cancelText: 'Voltar e revisar',
@@ -667,7 +668,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           if (!ok) {
             return;
           }
-          observacoesExtra = `Aplicação confirmada fora da faixa do produto (${e.total} animal(is)).`;
+          observacoesExtra = concordar(
+            `Aplicação confirmada fora da faixa do produto (${e.total} animal(is)).`
+          );
         }
       }
     }
@@ -1964,10 +1967,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       ⚠️{' '}
                       {pesoDefasado.qtd === 1
                         ? '1 animal está'
-                        : `${pesoDefasado.qtd} animais estão`}{' '}
+                        : quantos(pesoDefasado.qtd, 'animal está', 'animais estão')}{' '}
                       sem pesagem há mais de {LIMITE_DIAS_PESAGEM} dias (a mais antiga:{' '}
                       {Number.isFinite(pesoDefasado.diasMax)
-                        ? `${pesoDefasado.diasMax} dias`
+                        ? quantos(pesoDefasado.diasMax, 'dia', 'dias')
                         : 'nunca pesado'}
                       ). A dose por kg usa o último peso registrado e pode ficar abaixo do real:
                       pese antes ou confira a dose.
@@ -2188,7 +2191,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         marginBottom: '4px',
                       }}
                     >
-                      <ShieldAlert size={18} /> BLOQUEIO PARA ABATE
+                      <ShieldAlert size={18} /> Bloqueio para abate
                     </div>
                     <div
                       style={{
@@ -2274,7 +2277,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         marginBottom: '4px',
                       }}
                     >
-                      <Calendar size={18} /> REFORÇO VACINAL AGENDADO
+                      <Calendar size={18} /> Reforço vacinal agendado
                     </div>
                     <div
                       style={{

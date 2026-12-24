@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ColunaRelatorio, ReportHandler } from '../../types/reports';
 import { comFalhas, semParametros, br, num } from './base';
@@ -89,7 +90,8 @@ export const sanidadeAnimal: ReportHandler = async (
     },
     {
       header: 'Carência',
-      accessor: (s) => (s.carenciaAbateDias ? `${s.carenciaAbateDias} dias` : 'Sem carência'),
+      accessor: (s) =>
+        s.carenciaAbateDias ? quantos(s.carenciaAbateDias, 'dia', 'dias') : 'Sem carência',
     },
     {
       header: 'Situação para abate',
@@ -284,7 +286,7 @@ export const sanidadeAnimal: ReportHandler = async (
             animalNomeStr ||
             lote?.nome ||
             ((s as any).alvo_tipo === 'SELECAO'
-              ? `Seleção (${(s as any).alvo_qtd ?? '?'} animais)`
+              ? `Seleção (${quantos((s as any).alvo_qtd ?? '?', 'animal', 'animais')})`
               : 'Manejo Geral'),
           targetType: animal
             ? 'INDIVIDUAL'
@@ -311,7 +313,7 @@ export const sanidadeAnimal: ReportHandler = async (
                 ? '0%'
                 : '---',
           change: calendario
-            ? `do calendário em dia · ${calendario.pendentes} pendência(s)`
+            ? concordar(`do calendário em dia · ${calendario.pendentes} pendência(s)`)
             : cobertura > 0
               ? 'Vacinados nos últimos 12 meses'
               : 'Sem vacinas registradas',
@@ -687,7 +689,7 @@ export const confinamento: ReportHandler = async (
     },
     {
       header: 'Dias de cocho / meta',
-      accessor: (row: any) => `${row.dof || 0} / ${row.dof_alvo || '---'} dias`,
+      accessor: (row: any) => `${row.dof || 0} / ${quantos(row.dof_alvo || '---', 'dia', 'dias')}`,
     },
     {
       header: 'Progresso',
@@ -1269,7 +1271,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
             ? 'Hoje'
             : diffDays === 1
               ? 'Amanhã'
-              : `em ${diffDays} dias`
+              : `em ${quantos(diffDays, 'dia', 'dias')}`
           : '---',
         priority: diffDays !== null && diffDays <= 1 ? 'high' : 'medium',
       };
@@ -2734,7 +2736,7 @@ export const reproducao: ReportHandler = async (
     {
       header: 'Dias de Gestação',
       accessor: (row: any) =>
-        row.resultado === 'Prenha' ? `${row.diasGestacao || 0} dias` : '---',
+        row.resultado === 'Prenha' ? quantos(row.diasGestacao || 0, 'dia', 'dias') : '---',
     },
     {
       header: 'Previsão Parto',

@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React from 'react';
 import { AlertTriangle, Download, ListChecks } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -7,24 +8,26 @@ import type { AlertaRepro, TipoAlertaRepro } from '../../../utils/reproducao';
 const ROTULOS: Record<TipoAlertaRepro, { titulo: string; detalhe: (dias: number) => string }> = {
   PARTO_ATRASADO: {
     titulo: 'Parto atrasado',
-    detalhe: (d) => `previsão vencida há ${d} dia(s)`,
+    detalhe: (d) => concordar(`previsão vencida há ${d} dia(s)`),
   },
   PARTO_PROXIMO: {
     titulo: 'Parto próximo',
-    detalhe: (d) => (d === 0 ? 'previsto para hoje' : `previsto em ${d} dia(s)`),
+    detalhe: (d) => (d === 0 ? 'previsto para hoje' : concordar(`previsto em ${d} dia(s)`)),
   },
   DIAGNOSTICO_PENDENTE: {
     titulo: 'Diagnóstico pendente',
     detalhe: (d) =>
-      d > 120 ? `CRÍTICO: diagnóstico atrasado há ${d} dias` : `coberta há ${d} dias, sem toque`,
+      d > 120
+        ? `CRÍTICO: diagnóstico atrasado há ${quantos(d, 'dia', 'dias')}`
+        : `coberta há ${quantos(d, 'dia', 'dias')}, sem toque`,
   },
   RETOQUE: {
     titulo: 'Repetir o toque',
-    detalhe: (d) => (d === 0 ? 'duvidosa hoje' : `duvidosa há ${d} dia(s)`),
+    detalhe: (d) => (d === 0 ? 'duvidosa hoje' : concordar(`duvidosa há ${d} dia(s)`)),
   },
   SEM_RECOBERTURA: {
     titulo: 'Sem nova cobertura',
-    detalhe: (d) => `há ${d} dias sem cobertura`,
+    detalhe: (d) => `há ${quantos(d, 'dia', 'dias')} sem cobertura`,
   },
 };
 
@@ -98,8 +101,6 @@ export const ReproductionAlerts: React.FC<{
               gap: 6,
               fontSize: 11,
               fontWeight: 800,
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
               color: g.tipo === 'PARTO_ATRASADO' ? '#dc2626' : '#d97706',
               marginBottom: 6,
             }}
@@ -121,7 +122,7 @@ export const ReproductionAlerts: React.FC<{
             ))}
             {g.itens.length > 4 && (
               <li style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-                +{g.itens.length - 4} outra(s)
+                {concordar(`+${g.itens.length - 4} outra(s)`)}
               </li>
             )}
           </ul>

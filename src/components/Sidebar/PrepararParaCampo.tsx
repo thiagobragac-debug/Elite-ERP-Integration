@@ -34,7 +34,7 @@ export const PrepararParaCampo: React.FC = () => {
   const falhas = itens?.filter((i) => !i.ok) ?? [];
 
   return (
-    <div style={{ padding: '8px 12px' }}>
+    <div className="preparar-campo">
       <button
         type="button"
         onClick={preparar}

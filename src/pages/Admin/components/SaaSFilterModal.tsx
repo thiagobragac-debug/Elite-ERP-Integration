@@ -103,7 +103,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
               position: 'absolute',
               inset: 0,
               background: 'rgba(15, 23, 42, 0.4)',
-              backdropFilter: 'blur(4px)',
             }}
           />
 
@@ -162,7 +161,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                       fontWeight: '900',
                       color: '#ffffff',
                       letterSpacing: '-0.02em',
-                      textTransform: 'uppercase',
                     }}
                   >
                     {activeTab === 'plans'
@@ -228,8 +226,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Status da Instância <span style={{ color: '#94a3b8' }}>⚡</span>
@@ -261,8 +257,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Plano Assinado <span style={{ color: '#94a3b8' }}>💎</span>
@@ -292,8 +286,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Volume de Usuários <span style={{ color: '#94a3b8' }}>👥</span>
@@ -343,8 +335,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Janela de Provisionamento <span style={{ color: '#94a3b8' }}>📅</span>
@@ -396,8 +386,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       <DollarSign size={14} style={{ color: '#10b981' }} /> Faixa de Preço (Mensal)
@@ -448,8 +436,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       <Globe size={14} style={{ color: '#6366f1' }} /> Limite de Usuários do Plano
@@ -500,8 +486,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       <HardDrive size={14} style={{ color: '#f59e0b' }} /> Limite de Storage (GB)
@@ -557,8 +541,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Status da Fatura <span style={{ color: '#94a3b8' }}>⚡</span>
@@ -589,8 +571,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       <DollarSign size={14} style={{ color: '#10b981' }} /> Valor da Cobrança (R$)
@@ -641,8 +621,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Janela de Vencimento <span style={{ color: '#94a3b8' }}>📅</span>
@@ -692,8 +670,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Status da Campanha <span style={{ color: '#94a3b8' }}>⚡</span>
@@ -723,8 +699,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       <Activity size={14} style={{ color: '#f59e0b' }} /> Faixa de Desconto (%)
@@ -774,8 +748,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Período de Vigência <span style={{ color: '#94a3b8' }}>📅</span>
@@ -825,8 +797,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Tipo de Add-on <span style={{ color: '#94a3b8' }}>⚡</span>
@@ -866,8 +836,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Ciclo de Cobrança <span style={{ color: '#94a3b8' }}>📅</span>
@@ -897,8 +865,6 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: '800',
                         color: '#475569',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       <DollarSign size={14} style={{ color: '#10b981' }} /> Faixa de Preço (R$)

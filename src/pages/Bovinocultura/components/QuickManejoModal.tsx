@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
 import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
@@ -412,14 +413,16 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       const soPesagens = r.operacoes.length === 1 && r.operacoes[0].chave === 'PESAGENS';
       if (soPesagens && r.operacoes[0].status === 'fila') {
         toast(
-          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
+          concordar(
+            `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`
+          ),
           { duration: 9000 }
         );
       } else if (soPesagens) {
         toast.success(
           payloads.length === 1
             ? `Pesagem registrada: ${Number(payloads[0].peso).toLocaleString('pt-BR')} kg.`
-            : `${payloads.length} pesagens registradas.`
+            : `${quantos(payloads.length, 'pesagem registrada', 'pesagens registradas')}.`
         );
       } else {
         toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
@@ -475,7 +478,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     if (Object.keys(erros).length > 0) {
       const primeiro = animals.find((a) => erros[a.id]);
       setErrorMsg(
-        `Corrija os pesos destacados (${Object.keys(erros).length} animal(is)). O peso deve estar entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg.`
+        concordar(
+          `Corrija os pesos destacados (${Object.keys(erros).length} animal(is)). O peso deve estar entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg.`
+        )
       );
       if (primeiro) {
         document.getElementById(`qm-peso-${animals.indexOf(primeiro)}`)?.focus();
@@ -635,14 +640,16 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       }
       if (guardados > 0) {
         toast(
-          `📵 Sem conexão: manejo de ${guardados} animal(is) guardado neste aparelho. Será enviado automaticamente quando o sinal voltar (o estoque só baixa no envio).`,
+          concordar(
+            `📵 Sem conexão: manejo de ${guardados} animal(is) guardado neste aparelho. Será enviado automaticamente quando o sinal voltar (o estoque só baixa no envio).`
+          ),
           { duration: 9000 }
         );
       } else {
         toast.success(
           healthData.status === 'PENDENTE'
-            ? `Manejo agendado para ${animals.length} animal(is).`
-            : `Manejo registrado em ${animals.length} animal(is).`
+            ? concordar(`Manejo agendado para ${animals.length} animal(is).`)
+            : concordar(`Manejo registrado em ${animals.length} animal(is).`)
         );
       }
 
@@ -666,7 +673,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       subtitle={
         animals.length === 1
           ? `Registrar evento zootécnico para o animal #${animals[0].brinco}`
-          : `Registrar evento em lote para ${animals.length} animais selecionados`
+          : `Registrar evento em lote para ${quantos(animals.length, 'animal selecionado', 'animais selecionados')}`
       }
       icon={Activity}
       loading={isSubmitting}

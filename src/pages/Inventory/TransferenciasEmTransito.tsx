@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { confirmar } from '../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -180,7 +181,7 @@ export const TransferenciasEmTransito: React.FC = () => {
             const dias = Math.floor((Date.now() - new Date(d.enviado_em).getTime()) / 86400000);
             return d.status === 'EM_TRANSITO' && dias >= 3 ? (
               <span style={{ color: '#b45309', fontWeight: 600 }}>
-                {ROTULO_STATUS[d.status]} há {dias} dias
+                {ROTULO_STATUS[d.status]} há {quantos(dias, 'dia', 'dias')}
               </span>
             ) : (
               ROTULO_STATUS[d.status]

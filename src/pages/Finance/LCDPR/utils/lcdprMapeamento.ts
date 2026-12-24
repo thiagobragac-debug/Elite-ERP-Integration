@@ -6,6 +6,7 @@
  * enquanto a migration não for aplicada (ou o dado não estiver preenchido) o valor sai vazio e a
  * validação (validarLCDPR) aponta a pendência, sem quebrar a tela.
  */
+import { concordar } from '../../../../lib/concordar';
 import {
   soDigitos,
   type LCDPRConta,
@@ -295,12 +296,16 @@ export const montarLCDPRInput = (p: MapeamentoParams): MapeamentoResultado => {
 
   if (contasLegadas > 0) {
     avisos.push(
-      `${contasLegadas} lançamento(s) apontam para uma conta que não existe mais e foram enviados como 999 (numerário em trânsito).`
+      concordar(
+        `${contasLegadas} lançamento(s) apontam para uma conta que não existe mais e foram enviados como 999 (numerário em trânsito).`
+      )
     );
   }
   if (semImovel > 0) {
     avisos.push(
-      `${semImovel} lançamento(s) sem fazenda definida e há mais de um imóvel cadastrado.`
+      concordar(
+        `${semImovel} lançamento(s) sem fazenda definida e há mais de um imóvel cadastrado.`
+      )
     );
   }
 

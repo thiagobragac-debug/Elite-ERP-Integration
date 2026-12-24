@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React from 'react';
 import { DollarSign, Wheat, HeartPulse, FileText, Dna, Package } from 'lucide-react';
 import { formatCurrency } from '../../utils/format';
@@ -193,8 +194,6 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: '1px',
                 marginBottom: '4px',
               }}
             >
@@ -345,8 +344,6 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: '#94a3b8',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
                     }}
                   >
                     {chartMode === 'valor' ? 'Categorias' : 'Registros'}
@@ -595,7 +592,7 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
                   fontWeight: 700,
                 }}
               >
-                {filteredCombinedData.length} registros
+                {quantos(filteredCombinedData.length, 'registro', 'registros')}
               </span>
             </div>
           </div>
