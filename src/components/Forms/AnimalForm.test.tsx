@@ -17,7 +17,19 @@ vi.mock('../../hooks/useParametrosPecuaria', () => ({
 vi.mock('../../lib/supabase', () => {
   const makeChain = (data: any[]) => {
     const chain: any = {};
-    for (const m of ['select', 'eq', 'neq', 'is', 'in', 'order', 'limit', 'ilike', 'not', 'or']) {
+    for (const m of [
+      'select',
+      'eq',
+      'neq',
+      'is',
+      'in',
+      'order',
+      'limit',
+      'ilike',
+      'not',
+      'or',
+      'range',
+    ]) {
       chain[m] = vi.fn(() => chain);
     }
     chain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
