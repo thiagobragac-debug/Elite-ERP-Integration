@@ -1,4 +1,4 @@
-import { decimal } from '../../../utils/format';
+import { decimal, quantia } from '../../../utils/format';
 import React from 'react';
 import { X, Check, Scale, TrendingUp, Calendar, Target, History } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -181,7 +181,7 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
                   }}
                 >
                   <span style={{ fontSize: '18px', fontWeight: 900, color: '#3b82f6' }}>
-                    {filters.minWeight} kg
+                    {quantia(filters.minWeight)} kg
                   </span>
                 </div>
                 <input
@@ -221,7 +221,7 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
                   }}
                 >
                   <span style={{ fontSize: '18px', fontWeight: 900, color: '#3b82f6' }}>
-                    {filters.maxWeight >= 1000 ? 'Sem limite' : `${filters.maxWeight} kg`}
+                    {filters.maxWeight >= 1000 ? 'Sem limite' : `${quantia(filters.maxWeight)} kg`}
                   </span>
                 </div>
                 <input

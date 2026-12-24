@@ -1,7 +1,7 @@
 import { notaDoRomaneio } from '../../lib/notaDoRomaneio';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { formatCurrency, decimal } from '../../utils/format';
+import { formatCurrency, decimal, quantia } from '../../utils/format';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -366,7 +366,7 @@ export const Invoices: React.FC = () => {
             [
               data.freight_type ? `Frete: ${data.freight_type}` : '',
               data.vehicle_plate ? `Placa: ${data.vehicle_plate}` : '',
-              data.gross_weight ? `Peso bruto: ${data.gross_weight} kg` : '',
+              data.gross_weight ? `Peso bruto: ${quantia(data.gross_weight)} kg` : '',
             ]
               .filter(Boolean)
               .join(' | '),

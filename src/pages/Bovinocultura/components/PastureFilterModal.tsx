@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import React from 'react';
 import { X, Filter, Check, Trees, Maximize, Activity, Calendar, Target, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -176,7 +177,7 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#16a34a' }}>
-                  {filters.maxArea}ha
+                  {quantia(filters.maxArea)} ha
                 </span>
                 <span
                   style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}

@@ -323,7 +323,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     const capacidade = Number(selectedMachine?.capacidade_tanque) || 0;
     if (capacidade > 0 && litrosTotais > capacidade) {
       toast.error(
-        `O abastecimento (${litrosTotais} L) passa da capacidade do tanque (${capacidade} L). Confira os litros.`
+        `O abastecimento (${quantia(litrosTotais)} L) passa da capacidade do tanque (${quantia(capacidade)} L). Confira os litros.`
       );
       return;
     }

@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -710,8 +710,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             {capacidadeSugerida !== null &&
               String(capacidadeSugerida) !== formData.capacidade_ua && (
                 <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-                  Referência para {formData.tipo_capim}: {capacidadeSugerida} UA/ha nas águas (≈{' '}
-                  {decimal(capacidadeSugerida * FATOR_CAPACIDADE_SECA, 1)} na seca).{' '}
+                  Referência para {formData.tipo_capim}: {quantia(capacidadeSugerida)} UA/ha nas
+                  águas (≈ {decimal(capacidadeSugerida * FATOR_CAPACIDADE_SECA, 1)} na seca).{' '}
                   <button
                     type="button"
                     onClick={() =>
@@ -1066,7 +1066,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     }
                     setFormData({ ...formData, num_piquetes: String(s.piquetes) });
                     toast.success(
-                      `${quantos(s.piquetes, 'piquete', 'piquetes')}${s.areaPorPiqueteHa ? ` de ${s.areaPorPiqueteHa} ha` : ''} dão ${quantos(s.descansoReal, 'dia', 'dias')} de descanso.`
+                      `${quantos(s.piquetes, 'piquete', 'piquetes')}${s.areaPorPiqueteHa ? ` de ${quantia(s.areaPorPiqueteHa)} ha` : ''} dão ${quantos(s.descansoReal, 'dia', 'dias')} de descanso.`
                     );
                   }}
                 >
@@ -1580,7 +1580,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             .{' '}
             {areaNum > 0 && capNum > 0 && totalCapacity ? (
               <>
-                Com lotação máxima de {capNum} UA/ha, a área suporta fisicamente até{' '}
+                Com lotação máxima de {quantia(capNum)} UA/ha, a área suporta fisicamente até{' '}
                 <strong style={{ color: 'hsl(142 71% 40%)' }}>
                   {decimal(totalCapacity, 1)} Unidades Animais
                 </strong>

@@ -883,7 +883,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                           }}
                         >
                           <XCircle size={16} /> Peso Final não pode ser menor que o Peso de Entrada
-                          ({fechamentoStats.pesoEntrada} kg).
+                          ({quantia(fechamentoStats.pesoEntrada)} kg).
                         </div>
                       )}
                       {!hasValidGta && (

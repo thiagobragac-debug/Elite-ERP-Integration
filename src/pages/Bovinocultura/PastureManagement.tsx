@@ -362,7 +362,7 @@ const PastureManagement: React.FC = () => {
 
       if (item.action === 'INSERT' && item.entity === 'pastos') {
         title = 'Pasto Cadastrado';
-        subtitle = `Área inicial: ${item.new_data?.area || 0} ha | Capim: ${item.new_data?.tipo_capim || 'N/A'}`;
+        subtitle = `Área inicial: ${quantia(item.new_data?.area)} ha | Capim: ${item.new_data?.tipo_capim || 'N/A'}`;
         value = 'CADASTRADO';
         status = 'success';
       } else if (item.action === 'MANEJO' || item.description?.includes('Manejo')) {

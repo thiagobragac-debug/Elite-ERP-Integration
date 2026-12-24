@@ -1,3 +1,4 @@
+import { quantia } from '../utils/format';
 import React, {
   createContext,
   useContext,
@@ -344,7 +345,7 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
       const estavel = stabilityRef.current.push(peso);
       if (estavel !== null) {
         dispatch({ type: 'EMIT_STABLE', payload: estavel });
-        dispatch({ type: 'ADD_LOG', payload: `✓ PESO ESTÁVEL: ${estavel} kg` });
+        dispatch({ type: 'ADD_LOG', payload: `✓ PESO ESTÁVEL: ${quantia(estavel)} kg` });
       }
     }
   }, []);

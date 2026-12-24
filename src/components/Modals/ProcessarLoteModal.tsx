@@ -867,7 +867,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                       },
                       {
                         label: 'Peso Médio de Entrada',
-                        value: skipPesagem ? 'Não registrado (pular)' : `${pesoMedio} kg`,
+                        value: skipPesagem ? 'Não registrado (pular)' : `${quantia(pesoMedio)} kg`,
                       },
                       { label: 'Motivo', value: motivo },
                     ].map(({ label, value }) => (

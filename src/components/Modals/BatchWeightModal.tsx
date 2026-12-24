@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { lerComSinal, semSinalAgora } from '../../lib/conexao';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
@@ -990,7 +991,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         .slice(0, 5)
         .map((r) => {
           const l = limitesDePesagem(r.categoria, r.lastWeight);
-          return `#${r.brinco} (${r.newWeight} kg; esperado ${l.min}–${l.max})`;
+          return `#${r.brinco} (${quantia(r.newWeight)} kg; esperado ${l.min}–${l.max})`;
         })
         .join(', ');
       toast.error(

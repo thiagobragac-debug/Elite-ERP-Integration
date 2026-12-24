@@ -13,6 +13,21 @@ const CRU = new RegExp(
   `(?<![=\\w])\\$?\\{\\w+\\??\\.(?:${CAMPO})(?: (?:\\|\\||\\?\\?) [^}]{1,4})?\\}\\s*(?:kg|ha|L\\b|@|/|\\{|\\$\\{|\\|)`
 );
 
+/**
+ * A lista de nomes acima deixou passar 30 pontos com outros nomes. Esta regra olha a unidade:
+ * variável escrita direto antes de kg, ha, @, L, km ou UA. Constante em maiúsculas é número inteiro.
+ */
+const POR_UNIDADE =
+  /(?<![=\w])\$?\{([a-z]\w*(?:\??\.\w+|\[\d\])*(?: (?:\|\||\?\?) \w+)?)\}\s*(?:kg|ha|@(?!\w)|L|km|UA)(?!\w)/g;
+// Texto que já saiu de decimal() ou quantia(), ou que não é quantidade.
+const JA_FORMATADO: Record<string, string[]> = {
+  'PastureRelocateForm.tsx': ['uaHa', 'afterUaHa'],
+  'RomaneioEmbarqueModal.tsx': ['arrobas', 'arrobasTotal'],
+  'bovinocultura.ts': ['totalArrobas'],
+  'ScaleContext.tsx': ['pid'],
+  'scaleParsers.ts': ['l.peso'], // diagnóstico técnico para o suporte da balança
+};
+
 // Monta a dose enviada ao banco, que lê ponto decimal.
 const PERMITIDO = [/HealthManagement\.tsx$/];
 
@@ -35,6 +50,20 @@ describe('quantidade na tela', () => {
           .map((l, i) => (CRU.test(l) ? `${f}:${i + 1} ${l.trim().slice(0, 120)}` : ''))
           .filter(Boolean)
       );
+    expect(achados).toEqual([]);
+  });
+
+  it('nenhuma variável crua antes de uma unidade de medida', () => {
+    const achados = arquivos(join(process.cwd(), 'src')).flatMap((f) => {
+      const pode = JA_FORMATADO[f.split(/[\\/]/).pop() ?? ''] ?? [];
+      return readFileSync(f, 'utf8')
+        .split('\n')
+        .flatMap((l, i) =>
+          [...l.matchAll(POR_UNIDADE)]
+            .filter((m) => !/^\s*(?:\/\/|\*)/.test(l) && !pode.includes(m[1]))
+            .map((m) => `${f}:${i + 1} ${m[0]}`)
+        );
+    });
     expect(achados).toEqual([]);
   });
 

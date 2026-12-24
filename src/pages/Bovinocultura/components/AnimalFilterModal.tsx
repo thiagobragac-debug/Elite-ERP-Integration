@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import React from 'react';
 import { X, Filter, Check, Tag, Scale, Activity, Beef, Layers, Flag } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -216,7 +217,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
             </label>
             <div className="integrity-slider-container">
               <div className="slider-header">
-                <span className="slider-value">{filters.minWeight}kg</span>
+                <span className="slider-value">{quantia(filters.minWeight)} kg</span>
                 <span className="slider-hint">Filtro de Engorda</span>
               </div>
               <input

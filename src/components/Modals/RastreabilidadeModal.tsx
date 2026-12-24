@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import QRCode from 'qrcode';
@@ -139,7 +140,7 @@ const formatWeight = (value?: number) => {
   if (value === undefined || value === null) {
     return '—';
   }
-  return `${value} kg`;
+  return `${quantia(value)} kg`;
 };
 
 /** Data local de hoje (YYYY-MM-DD), isolada do render. */
@@ -214,7 +215,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
     },
     {
       label: 'Ganho de Peso',
-      value: ganho !== undefined ? `+${ganho} kg` : '—',
+      value: ganho !== undefined ? `${ganho > 0 ? '+' : ''}${quantia(ganho)} kg` : '—',
       color: '#f59e0b',
       bg: 'rgba(245,158,11,0.08)',
     },

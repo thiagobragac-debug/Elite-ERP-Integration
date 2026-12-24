@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -738,7 +739,7 @@ export const CompanyManagement: React.FC = () => {
           style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}
         >
           <Layout size={14} style={{ color: 'hsl(var(--brand))' }} />
-          <span>{item.area_total || 0} ha</span>
+          <span>{quantia(item.area_total)} ha</span>
         </div>
       ),
     },

@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -467,7 +467,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
-        `⚠️ Peso ${pesoNum} kg fora do intervalo esperado para esta categoria (${limits.min}–${limits.max} kg). Verifique o valor.`
+        `⚠️ Peso ${quantia(pesoNum)} kg fora do intervalo esperado para esta categoria (${limits.min}–${quantia(limits.max)} kg). Verifique o valor.`
       );
       return;
     }
@@ -1015,7 +1015,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                         color: '#10b981',
                                       }}
                                     >
-                                      {pesoReg} kg
+                                      {quantia(pesoReg)} kg
                                     </div>
                                     <span className="session-history-badge">Pesado hoje</span>
                                   </div>
@@ -1728,7 +1728,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       marginBottom: '4px',
                     }}
                   >
-                    Predição de Abate ({slaughterTarget}kg)
+                    Predição de Abate ({quantia(slaughterTarget)} kg)
                   </div>
                   <div
                     style={{

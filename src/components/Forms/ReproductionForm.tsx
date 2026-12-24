@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { CampoTecnico } from './CampoTecnico';
@@ -651,7 +652,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         (jovem || leve) &&
         !(await confirm({
           title: 'Matriz abaixo do mínimo para cobertura',
-          description: `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${pesoAnimal} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`,
+          description: `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${quantia(pesoAnimal)} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`,
           confirmText: 'Registrar a monta',
         }))
       ) {
@@ -742,7 +743,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       }
       if (pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg) {
         avisos.push(
-          `Matriz com ${pesoAnimal} kg: abaixo do peso mínimo para cobertura (${pesoMinimoCoberturaKg} kg, configurado na fazenda).`
+          `Matriz com ${quantia(pesoAnimal)} kg: abaixo do peso mínimo para cobertura (${quantia(pesoMinimoCoberturaKg)} kg, configurado na fazenda).`
         );
       }
     }

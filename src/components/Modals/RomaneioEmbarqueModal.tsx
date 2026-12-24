@@ -1048,7 +1048,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         if (leves.length > 0) {
           toast.error(
             concordar(
-              `${leves.length} animal(is) abaixo do peso mínimo de abate (${pesoMinimoConfig} kg), ex.: brinco ${leves[0].brinco} com ${leves[0].peso_atual} kg. Remova-os ou escolha Venda/Transferência.`
+              `${leves.length} animal(is) abaixo do peso mínimo de abate (${quantia(pesoMinimoConfig)} kg), ex.: brinco ${leves[0].brinco} com ${quantia(leves[0].peso_atual)} kg. Remova-os ou escolha Venda/Transferência.`
             )
           );
           return;

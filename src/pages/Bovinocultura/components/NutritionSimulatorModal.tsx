@@ -496,7 +496,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
           ['Custo da Dieta (R$/kg)', `R$ ${decimal(costPerKg1, 2)}`],
           ['Matéria Seca da Dieta', `${pms1}%`],
           ['Efetivo (Cabeças)', animalCount],
-          ['Peso de Entrada Médio', `${pesoEntrada} kg`],
+          ['Peso de Entrada Médio', `${quantia(pesoEntrada)} kg`],
           ['Peso Final Projetado', `${fmtNum(sim1.pesoFinal, 1)} kg`],
           ['Peso Médio do Período', `${fmtNum(sim1.pesoMedioPeriodo, 1)} kg`],
           ['Janela de Simulação', quantos(diasTrato, 'dia', 'dias')],

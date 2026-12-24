@@ -1,4 +1,4 @@
-import { decimal } from '../../utils/format';
+import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
@@ -592,10 +592,10 @@ const LotPerformanceView: React.FC<{
           </div>
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#0284c7' }}>
             {estimatedDays === null
-              ? `Sem GMD positivo para projetar · meta ${targetWeight} kg`
+              ? `Sem GMD positivo para projetar · meta ${quantia(targetWeight)} kg`
               : estimatedDays === 0
-                ? `Peso médio já ≥ meta de ${targetWeight} kg`
-                : `Previsão: ${estimatedDate.toLocaleDateString('pt-BR')} · meta ${targetWeight} kg (${breedLabel})`}
+                ? `Peso médio já ≥ meta de ${quantia(targetWeight)} kg`
+                : `Previsão: ${estimatedDate.toLocaleDateString('pt-BR')} · meta ${quantia(targetWeight)} kg (${breedLabel})`}
           </div>
         </div>
       </div>
@@ -1515,7 +1515,7 @@ export const WeightManagement: React.FC = () => {
             return <div style={{ textAlign: 'center' }}>—</div>;
           }
           const days = projectDaysToTarget(peso, targetWeight, item.gmd);
-          const title = `Meta de abate: ${targetWeight} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
+          const title = `Meta de abate: ${quantia(targetWeight)} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
 
           if (days === 0) {
             return (

@@ -3,6 +3,7 @@
  * apartação por faixa de peso, agrupamento de remanejamentos e resumo por operação.
  * Sem tela e sem banco: a tela e o executor (lib/sessaoCurral) só chamam estas funções.
  */
+import { quantia } from './format';
 import { concordar } from '../lib/concordar';
 import { computeGmd } from './zootecnia';
 import { erroDaDose } from './dose';
@@ -143,13 +144,13 @@ export function rotuloFaixa(f: FaixaApartacao): string {
   const min = numOuNull(f.min);
   const max = numOuNull(f.max);
   if (min !== null && max !== null) {
-    return `${min} – ${max} kg`;
+    return `${quantia(min)} – ${quantia(max)} kg`;
   }
   if (min !== null) {
-    return `≥ ${min} kg`;
+    return `≥ ${quantia(min)} kg`;
   }
   if (max !== null) {
-    return `< ${max} kg`;
+    return `< ${quantia(max)} kg`;
   }
   return '';
 }
