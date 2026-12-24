@@ -90,7 +90,14 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
               <Filter size={20} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#1e293b' }}>
+              <h3
+                style={{
+                  margin: 0,
+                  fontSize: '16px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--text-main))',
+                }}
+              >
                 Filtros Avançados
               </h3>
               <p style={{ margin: 0, fontSize: '12px', color: 'hsl(var(--text-muted))' }}>

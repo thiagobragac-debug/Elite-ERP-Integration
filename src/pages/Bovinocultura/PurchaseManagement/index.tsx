@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
@@ -255,7 +256,7 @@ export const PurchaseManagement: React.FC = () => {
         label: 'Investimento Total',
         value:
           investimentoTotal >= 1_000_000
-            ? `R$ ${(investimentoTotal / 1_000_000).toFixed(2)}M`
+            ? `R$ ${decimal(investimentoTotal / 1_000_000, 2)}M`
             : `R$ ${investimentoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
         icon: FileText,
         color: '#10b981',
@@ -621,6 +622,8 @@ export const PurchaseManagement: React.FC = () => {
         p_pasto_id: dados.pastoId,
         p_mortos: dados.mortos,
         p_valor_final: dados.valorFinal,
+        p_gta_numero: dados.gtaNumero,
+        p_sem_gta_motivo: dados.semGtaMotivo,
       });
       if (error) {
         throw error;

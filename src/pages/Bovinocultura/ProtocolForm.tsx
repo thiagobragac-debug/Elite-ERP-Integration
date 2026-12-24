@@ -24,7 +24,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
@@ -32,6 +32,7 @@ import { TemplateForm } from './TemplateForm';
 import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
 import { hojeBrasilia, somarDiasData } from '../../utils/date';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 interface Template {
@@ -223,13 +224,15 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
     queryKey: ['protocolo_form_produtos', activeTenantId],
     enabled: !!activeTenantId && isOpen && step === 4,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId!)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(1000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId!)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -1433,8 +1436,8 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                   >
                                     D+
                                   </span>
-                                  <input
-                                    type="number"
+                                  <CampoNumero
+                                    casas={0}
                                     className="form-input"
                                     style={{ width: '56px', textAlign: 'center' }}
                                     value={e.dia_relativo}

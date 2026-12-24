@@ -48,6 +48,7 @@ import {
   rotuloMovimentacao,
 } from '../../lib/estoqueDeposito';
 import { montarPayloadsMovimentacao, salvarMovimentacao } from '../../lib/movimentacaoEstoque';
+import { formatCurrency, quantia } from '../../utils/format';
 
 export const MovementManagement: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter, canCreate, activeFarm } =
@@ -512,7 +513,7 @@ export const MovementManagement: React.FC = () => {
       Lote: item.lote || '',
       Validade: item.data_validade ? formatDateBR(item.data_validade) : '',
       Centro_de_Custo: item.centro_custo || '',
-      Quantidade: `${item.quantidade} ${item.produtos?.unidade || ''}`,
+      Quantidade: `${quantia(item.quantidade)} ${item.produtos?.unidade || ''}`,
       Valor_Unitario: item.custo_unitario,
       Valor_Total: Number(item.quantidade) * Number(item.custo_unitario || 0),
       Responsavel: item.responsavel,
@@ -546,7 +547,7 @@ export const MovementManagement: React.FC = () => {
       {
         title: r.rotulo,
         subtitle: `Produto: ${move.produtos?.nome || 'Item'}`,
-        value: `${move.quantidade} ${move.produtos?.unidade || ''}`,
+        value: `${quantia(move.quantidade)} ${move.produtos?.unidade || ''}`,
         status: r.variante === 'danger' ? 'error' : r.variante,
       },
       {
@@ -592,7 +593,7 @@ export const MovementManagement: React.FC = () => {
       header: 'Produto / Código',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.produtos?.nome || 'Item Excluído'}
           </span>
           <span
@@ -624,7 +625,7 @@ export const MovementManagement: React.FC = () => {
       header: 'Lote & Validade',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             Lote: {item.lote || 'N/A'}
           </span>
           {item.data_validade ? (
@@ -650,13 +651,13 @@ export const MovementManagement: React.FC = () => {
               alignItems: 'center',
               gap: '4px',
               fontWeight: 700,
-              color: '#334155',
+              color: 'hsl(var(--text-main))',
               fontSize: '12px',
             }}
           >
             <Package size={14} color="#64748b" />
             <span>
-              {item.quantidade} {item.produtos?.unidade}
+              {quantia(item.quantidade)} {item.produtos?.unidade}
             </span>
           </div>
           {item.origem_destino && (
@@ -687,8 +688,7 @@ export const MovementManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
-            R${' '}
-            {(Number(item.quantidade) * Number(item.custo_unitario || 0)).toLocaleString('pt-BR')}
+            {formatCurrency(Number(item.quantidade) * Number(item.custo_unitario || 0))}
           </span>
         </div>
       ),
@@ -710,7 +710,7 @@ export const MovementManagement: React.FC = () => {
             style={{
               fontSize: '11px',
               fontWeight: 700,
-              color: '#475569',
+              color: 'hsl(var(--text-muted))',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',

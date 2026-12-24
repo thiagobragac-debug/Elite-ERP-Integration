@@ -27,6 +27,7 @@ import { geocodeAddress } from '../../utils/geocoding';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { FormSection } from './UI/FormSection';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface SupplierFormProps {
   isOpen: boolean;
@@ -630,9 +631,9 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
             <label style={{ fontWeight: 700, fontSize: '12px' }}>
               Prazo de entrega padrão (dias)
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="0"
               placeholder="Ex: 7"
               value={formData.prazo_entrega_dias}

@@ -1,3 +1,4 @@
+import { mensagemErro } from '../../lib/mensagemErro';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
@@ -216,7 +217,7 @@ export const HealthManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir registro: ${err.message}`);
+      toast.error(`❌ Erro ao excluir registro: ${mensagemErro(err)}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });

@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
@@ -41,10 +42,11 @@ import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
-import { fetchAllRows, lerPorIds } from '../../utils/supabasePaging';
+import { lerTudo, fetchAllRows, lerPorIds } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { erroDaDose } from '../../utils/dose';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface HealthFormProps {
   isOpen: boolean;
@@ -262,15 +264,19 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
 
       // 3. Fetch Products from inventory
-      const { data: prodData } = await applyFarmFilter(
-        supabase
-          .from('produtos')
-          .select(
-            'id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias'
-          )
-          .eq('tenant_id', activeTenantId)
-          .eq('is_storable', true)
-          .is('deleted_at', null)
+      const { data: prodData } = await lerTudo<any>(
+        applyFarmFilter(
+          supabase
+            .from('produtos')
+            .select(
+              'id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias'
+            )
+            .eq('tenant_id', activeTenantId)
+            .eq('is_storable', true)
+            .is('deleted_at', null)
+            .order('nome')
+            .order('id')
+        )
       );
       if (prodData) {
         setAvailableProducts(prodData);
@@ -492,12 +498,15 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     enabled: !!activeTenantId && isOpen,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data } = await supabase
-        .from('parceiros')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .eq('status', 'ATIVO')
-        .order('nome');
+      const { data } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'ATIVO')
+          .order('nome')
+          .order('id')
+      );
       return (data as Array<{ id: string; nome: string }>) ?? [];
     },
   });
@@ -841,11 +850,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     <>
       <div className="tauze-field-group">
         <label className="tauze-label">Custo do serviço (R$, opcional)</label>
-        <input
+        <CampoMoeda
           className="tauze-input"
-          type="number"
           min="0"
-          step="0.01"
           placeholder="Honorário, exame de laboratório..."
           value={formData.custo_servico ?? ''}
           onChange={(e) => setFormData({ ...formData, custo_servico: e.target.value })}
@@ -876,7 +883,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
               </span>
               <button
                 type="button"
-                className="tauze-btn-secondary"
+                className="glass-btn secondary"
                 disabled={gerandoCp}
                 onClick={desfazerContaPagar}
               >
@@ -894,7 +901,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
               />
               <button
                 type="button"
-                className="tauze-btn-secondary"
+                className="glass-btn secondary"
                 disabled={gerandoCp || !vencimentoCp}
                 onClick={gerarContaPagar}
               >
@@ -1742,7 +1749,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                             fontWeight: 800,
                           }}
                         >
-                          {`R$${Number(availableProducts.find((p) => p.id === formData.produto_id)?.custo_medio || 0).toFixed(2)}/un`}
+                          {`R$${decimal(availableProducts.find((p) => p.id === formData.produto_id)?.custo_medio || 0)}/un`}
                         </div>
                       )}
                       {showProductDropdown && !travadoRealizado && (
@@ -1840,7 +1847,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                                       marginLeft: '8px',
                                     }}
                                   >
-                                    {`R$${Number(p.custo_medio || 0).toFixed(2)}/un`}
+                                    {`R$${decimal(p.custo_medio || 0, 2)}/un`}
                                   </div>
                                 </div>
                               ))
@@ -1936,12 +1943,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <label className="tauze-label">
                       <Activity size={14} /> Temperatura retal do animal (°C)
                     </label>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
                       min="35"
                       max="43"
-                      step="0.1"
                       placeholder="Ex: 38,5 (35 a 43)"
                       value={formData.temperatura_aplicacao}
                       onChange={(e) =>
@@ -1998,9 +2003,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <label className="tauze-label">
                       <BellRing size={14} /> Reforço Agendado (Dias)
                     </label>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       placeholder="Ex: 21 (Opcional)"
                       value={formData.reforco_dias}
                       onChange={(e) => setFormData({ ...formData, reforco_dias: e.target.value })}
@@ -2014,9 +2019,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <label className="tauze-label">
                         <AlertCircle size={14} /> Carência Abate (Dias)
                       </label>
-                      <input
+                      <CampoNumero
+                        casas={0}
                         className="tauze-input"
-                        type="number"
                         placeholder="Ex: 30"
                         value={formData.carencia_abate_dias}
                         onChange={(e) =>
@@ -2045,9 +2050,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <label className="tauze-label">
                         <AlertCircle size={14} /> Carência Leite (Dias)
                       </label>
-                      <input
+                      <CampoNumero
+                        casas={0}
                         className="tauze-input"
-                        type="number"
                         placeholder="Ex: 5"
                         value={formData.carencia_leite_dias}
                         onChange={(e) =>

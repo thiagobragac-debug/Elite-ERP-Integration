@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
@@ -49,7 +50,7 @@ import {
   formatarDataBR,
 } from '../../utils/romaneio';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -191,7 +192,7 @@ const AnimalCard: React.FC<{
   bloqueiaCarencia: boolean;
   arrobasDe: (kg: number) => number;
 }> = ({ animal, onAdd, bloqueiaCarencia, arrobasDe }) => {
-  const arrobas = arrobasDe(animal.peso_atual).toFixed(1);
+  const arrobas = decimal(arrobasDe(animal.peso_atual), 1);
   const bloqueado = !!animal.em_carencia && bloqueiaCarencia;
   return (
     <div
@@ -323,6 +324,7 @@ const AnimalCard: React.FC<{
 import { SidePanel } from '../Layout/SidePanel';
 import { FreteVinculado } from '../Frete/FreteVinculado';
 import { numeroBr } from '../../utils/numeroDigitado';
+import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
 
 export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   isOpen,
@@ -593,7 +595,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     quebraEmbarquePct,
     rendimentoCarcacaPct,
   ]);
-  const arrobasTotal = carga.arrobas.toFixed(1);
+  const arrobasTotal = decimal(carga.arrobas, 1);
   const valorEstimado = carga.valor.toFixed(2);
   // A carência de abate bloqueia o ABATE sempre; na VENDA de animal vivo só se a fazenda escolheu bloquear
   // (D-05: padrão é avisar e registrar). Transferência não é afetada (mesma regra do banco).
@@ -691,14 +693,16 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     enabled: !!activeTenantId && isOpen && !isEdit,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('parceiros')
-        .select('id, nome, cnpj_cpf')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_customer', true)
-        .eq('status', 'ATIVO')
-        .order('nome')
-        .limit(500);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, cnpj_cpf')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_customer', true)
+          .eq('status', 'ATIVO')
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -1144,7 +1148,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               sexo: a.sexo,
               categoria: a.categoria,
               peso_kg: a.peso_atual,
-              arrobas: arrobasDe(a.peso_atual).toFixed(1),
+              arrobas: decimal(arrobasDe(a.peso_atual), 1),
               lote: a.lote_nome || null,
               em_carencia: a.em_carencia || false,
             })),
@@ -1702,8 +1706,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           >
                             Peso Mín. (kg)
                           </label>
-                          <input
-                            type="number"
+                          <CampoNumero
                             className="tauze-input"
                             style={{ width: '90px', height: '36px', fontSize: '12px' }}
                             placeholder="Ex: 400"
@@ -1723,8 +1726,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           >
                             Peso Máx. (kg)
                           </label>
-                          <input
-                            type="number"
+                          <CampoNumero
                             className="tauze-input"
                             style={{ width: '90px', height: '36px', fontSize: '12px' }}
                             placeholder="Ex: 650"
@@ -2208,7 +2210,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         ) : (
                           <>
                             {animaisSelecionados.map((animal, idx) => {
-                              const arrobas = arrobasDe(animal.peso_atual).toFixed(1);
+                              const arrobas = decimal(arrobasDe(animal.peso_atual), 1);
                               return (
                                 <div
                                   key={animal.id}
@@ -3003,7 +3005,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                 <button
                                   key={fp}
                                   type="button"
-                                  className="tauze-btn-chip"
+                                  className="glass-btn secondary"
                                   aria-pressed={formaPreco === fp}
                                   onClick={() => setFormaPreco(fp)}
                                   style={{
@@ -3022,10 +3024,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             )}
                           </div>
                         )}
-                        <input
+                        <CampoMoeda
                           className="tauze-input"
-                          type="number"
-                          step="0.01"
                           min="0"
                           placeholder={
                             formData.tipo_destino === 'VENDA' && formaPreco !== 'ARROBA'
@@ -3166,14 +3166,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                 marginLeft: 8,
                               }}
                             >
-                              {l.qtd} cab. · {l.arrobas.toFixed(1)} @
+                              {l.qtd} cab. · {decimal(l.arrobas, 1)} @
                             </span>
                           </span>
-                          <input
+                          <CampoMoeda
                             className="tauze-input"
                             style={{ width: 120 }}
-                            type="number"
-                            step="0.01"
                             min="0"
                             aria-label={`Preço por arroba — ${l.categoria}`}
                             placeholder="R$/@"

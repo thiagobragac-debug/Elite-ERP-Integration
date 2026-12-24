@@ -1,3 +1,4 @@
+import { formatDateBR } from '../../utils/date';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -650,7 +651,7 @@ export const LotManagement: React.FC = () => {
             }}
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-            <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+            <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
               {item.nome}
             </span>
             <span
@@ -668,7 +669,7 @@ export const LotManagement: React.FC = () => {
       header: 'Finalidade / Categoria',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.finalidade || item.descricao || '---'}
           </span>
           <span
@@ -1515,7 +1516,7 @@ export const LotManagement: React.FC = () => {
                           >
                             <Clock size={12} />
                             {isSlaExpired
-                              ? `Expirado em ${l.data_limite ? new Date(l.data_limite).toLocaleDateString('pt-BR') : '---'}`
+                              ? `Expirado em ${l.data_limite ? formatDateBR(l.data_limite) : '---'}`
                               : daysLeft !== null
                                 ? `${daysLeft}d restante${daysLeft !== 1 ? 's' : ''}`
                                 : 'Sem prazo'}

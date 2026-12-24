@@ -87,6 +87,20 @@ export const PumpClosing: React.FC = () => {
     setAberto(true);
   };
 
+  const ajustar = async (f: FechamentoBomba) => {
+    const dif = Number(f.saldo_fisico ?? 0) - Number(f.saldo_sistema ?? 0);
+    const ok = await confirm({
+      title: 'Ajustar o estoque do tanque',
+      description: `A régua mediu ${Math.abs(dif).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} litros a ${dif < 0 ? 'menos' : 'mais'} que o sistema em ${f.deposito_nome}. O ajuste ${dif < 0 ? 'dá saída' : 'dá entrada'} dessa diferença no estoque.`,
+      confirmText: 'Gerar ajuste',
+      cancelText: 'Voltar',
+      variant: 'warning',
+    });
+    if (ok) {
+      ajustarEstoque(f.id);
+    }
+  };
+
   const excluir = async (f: FechamentoBomba) => {
     const ok = await confirm({
       title: 'Excluir fechamento',
@@ -316,7 +330,7 @@ export const PumpClosing: React.FC = () => {
                   className="action-dot edit"
                   title="Gerar ajuste de estoque pela diferença do tanque"
                   disabled={isAjustando}
-                  onClick={() => ajustarEstoque(f.id)}
+                  onClick={() => void ajustar(f)}
                 >
                   <Wrench size={18} />
                 </button>

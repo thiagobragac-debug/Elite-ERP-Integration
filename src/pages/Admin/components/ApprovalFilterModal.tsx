@@ -13,6 +13,7 @@ import {
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ApprovalFilters {
   status: string;
@@ -318,15 +319,13 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
                   Faixa de Valor (R$) <DollarSign size={14} />
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="Mínimo"
                     value={filters.minAmount}
                     onChange={(e) => setFilters({ ...filters, minAmount: e.target.value })}
                   />
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="Máximo"
                     value={filters.maxAmount}

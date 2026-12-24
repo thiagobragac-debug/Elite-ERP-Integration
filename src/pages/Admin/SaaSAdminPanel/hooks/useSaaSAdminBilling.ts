@@ -1,3 +1,4 @@
+import { formatDateBR } from '../../../../utils/date';
 import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
 import { logAudit } from '../../../../utils/audit';
@@ -39,7 +40,7 @@ export const useSaaSAdminBilling = (user?: any) => {
               ? 'Grátis'
               : `R$ ${numAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
           gateway: gatewayRaw,
-          due: inv.due_date ? new Date(inv.due_date).toLocaleDateString('pt-BR') : 'Sem data',
+          due: inv.due_date ? formatDateBR(inv.due_date) : 'Sem data',
           tenants: inv.tenants
             ? {
                 ...inv.tenants,

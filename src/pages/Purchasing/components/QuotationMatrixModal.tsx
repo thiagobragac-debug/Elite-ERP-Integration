@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
+import { lerTudo } from '../../../utils/supabasePaging';
 import {
   BarChart2,
   TrendingDown,
@@ -39,10 +40,13 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
     try {
       const tenantId = quotation.tenant_id;
       if (tenantId) {
-        const { data } = await supabase
-          .from('parceiros')
-          .select('id, nome, status')
-          .eq('tenant_id', tenantId);
+        const { data } = await lerTudo<any>(
+          supabase
+            .from('parceiros')
+            .select('id, nome, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        );
 
         if (data) {
           const map: Record<string, string> = {};

@@ -2,10 +2,15 @@
  * Lê o número que a pessoa digitou ou colou, em padrão brasileiro: "1.234,56", "1500,5", "1500.5",
  * "R$ 90.000", "450 kg". Vazio = null; ilegível = NaN.
  * Sem vírgula, ponto com grupos de 3 algarismos é milhar ("90.000"). Em campo de 3 casas ou mais (GMD)
- * um ponto só é decimal: "1.200" é um quilo e duzentos por dia.
+ * um ponto só é decimal: "1.200" é um quilo e duzentos por dia; quantidade com 3 ou 4 casas pede
+ * `pontoUnicoDecimal = false`, para "10.000" continuar sendo dez mil.
  */
-export const lerNumeroDigitado = (entrada: string, casas = 2): number | null => {
-  const n = interpretar(entrada, casas >= 3);
+export const lerNumeroDigitado = (
+  entrada: string,
+  casas = 2,
+  pontoUnicoDecimal = casas >= 3
+): number | null => {
+  const n = interpretar(entrada, pontoUnicoDecimal);
   return n === null || Number.isNaN(n)
     ? n
     : Number(`${Math.round(Number(`${n}e${casas}`))}e-${casas}`);

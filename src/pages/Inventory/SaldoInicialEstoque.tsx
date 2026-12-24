@@ -121,7 +121,7 @@ export const SaldoInicialEstoque: React.FC = () => {
   } else if (!canCreate) {
     recado = 'Escolha uma fazenda no topo da tela para lançar o saldo inicial.';
   }
-  let resumo = concordar(`${preenchidas} linha(s) prontas para lançar.`);
+  let resumo = concordar(`${preenchidas} linha(s) pronta(s) para lançar.`);
   if (preenchidas === 0) {
     resumo = 'Nenhuma linha preenchida.';
   } else if (comErro > 0) {
@@ -232,7 +232,7 @@ export const SaldoInicialEstoque: React.FC = () => {
           Esta fazenda ainda não tem depósito.{' '}
           <button
             type="button"
-            className="tauze-btn tauze-btn-secondary"
+            className="glass-btn secondary"
             onClick={() => navigate('/estoque/deposito')}
           >
             Cadastrar depósito
@@ -254,19 +254,19 @@ export const SaldoInicialEstoque: React.FC = () => {
             </label>
             <button
               type="button"
-              className="tauze-btn tauze-btn-secondary"
+              className="glass-btn secondary"
               onClick={() => setMostrarColar((v) => !v)}
             >
               <ClipboardPaste size={14} /> Colar da planilha
             </button>
             <button
               type="button"
-              className="tauze-btn tauze-btn-secondary"
+              className="glass-btn secondary"
               onClick={() => arquivoRef.current?.click()}
             >
               <Upload size={14} /> Importar arquivo CSV
             </button>
-            <button type="button" className="tauze-btn tauze-btn-secondary" onClick={baixarModelo}>
+            <button type="button" className="glass-btn secondary" onClick={baixarModelo}>
               <Download size={14} /> Baixar modelo
             </button>
             <input
@@ -293,7 +293,7 @@ export const SaldoInicialEstoque: React.FC = () => {
               />
               <button
                 type="button"
-                className="tauze-btn tauze-btn-primary"
+                className="primary-btn"
                 disabled={!colado.trim()}
                 onClick={() => importarTexto(colado)}
               >
@@ -438,7 +438,7 @@ export const SaldoInicialEstoque: React.FC = () => {
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
             <button
               type="button"
-              className="tauze-btn tauze-btn-secondary"
+              className="glass-btn secondary"
               onClick={() => setLinhas((ls) => [...ls, linhaVazia()])}
             >
               <Plus size={14} /> Adicionar linha
@@ -446,7 +446,7 @@ export const SaldoInicialEstoque: React.FC = () => {
             <span style={{ flex: 1, fontSize: 12, color: 'hsl(var(--text-muted))' }}>{resumo}</span>
             <button
               type="button"
-              className="tauze-btn tauze-btn-primary"
+              className="primary-btn"
               disabled={gravar.isPending || preenchidas === 0 || comErro > 0}
               onClick={confirmar}
             >

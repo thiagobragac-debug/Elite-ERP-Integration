@@ -47,6 +47,7 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { lerTudo } from '../../utils/supabasePaging';
+import { formatarNumeroCampo, numeroBr } from '../../utils/numeroDigitado';
 export const WarehouseManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
@@ -353,9 +354,9 @@ export const WarehouseManagement: React.FC = () => {
       toast.error('Informe o nome do depósito.');
       return;
     }
-    const capacidade = Number(formData.get('capacidade_maxima') || 0);
+    const capacidade = numeroBr(String(formData.get('capacidade_maxima') || 0));
     if (!Number.isFinite(capacidade) || capacidade < 0) {
-      toast.error('A capacidade máxima não pode ser negativa.');
+      toast.error('Confira a capacidade máxima: informe um número a partir de zero.');
       return;
     }
     const tipo = String(formData.get('tipo') || 'Galpão');
@@ -370,9 +371,9 @@ export const WarehouseManagement: React.FC = () => {
       toast.error(erroTerceiros);
       return;
     }
-    const custoOperacional = Number(formData.get('custo_operacional') || 0);
+    const custoOperacional = numeroBr(String(formData.get('custo_operacional') || 0));
     if (!Number.isFinite(custoOperacional) || custoOperacional < 0) {
-      toast.error('O custo operacional não pode ser negativo.');
+      toast.error('Confira o custo operacional: informe um número a partir de zero.');
       return;
     }
     const fazendaDoDeposito = String(formData.get('fazenda_id') || activeFarmId || '');
@@ -522,7 +523,7 @@ export const WarehouseManagement: React.FC = () => {
       header: 'Depósito / Estrutura',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
@@ -539,7 +540,9 @@ export const WarehouseManagement: React.FC = () => {
       header: 'Tipo & Localização',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{item.tipo}</span>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
+            {item.tipo}
+          </span>
           {item.de_terceiros && (
             <span style={{ fontSize: '10px', fontWeight: 800, color: '#c2410c' }}>
               DE TERCEIROS · {item.proprietario_nome}
@@ -563,7 +566,7 @@ export const WarehouseManagement: React.FC = () => {
       header: 'Capacidade Máxima',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#475569' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
             {Number(item.capacidade_maxima || 0).toLocaleString('pt-BR')} {item.unidade_capacidade}
           </span>
         </div>
@@ -637,7 +640,7 @@ export const WarehouseManagement: React.FC = () => {
             justifyContent: 'center',
             gap: '4px',
             fontWeight: 800,
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
           }}
         >
           <DollarSign size={14} className="text-emerald-500" />
@@ -1626,10 +1629,9 @@ export const WarehouseManagement: React.FC = () => {
                   </label>
                   <input
                     name="custo_operacional"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    defaultValue={selectedWarehouse?.custo_operacional ?? ''}
+                    type="text"
+                    inputMode="decimal"
+                    defaultValue={formatarNumeroCampo(selectedWarehouse?.custo_operacional, 2, 2)}
                     className="tauze-input"
                     placeholder="Estimativa de gasto energético/manutenção..."
                   />
@@ -1645,12 +1647,12 @@ export const WarehouseManagement: React.FC = () => {
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
                 name="capacidade_maxima"
-                type="number"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 className="tauze-input"
                 style={{ flex: 1 }}
-                placeholder="0.00"
-                defaultValue={selectedWarehouse?.capacidade_maxima}
+                placeholder="0,00"
+                defaultValue={formatarNumeroCampo(selectedWarehouse?.capacidade_maxima, 4, 0)}
               />
               <select
                 name="unidade_capacidade"

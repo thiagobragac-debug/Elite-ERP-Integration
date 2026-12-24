@@ -1,3 +1,4 @@
+import '../../../components/Billing/cobranca.css';
 import React, { useEffect, useState } from 'react';
 import { Truck } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
@@ -57,15 +58,12 @@ export const UsoDaFrotaCard: React.FC<{ tenantId: string }> = ({ tenantId }) => 
   const aviso = percentual >= 90;
 
   return (
-    <section
-      aria-label="Uso da Frota no plano"
-      className="bg-surface border border-border rounded-2xl p-6 space-y-4"
-    >
-      <div className="flex items-center gap-3">
-        <Truck size={20} className="text-primary" aria-hidden />
+    <section aria-label="Uso da Frota no plano" className="uso-plano">
+      <div className="uso-plano-topo">
+        <Truck size={20} aria-hidden />
         <div>
-          <h3 className="text-sm font-black text-text-main">Frota no seu plano</h3>
-          <p className="text-xs text-text-muted">
+          <h3>Frota no seu plano</h3>
+          <p>
             {cheio
               ? 'Limite atingido. As máquinas já cadastradas continuam funcionando; só uma nova é bloqueada.'
               : aviso
@@ -74,9 +72,9 @@ export const UsoDaFrotaCard: React.FC<{ tenantId: string }> = ({ tenantId }) => 
           </p>
         </div>
       </div>
-      <div className="flex justify-between text-xs font-bold text-text-main mb-1">
+      <div className="uso-plano-linha">
         <span>Máquinas ativas</span>
-        <span className="text-text-muted font-medium">
+        <span>
           {uso.usados.toLocaleString('pt-BR')} de {uso.limite.toLocaleString('pt-BR')}
         </span>
       </div>
@@ -86,11 +84,13 @@ export const UsoDaFrotaCard: React.FC<{ tenantId: string }> = ({ tenantId }) => 
         aria-valuenow={percentual}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-2 rounded-full bg-border overflow-hidden"
+        className="uso-plano-barra"
       >
         <div
-          className={`h-full ${cheio ? 'bg-red-500' : aviso ? 'bg-amber-500' : 'bg-emerald-500'}`}
-          style={{ width: `${percentual}%` }}
+          style={{
+            width: `${percentual}%`,
+            background: cheio ? '#dc2626' : aviso ? '#d97706' : '#059669',
+          }}
         />
       </div>
     </section>

@@ -125,7 +125,7 @@ describe('ProcessarLoteModal', () => {
     render(<ProcessarLoteModal {...defaultProps} />);
 
     const qtd = screen.getByPlaceholderText('Ex: 60');
-    expect(qtd).toHaveValue(2); // pré-preenchida com a quantidade da NF
+    expect(qtd).toHaveValue('2'); // pré-preenchida com a quantidade da NF
     expect(screen.queryByText(/Divergência: NF prevê/i)).not.toBeInTheDocument();
 
     fireEvent.change(qtd, { target: { value: '5' } });

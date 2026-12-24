@@ -11,7 +11,8 @@ import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { TIPOS_MANEJO } from '../../../constants/sanidade';
 import { MODELOS_CALENDARIO, OBS_MODELO } from '../../../utils/sanidadeProtocolo';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
-import { lerPorIds } from '../../../utils/supabasePaging';
+import { lerTudo, lerPorIds } from '../../../utils/supabasePaging';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface Item {
   id: string;
@@ -96,14 +97,16 @@ export const CalendarioSanitarioModal: React.FC<{
     const [it, pe, pr] = await Promise.all([
       db.from('calendario_sanitario').select('*').order('nome'),
       db.rpc('sanidade_calendario_pendencias', { p_dias_aviso: 30 }),
-      db
-        .from('produtos')
-        .select('id, nome')
-        .eq('is_storable', true)
-        .eq('is_active', true)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(500),
+      lerTudo<any>(
+        db
+          .from('produtos')
+          .select('id, nome')
+          .eq('is_storable', true)
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      ),
     ]);
     if (it.error) {
       toast.error('Não foi possível carregar o calendário sanitário.');
@@ -655,9 +658,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 <label className="tauze-label" htmlFor="cal-min">
                   Idade mínima (meses)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="cal-min"
-                  type="number"
                   min={0}
                   className="tauze-input"
                   value={form.idade_min_meses}
@@ -668,9 +671,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 <label className="tauze-label" htmlFor="cal-max">
                   Idade máxima (meses, opcional)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="cal-max"
-                  type="number"
                   min={0}
                   className="tauze-input"
                   value={form.idade_max_meses}
@@ -681,9 +684,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 <label className="tauze-label" htmlFor="cal-int">
                   Repetir a cada (dias; vazio = dose única)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="cal-int"
-                  type="number"
                   min={1}
                   className="tauze-input"
                   value={form.intervalo_dias}

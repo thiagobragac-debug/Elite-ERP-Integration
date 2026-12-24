@@ -10,6 +10,7 @@ import { formatDateBR } from '../../../utils/date';
 import { traduzirErroFinanceiro } from '../titulos';
 import { validarProrrogacao } from '../recorrencia';
 import type { Account } from './types';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 export const ProrrogarPanel: React.FC<{
   titulo: Account | null;
@@ -89,10 +90,8 @@ export const ProrrogarPanel: React.FC<{
         </div>
         <div className="tauze-field-group">
           <label className="tauze-label">Juros/acréscimo (R$, opcional)</label>
-          <input
+          <CampoMoeda
             className="tauze-input"
-            type="number"
-            step="0.01"
             min="0"
             value={juros}
             onChange={(e) => setJuros(e.target.value)}

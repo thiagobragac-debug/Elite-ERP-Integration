@@ -1,3 +1,4 @@
+import { formatDateBR } from '../../utils/date';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -685,8 +686,8 @@ export const TenantBilling: React.FC = () => {
       header: 'Vencimento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '12px' }}>
-            {new Date(item.due_date).toLocaleDateString('pt-BR')}
+          <span style={{ fontWeight: 800, color: 'hsl(var(--text-main))', fontSize: '12px' }}>
+            {formatDateBR(item.due_date)}
           </span>
           {item.paid_at && (
             <span style={{ fontSize: '10px', color: '#10b981', fontWeight: 600 }}>
@@ -887,7 +888,7 @@ export const TenantBilling: React.FC = () => {
             billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias')
           }
           change={billingStats.legendaVigencia}
-          trend="down"
+          trend={billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? 'down' : 'neutral'}
           icon={Clock}
           color={
             billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? '#ef4444' : '#10b981'
@@ -900,7 +901,7 @@ export const TenantBilling: React.FC = () => {
           label="Módulos ativos"
           value={billingStats.activeModules.replace('/', ' de ')}
           change={`${billingStats.activeModules.replace('/', ' de ')} módulos no plano`}
-          trend="up"
+          trend="neutral"
           icon={LayoutGrid}
           color="#3b82f6"
           periodLabel="No seu plano"
@@ -1236,15 +1237,7 @@ export const TenantBilling: React.FC = () => {
               <LoadingSkeleton variant="table" rows={5} columns={5} fullScreen={false} />
             ) : (
               <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '24px',
-                    marginBottom: '24px',
-                  }}
-                >
+                <div className="tauze-controls-row">
                   <div className="tauze-tab-group">
                     <button
                       className={`tauze-tab-item ${statusFilter === 'all' ? 'active' : ''}`}

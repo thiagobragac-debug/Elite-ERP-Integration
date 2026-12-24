@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -47,11 +48,14 @@ export const SalesDashboard: React.FC = () => {
       ordersQuery = applyFarmFilter(ordersQuery);
 
       // Parceiros são da empresa (não têm fazenda_id): filtrar por fazenda dava erro 400.
-      const clientsQuery = supabase
-        .from('parceiros')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_customer', true);
+      const clientsQuery = lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_customer', true)
+          .order('id')
+      );
 
       const [ordersRes, clientsRes] = await Promise.all([
         ordersQuery.order('created_at', { ascending: false }).limit(5),
@@ -336,7 +340,7 @@ export const SalesDashboard: React.FC = () => {
         icon: DollarSign,
         color: '#10b981',
         progress: totalRevenue > 0 ? 100 : 0,
-        change: totalRevenue > 0 ? `${revChange > 0 ? '+' : ''}${revChange.toFixed(1)}%` : '---',
+        change: totalRevenue > 0 ? `${revChange > 0 ? '+' : ''}${decimal(revChange, 1)}%` : '---',
         trend: revChange >= 0 ? 'up' : 'down',
         periodLabel: 'Notas + acertos de romaneio',
         sparkline: totalRevenue > 0 ? sparklineData : [],
@@ -351,7 +355,7 @@ export const SalesDashboard: React.FC = () => {
             ? Math.min((pendingValue / (totalRevenue + pendingValue)) * 100, 100)
             : 0,
         change:
-          pendingValue > 0 ? `${pendChange > 0 ? '+' : ''}${pendChange.toFixed(1)}% novas` : '---',
+          pendingValue > 0 ? `${pendChange > 0 ? '+' : ''}${decimal(pendChange, 1)}% novas` : '---',
         trend: pendChange >= 0 ? 'up' : 'down',
         periodLabel: 'Volume a Faturar',
         sparkline: pendingValue > 0 ? sparklinePipeline : [],
@@ -634,7 +638,7 @@ export const SalesDashboard: React.FC = () => {
                 style={{ background: '#3b82f615', border: '1px solid #3b82f630' }}
               >
                 <Bell size={16} color="#3b82f6" />
-                <div className="insight-text" style={{ color: '#1e293b' }}>
+                <div className="insight-text" style={{ color: 'hsl(var(--text-main))' }}>
                   <strong style={{ color: '#2563eb' }}>Alvo atingido:</strong>{' '}
                   <strong>{indicadorPorId(alert.indicator)?.nome ?? alert.indicator}</strong>{' '}
                   {alert.direction === 'UP' ? 'subiu' : 'caiu'} até{' '}

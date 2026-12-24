@@ -209,7 +209,7 @@ export const LotesValidades: React.FC = () => {
   };
 
   const corDias = (l: any) =>
-    l.faixa === 'vencido' ? '#dc2626' : l.faixa === 'ate30' ? '#d97706' : '#334155';
+    l.faixa === 'vencido' ? '#dc2626' : l.faixa === 'ate30' ? '#d97706' : 'hsl(var(--text-main))';
 
   const columns = [
     {

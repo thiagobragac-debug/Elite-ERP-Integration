@@ -1213,12 +1213,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             >
               Em Reforma
             </div>
-            <div
-              className={`tauze-form-radio-item ${formData.status === 'inactive' ? 'active-inativa' : ''}`}
-              onClick={() => setFormData({ ...formData, status: 'inactive' })}
-            >
-              Inativo
-            </div>
+            {/* FRO-30: máquina sai da frota só por "Dar baixa", com data, motivo e valor */}
+            {formData.status === 'inactive' && (
+              <div className="tauze-form-radio-item active-inativa">Inativo</div>
+            )}
           </div>
         </div>
 

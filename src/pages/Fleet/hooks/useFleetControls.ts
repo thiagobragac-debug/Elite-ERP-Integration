@@ -1,3 +1,4 @@
+import { mensagemErro } from '../../../lib/mensagemErro';
 import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -10,8 +11,6 @@ import { useFilaPendencias } from './useFilaPendencias';
 import { lerTudo } from '../../../utils/supabasePaging';
 import { listaComCache } from '../../../lib/listaComCache';
 import { listasFrotaCampo } from '../../../lib/listasFrotaCampo';
-
-const mensagemErro = (err: any): string => String(err?.message || 'erro desconhecido');
 
 /* ───────────────────────── máquinas (para as listas de escolha) ───────────────────────── */
 
@@ -166,7 +165,7 @@ export const useDocuments = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_documentos'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
 
   const salvar = useMutation({
@@ -467,7 +466,7 @@ export const usePneus = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_pneus'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
   const erro = (acao: string) => (err: any) => {
     const m = mensagemErro(err);
@@ -732,7 +731,7 @@ export const useBombaFechamentos = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_bomba'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
 
   const salvar = useMutation({
@@ -936,7 +935,7 @@ export const useChecklists = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_checklists'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
 
   /**

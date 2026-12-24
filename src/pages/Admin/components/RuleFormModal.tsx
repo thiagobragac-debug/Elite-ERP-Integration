@@ -16,6 +16,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface RuleCondition {
   id: string;
@@ -301,8 +302,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                     <div className="cond-inputs">
                       <div className="input-with-prefix">
                         <span className="prefix">De</span>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input small"
                           placeholder="0,00"
                           value={cond.min}
@@ -312,8 +312,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                       <ArrowRight size={14} style={{ color: '#94a3b8' }} />
                       <div className="input-with-prefix">
                         <span className="prefix">Até</span>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input small"
                           placeholder="Ilimitado"
                           value={cond.max}
@@ -490,8 +489,8 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                           >
                             SLA (Horas)
                           </span>
-                          <input
-                            type="number"
+                          <CampoNumero
+                            casas={0}
                             className="tauze-input small"
                             style={{
                               width: '60px',

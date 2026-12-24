@@ -98,7 +98,7 @@ export const InventarioRotativo: React.FC<Props> = ({
               : concordar(`${vencidos.length} depósito(s) para contar`)}
         </strong>
         {podeEditar && (
-          <button type="button" className="btn-secondary" onClick={() => setAberto(!aberto)}>
+          <button type="button" className="glass-btn secondary" onClick={() => setAberto(!aberto)}>
             {aberto ? 'Fechar' : 'Programar'}
           </button>
         )}
@@ -129,7 +129,7 @@ export const InventarioRotativo: React.FC<Props> = ({
             </label>
           )}
           {d.vencido && podeEditar && (
-            <button type="button" className="btn-secondary" onClick={() => onIniciar(d.id)}>
+            <button type="button" className="glass-btn secondary" onClick={() => onIniciar(d.id)}>
               Iniciar contagem
             </button>
           )}

@@ -22,6 +22,7 @@ import './ProductForm.css';
 
 import { useTenant } from '../../contexts/TenantContext';
 import { supabase } from '../../lib/supabase';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 const unidadesList = [
   { value: 'un', label: 'un (Unidade)' },
@@ -760,10 +761,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     </span>
                   )}
                 </div>
-                <input
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   placeholder="0.00"
                   value={formData.estoque_atual}
                   onChange={(e) => setFormData({ ...formData, estoque_atual: e.target.value })}
@@ -831,11 +832,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <label className="tauze-label" htmlFor="produto-minimo">
                   <AlertTriangle size={14} /> Estoque mínimo
                 </label>
-                <input
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   id="produto-minimo"
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   placeholder="0.00"
                   value={formData.estoque_minimo}
                   onChange={(e) => setFormData({ ...formData, estoque_minimo: e.target.value })}
@@ -851,11 +852,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               <DollarSign size={14} />{' '}
               {formData.tipo === 'servico' ? 'Custo Padrão do Serviço (R$)' : 'Custo Padrão (R$)'}
             </label>
-            <input
+            <CampoMoeda
               id="produto-custo"
               className="tauze-input"
-              type="number"
-              step="0.01"
               placeholder="0.00"
               value={formData.custo_padrao}
               onChange={(e) => setFormData({ ...formData, custo_padrao: e.target.value })}
@@ -934,9 +933,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     <AlertCircle size={14} /> Carência de abate
                   </label>
                   <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input input-with-suffix"
-                      type="number"
                       placeholder="Ex: 0"
                       value={formData.carencia_abate_dias}
                       onChange={(e) =>
@@ -952,9 +951,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     <AlertCircle size={14} /> Carência do leite
                   </label>
                   <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input input-with-suffix"
-                      type="number"
                       placeholder="Ex: 0"
                       value={formData.carencia_leite_dias}
                       onChange={(e) =>
@@ -1009,11 +1008,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   </div>
                   <div className="tauze-field-group">
                     <label className="tauze-label">Dose padrão</label>
-                    <input
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
                       className="tauze-input"
-                      type="number"
                       min="0"
-                      step="any"
                       placeholder="Ex: 1"
                       value={formData.dose_padrao}
                       onChange={(e) => setFormData({ ...formData, dose_padrao: e.target.value })}
@@ -1084,10 +1083,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}
                   >
                     {['IM', 'SC', 'IV', 'ORAL', 'TOPICO'].map((via) => (
-                      <input
+                      <CampoNumero
                         key={via}
                         className="tauze-input"
-                        type="number"
                         min={0}
                         aria-label={`Carência de abate pela via ${via}`}
                         placeholder={via}
@@ -1153,9 +1151,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       <option value="F">Só fêmeas</option>
                       <option value="M">Só machos</option>
                     </select>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       min="0"
                       placeholder="Idade mín. (meses)"
                       aria-label="Idade mínima em meses"
@@ -1164,9 +1162,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         setFormData({ ...formData, faixa_idade_min_meses: e.target.value })
                       }
                     />
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       min="0"
                       placeholder="Idade máx. (meses)"
                       aria-label="Idade máxima em meses"
@@ -1194,9 +1192,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <div className="tauze-field-group">
                   <label className="tauze-label">Conteúdo da embalagem</label>
                   <div style={{ display: 'flex', gap: '6px' }}>
-                    <input
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
                       className="tauze-input"
-                      type="number"
                       min="0"
                       placeholder="Ex: 50"
                       value={formData.conteudo_embalagem}
@@ -1217,9 +1216,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <div className="tauze-field-group">
                   <label className="tauze-label">Concentração</label>
                   <div style={{ display: 'flex', gap: '6px' }}>
-                    <input
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
                       className="tauze-input"
-                      type="number"
                       min="0"
                       placeholder="Ex: 200"
                       value={formData.concentracao}
@@ -1268,14 +1268,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     ).map(([campo, rotulo, exemplo]) => (
                       <label key={campo} style={{ fontSize: '11px' }}>
                         {rotulo}
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input"
                           placeholder={exemplo}
                           aria-label={rotulo}
                           min="0"
                           max="100"
-                          step="0.1"
                           value={(formData as any)[campo]}
                           onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
                         />
@@ -1301,8 +1299,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     <label className="tauze-label">
                       <Layers size={14} /> Peso por {formData.unidade} (kg)
                     </label>
-                    <input
-                      type="number"
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
                       className="tauze-input"
                       placeholder="Ex: 25"
                       value={formData.peso_unitario_kg}
@@ -1310,7 +1309,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         setFormData({ ...formData, peso_unitario_kg: e.target.value })
                       }
                       min="0"
-                      step="0.001"
                     />
                     <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
                       Opcional. Necessário para usar este insumo em dieta e trato: o sistema
@@ -1356,10 +1354,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <label className="tauze-label">
                   <AlertTriangle size={14} /> Ponto de pedido
                 </label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   min="0"
                   placeholder="Igual ao mínimo"
                   value={formData.ponto_pedido}
@@ -1371,10 +1367,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <label className="tauze-label">
                   <Package size={14} /> Estoque máximo
                 </label>
-                <input
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   min="0"
                   placeholder="Repor até aqui"
                   value={formData.estoque_maximo}
@@ -1386,10 +1382,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <label className="tauze-label">
                   <Layers size={14} /> Comprar em múltiplos de
                 </label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   min="0"
                   placeholder="Ex: caixa com 50"
                   value={formData.lote_compra}
@@ -1401,10 +1395,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <label className="tauze-label">
                   <Hash size={14} /> Prazo de entrega (dias)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
-                  step="1"
                   min="0"
                   placeholder="Opcional"
                   value={formData.prazo_reposicao_dias}
@@ -1459,13 +1452,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         ['pf_maximo', 'Máximo'],
                       ] as const
                     ).map(([campo, rotulo]) => (
-                      <input
+                      <CampoNumero
                         key={campo}
                         className="tauze-input"
                         style={{ flex: '1 1 140px' }}
-                        type="number"
                         min="0"
-                        step="0.01"
                         placeholder={rotulo}
                         title={rotulo}
                         value={(formData as any)[campo]}
@@ -1520,8 +1511,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     <span className="packaging-equals">=</span>
 
                     <div className="packaging-box">
-                      <input
-                        type="number"
+                      <CampoNumero
+                        casas={4}
+                        milharComPonto
                         placeholder="Ex: 1000"
                         className="packaging-input"
                         value={emb.fator}

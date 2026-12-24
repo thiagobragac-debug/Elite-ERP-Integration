@@ -29,6 +29,7 @@ import {
   tipoDaEtapa,
 } from '../../../utils/sanidadeProtocolo';
 import { hojeBrasilia } from '../../../utils/date';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface HealthProtocolsModalProps {
   isOpen: boolean;
@@ -903,8 +904,8 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                 Sem baixa de estoque
                               </label>
                               {semBaixa && (
-                                <input
-                                  type="number"
+                                <CampoNumero
+                                  casas={0}
                                   min={0}
                                   className="tauze-input"
                                   style={{ height: '32px', width: '190px' }}
@@ -1310,8 +1311,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                   borderBottom: '1px solid hsl(var(--border)/0.5)',
                                 }}
                               >
-                                <input
-                                  type="number"
+                                <CampoNumero
                                   className="tauze-input"
                                   style={{ padding: '0 8px', height: '36px', textAlign: 'center' }}
                                   value={step.day}
@@ -1361,8 +1361,8 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                       Sem baixa de estoque
                                     </label>
                                     {(step as any).sem_baixa && (
-                                      <input
-                                        type="number"
+                                      <CampoNumero
+                                        casas={0}
                                         min={0}
                                         className="tauze-input"
                                         style={{ height: '30px', marginTop: '4px' }}

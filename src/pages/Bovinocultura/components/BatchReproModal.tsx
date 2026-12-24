@@ -37,6 +37,7 @@ import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
 import { useEstoqueRepro } from './useEstoqueRepro';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 const LOTE_ALERTA = '__alerta__';
 
@@ -878,9 +879,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     <label className="tauze-label">
                       <CalendarDays size={14} /> Período esperado de secagem (dias)
                     </label>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       min={1}
                       max={120}
                       value={periodoSecagem}
@@ -1235,8 +1236,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                   accessor: (item: any) => {
                                     const idx = lotAnimals.findIndex((a) => a.id === item.id);
                                     return (
-                                      <input
-                                        type="number"
+                                      <CampoNumero
+                                        casas={0}
                                         className="tauze-input"
                                         style={{ padding: '4px', height: '30px', fontSize: '12px' }}
                                         placeholder="Dias"

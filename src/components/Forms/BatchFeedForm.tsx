@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
@@ -12,7 +13,7 @@ import {
 } from '../../utils/dietaNutricao';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 import { fatorKg } from '../../utils/zootecnia';
 import {
   eficienciaNoAlvo,
@@ -53,6 +54,7 @@ import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { desvioDoPrevisto } from '../../utils/desvioTrato';
 import { hojeBrasilia } from '../../utils/date';
+import { CampoNumero } from '../Form/CampoNumero';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -135,7 +137,7 @@ const ETAPAS = [
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const fmtKg = (v: number) => `${v.toFixed(1)} kg`;
+const fmtKg = (v: number) => `${decimal(v, 1)} kg`;
 
 // Data local (yyyy-mm-dd), sem o deslocamento de fuso do toISOString().
 const hojeLocal = (): string => hojeBrasilia();
@@ -533,12 +535,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             .eq('status', 'ativo')
             .is('deleted_at', null)
         ),
-        applyFarmFilter(
-          supabase
-            .from('produtos')
-            .select('id, nome, estoque_atual, unidade, unidade_medida')
-            .eq('tenant_id', activeTenantId)
-            .is('deleted_at', null)
+        lerTudo<any>(
+          applyFarmFilter(
+            supabase
+              .from('produtos')
+              .select('id, nome, estoque_atual, unidade, unidade_medida')
+              .eq('tenant_id', activeTenantId)
+              .is('deleted_at', null)
+              .order('nome')
+              .order('id')
+          )
         ),
       ]);
 
@@ -1396,7 +1402,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             color: 'hsl(161 64% 39%)',
                           }}
                         >
-                          R$ {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg
+                          R$ {decimal(selectedDieta.custo_por_kg, 2)}/kg
                         </span>
                       )}
                       {selectedDieta.consumo_esperado && (
@@ -1820,9 +1826,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                                 color: 'hsl(217 91% 50%)',
                               }}
                             >
-                              <input
-                                type="number"
-                                step="0.1"
+                              <CampoNumero
                                 min="0"
                                 aria-label="Previsto (kg)"
                                 className="tauze-input"
@@ -1848,9 +1852,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             </td>
                           )}
                           <td style={{ padding: '8px 12px' }}>
-                            <input
-                              type="number"
-                              step="0.1"
+                            <CampoNumero
                               min="0"
                               aria-label="Fornecido (kg)"
                               className="tauze-input"
@@ -2015,9 +2017,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 >
                   <Info size={14} />
                   Custo estimado deste trato: <strong>{fmtBrl(custoTotal)}</strong>
-                  &nbsp;&mdash;&nbsp;{fmtKg(totalKg)} × R${' '}
-                  {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg &nbsp;(custo da formulação; o
-                  custo lançado usa o custo médio do estoque na data do trato)
+                  &nbsp;&mdash;&nbsp;{fmtKg(totalKg)} × R$ {decimal(selectedDieta.custo_por_kg, 2)}
+                  /kg &nbsp;(custo da formulação; o custo lançado usa o custo médio do estoque na
+                  data do trato)
                 </div>
               )}
             </div>

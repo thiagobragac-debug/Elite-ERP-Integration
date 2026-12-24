@@ -194,7 +194,7 @@ export const TransferenciasEmTransito: React.FC = () => {
             <div style={{ display: 'flex', gap: 8 }}>
               {podeAgir(d, 'destino') && (
                 <button
-                  className="tauze-btn tauze-btn-primary"
+                  className="primary-btn"
                   disabled={acao.isPending}
                   onClick={() => acao.mutate({ id: d.id, tipo: 'receber' })}
                 >
@@ -203,7 +203,7 @@ export const TransferenciasEmTransito: React.FC = () => {
               )}
               {podeAgir(d, 'origem') && (
                 <button
-                  className="tauze-btn tauze-btn-secondary"
+                  className="glass-btn secondary"
                   disabled={acao.isPending}
                   onClick={async () => {
                     if (await confirmar('Cancelar a transferência e devolver os itens à origem?')) {

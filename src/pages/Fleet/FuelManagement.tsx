@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -284,7 +285,7 @@ export const FuelManagement: React.FC = () => {
         color: '#3b82f6',
         progress: 0,
         change:
-          logs.length > 0 ? concordar(`${logs.length} abastecimento(s) no período`) : 'Sem dados',
+          logs.length > 0 ? concordar(`${logs.length} abastecimento(s) na lista`) : 'Sem dados',
         sparkline: buildSparkline(logs, 'data', 'litros'),
       },
       {
@@ -475,8 +476,6 @@ export const FuelManagement: React.FC = () => {
       const matchesSearch =
         (l.maquinas?.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (l.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'LOG' ? true : l.tipo_combustivel === 'Especial';
-
       const matchesStatus = passaFiltroConsumo(l.trecho?.status, filterValues.status);
 
       const matchesFuel =
@@ -486,9 +485,7 @@ export const FuelManagement: React.FC = () => {
         (!filterValues.dateStart || new Date(l.data) >= new Date(filterValues.dateStart)) &&
         (!filterValues.dateEnd || new Date(l.data) <= new Date(filterValues.dateEnd));
 
-      return (
-        matchesSearch && matchesTab && matchesStatus && matchesFuel && matchesLiters && matchesDate
-      );
+      return matchesSearch && matchesStatus && matchesFuel && matchesLiters && matchesDate;
     });
 
     const exportData = filteredData.map((item: any) => {
@@ -564,7 +561,7 @@ export const FuelManagement: React.FC = () => {
       header: 'Ativo / Equipamento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.maquinas?.nome || 'Ativo'}
           </span>
           <span
@@ -605,7 +602,7 @@ export const FuelManagement: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 700,
-              color: '#475569',
+              color: 'hsl(var(--text-muted))',
             }}
           >
             {item.tipo_combustivel || 'Diesel'}
@@ -624,7 +621,7 @@ export const FuelManagement: React.FC = () => {
             alignItems: 'center',
             gap: '4px',
             fontWeight: 800,
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
           }}
         >
           <Droplets size={14} color="#3b82f6" />
@@ -1121,7 +1118,7 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '16px',
                       fontWeight: 800,
                       marginTop: '8px',
-                      color: '#1e293b',
+                      color: 'hsl(var(--text-main))',
                     }}
                   >
                     {autonomyAnalysis[0]?.nome}
@@ -1197,10 +1194,10 @@ export const FuelManagement: React.FC = () => {
                             style={{
                               fontSize: '20px',
                               fontWeight: 900,
-                              color: isGargalo ? '#ef4444' : '#1e293b',
+                              color: isGargalo ? '#ef4444' : 'hsl(var(--text-main))',
                             }}
                           >
-                            {m.consumoReal > 0 ? m.consumoReal.toFixed(1) : '---'}{' '}
+                            {m.consumoReal > 0 ? decimal(m.consumoReal, 1) : '---'}{' '}
                             <span
                               style={{
                                 fontSize: '12px',
@@ -1251,7 +1248,7 @@ export const FuelManagement: React.FC = () => {
                           >
                             Volume
                           </label>
-                          <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                          <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                             {m.litrosTotais.toLocaleString()} L
                           </span>
                         </div>
@@ -1284,7 +1281,7 @@ export const FuelManagement: React.FC = () => {
                           >
                             Abastecimentos
                           </label>
-                          <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                          <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                             {m.abastecimentos}
                           </span>
                         </div>

@@ -1,3 +1,4 @@
+import { lerTudo } from '../../../utils/supabasePaging';
 import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
@@ -19,6 +20,7 @@ import {
   parseValorBR,
   type BaseAcerto,
 } from '../../../utils/acertoRomaneio';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 /** Payload de public.registrar_acerto_romaneio (p_acerto). */
 export interface DadosAcerto {
@@ -71,6 +73,18 @@ export interface DadosAcerto {
   /** Cabeças que o frigorífico informou (quando difere das que chegaram, exige motivo). */
   cabecas_abatidas?: number | null;
   divergencia_motivo?: string | null;
+  /** VEN-02: contrato a termo que esta venda cumpre (null desfaz o vínculo). */
+  contrato_id?: string | null;
+}
+
+interface ContratoDoAcerto {
+  id: string;
+  numero: string | null;
+  unidade: string;
+  preco: number | null;
+  quantidade: number | null;
+  entregue: number;
+  falta_fixar: boolean;
 }
 
 interface AnimalCarga {
@@ -185,17 +199,53 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
       return min > 0 ? { numero: c?.numero_contrato as string | null, minimo: min } : null;
     },
   });
+  // VEN-02: contratos ativos do comprador, com o preço combinado ou a média das fixações
+  const [contratoId, setContratoId] = useState<string>(romaneio.contrato_id || '');
+  const { data: contratos = [] } = useQuery({
+    queryKey: ['contratos_para_acerto', romaneio.id],
+    enabled: !!activeTenantId && !!romaneio.id,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase.rpc('contratos_para_acerto', {
+        p_romaneio: romaneio.id,
+      });
+      if (error) {
+        throw error;
+      }
+      return (rows || []) as ContratoDoAcerto[];
+    },
+  });
+  const contratoEscolhido = contratos.find((c) => c.id === contratoId) || null;
+  const escolherContrato = (id: string) => {
+    setContratoId(id);
+    const c = contratos.find((x) => x.id === id);
+    if (!c || !(Number(c.preco) > 0)) {
+      return;
+    }
+    // o preço do contrato só entra na forma de pagamento em que ele foi combinado
+    const baseDoContrato: BaseAcerto =
+      c.unidade === '@' ? 'CARCACA' : c.unidade === 'kg' ? 'PESO_VIVO' : 'CABECA';
+    if (c.unidade === '@' && (base === 'CATEGORIA' || base === 'ANIMAL')) {
+      setPrecoPadrao(paraCampo(c.preco));
+      return;
+    }
+    setBase(baseDoContrato);
+    setPreco(paraCampo(c.preco));
+  };
   const { data: corretores = [] } = useQuery({
     queryKey: ['parceiros_comissionado', activeTenantId],
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data: rows, error } = await supabase
-        .from('parceiros')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .order('nome')
-        .limit(1000);
+      const { data: rows, error } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -632,6 +682,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
         : {}),
       cabecas_abatidas: base === 'CATEGORIA' || base === 'ANIMAL' ? null : cabecasInformadas,
       divergencia_motivo: divergente ? motivoDiv.trim() : null,
+      ...(contratoId || romaneio.contrato_id ? { contrato_id: contratoId || null } : {}),
     });
   };
 
@@ -690,6 +741,38 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
           {estimado > 0 ? ` · estimado ${brl(estimado)}` : ''}. O acerto atualiza a conta a receber
           e o valor de venda de cada animal.
         </p>
+
+        {contratos.length > 0 && (
+          <div style={campo}>
+            <label htmlFor="acerto-contrato" style={rotulo}>
+              Contrato que esta venda cumpre
+            </label>
+            <select
+              id="acerto-contrato"
+              className="tauze-input"
+              value={contratoId}
+              onChange={(e) => escolherContrato(e.target.value)}
+            >
+              <option value="">Venda fora de contrato</option>
+              {contratos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.numero || c.id.slice(0, 8).toUpperCase()}
+                  {c.preco ? ` · ${brl(Number(c.preco))}/${c.unidade}` : ''}
+                  {c.quantidade
+                    ? ` · faltam ${num(Math.max(0, Number(c.quantidade) - Number(c.entregue)), 0)} ${c.unidade}`
+                    : ''}
+                </option>
+              ))}
+            </select>
+            {contratoEscolhido && (
+              <span style={ajuda}>
+                {contratoEscolhido.falta_fixar
+                  ? 'O preço deste contrato ainda não foi fixado: informe o preço combinado ou fixe antes no contrato.'
+                  : 'O preço do contrato foi preenchido; ajuste se o comprador pagou diferente.'}
+              </span>
+            )}
+          </div>
+        )}
 
         <div style={campo}>
           <span style={rotulo}>Como o comprador pagou</span>
@@ -1227,10 +1310,10 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
                   <label htmlFor="acerto-nparc" style={rotulo}>
                     Parcelas
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={0}
                     id="acerto-nparc"
                     className="tauze-input"
-                    type="number"
                     min="1"
                     max="60"
                     value={nParcelas}
@@ -1254,10 +1337,10 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
                   <label htmlFor="acerto-intervalo" style={rotulo}>
                     Intervalo (dias)
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={0}
                     id="acerto-intervalo"
                     className="tauze-input"
-                    type="number"
                     min="1"
                     max="365"
                     value={intervaloDias}
@@ -1386,7 +1469,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
             {!descontoContratoAplicado && abaixoContrato.desconto > 0 && (
               <button
                 type="button"
-                className="btn-secondary"
+                className="glass-btn secondary"
                 style={{ alignSelf: 'flex-start' }}
                 onClick={() =>
                   setAjustes((l) => [

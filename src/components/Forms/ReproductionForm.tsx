@@ -40,6 +40,7 @@ import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface ReproductionFormProps {
   isOpen: boolean;
@@ -603,6 +604,19 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           h.data_evento <= formData.data_evento
       );
       const diasCobertura = cobertura ? diasDesde(cobertura.data_evento) : null;
+
+      // REP-05: sem cobertura e sem idade gestacional, o parto previsto sairia da data do toque.
+      if (
+        formData.tipo_evento === 'Palpação' &&
+        formData.resultado_diagnostico === 'Prenha' &&
+        !(parseInt(formData.dias_gestacao) > 0) &&
+        (diasCobertura === null || diasCobertura > 330)
+      ) {
+        toast.error(
+          'Esta matriz não tem cobertura registrada. Informe os dias de gestação vistos no toque para calcular o parto previsto.'
+        );
+        return;
+      }
 
       if (formData.tipo_evento === 'Parto' && comCria) {
         // Menos de ~200 dias não é parto de bovino (aborto tardio ou natimorto: usar o resultado correto).
@@ -1361,9 +1375,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                             <label className="tauze-label">
                               <CalendarDays size={14} /> Dias de Gestação
                             </label>
-                            <input
+                            <CampoNumero
+                              casas={0}
                               className="tauze-input"
-                              type="number"
                               min={1}
                               max={300}
                               placeholder="Ex: 45"
@@ -1506,9 +1520,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                         <label className="tauze-label">
                           <CalendarDays size={14} /> Período Esperado de Secagem (dias)
                         </label>
-                        <input
+                        <CampoNumero
+                          casas={0}
                           className="tauze-input"
-                          type="number"
                           placeholder="Ex: 60"
                           value={formData.periodo_secagem}
                           onChange={(e) =>

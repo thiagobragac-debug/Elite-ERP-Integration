@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { CampoNumero, CampoMoeda } from '../../components/Form/CampoNumero';
 
 /** Parâmetros do estoque que antes só mudavam por SQL (EST-19). */
 export const EstoqueParametrosTab: React.FC = () => {
@@ -173,12 +174,10 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Inventário: aprovar só acima de (R$)</strong>
-        <input
+        <CampoMoeda
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
-          step="0.01"
           value={limite}
           disabled={!podeEditar}
           onChange={(e) => setLimite(e.target.value)}
@@ -190,13 +189,12 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Alerta de vencimento (dias)</strong>
-        <input
+        <CampoNumero
+          casas={0}
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="1"
           max="365"
-          step="1"
           value={dias}
           disabled={!podeEditar}
           onChange={(e) => setDias(e.target.value)}
@@ -205,13 +203,12 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Entrada retroativa sem aprovador (dias)</strong>
-        <input
+        <CampoNumero
+          casas={0}
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
           max="365"
-          step="1"
           value={retro}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, retro: e.target.value }))}
@@ -223,12 +220,10 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Perdas, ajustes e doações: aprovar acima de (R$)</strong>
-        <input
+        <CampoMoeda
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
-          step="0.01"
           value={perda}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, perda: e.target.value }))}
@@ -240,13 +235,11 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Conferência da nota: tolerância de quantidade (%)</strong>
-        <input
+        <CampoNumero
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
           max="100"
-          step="0.1"
           value={tolQtd}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, tolQtd: e.target.value }))}
@@ -258,13 +251,11 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Conferência da nota: tolerância de preço (%)</strong>
-        <input
+        <CampoNumero
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
           max="100"
-          step="0.1"
           value={tolPreco}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, tolPreco: e.target.value }))}
@@ -276,12 +267,10 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Compra sem cotação: exigir justificativa acima de (R$)</strong>
-        <input
+        <CampoMoeda
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
-          step="0.01"
           value={semCotacao}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, semCotacao: e.target.value }))}
@@ -290,12 +279,10 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Entrada manual no estoque: exigir aprovador acima de (R$)</strong>
-        <input
+        <CampoMoeda
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="0"
-          step="0.01"
           value={entradaLimite}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, entradaLimite: e.target.value }))}
@@ -307,13 +294,12 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <strong>Cotação: mínimo de propostas sem justificar</strong>
-        <input
+        <CampoNumero
+          casas={0}
           className="tauze-input"
           style={{ maxWidth: 200 }}
-          type="number"
           min="1"
           max="5"
-          step="1"
           value={minPropostas}
           disabled={!podeEditar}
           onChange={(e) => setEdit((x) => ({ ...x, minPropostas: e.target.value }))}
@@ -350,7 +336,7 @@ export const EstoqueParametrosTab: React.FC = () => {
       </label>
       {podeEditar && (
         <button
-          className="btn-primary"
+          className="primary-btn"
           style={{ alignSelf: 'flex-start' }}
           disabled={salvando}
           onClick={salvar}

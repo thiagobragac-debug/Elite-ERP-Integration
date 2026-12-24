@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { formatDateBR } from '../../../utils/date';
 import { ordemDeParto } from '../../../constants/livestock';
+import { buscarAnimalPorBrinco } from '../../../lib/animalPorBrinco';
 
 interface CriaFicha {
   id: string;
@@ -52,24 +53,29 @@ const SITUACAO: Record<string, string> = {
 const kg = (v?: number | null) => (v == null ? '—' : `${Number(v).toFixed(0)} kg`);
 
 /** Brinco do pai/mãe que vira link quando o animal existe no tenant (REP-23). */
-export const BrincoComLink: React.FC<{ brinco?: string | null }> = ({ brinco }) => {
+export const BrincoComLink: React.FC<{
+  brinco?: string | null;
+  /** Vínculo já gravado: vale mais que o texto do brinco. */
+  animalId?: string | null;
+  sexo?: 'M' | 'F';
+  fazendaId?: string | null;
+}> = ({ brinco, animalId, sexo, fazendaId }) => {
   const navigate = useNavigate();
   const { activeTenantId } = useFarmFilter();
   const codigo = (brinco ?? '').trim();
-  const { data: id } = useQuery({
-    queryKey: ['animal_por_brinco', activeTenantId, codigo],
-    enabled: !!activeTenantId && !!codigo,
+  const { data: achado } = useQuery({
+    queryKey: ['animal_por_brinco', activeTenantId, codigo, sexo, fazendaId],
+    enabled: !!activeTenantId && !!codigo && !animalId,
     queryFn: async () => {
-      const { data } = await supabase
-        .from('animais')
-        .select('id')
-        .eq('tenant_id', activeTenantId)
-        .eq('brinco', codigo)
-        .is('deleted_at', null)
-        .limit(1);
-      return (data?.[0]?.id as string | undefined) ?? null;
+      const r = await buscarAnimalPorBrinco(codigo, {
+        tenantId: activeTenantId as string,
+        fazendaId,
+        sexo,
+      });
+      return r.tipo === 'achado' ? r.animal.id : null;
     },
   });
+  const id = animalId || achado;
   if (!codigo) {
     return <span>-</span>;
   }

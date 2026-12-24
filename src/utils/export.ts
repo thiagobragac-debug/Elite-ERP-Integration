@@ -18,8 +18,9 @@ const hojeLocal = (): string => {
  */
 const neutralizarFormula = (val: unknown): string => {
   const s = String(val);
+  // Excel brasileiro lê 15.2 como texto ou data: o decimal sai com vírgula
   if (typeof val === 'number') {
-    return s;
+    return s.replace('.', ',');
   }
   // traços ("sem valor") e números formatados, com ou sem R$ e unidade, não são fórmula
   const numeroOuTraco = /^(-+|[-+]?(R\$ ?)?\d[\d.]*(,\d+)?( ?[a-z%@/]{1,8})?)$/i;

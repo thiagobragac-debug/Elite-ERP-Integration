@@ -21,7 +21,8 @@ export interface FichaCiclo {
   peso_entrada: number | null;
   peso_final: number | null;
   gmd_realizado: number | null;
-  custo_alimentacao: number;
+  /** nulo para quem não lê o Financeiro */
+  custo_alimentacao: number | null;
   /** custo do ciclo (sem o boi magro) ÷ arrobas ganhas; só com check-out e permissão do Financeiro */
   custo_arroba?: number | null;
   tratos: number;
@@ -68,7 +69,10 @@ export function fichaParaItens(
         `${quantos(ficha.dias, 'dia', 'dias')} de cocho${ficha.dof_alvo ? ` (meta ${ficha.dof_alvo})` : ''} · ` +
         `${ficha.tratos} ${ficha.tratos === 1 ? 'trato' : 'tratos'}, ${Math.round(ficha.kg_fornecidos).toLocaleString('pt-BR')} kg fornecidos · ` +
         `${mortes} mortes${ficha.peso_entrada ? ` · entrada ${ficha.peso_entrada} kg` : ''}`,
-      value: `${brl(ficha.custo_alimentacao)} em alimentação${cab ? ` · ${cab}` : ''}`,
+      value:
+        ficha.custo_alimentacao == null
+          ? cab
+          : `${brl(ficha.custo_alimentacao)} em alimentação${cab ? ` · ${cab}` : ''}`,
       status: 'success',
     },
   ];

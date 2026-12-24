@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   BarChart2,
@@ -17,6 +18,7 @@ import { supabase } from '../../../lib/supabase';
 import { formatDateBR } from '../../../utils/date';
 import { useFonteMercado } from '../../../hooks/useMercado';
 import { cenariosDeHedge } from '../../../lib/hedge';
+import { CampoNumero, CampoMoeda } from '../../../components/Form/CampoNumero';
 
 interface HedgeSimulationModalProps {
   isOpen: boolean;
@@ -269,9 +271,10 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
             >
               <Zap size={12} color="hsl(var(--text-muted))" /> Volume do Contrato (Qtd)
             </label>
-            <input
+            <CampoNumero
+              casas={4}
+              milharComPonto
               className="tauze-input"
-              type="number"
               value={params.quantity}
               onChange={(e) => setParams({ ...params, quantity: Number(e.target.value) })}
             />
@@ -290,10 +293,8 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               >
                 <DollarSign size={12} color="hsl(var(--text-muted))" /> Cotação Atual
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 value={params.currentPrice}
                 onChange={(e) => setParams({ ...params, currentPrice: Number(e.target.value) })}
               />
@@ -312,10 +313,8 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               >
                 <Target size={12} /> Strike / Alvo de Trava
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 value={params.targetPrice}
                 onChange={(e) => setParams({ ...params, targetPrice: Number(e.target.value) })}
                 style={{ borderColor: 'hsl(var(--success)/0.5)' }}
@@ -337,10 +336,8 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               >
                 <Banknote size={12} /> Custo Op. (Unid)
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 value={params.costOfHedge}
                 onChange={(e) => setParams({ ...params, costOfHedge: Number(e.target.value) })}
               />
@@ -379,10 +376,11 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                 >
                   <DollarSign size={12} color="hsl(var(--text-muted))" /> Câmbio (R$ por US$)
                 </label>
-                <input
+                <CampoNumero
+                  casas={4}
+                  casasMinimas={2}
+                  milharComPonto
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   value={params.exchangeRate}
                   onChange={(e) => setParams({ ...params, exchangeRate: Number(e.target.value) })}
                 />
@@ -533,7 +531,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                   fontWeight: 900,
                 }}
               >
-                EFICIÊNCIA DE PROTEÇÃO: {results.hedgeEfficiency.toFixed(1)}%
+                EFICIÊNCIA DE PROTEÇÃO: {decimal(results.hedgeEfficiency, 1)}%
               </div>
             </div>
 
@@ -574,7 +572,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                           fontWeight: 600,
                         }}
                       >
-                        Cotação a {scenario.simulatedPriceBase.toFixed(2)}
+                        Cotação a {decimal(scenario.simulatedPriceBase, 2)}
                       </div>
                     </div>
 

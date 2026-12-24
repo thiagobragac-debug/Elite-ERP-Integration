@@ -129,12 +129,15 @@ export const ClientManagement: React.FC = () => {
         return { enrichedClients: [], totalSales: 0 };
       }
 
-      const { data: clientData, error: clientError } = await supabase
-        .from('parceiros')
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .eq('is_customer', true)
-        .order('nome', { ascending: true });
+      const { data: clientData, error: clientError } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .eq('is_customer', true)
+          .order('nome', { ascending: true })
+          .order('id')
+      );
 
       if (clientError) {
         throw clientError;
@@ -752,7 +755,7 @@ export const ClientManagement: React.FC = () => {
           className="table-cell-title text-left"
           style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
         >
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span className="sub-meta" style={{ color: '#64748b', fontSize: '10px' }}>
@@ -790,7 +793,7 @@ export const ClientManagement: React.FC = () => {
           className="table-cell-title text-left"
           style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
         >
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.segmento || '—'}
           </span>
           <span

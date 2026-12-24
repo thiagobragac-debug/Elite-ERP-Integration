@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -21,6 +22,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { motion } from 'framer-motion';
 import { DateInput } from '../../components/Form/DateInput';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface QuotationFormProps {
   isOpen: boolean;
@@ -112,20 +114,26 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
       return;
     }
     // Só produtos ativos e compráveis: o mesmo critério do pedido e da nota.
-    const { data: pData } = await supabase
-      .from('produtos')
-      .select('id, nome, unidade_medida')
-      .eq('tenant_id', activeFarm.tenantId)
-      .eq('is_active', true)
-      .eq('is_purchasable', true)
-      .is('deleted_at', null)
-      .order('nome');
-    const { data: sData } = await supabase
-      .from('parceiros')
-      .select('id, nome, status')
-      .eq('tenant_id', activeFarm.tenantId)
-      .eq('is_supplier', true)
-      .order('nome');
+    const { data: pData } = await lerTudo<any>(
+      supabase
+        .from('produtos')
+        .select('id, nome, unidade_medida')
+        .eq('tenant_id', activeFarm.tenantId)
+        .eq('is_active', true)
+        .eq('is_purchasable', true)
+        .is('deleted_at', null)
+        .order('nome')
+        .order('id')
+    );
+    const { data: sData } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome, status')
+        .eq('tenant_id', activeFarm.tenantId)
+        .eq('is_supplier', true)
+        .order('nome')
+        .order('id')
+    );
     // Só solicitação já aprovada na triagem pode virar cotação (o servidor também confere).
     const { data: rData } = await supabase
       .from('solicitacoes_compra')
@@ -497,9 +505,10 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
               <Hash size={14} /> Quantidade (Base de Cálculo) & Unidade
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <input
+              <CampoNumero
+                casas={4}
+                milharComPonto
                 className="tauze-input"
-                type="number"
                 placeholder="Ex: 100"
                 style={{ flex: 1, border: quantityNum > 0 ? '1px solid hsl(var(--brand))' : '' }}
                 value={formData.quantity}
@@ -640,11 +649,12 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                       </label>
                       {emGrupo ? (
                         itensDoGrupo.map((g) => (
-                          <input
+                          <CampoNumero
+                            casas={4}
+                            casasMinimas={2}
+                            milharComPonto
                             key={g.idx}
                             className="tauze-input"
-                            type="number"
-                            step="0.01"
                             aria-label={`Preço de ${g.nome}`}
                             placeholder={`${g.nome} (R$)`}
                             style={{ marginBottom: 4 }}
@@ -653,10 +663,11 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                           />
                         ))
                       ) : (
-                        <input
+                        <CampoNumero
+                          casas={4}
+                          casasMinimas={2}
+                          milharComPonto
                           className="tauze-input"
-                          type="number"
-                          step="0.01"
                           placeholder="R$ 0,00"
                           value={sup.price}
                           onChange={(e) => updateSupplier(idx, 'price', e.target.value)}
@@ -668,10 +679,8 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                       <label className="tauze-label" style={{ fontSize: '10px' }}>
                         <Truck size={12} /> Custo Frete Total
                       </label>
-                      <input
+                      <CampoNumero
                         className="tauze-input"
-                        type="number"
-                        step="0.01"
                         placeholder="R$ 0,00 (0 se CIF)"
                         value={sup.freight}
                         onChange={(e) => updateSupplier(idx, 'freight', e.target.value)}
@@ -681,9 +690,9 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                       <label className="tauze-label" style={{ fontSize: '10px' }}>
                         <Calendar size={12} /> Prazo Entrega (Dias)
                       </label>
-                      <input
+                      <CampoNumero
+                        casas={0}
                         className="tauze-input"
-                        type="number"
                         placeholder="0"
                         value={sup.delivery_days}
                         onChange={(e) => updateSupplier(idx, 'delivery_days', e.target.value)}

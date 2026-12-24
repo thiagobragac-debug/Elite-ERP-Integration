@@ -709,7 +709,7 @@ export const EntryInvoice: React.FC = () => {
       header: 'Nota / Série',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             NF {item.numero_nota}
           </span>
           <span
@@ -730,7 +730,7 @@ export const EntryInvoice: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
+              color: 'hsl(var(--text-main))',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
@@ -782,7 +782,7 @@ export const EntryInvoice: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
             fontWeight: 700,
             fontSize: '12px',
           }}

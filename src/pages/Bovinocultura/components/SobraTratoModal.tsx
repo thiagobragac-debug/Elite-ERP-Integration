@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { NutricaoDialogo } from './NutricaoDialogo';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 export interface SobraAlvo {
   trato_id: string;
@@ -53,10 +54,8 @@ export const SobraTratoModal: React.FC<SobraTratoModalProps> = ({
         <label className="tauze-label" htmlFor="sobra-kg">
           Sobra pesada (kg)
         </label>
-        <input
+        <CampoNumero
           id="sobra-kg"
-          type="number"
-          step="0.1"
           min={0}
           max={alvo.fornecido_kg}
           autoFocus

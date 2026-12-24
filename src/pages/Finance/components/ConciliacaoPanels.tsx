@@ -34,7 +34,8 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
   onDone,
 }) => {
   const [escolhido, setEscolhido] = useState<string>('');
-  const [aceitar, setAceitar] = useState(false);
+  // Diferença entre o extrato e o título: nada é decidido pelo usuário por omissão
+  const [comoTratar, setComoTratar] = useState<'' | 'DIFERENCA' | 'PARCIAL'>('');
   const [varios, setVarios] = useState(false);
   const [marcados, setMarcados] = useState<string[]>([]);
   const [busca, setBusca] = useState('');
@@ -46,7 +47,7 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
         setEscolhido('');
         setVarios(false);
         setMarcados([]);
-        setAceitar(false);
+        setComoTratar('');
         setBusca('');
       });
     }
@@ -116,8 +117,12 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
       toast.error('Escolha o título que corresponde a este lançamento.');
       return;
     }
-    if (diferenca !== 0 && !aceitar) {
-      toast.error('Confirme que a diferença deve ser registrada como juros/multa ou desconto.');
+    if (diferenca !== 0 && !comoTratar) {
+      toast.error(
+        diferenca > 0
+          ? 'Confirme que a diferença deve ser registrada como juros/multa.'
+          : 'Diga se foi um pagamento parcial ou um desconto.'
+      );
       return;
     }
     setLoading(true);
@@ -125,12 +130,17 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
       const { error } = await supabase.rpc('financeiro_conciliar_linha', {
         p_linha_id: linha.id,
         p_titulo_id: sel.id,
-        p_aceitar_diferenca: aceitar,
+        p_aceitar_diferenca: comoTratar === 'DIFERENCA',
+        ...(diferenca < 0 && comoTratar === 'PARCIAL' ? { p_parcial: true } : {}),
       });
       if (error) {
         throw error;
       }
-      toast.success('Lançamento conciliado: o título foi baixado na conta.');
+      toast.success(
+        diferenca < 0 && comoTratar === 'PARCIAL'
+          ? `Pagamento parcial conciliado: o título continua com ${brl(Math.abs(diferenca))} em aberto.`
+          : 'Lançamento conciliado: o título foi baixado na conta.'
+      );
       onDone();
       onClose();
     } catch (err) {
@@ -220,7 +230,10 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
                   type="radio"
                   name="titulo"
                   checked={escolhido === t.id}
-                  onChange={() => setEscolhido(t.id)}
+                  onChange={() => {
+                    setEscolhido(t.id);
+                    setComoTratar('');
+                  }}
                 />
               )}
               <div style={{ flex: 1, fontSize: 12 }}>
@@ -260,24 +273,30 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
           >
             O extrato tem <strong>{brl(Math.abs(linha!.valor))}</strong> e o título{' '}
             <strong>{brl(Number(sel.valor_total))}</strong> — diferença de{' '}
-            <strong>{brl(Math.abs(diferenca))}</strong>, que será registrada como{' '}
-            <strong>{diferenca > 0 ? 'juros/multa' : 'desconto'}</strong>.
-            <label
-              style={{
-                display: 'flex',
-                gap: 8,
-                marginTop: 8,
-                alignItems: 'center',
-                fontWeight: 600,
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={aceitar}
-                onChange={(e) => setAceitar(e.target.checked)}
-              />
-              Confirmo a diferença
-            </label>
+            <strong>{brl(Math.abs(diferenca))}</strong>.{' '}
+            {diferenca < 0 && 'O que foi essa diferença?'}
+            <div style={{ display: 'grid', gap: 8, marginTop: 8, fontWeight: 600 }}>
+              {(diferenca > 0
+                ? [{ v: 'DIFERENCA' as const, rotulo: 'Juros ou multa: quita o título' }]
+                : [
+                    {
+                      v: 'PARCIAL' as const,
+                      rotulo: `Pagamento parcial: o título continua com ${brl(Math.abs(diferenca))} em aberto`,
+                    },
+                    { v: 'DIFERENCA' as const, rotulo: 'Desconto: quita o título' },
+                  ]
+              ).map((o) => (
+                <label key={o.v} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    type={diferenca > 0 ? 'checkbox' : 'radio'}
+                    name="diferenca"
+                    checked={comoTratar === o.v}
+                    onChange={(e) => setComoTratar(e.target.checked ? o.v : '')}
+                  />
+                  {o.rotulo}
+                </label>
+              ))}
+            </div>
           </div>
         )}
       </section>

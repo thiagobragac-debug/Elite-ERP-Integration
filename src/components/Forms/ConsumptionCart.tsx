@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
@@ -14,6 +15,7 @@ import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
 import { CampoLoteFrasco } from './CampoLoteFrasco';
 import { ReservadoDoItem, SeletorReservaLinha } from './ReservaReceitaCampos';
+import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
 
 export interface ConsumptionItem {
   id: string;
@@ -754,9 +756,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     }}
                   >
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <input
-                        type="number"
-                        step="0.01"
+                      <CampoNumero
+                        casas={4}
+                        milharComPonto
                         className="tauze-input"
                         style={{
                           padding: comAlvo ? '0 54px 0 8px' : '0 8px',
@@ -898,9 +900,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             >
                               R$
                             </span>
-                            <input
-                              type="number"
-                              step="0.01"
+                            <CampoNumero
+                              casas={4}
+                              casasMinimas={2}
+                              milharComPonto
                               className="tauze-input"
                               style={{
                                 padding: '0 8px 0 24px',
@@ -996,9 +999,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           >
                             R$
                           </span>
-                          <input
-                            type="number"
-                            step="0.01"
+                          <CampoMoeda
                             className="tauze-input"
                             style={{
                               padding: '0 8px 0 26px',
@@ -1021,7 +1022,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           item.custo_padrao > 0 &&
                           Math.abs((item.custo_medio || 0) - item.custo_padrao) > 0.01 && (
                             <span
-                              title={`Custo padrão cadastrado: R$ ${item.custo_padrao.toFixed(2)}`}
+                              title={`Custo padrão cadastrado: R$ ${decimal(item.custo_padrao, 2)}`}
                               style={{ color: '#f59e0b', cursor: 'help', flexShrink: 0 }}
                             >
                               <AlertTriangle size={14} />
@@ -1231,7 +1232,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       Proporção Total da Formulação
                     </span>
                     <span style={{ fontSize: '14px', fontWeight: 900, color: barColor }}>
-                      {totalPct.toFixed(1)}%
+                      {decimal(totalPct, 1)}%
                     </span>
                   </div>
 
@@ -1274,8 +1275,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     >
                       <AlertTriangle size={13} />
                       {isOver
-                        ? `Formulação acima de 100% (${totalPct.toFixed(1)}%) — revise as proporções.`
-                        : `Formulação incompleta (${totalPct.toFixed(1)}%) — adicione mais ingredientes para atingir 100%.`}
+                        ? `Formulação acima de 100% (${decimal(totalPct, 1)}%) — revise as proporções.`
+                        : `Formulação incompleta (${decimal(totalPct, 1)}%) — adicione mais ingredientes para atingir 100%.`}
                     </div>
                   )}
                 </div>

@@ -91,7 +91,7 @@ export const ContabilidadeExport: React.FC = () => {
       </div>
       <button
         type="button"
-        className="tauze-btn"
+        className="glass-btn secondary"
         disabled={gerando || !de || !ate || de > ate}
         onClick={() => void gerar()}
       >

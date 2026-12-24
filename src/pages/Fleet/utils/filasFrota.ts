@@ -125,7 +125,7 @@ export const CONSULTAS_DA_FROTA = [
   'frota_rateio',
   'frota_conciliacao',
   'frota_checklists',
-  'frota-avisos',
+  'frota-alerts',
   'inventory_products',
   'movements',
 ];

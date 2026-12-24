@@ -1,4 +1,6 @@
-import { CampoNumero } from '../../../../components/Form/CampoNumero';
+import { lerTudo } from '../../../../utils/supabasePaging';
+import { decimal } from '../../../../utils/format';
+import { CampoNumero, CampoMoeda } from '../../../../components/Form/CampoNumero';
 import { useFazendaPadrao } from '../../../../hooks/useFazendaPadrao';
 import { concordar } from '../../../../lib/concordar';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -607,20 +609,22 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       return;
     }
 
-    supabase
-      .from('parceiros')
-      .select('id, nome, fantasia')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .order('nome')
-      .then(({ data, error }) => {
-        if (error) {
-          toast.error(`Não foi possível carregar os fornecedores: ${error.message}`, {
-            id: 'compra-forn-err',
-          });
-        }
-        setFornecedores(data || []);
-      });
+    lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome, fantasia')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .order('nome')
+        .order('id')
+    ).then(({ data, error }) => {
+      if (error) {
+        toast.error(`Não foi possível carregar os fornecedores: ${error.message}`, {
+          id: 'compra-forn-err',
+        });
+      }
+      setFornecedores(data || []);
+    });
 
     supabase
       .from('fazendas')
@@ -2210,7 +2214,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   <div
                     style={{ fontWeight: 700, fontSize: '14px', color: 'hsl(var(--text-main))' }}
                   >
-                    {pesoMedio.toFixed(1)} kg
+                    {decimal(pesoMedio, 1)} kg
                   </div>
                 </div>
               )}
@@ -2605,7 +2609,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         color: pesoMedio ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
                       }}
                     >
-                      {pesoMedio ? `${pesoMedio.toFixed(1)} kg` : '— kg'}
+                      {pesoMedio ? `${decimal(pesoMedio, 1)} kg` : '— kg'}
                     </div>
                     {totalArrobas && (
                       <p
@@ -2615,7 +2619,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           marginTop: '4px',
                         }}
                       >
-                        ≈ {totalArrobas.toFixed(1)} @
+                        ≈ {decimal(totalArrobas, 1)} @
                       </p>
                     )}
                   </div>
@@ -2797,7 +2801,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       <p style={{ fontSize: 12, margin: '0 0 6px' }}>
                         {naoReter
                           ? 'Sem retenção nesta compra.'
-                          : `Retenção de R$ ${retencaoFunrural.valor.toFixed(2)} (INSS/RAT R$ ${retencaoFunrural.inss.toFixed(2)} + SENAR R$ ${retencaoFunrural.senar.toFixed(2)}), descontada das parcelas do produtor e lançada em 2 títulos a recolher.`}
+                          : `Retenção de R$ ${decimal(retencaoFunrural.valor, 2)} (INSS/RAT R$ ${decimal(retencaoFunrural.inss, 2)} + SENAR R$ ${decimal(retencaoFunrural.senar, 2)}), descontada das parcelas do produtor e lançada em 2 títulos a recolher.`}
                       </p>
                       <label
                         style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}
@@ -2823,12 +2827,10 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     <label className="tauze-label">
                       <Truck size={14} /> Valor do Frete (R$)
                     </label>
-                    <input
-                      type="number"
+                    <CampoMoeda
                       className="tauze-input"
                       placeholder="0,00"
                       min="0"
-                      step="0.01"
                       value={formData.valor_frete}
                       disabled={freteNaFrota > 0}
                       title={
@@ -3454,7 +3456,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         { label: 'Animais', value: formData.quantidade_cabecas || '—' },
                         {
                           label: 'Peso médio',
-                          value: pesoMedio ? `${pesoMedio.toFixed(1)} kg` : '—',
+                          value: pesoMedio ? `${decimal(pesoMedio, 1)} kg` : '—',
                         },
                         {
                           label: 'Status ao registrar',
@@ -3522,11 +3524,10 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         <div className="tauze-input-grid grid-col-2">
                           <div className="tauze-field-group">
                             <label className="tauze-label">♂ Machos</label>
-                            <input
-                              type="number"
+                            <CampoNumero
+                              casas={0}
                               className="tauze-input"
                               min="0"
-                              step="1"
                               placeholder="0"
                               value={formData.qtd_machos}
                               onChange={(e) => {
@@ -3541,11 +3542,10 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           </div>
                           <div className="tauze-field-group">
                             <label className="tauze-label">♀ Fêmeas</label>
-                            <input
-                              type="number"
+                            <CampoNumero
+                              casas={0}
                               className="tauze-input"
                               min="0"
-                              step="1"
                               placeholder="0"
                               value={formData.qtd_femeas}
                               onChange={(e) => {
@@ -3986,7 +3986,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         <CampoNumero
                           className="tauze-input"
                           placeholder={
-                            pesoMedio ? `${pesoMedio.toFixed(1)} (médio calculado)` : 'Ex: 350'
+                            pesoMedio ? `${decimal(pesoMedio, 1)} (médio calculado)` : 'Ex: 350'
                           }
                           style={{ fontSize: '13px' }}
                           value={seqConfig.pesoPadrao}

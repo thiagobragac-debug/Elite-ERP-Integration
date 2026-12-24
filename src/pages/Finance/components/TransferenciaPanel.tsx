@@ -9,6 +9,7 @@ import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { traduzirErroFinanceiro } from '../titulos';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 interface Conta {
   id: string;
@@ -190,11 +191,9 @@ export const TransferenciaPanel: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Valor (R$) *</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               value={valor}
               onChange={(e) => setValor(e.target.value)}
             />

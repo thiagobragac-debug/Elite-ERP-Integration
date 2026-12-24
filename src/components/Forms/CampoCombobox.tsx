@@ -49,6 +49,8 @@ const campoVisivel = (el: HTMLElement): boolean => {
   return r.bottom > topo && r.top < base;
 };
 
+const LINHAS_POR_VEZ = 100;
+
 /** Parte visual e de teclado comum a `SearchableSelect` e `AsyncSearchableSelect`. */
 export const CampoCombobox: React.FC<CampoComboboxProps> = ({
   value,
@@ -82,6 +84,8 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
   const posCriar = opcoes.length;
   const total = opcoes.length + (onCriar ? 1 : 0);
   const andouRef = useRef(false);
+  // Cadastro com milhares de nomes: desenha 100 por vez (a busca olha todos) e cresce com as setas ou a rolagem.
+  const [mostradas, setMostradas] = useState(LINHAS_POR_VEZ);
   const [ativoBruto, setAtivo] = useState(-1);
   // Enquanto a busca no servidor não volta, a lista é a anterior: Enter escolheria o item errado.
   const ativo = aberto && !carregando && ativoBruto < total ? ativoBruto : -1;
@@ -149,6 +153,9 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
   const abrir = () => {
     if (!disabled && !aberto) {
       setAtivo(-1);
+      setMostradas(
+        Math.max(LINHAS_POR_VEZ, opcoes.findIndex((o) => o.value === value) + LINHAS_POR_VEZ / 2)
+      );
       onAbrir();
     }
   };
@@ -177,7 +184,9 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
         );
       } else if (total > 0) {
         const passo = e.key === 'ArrowDown' ? 1 : -1;
-        setAtivo(ativo < 0 ? (passo > 0 ? 0 : total - 1) : (ativo + passo + total) % total);
+        const novo = ativo < 0 ? (passo > 0 ? 0 : total - 1) : (ativo + passo + total) % total;
+        setMostradas((n) => (novo >= n ? novo + LINHAS_POR_VEZ : n));
+        setAtivo(novo);
       }
     } else if (e.key === 'Enter' && aberto) {
       // Com a lista aberta, Enter escolhe; nunca envia o formulário.
@@ -208,6 +217,7 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
     }
     andouRef.current = false;
     onTexto(e.target.value);
+    setMostradas(LINHAS_POR_VEZ);
     setAtivo(e.target.value.trim() ? 0 : -1);
   };
 
@@ -242,6 +252,12 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
       role="listbox"
       aria-label={ariaLabel ?? placeholder}
       style={{ overflowY: 'auto', padding: '4px' }}
+      onScroll={(e) => {
+        const l = e.currentTarget;
+        if (mostradas < opcoes.length && l.scrollHeight - l.scrollTop - l.clientHeight < 200) {
+          setMostradas((n) => n + LINHAS_POR_VEZ);
+        }
+      }}
     >
       {opcoes.length === 0 && !onCriar && !carregando ? (
         <div
@@ -255,7 +271,7 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
           Nenhum resultado encontrado.
         </div>
       ) : (
-        opcoes.map((opt, i) => {
+        opcoes.slice(0, mostradas).map((opt, i) => {
           const escolhida = value === opt.value;
           return (
             <div

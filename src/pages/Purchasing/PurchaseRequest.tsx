@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -191,7 +192,7 @@ export const PurchaseRequest: React.FC = () => {
             0
           ) / pendentes.length;
         const mediaDias = mediaMs / (1000 * 3600 * 24);
-        return quantos(mediaDias.toFixed(1), 'dia', 'dias');
+        return quantos(decimal(mediaDias, 1), 'dia', 'dias');
       })(),
       icon: Clock,
       color: '#f59e0b',
@@ -603,7 +604,7 @@ export const PurchaseRequest: React.FC = () => {
       header: 'Solicitação / Código',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.titulo || 'SOLICITAÇÃO'}
           </span>
           <span
@@ -624,7 +625,7 @@ export const PurchaseRequest: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
+              color: 'hsl(var(--text-main))',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
@@ -680,7 +681,7 @@ export const PurchaseRequest: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '6px',
-              color: daysAgo > 3 ? '#ef4444' : '#475569',
+              color: daysAgo > 3 ? '#ef4444' : 'hsl(var(--text-muted))',
               fontWeight: 700,
               fontSize: '12px',
             }}

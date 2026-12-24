@@ -1,8 +1,10 @@
+import { decimal } from '../../../utils/format';
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { avisoDoBrinco, buscarAnimalPorBrinco } from '../../../lib/animalPorBrinco';
 
 type Dimensao = 'touro' | 'partida' | 'inseminador' | 'protocolo';
 const DIMENSOES: Array<{ id: Dimensao; rotulo: string }> = [
@@ -63,21 +65,17 @@ export const ConcepcaoPorPainel: React.FC<{ fazendaId?: string | null }> = ({ fa
     }
     setSalvando(true);
     try {
-      const { data: touro, error: e1 } = await supabase
-        .from('animais')
-        .select('id')
-        .eq('tenant_id', activeTenantId as string)
-        .eq('brinco', brinco)
-        .eq('sexo', 'M')
-        .is('deleted_at', null)
-        .limit(1)
-        .maybeSingle();
-      if (e1 || !touro) {
-        toast.error(`Touro com brinco ${brinco} não encontrado.`);
+      const touro = await buscarAnimalPorBrinco(brinco, {
+        tenantId: activeTenantId as string,
+        fazendaId,
+        sexo: 'M',
+      });
+      if (touro.tipo !== 'achado') {
+        toast.error(avisoDoBrinco(brinco, touro, 'Touro') as string);
         return;
       }
       const { error: e2 } = await rpc('andrologico_registrar', {
-        p_animal_id: (touro as { id: string }).id,
+        p_animal_id: touro.animal.id,
         p_data: exame.data,
         p_resultado: exame.resultado,
         p_veterinario: exame.vet || null,
@@ -144,7 +142,7 @@ export const ConcepcaoPorPainel: React.FC<{ fazendaId?: string | null }> = ({ fa
                     <td>{g.prenhas}</td>
                     <td>{g.vazias}</td>
                     <td>{g.sem_diagnostico}</td>
-                    <td>{g.taxa_pct == null ? '—' : `${g.taxa_pct.toFixed(1)}%`}</td>
+                    <td>{g.taxa_pct == null ? '—' : `${decimal(g.taxa_pct, 1)}%`}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,3 +1,4 @@
+import { mensagemErro } from '../../lib/mensagemErro';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -483,7 +484,7 @@ export const PurchaseOrder: React.FC = () => {
       toast.success('Ordem de compra excluída!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir ordem: ${err.message}`);
+      toast.error(`❌ Erro ao excluir ordem: ${mensagemErro(err)}`);
     },
   });
 
@@ -681,7 +682,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Pedido / Código',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             #{item.numero_pedido || item.id?.slice(0, 8)?.toUpperCase()}
           </span>
           <span
@@ -698,7 +699,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Parceiro',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.parceiros?.nome || 'N/A'}
           </span>
         </div>
@@ -714,7 +715,7 @@ export const PurchaseOrder: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
-            color: '#475569',
+            color: 'hsl(var(--text-muted))',
             fontWeight: 600,
             fontSize: '12px',
           }}
@@ -790,7 +791,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Condição Pagamento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
             {item.forma_pagamento || 'A Combinar'}
           </span>
           <span

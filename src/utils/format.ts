@@ -8,7 +8,7 @@ export const formatNumber = (
   decimals: number = 2
 ): string => {
   if (value === undefined || value === null || isNaN(Number(value))) {
-    return '0.00';
+    return '0,00';
   }
 
   const num = Number(value);
@@ -18,6 +18,17 @@ export const formatNumber = (
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
+};
+
+/**
+ * Número para a tela, com vírgula ("1,51"). Use no lugar de `toFixed`, que escreve com ponto e em
+ * pt-BR vira outra grandeza ("1.510" parece mil quinhentos e dez).
+ */
+export const decimal = (valor: number | string | undefined | null, casas = 2): string => {
+  const n = valor === null || valor === undefined || valor === '' ? NaN : Number(valor);
+  return Number.isFinite(n)
+    ? n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas })
+    : '—';
 };
 
 export const formatCurrency = (value: number | string | undefined | null): string => {
@@ -36,10 +47,10 @@ export const formatPercent = (
   decimals: number = 1
 ): string => {
   if (value === undefined || value === null || isNaN(Number(value))) {
-    return '0.0%';
+    return '0,0%';
   }
 
-  return `${Number(value).toFixed(decimals)}%`;
+  return `${decimal(Number(value), decimals)}%`;
 };
 
 export const maskCPFCNPJ = (value: string) => {
@@ -59,3 +70,7 @@ export const maskCPFCNPJ = (value: string) => {
     .replace(/\.(\d{3})(\d)/, '.$1/$2')
     .replace(/(\d{4})(\d)/, '$1-$2');
 };
+
+/** Quantidade ou peso como se escreve: "10.000", "312,5", sem zeros sobrando à direita. */
+export const quantia = (valor: number | string | undefined | null, casas = 3): string =>
+  Number(valor || 0).toLocaleString('pt-BR', { maximumFractionDigits: casas });

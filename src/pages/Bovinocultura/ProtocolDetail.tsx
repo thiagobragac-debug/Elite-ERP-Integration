@@ -23,6 +23,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import toast from 'react-hot-toast';
 import { ProtocolStepExecutor } from './components/ProtocolStepExecutor';
+import { avisoDoBrinco, buscarAnimalPorBrinco } from '../../lib/animalPorBrinco';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const fmtDate = (d?: string | null) =>
@@ -179,21 +180,23 @@ export const ProtocolDetail: React.FC = () => {
     if (!brinco) {
       return;
     }
-    const { data: achada } = await supabase
-      .from('animais')
-      .select('id')
-      .eq('tenant_id', activeTenantId!)
-      .eq('brinco', brinco)
-      .is('deleted_at', null)
-      .limit(1)
-      .maybeSingle();
-    if (!achada) {
-      toast.error(`Animal com brinco ${brinco} não encontrado.`);
+    const achada = await buscarAnimalPorBrinco(brinco, {
+      tenantId: activeTenantId!,
+      fazendaId: (protocolo as { fazenda_id?: string | null } | null | undefined)?.fazenda_id,
+      sexo: 'F',
+      soVivos: true,
+    }).catch(() => null);
+    if (achada?.tipo !== 'achado') {
+      toast.error(
+        achada
+          ? (avisoDoBrinco(brinco, achada, 'Matriz') as string)
+          : 'Não foi possível procurar o brinco. Confira a internet e tente de novo.'
+      );
       return;
     }
     await chamar(
       'protocolo_incluir_matriz',
-      { p_protocolo_id: id, p_animal_id: (achada as { id: string }).id },
+      { p_protocolo_id: id, p_animal_id: achada.animal.id },
       'Matriz incluída no protocolo.'
     );
   };

@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import React from 'react';
 import { X, Check, Scale, TrendingUp, Calendar, Target, History } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -27,17 +28,17 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
     { id: 'all', label: 'Todos os níveis', color: '#64748b' },
     {
       id: 'high',
-      label: `Alto ganho (≥ ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`,
+      label: `Alto ganho (≥ ${decimal(GMD_THRESHOLDS.high, 1)} kg/dia)`,
       color: '#10b981',
     },
     {
       id: 'medium',
-      label: `Médio (${GMD_THRESHOLDS.medium.toFixed(1)} – ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`,
+      label: `Médio (${decimal(GMD_THRESHOLDS.medium, 1)} – ${decimal(GMD_THRESHOLDS.high, 1)} kg/dia)`,
       color: '#f59e0b',
     },
     {
       id: 'low',
-      label: `Baixo ganho (< ${GMD_THRESHOLDS.medium.toFixed(1)} kg/dia)`,
+      label: `Baixo ganho (< ${decimal(GMD_THRESHOLDS.medium, 1)} kg/dia)`,
       color: '#ef4444',
     },
   ];
@@ -280,7 +281,7 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
                   marginBottom: '12px',
                 }}
               >
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Animais sem pesagem há
                 </span>
                 <span style={{ fontSize: '14px', fontWeight: 900, color: '#ef4444' }}>

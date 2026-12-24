@@ -2,32 +2,46 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { arquivosDoCodigo } from '../arquivosDoCodigo';
 
-/** Linhas de tela que escrevem número com ponto ("1.51 kg") em vez de vírgula. */
-const linhasComPonto = (texto: string) =>
-  texto
-    .split('\n')
-    .filter(
-      (l) =>
-        /toFixed\([1-9]\)/.test(l) &&
-        /\$\{|>\{|^\s+\{/.test(l) &&
-        !/replace\(|parseFloat|Number\(|csvContent|newWeight:/.test(l)
-    );
+/**
+ * `toFixed` escreve com ponto ("1.51 kg"). Na tela use `decimal()` de utils/format.
+ * Só fica de fora o que não é lido como texto: valor de campo de digitação, conta, comparação,
+ * célula numérica de planilha e o arquivo que a balança importa.
+ */
+const naoEhTexto =
+  /\.replace\('\.', ','\)|parseFloat\(|Number\((?:.*)toFixed\(\d\)\)|toFixed\(\d\) (?:===|!==)|csvContent|paraCampo\(/;
 
-const LIMITE = 87;
+const CAMPOS: Record<string, number> = {
+  'components/Forms/BatchFeedForm.tsx': 1,
+  'components/Forms/DietForm.tsx': 6,
+  'components/Forms/EntryInvoiceForm.tsx': 3,
+  'components/Forms/LotForm.tsx': 2,
+  'components/Forms/OutputInvoiceForm.tsx': 2,
+  'components/Forms/PastureForm.tsx': 2,
+  'components/Forms/PurchaseOrderForm.tsx': 2,
+  'components/Modals/BatchWeightModal.tsx': 2,
+  'components/Modals/RomaneioEmbarqueModal.tsx': 1,
+  'pages/Bovinocultura/components/NutritionSimulatorModal.tsx': 1,
+  'pages/Bovinocultura/PastureManagement.tsx': 1,
+  'pages/Finance/CreditoRural.tsx': 1,
+  'pages/Finance/Adiantamentos.tsx': 1,
+  'pages/Inicio/Inicio.tsx': 1,
+};
 const telas = arquivosDoCodigo('src').filter((a) => a.endsWith('.tsx') && !a.includes('.test.'));
 
 describe('número com vírgula na tela', () => {
-  it('as telas já corrigidas não voltam a escrever com ponto', () => {
-    const corrigidas = /(LotManagement|AnimalDetail|PastureAlerts|BatchWeightModal)\.tsx$/;
-    const erradas = telas
-      .filter((a) => corrigidas.test(a))
-      .flatMap((a) => linhasComPonto(readFileSync(a, 'utf8')).map((l) => `${a}: ${l.trim()}`));
+  it('nenhuma tela escreve número com ponto', () => {
+    const erradas = telas.flatMap((a) => {
+      const linhas = readFileSync(a, 'utf8').split(/\r?\n/);
+      const achadas = linhas.filter(
+        (l, i) =>
+          /toFixed\([1-9]\)/.test(l) &&
+          !naoEhTexto.test(l) &&
+          !/^\s*\.replace\('\.', ','\)/.test(linhas[i + 1] ?? '')
+      );
+      const nome = a.replace(/\\/g, '/').replace(/^.*?src\//, '');
+      return achadas.length > (CAMPOS[nome] ?? 0) ? achadas.map((l) => `${nome}: ${l.trim()}`) : [];
+    });
     expect(erradas).toEqual([]);
-  });
-
-  it('o que falta corrigir (Lote 14) só pode diminuir', () => {
-    const total = telas.reduce((n, a) => n + linhasComPonto(readFileSync(a, 'utf8')).length, 0);
-    expect(total).toBeLessThanOrEqual(LIMITE);
   });
 });
 

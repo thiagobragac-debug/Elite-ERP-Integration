@@ -92,7 +92,7 @@ export const Integracoes: React.FC = () => {
           />
           <button
             type="button"
-            className="tauze-btn"
+            className="glass-btn secondary"
             disabled={!nome.trim() || salvando}
             onClick={() => void criar()}
           >
@@ -106,7 +106,7 @@ export const Integracoes: React.FC = () => {
               <code style={{ wordBreak: 'break-all' }}>{novaChave}</code>
               <button
                 type="button"
-                className="tauze-btn"
+                className="glass-btn secondary"
                 onClick={() => {
                   void navigator.clipboard.writeText(novaChave);
                   toast.success('Chave copiada.');
@@ -143,7 +143,11 @@ export const Integracoes: React.FC = () => {
                   </small>
                 </span>
                 {!c.revogada_em && (
-                  <button type="button" className="tauze-btn" onClick={() => void revogar(c.id)}>
+                  <button
+                    type="button"
+                    className="glass-btn secondary"
+                    onClick={() => void revogar(c.id)}
+                  >
                     <Trash2 size={14} /> Revogar
                   </button>
                 )}

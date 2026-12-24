@@ -24,7 +24,8 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useAuth } from '../../contexts/AuthContext';
-import { hojeBrasilia } from '../../utils/date';
+import { hojeBrasilia, formatDateBR } from '../../utils/date';
+import { CampoNumero } from '../Form/CampoNumero';
 
 /* ─────────────────────────────────────────────
    Types
@@ -511,8 +512,9 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                       >
                         Qtd. Recebida (Cabeças) <span style={{ color: '#ef4444' }}>*</span>
                       </label>
-                      <input
-                        type="number"
+                      <CampoNumero
+                        casas={4}
+                        milharComPonto
                         className="tauze-input"
                         value={qtdRecebida}
                         min={1}
@@ -622,12 +624,10 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                       >
                         Peso Médio de Entrada (kg)
                       </label>
-                      <input
-                        type="number"
+                      <CampoNumero
                         className="tauze-input"
                         value={pesoMedio}
                         min={1}
-                        step={0.1}
                         onChange={(e) => setPesoMedio(e.target.value)}
                         placeholder="Ex: 280,5"
                         style={{ marginTop: 6 }}
@@ -858,7 +858,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                       { label: 'NF', value: lote.nf_numero || '---' },
                       {
                         label: 'Data de Recebimento',
-                        value: new Date(dataRecebimento).toLocaleDateString('pt-BR'),
+                        value: formatDateBR(dataRecebimento),
                       },
                       {
                         label: 'Animais a Vincular',

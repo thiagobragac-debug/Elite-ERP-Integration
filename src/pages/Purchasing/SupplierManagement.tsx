@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -248,7 +249,7 @@ export const SupplierManagement: React.FC = () => {
           },
           {
             label: 'Volume Procurement',
-            value: totalSpend > 0 ? `R$ ${(totalSpend / 1000).toFixed(1)}k` : '---',
+            value: totalSpend > 0 ? `R$ ${decimal(totalSpend / 1000, 1)}k` : '---',
             icon: TrendingUp,
             color: '#3b82f6',
             progress: totalSpend > 0 ? 100 : 0,
@@ -264,7 +265,7 @@ export const SupplierManagement: React.FC = () => {
               }
               const topSpend = Math.max(...processedSuppliers.map((s: any) => s.totalSpend));
               const pct = (topSpend / totalSpend) * 100;
-              return `${pct.toFixed(1)}%`;
+              return `${decimal(pct, 1)}%`;
             })(),
             icon: AlertCircle,
             color: '#f59e0b',
@@ -803,7 +804,7 @@ export const SupplierManagement: React.FC = () => {
       header: 'Fornecedor / Código',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
@@ -820,7 +821,7 @@ export const SupplierManagement: React.FC = () => {
       header: 'CNPJ / CPF',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.cnpj_cpf || 'Sem documento'}
           </span>
           <span
@@ -841,7 +842,7 @@ export const SupplierManagement: React.FC = () => {
       header: 'Categoria & Segmento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.categoria}
           </span>
           <span
@@ -890,7 +891,7 @@ export const SupplierManagement: React.FC = () => {
             style={{
               fontSize: '11px',
               fontWeight: 700,
-              color: '#475569',
+              color: 'hsl(var(--text-muted))',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',

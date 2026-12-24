@@ -41,6 +41,19 @@ describe('campos de seleção pelo teclado', () => {
     expect(onChange).toHaveBeenCalledWith('2');
   });
 
+  it('lista com milhares de opções desenha 100 por vez, mas a busca acha a última', () => {
+    const muitas = Array.from({ length: 1500 }, (_, i) => ({
+      value: String(i),
+      label: `Item ${i}`,
+    }));
+    render(<SearchableSelect value="" onChange={onChange} options={muitas} />);
+    const campo = screen.getByRole('combobox');
+    act(() => campo.focus());
+    expect(screen.getAllByRole('option').length).toBeLessThanOrEqual(100);
+    fireEvent.change(campo, { target: { value: 'Item 1499' } });
+    expect(marcada()).toBe('Item 1499');
+  });
+
   it('Tab sem ter mexido na lista só fecha', () => {
     render(<SearchableSelect value="1" onChange={onChange} options={options} />);
     fireEvent.focus(screen.getByRole('combobox'));

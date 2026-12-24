@@ -1,3 +1,4 @@
+import { AvisoRecebidosSemNota } from '../../components/AvisoRecebidosSemNota';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -7,7 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { avisoRetencao, resumoAbatimento } from '../Purchasing/utils/devolucao';
 import { hojeBrasilia } from '../../utils/date';
-import { montarItensRecebimento, type LinhaConferencia } from './recebimentoRegras';
+import { montarItensRecebimento, textoAReceber, type LinhaConferencia } from './recebimentoRegras';
 
 const STATUS: Record<string, string> = {
   PENDENTE: 'Aguardando nota',
@@ -98,7 +99,7 @@ export const RecebimentoCompras: React.FC = () => {
     setLinhas(
       (p?.itens || []).map((i: any) => ({
         produto_id: i.produto_id,
-        nome: `${i.nome} (pedido: ${Number(i.quantidade).toLocaleString('pt-BR')} ${i.embalagem_nome || i.unidade})`,
+        nome: `${i.nome} (${textoAReceber(i)})`,
         fator: Number(i.embalagem_fator) || 1,
         controla_lote: !!i.controla_lote,
         recebido: '',
@@ -185,6 +186,8 @@ export const RecebimentoCompras: React.FC = () => {
           direta no estoque.
         </p>
       </header>
+
+      <AvisoRecebidosSemNota fazendaId={activeFarm?.id} />
 
       {indisponivel && <p role="alert">O recebimento ainda não está disponível neste banco.</p>}
 

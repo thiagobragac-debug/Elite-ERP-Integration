@@ -5,7 +5,7 @@
  * As consultas do carrinho e da pesagem são as mesmas das telas (carrinhoCampo.ts, pesagemCampo.ts).
  */
 import { supabase } from './supabase';
-import { fetchAllRows } from '../utils/supabasePaging';
+import { lerTudo, fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
 import { listasFrotaCampo } from './listasFrotaCampo';
@@ -248,11 +248,15 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       supabase.from('profiles').select('id, full_name').eq('tenant_id', t)
     ),
     await baixar(ab, 'Fornecedores', chaveListaCampo('abastecimento_fornecedores', t), () =>
-      supabase
-        .from('parceiros')
-        .select('id, nome, fantasia, contato')
-        .eq('tenant_id', t)
-        .eq('is_supplier', true)
+      lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, contato')
+          .eq('tenant_id', t)
+          .eq('is_supplier', true)
+          .order('nome')
+          .order('id')
+      )
     )
   );
 

@@ -11,6 +11,8 @@ interface CampoNumeroProps extends Omit<
   casas?: number;
   /** Casas sempre mostradas (dinheiro: 2). */
   casasMinimas?: number;
+  /** Quantidade e preço unitário com 3 ou 4 casas: "10.000" é dez mil, não dez. */
+  milharComPonto?: boolean;
   /**
    * Recebe `e.target.value` como o `type="number"` entregava: "1500.5", ou "" se vazio ou ilegível.
    * Quem já usa Number()/parseFloat() no valor não muda nada.
@@ -23,7 +25,21 @@ interface CampoNumeroProps extends Omit<
  * navegador, apaga o que foi colado como "1.234,56" e muda de valor com a roda do mouse.
  */
 export const CampoNumero = forwardRef<HTMLInputElement, CampoNumeroProps>(
-  ({ value, casas = 2, casasMinimas = 0, onChange, onFocus, onBlur, onClick, ...props }, ref) => {
+  (
+    {
+      value,
+      casas = 2,
+      casasMinimas = 0,
+      milharComPonto = false,
+      onChange,
+      onFocus,
+      onBlur,
+      onClick,
+      ...props
+    },
+    ref
+  ) => {
+    const ler = (texto: string) => lerNumeroDigitado(texto, casas, casas >= 3 && !milharComPonto);
     // Enquanto a pessoa digita, o campo mostra o texto dela; fora disso, o valor formatado.
     const [edicao, setEdicao] = useState<{ texto: string; enviado: string } | null>(null);
     const [erro, setErro] = useState<string | null>(null);
@@ -43,7 +59,7 @@ export const CampoNumero = forwardRef<HTMLInputElement, CampoNumeroProps>(
     }
 
     const conferir = (texto: string): string | null => {
-      const n = lerNumeroDigitado(texto, casas);
+      const n = ler(texto);
       if (n === null) {
         return null;
       }
@@ -100,7 +116,7 @@ export const CampoNumero = forwardRef<HTMLInputElement, CampoNumeroProps>(
           onChange={(e) => {
             aSelecionar.current = false;
             const texto = e.target.value.replace(/[^\d.,\-R$\skg]/gi, '');
-            const n = lerNumeroDigitado(texto, casas);
+            const n = ler(texto);
             const enviado = n === null || Number.isNaN(n) ? '' : String(n);
             setEdicao({ texto, enviado });
             setErro(null);

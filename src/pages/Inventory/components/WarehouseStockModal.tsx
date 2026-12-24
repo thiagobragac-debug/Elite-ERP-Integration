@@ -123,7 +123,9 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
       header: 'Insumo',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '13px', fontWeight: 800, color: '#1e293b' }}>{item.nome}</span>
+          <span style={{ fontSize: '13px', fontWeight: 800, color: 'hsl(var(--text-main))' }}>
+            {item.nome}
+          </span>
           <span
             style={{
               fontSize: '10px',
@@ -140,7 +142,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
       header: 'Saldo',
       accessor: (item: any) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-          <span style={{ fontSize: '14px', fontWeight: 900, color: '#0f172a' }}>
+          <span style={{ fontSize: '14px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
             {Number(item.saldo).toLocaleString('pt-BR')}
           </span>
           <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>
@@ -152,7 +154,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
     {
       header: 'Custo Un.',
       accessor: (item: any) => (
-        <span style={{ fontSize: '13px', fontWeight: 700, color: '#475569' }}>
+        <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
           {item.custo_medio.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
         </span>
       ),
@@ -187,7 +189,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
         const d = new Date(item.created_at || new Date());
         return (
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontWeight: 700, color: '#1e293b', fontSize: '12px' }}>
+            <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))', fontSize: '12px' }}>
               {d.toLocaleDateString('pt-BR')}
             </span>
             <span style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 600 }}>
@@ -221,7 +223,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
     {
       header: 'Insumo',
       accessor: (item: any) => (
-        <span style={{ fontWeight: 700, color: '#334155', fontSize: '12px' }}>
+        <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))', fontSize: '12px' }}>
           {item.produtos?.nome || 'Item Desconhecido'}
         </span>
       ),

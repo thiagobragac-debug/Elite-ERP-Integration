@@ -1,3 +1,4 @@
+import '../../../components/Billing/cobranca.css';
 import React, { useEffect, useState } from 'react';
 import { Warehouse } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
@@ -13,10 +14,10 @@ import {
 // Os números e a regra do aviso vêm de fn_saas_uso_estoque; o bloqueio do novo cadastro é feito por gatilho no banco.
 
 const COR: Record<LinhaDeUso['situacao'], string> = {
-  ok: 'bg-emerald-500',
-  aviso: 'bg-amber-500',
-  cheio: 'bg-red-500',
-  ilimitado: 'bg-slate-400',
+  ok: '#059669',
+  aviso: '#d97706',
+  cheio: '#dc2626',
+  ilimitado: '#94a3b8',
 };
 
 export const UsoDoEstoqueCard: React.FC<{ tenantId: string }> = ({ tenantId }) => {
@@ -43,27 +44,24 @@ export const UsoDoEstoqueCard: React.FC<{ tenantId: string }> = ({ tenantId }) =
   const alerta = linhas.some((l) => l.situacao === 'aviso' || l.situacao === 'cheio');
 
   return (
-    <section
-      aria-label="Uso do Estoque no plano"
-      className="bg-surface border border-border rounded-2xl p-6 space-y-4"
-    >
-      <div className="flex items-center gap-3">
-        <Warehouse size={20} className="text-primary" aria-hidden />
+    <section aria-label="Uso do Estoque no plano" className="uso-plano">
+      <div className="uso-plano-topo">
+        <Warehouse size={20} aria-hidden />
         <div>
-          <h3 className="text-sm font-black text-text-main">Estoque no seu plano</h3>
-          <p className="text-xs text-text-muted">
+          <h3>Estoque no seu plano</h3>
+          <p>
             {alerta
               ? 'Você está perto do limite. O que já existe continua funcionando; só o novo cadastro é bloqueado.'
               : 'Quanto do seu plano você já usa.'}
           </p>
         </div>
       </div>
-      <ul className="space-y-3">
+      <ul>
         {linhas.map((l) => (
           <li key={l.chave}>
-            <div className="flex justify-between text-xs font-bold text-text-main mb-1">
+            <div className="uso-plano-linha">
               <span>{l.titulo}</span>
-              <span className="text-text-muted font-medium">{l.texto}</span>
+              <span>{l.texto}</span>
             </div>
             {l.situacao !== 'ilimitado' && (
               <div
@@ -72,12 +70,9 @@ export const UsoDoEstoqueCard: React.FC<{ tenantId: string }> = ({ tenantId }) =
                 aria-valuenow={l.percentual}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                className="h-2 rounded-full bg-border overflow-hidden"
+                className="uso-plano-barra"
               >
-                <div
-                  className={`h-full ${COR[l.situacao]}`}
-                  style={{ width: `${l.percentual}%` }}
-                />
+                <div style={{ width: `${l.percentual}%`, background: COR[l.situacao] }} />
               </div>
             )}
           </li>

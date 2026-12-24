@@ -5,6 +5,7 @@ import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { traduzirErroFinanceiro, type TipoTitulo } from '../titulos';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface Lote {
   id: string;
@@ -251,12 +252,11 @@ export const RatearLotesPanel: React.FC<{
                   base {baseSug[l.id].toLocaleString('pt-BR')}
                 </span>
               )}
-              <input
+              <CampoNumero
+                casas={3}
                 className="tauze-input"
-                type="number"
                 min="0"
                 max="100"
-                step="0.001"
                 style={{ width: 100, textAlign: 'right' }}
                 value={pct[l.id] ?? ''}
                 placeholder="0"

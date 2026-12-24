@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { hojeMaisDiasBrasilia } from '../../../../utils/date';
+import { CampoMoeda } from '../../../../components/Form/CampoNumero';
 
 interface ChargeModalProps {
   isOpen: boolean;
@@ -270,10 +271,9 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     <label style={labelStyle}>
                       <DollarSign size={12} /> Valor (R$) *
                     </label>
-                    <input
-                      type="number"
+                    <CampoMoeda
+                      className=""
                       min="0"
-                      step="0.01"
                       placeholder="0,00"
                       value={form.amount}
                       onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}

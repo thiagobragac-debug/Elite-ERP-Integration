@@ -1,3 +1,5 @@
+import { lerTudo } from '../../utils/supabasePaging';
+import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import React, { useState, useEffect } from 'react';
@@ -433,13 +435,16 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   };
 
   const fetchSuppliers = async () => {
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome, produtor_rural, tipo_pessoa')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .eq('status', 'ATIVO')
-      .order('nome');
+    const { data } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome, produtor_rural, tipo_pessoa')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .eq('status', 'ATIVO')
+        .order('nome')
+        .order('id')
+    );
     if (data) {
       setSuppliers(data);
     }
@@ -1046,7 +1051,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         Math.abs(totalNota - esperado) > 0.05 &&
         !(await confirm({
           title: 'Total não confere',
-          description: `O total da nota (R$ ${totalNota.toFixed(2)}) não fecha com os itens (R$ ${esperado.toFixed(2)}). Lançar assim mesmo?`,
+          description: `O total da nota (R$ ${decimal(totalNota, 2)}) não fecha com os itens (R$ ${decimal(esperado, 2)}). Lançar assim mesmo?`,
           confirmText: 'Lançar',
           cancelText: 'Revisar',
         }))
@@ -2285,7 +2290,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     type="text"
                     readOnly
                     disabled
-                    value={totalWithholdings.toFixed(2)}
+                    value={decimal(totalWithholdings, 2)}
                     style={{
                       paddingLeft: '32px',
                       color: '#ef4444',
@@ -2409,9 +2414,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   <label className="tauze-label">
                     <Hash size={14} /> Parcelas
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={0}
                     className="tauze-input"
-                    type="number"
                     min="1"
                     max="48"
                     value={formData.installments}

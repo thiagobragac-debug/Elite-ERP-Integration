@@ -131,18 +131,22 @@ export const AjudaPanel: React.FC<{ aberto: boolean; onFechar: () => void }> = (
 
         <div style={{ display: 'grid', gap: 8 }}>
           {whatsapp && (
-            <a className="tauze-btn" href={whatsapp} target="_blank" rel="noreferrer">
+            <a className="glass-btn secondary" href={whatsapp} target="_blank" rel="noreferrer">
               <MessageCircle size={14} /> Falar no WhatsApp
             </a>
           )}
           <a
-            className="tauze-btn"
+            className="glass-btn secondary"
             href={`mailto:${email}?subject=${encodeURIComponent('Suporte Tauze')}&body=${encodeURIComponent(mensagem)}`}
           >
             <Mail size={14} /> Enviar e-mail
           </a>
           {can('admin_config', 'write') && (
-            <button type="button" className="tauze-btn" onClick={() => void reabrirPassos()}>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              onClick={() => void reabrirPassos()}
+            >
               <Rocket size={14} /> Ver os primeiros passos de novo
             </button>
           )}

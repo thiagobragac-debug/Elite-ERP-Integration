@@ -9,7 +9,7 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
-import { chunk } from '../../../utils/supabasePaging';
+import { lerTudo, chunk } from '../../../utils/supabasePaging';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { formatDateBR } from '../../../utils/date';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
@@ -21,6 +21,7 @@ import {
   type DadosIA,
 } from '../../../utils/estoqueRepro';
 import { exigirBaixaDeEstoqueNoServidor, useEstoqueRepro } from './useEstoqueRepro';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ProtocolStepExecutorProps {
   isOpen: boolean;
@@ -174,13 +175,15 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     queryKey: ['protocolo_exec_produtos', activeTenantId],
     enabled: !!activeTenantId && isOpen && isFarmaco,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select('id, nome, is_storable')
-        .eq('tenant_id', activeTenantId!)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(1000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome, is_storable')
+          .eq('tenant_id', activeTenantId!)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -774,8 +777,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                   >
                     Restantes vazias
                   </button>
-                  <input
-                    type="number"
+                  <CampoNumero
+                    casas={0}
                     min={25}
                     max={300}
                     className="tauze-input"
@@ -1074,8 +1077,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     {isDiag && !isPulado && (
                       <>
                         {diagDe(pa.animal_id).resultado === 'Prenha' && (
-                          <input
-                            type="number"
+                          <CampoNumero
+                            casas={0}
                             min={25}
                             max={300}
                             className="form-input"

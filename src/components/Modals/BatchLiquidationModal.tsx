@@ -291,7 +291,7 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
                 return enc.total > 0 ? (
                   <button
                     type="button"
-                    className="btn-secondary"
+                    className="glass-btn secondary"
                     style={{ alignSelf: 'flex-start', marginBottom: 6 }}
                     title={concordar(
                       `Multa 2% (${brl(enc.multa)}) + juros 1% a.m. pro rata (${brl(enc.juros)}), ${enc.dias} dia(s) de atraso`

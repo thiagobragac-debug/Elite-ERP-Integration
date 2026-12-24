@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   calcularIndiceSazonal,
@@ -255,7 +256,7 @@ export const MarketSeasonality: React.FC = () => {
     },
     {
       label: `Variação no mesmo período (${latestYear} × ${prevYear || '—'})`,
-      value: yoyChange !== null ? `${yoyChange >= 0 ? '+' : ''}${yoyChange.toFixed(1)}%` : '—',
+      value: yoyChange !== null ? `${yoyChange >= 0 ? '+' : ''}${decimal(yoyChange, 1)}%` : '—',
       icon: Activity,
       color: yoyChange !== null ? (yoyChange >= 0 ? '#10b981' : '#ef4444') : '#f59e0b',
       progress: yoyChange !== null ? Math.min(Math.abs(yoyChange) * 5, 100) : 0,
@@ -594,7 +595,11 @@ export const MarketSeasonality: React.FC = () => {
                   ))}
                 </tbody>
               </table>
-              <button className="btn-secondary" style={{ marginTop: 12 }} onClick={exportarIndice}>
+              <button
+                className="glass-btn secondary"
+                style={{ marginTop: 12 }}
+                onClick={exportarIndice}
+              >
                 Exportar índice (CSV)
               </button>
               <label

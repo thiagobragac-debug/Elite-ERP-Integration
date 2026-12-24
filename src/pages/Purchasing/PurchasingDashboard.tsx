@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React from 'react';
 import {
   TrendingDown,
@@ -133,7 +134,7 @@ export const PurchasingDashboard: React.FC = () => {
         {
           label: 'Agilidade de Fluxo',
           value:
-            sla === null ? '---' : sla < 48 ? `${sla.toFixed(0)} h` : `${(sla / 24).toFixed(1)} d`,
+            sla === null ? '---' : sla < 48 ? `${sla.toFixed(0)} h` : `${decimal(sla / 24, 1)} d`,
           icon: Clock,
           color: '#f59e0b',
           progress: 0,
@@ -421,7 +422,7 @@ export const PurchasingDashboard: React.FC = () => {
                 <div key={idx} className="bar-item">
                   <div className="bar-header">
                     <span className="name">{sup.name}</span>
-                    <span className="val">R$ {(sup.value / 1000).toFixed(1)}k</span>
+                    <span className="val">R$ {decimal(sup.value / 1000, 1)}k</span>
                   </div>
                   <div className="bar-track">
                     <motion.div

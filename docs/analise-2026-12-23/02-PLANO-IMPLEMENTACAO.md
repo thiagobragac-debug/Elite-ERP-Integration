@@ -276,6 +276,21 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 Um módulo por sessão, só depois dos lotes 1 a 13. Listar com `grep -n "P2" docs/analise-2026-12-23/levantamento/<arquivo>.md`. Prioridade: REB-06, REB-10, CONF-04, CPG-02, ROM-03, ROM-05, FIN-08, EST-04, EST-05, VEN-02 e MER-02.
 
+> **Situação em 24/12/2026: feito no código; nada aplicado no banco real.** São 16 mudanças de banco novas (`20270504100000` a `20270504250000`), ensaiadas com tudo desfeito. `130000` exige `20270429100000` e `220000` exige `20270502300000`.
+>
+> Feito: os 11 prioritários, UX-21, os números com ponto no lugar da vírgula, os P2 e P3 listados nos cabeçalhos das migrations, e os achados da conferência geral (abaixo).
+>
+> **Publicar junto:** as funções `tenant-export` e `admin-invite-user` vão depois das migrations. Exportar todos os dados passa a ser só de administrador (antes o perfil Financeiro conseguia).
+>
+> **Decisão do dono, sem mudança:** a chave `restringir_telas_no_servidor` continua desligada.
+>
+> **Não feito, com motivo:**
+>
+> - FIN-13 (juros da prorrogação como despesa financeira) e FIN-14 (conta bancária ligada só à empresa não é restrita por fazenda): dependem de decisão do dono.
+> - REP-06, REP-07, REB-07, REB-12, ROM-02, ROM-04, CMP-06, PAS-04, NUT-03 e FRO-18, 21, 22, 23, 25, 27, 28, 29, 32, 36 e 37: são melhorias de uso, não erro de conta; ficam para depois da publicação.
+> - Leitura ainda aberta dentro da mesma empresa: fatura do Tauze, custo dos produtos, permissões dos perfis em `profiles_view` e fretes. Ninguém de fora vê.
+> - Consultas repetidas ao abrir o sistema (`saas_invoices` 3 vezes, `tenant_security_settings` 5 vezes).
+
 ---
 
 ## Rotina de conferência (combinada em 23/12/2026)
@@ -311,6 +326,7 @@ São duas conferências diferentes, e as duas são obrigatórias. Só a lista fi
 | 24/12/2026 | 11   | Quem recebe o relatório sem ter o sistema (banco, contador, fiscal, sócio) e conta quase vazia | 0      | 10           | 2           |
 | 24/12/2026 | 12   | Visitante fora do comum: sem JavaScript, 320 px, letra dobrada, teclado, sessão vencida        | 0      | 1            | 10          |
 | 24/12/2026 | 13   | Aparelho difícil: Wi-Fi sem internet, celular deitado, 320 px, letra dobrada, tela parada      | 0      | 3            | 5           |
+| 24/12/2026 | 14   | Geral: hora de pagar e tema escuro, acesso limitado, ano inteiro da fazenda, dados esquisitos  | 0      | 27           | 18          |
 
 **Achados da rodada do Lote 6**
 
@@ -375,7 +391,7 @@ Conferido nas telas em 24/12/2026, com gravação real no tenant ZZ: entrada de 
 
 Não testado: dois usuários ao mesmo tempo no mesmo registro, volume, e o aviso de entrega que não converte na tela do contrato (o plano do tenant ZZ não inclui contratos; a conta por trás tem teste automático).
 
-Observação para decidir no Lote 14: fora da Bovinocultura, o servidor confere só o módulo do plano, não a tela. Um cliente do Plano Cria não abre Contratos, mas consegue gravar um pela API. Na Bovinocultura já existe a chave `restringir_telas_no_servidor`, desligada de propósito.
+Observação para decidir no Lote 14: fora da Bovinocultura, o servidor confere só o módulo do plano, não a tela. Um cliente do Plano Cria não abre Contratos, mas consegue gravar um pela API. Na Bovinocultura já existe a chave `restringir_telas_no_servidor`, desligada de propósito. **Decidido no Lote 14:** continua desligada até o dono escolher ligar.
 
 **Achados da rodada do Lote 9**
 
@@ -502,6 +518,21 @@ Leves, corrigidos:
 3. "19 animalis", "Salvar 1 Pesagens" e data 2026-12-24 nas mensagens de pesagem.
 4. "ZZ FAZENDA - null" na escolha da empresa da conta bancária.
 5. A busca rápida não achava "morreu", "vacina" nem "parto".
+
+**Achados da rodada do Lote 14 (conferência geral)**
+
+Quatro ângulos novos: cliente na hora de pagar e tema escuro; funcionário com acesso limitado; um ano inteiro de fazenda; dados esquisitos. Nada do que já tinha sido corrigido voltou. Os achados são defeitos antigos, em lugares que ninguém tinha olhado.
+
+Graves, corrigidos com trava:
+
+1. **Pagamento e tema escuro (5):** telas de cobrança e bloqueio sem estilo; botões do convite invisíveis; datas um dia antes em 8 telas (`dataSemFuso`); texto ilegível no tema escuro em mais de 120 pontos (`corDoTema`); pedido já faturado podia ser reduzido.
+2. **Acesso (7):** perfil limitado conseguia conceder mais do que tem, alterar custo, ler ou gravar fora das suas fazendas, e quem saiu da empresa ainda era aceito em parte das consultas. Cenário `cenario_lote14_acesso_limitado`: 22 conferências.
+3. **Ano inteiro (7):** venda contava o ganho duas vezes no resultado econômico; carência conferida na data de hoje, não na do embarque; sêmen sumia do custo quando havia hormônio; devolução ao fornecedor distorcia a posição de estoque; mês fechado só na origem não travava a transferência; embarque antes do último registro; estadia no lote contada desde a compra. Cenário `cenario_lote14_ano_da_fazenda`: 15 conferências.
+4. **Dados esquisitos (8):** "10.000" lido como 10 em cerca de 300 campos (`campoDeNumero`); a sessão de curral não deixava digitar peso nem manejo; brinco reaproveitado levava ao animal vendido, no curral, na mãe, no pai e na matriz (`animalPorBrinco`); "0.500" virava 500 no saldo inicial e na importação; polegada (14") engolia linhas da planilha; limite "5.000" virava 5.
+
+Leves, corrigidos (18): setas enganosas na assinatura, vencimento "15/01/27" em 1927, link quebrado da desmama, busca com vírgula, nomes repetidos no saldo inicial, números crus com ponto, nome longo estourando o painel de estoque, etiqueta da máquina sem "&", e outros.
+
+**Regra nova para ensaiar no banco:** um ensaio por vez, nunca junto com a abertura das telas, sempre com `BEGIN` e `ROLLBACK` e conferindo antes se há cliente ativo. Quem explora em paralelo usa pasta própria: nesta rodada um ensaio rodou uma vez sem essa conferência, porque dois scripts dividiam a mesma pasta. Conferido depois: nada ficou gravado.
 
 ## Ordem e paralelismo
 

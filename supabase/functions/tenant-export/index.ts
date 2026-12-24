@@ -96,7 +96,22 @@ serve(async (req) => {
       return negado;
     }
 
+    // O arquivo leva todas as tabelas de todas as fazendas: só administrador baixa (perfil de cobrança não basta).
     const supabase = clienteServico();
+    const quem = await usuarioDaRequisicao(req);
+    const { data: cadastro } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', quem?.id ?? '00000000-0000-0000-0000-000000000000')
+      .maybeSingle();
+    if (
+      !['ADMIN', 'ADMINISTRADOR', 'SAAS_ADMIN'].includes(String(cadastro?.role ?? '').toUpperCase())
+    ) {
+      return respostaJson(
+        { error: 'Apenas um administrador da conta pode baixar todos os dados.' },
+        403
+      );
+    }
     const { data: empresa } = await supabase
       .from('tenants')
       .select('id, nome, document, email, plano, status, valid_until, created_at')
@@ -263,7 +278,7 @@ serve(async (req) => {
     }
 
     const linhasTotal = resumo.reduce((s, t) => s + t.linhas, 0);
-    const usuario = await usuarioDaRequisicao(req);
+    const usuario = quem;
     await supabase
       .from('audit_logs')
       .insert([

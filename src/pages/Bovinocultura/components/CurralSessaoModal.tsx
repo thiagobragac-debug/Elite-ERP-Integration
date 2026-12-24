@@ -21,6 +21,14 @@ import {
   type ManejoDaSessao,
 } from './curralSessao';
 import { hojeBrasilia } from '../../../utils/date';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { escolherPorBrinco, filtroDoBrinco } from '../../../lib/animalPorBrinco';
+
+type AchadoNoCurral = AnimalLido & {
+  status?: string | null;
+  sexo?: string | null;
+  lotes?: { nome?: string } | null;
+};
 
 interface Props {
   isOpen: boolean;
@@ -69,6 +77,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
   const [leitura, setLeitura] = useState('');
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [opcoes, setOpcoes] = useState<AchadoNoCurral[]>([]);
   const campo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -79,6 +88,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
     setLidos([]);
     setManejos([novoManejo()]);
     setAviso(null);
+    setOpcoes([]);
     // LIVE-43: só produtos de categorias da Sanidade (ração e milho não são produto sanitário).
     buscarProdutosDoCarrinho(activeTenantId, 'bovinocultura_sanidade', 'movement').then(
       ({ data: rows }) =>
@@ -99,32 +109,52 @@ export const CurralSessaoModal: React.FC<Props> = ({
   const ler = async () => {
     const codigo = normalizaLeitura(leitura);
     setLeitura('');
+    setOpcoes([]);
     if (!codigo) {
       return;
     }
     let q = supabase
       .from('animais')
-      .select('id, brinco, categoria, peso_atual, fazenda_id, status, lotes(nome)')
+      .select('id, brinco, sexo, categoria, peso_atual, fazenda_id, status, lotes(nome)')
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
-      .or(`brinco.eq.${codigo},brinco_eletronico.eq.${codigo}`);
+      .or(filtroDoBrinco(codigo));
     if (activeFarmId) {
       q = q.eq('fazenda_id', activeFarmId);
     }
-    const { data: achados, error } = await q.limit(2);
-    const a = (achados ?? [])[0] as
-      | (AnimalLido & { status?: string; lotes?: { nome?: string } | null })
-      | undefined;
+    const { data: achados, error } = await q.limit(20);
     if (error) {
       setAviso({ texto: `Erro ao buscar o brinco ${codigo}: ${error.message}`, erro: true });
       volta();
       return;
     }
-    if (!a) {
+    const achado = escolherPorBrinco((achados ?? []) as unknown as AchadoNoCurral[], {
+      fazendaId: activeFarmId,
+    });
+    if (achado.tipo === 'nenhum') {
       setAviso({ texto: `Brinco ${codigo} não encontrado.`, erro: true });
       volta();
       return;
     }
+    if (achado.tipo === 'ambiguo') {
+      const vivos = ((achados ?? []) as unknown as AchadoNoCurral[]).filter(
+        (x) => !STATUS_SEM_PESAGEM.includes(String(x.status ?? ''))
+      );
+      setOpcoes(vivos);
+      setAviso({
+        texto: vivos.length
+          ? `Há ${vivos.length} animais com o brinco ${codigo}. Toque no que está no tronco.`
+          : `Brinco ${codigo}: só há animais que já saíram do rebanho.`,
+        erro: true,
+      });
+      volta();
+      return;
+    }
+    incluir(achado.animal);
+  };
+
+  const incluir = (a: AchadoNoCurral) => {
+    setOpcoes([]);
     if (STATUS_SEM_PESAGEM.includes(String(a.status ?? ''))) {
       setAviso({
         texto:
@@ -325,7 +355,12 @@ export const CurralSessaoModal: React.FC<Props> = ({
               void ler();
             }
           }}
-          onBlur={volta}
+          // volta sozinho para a próxima leitura, menos quando a pessoa foi para outro campo
+          onBlur={(e) => {
+            if (!e.relatedTarget) {
+              volta();
+            }
+          }}
           aria-label="Leitura do brinco"
           style={{ minHeight: 56, fontSize: 18, fontWeight: 800 }}
         />
@@ -339,6 +374,13 @@ export const CurralSessaoModal: React.FC<Props> = ({
           </div>
         )}
 
+        {opcoes.map((o) => (
+          <button key={o.id} type="button" onClick={() => incluir(o)} style={botao}>
+            #{o.brinco} · {o.categoria || (o.sexo === 'F' ? 'Fêmea' : 'Macho')} · lote{' '}
+            {o.lotes?.nome || '—'} · {o.peso_atual ?? '—'} kg
+          </button>
+        ))}
+
         {ultimo && (
           <div style={{ border: '1px solid hsl(var(--border))', borderRadius: 10, padding: 10 }}>
             <div style={{ fontWeight: 800, fontSize: 16 }}>#{ultimo.brinco}</div>
@@ -346,11 +388,17 @@ export const CurralSessaoModal: React.FC<Props> = ({
               {ultimo.categoria || '—'} · lote {ultimo.lote || '—'} · último peso{' '}
               {ultimo.peso_atual ?? '—'} kg
             </div>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              step="0.1"
               placeholder="Peso agora (kg), opcional"
+              aria-label="Peso agora"
+              onKeyDown={(e) => {
+                // Enter volta para a leitura; sem isto encerrava a sessão no meio
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  volta();
+                }
+              }}
               value={ultimo.peso ?? ''}
               onChange={(e) =>
                 setLidos(

@@ -184,6 +184,17 @@ export async function registrarMovimentacoes(payloads: any[]) {
     docs.set(k, [...(docs.get(k) || []), p]);
   });
 
+  // EST-04: mais de um destino é um lançamento só — ou grava tudo, ou não grava nada.
+  if (docs.size + (diretos.length > 0 ? 1 : 0) > 1) {
+    const { data, error } = await supabase.rpc('registrar_lancamento_estoque', {
+      p_payloads: payloads,
+    });
+    if (error || !data?.success) {
+      throw error || new Error(data?.error || 'Erro ao registrar a movimentação');
+    }
+    return (data.itens || []) as any[];
+  }
+
   let itens: any[] = [];
   if (diretos.length > 0) {
     const { data, error } = await supabase.rpc('registrar_movimentacoes_estoque', {

@@ -44,7 +44,7 @@ export const CartaoDeUso: React.FC<{
               ? `${pct}% do limite: perto de acabar`
               : `${pct}% do limite`
       }
-      trend="up"
+      trend={pct >= 90 ? 'down' : 'neutral'}
       icon={icon}
       color={pct >= 90 ? '#ef4444' : '#10b981'}
       periodLabel="Limite do plano"

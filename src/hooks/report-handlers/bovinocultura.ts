@@ -3091,6 +3091,7 @@ export const pesagens: ReportHandler = async (
     if (daysSince > 0) {
       const cutoff = new Date(Date.now() - daysSince * 86400000);
       const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+      // quem nunca foi pesado não tem linha aqui: a lista é de pesagens (o "nunca pesado" sai no relatório do rebanho)
       listQuery = listQuery.lte('animais.data_ultima_pesagem', cutoffStr);
     }
 

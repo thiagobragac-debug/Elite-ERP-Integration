@@ -51,6 +51,7 @@ import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { salvarLoteReprodutivo } from '../../lib/reproducaoLote';
 import { exigirBaixaDeEstoqueNoServidor } from './components/useEstoqueRepro';
 import { abrirInvestigacaoDeAborto, contarAbortosRecentes } from '../../lib/abortoSanitario';
+import { avisoDoBrinco, buscarAnimalPorBrinco } from '../../lib/animalPorBrinco';
 
 interface ReproductionRecord {
   id: string;
@@ -456,6 +457,7 @@ export const ReproductionManagement: React.FC = () => {
           tipo_evento: d.tipo_evento,
           data_evento: d.data_evento,
           resultado,
+          protocolo_nome: d.tipo_evento === 'IATF' ? d.resultado || null : null,
           status: d.status,
           tecnico: d.tecnico || null,
           touro: d.touro || null,
@@ -768,18 +770,18 @@ export const ReproductionManagement: React.FC = () => {
 
   // BOV-B-19: a desmama se corrige na ficha do bezerro, não no evento da mãe.
   const corrigirDesmama = async (item: any) => {
-    const { data } = await supabase
-      .from('animais')
-      .select('id')
-      .eq('tenant_id', activeTenantId as string)
-      .eq('brinco', item.id_cria)
-      .is('deleted_at', null)
-      .limit(1)
-      .maybeSingle();
-    if (data?.id) {
-      navigate(`/animal/${data.id}`);
+    const r = await buscarAnimalPorBrinco(String(item.id_cria ?? ''), {
+      tenantId: activeTenantId as string,
+      fazendaId: item.fazenda_id || activeFarmId,
+    }).catch(() => null);
+    if (r?.tipo === 'achado') {
+      navigate(`/bovinocultura/animal/${r.animal.id}`);
     } else {
-      toast.error(`Bezerro ${item.id_cria} não encontrado no cadastro.`);
+      toast.error(
+        r
+          ? (avisoDoBrinco(item.id_cria, r, 'Bezerro') as string)
+          : 'Não foi possível procurar o brinco. Confira a internet e tente de novo.'
+      );
     }
   };
 
@@ -818,7 +820,7 @@ export const ReproductionManagement: React.FC = () => {
               justifyContent: 'space-between',
               fontSize: '10px',
               fontWeight: 800,
-              color: item.atrasada ? '#ef4444' : '#475569',
+              color: item.atrasada ? '#ef4444' : 'hsl(var(--text-muted))',
             }}
           >
             <span>{prev ? `Parto: ${prev}` : 'Sem previsão'}</span>
@@ -900,7 +902,7 @@ export const ReproductionManagement: React.FC = () => {
       header: 'Matriz / Brinco',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             #{item.animais?.brinco || 'N/A'}
           </span>
           <span
@@ -937,7 +939,7 @@ export const ReproductionManagement: React.FC = () => {
             ) : (
               <Thermometer size={14} color="#3b82f6" />
             )}
-            <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
               {item.tipo_evento}
             </span>
             {item.metodo_cobertura && (
@@ -955,7 +957,7 @@ export const ReproductionManagement: React.FC = () => {
               style={{
                 fontSize: '9px',
                 fontWeight: 800,
-                color: '#475569',
+                color: 'hsl(var(--text-muted))',
               }}
             >
               Touro: {item.touro}

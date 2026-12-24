@@ -1,3 +1,4 @@
+import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -818,7 +819,7 @@ export const AnimalManagement: React.FC = () => {
         const pesoAtual = Number(
           item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
         );
-        const arrobas = pesoAtual > 0 ? (pesoAtual / 30).toFixed(2) : 'Sem pesagem';
+        const arrobas = pesoAtual > 0 ? Number((pesoAtual / 30).toFixed(2)) : 'Sem pesagem';
         const idadeMeses = Number(
           item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
         );
@@ -835,7 +836,7 @@ export const AnimalManagement: React.FC = () => {
           Idade: item.data_nascimento ? `${idadeMeses} meses` : 'N/I',
           Peso_Atual_kg: pesoAtual > 0 ? pesoAtual : 'Sem pesagem',
           Arrobas_30kg: arrobas,
-          GMD_kg_dia: item.gmd_dias ? gmd.toFixed(3) : 'Sem base',
+          GMD_kg_dia: item.gmd_dias ? Number(gmd.toFixed(3)) : 'Sem base',
           GMD_periodo: item.gmd_dias
             ? `${String(item.gmd_data_ini).slice(0, 10)} a ${String(item.gmd_data_fim).slice(0, 10)} (${quantos(item.gmd_dias, 'dia', 'dias')})`
             : '',
@@ -1202,13 +1203,13 @@ export const AnimalManagement: React.FC = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                color: semPesagem ? '#94a3b8' : '#1e293b',
+                color: semPesagem ? '#94a3b8' : 'hsl(var(--text-main))',
                 fontWeight: semPesagem ? 500 : 800,
                 fontStyle: semPesagem ? 'italic' : 'normal',
               }}
             >
               <Scale size={14} color={semPesagem ? '#cbd5e1' : '#6366f1'} />
-              <span>{semPesagem ? 'Sem pesagem' : `${weight} kg`}</span>
+              <span>{semPesagem ? 'Sem pesagem' : `${quantia(weight)} kg`}</span>
             </div>
           );
         },
@@ -1236,14 +1237,14 @@ export const AnimalManagement: React.FC = () => {
                 }}
               >
                 {gain >= 0 ? '+' : ''}
-                {gain.toFixed(1)} kg
+                {decimal(gain, 1)} kg
               </span>
               <span
                 style={{ fontSize: '9px', color: '#64748b' }}
                 title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
               >
                 {item.gmd_dias
-                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${gmd.toFixed(2)}kg/d`
+                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${decimal(gmd, 2)}kg/d`
                   : 'GMD: sem base'}
               </span>
             </div>
@@ -1884,8 +1885,8 @@ export const AnimalManagement: React.FC = () => {
                     const weightGain = a.computed_gain || a.computedGain || 0;
                     const performanceText =
                       weightGain >= 0
-                        ? `+${weightGain.toFixed(1)} kg`
-                        : `${weightGain.toFixed(1)} kg`;
+                        ? `+${decimal(weightGain, 1)} kg`
+                        : `${decimal(weightGain, 1)} kg`;
                     const isPositiveGain = weightGain >= 0;
 
                     const projecaoCard = projecaoAbate(a, pesoBoiGordo);
@@ -2138,7 +2139,7 @@ export const AnimalManagement: React.FC = () => {
                                   fontStyle: semPesagemCard ? 'italic' : 'normal',
                                 }}
                               >
-                                {semPesagemCard ? 'Sem pesagem' : `${currentWeight} kg`}
+                                {semPesagemCard ? 'Sem pesagem' : `${quantia(currentWeight)} kg`}
                               </span>
                             </div>
                             <div
@@ -2327,7 +2328,7 @@ export const AnimalManagement: React.FC = () => {
                         style={{
                           fontSize: '12px',
                           fontWeight: 700,
-                          color: '#1e293b',
+                          color: 'hsl(var(--text-main))',
                           marginTop: '4px',
                         }}
                       >

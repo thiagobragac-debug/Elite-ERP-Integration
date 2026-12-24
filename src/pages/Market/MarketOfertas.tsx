@@ -32,6 +32,7 @@ import {
   hojeISO,
   lerNumeroBR,
 } from '../../lib/marketIndicators';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 interface OfertaRow extends OfertaHistorico {
   id: string;
@@ -525,7 +526,7 @@ export const MarketOfertas: React.FC = () => {
           {podeCriar && fretePadrao?.disponivel && (
             <button
               type="button"
-              className="btn-secondary"
+              className="glass-btn secondary"
               style={{ alignSelf: 'flex-end' }}
               disabled={salvarFrete.isPending}
               onClick={() => salvarFrete.mutate()}
@@ -658,9 +659,10 @@ export const MarketOfertas: React.FC = () => {
           </label>
           <label style={campo}>
             Prazo (dias)
-            <input
+            <CampoNumero
+              casas={0}
+              className=""
               style={entrada}
-              type="number"
               min={0}
               max={365}
               value={prazo}
@@ -679,9 +681,9 @@ export const MarketOfertas: React.FC = () => {
           </label>
           <label style={campo}>
             Escala de abate (dias de espera)
-            <input
+            <CampoNumero
+              className=""
               style={entrada}
-              type="number"
               min={0}
               max={180}
               placeholder="Opcional"
@@ -718,7 +720,7 @@ export const MarketOfertas: React.FC = () => {
           </label>
           <button
             type="submit"
-            className="btn-primary"
+            className="primary-btn"
             disabled={salvar.isPending}
             style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
           >
@@ -728,7 +730,7 @@ export const MarketOfertas: React.FC = () => {
           {editandoId && (
             <button
               type="button"
-              className="btn-secondary"
+              className="glass-btn secondary"
               onClick={limparForm}
               style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}
             >

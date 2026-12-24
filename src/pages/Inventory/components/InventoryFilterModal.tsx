@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../../../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { useTenant } from '../../../contexts/TenantContext';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface InventoryFilterModalProps {
   isOpen: boolean;
@@ -240,8 +241,7 @@ export const InventoryFilterModal: React.FC<InventoryFilterModalProps> = ({
                 <label className="tauze-label" style={{ fontSize: '10px', marginBottom: '8px' }}>
                   Min (R$)
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   placeholder="0,00"
                   value={filters.minPrice}
@@ -252,8 +252,7 @@ export const InventoryFilterModal: React.FC<InventoryFilterModalProps> = ({
                 <label className="tauze-label" style={{ fontSize: '10px', marginBottom: '8px' }}>
                   Max (R$)
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   placeholder="10.000,00"
                   value={filters.maxPrice}

@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -175,7 +176,7 @@ export const QuotationMap: React.FC = () => {
     totalBids += q.resumo?.propostas.length || 0;
     totalSaving += q.resumo?.economiaValor || 0;
   });
-  const avgBids = quotations.length > 0 ? (totalBids / quotations.length).toFixed(1) : 0;
+  const avgBids = quotations.length > 0 ? totalBids / quotations.length : 0;
 
   const stats = [
     {
@@ -200,10 +201,12 @@ export const QuotationMap: React.FC = () => {
     {
       label: 'Densidade de Rede',
       value:
-        quotations.length > 0 && totalBids > 0 ? quantos(avgBids, 'proposta', 'propostas') : '---',
+        quotations.length > 0 && totalBids > 0
+          ? quantos(decimal(avgBids, 1), 'proposta', 'propostas')
+          : '---',
       icon: Building2,
       color: '#f59e0b',
-      progress: quotations.length > 0 ? Math.min(100, Number(avgBids) * 20) : 0,
+      progress: quotations.length > 0 ? Math.min(100, avgBids * 20) : 0,
       change: quotations.length > 0 ? 'Média por Mapa' : 'Sem cotações',
       sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
     },
@@ -598,7 +601,7 @@ export const QuotationMap: React.FC = () => {
         Quantidade: `${item.quantidade} ${item.unidade}`,
         Propostas: r.propostas.length,
         Menor_Custo_Total: r.menor ? r.menor.custoTotal : 0,
-        Economia_Percentual: `${r.economiaPercentual.toFixed(1)}%`,
+        Economia_Percentual: `${decimal(r.economiaPercentual, 1)}%`,
         Fornecedor_Vencedor: r.vencedor ? r.vencedor.nome : '---',
         Prazo_Vencedor_Dias: r.vencedor ? r.vencedor.prazo : '---',
         Status: item.status === 'closed' ? 'Contratado' : 'Em Análise',
@@ -619,7 +622,7 @@ export const QuotationMap: React.FC = () => {
       header: 'Item / Código',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.titulo}
           </span>
           <span
@@ -641,7 +644,7 @@ export const QuotationMap: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
-            color: '#475569',
+            color: 'hsl(var(--text-muted))',
             fontWeight: 700,
             fontSize: '12px',
           }}
@@ -738,7 +741,7 @@ export const QuotationMap: React.FC = () => {
                 border: '1px solid #a7f3d0',
               }}
             >
-              {r.economiaPercentual.toFixed(1)}% · {brl(r.economiaValor)}
+              {decimal(r.economiaPercentual, 1)}% · {brl(r.economiaValor)}
             </span>
           </div>
         );
@@ -759,7 +762,7 @@ export const QuotationMap: React.FC = () => {
               gap: '2px',
             }}
           >
-            <span style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a' }}>
+            <span style={{ fontSize: '12px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
               {menor ? brl(menor.custoTotal) : '--'}
             </span>
             <span

@@ -6,7 +6,7 @@ import { BarChart3, Check, Edit3, Plus, Trash2, Truck } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
-import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { CampoNumero, CampoMoeda } from '../../../components/Form/CampoNumero';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import {
   ContaPagarCampos,
@@ -707,9 +707,9 @@ export const FreightForm: React.FC<FormProps> = ({
             <>
               <div className="tauze-field-group">
                 <label className="tauze-label">Cabeças (opcional)</label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   value={cabecas}
                   onChange={(e) => setCabecas(e.target.value)}
@@ -717,9 +717,8 @@ export const FreightForm: React.FC<FormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label">Peso da carga, kg (opcional)</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
                   value={peso}
                   onChange={(e) => setPeso(e.target.value)}
@@ -759,11 +758,9 @@ export const FreightForm: React.FC<FormProps> = ({
             <>
               <div className="tauze-field-group">
                 <label className="tauze-label">Uso ({emKm ? 'km' : 'h'})</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.5"
                   value={uso}
                   onChange={(e) => setUso(e.target.value)}
                   placeholder={emKm ? 'Ex.: 180' : 'Ex.: 6'}
@@ -838,11 +835,9 @@ export const FreightForm: React.FC<FormProps> = ({
             {base === 'VIAGEM' ? (
               <div className="tauze-field-group">
                 <label className="tauze-label">Valor do frete (R$)</label>
-                <input
+                <CampoMoeda
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.01"
                   value={valorTerc}
                   onChange={(e) => setValorTerc(e.target.value)}
                 />
@@ -852,11 +847,12 @@ export const FreightForm: React.FC<FormProps> = ({
                 <label className="tauze-label">
                   Valor por {base === 'KM' ? 'km' : base === 'CABECA' ? 'cabeça' : 'arroba'} (R$)
                 </label>
-                <input
+                <CampoNumero
+                  casas={4}
+                  casasMinimas={2}
+                  milharComPonto
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.01"
                   value={unitario}
                   onChange={(e) => setUnitario(e.target.value)}
                 />
@@ -865,9 +861,8 @@ export const FreightForm: React.FC<FormProps> = ({
             {base === 'KM' && (
               <div className="tauze-field-group">
                 <label className="tauze-label">Km rodados</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
                   value={km}
                   onChange={(e) => setKm(e.target.value)}
@@ -947,11 +942,9 @@ export const FreightForm: React.FC<FormProps> = ({
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Valor cobrado (R$)</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={valorCobr}
                 onChange={(e) => setValorCobr(e.target.value)}
               />

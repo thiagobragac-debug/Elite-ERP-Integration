@@ -50,7 +50,8 @@ export const PrepararParaCampo: React.FC = () => {
           borderRadius: 10,
           border: '1px solid hsl(var(--border))',
           background: 'transparent',
-          color: 'inherit',
+          // o menu lateral é escuro nos dois temas
+          color: '#f8fafc',
           fontSize: 12,
           fontWeight: 700,
           cursor: trabalhando ? 'wait' : 'pointer',

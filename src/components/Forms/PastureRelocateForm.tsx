@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { lerComSinal } from '../../lib/conexao';
 import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -277,7 +278,7 @@ function PastureSearch({
                       marginLeft: '8px',
                     }}
                   >
-                    cap. {capacidadeTotalUA(item.area, item.capacidade_ua).toFixed(1)} UA
+                    cap. {decimal(capacidadeTotalUA(item.area, item.capacidade_ua), 1)} UA
                   </span>
                 )}
               </div>
@@ -295,7 +296,7 @@ const hojeIso = () => hojeBrasilia();
 // ─── PressureMeter ────────────────────────────────────────────────────────────
 function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }) {
   const total = cap.current + adding;
-  const uaHa = cap.area > 0 ? (total / cap.area).toFixed(2) : '—';
+  const uaHa = cap.area > 0 ? decimal(total / cap.area, 2) : '—';
   // pct NÃO é limitado a 100: é ele que decide "Superlotação" e o alerta vermelho.
   // Só a largura das barras é limitada.
   const pct = cap.max > 0 ? (total / cap.max) * 100 : 0;
@@ -393,10 +394,10 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
         <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-          {total.toFixed(1)} UA total / {cap.area} ha
+          {decimal(total, 1)} UA total / {cap.area} ha
         </span>
         <span style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
-          Capacidade: {cap.max.toFixed(1)} UA
+          Capacidade: {decimal(cap.max, 1)} UA
         </span>
       </div>
       {pct > 100 && (
@@ -821,7 +822,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
     // Exibe modal de revisão via useConfirm
     const afterUa = (destCap?.current || 0) + selectedUaTotal;
-    const afterUaHa = destCap && destCap.area > 0 ? (afterUa / destCap.area).toFixed(2) : null;
+    const afterUaHa = destCap && destCap.area > 0 ? decimal(afterUa / destCap.area, 2) : null;
     const afterPct = destCap?.max ? Math.round((afterUa / destCap.max) * 100) : null;
 
     const pressaoStr = afterUaHa
@@ -830,7 +831,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
     const ok = await confirm({
       title: 'Confirmar Remanejamento',
-      description: `${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'} (${selectedUaTotal.toFixed(1)} UA) ${selectedAnimals.length === 1 ? 'será transferido' : 'serão transferidos'} de "${sourceName}" para "${targetName}".\nMotivo: ${motivo}\nData: ${new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')}${pressaoStr}`,
+      description: `${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'} (${decimal(selectedUaTotal, 1)} UA) ${selectedAnimals.length === 1 ? 'será transferido' : 'serão transferidos'} de "${sourceName}" para "${targetName}".\nMotivo: ${motivo}\nData: ${new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')}${pressaoStr}`,
       confirmText: `Transferir ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'}`,
       cancelText: 'Voltar e revisar',
       variant: afterPct && afterPct > 100 ? 'warning' : 'primary',
@@ -1249,7 +1250,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                   }}
                 >
                   {selectedAnimals.length}/{filteredAnimals.length} cab. (
-                  {selectedUaTotal.toFixed(1)} UA)
+                  {decimal(selectedUaTotal, 1)} UA)
                 </span>
               )}
             </label>

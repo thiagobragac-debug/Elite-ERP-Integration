@@ -35,7 +35,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
-import { formatNumber, formatCurrency } from '../../utils/format';
+import { formatNumber, formatCurrency, quantia } from '../../utils/format';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeModal';
 import { AnimalForm } from '../../components/Forms/AnimalForm';
@@ -945,7 +945,7 @@ export const AnimalDetail: React.FC = () => {
                 style={{
                   flexShrink: 0,
                   background: 'rgba(100, 116, 139, 0.12)',
-                  color: '#475569',
+                  color: 'hsl(var(--text-main))',
                   border: '1px solid #47556940',
                   fontWeight: 700,
                 }}
@@ -957,7 +957,7 @@ export const AnimalDetail: React.FC = () => {
                   ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase().replace('transferencia', 'transferência')}`
                   : ''}
                 {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
-                {animal.baixa_peso_kg ? ` · ${animal.baixa_peso_kg} kg` : ''}
+                {animal.baixa_peso_kg ? ` · ${quantia(animal.baixa_peso_kg)} kg` : ''}
                 {animal.baixa_valor
                   ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
                   : ''}
@@ -1061,7 +1061,7 @@ export const AnimalDetail: React.FC = () => {
       <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Peso Atual"
-          value={`${currentWeight} kg`}
+          value={`${quantia(currentWeight)} kg`}
           icon={Scale}
           color="#3b82f6"
           progress={Math.min(100, (currentWeight / targetWeight) * 100)}
@@ -1207,8 +1207,8 @@ export const AnimalDetail: React.FC = () => {
               ) : weightHistory.length === 1 ? (
                 <div className="empty-chart-placeholder">
                   <p>
-                    Só uma pesagem ({weightHistory[0].value} kg em {weightHistory[0].label}). A
-                    curva aparece a partir da segunda.
+                    Só uma pesagem ({quantia(weightHistory[0].value)} kg em {weightHistory[0].label}
+                    ). A curva aparece a partir da segunda.
                   </p>
                 </div>
               ) : (
@@ -1576,13 +1576,23 @@ export const AnimalDetail: React.FC = () => {
               <div className="info-item">
                 <label>Pai (Brinco)</label>
                 <span>
-                  <BrincoComLink brinco={animal.pai_brinco} />
+                  <BrincoComLink
+                    brinco={animal.pai_brinco}
+                    animalId={(animal as any).pai_id}
+                    sexo="M"
+                    fazendaId={animal.fazenda_id}
+                  />
                 </span>
               </div>
               <div className="info-item">
                 <label>Mãe (Brinco)</label>
                 <span>
-                  <BrincoComLink brinco={animal.mae_brinco} />
+                  <BrincoComLink
+                    brinco={animal.mae_brinco}
+                    animalId={(animal as any).mae_id}
+                    sexo="F"
+                    fazendaId={animal.fazenda_id}
+                  />
                 </span>
               </div>
             </div>

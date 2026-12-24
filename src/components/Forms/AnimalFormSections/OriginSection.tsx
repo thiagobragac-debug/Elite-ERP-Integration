@@ -4,6 +4,7 @@ import { SearchableSelect } from '../SearchableSelect';
 import { CampoValorImplantacao } from '../CampoValorImplantacao';
 import { numeroBr } from '../../../utils/numeroDigitado';
 import { valorPorCabeca, type UnidadeValor } from '../../../utils/valorImplantacao';
+import { CampoMoeda } from '../../Form/CampoNumero';
 
 interface OriginSectionProps {
   formData: any;
@@ -14,7 +15,7 @@ interface OriginSectionProps {
   buscarGenitor?: (
     brinco: string,
     sexo: 'M' | 'F'
-  ) => Promise<{ id: string; brinco: string } | null>;
+  ) => Promise<{ id: string; brinco: string } | { ambiguo: number } | null>;
 }
 
 export const OriginSection: React.FC<OriginSectionProps> = ({
@@ -44,12 +45,16 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       setAviso('');
       return;
     }
-    const achado = await buscarGenitor(brinco, campo === 'mae' ? 'F' : 'M');
+    const resposta = await buscarGenitor(brinco, campo === 'mae' ? 'F' : 'M');
+    const repetido = resposta && 'ambiguo' in resposta ? resposta.ambiguo : 0;
+    const achado = resposta && 'id' in resposta ? resposta : null;
     setFormData((f: any) => ({ ...f, [`${campo}_id`]: achado?.id ?? '' }));
     setAviso(
       achado
         ? `Vinculado ao cadastro (#${achado.brinco}).`
-        : `Nenhum ${campo === 'mae' ? 'fêmea' : 'macho'} com este brinco no cadastro: fica só como texto.`
+        : repetido
+          ? `Há ${repetido} animais com este brinco: fica só como texto. Corrija o brinco repetido para vincular.`
+          : `${campo === 'mae' ? 'Nenhuma fêmea' : 'Nenhum macho'} com este brinco no cadastro: fica só como texto.`
     );
   };
   // Preço por @ digitado antes do peso (ou peso corrigido depois): refaz a conta, senão o valor se perdia
@@ -234,10 +239,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
                 </span>
               )}
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               placeholder="0.00"
               value={formData.valor_compra}
@@ -282,10 +285,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Valor Estimado (R$)
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               placeholder="0.00"
               value={formData.valor_compra}

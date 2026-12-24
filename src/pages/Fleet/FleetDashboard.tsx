@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -57,7 +58,12 @@ export const FleetDashboard: React.FC = () => {
   const { userProfile } = useTenant();
   const navigate = useNavigate();
 
-  const { data: dashboardData, isLoading: loading } = useQuery({
+  const {
+    data: dashboardData,
+    isLoading: loading,
+    isError: falhou,
+    refetch,
+  } = useQuery({
     queryKey: ['fleet_dashboard', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
       const queries = [
@@ -134,6 +140,10 @@ export const FleetDashboard: React.FC = () => {
       }
       if (maintStatsRes.error) {
         throw maintStatsRes.error;
+      }
+      // FRO-33: indicador que não carregou não pode virar "0,0%" nem "nenhuma máquina parada"
+      if (consumptionRes.error || fuelKpiRes.error) {
+        throw consumptionRes.error || fuelKpiRes.error;
       }
 
       // Transform machines to include missing fields for UI
@@ -290,7 +300,7 @@ export const FleetDashboard: React.FC = () => {
     return [
       {
         label: 'Disponibilidade agora',
-        value: total > 0 ? `${availability.toFixed(1)}%` : '---',
+        value: total > 0 ? `${decimal(availability, 1)}%` : '---',
         icon: Truck,
         color: 'hsl(var(--brand))',
         progress: availability,
@@ -385,6 +395,27 @@ export const FleetDashboard: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {falhou && (
+        <div
+          role="alert"
+          style={{
+            padding: '12px 16px',
+            marginBottom: '16px',
+            borderRadius: '12px',
+            border: '1px solid #fca5a5',
+            background: '#fef2f2',
+            color: '#b91c1c',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          Não foi possível carregar os números da frota: os zeros abaixo não são reais.{' '}
+          <button type="button" className="glass-btn secondary" onClick={() => void refetch()}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
 
       <div className="next-gen-kpi-grid">
         {loading

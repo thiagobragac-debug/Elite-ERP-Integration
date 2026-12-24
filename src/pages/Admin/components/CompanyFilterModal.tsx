@@ -216,7 +216,7 @@ export const CompanyFilterModal: React.FC<CompanyFilterModalProps> = ({
                 <div style={{ color: '#10b981' }}>
                   <ShieldCheck size={18} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Dados Validados
                 </span>
               </div>

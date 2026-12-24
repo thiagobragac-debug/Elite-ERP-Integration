@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { useState, useEffect, useMemo } from 'react';
 import { hojeBrasilia } from '../../utils/date';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -448,7 +449,7 @@ export const FleetManagement: React.FC = () => {
       },
       {
         label: 'Disponibilidade',
-        value: frotaUtil > 0 ? `${disponibilidade.toFixed(1)}%` : '---',
+        value: frotaUtil > 0 ? `${decimal(disponibilidade, 1)}%` : '---',
         icon: CheckCircle,
         color: frotaUtil > 0 ? '#10b981' : '#94a3b8',
         progress: disponibilidade,
@@ -736,7 +737,7 @@ export const FleetManagement: React.FC = () => {
       header: 'Ativo / Identificação',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
@@ -761,7 +762,7 @@ export const FleetManagement: React.FC = () => {
             justifyContent: 'center',
           }}
         >
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.categoria || 'Geral'}
           </span>
           <span
@@ -789,7 +790,7 @@ export const FleetManagement: React.FC = () => {
             gap: '4px',
             fontSize: '12px',
             fontWeight: 700,
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
           }}
         >
           <Gauge size={14} color="#6366f1" />
@@ -818,7 +819,7 @@ export const FleetManagement: React.FC = () => {
             gap: '4px',
             fontSize: '12px',
             fontWeight: 700,
-            color: '#475569',
+            color: 'hsl(var(--text-muted))',
           }}
         >
           <span>
@@ -1431,7 +1432,7 @@ export const FleetManagement: React.FC = () => {
                             <span>
                               {m.potencia ? `${m.potencia}cv` : 'Potência N/D'} •{' '}
                               {m.peso_operacional
-                                ? `${(m.peso_operacional / 1000).toFixed(1)}t`
+                                ? `${decimal(m.peso_operacional / 1000, 1)}t`
                                 : 'N/D'}
                             </span>
                           </div>

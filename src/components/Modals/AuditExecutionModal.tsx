@@ -22,6 +22,7 @@ import { codigosIguais } from '../../lib/leitorCodigo';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
 import { folhaContagemHtml, qtdPorEmbalagem } from '../../lib/estoqueConsultas';
 import { lerTudo } from '../../utils/supabasePaging';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -77,17 +78,19 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
   const { data: produtosDoEscopo = [] } = useQuery({
     queryKey: ['audit_produtos_extra', audit?.id, activeTenantId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select(
-          'id, nome, unidade, ean, codigo, categorias_sistema!produtos_categoria_id_fkey (nome)'
-        )
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .eq('is_storable', true)
-        .neq('tipo', 'servico')
-        .order('nome')
-        .limit(1000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select(
+            'id, nome, unidade, ean, codigo, categorias_sistema!produtos_categoria_id_fkey (nome)'
+          )
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .eq('is_storable', true)
+          .neq('tipo', 'servico')
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -897,9 +900,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input
-                          type="number"
-                          step="0.01"
+                        <CampoNumero
+                          casas={4}
+                          milharComPonto
                           min="0"
                           disabled={isZeroed}
                           value={state.quantidade}
@@ -964,10 +967,10 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                                 ))}
                               </select>
                               {atual.id && (
-                                <input
-                                  type="number"
+                                <CampoNumero
+                                  casas={4}
+                                  milharComPonto
                                   min="0"
-                                  step="1"
                                   aria-label="Quantidade de embalagens"
                                   placeholder="Qtd. emb."
                                   value={atual.qtd}

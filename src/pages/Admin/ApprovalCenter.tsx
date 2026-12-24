@@ -511,7 +511,7 @@ export const ApprovalCenter: React.FC = () => {
             className="main-text"
             style={{
               fontWeight: 800,
-              color: '#1e293b',
+              color: 'hsl(var(--text-main))',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
@@ -540,7 +540,7 @@ export const ApprovalCenter: React.FC = () => {
       header: 'Solicitante & Data',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.requester}
           </span>
           <span
@@ -683,7 +683,7 @@ export const ApprovalCenter: React.FC = () => {
       header: 'Módulo / Gatilho',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.module}
           </span>
           <span
@@ -1119,7 +1119,7 @@ export const ApprovalCenter: React.FC = () => {
                 </label>
                 <button
                   type="button"
-                  className="btn-primary"
+                  className="primary-btn"
                   disabled={limiteTexto === null || salvarLimiteMutation.isPending}
                   onClick={() => salvarLimiteMutation.mutate(limiteMostrado)}
                 >
@@ -1727,12 +1727,16 @@ export const ApprovalCenter: React.FC = () => {
               style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-              <button type="button" className="btn-secondary" onClick={() => setRejectTarget(null)}>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setRejectTarget(null)}
+              >
                 Cancelar
               </button>
               <button
                 type="button"
-                className="btn-primary"
+                className="primary-btn"
                 style={{ background: rejectMode === 'reverted' ? '#f59e0b' : '#ef4444' }}
                 onClick={confirmReject}
               >

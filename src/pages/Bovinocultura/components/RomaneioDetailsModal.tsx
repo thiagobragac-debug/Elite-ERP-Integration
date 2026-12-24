@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -130,7 +131,7 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
     {
       header: 'Peso Médio',
       accessor: (item: any) => (
-        <span style={{ fontWeight: 700 }}>{item.peso_medio?.toFixed(1)} kg</span>
+        <span style={{ fontWeight: 700 }}>{decimal(item.peso_medio, 1)} kg</span>
       ),
       align: 'right' as const,
     },

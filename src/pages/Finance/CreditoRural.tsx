@@ -27,6 +27,7 @@ import { DateInput } from '../../components/Form/DateInput';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzirErroFinanceiro } from './titulos';
 import { lerTudo } from '../../utils/supabasePaging';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 
 interface Financiamento {
   id: string;
@@ -755,22 +756,18 @@ export const CreditoRural: React.FC = () => {
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Valor financiado (R$) *</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={form.valor}
                 onChange={(e) => set('valor', e.target.value)}
               />
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Taxa de juros (% ao ano) *</label>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={form.taxa}
                 placeholder="Ex: 12"
                 onChange={(e) => set('taxa', e.target.value)}
@@ -787,9 +784,9 @@ export const CreditoRural: React.FC = () => {
             {form.sistema !== 'BULLET' && (
               <div className="tauze-field-group">
                 <label className="tauze-label">Nº de parcelas mensais *</label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   max="240"
                   value={form.parcelas}
@@ -809,9 +806,9 @@ export const CreditoRural: React.FC = () => {
             )}
             <div className="tauze-field-group">
               <label className="tauze-label">Carência (meses)</label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min="0"
                 max="120"
                 value={form.carencia}
@@ -1005,11 +1002,9 @@ export const CreditoRural: React.FC = () => {
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Valor negociado (R$) *</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={liq.valor}
                 onChange={(e) => setLiq((l) => ({ ...l, valor: e.target.value }))}
               />

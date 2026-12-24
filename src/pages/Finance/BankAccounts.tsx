@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -223,7 +224,7 @@ export const BankAccounts: React.FC = () => {
         label: 'Uso do limite de crédito',
         value:
           totalLimites > 0
-            ? `${((Math.abs(Math.min(0, totalSaldos)) / totalLimites) * 100).toFixed(1)}%`
+            ? `${decimal((Math.abs(Math.min(0, totalSaldos)) / totalLimites) * 100, 1)}%`
             : '---',
         icon: CreditCard,
         color: '#ef4444',
@@ -247,7 +248,7 @@ export const BankAccounts: React.FC = () => {
       },
       {
         label: 'Rendimento médio',
-        value: avgBenchmark > 0 ? `${avgBenchmark.toFixed(2)}%` : '---',
+        value: avgBenchmark > 0 ? `${decimal(avgBenchmark, 2)}%` : '---',
         icon: TrendingUp,
         color: '#f59e0b',
         progress: Math.min(100, avgBenchmark * 10),
@@ -548,7 +549,7 @@ export const BankAccounts: React.FC = () => {
       header: 'Banco / Instituição',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.banco}
             {item.ativa === false && (
               <span className="status-pill info" style={{ marginLeft: 8 }}>
@@ -578,7 +579,7 @@ export const BankAccounts: React.FC = () => {
             justifyContent: 'center',
           }}
         >
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             Cc: {item.conta}
           </span>
           <span
@@ -611,7 +612,7 @@ export const BankAccounts: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 700,
-              color: '#475569',
+              color: 'hsl(var(--text-muted))',
             }}
           >
             {item.tipo || 'Corrente'}

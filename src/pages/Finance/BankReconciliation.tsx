@@ -454,7 +454,9 @@ export const BankReconciliation: React.FC = () => {
       header: 'Descrição no extrato',
       accessor: (l: Linha) => (
         <div style={{ textAlign: 'left' }}>
-          <div style={{ fontWeight: 700, fontSize: 12, color: '#1e293b' }}>{l.descricao}</div>
+          <div style={{ fontWeight: 700, fontSize: 12, color: 'hsl(var(--text-main))' }}>
+            {l.descricao}
+          </div>
           {l.observacao && <div style={{ fontSize: 10, color: '#94a3b8' }}>{l.observacao}</div>}
         </div>
       ),
@@ -485,7 +487,7 @@ export const BankReconciliation: React.FC = () => {
               <span className="status-pill active" style={{ marginBottom: 2 }}>
                 Já lançado no sistema
               </span>
-              <div style={{ color: '#475569', fontWeight: 600 }}>
+              <div style={{ color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
                 {mv.descricao || 'Movimento da conta'}
               </div>
               <div style={{ color: '#94a3b8' }}>em {formatDateBR(mv.data)}</div>
@@ -498,7 +500,7 @@ export const BankReconciliation: React.FC = () => {
             <span className="status-pill active" style={{ marginBottom: 2 }}>
               {s.score}% PARECIDO
             </span>
-            <div style={{ color: '#475569', fontWeight: 600 }}>
+            <div style={{ color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
               {s.titulo.descricao || 'Sem descrição'}
             </div>
             <div style={{ color: '#94a3b8' }}>vence {formatDateBR(s.titulo.data_vencimento)}</div>
@@ -738,7 +740,7 @@ export const BankReconciliation: React.FC = () => {
       {movimentosSemLinha.length > 0 && (
         <section
           className="management-content"
-          style={{ marginTop: 16, fontSize: 12, color: '#475569' }}
+          style={{ marginTop: 16, fontSize: 12, color: 'hsl(var(--text-muted))' }}
         >
           <strong>No sistema e não no banco ({movimentosSemLinha.length})</strong>
           <div style={{ color: '#94a3b8', marginBottom: 6 }}>

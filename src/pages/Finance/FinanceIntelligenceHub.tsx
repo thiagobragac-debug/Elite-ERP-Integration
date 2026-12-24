@@ -475,7 +475,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
             <div className="score-footer">
               <div
                 className="status-badge"
-                style={{ background: (healthScore || 0) >= 70 ? '#10b981' : '#f59e0b' }}
+                style={{ background: (healthScore || 0) >= 70 ? '#10b981' : '#b45309' }}
               >
                 {(healthScore || 0) >= 70 ? 'SAUDÁVEL' : 'ATENÇÃO'}
               </div>

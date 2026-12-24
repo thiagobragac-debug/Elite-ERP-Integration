@@ -2,6 +2,8 @@
  * Execução do contrato: entregas (notas de saída vinculadas) abatendo o saldo e fixações
  * parciais de preço. Tudo vem do banco (notas_saida.contrato_id e contratos_fixacoes).
  */
+import { lerTudo } from '../../../utils/supabasePaging';
+import { AjustesHedgeNoFinanceiro } from '../../../components/AjustesHedgeNoFinanceiro';
 import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Layers, Trash2, Plus } from 'lucide-react';
@@ -25,6 +27,7 @@ import {
   precoLiquidoEsperado,
   resultadoDoHedge,
 } from '../../../lib/hedgeContrato';
+import { CampoMoeda, CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface Props {
   isOpen: boolean;
@@ -145,13 +148,15 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .eq('tenant_id', activeTenantId)
         .eq('contrato_id', contratoId)
         .order('created_at', { ascending: true }),
-      supabase
-        .from('produtos')
-        .select('id, nome, unidade')
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(500),
+      lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome, unidade')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      ),
       supabase
         .from('depositos')
         .select('id, nome')
@@ -779,11 +784,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
             )}
             {podeEscrever && (
               <div>
-                <button
-                  type="button"
-                  className="tauze-btn tauze-btn-secondary"
-                  onClick={reabrirContrato}
-                >
+                <button type="button" className="glass-btn secondary" onClick={reabrirContrato}>
                   Reabrir contrato
                 </button>
               </div>
@@ -805,7 +806,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
               <div>
                 <button
                   type="button"
-                  className="tauze-btn tauze-btn-secondary"
+                  className="glass-btn secondary"
                   onClick={() => setEncerrando(true)}
                 >
                   Encerrar contrato
@@ -821,16 +822,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
                   value={motivoEncerra}
                   onChange={(e) => setMotivoEncerra(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className="tauze-btn tauze-btn-primary"
-                  onClick={encerrarContrato}
-                >
+                <button type="button" className="primary-btn" onClick={encerrarContrato}>
                   Confirmar encerramento
                 </button>
                 <button
                   type="button"
-                  className="tauze-btn tauze-btn-secondary"
+                  className="glass-btn secondary"
                   onClick={() => {
                     setEncerrando(false);
                     setMotivoEncerra('');
@@ -1032,20 +1029,18 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={nova.data}
               onChange={(e) => setNova({ ...nova, data: e.target.value })}
             />
-            <input
+            <CampoNumero
+              casas={4}
+              milharComPonto
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.001"
               placeholder={`Qtd (${unidade})`}
               value={nova.quantidade}
               onChange={(e) => setNova({ ...nova, quantidade: e.target.value })}
             />
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder="Preço (R$)"
               value={nova.preco}
               onChange={(e) => setNova({ ...nova, preco: e.target.value })}
@@ -1141,11 +1136,9 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 value={novaParc.data}
                 onChange={(e) => setNovaParc({ ...novaParc, data: e.target.value })}
               />
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 placeholder="Valor (R$)"
                 value={novaParc.valor}
                 onChange={(e) => setNovaParc({ ...novaParc, valor: e.target.value })}
@@ -1171,10 +1164,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
                   fontSize: 12,
                 }}
               >
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   style={{ maxWidth: 110 }}
-                  type="number"
                   min="1"
                   max="60"
                   placeholder="Nº parcelas"
@@ -1320,11 +1313,11 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={novoBarter.descricao}
               onChange={(e) => setNovoBarter({ ...novoBarter, descricao: e.target.value })}
             />
-            <input
+            <CampoNumero
+              casas={4}
+              milharComPonto
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.001"
               placeholder="Qtd"
               value={novoBarter.quantidade}
               onChange={(e) => setNovoBarter({ ...novoBarter, quantidade: e.target.value })}
@@ -1336,11 +1329,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={novoBarter.unidade}
               onChange={(e) => setNovoBarter({ ...novoBarter, unidade: e.target.value })}
             />
-            <input
+            <CampoNumero
+              casas={4}
+              casasMinimas={2}
+              milharComPonto
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder="R$ ref./un."
               value={novoBarter.valor_unitario}
               onChange={(e) => setNovoBarter({ ...novoBarter, valor_unitario: e.target.value })}
@@ -1397,12 +1391,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
           >
             <label style={{ fontSize: 11 }}>
               Tamanho do contrato (@)
-              <input
+              <CampoNumero
                 className="tauze-input"
                 style={{ width: 110, display: 'block' }}
-                type="number"
                 min="0"
-                step="0.01"
                 placeholder="spec. da B3"
                 value={hedgeCfg.tamanho}
                 onChange={(e) => setHedgeCfg({ ...hedgeCfg, tamanho: e.target.value })}
@@ -1410,11 +1402,9 @@ export const ContractExecutionModal: React.FC<Props> = ({
             </label>
             <label style={{ fontSize: 11 }}>
               Base da praça (R$/@, com sinal)
-              <input
+              <CampoNumero
                 className="tauze-input"
                 style={{ width: 110, display: 'block' }}
-                type="number"
-                step="0.01"
                 value={hedgeCfg.base}
                 onChange={(e) => setHedgeCfg({ ...hedgeCfg, base: e.target.value })}
               />
@@ -1472,15 +1462,20 @@ export const ContractExecutionModal: React.FC<Props> = ({
                   </strong>
                 )}
               </span>
-              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                {podeEscrever && (
+                  <AjustesHedgeNoFinanceiro
+                    origem="CONTRATO"
+                    paiId={h.id}
+                    versao={`${h.preco_ajuste_atual ?? ''}-${h.status}`}
+                  />
+                )}
                 {podeEscrever && h.status === 'ABERTA' && (
                   <>
-                    <input
+                    <CampoMoeda
                       className="tauze-input"
                       style={{ width: 90 }}
-                      type="number"
                       min="0"
-                      step="0.01"
                       placeholder="Ajuste R$/@"
                       value={precoAjuste[h.id] || ''}
                       onChange={(e) => setPrecoAjuste({ ...precoAjuste, [h.id]: e.target.value })}
@@ -1492,12 +1487,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
                     >
                       Ajustar
                     </button>
-                    <input
+                    <CampoMoeda
                       className="tauze-input"
                       style={{ width: 90 }}
-                      type="number"
                       min="0"
-                      step="0.01"
                       placeholder="R$/@ final"
                       value={precoEncerra[h.id] || ''}
                       onChange={(e) => setPrecoEncerra({ ...precoEncerra, [h.id]: e.target.value })}
@@ -1557,40 +1550,35 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={novoHedge.vencimento}
               onChange={(e) => setNovoHedge({ ...novoHedge, vencimento: e.target.value })}
             />
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="0"
-              step="1"
               placeholder="Nº contratos"
               title="Com o tamanho do contrato configurado, o volume em @ é calculado"
               value={novoHedge.contratos}
               onChange={(e) => setNovoHedge({ ...novoHedge, contratos: e.target.value })}
             />
-            <input
+            <CampoNumero
+              casas={4}
+              milharComPonto
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder="Qtd (@)"
               disabled={qtdPorContratos !== null}
               value={qtdPorContratos !== null ? String(qtdPorContratos) : novoHedge.quantidade}
               onChange={(e) => setNovoHedge({ ...novoHedge, quantidade: e.target.value })}
             />
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder="R$/@ travado"
               value={novoHedge.preco}
               onChange={(e) => setNovoHedge({ ...novoHedge, preco: e.target.value })}
             />
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder="Custos (R$)"
               value={novoHedge.custos}
               onChange={(e) => setNovoHedge({ ...novoHedge, custos: e.target.value })}

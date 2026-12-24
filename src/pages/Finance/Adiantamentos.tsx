@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { quantos } from '../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -505,12 +506,15 @@ const NovoAdiantamentoPanel: React.FC<{
     enabled: !!tenantId && isOpen,
     staleTime: 0,
     queryFn: async () => {
-      const { data: rows } = await supabase
-        .from('parceiros')
-        .select('id, nome')
-        .eq('tenant_id', tenantId!)
-        .eq(cliente ? 'is_customer' : 'is_supplier', true)
-        .order('nome');
+      const { data: rows } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome')
+          .eq('tenant_id', tenantId!)
+          .eq(cliente ? 'is_customer' : 'is_supplier', true)
+          .order('nome')
+          .order('id')
+      );
       return rows || [];
     },
   });

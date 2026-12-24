@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { X, Filter, Globe, Activity, DollarSign, HardDrive } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DateInput } from '../../../components/Form/DateInput';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface SaaSFilterModalProps {
   isOpen: boolean;
@@ -301,8 +302,9 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          casas={0}
+                          className=""
                           value={filters.minUsers}
                           onChange={(e) =>
                             setFilters({ ...filters, minUsers: Number(e.target.value) })
@@ -314,8 +316,9 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          casas={0}
+                          className=""
                           value={filters.maxUsers}
                           onChange={(e) =>
                             setFilters({ ...filters, maxUsers: Number(e.target.value) })
@@ -401,8 +404,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO (R$)
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.minPrice ?? 0}
                           onChange={(e) =>
                             setFilters({ ...filters, minPrice: Number(e.target.value) })
@@ -414,8 +417,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO (R$)
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.maxPrice ?? 10000}
                           onChange={(e) =>
                             setFilters({ ...filters, maxPrice: Number(e.target.value) })
@@ -451,8 +454,9 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          casas={0}
+                          className=""
                           value={filters.minUsers}
                           onChange={(e) =>
                             setFilters({ ...filters, minUsers: Number(e.target.value) })
@@ -464,8 +468,9 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          casas={0}
+                          className=""
                           value={filters.maxUsers}
                           onChange={(e) =>
                             setFilters({ ...filters, maxUsers: Number(e.target.value) })
@@ -501,8 +506,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO (GB)
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.minStorage ?? 0}
                           onChange={(e) =>
                             setFilters({ ...filters, minStorage: Number(e.target.value) })
@@ -514,8 +519,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO (GB)
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.maxStorage ?? 1000}
                           onChange={(e) =>
                             setFilters({ ...filters, maxStorage: Number(e.target.value) })
@@ -586,8 +591,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.minPrice ?? 0}
                           onChange={(e) =>
                             setFilters({ ...filters, minPrice: Number(e.target.value) })
@@ -599,8 +604,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.maxPrice ?? 10000}
                           onChange={(e) =>
                             setFilters({ ...filters, maxPrice: Number(e.target.value) })
@@ -714,8 +719,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO (%)
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.minDiscount ?? 0}
                           onChange={(e) =>
                             setFilters({ ...filters, minDiscount: Number(e.target.value) })
@@ -727,8 +732,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO (%)
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.maxDiscount ?? 100}
                           onChange={(e) =>
                             setFilters({ ...filters, maxDiscount: Number(e.target.value) })
@@ -880,8 +885,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÍNIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.minPrice ?? 0}
                           onChange={(e) =>
                             setFilters({ ...filters, minPrice: Number(e.target.value) })
@@ -893,8 +898,8 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         <span style={{ fontSize: '9px', fontWeight: '700', color: '#94a3b8' }}>
                           MÁXIMO
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
+                          className=""
                           value={filters.maxPrice ?? 10000}
                           onChange={(e) =>
                             setFilters({ ...filters, maxPrice: Number(e.target.value) })

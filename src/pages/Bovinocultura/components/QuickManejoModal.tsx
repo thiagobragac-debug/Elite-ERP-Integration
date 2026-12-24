@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
@@ -799,7 +800,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                       <div style={{ fontWeight: 800, fontSize: '13px' }}>#{anim.brinco}</div>
                       {anim.peso_atual ? (
                         <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                          último peso: {Number(anim.peso_atual).toFixed(1)} kg
+                          último peso: {decimal(anim.peso_atual, 1)} kg
                         </div>
                       ) : null}
                     </div>
@@ -1080,7 +1081,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               }}
               options={availableProducts.map((p) => ({
                 value: p.id,
-                label: `${p.nome} (${p.unidade || 'UN'}) — R$ ${Number(p.custo_medio || 0).toFixed(2)}/un`,
+                label: `${p.nome} (${p.unidade || 'UN'}) — R$ ${decimal(p.custo_medio || 0, 2)}/un`,
               }))}
               placeholder="Selecione o produto do estoque..."
               disabled={isSubmitting}
@@ -1104,7 +1105,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               <div
                 style={{ fontSize: '10px', color: '#10b981', fontWeight: 700, marginTop: '4px' }}
               >
-                ✅ Custo unitário: R$ {Number(healthData.produto_custo_medio).toFixed(2)}
+                ✅ Custo unitário: R$ {decimal(healthData.produto_custo_medio, 2)}
               </div>
             )}
           </div>
@@ -1185,9 +1186,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             <label className="tauze-label">
               <AlertCircle size={14} /> Carência (Dias)
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="0"
               placeholder="0"
               value={healthData.carencia_dias}

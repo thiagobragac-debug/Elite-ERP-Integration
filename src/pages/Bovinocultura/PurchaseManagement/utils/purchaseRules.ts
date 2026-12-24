@@ -3,6 +3,7 @@
  * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
  */
 
+import { decimal } from '../../../../utils/format';
 import { concordar, quantos } from '../../../../lib/concordar';
 import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 
@@ -509,7 +510,7 @@ export const validarEntradaAnimais = (f: {
     if (peso > 0 && !pesoNaFaixa(peso / qtd)) {
       return {
         etapa,
-        mensagem: `Peso médio de ${(peso / qtd).toFixed(1)} kg por cabeça fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
+        mensagem: `Peso médio de ${decimal(peso / qtd, 1)} kg por cabeça fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
       };
     }
     return null;

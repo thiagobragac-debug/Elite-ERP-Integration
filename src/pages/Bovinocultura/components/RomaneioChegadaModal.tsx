@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { TIPO_DESTINO_LABEL, normalizarComposicao, quebraPesoPct } from '../../../utils/romaneio';
 import { numeroBr } from '../../../utils/numeroDigitado';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 export interface DadosChegada {
   data_chegada: string;
@@ -199,12 +200,9 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
           <label htmlFor="chegada-peso" style={rotulo}>
             Peso total na chegada (kg) <span style={{ fontWeight: 500 }}>(opcional)</span>
           </label>
-          <input
+          <CampoNumero
             id="chegada-peso"
-            type="number"
-            inputMode="decimal"
             min="0"
-            step="0.1"
             className="tauze-input"
             value={peso}
             onChange={(e) => setPeso(e.target.value)}
@@ -282,10 +280,10 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
             <label htmlFor="chegada-prazo" style={rotulo}>
               Prazo para receber (dias)
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               id="chegada-prazo"
               className="tauze-input"
-              type="number"
               min={0}
               max={720}
               value={prazo}

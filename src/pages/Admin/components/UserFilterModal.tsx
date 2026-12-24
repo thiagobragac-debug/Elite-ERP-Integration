@@ -174,7 +174,7 @@ export const UserFilterModal: React.FC<UserFilterModalProps> = ({
                 <div style={{ color: '#8b5cf6' }}>
                   <Lock size={18} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Apenas com MFA
                 </span>
               </div>

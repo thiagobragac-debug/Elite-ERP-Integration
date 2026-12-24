@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -328,7 +329,7 @@ export default function RomaneioManagement() {
           item.categoria,
           item.raca,
           `${item.qtd} cbç`,
-          `${item.peso_medio.toFixed(1)} kg`,
+          `${decimal(item.peso_medio, 1)} kg`,
           '—',
           '—',
         ]);
@@ -414,7 +415,7 @@ export default function RomaneioManagement() {
             a.animais?.sexo || '-',
             a.animais?.categoria || '-',
             a.animais?.raca || '-',
-            a.peso_embarque != null ? Number(a.peso_embarque).toFixed(1) : '-',
+            a.peso_embarque != null ? decimal(a.peso_embarque, 1) : '-',
           ]),
           foot: [
             [
@@ -710,7 +711,7 @@ export default function RomaneioManagement() {
           throw new Error(`Acerto gravado, mas a comissão não: ${errCom.message}`);
         }
       }
-      return data as { valor_liquido?: number } | null;
+      return data as { valor_liquido?: number; nota_diferenca?: number | null } | null;
     },
     onSuccess: (data) => {
       setAcertoTarget(null);
@@ -726,6 +727,17 @@ export default function RomaneioManagement() {
             : ''
         }. Conta a receber e valor de venda dos animais atualizados.`
       );
+      // ROM-05: a nota saiu no embarque pelo valor estimado
+      const dif = Number(data?.nota_diferenca || 0);
+      if (dif !== 0) {
+        const valor = Math.abs(dif).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        toast(
+          dif < 0
+            ? `A nota emitida no embarque ficou ${valor} abaixo do acerto. Emita o complemento em Vendas, Notas Fiscais de Saída.`
+            : `A nota emitida no embarque ficou ${valor} acima do acerto. Combine com o contador o ajuste do documento.`,
+          { icon: '⚠️', duration: 10000 }
+        );
+      }
     },
     onError: (err: any) => toast.error(err.message || 'Não foi possível gravar o acerto.'),
   });

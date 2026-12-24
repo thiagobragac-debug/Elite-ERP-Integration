@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -43,6 +44,8 @@ import {
   motivoPadraoDoTipo,
 } from '../../lib/estoqueDeposito';
 import { hojeBrasilia, dataBrasilia } from '../../utils/date';
+import { CampoNumero } from '../Form/CampoNumero';
+import { limparTermo } from '../Navigation/buscaGlobal';
 
 interface MovementFormProps {
   isOpen: boolean;
@@ -172,7 +175,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         )
       `);
     query = applyTenantFilter(query).is('deleted_at', null);
-    const { data, error } = await query;
+    const { data, error } = await lerTudo<any>(query.order('nome').order('id'));
 
     if (error) {
       console.error('fetchProducts ERROR:', error);
@@ -276,7 +279,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   // Animais e Lotes agora usarão busca assíncrona (debounce), removendo limite de 500 no carregamento inicial
   const loadAnimaisELotesOptions = async (inputValue: string) => {
-    const term = inputValue.trim();
+    const term = limparTermo(inputValue);
     if (term.length < 2) {
       return [];
     }
@@ -315,6 +318,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       queryLotes.limit(10),
       queryAnimais.limit(20),
     ]);
+    if (resLotes.error || resAnimais.error) {
+      toast.error('Não foi possível buscar animais e lotes. Confira a internet e tente de novo.');
+    }
 
     const opts: any[] = [];
     if (resLotes.data) {
@@ -1056,9 +1062,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                 <label className="tauze-label">
                   <Hash size={14} /> Quantidade
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   className="tauze-input"
                   value={items[0]?.quantidade}
                   onChange={(e) => {
@@ -1075,9 +1081,10 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                     <DollarSign size={14} />{' '}
                     {formData.tipo === 'out' ? 'Custo Estimado (Referência)' : 'Valor Unitário'}
                   </label>
-                  <input
-                    type="number"
-                    step="0.01"
+                  <CampoNumero
+                    casas={4}
+                    casasMinimas={2}
+                    milharComPonto
                     className="tauze-input"
                     value={items[0]?.valor_unitario}
                     onChange={(e) => {

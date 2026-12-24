@@ -37,7 +37,7 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN msg := 'RECUSOU'; END;
   INSERT INTO zz VALUES ('baixa antes de chegar é recusada', msg, 'RECUSOU');
 
-  j := public.rpc_concluir_compra_animais(t, c1, hoje - 1, NULL, NULL, ARRAY[a1]);
+  j := public.rpc_concluir_compra_animais(t, c1, hoje - 1, NULL, NULL, ARRAY[a1], p_gta_numero => 'GTA-ZZ1');
   INSERT INTO zz SELECT 'chegada: 2 vivos ATIVO, 1 MORTO', string_agg(status, ',' ORDER BY brinco), 'MORTO,ATIVO,ATIVO' FROM animais WHERE lote_compra_id = c1;
   INSERT INTO zz SELECT 'chegada: agora conta no rebanho', (public.fn_animais_no_rebanho(t) - antes)::text, '2';
   INSERT INTO zz SELECT 'entrada passa a ser a data da chegada', string_agg(DISTINCT data_entrada::text, ','), (hoje - 1)::text FROM animais WHERE lote_compra_id = c1 AND status = 'ATIVO';
@@ -48,7 +48,7 @@ BEGIN
     (SELECT jsonb_agg(jsonb_build_object('brinco', 'ZZ7B' || i, 'sexo', 'F', 'peso_inicial', 200, 'peso_atual', 200, 'fazenda_id', f,
                                          'valor_compra', 3000, 'origem', 'COMPRA')) FROM generate_series(1, 2) i));
   INSERT INTO zz SELECT 'compra sem situação informada também nasce A_CHEGAR', string_agg(DISTINCT status, ','), 'A_CHEGAR' FROM animais WHERE lote_compra_id = c2;
-  PERFORM public.rpc_concluir_compra_animais(t, c2, hoje);
+  PERFORM public.rpc_concluir_compra_animais(t, c2, hoje, p_gta_numero => 'GTA-ZZ2');
   INSERT INTO zz SELECT 'chegada com quarentena sanitária: QUARENTENA', string_agg(DISTINCT status, ','), 'QUARENTENA' FROM animais WHERE lote_compra_id = c2;
 
   -- desfazer compra em aberto

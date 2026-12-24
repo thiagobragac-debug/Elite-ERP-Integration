@@ -1,6 +1,7 @@
+import { notaDoRomaneio } from '../../lib/notaDoRomaneio';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { formatCurrency } from '../../utils/format';
+import { formatCurrency, decimal } from '../../utils/format';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -268,7 +269,7 @@ export const Invoices: React.FC = () => {
         progress: totalValor > 0 ? (totalRetencoes / totalValor) * 100 : 0,
         change:
           totalValor > 0
-            ? `${((totalRetencoes / totalValor) * 100).toFixed(1)}% do faturamento (informado nas notas)`
+            ? `${decimal((totalRetencoes / totalValor) * 100, 1)}% do faturamento (informado nas notas)`
             : 'Sem dados',
         sparkline: serie,
       },
@@ -404,36 +405,39 @@ export const Invoices: React.FC = () => {
       if (data.romaneio_id) {
         const { data: rom, error: romErr } = await supabase
           .from('romaneios')
-          .select('id, codigo, valor_bruto, valor_funrural, valor_liquido, acerto_data, gta_numero')
+          .select(
+            'id, codigo, status, tipo_destino, valor_estimado, valor_bruto, valor_bonificacoes, valor_funrural, acerto_data, gta_numero'
+          )
           .eq('id', data.romaneio_id)
           .eq('tenant_id', activeTenantId)
           .single();
         if (romErr || !rom) {
           throw new Error('Romaneio não encontrado.');
         }
-        if (!rom.acerto_data || !(Number(rom.valor_bruto) > 0)) {
-          throw new Error(
-            'O romaneio ainda não tem acerto com valor: faça o acerto antes de emitir a nota.'
-          );
-        }
         if (!String(rom.gta_numero || '').trim()) {
           throw new Error(
             `O romaneio ${rom.codigo} não tem GTA: informe o número da GTA no romaneio antes de emitir a nota.`
           );
         }
-        const { count: jaTem } = await supabase
+        // ROM-05: no embarque sai pelo valor estimado; depois do acerto, só o complemento que faltar
+        const { data: emitidas, error: emitidasErr } = await supabase
           .from('notas_saida')
-          .select('id', { count: 'exact', head: true })
+          .select('valor_total, funrural_retido')
           .eq('tenant_id', activeTenantId)
-          .eq('romaneio_id', rom.id);
-        if ((jaTem ?? 0) > 0) {
-          throw new Error(`O romaneio ${rom.codigo} já tem nota de saída.`);
+          .eq('romaneio_id', rom.id)
+          .neq('status', 'canceled');
+        if (emitidasErr) {
+          throw emitidasErr;
+        }
+        const notaRom = notaDoRomaneio(rom, emitidas || []);
+        if (notaRom.tipo === 'NENHUMA') {
+          throw new Error(`${rom.codigo}: ${notaRom.motivo}`);
         }
         romaneio = rom;
         Object.assign(payload, {
-          valor_total: Number(rom.valor_bruto),
-          funrural_retido: Number(rom.valor_funrural || 0),
-          valor_liquido: Number(rom.valor_liquido ?? rom.valor_bruto),
+          valor_total: notaRom.valor,
+          funrural_retido: notaRom.funrural,
+          valor_liquido: Math.round((notaRom.valor - notaRom.funrural) * 100) / 100,
           natureza_operacao: 'Venda de Animais (Romaneio)',
         });
       }

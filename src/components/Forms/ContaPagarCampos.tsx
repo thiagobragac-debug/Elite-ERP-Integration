@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useEffect, useState } from 'react';
 import { Building2, Calendar, CreditCard, FileText, Landmark, Receipt } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -116,13 +117,16 @@ export const ContaPagarCampos: React.FC<ContaPagarCamposProps> = ({
     let ativo = true;
     (async () => {
       // só fornecedor ativo: bloqueado ou inativo não recebe título novo (o servidor também recusa)
-      const { data } = await supabase
-        .from('parceiros')
-        .select('id, nome, fantasia, status')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_supplier', true)
-        .eq('status', 'ATIVO')
-        .order('nome');
+      const { data } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_supplier', true)
+          .eq('status', 'ATIVO')
+          .order('nome')
+          .order('id')
+      );
       if (ativo) {
         setFornecedores(
           (data || []).map((f: any) => ({ value: f.id, label: f.fantasia || f.nome || 'Sem nome' }))

@@ -780,7 +780,7 @@ const PastureManagement: React.FC = () => {
     const exportData = filteredPastures.map((p) => {
       const area = numeroDoTexto(p.area) || 0;
       const uas = numeroDoTexto(p.lotacao) || 0;
-      const density = area > 0 ? (uas / area).toFixed(2) : '0';
+      const density = area > 0 ? Number((uas / area).toFixed(2)) : 0;
       let fertDias = '-';
       if (p.data_ultima_fertilizacao) {
         fertDias = String(
@@ -827,7 +827,7 @@ const PastureManagement: React.FC = () => {
       header: 'Identificação do Pasto',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 700, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
@@ -858,7 +858,7 @@ const PastureManagement: React.FC = () => {
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            <span className="main-text" style={{ fontWeight: 600, color: '#334155' }}>
+            <span className="main-text" style={{ fontWeight: 600, color: 'hsl(var(--text-main))' }}>
               {item.tipo_capim || 'Não informado'}
             </span>
             <span
@@ -880,7 +880,7 @@ const PastureManagement: React.FC = () => {
       header: 'Solo & Relevo',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
             {item.tipo_solo || 'Solo não avaliado'}
           </span>
           <span
@@ -943,7 +943,7 @@ const PastureManagement: React.FC = () => {
                 alignItems: 'center',
                 gap: '4px',
                 fontWeight: 700,
-                color: '#0f172a',
+                color: 'hsl(var(--text-main))',
               }}
             >
               <Activity size={14} color="#6366f1" />

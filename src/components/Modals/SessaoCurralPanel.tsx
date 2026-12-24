@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { concordar } from '../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
@@ -9,6 +10,7 @@ import {
   type FaixaApartacao,
   type SanitarioSessao,
 } from '../../utils/curral';
+import { CampoNumero } from '../Form/CampoNumero';
 
 /** Métodos aceitos por rpc_registrar_castracao (mesmos do modal de castração). */
 const METODOS_CASTRACAO = [
@@ -88,18 +90,20 @@ export const SessaoCurralPanel: React.FC<Props> = ({
       return;
     }
     let vivo = true;
-    supabase
-      .from('produtos')
-      .select('id, nome, unidade, custo_medio')
-      .eq('tenant_id', tenantId)
-      .eq('is_storable', true)
-      .is('deleted_at', null)
-      .order('nome')
-      .then(({ data }) => {
-        if (vivo && data) {
-          setProdutos(data as typeof produtos);
-        }
-      });
+    lerTudo<any>(
+      supabase
+        .from('produtos')
+        .select('id, nome, unidade, custo_medio')
+        .eq('tenant_id', tenantId)
+        .eq('is_storable', true)
+        .is('deleted_at', null)
+        .order('nome')
+        .order('id')
+    ).then(({ data }) => {
+      if (vivo && data) {
+        setProdutos(data as typeof produtos);
+      }
+    });
     return () => {
       vivo = false;
     };
@@ -364,9 +368,10 @@ export const SessaoCurralPanel: React.FC<Props> = ({
                 </div>
                 <div>
                   <label style={rotulo}>Carência (dias)</label>
-                  <input
+                  <CampoNumero
+                    casas={0}
+                    className=""
                     style={campo}
-                    type="number"
                     min={0}
                     value={sanitario.carencia_dias}
                     disabled={disabled}

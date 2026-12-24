@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -192,7 +193,7 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
               >
                 Peso Médio
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 900 }}>{avgWeight.toFixed(1)} kg</div>
+              <div style={{ fontSize: '20px', fontWeight: 900 }}>{decimal(avgWeight, 1)} kg</div>
             </div>
             <div
               style={{
@@ -214,7 +215,7 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                 Desvio Padrão
               </div>
               <div style={{ fontSize: '20px', fontWeight: 900, color: 'hsl(var(--brand))' }}>
-                ± {stdDev.toFixed(1)} kg
+                ± {decimal(stdDev, 1)} kg
               </div>
             </div>
             <div
@@ -336,8 +337,8 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                     >
                       <Scale size={12} />
                       {typeof animal.currentWeight === 'number'
-                        ? animal.currentWeight.toFixed(1)
-                        : (numeroDoTexto(animal.currentWeight) || 0).toFixed(1)}{' '}
+                        ? decimal(animal.currentWeight, 1)
+                        : decimal(numeroDoTexto(animal.currentWeight) || 0, 1)}{' '}
                       kg
                     </span>
                   </div>

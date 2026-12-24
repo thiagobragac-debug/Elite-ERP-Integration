@@ -183,7 +183,7 @@ export const usePreventivePlan = () => {
           variant: 'primary',
         }))
       ) {
-        return 0;
+        return null;
       }
       const vencido = !(await confirmar(`Os serviços de "${maq.nome}" foram feitos recentemente?`, {
         confirmText: 'Sim, contar a partir de hoje',
@@ -211,6 +211,9 @@ export const usePreventivePlan = () => {
       return novos.length;
     },
     onSuccess: (n) => {
+      if (n === null) {
+        return;
+      }
       invalidar();
       toast.success(
         n > 0

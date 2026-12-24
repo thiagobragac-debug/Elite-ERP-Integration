@@ -167,7 +167,7 @@ export const BankAccountFilterModal: React.FC<BankAccountFilterModalProps> = ({
                 border: '1px solid hsl(var(--border))',
                 padding: '0 16px',
                 fontWeight: 600,
-                color: '#1e293b',
+                color: 'hsl(var(--text-main))',
               }}
             >
               <option value="all">Todas as Instituições</option>

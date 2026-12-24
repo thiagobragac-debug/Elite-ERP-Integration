@@ -1,3 +1,4 @@
+import { lerTudo } from '../../../utils/supabasePaging';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { CATEGORIAS_SEMEN } from '../../../constants/livestock';
@@ -36,13 +37,15 @@ export function useEstoqueRepro(
         depositosQuery = depositosQuery.or(`fazenda_id.eq.${fazendaId},fazenda_id.is.null`);
       }
       const [produtos, depositos, categorias] = await Promise.all([
-        supabase
-          .from('produtos')
-          .select('id, nome, is_storable, categoria_id, subcategoria_id')
-          .eq('tenant_id', tenantId!)
-          .is('deleted_at', null)
-          .order('nome')
-          .limit(1000),
+        lerTudo<any>(
+          supabase
+            .from('produtos')
+            .select('id, nome, is_storable, categoria_id, subcategoria_id')
+            .eq('tenant_id', tenantId!)
+            .is('deleted_at', null)
+            .order('nome')
+            .order('id')
+        ),
         depositosQuery,
         supabase.from('categorias_sistema').select('id, nome').eq('tenant_id', tenantId!),
       ]);

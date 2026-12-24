@@ -206,7 +206,7 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
             </div>
             <div className="stat-mini">
               <span className="label">Total Exibido</span>
-              <span className="value" style={{ color: '#0f172a' }}>
+              <span className="value" style={{ color: 'hsl(var(--text-main))' }}>
                 {filteredSuppliers.length}
               </span>
             </div>

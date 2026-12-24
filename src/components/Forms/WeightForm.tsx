@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -952,7 +953,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             </div>
                             {todayWeighedAnimals.map((p: any) => {
                               const brinco = p.animais?.brinco ?? '—';
-                              const pesoReg = Number(p.peso).toFixed(1);
+                              const pesoReg = decimal(p.peso, 1);
                               const animalFromList = animals.find((a: any) => a.id === p.animal_id);
                               return (
                                 <div
@@ -1242,7 +1243,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       pointerEvents: 'none',
                     }}
                   >
-                    ~ {arrobasVivo.toFixed(1)} @PV
+                    ~ {decimal(arrobasVivo, 1)} @PV
                   </div>
                 )}
               </div>
@@ -1465,7 +1466,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                               margin: '4px 0',
                             }}
                           >
-                            {isPositive ? `+${diff.toFixed(2)}` : diff.toFixed(2)} kg
+                            {isPositive ? `+${decimal(diff, 2)}` : decimal(diff, 2)} kg
                           </span>
                           {isSlaughterTargetReached && (
                             <span
@@ -1498,7 +1499,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                           {percentChange !== 0 && (
                             <span style={{ marginLeft: '4px', opacity: 0.8 }}>
                               ({isPositive ? '+' : ''}
-                              {percentChange.toFixed(1)}%)
+                              {decimal(percentChange, 1)}%)
                             </span>
                           )}
                         </span>
@@ -1616,7 +1617,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             display: 'block',
                           }}
                         >
-                          {gmd.toFixed(2)}{' '}
+                          {decimal(gmd, 2)}{' '}
                           <span
                             style={{
                               fontSize: '11px',
@@ -1737,8 +1738,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       lineHeight: 1.4,
                     }}
                   >
-                    Neste ritmo ({gmd.toFixed(2)} kg/dia), o animal estará pronto para o frigorífico
-                    em{' '}
+                    Neste ritmo ({decimal(gmd, 2)} kg/dia), o animal estará pronto para o
+                    frigorífico em{' '}
                     <strong style={{ color: 'hsl(142 71% 45%)' }}>
                       ~{quantos(daysToSlaughter, 'dia', 'dias')}
                     </strong>
@@ -1780,7 +1781,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       <strong>Atenção:</strong>{' '}
                       {isTypoWarning ? 'Variação muito acentuada' : 'Variação moderada'} (
                       {percentChange > 0 ? '+' : ''}
-                      {percentChange.toFixed(1)}%).{' '}
+                      {decimal(percentChange, 1)}%).{' '}
                       {isTypoWarning
                         ? 'Verifique se houve erro de digitação antes de salvar.'
                         : 'Confirme o peso antes de salvar.'}
@@ -1796,7 +1797,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                         onChange={(e) => setWeightConfirmed(e.target.checked)}
                       />
                       <span>
-                        Confirmo que o peso de <strong>{newWeightVal.toFixed(1)} kg</strong> está
+                        Confirmo que o peso de <strong>{decimal(newWeightVal, 1)} kg</strong> está
                         correto e não é um erro de digitação.
                       </span>
                     </label>

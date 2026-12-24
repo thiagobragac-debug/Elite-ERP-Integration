@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import { useRef, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -23,6 +24,7 @@ import {
   type CustomUnit,
 } from '../../../utils/scaleParsers';
 import './ScaleConfigModal.css';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ScaleConfigModalProps {
   isOpen: boolean;
@@ -228,10 +230,10 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 <label className="scale-input-label" htmlFor="scale-pos">
                   Posição do peso
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="scale-pos"
                   className="tauze-input"
-                  type="number"
                   min={1}
                   max={20}
                   value={expr.posicao}
@@ -258,7 +260,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             </div>
             <button
               type="button"
-              className="btn-secondary"
+              className="glass-btn secondary"
               style={{ alignSelf: 'flex-start' }}
               onClick={() => {
                 setCustomExpr(expr);
@@ -474,7 +476,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             {currentWeight !== null && (
               <div className="scale-weight-display">
                 <Zap size={18} color="hsl(var(--brand))" />
-                <span className="scale-weight-value">{currentWeight.toFixed(1)}</span>
+                <span className="scale-weight-value">{decimal(currentWeight, 1)}</span>
                 <span className="scale-weight-unit">kg</span>
                 <span
                   style={{
@@ -547,7 +549,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
         <div>
           <button
             type="button"
-            className="btn-secondary"
+            className="glass-btn secondary"
             onClick={() => setMostrarDiag((v) => !v)}
             aria-expanded={mostrarDiag}
           >
@@ -573,7 +575,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               </div>
               <button
                 type="button"
-                className="btn-secondary"
+                className="glass-btn secondary"
                 style={{ alignSelf: 'flex-start' }}
                 onClick={handleCopySuporte}
               >

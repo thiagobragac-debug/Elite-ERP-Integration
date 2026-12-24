@@ -42,6 +42,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useBoiGordoCepea } from '../../hooks/useMarketData';
 import { dataBR, formatarCotacao, valorAMercado } from '../../lib/marketIndicators';
 import { buildSparkline } from '../../utils/report-utils';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 const newActionId = () => Date.now();
 
@@ -1129,11 +1130,9 @@ export const Contracts: React.FC = () => {
               Contratos de venda com valor igual ou acima deste valor ficam pendentes até outra
               pessoa com permissão de aprovar liberá-los. Vazio ou zero desliga a aprovação.
             </p>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               placeholder="Valor de corte (R$) — vazio = sem aprovação"
               value={alcadaTexto}
               onChange={(e) => setAlcadaTexto(e.target.value)}

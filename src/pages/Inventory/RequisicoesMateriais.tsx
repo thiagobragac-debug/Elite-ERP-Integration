@@ -189,7 +189,7 @@ export const RequisicoesMateriais: React.FC = () => {
       {achados.map((p) => (
         <button
           key={p.id}
-          className="tauze-btn tauze-btn-secondary"
+          className="glass-btn secondary"
           onClick={() => {
             if (!itens.some((i) => i.produto_id === p.id)) {
               setItens([
@@ -222,7 +222,7 @@ export const RequisicoesMateriais: React.FC = () => {
           />
           <span>{i.unidade}</span>
           <button
-            className="tauze-btn tauze-btn-secondary"
+            className="glass-btn secondary"
             aria-label={`Remover ${i.nome}`}
             onClick={() => setItens(itens.filter((x) => x.produto_id !== i.produto_id))}
           >
@@ -244,7 +244,7 @@ export const RequisicoesMateriais: React.FC = () => {
         onChange={(e) => setObs(e.target.value)}
       />
       <button
-        className="tauze-btn tauze-btn-primary"
+        className="primary-btn"
         disabled={!podeEnviar || criar.isPending}
         onClick={() => criar.mutate()}
       >
@@ -297,7 +297,7 @@ export const RequisicoesMateriais: React.FC = () => {
           {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
             <div style={{ display: 'flex', gap: 8 }}>
               <button
-                className="tauze-btn tauze-btn-primary"
+                className="primary-btn"
                 disabled={!depositoAtend || decidir.isPending}
                 onClick={() => decidir.mutate({ id: r.id, recusar: false })}
               >
@@ -305,7 +305,7 @@ export const RequisicoesMateriais: React.FC = () => {
               </button>
               {r.status === 'PARCIAL' && (
                 <button
-                  className="tauze-btn tauze-btn-secondary"
+                  className="glass-btn secondary"
                   disabled={comprar.isPending}
                   onClick={() => comprar.mutate(r)}
                 >
@@ -314,7 +314,7 @@ export const RequisicoesMateriais: React.FC = () => {
               )}
               {r.status === 'ABERTA' && (
                 <button
-                  className="tauze-btn tauze-btn-secondary"
+                  className="glass-btn secondary"
                   disabled={decidir.isPending}
                   onClick={async () => {
                     const motivo = await perguntar('Motivo da recusa:');

@@ -113,7 +113,7 @@ export const ReportFilterModal: React.FC<ReportFilterModalProps> = ({
                   onChange={(e) => setFilters({ ...filters, onlyFavorites: e.target.checked })}
                   style={{ width: '20px', height: '20px', accentColor: '#10b981' }}
                 />
-                <span style={{ fontSize: '14px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '14px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Apenas Favoritos
                 </span>
               </label>

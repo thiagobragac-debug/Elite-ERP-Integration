@@ -1,3 +1,4 @@
+import { mensagemErro } from '../../lib/mensagemErro';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -79,7 +80,7 @@ const faseDoCurral = (
 // Traduz erros crus do Postgres/PostgREST (a tela mostrava "value ... is out of range
 // for type integer" e nomes de constraint) para mensagens que o usuário entende.
 const traduzirErroBanco = (err: any): string => {
-  const msg = String(err?.message || '');
+  const msg = mensagemErro(err, '');
   if (err?.code === '22003' || /out of range/i.test(msg)) {
     return 'Algum valor numérico está fora do limite permitido. Confira capacidade, peso e DOF.';
   }
@@ -456,7 +457,7 @@ export const ConfinementManagement: React.FC = () => {
 
   // Encerramento do ciclo numa transação no servidor (RPC encerrar_ciclo_confinamento):
   // valida data/peso/GTA, BLOQUEIA abate com animal em carência, encerra o curral e, no destino
-  // Recria/Pasto, libera só os animais vivos do lote. Não existe mais pesagem "estimada" por
+  // Recria/Pasto, leva o lote (animais vivos) para o pasto escolhido. Não existe mais pesagem "estimada" por
   // animal: o peso médio de saída fica no ciclo e as pesagens individuais vêm da tela de Pesagem.
   const checkOutMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -469,6 +470,8 @@ export const ConfinementManagement: React.FC = () => {
         // PCT-15 (CONF-01): GMD, dias, @ e custo do ciclo são calculados no servidor; nada disso é enviado.
         p_gta: data.gta,
         p_liberar_animais: data.destino === 'PASTO',
+        // CONF-04: o lote vai inteiro para o pasto escolhido
+        ...(data.pasto_id ? { p_pasto_id: data.pasto_id } : {}),
       });
       if (error) {
         throw new Error(traduzirErroBanco(error));
@@ -482,13 +485,13 @@ export const ConfinementManagement: React.FC = () => {
       toast.success(
         r?.liberados
           ? concordar(
-              `✅ Lote fechado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
+              `✅ Curral encerrado. ${r.liberados} animal(is) no pasto escolhido, no mesmo lote.`
             )
           : '✅ Lote fechado com sucesso!'
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao realizar check-out: ${err.message}`);
+      toast.error(`❌ Erro ao realizar check-out: ${mensagemErro(err)}`);
     },
   });
 
@@ -611,7 +614,7 @@ export const ConfinementManagement: React.FC = () => {
         header: 'Curral / Código',
         accessor: (item: any) => (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+            <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
               {item.nome_curral}
             </span>
             <span
@@ -628,7 +631,7 @@ export const ConfinementManagement: React.FC = () => {
         header: 'Lote Ativo',
         accessor: (item: any) => (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
               {item.lotes?.nome || 'Sem Lote'}
             </span>
             <span
@@ -674,7 +677,7 @@ export const ConfinementManagement: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '6px',
-              color: '#1e293b',
+              color: 'hsl(var(--text-main))',
               fontWeight: 800,
             }}
           >
@@ -783,7 +786,7 @@ export const ConfinementManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir curral: ${err.message}`);
+      toast.error(`❌ Erro ao excluir curral: ${mensagemErro(err)}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });

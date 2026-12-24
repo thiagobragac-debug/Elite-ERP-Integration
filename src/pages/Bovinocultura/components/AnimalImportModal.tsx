@@ -92,6 +92,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
   const [fazendaEscolhida, setFazendaEscolhida] = useState('');
   const [manterCategoria, setManterCategoria] = useState(false);
+  const [implantacao, setImplantacao] = useState(true);
   const [valorPadrao, setValorPadrao] = useState<{ preco: number | null; unidade: UnidadeValor }>({
     preco: null,
     unidade: 'CAB',
@@ -114,6 +115,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       setSoComProblema(false);
       setProgresso({ feitas: 0, total: 0 });
       setManterCategoria(false);
+      setImplantacao(true);
       setValorPadrao({ preco: null, unidade: 'CAB' });
     }
   }
@@ -242,7 +244,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       linhasValidas,
       valorPadrao.preco,
       valorPadrao.unidade
-    ).map((l) => (manterCategoria ? { ...l, categoria_fixa: true } : l));
+    ).map((l) => ({
+      ...l,
+      ...(manterCategoria ? { categoria_fixa: true } : {}),
+      ...(implantacao ? { implantacao: true } : {}),
+    }));
     const blocos = chunk(prontas, IMPORT_BLOCK_SIZE);
     let processadas = 0;
 
@@ -687,6 +693,19 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                     )}
                   />
                 )}
+
+                <label
+                  style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ width: 16, height: 16, flex: 'none' }}
+                    checked={implantacao}
+                    onChange={(e) => setImplantacao(e.target.checked)}
+                  />
+                  É o rebanho que a fazenda já tinha: entra como saldo de implantação, sem contar
+                  como nascimento ou compra do período
+                </label>
 
                 {comCategoria > 0 && (
                   <label

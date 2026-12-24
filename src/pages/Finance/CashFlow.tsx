@@ -414,14 +414,14 @@ export const CashFlow: React.FC = () => {
             fontStyle: item.status === 'pending' ? 'italic' : 'normal',
           }}
         >
-          <span className="main-text" style={{ fontWeight: 700, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.description || 'Lançamento sem descrição'}
             {item.status === 'pending' && (
               <span
                 style={{
                   marginLeft: '6px',
                   fontSize: '10px',
-                  color: item.atrasado ? '#b91c1c' : '#f59e0b',
+                  color: item.atrasado ? '#b91c1c' : '#92400e',
                   background: item.atrasado ? '#fee2e2' : '#fef3c7',
                   padding: '2px 4px',
                   borderRadius: '4px',
@@ -462,7 +462,7 @@ export const CashFlow: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
+              color: 'hsl(var(--text-main))',
             }}
           >
             {item.category}
@@ -539,7 +539,7 @@ export const CashFlow: React.FC = () => {
               gap: '6px',
               fontWeight: 900,
               fontSize: '13px',
-              color: isNegative ? '#dc2626' : '#1e293b',
+              color: isNegative ? '#dc2626' : 'hsl(var(--text-main))',
             }}
           >
             {isNegative && <AlertTriangle size={14} color="#dc2626" />}
@@ -802,7 +802,7 @@ export const CashFlow: React.FC = () => {
                       key={p.inicio}
                       style={{
                         textAlign: 'right',
-                        background: p.primeiroNegativo ? '#fee2e2' : undefined,
+                        background: p.primeiroNegativo ? 'rgba(220, 38, 38, 0.15)' : undefined,
                         fontWeight: p.primeiroNegativo ? 800 : 500,
                       }}
                     >
@@ -818,7 +818,12 @@ export const CashFlow: React.FC = () => {
                       <td style={{ padding: '4px 8px', color: '#e11d48' }}>
                         {p.saidas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                       </td>
-                      <td style={{ padding: '4px 8px', color: p.negativo ? '#dc2626' : '#1e293b' }}>
+                      <td
+                        style={{
+                          padding: '4px 8px',
+                          color: p.negativo ? '#dc2626' : 'hsl(var(--text-main))',
+                        }}
+                      >
                         {p.saldoFinal.toLocaleString('pt-BR', {
                           style: 'currency',
                           currency: 'BRL',

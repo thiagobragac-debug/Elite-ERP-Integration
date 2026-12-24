@@ -78,7 +78,7 @@ export const normalizarNome = (s: string): string =>
     .trim()
     .toLowerCase();
 
-/** Aceita "1.234,56", "1234,56", "12,5" e "12.5". Vazio ou ilegível vira NaN. */
+/** Aceita "1.234,56", "1234,56", "12,5", "12.5" e "0.500" (meio, não quinhentos). Vazio ou ilegível vira NaN. */
 export const lerNumero = (v: string): number => {
   const t = String(v ?? '')
     .trim()
@@ -88,7 +88,7 @@ export const lerNumero = (v: string): number => {
     return NaN;
   }
   const temVirgula = t.includes(',');
-  const milhar = /^\d{1,3}(\.\d{3})+$/.test(t);
+  const milhar = /^[1-9]\d{0,2}(\.\d{3})+$/.test(t);
   const normal = temVirgula || milhar ? t.replace(/\./g, '').replace(',', '.') : t;
   if (!/^-?\d+(\.\d+)?$/.test(normal)) {
     return NaN;
@@ -161,6 +161,11 @@ interface ContextoValidacao {
 export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): LinhaValidada[] {
   const porNome = new Map(ctx.produtos.map((p) => [normalizarNome(p.nome), p]));
   const depPorNome = new Map(ctx.depositos.map((d) => [normalizarNome(d.nome), d]));
+  // dois cadastros com o mesmo nome: o saldo cairia num deles sem a pessoa saber qual
+  const contar = (nomes: string[]) =>
+    nomes.reduce((m, n) => m.set(n, (m.get(n) ?? 0) + 1), new Map<string, number>());
+  const vezesProduto = contar(ctx.produtos.map((p) => normalizarNome(p.nome)));
+  const vezesDeposito = contar(ctx.depositos.map((d) => normalizarNome(d.nome)));
   const vistos = new Map<string, number>();
   let dataErro: string | null = null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ctx.data)) {
@@ -196,6 +201,9 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
         if (!nome) {
           return 'Informe o produto.';
         }
+        if ((vezesProduto.get(normalizarNome(nome)) ?? 0) > 1) {
+          return 'Há mais de um produto com este nome no cadastro. Renomeie um deles antes de lançar.';
+        }
         if (existente && existente.is_storable === false) {
           return 'Este item é um serviço e não tem estoque.';
         }
@@ -216,6 +224,9 @@ export function validarLinhas(linhas: LinhaSaldo[], ctx: ContextoValidacao): Lin
         }
         if (!dep) {
           return 'Depósito não encontrado nesta fazenda. Cadastre-o ou escolha um da lista.';
+        }
+        if ((vezesDeposito.get(normalizarNome(l.deposito)) ?? 0) > 1) {
+          return 'Há mais de um depósito com este nome. Renomeie um deles antes de lançar.';
         }
         if (!Number.isFinite(quantidade) || quantidade <= 0) {
           return 'A quantidade precisa ser maior que zero.';

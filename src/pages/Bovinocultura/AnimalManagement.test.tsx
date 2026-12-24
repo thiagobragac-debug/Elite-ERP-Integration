@@ -476,7 +476,7 @@ describe('AnimalManagement', () => {
       });
       expect(exportados[1000]).toMatchObject({
         Lote: 'Recria 01',
-        GMD_kg_dia: '0.800',
+        GMD_kg_dia: 0.8,
         Carencia_Sanitaria: 'Liberado',
       });
     });

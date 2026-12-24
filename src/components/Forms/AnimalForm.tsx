@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback } from 'react';
 import toast from 'react-hot-toast';
@@ -27,6 +28,7 @@ import { OriginSection } from './AnimalFormSections/OriginSection';
 import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
 import { SectionBadge } from './SectionBadge';
 import { textoDeNumero } from '../../utils/numeroDoTexto';
+import { buscarAnimalPorBrinco } from '../../lib/animalPorBrinco';
 
 // ─── RFID Formatter ──────────────────────────────────────────────────────────
 const formatRFID = (value: string) => {
@@ -404,13 +406,16 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (!activeTenantId) {
       return;
     }
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .eq('status', 'ATIVO')
-      .order('nome');
+    const { data } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .eq('status', 'ATIVO')
+        .order('nome')
+        .order('id')
+    );
     if (data) {
       setFornecedores(data);
     }
@@ -480,17 +485,17 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       if (!b || !activeTenantId) {
         return null;
       }
-      const { data } = await supabase
-        .from('animais')
-        .select('id, brinco, sexo, data_nascimento')
-        .eq('tenant_id', activeTenantId)
-        .eq('brinco', b)
-        .is('deleted_at', null)
-        .limit(1);
-      const a = data?.[0];
-      return a && a.sexo === sexo ? a : null;
+      const r = await buscarAnimalPorBrinco(b, {
+        tenantId: activeTenantId,
+        fazendaId: formData.fazenda_id || null,
+        sexo,
+      }).catch(() => null);
+      if (r?.tipo === 'ambiguo') {
+        return { ambiguo: r.quantos };
+      }
+      return r?.tipo === 'achado' ? r.animal : null;
     },
-    [activeTenantId]
+    [activeTenantId, formData.fazenda_id]
   );
 
   const handleDataNascimentoChange = (dataStr: string) => {

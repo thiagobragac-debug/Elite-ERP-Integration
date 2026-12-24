@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import React from 'react';
 import {
   X,
@@ -225,9 +226,7 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#f59e0b' }}>
-                  {filters.maxCostMS >= 100
-                    ? 'Sem limite'
-                    : `R$ ${Number(filters.maxCostMS).toFixed(2)}`}
+                  {filters.maxCostMS >= 100 ? 'Sem limite' : `R$ ${decimal(filters.maxCostMS, 2)}`}
                 </span>
                 <span
                   style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}

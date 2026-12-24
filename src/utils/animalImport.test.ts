@@ -80,6 +80,7 @@ describe('parseData', () => {
     expect(parseData('2024-03-15')).toEqual({ ok: true, value: '2024-03-15' });
     expect(parseData('5/3/24', 2026)).toEqual({ ok: true, value: '2024-03-05' });
     expect(parseData('5/3/99', 2026)).toEqual({ ok: true, value: '1999-03-05' });
+    expect(parseData('15/01/27', 2026, true)).toEqual({ ok: true, value: '2027-01-15' });
     // 45366 = 15/03/2024 no calendário do Excel
     expect(parseData(45366)).toEqual({ ok: true, value: '2024-03-15' });
   });
@@ -96,6 +97,8 @@ describe('parseNumero', () => {
   it('lê formatos brasileiro e internacional', () => {
     expect(parseNumero('412,5')).toEqual({ ok: true, value: 412.5 });
     expect(parseNumero('1.234,56')).toEqual({ ok: true, value: 1234.56 });
+    expect(parseNumero('0.500')).toEqual({ ok: true, value: 0.5 });
+    expect(parseNumero('10.000')).toEqual({ ok: true, value: 10000 });
     expect(parseNumero('412.5')).toEqual({ ok: true, value: 412.5 });
     expect(parseNumero('R$ 2.850,00')).toEqual({ ok: true, value: 2850 });
     expect(parseNumero('450 kg')).toEqual({ ok: true, value: 450 });
@@ -422,5 +425,19 @@ describe('validarPlanilha — RFID (SISBOV fase 1)', () => {
     );
     expect(r.linhas[0].erros.join(' ')).toMatch(/repetido/i);
     expect(r.linhas[1].erros.join(' ')).toMatch(/repetido/i);
+  });
+});
+
+describe('aspas no meio do texto', () => {
+  it('polegada não engole as linhas seguintes', () => {
+    expect(parseCsvText('nome;qtd\nArame 14";10\nPrego 2";5\n')).toEqual([
+      ['nome', 'qtd'],
+      ['Arame 14"', '10'],
+      ['Prego 2"', '5'],
+    ]);
+    expect(parseCsvText('"a;b";"c ""d"""\n1;2')).toEqual([
+      ['a;b', 'c "d"'],
+      ['1', '2'],
+    ]);
   });
 });

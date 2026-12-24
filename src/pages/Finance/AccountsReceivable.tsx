@@ -343,7 +343,7 @@ export const AccountsReceivable: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
               style={{
-                color: isOverdue ? '#e11d48' : '#1e293b',
+                color: isOverdue ? '#e11d48' : 'hsl(var(--text-main))',
                 fontWeight: 800,
                 fontSize: '12px',
               }}
@@ -371,7 +371,7 @@ export const AccountsReceivable: React.FC = () => {
       header: 'Identificação Título',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 700, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.descricao || 'Sem descrição'}
           </span>
           <span
@@ -396,7 +396,7 @@ export const AccountsReceivable: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
-            color: '#334155',
+            color: 'hsl(var(--text-main))',
             fontWeight: 600,
             fontSize: '12px',
           }}
@@ -430,7 +430,7 @@ export const AccountsReceivable: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
+              color: 'hsl(var(--text-main))',
             }}
           >
             {item.categoria || 'Geral'}
@@ -454,7 +454,12 @@ export const AccountsReceivable: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
-            style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a', textAlign: 'center' }}
+            style={{
+              fontSize: '12px',
+              fontWeight: 900,
+              color: 'hsl(var(--text-main))',
+              textAlign: 'center',
+            }}
           >
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',

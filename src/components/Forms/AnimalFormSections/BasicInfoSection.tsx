@@ -4,6 +4,7 @@ import { DateInput } from '../../Form/DateInput';
 import { SearchableSelect } from '../SearchableSelect';
 import { DIAS_QUARENTENA_PADRAO, somarDias } from '../../../utils/quarentena';
 import { getTodayStr } from '../../../utils/date';
+import { CampoNumero } from '../../Form/CampoNumero';
 
 interface BasicInfoSectionProps {
   formData: any;
@@ -350,11 +351,9 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
               </span>
             )}
           </label>
-          <input
+          <CampoNumero
             className="tauze-input"
-            type="number"
             min="0"
-            step="0.1"
             placeholder="0.0"
             value={formData.peso_inicial}
             onChange={(e) => setFormData({ ...formData, peso_inicial: e.target.value })}

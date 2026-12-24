@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -16,7 +17,7 @@ import {
   MapPin,
   Landmark,
 } from 'lucide-react';
-import { CampoMoeda } from '../../components/Form/CampoNumero';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -188,7 +189,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       .eq('tenant_id', activeTenantId)
       .order('nome');
     query = isPayable ? query.eq('is_supplier', true) : query.eq('is_customer', true);
-    const { data } = await query;
+    const { data } = await lerTudo<any>(query.order('id'));
     if (data) {
       setEntities(data as any);
     }
@@ -615,9 +616,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
                 <Calendar size={14} /> Parcelas
               </label>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min={1}
                   max={120}
                   style={{ width: 90 }}

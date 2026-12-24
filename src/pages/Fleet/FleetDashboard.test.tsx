@@ -115,7 +115,7 @@ describe('FleetDashboard', () => {
     // KPI Data checks based on mocked data
     await waitFor(() => {
       // Disponibilidade (calculada no servidor): 50%
-      expect(screen.getAllByText('50.0%').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('50,0%').length).toBeGreaterThan(0);
 
       // Custo lançado: 500 combustível + 2000 oficina = R$ 2.500
       expect(screen.getAllByText('R$ 2.500').length).toBeGreaterThan(0);

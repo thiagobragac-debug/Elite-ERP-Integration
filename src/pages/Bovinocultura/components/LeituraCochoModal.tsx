@@ -7,6 +7,7 @@ import { chaveCochoDia, comNotaNoQuadro } from '../../../lib/cochoOffline';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { ajustePorNota, NOTAS_COCHO, type CochoDia, type CochoLote } from '../../../utils/cocho';
 import { NutricaoDialogo } from './NutricaoDialogo';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface LeituraCochoModalProps {
   lote: CochoLote | null;
@@ -155,10 +156,8 @@ export const LeituraCochoModal: React.FC<LeituraCochoModalProps> = ({
         <label className="tauze-label" htmlFor="cocho-ajuste">
           Ajuste do próximo trato (%)
         </label>
-        <input
+        <CampoNumero
           id="cocho-ajuste"
-          type="number"
-          step="0.5"
           min={-50}
           max={50}
           className="tauze-input"

@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 /**
@@ -368,7 +369,7 @@ function DestSearchPasto({
                           fontWeight: 600,
                         }}
                       >
-                        {item._currentUa.toFixed(1)}/{item._maxUa.toFixed(1)} UA
+                        {decimal(item._currentUa, 1)}/{decimal(item._maxUa, 1)} UA
                       </span>
                     )}
                   </div>
@@ -453,7 +454,7 @@ function CapacityBarUa({
           <Activity size={11} /> Pressão pós-associação
         </span>
         <span style={{ fontSize: '11px', fontWeight: 800, color }}>
-          {(current + adding).toFixed(1)} / {max.toFixed(1)} UA &mdash; {label}
+          {decimal(current + adding, 1)} / {decimal(max, 1)} UA &mdash; {label}
         </span>
       </div>
       <div
@@ -1187,7 +1188,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                     }}
                   >
                     {selectedIds.length}/{filteredAnimals.length} cab.
-                    {selectedIds.length > 0 ? ` (${selectedAddingUa.toFixed(1)} UA)` : ''}
+                    {selectedIds.length > 0 ? ` (${decimal(selectedAddingUa, 1)} UA)` : ''}
                   </span>
                 )}
               </label>
@@ -1290,7 +1291,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   <span>
                     {selectedIds.length}{' '}
                     {selectedIds.length === 1 ? 'animal selecionado' : 'animais selecionados'} ·{' '}
-                    {selectedAddingUa.toFixed(1)} UA
+                    {decimal(selectedAddingUa, 1)} UA
                   </span>
                   <button type="button" onClick={() => setSelectedIds([])}>
                     Limpar seleção
@@ -1380,7 +1381,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                             </span>
                           )}
                           <span style={{ color: 'hsl(var(--brand))', fontWeight: 800 }}>
-                            {ua.toFixed(2)} UA
+                            {decimal(ua, 2)} UA
                           </span>
                         </div>
                       </div>

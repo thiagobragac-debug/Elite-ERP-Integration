@@ -1,3 +1,4 @@
+import { AvisoRecebidosSemNota } from '../../components/AvisoRecebidosSemNota';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -39,7 +40,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { InventoryFilterModal } from './components/InventoryFilterModal';
-import { formatNumber } from '../../utils/format';
+import { decimal, formatNumber, quantia } from '../../utils/format';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
@@ -1069,7 +1070,7 @@ export const InventoryManagement: React.FC = () => {
       label: 'Giro de Estoque',
       value:
         dashboardData && dashboardData.giro_anual !== undefined
-          ? `${Number(dashboardData.giro_anual).toFixed(1)}x`
+          ? `${decimal(dashboardData.giro_anual, 1)}x`
           : '---',
       icon: Zap,
       color: '#3b82f6',
@@ -1086,7 +1087,7 @@ export const InventoryManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+            <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
               {item.nome}
             </span>
             {item.is_active === false && (
@@ -1134,7 +1135,7 @@ export const InventoryManagement: React.FC = () => {
       header: 'Categoria & Marca',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.categoria}
           </span>
           <span
@@ -1155,7 +1156,7 @@ export const InventoryManagement: React.FC = () => {
       header: 'Localização / Armazém',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.tipo === 'servico'
               ? 'Sem Almoxarifado'
               : item.localizacao || 'Almoxarifado Geral'}
@@ -1224,7 +1225,14 @@ export const InventoryManagement: React.FC = () => {
                 color: '#64748b',
               }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#1e293b' }}>
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  color: 'hsl(var(--text-main))',
+                }}
+              >
                 <Package size={12} color={isCritical ? '#f43f5e' : '#6366f1'} />
                 {atual} {item.unidade || 'un'}
               </span>
@@ -1350,6 +1358,7 @@ export const InventoryManagement: React.FC = () => {
 
   return (
     <div className="inventory-page animate-slide-up">
+      <AvisoRecebidosSemNota fazendaId={isGlobalMode ? null : activeFarmId} />
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
@@ -1840,7 +1849,7 @@ export const InventoryManagement: React.FC = () => {
                               className="meta-icon"
                               style={{ color: 'hsl(var(--brand))' }}
                             />
-                            <span style={{ fontWeight: 800, color: '#475569' }}>
+                            <span style={{ fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
                               Serviço Não Estocável
                             </span>
                           </div>
@@ -1854,8 +1863,8 @@ export const InventoryManagement: React.FC = () => {
                                   color: isCritical ? '#ef4444' : '#16a34a',
                                 }}
                               >
-                                Saldo: {p.estoque_atual || 0} {p.unidade} (Min:{' '}
-                                {p.estoque_minimo || 0})
+                                Saldo: {quantia(p.estoque_atual || 0)} {p.unidade} (Mín.:{' '}
+                                {quantia(p.estoque_minimo || 0)})
                               </span>
                             </div>
 

@@ -37,6 +37,7 @@ import {
   type DocumentoFrota,
   type TipoDocumento,
 } from '../hooks/useFleetControls';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 const diasTexto = (d: number) =>
   d < 0
@@ -469,11 +470,9 @@ const DocumentForm: React.FC<{
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Valor pago (prêmio ou taxa), R$</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               value={valor}
               onChange={(e) => setValor(e.target.value)}
             />

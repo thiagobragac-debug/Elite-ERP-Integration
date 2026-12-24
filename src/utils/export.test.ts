@@ -199,7 +199,7 @@ describe('exportToCSV', () => {
   it('should handle data with numeric values', () => {
     const testData = [{ id: 1, price: 99.99, quantity: 10 }];
     exportToCSV(testData, 'test');
-    expect(capturedBlobContent).toContain('"1";"99.99";"10"');
+    expect(capturedBlobContent).toContain('"1";"99,99";"10"');
   });
 });
 

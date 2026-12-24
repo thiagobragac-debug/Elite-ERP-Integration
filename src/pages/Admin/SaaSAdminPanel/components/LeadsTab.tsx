@@ -1,3 +1,4 @@
+import { decimal } from '../../../../utils/format';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -102,7 +103,7 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
     const pending = leadsList.filter((l) => l.status === 'Pendente').length;
     const contacted = leadsList.filter((l) => l.status === 'Contatado').length;
     const converted = leadsList.filter((l) => l.status === 'Convertido').length;
-    const conversionRate = total > 0 ? ((converted / total) * 100).toFixed(1) : '0.0';
+    const conversionRate = total > 0 ? decimal((converted / total) * 100, 1) : '0.0';
     return { total, pending, contacted, converted, conversionRate };
   }, [leadsList]);
 

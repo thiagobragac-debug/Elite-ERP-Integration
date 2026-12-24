@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, BarChart2 } from 'lucide-react';
@@ -238,7 +239,7 @@ export const ConsumoPorCentroCusto: React.FC = () => {
           },
           {
             header: '% do total',
-            accessor: (l: any) => (total > 0 ? `${((l.valor / total) * 100).toFixed(1)}%` : '—'),
+            accessor: (l: any) => (total > 0 ? `${decimal((l.valor / total) * 100, 1)}%` : '—'),
             align: 'right' as const,
           },
         ]}

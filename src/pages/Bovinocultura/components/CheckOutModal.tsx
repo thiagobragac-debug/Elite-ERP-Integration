@@ -28,6 +28,7 @@ import { useFonteMercado } from '../../../hooks/useMercado';
 import { arrobasProduzidasPorAnimal, daysBetween, parseLocalDate } from '../../../utils/zootecnia';
 import { getTodayStr } from '../../../utils/date';
 import toast from 'react-hot-toast';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 // Limites biológicos de saída do confinamento (bloqueantes).
 const PESO_MAX_KG = 1500;
@@ -67,6 +68,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const [finalWeight, setFinalWeight] = useState('');
   const [destination, setDestination] = useState('ABATE');
   const [gta, setGta] = useState('');
+  // CONF-04: o lote volta para um pasto de verdade
+  const [pastoId, setPastoId] = useState('');
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
   // Lote do curral encerrado (o curral sai da lista ativa após o check-out).
@@ -86,11 +89,31 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
       }
       setFinalWeight('');
       setGta('');
+      setPastoId('');
       setBloqueioCarencia(null);
     }
   }, [isOpen, activePens]);
 
   const selectedPen = activePens.find((p) => p.id === selectedPenId);
+  const fazendaDoCurral = selectedPen?.fazenda_id || activeFarm?.id || null;
+  const { data: pastos = [] } = useQuery({
+    queryKey: ['checkout_pastos', activeTenantId, fazendaDoCurral],
+    enabled: isOpen && !!activeTenantId && !!fazendaDoCurral && destination === 'PASTO',
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('pastos')
+        .select('id, nome, area')
+        .eq('tenant_id', activeTenantId)
+        .eq('fazenda_id', fazendaDoCurral)
+        .is('deleted_at', null)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string; area: number | null }[];
+    },
+  });
   const cabecasEstimadas = !!selectedPen?.animais_estimados;
   // Dia local (new Date('YYYY-MM-DD') é UTC e deslocava o DOF em 1 dia).
   const getDOF = (pen: any) => Math.max(0, daysBetween(pen.data_inicio, getTodayStr()) ?? 0);
@@ -101,6 +124,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     // Trava síncrona: o estado `loading` só atualiza no próximo render e um duplo
     // clique disparava duas gravações.
     if (!selectedPenId || submittingRef.current) {
+      return;
+    }
+    if (destination === 'PASTO' && selectedPen?.lote_id && !pastoId) {
+      toast.error('Escolha o pasto que vai receber os animais.');
       return;
     }
     submittingRef.current = true;
@@ -155,6 +182,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         data_fim: checkOutDate,
         peso_final: parseFloat(finalWeight),
         destino: destination,
+        pasto_id: destination === 'PASTO' ? pastoId || null : null,
         status: 'archived',
         // PCT-15 (CONF-01): GMD, dias de cocho, @ produzidas, cabeças, mortes e custo do ciclo NÃO são enviados:
         // o servidor calcula tudo (previa_encerramento_confinamento mostra a mesma conta antes de gravar).
@@ -645,8 +673,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Peso Médio Final (kg)</label>
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="0.0"
                     value={finalWeight}
@@ -671,11 +698,34 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 </div>
                 <div style={{ gridColumn: 'span 2', fontSize: 12, color: 'var(--text-secondary)' }}>
                   {destination === 'PASTO'
-                    ? 'Os animais saem do lote e voltam ao rebanho ativo (sem lote).'
+                    ? 'O lote inteiro vai para o pasto escolhido e continua sendo o mesmo lote.'
                     : destination === 'ABATE'
                       ? 'Primeiro monte o romaneio de embarque; o curral só encerra depois que os animais saírem. O abate é bloqueado se houver animal em carência.'
                       : 'Os animais não são alterados; atualize o status deles no módulo de animais.'}
                 </div>
+                {destination === 'PASTO' && (
+                  <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label" htmlFor="checkout-pasto">
+                      Pasto que recebe o lote *
+                    </label>
+                    <select
+                      id="checkout-pasto"
+                      className="tauze-input"
+                      value={pastoId}
+                      onChange={(e) => setPastoId(e.target.value)}
+                    >
+                      <option value="">
+                        {pastos.length === 0 ? 'Nenhum pasto nesta fazenda' : 'Escolha o pasto'}
+                      </option>
+                      {pastos.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome}
+                          {p.area ? ` · ${Number(p.area).toLocaleString('pt-BR')} ha` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {bloqueioCarencia && (
                   <div
                     role="alert"

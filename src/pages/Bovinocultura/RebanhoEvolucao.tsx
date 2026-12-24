@@ -1,10 +1,13 @@
 import { concordar } from '../../lib/concordar';
 import React, { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { useConfirm } from '../../contexts/ConfirmContext';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Download } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { getTodayStr } from '../../utils/date';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
 
@@ -12,6 +15,8 @@ interface LinhaEvolucao {
   sexo: string;
   era: EraAnimal;
   saldo_inicial: number;
+  /** REB-10: rebanho que a fazenda já tinha quando começou a usar o sistema */
+  implantacao?: number;
   nascimentos: number;
   compras: number;
   transferencias_entrada: number;
@@ -37,6 +42,7 @@ interface Evolucao {
 
 const COLUNAS: { chave: keyof Omit<LinhaEvolucao, 'sexo' | 'era'>; rotulo: string }[] = [
   { chave: 'saldo_inicial', rotulo: 'Saldo inicial' },
+  { chave: 'implantacao', rotulo: '+ Saldo de implantação' },
   { chave: 'nascimentos', rotulo: '+ Nascimentos' },
   { chave: 'compras', rotulo: '+ Compras' },
   { chave: 'transferencias_entrada', rotulo: '+ Transf. entrada' },
@@ -63,6 +69,43 @@ export const RebanhoEvolucao: React.FC = () => {
   const { activeFarmId, activeTenantId } = useFarmFilter();
   const [ini, setIni] = useState(primeiroDiaDoMes());
   const [fim, setFim] = useState(getTodayStr());
+
+  const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+
+  // REB-10: rebanho importado antes de existir a opção "a fazenda já tinha" aparecia como nascimento
+  const marcarImplantacao = async (marcar: boolean) => {
+    if (!activeFarmId) {
+      toast.error('Escolha a fazenda no alto da tela antes de definir o saldo de implantação.');
+      return;
+    }
+    const ok = await confirm({
+      title: marcar ? 'Marcar saldo de implantação' : 'Desfazer saldo de implantação',
+      description: marcar
+        ? `Os animais desta fazenda cadastrados até ${formatDateBR(fim)}, fora os de compra e de parto registrados no sistema, passam a contar como rebanho que a fazenda já tinha. A data de nascimento e o histórico deles não mudam.`
+        : `Os animais cadastrados até ${formatDateBR(fim)} voltam a contar pela origem informada no cadastro.`,
+      confirmText: marcar ? 'Marcar' : 'Desfazer',
+      cancelText: 'Cancelar',
+      variant: 'primary',
+    });
+    if (!ok) {
+      return;
+    }
+    const { data: n, error: e } = await supabase.rpc('rebanho_marcar_implantacao', {
+      p_fazenda_id: activeFarmId,
+      p_ate: fim,
+      p_marcar: marcar,
+    });
+    if (e) {
+      toast.error(e.message);
+      return;
+    }
+    toast.success(
+      Number(n) === 1 ? '1 animal atualizado.' : `${Number(n || 0)} animais atualizados.`
+    );
+    void qc.invalidateQueries({ queryKey: ['rebanho_evolucao'] });
+  };
 
   const periodoOk = !!ini && !!fim && ini <= fim;
   const { data, isLoading, error } = useQuery({
@@ -179,6 +222,33 @@ export const RebanhoEvolucao: React.FC = () => {
                 `${data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: a evolução não fecha enquanto isso não for corrigido.`
               )}
             </div>
+          )}
+          {can('bovinocultura_animais', 'write') && (
+            <details style={{ marginBottom: '12px', fontSize: '13px' }}>
+              <summary style={{ cursor: 'pointer' }}>
+                O rebanho que a fazenda já tinha aparece como nascimento ou outra entrada?
+              </summary>
+              <p style={{ margin: '8px 0' }}>
+                Marque os animais cadastrados até {formatDateBR(fim)} como saldo de implantação:
+                eles entram no rebanho no dia do cadastro, numa coluna própria.
+              </p>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="glass-btn secondary"
+                  onClick={() => void marcarImplantacao(true)}
+                >
+                  Marcar como saldo de implantação
+                </button>
+                <button
+                  type="button"
+                  className="glass-btn secondary"
+                  onClick={() => void marcarImplantacao(false)}
+                >
+                  Desfazer
+                </button>
+              </div>
+            </details>
           )}
           <div style={{ overflowX: 'auto' }}>
             <table className="data-table" style={{ width: '100%', fontSize: '13px' }}>

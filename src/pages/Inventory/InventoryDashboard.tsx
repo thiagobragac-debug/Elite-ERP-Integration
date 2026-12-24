@@ -1,3 +1,4 @@
+import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -287,7 +288,7 @@ export const InventoryDashboard: React.FC = () => {
       },
       {
         label: 'Giro de Estoque',
-        value: turnover > 0 ? `${turnover.toFixed(1)}x` : '0.0x',
+        value: turnover > 0 ? `${decimal(turnover, 1)}x` : '0.0x',
         icon: Zap,
         color: '#3b82f6',
         progress: Math.min(100, turnover * 10),
@@ -514,7 +515,7 @@ export const InventoryDashboard: React.FC = () => {
                     </div>
                     <div className="bar-footer">
                       <span>
-                        {(item as any)?.quantidade_total} {(item as any)?.unidade} atuais
+                        {quantia((item as any)?.quantidade_total)} {(item as any)?.unidade} atuais
                       </span>
                       <span className="remaining-text">Abaixo do Limite</span>
                     </div>
@@ -644,10 +645,10 @@ export const InventoryDashboard: React.FC = () => {
                     </span>
                   </div>
                   <div className="act-meta-row">
-                    <span>{item.percentage.toFixed(1)}% do valor total imobilizado</span>
+                    <span>{decimal(item.percentage, 1)}% do valor total imobilizado</span>
                     <span>•</span>
                     <span>
-                      {item.quantidade} {item.unidade} em estoque
+                      {quantia(item.quantidade)} {item.unidade} em estoque
                     </span>
                   </div>
                   <div className="bar-progress-bg" style={{ marginTop: '8px', height: '6px' }}>
@@ -699,7 +700,7 @@ export const InventoryDashboard: React.FC = () => {
                   </div>
                   <div className="act-meta-row">
                     <span>
-                      Consumo diário: {item.dailyConsumption.toFixed(1)} {item.unidade}
+                      Consumo diário: {decimal(item.dailyConsumption, 1)} {item.unidade}
                     </span>
                   </div>
                   <div className="bar-progress-bg" style={{ marginTop: '8px', height: '4px' }}>
@@ -750,10 +751,10 @@ export const InventoryDashboard: React.FC = () => {
         .act-icon-wrapper { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .act-icon-wrapper.fuel { background: #10b98115; color: #10b981; }
         .act-icon-wrapper.maint { background: #ef444415; color: #ef4444; }
-        .act-content { flex: 1; }
-        .act-main-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
-        .act-title { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
-        .act-value { font-size: 11px; font-weight: 900;}
+        .act-content { flex: 1; min-width: 0; }
+        .act-main-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+        .act-title { min-width: 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
+        .act-value { flex-shrink: 0; font-size: 11px; font-weight: 900;}
         .act-meta-row { display: flex; gap: 8px; font-size: 11px; color: hsl(var(--text-muted)); font-weight: 600; }
         .view-all-btn { width: 100%; margin-top: 24px; padding: 14px; border-radius: 16px; border: 1px solid hsl(var(--border)); background: hsl(var(--bg-main) / 0.5); color: hsl(var(--text-main)); font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: 0.2s; }
         .view-all-btn:hover { background: hsl(var(--bg-card)); border-color: hsl(var(--brand)); color: hsl(var(--brand)); }

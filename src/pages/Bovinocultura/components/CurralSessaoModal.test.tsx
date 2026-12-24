@@ -28,6 +28,11 @@ const animais: Record<string, Record<string, unknown>> = {
     status: 'ATIVO',
     lotes: null,
   },
+  // brinco reaproveitado: o antigo dono já foi vendido
+  R9_vendido: { id: 'v9', brinco: 'R9', fazenda_id: 'f1', status: 'VENDIDO' },
+  R9: { id: 'a9', brinco: 'R9', categoria: 'Boi', fazenda_id: 'f1', status: 'ATIVO' },
+  D1: { id: 'd1', brinco: 'D1', categoria: 'Boi', fazenda_id: 'f1', status: 'ATIVO' },
+  D1_outro: { id: 'd2', brinco: 'D1', categoria: 'Vaca', fazenda_id: 'f1', status: 'ATIVO' },
 };
 vi.mock('../../../lib/supabase', () => {
   const make = (tabela: string) => {
@@ -38,13 +43,16 @@ vi.mock('../../../lib/supabase', () => {
         if (p === 'then') {
           return (res: (v: unknown) => void) =>
             res({
-              data: tabela === 'produtos' ? [] : animais[codigo] ? [animais[codigo]] : [],
+              data:
+                tabela === 'produtos'
+                  ? []
+                  : Object.values(animais).filter((a) => a.brinco === codigo),
               error: null,
             });
         }
         if (p === 'or') {
           return (s: string) => {
-            codigo = /brinco\.eq\.([^,]+)/.exec(s)?.[1] ?? '';
+            codigo = /brinco\.eq\."([^"]+)"/.exec(s)?.[1] ?? '';
             return self;
           };
         }
@@ -111,5 +119,32 @@ describe('CurralSessaoModal (SAN-21)', () => {
     expect(itens[0].animal_ids).toEqual(['a1', 'a2']);
     expect(itens[0].client_uuid).toBeTruthy();
     expect(onSuccess).toHaveBeenCalled();
+  });
+
+  it('brinco reaproveitado pega o vivo, repetido pede escolha e o peso pode ser digitado', async () => {
+    render(
+      <CurralSessaoModal
+        isOpen
+        onClose={() => undefined}
+        activeTenantId="t1"
+        activeFarmId="f1"
+        onSuccess={() => undefined}
+      />
+    );
+    await ler('R9');
+    await waitFor(() => expect(screen.getByText('Lidos nesta sessão: 1')).toBeTruthy());
+
+    const peso = screen.getByLabelText('Peso agora');
+    screen.getByLabelText('Leitura do brinco').focus();
+    peso.focus();
+    await new Promise((r) => {
+      setTimeout(r, 20);
+    });
+    expect(document.activeElement).toBe(peso);
+
+    await ler('D1');
+    await waitFor(() => expect(screen.getByText(/Há 2 animais com o brinco D1/)).toBeTruthy());
+    fireEvent.click(screen.getByText(/D1 · Vaca/));
+    await waitFor(() => expect(screen.getByText('Lidos nesta sessão: 2')).toBeTruthy());
   });
 });

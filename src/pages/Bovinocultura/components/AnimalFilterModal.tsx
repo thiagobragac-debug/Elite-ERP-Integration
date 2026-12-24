@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface AnimalFilterModalProps {
   isOpen: boolean;
@@ -255,18 +256,18 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
               </div>
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Idade mín. (meses)"
                 aria-label="Idade mínima em meses"
                 value={filters.idadeMin || ''}
                 onChange={(e) => setFilters({ ...filters, idadeMin: Number(e.target.value) || 0 })}
               />
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Idade máx. (meses)"
                 aria-label="Idade máxima em meses"
@@ -275,18 +276,17 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
               />
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Peso máx. (kg)"
                 aria-label="Peso máximo em kg"
                 value={filters.maxWeight || ''}
                 onChange={(e) => setFilters({ ...filters, maxWeight: Number(e.target.value) || 0 })}
               />
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Sem pesar há (dias)"
                 aria-label="Sem pesagem há N dias"

@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
@@ -62,6 +63,7 @@ import {
 } from '../../utils/zootecnia';
 import { hojeBrasilia } from '../../utils/date';
 import { avisoGmd } from './utils/avisoGmd';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 interface WeightRecord {
   id: string;
@@ -317,7 +319,7 @@ const LotPerformanceView: React.FC<{
                 gap: '4px',
               }}
             >
-              {avgGmd > 0 ? avgGmd.toFixed(2) : '—'}
+              {avgGmd > 0 ? decimal(avgGmd, 2) : '—'}
               {avgGmd > 0 && (
                 <span
                   style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
@@ -414,7 +416,7 @@ const LotPerformanceView: React.FC<{
                 gap: '4px',
               }}
             >
-              {avgArroba.toFixed(1)}
+              {decimal(avgArroba, 1)}
               <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--brand))' }}>
                 @
               </span>
@@ -467,9 +469,8 @@ const LotPerformanceView: React.FC<{
             {editingPrice ? (
               <>
                 <span>R$/@ =</span>
-                <input
+                <CampoNumero
                   className="arroba-price-input"
-                  type="number"
                   value={priceInput}
                   onChange={(e) => setPriceInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -795,13 +796,13 @@ const LotPerformanceView: React.FC<{
                     <div
                       style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
                     >
-                      {item.raca || 'Mestiço'} • Último Peso: {Number(item.peso).toFixed(1)} kg
+                      {item.raca || 'Mestiço'} • Último Peso: {decimal(item.peso, 1)} kg
                     </div>
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ fontWeight: 800, color: '#10b981' }}>
-                    {item.gmd && item.gmd > 0 ? `+${item.gmd.toFixed(2)} kg/d` : '—'}
+                    {item.gmd && item.gmd > 0 ? `+${decimal(item.gmd, 2)} kg/d` : '—'}
                   </span>
                 </div>
               </div>
@@ -986,7 +987,7 @@ export const WeightManagement: React.FC = () => {
         );
         const gmdVal = par.gmd;
         if (gmdVal !== null) {
-          gmdText = ` | GMD: ${gmdVal.toFixed(2)} kg/dia${par.ajustado ? ' (ajustado: jejum)' : ''}`;
+          gmdText = ` | GMD: ${decimal(gmdVal, 2)} kg/dia${par.ajustado ? ' (ajustado: jejum)' : ''}`;
           const level = gmdLevel(gmdVal);
           status = level === 'high' ? 'success' : level === 'medium' ? 'info' : 'warning';
         }
@@ -995,13 +996,13 @@ export const WeightManagement: React.FC = () => {
       return {
         id: p.id,
         date: p.data_pesagem,
-        title: `Pesagem: ${Number(p.peso).toFixed(1)} kg`,
+        title: `Pesagem: ${decimal(p.peso, 1)} kg`,
         subtitle: `${p.observacao || 'Pesagem de rotina'}${
           p.tipo && p.tipo !== 'ROTINA'
             ? ` | ${TIPOS_PESAGEM.find((t) => t.value === p.tipo)?.label ?? p.tipo}`
             : ''
         }${p.em_jejum ? ' | em jejum' : ''}${gmdText}`,
-        value: `${Number(p.peso).toFixed(1)} kg`,
+        value: `${decimal(p.peso, 1)} kg`,
         status,
       };
     });
@@ -1267,7 +1268,7 @@ export const WeightManagement: React.FC = () => {
     const dataTxt = parseLocalDate(item.data_pesagem)?.toLocaleDateString('pt-BR') ?? '—';
     const isConfirmed = await confirm({
       title: 'Excluir pesagem',
-      description: `Excluir a pesagem de ${brinco} em ${dataTxt} (${Number(item.peso).toFixed(1)} kg)? O GMD e o peso atual do animal serão recalculados.`,
+      description: `Excluir a pesagem de ${brinco} em ${dataTxt} (${decimal(item.peso, 1)} kg)? O GMD e o peso atual do animal serão recalculados.`,
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -1448,7 +1449,7 @@ export const WeightManagement: React.FC = () => {
                 }}
               >
                 <Scale size={14} color="hsl(var(--brand))" />
-                <span>{Number(item.peso).toFixed(1)} kg</span>
+                <span>{decimal(item.peso, 1)} kg</span>
               </div>
               {delta !== null && (
                 <span
@@ -1457,10 +1458,10 @@ export const WeightManagement: React.FC = () => {
                     fontWeight: 700,
                     color: delta >= 0 ? 'hsl(142 71% 45%)' : 'hsl(0 84% 60%)',
                   }}
-                  title={`Pesagem anterior: ${Number(item.peso_anterior).toFixed(1)} kg em ${formatDate(item.data_anterior)}`}
+                  title={`Pesagem anterior: ${decimal(item.peso_anterior, 1)} kg em ${formatDate(item.data_anterior)}`}
                 >
                   {delta >= 0 ? '+' : ''}
-                  {delta.toFixed(1)} kg
+                  {decimal(delta, 1)} kg
                 </span>
               )}
             </div>
@@ -1491,13 +1492,13 @@ export const WeightManagement: React.FC = () => {
               }}
               title={
                 hasGmd
-                  ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${Number(item.peso_anterior).toFixed(1)} kg)`
+                  ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${decimal(item.peso_anterior, 1)} kg)`
                   : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens. Registre a pesagem de entrada do animal.'
               }
             >
               <TrendingUp size={14} color={color} />
               <span style={{ fontWeight: 800, color }}>
-                {hasGmd ? `${gmd.toFixed(2)} kg/dia` : '—'}
+                {hasGmd ? `${decimal(gmd, 2)} kg/dia` : '—'}
               </span>
             </div>
           );

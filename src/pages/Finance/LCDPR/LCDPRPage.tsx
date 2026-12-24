@@ -57,6 +57,7 @@ import { DateInput } from '../../../components/Form/DateInput';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { hojeBrasilia } from '../../../utils/date';
 import { lerPorIds, lerTudo } from '../../../utils/supabasePaging';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const ANO_ATUAL = new Date().getFullYear();
@@ -1880,9 +1881,8 @@ export const LCDPRPage: React.FC = () => {
               </div>
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
                 <label>Valor Bruto (R$)</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CampoMoeda
+                  className=""
                   min="0"
                   required
                   placeholder="0,00"

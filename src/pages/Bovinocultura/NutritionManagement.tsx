@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -758,8 +759,8 @@ export const NutritionManagement: React.FC = () => {
         id: g.id,
         date: g.date,
         title: g.title,
-        subtitle: `Consumo Total: ${g.totalKg.toFixed(1)} kg`,
-        value: `R$ ${g.totalValue.toFixed(2)}`,
+        subtitle: `Consumo Total: ${decimal(g.totalKg, 1)} kg`,
+        value: `R$ ${decimal(g.totalValue, 2)}`,
         status: g.status,
       }));
 
@@ -802,9 +803,9 @@ export const NutritionManagement: React.FC = () => {
     const exportData = ((diets || []) as unknown as Diet[]).map((item) => ({
       Nome: item.nome,
       Tipo: item.tipo,
-      Custo_kg_Natural: `R$ ${Number(item.custo_por_kg).toFixed(2)}`,
+      Custo_kg_Natural: `R$ ${decimal(item.custo_por_kg, 2)}`,
       Percentual_MS: `${item.percMS}%`,
-      Custo_kg_MS: `R$ ${(item.custoMS || 0).toFixed(2)}`,
+      Custo_kg_MS: `R$ ${decimal(item.custoMS || 0, 2)}`,
       Ingredientes: item.ingredientes
         ? item.ingredientes.map((ing: any) => (typeof ing === 'string' ? ing : ing.nome)).join(', ')
         : 'N/A',
@@ -964,17 +965,17 @@ export const NutritionManagement: React.FC = () => {
               fontSize: '11px',
               fontWeight: 800,
               background: 'hsl(var(--bg-main))',
-              color: '#475569',
+              color: 'hsl(var(--text-main))',
               border: '1px solid #e2e8f0',
             }}
           >
             {item.percMS || item.percentual_ms || 0}% MS
           </span>
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
-            R$ {(item.custoMS || 0).toFixed(2)}/kg MS
+            R$ {decimal(item.custoMS || 0, 2)}/kg MS
           </span>
           <span style={{ fontSize: '10px', fontWeight: 600, color: '#94a3b8' }}>
-            R$ {Number(item.custo_por_kg || 0).toFixed(2)}/kg MN
+            R$ {decimal(item.custo_por_kg || 0, 2)}/kg MN
           </span>
           {item.custo_cadastro_kg != null &&
             Math.abs(Number(item.custo_cadastro_kg) - Number(item.custo_por_kg || 0)) >= 0.005 && (
@@ -982,7 +983,7 @@ export const NutritionManagement: React.FC = () => {
                 style={{ fontSize: '10px', color: '#94a3b8' }}
                 title="Custo médio de hoje dos insumos; o do cadastro da dieta fica como referência"
               >
-                no cadastro: R$ {Number(item.custo_cadastro_kg).toFixed(2)}/kg
+                no cadastro: R$ {decimal(item.custo_cadastro_kg, 2)}/kg
               </span>
             )}
           {Number(item.versao) > 1 && (
@@ -1135,7 +1136,7 @@ export const NutritionManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <span style={{ fontWeight: 800, color: '#059669' }}>
-            {Number(item.quantidade_kg).toFixed(2)} kg
+            {decimal(item.quantidade_kg, 2)} kg
           </span>
           {item.sobra_kg != null && (
             <span
@@ -1160,7 +1161,7 @@ export const NutritionManagement: React.FC = () => {
               {ef.toFixed(0)}%
             </span>
             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-              de {Number(item.previsto_kg).toFixed(1)} kg
+              de {decimal(item.previsto_kg, 1)} kg
             </span>
           </div>
         );

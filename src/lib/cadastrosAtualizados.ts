@@ -44,6 +44,7 @@ export const CONSULTAS_POR_CADASTRO = {
     'pastos',
     'lotform-pastos',
     'chegada_pastos',
+    'checkout_pastos',
     'animal-import-contexto',
     'frota_apontamento_opcoes',
     'consumo_centro_custo',

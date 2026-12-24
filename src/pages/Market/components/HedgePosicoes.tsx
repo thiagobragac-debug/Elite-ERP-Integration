@@ -2,6 +2,7 @@
  * Posições de hedge na B3 (MER-04). Posição de derivativo: NÃO é contrato de venda física e não aparece
  * na carteira de Vendas. Ajuste e encerramento passam pelas funções do banco.
  */
+import { AjustesHedgeNoFinanceiro } from '../../../components/AjustesHedgeNoFinanceiro';
 import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -320,6 +321,11 @@ export const HedgePosicoes: React.FC<{
                         >
                           Lançar ajuste
                         </button>
+                        <AjustesHedgeNoFinanceiro
+                          origem="POSICAO"
+                          paiId={p.id}
+                          versao={`${p.ajustes_qtd}-${p.ajuste_total}`}
+                        />
                         {p.ajustes_qtd > 0 && (
                           <button
                             type="button"

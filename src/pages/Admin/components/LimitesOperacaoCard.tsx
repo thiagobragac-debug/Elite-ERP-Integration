@@ -107,7 +107,7 @@ export const LimitesOperacaoCard: React.FC<{ tenantId?: string | null }> = ({ te
       </label>
       <button
         type="button"
-        className="btn-primary"
+        className="primary-btn"
         disabled={(baixa === null && venda === null) || salvar.isPending}
         onClick={() => salvar.mutate()}
       >

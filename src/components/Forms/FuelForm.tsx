@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { ehImplemento } from '../../pages/Fleet/hooks/useFleetControls';
@@ -226,11 +227,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     const { data: fornData } = await lista(
       chaveListaCampo('abastecimento_fornecedores', activeTenantId),
       () =>
-        supabase
-          .from('parceiros')
-          .select('id, nome, fantasia, contato')
-          .eq('tenant_id', activeTenantId)
-          .eq('is_supplier', true)
+        lerTudo<any>(
+          supabase
+            .from('parceiros')
+            .select('id, nome, fantasia, contato')
+            .eq('tenant_id', activeTenantId)
+            .eq('is_supplier', true)
+            .order('nome')
+            .order('id')
+        )
     );
     if (fornData) {
       setFornecedores(fornData);
@@ -559,6 +564,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     <Truck size={14} /> Máquina / Veículo
                   </label>
                   <SearchableSelect
+                    disabled={!!initialData}
                     value={formData.machine_id}
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
@@ -675,9 +681,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     className="tauze-input"
                     type="date"
                     value={formData.date}
+                    disabled={!!initialData}
                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     required
                   />
+                  {initialData && (
+                    <div className="tauze-field-hint">
+                      Para mudar a data ou a máquina, exclua o abastecimento e lance de novo.
+                    </div>
+                  )}
                 </div>
 
                 <div className="tauze-field-group">

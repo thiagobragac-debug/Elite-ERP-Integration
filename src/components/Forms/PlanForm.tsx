@@ -21,6 +21,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { SidePanel } from '../Layout/SidePanel';
 import { ToggleSwitch } from '../UI/ToggleSwitch';
 import { SAAS_MODULES } from '../../config/saasModules';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface PlanFormProps {
   isOpen: boolean;
@@ -324,9 +325,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Users size={14} /> Qtd. de Usuários
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.usersLimit}
                 onChange={(e) => setFormData({ ...formData, usersLimit: e.target.value })}
                 placeholder="Ex: 20"
@@ -336,9 +337,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Activity size={14} /> Qtd. de Animais
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.animalsLimit}
                 onChange={(e) => setFormData({ ...formData, animalsLimit: e.target.value })}
                 placeholder="Ex: 5000"
@@ -348,10 +349,10 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label" htmlFor="plano-tolerancia-animais">
                 <Activity size={14} /> Tolerância de Animais
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="plano-tolerancia-animais"
                 className="tauze-input"
-                type="number"
                 min={0}
                 max={999999}
                 value={formData.toleranciaAnimais}
@@ -366,9 +367,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Building2 size={14} /> Matrizes (CNPJ/CPF)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.companiesLimit}
                 onChange={(e) => setFormData({ ...formData, companiesLimit: e.target.value })}
                 placeholder="Ex: 2"
@@ -378,9 +379,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Map size={14} /> Qtd. de Fazendas
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.farmsLimit}
                 onChange={(e) => setFormData({ ...formData, farmsLimit: e.target.value })}
                 placeholder="Ex: 5"
@@ -390,9 +391,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <HardDrive size={14} /> Storage Base (GB)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.storageLimit}
                 onChange={(e) => setFormData({ ...formData, storageLimit: e.target.value })}
                 placeholder="Ex: 100"

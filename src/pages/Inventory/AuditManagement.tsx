@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -239,7 +240,7 @@ export const AuditManagement: React.FC = () => {
     },
     {
       label: 'Acuracidade Geral',
-      value: avgAccuracy > 0 ? `${avgAccuracy.toFixed(1)}%` : '---',
+      value: avgAccuracy > 0 ? `${decimal(avgAccuracy, 1)}%` : '---',
       icon: PieChart,
       color: '#3b82f6',
       progress: avgAccuracy > 0 ? avgAccuracy : 0,
@@ -972,7 +973,7 @@ export const AuditManagement: React.FC = () => {
         >
           <div
             style={{
-              background: 'white',
+              background: 'hsl(var(--bg-card))',
               borderRadius: 12,
               padding: 24,
               width: 'min(480px, 92vw)',
@@ -984,7 +985,7 @@ export const AuditManagement: React.FC = () => {
             <h3 style={{ margin: 0 }}>
               {decisao.tipo === 'aprovar' ? 'Aprovar inventário' : 'Devolver para nova contagem'}
             </h3>
-            <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+            <p style={{ margin: 0, color: 'hsl(var(--text-muted))', fontSize: 13 }}>
               {decisao.tipo === 'aprovar'
                 ? `"${decisao.audit.titulo}": ao aprovar, as sobras e faltas viram ajustes no estoque.`
                 : `"${decisao.audit.titulo}" volta para contagem; o estoque não muda.`}
@@ -1001,10 +1002,10 @@ export const AuditManagement: React.FC = () => {
               onChange={(e) => setTextoDecisao(e.target.value)}
             />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button className="btn-secondary" onClick={() => setDecisao(null)}>
+              <button className="glass-btn secondary" onClick={() => setDecisao(null)}>
                 Cancelar
               </button>
-              <button className="btn-primary" disabled={decidindo} onClick={confirmarDecisao}>
+              <button className="primary-btn" disabled={decidindo} onClick={confirmarDecisao}>
                 {decidindo ? 'Salvando...' : decisao.tipo === 'aprovar' ? 'Aprovar' : 'Devolver'}
               </button>
             </div>

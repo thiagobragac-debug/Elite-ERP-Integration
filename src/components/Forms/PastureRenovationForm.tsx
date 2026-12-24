@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect, useMemo } from 'react';
 import { confirmar } from '../../lib/dialogos';
 import {
@@ -25,6 +26,7 @@ import { ConsumptionCart } from './ConsumptionCart';
 import toast from 'react-hot-toast';
 import { ANIMAL_STATUS_ATIVO } from '../../constants/livestock';
 import { hojeBrasilia } from '../../utils/date';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface PastureRenovationFormProps {
   isOpen: boolean;
@@ -232,14 +234,15 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
     if (!isOpen || !activeTenantId) {
       return;
     }
-    supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .order('nome')
-      .limit(500)
-      .then(({ data }) => setFornecedores((data ?? []) as { id: string; nome: string }[]));
+    lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .order('nome')
+        .order('id')
+    ).then(({ data }) => setFornecedores((data ?? []) as { id: string; nome: string }[]));
   }, [isOpen, activeTenantId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -620,10 +623,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group">
                   <label className="tauze-label">V% (Saturação Base)</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 45.5"
                     value={reforma.analise_v_percent}
                     onChange={(e) => setReforma({ ...reforma, analise_v_percent: e.target.value })}
@@ -631,10 +632,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Fósforo (mg/dm³)</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 5.2"
                     value={reforma.analise_p_mgdm3}
                     onChange={(e) => setReforma({ ...reforma, analise_p_mgdm3: e.target.value })}
@@ -642,10 +641,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Cálcio (cmol/dm³)</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 2.1"
                     value={reforma.analise_ca_cmolc}
                     onChange={(e) => setReforma({ ...reforma, analise_ca_cmolc: e.target.value })}
@@ -741,10 +738,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Horas Trabalhadas</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.5"
                     placeholder="Ex: 4.5"
                     value={etapaData.horas_trabalhadas}
                     onChange={(e) =>
@@ -755,10 +750,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Custo por hora (R$)</label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     min="0"
                     placeholder="Ex: 122,00"
                     value={etapaData.custo_hora === '0' ? '' : etapaData.custo_hora}
@@ -803,11 +796,9 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
             <div className="tauze-input-grid grid-col-3">
               <div className="tauze-field-group">
                 <label className="tauze-label">Valor (R$)</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.01"
                   value={etapaData.servico_terceiros}
                   onChange={(e) =>
                     setEtapaData({ ...etapaData, servico_terceiros: e.target.value })

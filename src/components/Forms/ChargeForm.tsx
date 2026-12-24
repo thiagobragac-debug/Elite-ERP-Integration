@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -20,6 +21,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { SidePanel } from '../Layout/SidePanel';
 import { DateInput } from '../../components/Form/DateInput';
 import { useTenant } from '../../contexts/TenantContext';
+import { CampoMoeda } from '../Form/CampoNumero';
 
 interface ChargeFormProps {
   isOpen: boolean;
@@ -192,10 +194,8 @@ export const ChargeForm: React.FC<ChargeFormProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Valor Base da Fatura (R$) *
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
@@ -214,10 +214,8 @@ export const ChargeForm: React.FC<ChargeFormProps> = ({
             <label className="tauze-label">
               <TrendingDown size={14} /> Desconto Comercial / Pró-rata (R$)
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               value={formData.discount_amount}
               onChange={(e) => setFormData({ ...formData, discount_amount: e.target.value })}
@@ -253,11 +251,11 @@ export const ChargeForm: React.FC<ChargeFormProps> = ({
               Valor Líquido da Fatura
             </div>
             <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-              Base (R$ {baseAmount.toFixed(2)}) - Desconto (R$ {discountAmount.toFixed(2)})
+              Base (R$ {decimal(baseAmount, 2)}) - Desconto (R$ {decimal(discountAmount, 2)})
             </div>
           </div>
           <div style={{ fontSize: '24px', fontWeight: 900, color: 'hsl(var(--brand))' }}>
-            R$ {netAmount.toFixed(2)}
+            R$ {decimal(netAmount, 2)}
           </div>
         </div>
       </section>

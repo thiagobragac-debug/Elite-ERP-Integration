@@ -389,7 +389,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label" style={{ color: '#0f172a' }}>
+            <label className="tauze-label" style={{ color: 'hsl(var(--text-main))' }}>
               <EyeOff size={14} /> Modalidade de Contagem
             </label>
             <div
