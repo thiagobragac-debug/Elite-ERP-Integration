@@ -148,7 +148,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 8 — Financeiro ligado às origens (P1)
 
-> **Situação em 23/12/2026:** código e banco prontos em `correcoes/lote-8`, ensaiados no banco real com rollback (três cenários, 0 falhas). **Nenhuma migration aplicada**, nada enviado ao GitHub. Falta a decisão do dono no FIN-17.
+> **Situação em 24/12/2026:** as 8 migrations estão aplicadas no banco real. Depois da aplicação, os três cenários deram 0 falhas (40 e 27 conferências, 39 operações) e os dos Lotes 6 e 7 também. O código está em `correcoes/lote-8`, só local: nada enviado ao GitHub nem publicado. Falta a decisão do dono no FIN-17.
 >
 > Migrations, na ordem:
 >
@@ -308,7 +308,11 @@ Leve, corrigido:
 
 1. Centro de custo e fazenda de um título de mês fechado podiam ser trocados e mudavam o resultado filtrado.
 
-A rodada foi feita só no banco. Não testado: dois usuários ao mesmo tempo no mesmo registro e volume. Nas telas, com respostas simuladas: "Abrir origem", desistir da liquidação e os campos da conta na entrada de estoque. Falta conferir com o banco real, depois de aplicar: gravar a entrada com conta, desfazer a conta do veterinário, avisos da devolução e da entrega que não converte.
+Conferido nas telas em 24/12/2026, com gravação real no tenant ZZ: entrada de estoque com conta a pagar, desfazer a conta do veterinário, desfazer etapa de reforma, devolução com aviso de imposto recolhido e nota com o mês da emissão fechado (mês reaberto no fim). Com respostas simuladas: "Abrir origem" e desistir da liquidação.
+
+Não testado: dois usuários ao mesmo tempo no mesmo registro, volume, e o aviso de entrega que não converte na tela do contrato (o plano do tenant ZZ não inclui contratos; a conta por trás tem teste automático).
+
+Observação para decidir no Lote 14: fora da Bovinocultura, o servidor confere só o módulo do plano, não a tela. Um cliente do Plano Cria não abre Contratos, mas consegue gravar um pela API. Na Bovinocultura já existe a chave `restringir_telas_no_servidor`, desligada de propósito.
 
 ## Ordem e paralelismo
 
