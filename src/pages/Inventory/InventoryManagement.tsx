@@ -26,7 +26,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { getTodayStr, formatDateBR } from '../../utils/date';
-import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
+import { montarPayloadsMovimentacao, salvarMovimentacao } from '../../lib/movimentacaoEstoque';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { pontoPedidoSugerido } from '../../lib/pontoSugerido';
 import { ProductForm } from '../../components/Forms/ProductForm';
@@ -726,12 +726,13 @@ export const InventoryManagement: React.FC = () => {
       if ('erro' in montado) {
         throw new Error(montado.erro);
       }
-      await registrarMovimentacoes(montado.payloads);
+      return salvarMovimentacao(data, montado.payloads);
     },
-    onSuccess: () => {
+    onSuccess: (mensagem) => {
       queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsMovementModalOpen(false);
-      toast.success('Movimentação registrada com sucesso!');
+      toast.success(mensagem, { duration: 6000 });
     },
     onError: (err: any) => {
       console.error('[Inventory] Erro ao registrar movimentação:', err);

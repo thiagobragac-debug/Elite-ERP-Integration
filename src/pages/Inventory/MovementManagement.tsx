@@ -46,7 +46,7 @@ import {
   rotuloMotivo,
   rotuloMovimentacao,
 } from '../../lib/estoqueDeposito';
-import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
+import { montarPayloadsMovimentacao, salvarMovimentacao } from '../../lib/movimentacaoEstoque';
 
 export const MovementManagement: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter, canCreate, activeFarm } =
@@ -362,14 +362,15 @@ export const MovementManagement: React.FC = () => {
   }, [kpiData, filterValues.dateStart, filterValues.dateEnd]);
 
   const movementMutation = useMutation({
-    mutationFn: async ({ payloads }: { payloads: any[] }) => {
-      return { data: await registrarMovimentacoes(payloads) };
-    },
+    mutationFn: ({ formData, payloads }: { formData: any; payloads: any[] }) =>
+      salvarMovimentacao(formData, payloads),
+    onSuccess: (mensagem) => toast.success(mensagem, { duration: 6000 }),
     onError: (err: any) => {
       toast.error(`❌ Erro ao salvar movimentação: ${traduzErroEstoque(err?.message)}`);
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['movements'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
       refetchMovements();
     },
   });
@@ -450,7 +451,7 @@ export const MovementManagement: React.FC = () => {
         return;
       }
 
-      await movementMutation.mutateAsync({ payloads: montado.payloads });
+      await movementMutation.mutateAsync({ formData, payloads: montado.payloads });
       setIsModalOpen(false);
     } catch (err) {
       console.error('Insert error:', err);
