@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Percent,
   Pencil,
+  Undo2,
   Ban,
   CheckCheck,
 } from 'lucide-react';
@@ -112,6 +113,7 @@ export const CreditoRural: React.FC = () => {
   const navigate = useNavigate();
   const { can } = usePermissions();
   const [cancelando, setCancelando] = useState<Financiamento | null>(null);
+  const [desistindo, setDesistindo] = useState<Financiamento | null>(null);
   const [motivo, setMotivo] = useState('');
   const [editando, setEditando] = useState<Financiamento | null>(null);
   const [liquidando, setLiquidando] = useState<Financiamento | null>(null);
@@ -352,6 +354,37 @@ export const CreditoRural: React.FC = () => {
     setLiquidando(c);
   };
 
+  // FIN-04: com alçada, a liquidação espera a aprovação e o pagamento; até lá o contrato segue ativo.
+  const liquidacaoPendente = (c: Financiamento) =>
+    parcelas.find(
+      (p) =>
+        p.financiamento_id === c.id &&
+        p.status === 'PENDENTE' &&
+        p.descricao?.startsWith('Liquidação antecipada')
+    );
+
+  const desistirLiquidacao = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (!desistindo) {
+      return;
+    }
+    if (motivo.trim().length < 5) {
+      return toast.error('Informe o motivo da desistência (mínimo 5 caracteres).');
+    }
+    setSalvando(true);
+    const { error } = await supabase.rpc('financeiro_desistir_liquidacao', {
+      p_id: desistindo.id,
+      p_motivo: motivo.trim(),
+    });
+    setSalvando(false);
+    if (error) {
+      return toast.error(traduzirErroFinanceiro(error));
+    }
+    toast.success('Liquidação desfeita. As parcelas do contrato voltaram a ficar em aberto.');
+    setDesistindo(null);
+    carregar();
+  };
+
   const liquidar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
     if (!liquidando) {
@@ -372,11 +405,22 @@ export const CreditoRural: React.FC = () => {
       if (error) {
         throw error;
       }
-      const r = data as { parcelas_canceladas: number; juros: number };
-      toast.success(
-        `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`,
-        { duration: 7000 }
-      );
+      const r = data as {
+        parcelas_canceladas: number;
+        juros: number;
+        aguarda_aprovacao?: boolean;
+      };
+      if (r.aguarda_aprovacao) {
+        toast(
+          `A liquidação de ${brl(valor)} foi lançada em Contas a Pagar e aguarda aprovação. O contrato fica liquidado quando ela for paga.`,
+          { icon: 'ℹ️', duration: 9000 }
+        );
+      } else {
+        toast.success(
+          `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`,
+          { duration: 7000 }
+        );
+      }
       setLiquidando(null);
       carregar();
     } catch (err) {
@@ -427,7 +471,15 @@ export const CreditoRural: React.FC = () => {
     {
       header: 'Situação',
       accessor: (c: Financiamento) => (
-        <b style={{ color: STATUS_ROTULO[c.status]?.cor }}>{STATUS_ROTULO[c.status]?.texto}</b>
+        <div>
+          <b style={{ color: STATUS_ROTULO[c.status]?.cor }}>{STATUS_ROTULO[c.status]?.texto}</b>
+          {c.status === 'ATIVO' && liquidacaoPendente(c) && (
+            <div style={{ fontSize: 10, color: '#b45309' }}>
+              liquidação de {brl(Number(liquidacaoPendente(c)?.valor_total))} aguardando aprovação e
+              pagamento
+            </div>
+          )}
+        </div>
       ),
       align: 'center' as const,
     },
@@ -608,7 +660,20 @@ export const CreditoRural: React.FC = () => {
                 >
                   <Pencil size={14} />
                 </button>
-                {c.status === 'ATIVO' && (
+                {c.status === 'ATIVO' && liquidacaoPendente(c) && (
+                  <button
+                    className="glass-btn secondary"
+                    title="Desistir da liquidação"
+                    aria-label="Desistir da liquidação"
+                    onClick={() => {
+                      setMotivo('');
+                      setDesistindo(c);
+                    }}
+                  >
+                    <Undo2 size={14} />
+                  </button>
+                )}
+                {c.status === 'ATIVO' && !liquidacaoPendente(c) && (
                   <>
                     <button
                       className="glass-btn secondary"
@@ -861,6 +926,34 @@ export const CreditoRural: React.FC = () => {
           </p>
           <div className="tauze-field-group">
             <label className="tauze-label">Motivo do cancelamento *</label>
+            <input
+              className="tauze-input"
+              value={motivo}
+              maxLength={200}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+          </div>
+        </section>
+      </SidePanel>
+
+      <SidePanel
+        size="large"
+        isOpen={!!desistindo}
+        onClose={() => setDesistindo(null)}
+        onSubmit={desistirLiquidacao}
+        title="Desistir da liquidação"
+        subtitle={desistindo?.descricao}
+        icon={Undo2}
+        loading={salvando}
+        submitLabel="Desistir da liquidação"
+      >
+        <section className="tauze-form-section">
+          <p style={{ margin: '0 0 14px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+            O lançamento da liquidação é cancelado e as parcelas do contrato voltam a ficar em
+            aberto, com os vencimentos que tinham.
+          </p>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Motivo da desistência *</label>
             <input
               className="tauze-input"
               value={motivo}
