@@ -148,7 +148,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 8 — Financeiro ligado às origens (P1)
 
-> **Situação em 24/12/2026:** as 8 migrations estão aplicadas no banco real. Depois da aplicação, os três cenários deram 0 falhas (40 e 27 conferências, 39 operações) e os dos Lotes 6 e 7 também. O código está em `correcoes/lote-8`, só local: nada enviado ao GitHub nem publicado. Falta a decisão do dono no FIN-17.
+> **Situação em 24/12/2026:** as 8 migrations estão aplicadas no banco real. Depois da aplicação, os três cenários deram 0 falhas (40 e 27 conferências, 39 operações) e os dos Lotes 6 e 7 também. O código está em `correcoes/lote-8`, só local: nada enviado ao GitHub nem publicado. O FIN-17 foi decidido em 24/12/2026 (entra na regra): a migration `20270430900000_adiantamento_a_fornecedor_com_aprovacao` está pronta e ensaiada com rollback (`cenario_lote8_adiantamento_alcada`, 25 conferências, 0 falhas), **ainda não aplicada**.
 >
 > Migrations, na ordem:
 >
@@ -167,7 +167,7 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 - Regra: título com origem só muda valor, favorecido ou existência na origem. No Financeiro, permitir vencimento, conta e anexo, com o botão "Abrir origem".
 - CMP-01: período confere a data de **entrada**, não a de emissão.
-- **FIN-17 (novo, achado no Lote 1):** adiantamento a fornecedor (`registrar_adiantamento`) tira dinheiro do banco sem passar pela alçada, qualquer que seja o valor. Decidir com o dono se entra na regra "Contas a Pagar".
+- **FIN-17 (novo, achado no Lote 1):** adiantamento a fornecedor (`registrar_adiantamento`) tira dinheiro do banco sem passar pela alçada, qualquer que seja o valor. Decisão do dono (24/12/2026): entra na regra "Contas a Pagar". Acima do limite vira pedido, em tabela própria; depois de aprovado, alguém confirma o pagamento e só aí o dinheiro sai.
 - **FIN-18 (novo, achado no Lote 1):** quem altera valor ou fornecedor depois da aprovação reabre o item, mas, se também for aprovador, pode aprovar a própria alteração (`fn_approval_queue_prepara` mantém o solicitante original). Gravar quem reabriu e impedir que decida em `aprovacao_decidir` e `fn_aprovacao_avalia`.
 - **Pronto quando:** cada origem do FIN-06 recusa exclusão pelo Financeiro; devolução reduz a compra no DRE, não vira consumo.
 

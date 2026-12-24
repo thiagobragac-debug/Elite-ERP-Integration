@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { DateInput } from '../../components/Form/DateInput';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { formatCurrency } from '../../utils/format';
 import { getTodayStr } from '../../utils/date';
@@ -30,6 +31,23 @@ interface Adiantamento {
   status: 'ABERTO' | 'QUITADO' | 'CANCELADO';
   parceiro?: { nome: string } | null;
 }
+
+interface PedidoAdiantamento {
+  id: string;
+  valor: number;
+  data_prevista: string;
+  conta_bancaria_id: string;
+  descricao: string | null;
+  situacao: 'AGUARDANDO' | 'APROVADO' | 'RECUSADO';
+  motivo: string | null;
+  parceiro?: { nome: string } | null;
+}
+
+const SITUACAO_PEDIDO: Record<PedidoAdiantamento['situacao'], string> = {
+  AGUARDANDO: 'Aguardando aprovação',
+  APROVADO: 'Aprovado: falta pagar',
+  RECUSADO: 'Recusado',
+};
 
 interface Compensacao {
   id: string;
@@ -67,6 +85,8 @@ export const Adiantamentos: React.FC = () => {
   const [compensar, setCompensar] = useState<Adiantamento | null>(null);
   const [verComp, setVerComp] = useState<Adiantamento | null>(null);
   const [cancelar, setCancelar] = useState<Adiantamento | null>(null);
+  const [pagar, setPagar] = useState<PedidoAdiantamento | null>(null);
+  const [desistir, setDesistir] = useState<PedidoAdiantamento | null>(null);
 
   const { data: lista = [], isLoading } = useQuery({
     queryKey: ['adiantamentos', activeTenantId, aba],
@@ -86,6 +106,27 @@ export const Adiantamentos: React.FC = () => {
         throw error;
       }
       return (data || []) as unknown as Adiantamento[];
+    },
+  });
+
+  // FIN-17: acima do limite de Contas a Pagar, o adiantamento a fornecedor espera aprovação; nada saiu do banco ainda.
+  const { data: pedidos = [] } = useQuery({
+    queryKey: ['adiantamentos', 'pedidos', activeTenantId],
+    enabled: !!activeTenantId && aba === 'FORNECEDOR',
+    staleTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('adiantamentos_solicitacoes' as any)
+        .select(
+          'id, valor, data_prevista, conta_bancaria_id, descricao, situacao, motivo, parceiro:parceiros(nome)'
+        )
+        .eq('tenant_id', activeTenantId!)
+        .in('situacao', ['AGUARDANDO', 'APROVADO', 'RECUSADO'])
+        .order('created_at', { ascending: false });
+      if (error) {
+        throw error;
+      }
+      return (data || []) as unknown as PedidoAdiantamento[];
     },
   });
 
@@ -227,6 +268,63 @@ export const Adiantamentos: React.FC = () => {
         <div style={{ fontSize: 26, fontWeight: 700 }}>{formatCurrency(saldoTotal)}</div>
       </div>
 
+      {!ehCliente && pedidos.length > 0 && (
+        <div className="glass-card" style={{ padding: 0, overflowX: 'auto', marginBottom: 16 }}>
+          <div style={{ padding: 12 }}>
+            <strong>Pedidos de adiantamento</strong>
+            <div style={{ fontSize: 12, opacity: 0.7 }}>
+              O dinheiro ainda não saiu da conta. Depois de aprovado, confirme o pagamento aqui.
+            </div>
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+            <thead>
+              <tr style={{ textAlign: 'left', opacity: 0.7, fontSize: 12 }}>
+                <th style={{ padding: 12 }}>Fornecedor</th>
+                <th>Data pedida</th>
+                <th style={{ textAlign: 'right' }}>Valor</th>
+                <th style={{ paddingLeft: 24 }}>Situação</th>
+                <th style={{ textAlign: 'right', paddingRight: 12 }}>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pedidos.map((p) => (
+                <tr key={p.id} style={{ borderTop: '1px solid var(--border-color, #ffffff1a)' }}>
+                  <td style={{ padding: 12 }}>
+                    <strong>{p.parceiro?.nome || '—'}</strong>
+                    {p.descricao && <div style={{ fontSize: 12, opacity: 0.7 }}>{p.descricao}</div>}
+                  </td>
+                  <td>{dataBR(p.data_prevista)}</td>
+                  <td style={{ textAlign: 'right' }}>{formatCurrency(p.valor)}</td>
+                  <td style={{ paddingLeft: 24 }}>
+                    {SITUACAO_PEDIDO[p.situacao]}
+                    {p.motivo && <div style={{ fontSize: 12, opacity: 0.7 }}>{p.motivo}</div>}
+                  </td>
+                  <td style={{ paddingRight: 12 }}>
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      {podeEscrever && p.situacao === 'APROVADO' && (
+                        <button className="primary-btn" onClick={() => setPagar(p)}>
+                          PAGAR
+                        </button>
+                      )}
+                      {podeEscrever && (
+                        <button
+                          className="glass-btn secondary"
+                          title="Desistir do pedido"
+                          aria-label="Desistir do pedido"
+                          onClick={() => setDesistir(p)}
+                        >
+                          <Ban size={16} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="glass-card" style={{ padding: 0, overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
           <thead>
@@ -345,8 +443,43 @@ export const Adiantamentos: React.FC = () => {
         onClose={() => setCancelar(null)}
         onDone={recarregar}
       />
+      {pagar && (
+        <PagarPedidoPanel
+          key={pagar.id}
+          pedido={pagar}
+          tenantId={activeTenantId}
+          onClose={() => setPagar(null)}
+          onDone={recarregar}
+        />
+      )}
+      {desistir && (
+        <DesistirPedidoPanel
+          key={desistir.id}
+          pedido={desistir}
+          onClose={() => setDesistir(null)}
+          onDone={recarregar}
+        />
+      )}
     </div>
   );
+};
+
+const useContasBancarias = (tenantId: string | null | undefined, ativo: boolean) => {
+  const { data = [] } = useQuery({
+    queryKey: ['adiant-contas', tenantId],
+    enabled: !!tenantId && ativo,
+    staleTime: 0,
+    queryFn: async () => {
+      const { data: rows } = await supabase
+        .from('contas_bancarias')
+        .select('id, banco, conta')
+        .eq('tenant_id', tenantId!)
+        .neq('ativa', false)
+        .order('banco');
+      return rows || [];
+    },
+  });
+  return data;
 };
 
 /* ------------------------------------------------------------------ novo */
@@ -380,20 +513,7 @@ const NovoAdiantamentoPanel: React.FC<{
       return rows || [];
     },
   });
-  const { data: contas = [] } = useQuery({
-    queryKey: ['adiant-contas', tenantId],
-    enabled: !!tenantId && isOpen,
-    staleTime: 0,
-    queryFn: async () => {
-      const { data: rows } = await supabase
-        .from('contas_bancarias')
-        .select('id, banco, conta')
-        .eq('tenant_id', tenantId!)
-        .neq('ativa', false)
-        .order('banco');
-      return rows || [];
-    },
-  });
+  const contas = useContasBancarias(tenantId, isOpen);
 
   // PCT-38/INT-20: uma chave por adiantamento; reenviar com a mesma chave não movimenta a conta duas vezes
   const chaveIdem = useRef<string>(crypto.randomUUID());
@@ -414,7 +534,7 @@ const NovoAdiantamentoPanel: React.FC<{
     }
     setLoading(true);
     try {
-      const { error } = await supabase.rpc('registrar_adiantamento_idem', {
+      const { data: feito, error } = await supabase.rpc('registrar_adiantamento_idem', {
         p_chave: chaveIdem.current,
         p_parceiro: parceiro,
         p_tipo: tipo,
@@ -430,7 +550,10 @@ const NovoAdiantamentoPanel: React.FC<{
       toast.success(
         cliente
           ? 'Adiantamento recebido registrado e lançado no extrato da conta.'
-          : 'Adiantamento pago registrado e lançado no extrato da conta.'
+          : (feito as any)?.aguardando_aprovacao
+            ? 'Pedido enviado para aprovação. O dinheiro só sai da conta depois de aprovado e pago.'
+            : 'Adiantamento pago registrado e lançado no extrato da conta.',
+        { duration: 6000 }
       );
       // Sem corrida: o botao fica travado por loading enquanto a chamada esta em curso.
       // eslint-disable-next-line require-atomic-updates
@@ -457,7 +580,7 @@ const NovoAdiantamentoPanel: React.FC<{
       subtitle={
         cliente
           ? 'O dinheiro entra na conta agora; depois você compensa contra a venda.'
-          : 'O dinheiro sai da conta agora; depois você compensa contra a compra.'
+          : 'O dinheiro sai da conta agora. Acima do limite de Contas a Pagar, espera a aprovação.'
       }
       icon={HandCoins}
       loading={loading}
@@ -856,6 +979,162 @@ const CancelarPanel: React.FC<{
         </p>
         <label className="tauze-label">Motivo *</label>
         <textarea
+          className="tauze-input"
+          rows={3}
+          maxLength={200}
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+        />
+      </section>
+    </SidePanel>
+  );
+};
+
+/* ------------------------------------------------------------------ pedidos (FIN-17) */
+const PagarPedidoPanel: React.FC<{
+  pedido: PedidoAdiantamento;
+  tenantId: string | null | undefined;
+  onClose: () => void;
+  onDone: () => void;
+}> = ({ pedido, tenantId, onClose, onDone }) => {
+  const [data, setData] = useState(getTodayStr());
+  const [conta, setConta] = useState(pedido.conta_bancaria_id);
+  const [loading, setLoading] = useState(false);
+  const contas = useContasBancarias(tenantId, true);
+
+  const confirmar = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (!data) {
+      toast.error('Informe a data do pagamento.');
+      return;
+    }
+    if (!conta) {
+      toast.error('Selecione a conta bancária (ou caixa).');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error } = await supabase.rpc('pagar_adiantamento_aprovado' as any, {
+        p_id: pedido.id,
+        p_data: data,
+        p_conta: conta,
+      });
+      if (error) {
+        throw error;
+      }
+      toast.success('Adiantamento pago e lançado no extrato da conta.');
+      onDone();
+      onClose();
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SidePanel
+      size="medium"
+      isOpen
+      onClose={onClose}
+      onSubmit={confirmar}
+      title="Pagar adiantamento aprovado"
+      subtitle={`${pedido.parceiro?.nome || ''}: ${formatCurrency(pedido.valor)}`}
+      icon={HandCoins}
+      loading={loading}
+      submitLabel="Confirmar pagamento"
+    >
+      <section className="tauze-form-section">
+        <div className="tauze-field-group">
+          <label className="tauze-label" htmlFor="pedido-data">
+            Data do pagamento *
+          </label>
+          <DateInput
+            id="pedido-data"
+            type="date"
+            className="tauze-input"
+            max={getTodayStr()}
+            value={data}
+            onChange={(e) => setData(e.target.value)}
+          />
+        </div>
+        <div className="tauze-field-group">
+          <label className="tauze-label" htmlFor="pedido-conta">
+            Conta que pagou *
+          </label>
+          <select
+            id="pedido-conta"
+            className="tauze-input"
+            value={conta}
+            onChange={(e) => setConta(e.target.value)}
+          >
+            <option value="">Selecione...</option>
+            {contas.map((c: any) => (
+              <option key={c.id} value={c.id}>
+                {c.banco} — {c.conta}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+    </SidePanel>
+  );
+};
+
+const DesistirPedidoPanel: React.FC<{
+  pedido: PedidoAdiantamento;
+  onClose: () => void;
+  onDone: () => void;
+}> = ({ pedido, onClose, onDone }) => {
+  const [motivo, setMotivo] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const confirmar = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (motivo.trim().length < 5) {
+      toast.error('Informe o motivo (mínimo 5 caracteres).');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error } = await supabase.rpc('cancelar_pedido_adiantamento' as any, {
+        p_id: pedido.id,
+        p_motivo: motivo.trim(),
+      });
+      if (error) {
+        throw error;
+      }
+      toast.success('Pedido cancelado. Nada saiu da conta.');
+      onDone();
+      onClose();
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SidePanel
+      size="medium"
+      isOpen
+      onClose={onClose}
+      onSubmit={confirmar}
+      title="Desistir do pedido"
+      subtitle={`${pedido.parceiro?.nome || ''}: ${formatCurrency(pedido.valor)}`}
+      icon={Ban}
+      loading={loading}
+      submitLabel="Cancelar pedido"
+    >
+      <section className="tauze-form-section">
+        <p style={{ fontSize: 13, lineHeight: 1.5, margin: '0 0 12px' }}>
+          O pedido sai da fila de aprovação. Como nada foi pago, não há estorno.
+        </p>
+        <label className="tauze-label" htmlFor="pedido-motivo">
+          Motivo *
+        </label>
+        <textarea
+          id="pedido-motivo"
           className="tauze-input"
           rows={3}
           maxLength={200}

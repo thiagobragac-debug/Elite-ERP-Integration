@@ -19,8 +19,8 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);
   UPDATE tenants SET plano = NULL WHERE id = t;
   CREATE TEMP TABLE zz(k serial, n text, obt text, esp text) ON COMMIT DROP;
-  INSERT INTO produtos (tenant_id, nome, unidade, is_storable, is_active) VALUES (t, 'ZZ8 RACAO', 'kg', true, true) RETURNING id INTO p1;
-  INSERT INTO produtos (tenant_id, nome, unidade, is_storable, is_active, tipo) VALUES (t, 'ZZ8 FRETE SERVICO', 'un', false, true, 'servico') RETURNING id INTO sv;
+  INSERT INTO produtos (tenant_id, nome, unidade, is_storable, is_active) VALUES (t, 'ZZ8 RACAO CENARIO', 'kg', true, true) RETURNING id INTO p1;
+  INSERT INTO produtos (tenant_id, nome, unidade, is_storable, is_active, tipo) VALUES (t, 'ZZ8 FRETE CENARIO', 'un', false, true, 'servico') RETURNING id INTO sv;
   UPDATE parceiros SET produtor_rural = true, tipo_pessoa = 'PF' WHERE id = forn;
   INSERT INTO tenant_config_fiscal (tenant_id, tipo_pessoa) VALUES (t, 'PJ') ON CONFLICT DO NOTHING;
   UPDATE tenant_config_fiscal SET tipo_pessoa = 'PJ' WHERE tenant_id = t;
