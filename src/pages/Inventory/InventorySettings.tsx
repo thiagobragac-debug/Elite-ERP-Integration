@@ -115,8 +115,8 @@ export const NcmSettingsTab: React.FC<{
 
   const importNcmMutation = useMutation({
     mutationFn: async (ncm: any) => {
-      let codigoFormatado = ncm.codigo.replace(/D/g, '');
-      codigoFormatado = codigoFormatado.replace(/(d{4})(d{2})(d{2})/, '$1.$2.$3');
+      let codigoFormatado = ncm.codigo.replace(/\D/g, '');
+      codigoFormatado = codigoFormatado.replace(/(\d{4})(\d{2})(\d{2})/, '$1.$2.$3');
 
       const { error } = await supabase.from('estoque_ncms').insert([
         {

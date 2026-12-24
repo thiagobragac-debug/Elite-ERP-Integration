@@ -991,13 +991,15 @@ export const CashFlow: React.FC = () => {
                   >
                     <Eye size={18} />
                   </button>
-                  <button
-                    className="action-dot edit"
-                    onClick={() => handleOpenEdit(item)}
-                    title="Editar lançamento"
-                  >
-                    <Edit3 size={18} />
-                  </button>
+                  {canWriteFin && (
+                    <button
+                      className="action-dot edit"
+                      onClick={() => handleOpenEdit(item)}
+                      title="Editar lançamento"
+                    >
+                      <Edit3 size={18} />
+                    </button>
+                  )}
                 </div>
               )
             }

@@ -778,8 +778,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                   <p>
                     Ao confirmar, o ciclo do curral será encerrado, ele ficará disponível para um
-                    novo ciclo e o peso de saída será registrado como pesagem dos animais do lote. O
-                    lote em si não é alterado.
+                    novo ciclo e o peso médio de saída fica guardado no ciclo. O lote em si não é
+                    alterado.
                   </p>
                 </div>
               </div>
@@ -1224,9 +1224,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   </>
                 )}
                 <p>
-                  Se o lote tinha animais, o peso de saída foi registrado em cada um como{' '}
-                  <b>estimativa</b> a partir da média informada. Para o peso real de cada animal,
-                  ajuste as pesagens do dia em Pesagens & GMD.
+                  O peso médio de saída ficou guardado no ciclo. Para atualizar o peso de cada
+                  animal, lance as pesagens do dia em Pesagens & GMD.
                 </p>
                 <button
                   type="button"

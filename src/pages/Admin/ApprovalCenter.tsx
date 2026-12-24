@@ -490,7 +490,7 @@ export const ApprovalCenter: React.FC = () => {
       color: '#22c55e',
       progress: approvedCount > 0 ? 100 : 0,
       change: 'Concluído',
-      periodLabel: 'Nos últimos 7 dias',
+      periodLabel: 'Desde o início',
     },
     {
       label: 'Recusados',
@@ -499,7 +499,7 @@ export const ApprovalCenter: React.FC = () => {
       color: '#ef4444',
       progress: rejectedCount > 0 ? 100 : 0,
       change: 'Bloqueado',
-      periodLabel: 'Nos últimos 7 dias',
+      periodLabel: 'Desde o início',
     },
   ];
   const pendencyColumns = [

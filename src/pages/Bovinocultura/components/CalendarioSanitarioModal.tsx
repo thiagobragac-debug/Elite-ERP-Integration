@@ -738,7 +738,7 @@ export const CalendarioSanitarioModal: React.FC<{
                     checked={form.bloqueia_embarque}
                     onChange={(e) => setForm({ ...form, bloqueia_embarque: e.target.checked })}
                   />{' '}
-                  Bloqueia embarque (aviso no cadastro; a trava no romaneio vem em outra entrega)
+                  Bloqueia embarque (o romaneio recusa animal com este item em atraso)
                 </label>
               </div>
             </div>

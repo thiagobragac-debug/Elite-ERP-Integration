@@ -168,7 +168,7 @@ export const AuditManagement: React.FC = () => {
       ? true
       : activeTab === 'APPROVAL'
         ? a.status === 'counted'
-        : Number(a.accuracy || 100) < 95;
+        : Number(a.accuracy ?? 100) < 95;
   const rotuloStatus = (s: string) =>
     s === 'completed' ? 'Concluída' : s === 'counted' ? 'Aguardando aprovação' : 'Em Aberto';
 
