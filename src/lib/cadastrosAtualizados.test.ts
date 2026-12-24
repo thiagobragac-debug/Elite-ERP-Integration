@@ -1,15 +1,13 @@
 import { QueryClient } from '@tanstack/react-query';
-import { globSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { arquivosDoCodigo } from '../__tests__/arquivosDoCodigo';
 import { atualizarCadastro, CONSULTAS_POR_CADASTRO, type Cadastro } from './cadastrosAtualizados';
 
 /** Chave de cada consulta do código cujo queryFn lê a tabela. */
 function consultasQueLeem(tabela: string): string[] {
   const achadas = new Set<string>();
-  for (const arquivo of globSync('src/**/*.{ts,tsx}')) {
-    if (/\.test\./.test(arquivo)) {
-      continue;
-    }
+  for (const arquivo of arquivosDoCodigo('src')) {
     const codigo = readFileSync(arquivo, 'utf8');
     for (const m of codigo.matchAll(/queryKey:\s*\[\s*['"`]([^'"`]+)['"`]/g)) {
       const resto = codigo.slice(m.index);

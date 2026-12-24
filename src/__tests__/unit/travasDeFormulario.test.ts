@@ -1,11 +1,12 @@
-import { globSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { arquivosDoCodigo } from '../arquivosDoCodigo';
 
 /**
  * Travas do Lote 6: reprovam o código quando um erro já corrigido tenta voltar por outra tela.
  * Os números são o que ainda falta migrar. Só podem DIMINUIR: ao migrar um campo, baixe o número.
  */
-const arquivos = globSync('src/**/*.tsx').filter((a) => !/\.test\./.test(a));
+const arquivos = arquivosDoCodigo('src', /\.tsx$/);
 const contar = (padrao: RegExp) =>
   arquivos.reduce((n, a) => n + (readFileSync(a, 'utf8').match(padrao)?.length ?? 0), 0);
 
@@ -29,7 +30,7 @@ describe('travas de formulário', () => {
 
   it('número de texto livre é lido por numeroBr, não por replace da vírgula', () => {
     // "5.000" virava 5. O que resta é percentual ou campo type="number", que já entrega "1500.5".
-    const todos = globSync('src/**/*.{ts,tsx}').filter((a) => !/\.test\./.test(a));
+    const todos = arquivosDoCodigo('src');
     const n = todos.reduce(
       (t, a) =>
         t +
@@ -41,8 +42,8 @@ describe('travas de formulário', () => {
   });
 
   it('página sem fazenda explica o motivo, em vez de ficar em branco', () => {
-    const paginas = globSync('src/pages/**/*.tsx').filter(
-      (a) => !/\.test\.|[\\/]components[\\/]/.test(a)
+    const paginas = arquivosDoCodigo('src/pages', /\.tsx$/).filter(
+      (a) => !a.includes('/components/')
     );
     const emBranco = paginas.filter((a) =>
       /if \(!(activeTenantId|activeFarmId|activeFarm|tenant)\) \{\s*return null;/.test(
