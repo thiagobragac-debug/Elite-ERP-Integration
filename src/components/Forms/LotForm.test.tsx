@@ -94,7 +94,7 @@ describe('LotForm', () => {
 
     // Inputs
     const pesoEntrada = screen.getByPlaceholderText('Ex: 300');
-    const gmd = screen.getByPlaceholderText('Ex: 1.200');
+    const gmd = screen.getByPlaceholderText('Ex: 1,200');
     const diasCiclo = screen.getByTitle('Duração em Dias');
     const pesoAlvo = screen.getByPlaceholderText('Ex: 420') as HTMLInputElement;
 
@@ -135,6 +135,33 @@ describe('LotForm', () => {
 
     const submittedData = mockOnSubmit.mock.calls[0][0];
     expect(submittedData.nome).toBe('LOTE-TESTE');
+  });
+
+  it('recusa peso de saída menor que o de entrada', async () => {
+    renderWithClient(
+      <LotForm
+        isOpen={true}
+        onClose={mockOnClose}
+        onSubmit={mockOnSubmit}
+        initialData={{
+          nome: 'LOTE',
+          fazenda_id: 'fazenda-1',
+          data_inicio: '2026-12-01',
+          peso_entrada: 300,
+          peso_alvo: 250,
+        }}
+      />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/250 kg.*menor.*300 kg/);
+    fireEvent.click(screen.getByRole('button', { name: 'Criar Lote' }));
+    await new Promise((r) => {
+      setTimeout(r, 20);
+    });
+    expect(mockOnSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByPlaceholderText('Ex: 420'), { target: { value: '420' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Criar Lote' }));
+    await waitFor(() => expect(mockOnSubmit).toHaveBeenCalled());
   });
 
   it('populates with initial data for editing', () => {

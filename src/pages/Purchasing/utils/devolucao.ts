@@ -61,6 +61,40 @@ function limitarAoRecebido(
   }
 }
 
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+interface Abatimento {
+  abatido?: number | string | null;
+  /** crédito total; a parte `compensado` já foi descontada das parcelas de mês fechado */
+  credito?: number | string | null;
+  compensado?: number | string | null;
+  retencao_abatida?: number | string | null;
+  retencao_nao_abatida?: number | string | null;
+}
+
+/** Para onde foi o valor devolvido: parcelas abatidas, imposto retido e crédito que sobrou. */
+export function resumoAbatimento(r: Abatimento | null | undefined): string {
+  const compensado = Number(r?.compensado || 0);
+  const abatido = Number(r?.abatido || 0) + compensado;
+  const imposto = Number(r?.retencao_abatida || 0);
+  const credito = Math.round((Number(r?.credito || 0) - compensado) * 100) / 100;
+  const partes = [
+    abatido > 0 || credito <= 0
+      ? `${brl(abatido)} abatidos do que se devia${imposto > 0 ? ` (${brl(imposto)} de imposto retido)` : ''}`
+      : '',
+    credito > 0 ? `${brl(credito)} de crédito com o fornecedor` : '',
+  ];
+  return `${partes.filter(Boolean).join(' e ')}.`;
+}
+
+/** Imposto retido que não pôde ser reduzido (guia paga ou de mês fechado): acerto com a contabilidade. */
+export function avisoRetencao(r: Abatimento | null | undefined): string | null {
+  const v = Number(r?.retencao_nao_abatida || 0);
+  return v > 0
+    ? `${brl(v)} de imposto retido desta nota já foram recolhidos ou são de mês fechado. Acerte essa diferença com a contabilidade.`
+    : null;
+}
+
 /** EST-04: pedido sem cotação acima do limite da empresa (0 = desligado) pede justificativa. */
 export function exigeJustificativaSemCotacao(
   limite: number,

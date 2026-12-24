@@ -1,3 +1,5 @@
+import { formatDateBR } from '../../../../utils/date';
+import { concordar } from '../../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Globe,
@@ -627,7 +629,9 @@ export const useSaaSAdminState = () => {
         id: 'alert-pending-sum',
         title: 'Faturamento Pendente',
         type: 'warning',
-        desc: `Existem ${pendingInvoices.length} fatura(s) aguardando pagamento, totalizando R$ ${totalPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`,
+        desc: concordar(
+          `Existem ${pendingInvoices.length} fatura(s) aguardando pagamento, totalizando R$ ${totalPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}.`
+        ),
         time: 'Aviso',
       });
     }
@@ -1050,7 +1054,7 @@ export const useSaaSAdminState = () => {
         price: `R$ ${Number(t.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
         gateway: 'Asaas',
         status: t.status,
-        due: new Date(t.due_date).toLocaleDateString('pt-BR'),
+        due: formatDateBR(t.due_date),
       }));
       fileName = 'monitor_faturamento_saas';
     } else if (activeTab === 'campaigns') {

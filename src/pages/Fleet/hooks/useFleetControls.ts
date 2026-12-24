@@ -1,19 +1,16 @@
-import { useCallback } from 'react';
+import { mensagemErro } from '../../../lib/mensagemErro';
 import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import {
-  criarFilaOffline,
-  deveGuardarNaFila,
-  ehChaveDuplicada,
-  lancarSeErro,
-  novoId,
-} from '../utils/filaOffline';
+import { novoId } from '../utils/filaOffline';
+import { enviarChecklist, filaChecklist } from '../utils/filasFrota';
+import { motivoDaLeitura } from '../utils/leituraMedidor';
 import { useFilaPendencias } from './useFilaPendencias';
-
-const mensagemErro = (err: any): string => String(err?.message || 'erro desconhecido');
+import { lerTudo } from '../../../utils/supabasePaging';
+import { listaComCache } from '../../../lib/listaComCache';
+import { listasFrotaCampo } from '../../../lib/listasFrotaCampo';
 
 /* ───────────────────────── máquinas (para as listas de escolha) ───────────────────────── */
 
@@ -24,6 +21,10 @@ export interface MaquinaOpcao {
   classe?: string | null;
   placa: string | null;
   status: string | null;
+  fazenda_id?: string | null;
+  tipo_medidor?: string | null;
+  horimetro_atual?: number | null;
+  quilometragem_atual?: number | null;
 }
 
 /** Implemento = classe IMPLEMENTO (o texto da categoria é livre e não decide). */
@@ -36,18 +37,15 @@ export const useMaquinasOpcoes = () => {
   const { data = [] } = useQuery({
     queryKey: ['frota_maquinas_opcoes', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let q = supabase
-        .from('maquinas')
-        .select('id, nome, tipo, classe, placa, status')
-        .eq('tenant_id', activeTenantId)
-        .neq('status', 'inactive')
-        .order('nome');
-      q = applyFarmFilter(q);
-      const { data: rows, error } = await q;
-      if (error) {
-        throw error;
+      // Cópia no aparelho: sem sinal, a tela de campo abria sem nenhuma máquina para escolher.
+      const res = await listaComCache<MaquinaOpcao>(
+        listasFrotaCampo.maquinas.chave(activeTenantId, isGlobalMode ? 'global' : activeFarmId),
+        () => listasFrotaCampo.maquinas.buscar(activeTenantId, applyFarmFilter) as never
+      );
+      if (!res.data) {
+        throw new Error('Não foi possível carregar as máquinas.');
       }
-      return (rows || []) as MaquinaOpcao[];
+      return res.data;
     },
     enabled: habilitado,
   });
@@ -167,7 +165,7 @@ export const useDocuments = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_documentos'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
 
   const salvar = useMutation({
@@ -455,9 +453,9 @@ export const usePneus = () => {
         .select('*')
         .eq('tenant_id', activeTenantId)
         .order('maquina_nome')
-        .limit(2000);
+        .order('id');
       q = applyFarmFilter(q);
-      const { data, error } = await q;
+      const { data, error } = await lerTudo<any>(q);
       if (error) {
         throw error;
       }
@@ -468,7 +466,7 @@ export const usePneus = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_pneus'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
   const erro = (acao: string) => (err: any) => {
     const m = mensagemErro(err);
@@ -604,6 +602,10 @@ export interface FechamentoBomba {
   leitura_final: number;
   litros_bomba: number;
   litros_estoque: number;
+  /** composição do que saiu do tanque no período */
+  litros_abastecimento?: number | null;
+  litros_transferencia?: number | null;
+  litros_requisicao?: number | null;
   diferenca: number;
   diferenca_pct: number | null;
   situacao: SituacaoBomba;
@@ -620,6 +622,23 @@ export interface FechamentoBomba {
   diferenca_fisica_pct: number | null;
   situacao_fisica: 'OK' | 'FALTA' | 'SOBRA' | null;
 }
+
+/** De onde veio o total que o estoque baixou: só o que não é zero, e nada se veio tudo de abastecimento. */
+export const composicaoSaida = (
+  f: Pick<FechamentoBomba, 'litros_abastecimento' | 'litros_transferencia' | 'litros_requisicao'>
+): string[] => {
+  const partes: [string, number][] = [
+    ['abastecidos', Number(f.litros_abastecimento) || 0],
+    ['para outro tanque', Number(f.litros_transferencia) || 0],
+    ['requisições', Number(f.litros_requisicao) || 0],
+  ];
+  if (partes[1][1] === 0 && partes[2][1] === 0) {
+    return [];
+  }
+  return partes
+    .filter(([, v]) => v !== 0)
+    .map(([r, v]) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L ${r}`);
+};
 
 export interface DadosFechamentoBomba {
   id?: string;
@@ -712,7 +731,7 @@ export const useBombaFechamentos = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_bomba'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
 
   const salvar = useMutation({
@@ -829,6 +848,7 @@ export interface Checklist {
   observacao: string | null;
   qtd_reprovados: number;
   created_at: string;
+  leitura_suspeita?: boolean;
 }
 
 export interface DadosChecklist {
@@ -839,6 +859,10 @@ export interface DadosChecklist {
   leitura_medidor: number | null;
   itens: ItemChecklist[];
   observacao: string | null;
+  /** fazenda da máquina */
+  fazenda_id?: string | null;
+  /** por que uma leitura muito acima da última foi confirmada */
+  leitura_motivo?: string | null;
 }
 
 export const STATUS_CHECKLIST: Record<
@@ -885,10 +909,6 @@ export const checklistPadrao = (tipo: string | null | undefined): ItemChecklist[
   return base;
 };
 
-export const filaChecklist = criarFilaOffline<DadosChecklist & { tenant_id: string }>(
-  'frota_checklist_fila'
-);
-
 export const useChecklists = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
@@ -915,37 +935,34 @@ export const useChecklists = () => {
 
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_checklists'] });
-    queryClient.invalidateQueries({ queryKey: ['frota-avisos'] });
+    queryClient.invalidateQueries({ queryKey: ['frota-alerts'] });
   };
 
-  const enviar = useCallback(
-    async (d: DadosChecklist) => {
-      const res = await supabase.from('frota_checklists').insert([
-        {
-          id: d.id,
-          tenant_id: activeTenantId,
-          fazenda_id: activeFarmId || null,
-          maquina_id: d.maquina_id,
-          data: d.data,
-          operador: d.operador,
-          leitura_medidor: d.leitura_medidor,
-          itens: d.itens,
-          observacao: d.observacao,
-        },
-      ]);
-      if (res.error && !ehChaveDuplicada(res.error)) {
-        lancarSeErro(res);
-      }
-    },
-    [activeTenantId, activeFarmId]
-  );
+  /**
+   * Leitura muito acima da última pede motivo; a pessoa pode desistir, mas o checklist nunca deixa de
+   * entrar por causa dela (o servidor só não conta a leitura).
+   */
+  const comMotivo = async (d: DadosChecklist): Promise<DadosChecklist> => ({
+    ...d,
+    leitura_motivo:
+      (await motivoDaLeitura({
+        maquinaId: d.maquina_id,
+        data: d.data,
+        leitura: d.leitura_medidor,
+        maquina: queryClient
+          .getQueryData<
+            MaquinaOpcao[]
+          >(['frota_maquinas_opcoes', activeFarmId, activeTenantId, isGlobalMode])
+          ?.find((m) => m.id === d.maquina_id),
+      })) ?? null,
+  });
 
   /** Fila do aparelho (PCT-28 · FRO-09): nada é descartado sozinho; recusado fica guardado com o motivo. */
   const fila = useFilaPendencias({
     fila: filaChecklist,
     tenantId: activeTenantId,
     rotulo: 'checklists',
-    enviar: (registro) => enviar(registro),
+    enviar: enviarChecklist,
     aoEntregar: invalidar,
   });
 
@@ -954,27 +971,20 @@ export const useChecklists = () => {
     if (!activeTenantId) {
       return;
     }
-    fila.guardar({ ...d, tenant_id: activeTenantId });
-    await fila.reenviarUm(d.id);
+    await fila.salvar({ ...(await comMotivo(d)), tenant_id: activeTenantId });
   };
 
   const salvar = useMutation({
-    mutationFn: async (d: DadosChecklist) => {
-      try {
-        await enviar(d);
-        return { guardado: false };
-      } catch (err: any) {
-        if (deveGuardarNaFila(err) && activeTenantId) {
-          fila.guardar({ ...d, tenant_id: activeTenantId });
-          return { guardado: true };
-        }
-        throw err;
-      }
+    mutationFn: async (dados: DadosChecklist) => {
+      return fila.salvar({ ...(await comMotivo(dados)), tenant_id: activeTenantId || '' });
     },
     onSuccess: (r) => {
       invalidar();
+      if (r === 'aguardando') {
+        return;
+      }
       toast.success(
-        r.guardado
+        r === 'guardado'
           ? 'Sem sinal: checklist guardado no aparelho e será enviado quando a conexão voltar.'
           : 'Checklist registrado.'
       );
@@ -1025,17 +1035,17 @@ export const useModelosChecklist = () => {
   const { activeTenantId } = useFarmFilter();
   const queryClient = useQueryClient();
 
-  const { data: modelos = [] } = useQuery({
+  const { data: modelos = [], isFetched: modelosProntos } = useQuery({
     queryKey: ['frota_checklist_modelos', activeTenantId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('frota_checklist_modelos')
-        .select('id, tipo_maquina, itens')
-        .eq('tenant_id', activeTenantId);
-      if (error) {
-        throw error;
+      const { data } = await listaComCache<ModeloChecklist>(
+        listasFrotaCampo.checklistModelos.chave(activeTenantId),
+        () => listasFrotaCampo.checklistModelos.buscar(activeTenantId) as never
+      );
+      if (!data) {
+        throw new Error('Não foi possível carregar os modelos de checklist.');
       }
-      return (data || []) as ModeloChecklist[];
+      return data;
     },
     enabled: !!activeTenantId,
   });
@@ -1087,6 +1097,7 @@ export const useModelosChecklist = () => {
 
   return {
     modelos,
+    modelosProntos,
     itensDoTipo,
     salvarModelo: salvar.mutate,
     salvandoModelo: salvar.isPending,

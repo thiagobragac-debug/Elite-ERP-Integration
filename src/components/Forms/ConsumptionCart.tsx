@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -13,6 +15,7 @@ import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
 import { CampoLoteFrasco } from './CampoLoteFrasco';
 import { ReservadoDoItem, SeletorReservaLinha } from './ReservaReceitaCampos';
+import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
 
 export interface ConsumptionItem {
   id: string;
@@ -567,7 +570,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   fontSize: '10px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   borderBottom: '1px solid hsl(var(--border))',
                   width: '200px',
                 }}
@@ -582,7 +584,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     fontSize: '10px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     borderBottom: '1px solid hsl(var(--border))',
                     width: '115px',
                   }}
@@ -601,7 +602,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   fontSize: '10px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   borderBottom: '1px solid hsl(var(--border))',
                   width: mode === 'formulation' ? '70px' : comAlvo ? '110px' : '80px',
                 }}
@@ -623,7 +623,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '75px',
                     }}
@@ -637,7 +636,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '90px',
                     }}
@@ -657,7 +655,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         fontSize: '10px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         borderBottom: '1px solid hsl(var(--border))',
                         width: '100px',
                       }}
@@ -672,7 +669,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '120px',
                     }}
@@ -686,7 +682,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       borderBottom: '1px solid hsl(var(--border))',
                       width: '120px',
                     }}
@@ -704,7 +699,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     fontSize: '10px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     borderBottom: '1px solid hsl(var(--border))',
                     width: '90px',
                   }}
@@ -762,9 +756,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     }}
                   >
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <input
-                        type="number"
-                        step="0.01"
+                      <CampoNumero
+                        casas={4}
+                        milharComPonto
                         className="tauze-input"
                         style={{
                           padding: comAlvo ? '0 54px 0 8px' : '0 8px',
@@ -906,9 +900,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             >
                               R$
                             </span>
-                            <input
-                              type="number"
-                              step="0.01"
+                            <CampoNumero
+                              casas={4}
+                              casasMinimas={2}
+                              milharComPonto
                               className="tauze-input"
                               style={{
                                 padding: '0 8px 0 24px',
@@ -1004,9 +999,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           >
                             R$
                           </span>
-                          <input
-                            type="number"
-                            step="0.01"
+                          <CampoMoeda
                             className="tauze-input"
                             style={{
                               padding: '0 8px 0 26px',
@@ -1029,7 +1022,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           item.custo_padrao > 0 &&
                           Math.abs((item.custo_medio || 0) - item.custo_padrao) > 0.01 && (
                             <span
-                              title={`Custo padrão cadastrado: R$ ${item.custo_padrao.toFixed(2)}`}
+                              title={`Custo padrão cadastrado: R$ ${decimal(item.custo_padrao, 2)}`}
                               style={{ color: '#f59e0b', cursor: 'help', flexShrink: 0 }}
                             >
                               <AlertTriangle size={14} />
@@ -1170,8 +1163,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             )}
                             {modoPV && (targetAnimals.semPeso || 0) > 0 && (
                               <span style={{ color: '#b45309', fontWeight: 700 }}>
-                                {targetAnimals.semPeso} animal(is) sem peso registrado: o servidor
-                                recusa dose por peso nesses casos.
+                                {concordar(
+                                  `${targetAnimals.semPeso} animal(is) sem peso registrado: o servidor recusa dose por peso nesses casos.`
+                                )}
                               </span>
                             )}
                           </div>
@@ -1233,14 +1227,12 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         fontSize: '11px',
                         fontWeight: 700,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
                       }}
                     >
                       Proporção Total da Formulação
                     </span>
                     <span style={{ fontSize: '14px', fontWeight: 900, color: barColor }}>
-                      {totalPct.toFixed(1)}%
+                      {decimal(totalPct, 1)}%
                     </span>
                   </div>
 
@@ -1283,8 +1275,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     >
                       <AlertTriangle size={13} />
                       {isOver
-                        ? `Formulação acima de 100% (${totalPct.toFixed(1)}%) — revise as proporções.`
-                        : `Formulação incompleta (${totalPct.toFixed(1)}%) — adicione mais ingredientes para atingir 100%.`}
+                        ? `Formulação acima de 100% (${decimal(totalPct, 1)}%) — revise as proporções.`
+                        : `Formulação incompleta (${decimal(totalPct, 1)}%) — adicione mais ingredientes para atingir 100%.`}
                     </div>
                   )}
                 </div>
@@ -1305,7 +1297,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               {comAlvo && targetAnimals

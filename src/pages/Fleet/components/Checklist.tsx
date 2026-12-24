@@ -1,5 +1,7 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -11,12 +13,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { DateInput } from '../../../components/Form/DateInput';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR, hojeBrasilia } from '../../../utils/date';
+import { usaKm } from '../../../utils/manutencaoFrota';
 import { useOperators } from '../hooks/useOperators';
 import { PendenciasAparelho } from './PendenciasAparelho';
 import {
@@ -28,6 +33,7 @@ import {
   type Checklist as ChecklistRegistro,
   type ItemChecklist,
   type DadosChecklist,
+  type MaquinaOpcao,
 } from '../hooks/useFleetControls';
 
 /** Inspeção diária da máquina antes de operar; funciona sem sinal (fica guardada e é enviada depois). */
@@ -44,7 +50,7 @@ export const Checklist: React.FC = () => {
   } = useChecklists();
   const { maquinas } = useMaquinasOpcoes();
   const { ativos: operadores } = useOperators();
-  const { modelos, itensDoTipo, salvarModelo, salvandoModelo, restaurarModelo } =
+  const { modelos, modelosProntos, itensDoTipo, salvarModelo, salvandoModelo, restaurarModelo } =
     useModelosChecklist();
   const [editorAberto, setEditorAberto] = useState(false);
   const { confirm } = useConfirm();
@@ -53,7 +59,10 @@ export const Checklist: React.FC = () => {
   const podeExcluir = can('frota', 'delete');
 
   const [busca, setBusca] = useState('');
-  const [aberto, setAberto] = useState(false);
+  // aberto pela tela de campo: a máquina escolhida lá já vem no formulário
+  const [params, setParams] = useSearchParams();
+  const maquinaDoCampo = params.get('maquina') || '';
+  const [aberto, setAberto] = useState(!!maquinaDoCampo && podeEscrever);
   const [chave, setChave] = useState(0);
   const [corrigindo, setCorrigindo] = useState<DadosChecklist | null>(null);
   const [ver, setVer] = useState<ChecklistRegistro | null>(null);
@@ -74,6 +83,21 @@ export const Checklist: React.FC = () => {
     setCorrigindo(null);
     setChave((n) => n + 1);
     setAberto(true);
+  };
+
+  const fechar = () => {
+    setAberto(false);
+    setCorrigindo(null);
+    if (maquinaDoCampo) {
+      setParams(
+        (p) => {
+          const n = new URLSearchParams(p);
+          n.delete('maquina');
+          return n;
+        },
+        { replace: true }
+      );
+    }
   };
 
   const excluir = async (c: ChecklistRegistro) => {
@@ -130,7 +154,7 @@ export const Checklist: React.FC = () => {
           Inspeção diária antes de operar: óleo, água, freios, luzes e vazamentos.
           {bloqueiosHoje > 0 && (
             <strong style={{ color: '#dc2626', marginLeft: '6px' }}>
-              {bloqueiosHoje} máquina(s) reprovada(s) hoje
+              {concordar(`${bloqueiosHoje} máquina(s) reprovada(s) hoje`)}
             </strong>
           )}
         </div>
@@ -204,8 +228,8 @@ export const Checklist: React.FC = () => {
                   </span>
                   <span className="sub-meta" style={{ fontSize: '11px', marginTop: '2px' }}>
                     {c.qtd_reprovados > 0
-                      ? `${c.qtd_reprovados} item(ns) reprovado(s)`
-                      : `${c.itens.length} itens conferidos`}
+                      ? concordar(`${c.qtd_reprovados} item(ns) reprovado(s)`)
+                      : quantos(c.itens.length, 'item conferido', 'itens conferidos')}
                   </span>
                 </div>
               );
@@ -236,16 +260,17 @@ export const Checklist: React.FC = () => {
         itensDoTipo={itensDoTipo}
         novoId={novoIdChecklist}
         inicial={corrigindo}
-        onClose={() => setAberto(false)}
+        maquinaInicial={modelosProntos ? maquinaDoCampo : ''}
+        aguardando={!modelosProntos && !!maquinaDoCampo}
+        onClose={fechar}
         onSubmit={(d) => {
           if (corrigindo) {
-            void corrigirGuardado(d).then(() => {
-              setCorrigindo(null);
-              setAberto(false);
-            });
+            corrigirGuardado(d)
+              .then(fechar)
+              .catch((err) => toast.error(`Não foi enviado: ${err?.message || 'sem conexão'}`));
             return;
           }
-          saveChecklist(d, { onSuccess: () => setAberto(false) });
+          saveChecklist(d, { onSuccess: fechar });
         }}
       />
 
@@ -289,7 +314,7 @@ export const Checklist: React.FC = () => {
                     {i.item}
                     {i.critico ? (
                       <span className="sub-meta" style={{ marginLeft: '6px', fontSize: '10px' }}>
-                        CRÍTICO
+                        Crítico
                       </span>
                     ) : null}
                   </div>
@@ -297,6 +322,12 @@ export const Checklist: React.FC = () => {
                 </div>
               </div>
             ))}
+            {ver.leitura_suspeita && (
+              <p style={{ marginTop: '12px', fontSize: '13px', color: '#b45309' }}>
+                A leitura informada ({Number(ver.leitura_medidor).toLocaleString('pt-BR')}) não
+                combina com as outras desta máquina e não foi usada no medidor.
+              </p>
+            )}
             {ver.observacao && (
               <p style={{ marginTop: '12px', fontSize: '13px' }}>{ver.observacao}</p>
             )}
@@ -310,12 +341,15 @@ export const Checklist: React.FC = () => {
 const ChecklistForm: React.FC<{
   isOpen: boolean;
   isSaving: boolean;
-  maquinas: { id: string; nome: string; tipo: string | null; placa: string | null }[];
+  maquinas: MaquinaOpcao[];
   operadores: string[];
   itensDoTipo: (tipo: string | null | undefined) => ItemChecklist[];
   novoId: () => string;
   /** checklist guardado no aparelho e recusado, aberto para corrigir (mantém o mesmo id) */
   inicial?: import('../hooks/useFleetControls').DadosChecklist | null;
+  maquinaInicial?: string;
+  /** os itens do cliente ainda estão carregando */
+  aguardando?: boolean;
   onClose: () => void;
   onSubmit: (d: import('../hooks/useFleetControls').DadosChecklist) => void;
 }> = ({
@@ -326,6 +360,8 @@ const ChecklistForm: React.FC<{
   itensDoTipo,
   novoId,
   inicial,
+  maquinaInicial = '',
+  aguardando = false,
   onClose,
   onSubmit,
 }) => {
@@ -337,6 +373,14 @@ const ChecklistForm: React.FC<{
     inicial?.leitura_medidor != null ? String(inicial.leitura_medidor) : ''
   );
   const [itens, setItens] = useState<ItemChecklist[]>(inicial?.itens || []);
+  // a lista de máquinas (e o modelo do tipo) pode chegar depois do formulário
+  const doCampo = maquinas.find((m) => m.id === maquinaInicial);
+  const [preparado, setPreparado] = useState(!!inicial || (!maquinaInicial && !aguardando));
+  if (!preparado && doCampo) {
+    setPreparado(true);
+    setMaquina(doCampo.id);
+    setItens(itensDoTipo(doCampo.tipo));
+  }
   const [observacao, setObservacao] = useState(inicial?.observacao || '');
   // o id nasce com o formulário: reenviar o mesmo checklist nunca duplica
   const [id] = useState(() => inicial?.id || novoId());
@@ -352,6 +396,7 @@ const ChecklistForm: React.FC<{
 
   const reprovados = itens.filter((i) => !i.ok);
   const criticos = reprovados.filter((i) => i.critico);
+  const maquinaEscolhida = maquinas.find((m) => m.id === maquina);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -374,6 +419,7 @@ const ChecklistForm: React.FC<{
     onSubmit({
       id,
       maquina_id: maquina,
+      fazenda_id: maquinaEscolhida?.fazenda_id ?? inicial?.fazenda_id ?? null,
       data,
       operador: operador.trim() || null,
       leitura_medidor: leitura === '' ? null : Number(leitura),
@@ -410,19 +456,18 @@ const ChecklistForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Data</label>
-            <input
-              className="tauze-input"
-              type="date"
-              value={data}
-              max={hoje}
-              onChange={(e) => setData(e.target.value)}
-            />
+            <DateInput value={data} max={hoje} onChange={(e) => setData(e.target.value)} />
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label">Leitura do medidor</label>
-            <input
-              className="tauze-input"
-              type="number"
+            <label className="tauze-label">
+              {!maquina
+                ? 'Leitura do medidor'
+                : usaKm(maquinaEscolhida?.tipo_medidor)
+                  ? 'Hodômetro (km)'
+                  : 'Horímetro (h)'}
+            </label>
+            <CampoNumero
+              casas={1}
               min="0"
               value={leitura}
               onChange={(e) => setLeitura(e.target.value)}
@@ -463,7 +508,7 @@ const ChecklistForm: React.FC<{
                     {i.item}
                     {i.critico && (
                       <span className="sub-meta" style={{ marginLeft: '6px', fontSize: '10px' }}>
-                        CRÍTICO
+                        Crítico
                       </span>
                     )}
                   </span>
@@ -531,7 +576,9 @@ const ChecklistForm: React.FC<{
           >
             {criticos.length > 0
               ? `Item crítico reprovado (${criticos.map((c) => c.item).join(', ')}): a máquina não deve operar até a manutenção avaliar.`
-              : `${reprovados.length} item(ns) com problema: registre e avise a manutenção.`}
+              : concordar(
+                  `${reprovados.length} item(ns) com problema: registre e avise a manutenção.`
+                )}
           </div>
         )}
 

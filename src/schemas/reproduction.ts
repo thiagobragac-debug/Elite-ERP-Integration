@@ -42,7 +42,7 @@ export const reproductionEventSchema = z
       if (!data.resultado_diagnostico) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'O diagnóstico é obrigatório.',
+          message: 'Escolha o resultado do diagnóstico: prenha, vazia ou duvidosa.',
           path: ['resultado_diagnostico'],
         });
       }

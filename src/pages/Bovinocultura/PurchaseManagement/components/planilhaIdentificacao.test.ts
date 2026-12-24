@@ -5,7 +5,7 @@ describe('planilha de identificação (CPA-10)', () => {
   it('lê tab/;/, ignora cabeçalho e normaliza sexo, chip e peso', () => {
     const r = lerPlanilhaIdentificacao('brinco;chip;sexo;peso\n1001;076 123;macho;420,5\n1002;;F;');
     expect(r).toEqual([
-      { provisorio: null, brinco: '1001', rfid: '076123', sexo: 'M', peso: '420.5' },
+      { provisorio: null, brinco: '1001', rfid: '076123', sexo: 'M', peso: '420,5' },
       { provisorio: null, brinco: '1002', rfid: '', sexo: 'F', peso: '' },
     ]);
   });

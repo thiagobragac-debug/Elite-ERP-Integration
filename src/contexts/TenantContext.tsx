@@ -28,6 +28,7 @@ import React, {
 import { supabase } from '../lib/supabase';
 import { guardarConta, lerConta, semRede } from '../lib/contaOffline';
 import { useAuth } from './AuthContext';
+import { definirDonoDosRascunhos } from '../lib/rascunhos';
 import { podeVisaoGlobal } from '../utils/farmAccess';
 import { escolherFazendaInicial, lembrarFazenda, porNome } from '../utils/fazendaLembrada';
 import { setUserContext, setTenantContext } from '../lib/sentry';
@@ -144,6 +145,12 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     () => activeFarm?.tenantId ?? tenant?.id ?? null,
     [activeFarm, tenant]
   );
+
+  // O rascunho dos formulários é da pessoa e da fazenda abertas (UX-11).
+  const usuarioId = user?.id;
+  useEffect(() => {
+    definirDonoDosRascunhos({ usuario: usuarioId, fazenda: activeFarmId });
+  }, [usuarioId, activeFarmId]);
 
   // Teste grátis (SAAS-05): plano e fim do teste vêm da mesma coluna que o servidor usa (tenants.trial_ends_at).
   const { isTrialExpired, trialDaysLeft } = useMemo(() => {

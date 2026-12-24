@@ -1,4 +1,6 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
 import { Check, Edit3, Fuel, Plus, Search, Trash2, Wrench } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
@@ -10,6 +12,7 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import {
   SITUACAO_BOMBA,
+  composicaoSaida,
   useBombaFechamentos,
   useProdutosDoTanque,
   type DadosFechamentoBomba,
@@ -84,6 +87,20 @@ export const PumpClosing: React.FC = () => {
     setAberto(true);
   };
 
+  const ajustar = async (f: FechamentoBomba) => {
+    const dif = Number(f.saldo_fisico ?? 0) - Number(f.saldo_sistema ?? 0);
+    const ok = await confirm({
+      title: 'Ajustar o estoque do tanque',
+      description: `A régua mediu ${Math.abs(dif).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} litros a ${dif < 0 ? 'menos' : 'mais'} que o sistema em ${f.deposito_nome}. O ajuste ${dif < 0 ? 'dá saída' : 'dá entrada'} dessa diferença no estoque.`,
+      confirmText: 'Gerar ajuste',
+      cancelText: 'Voltar',
+      variant: 'warning',
+    });
+    if (ok) {
+      ajustarEstoque(f.id);
+    }
+  };
+
   const excluir = async (f: FechamentoBomba) => {
     const ok = await confirm({
       title: 'Excluir fechamento',
@@ -114,7 +131,7 @@ export const PumpClosing: React.FC = () => {
           Compara o medidor da bomba com o diesel baixado do estoque nos abastecimentos do período.
           {divergentes > 0 && (
             <strong style={{ color: '#dc2626', marginLeft: '6px' }}>
-              {divergentes} fechamento(s) com diferença
+              {concordar(`${divergentes} fechamento(s) com diferença`)}
             </strong>
           )}
         </div>
@@ -149,8 +166,8 @@ export const PumpClosing: React.FC = () => {
         >
           {avisosSemFechamento.map((a) => (
             <div key={a.nome}>
-              Há {a.dias} dias sem fechamento no tanque {a.nome}. O desvio de combustível acontece
-              no intervalo que ninguém fecha.
+              Há {quantos(a.dias, 'dia', 'dias')} sem fechamento no tanque {a.nome}. O desvio de
+              combustível acontece no intervalo que ninguém fecha.
             </div>
           ))}
         </div>
@@ -198,7 +215,14 @@ export const PumpClosing: React.FC = () => {
           {
             header: 'Estoque',
             accessor: (f: FechamentoBomba) => (
-              <span style={{ fontWeight: 700 }}>{litros(f.litros_estoque)}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'center' }}>
+                <span style={{ fontWeight: 700 }}>{litros(f.litros_estoque)}</span>
+                {composicaoSaida(f).map((p) => (
+                  <span key={p} className="sub-meta" style={{ fontSize: '11px' }}>
+                    {p}
+                  </span>
+                ))}
+              </div>
             ),
             align: 'center' as const,
           },
@@ -306,7 +330,7 @@ export const PumpClosing: React.FC = () => {
                   className="action-dot edit"
                   title="Gerar ajuste de estoque pela diferença do tanque"
                   disabled={isAjustando}
-                  onClick={() => ajustarEstoque(f.id)}
+                  onClick={() => void ajustar(f)}
                 >
                   <Wrench size={18} />
                 </button>
@@ -492,22 +516,20 @@ const PumpForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Leitura inicial da bomba</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
-              step="0.1"
               value={leituraIni}
               onChange={(e) => setLeituraIni(e.target.value)}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Leitura final da bomba</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
-              step="0.1"
               value={leituraFim}
               onChange={(e) => setLeituraFim(e.target.value)}
             />
@@ -544,11 +566,10 @@ const PumpForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Saldo medido no tanque (L)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={1}
               min="0"
-              step="0.1"
               placeholder="Régua ou visor do tanque"
               value={saldoMedido}
               onChange={(e) => setSaldoMedido(e.target.value)}

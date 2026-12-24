@@ -1,0 +1,1030 @@
+/* Página inicial. Cores e fontes do sistema, chapadas. Tamanhos em px de propósito: o sistema usa
+   outra base de texto (13px) e esta página abre dentro e fora dele. */
+.ini {
+  --fundo: #030711;
+  --faixa: #0a101d;
+  --superficie: #0f1729;
+  --texto: #f8fafc;
+  --suave: #b6c0cf;
+  --linha: #243044;
+  --linha-forte: #64748b;
+  --verde: #00b865;
+  --verde-forte: #19c878;
+  --sobre-verde: #04140c;
+  --numero: #19c878;
+  --brinco: #f5b301;
+  --erro: #fca5a5;
+  color-scheme: dark;
+  background: var(--fundo);
+  color: var(--texto);
+  font:
+    400 17px/1.6 'Inter',
+    'Inter reserva',
+    system-ui,
+    sans-serif;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+.ini[data-tema='light'] {
+  --fundo: #fbfbf9;
+  --faixa: #f0f2ee;
+  --superficie: #ffffff;
+  --texto: #0f172a;
+  --suave: #475569;
+  --linha: #d5dad3;
+  --linha-forte: #64748b;
+  --verde: #00804a;
+  --verde-forte: #006b3e;
+  --sobre-verde: #ffffff;
+  --numero: #00804a;
+  --erro: #b91c1c;
+  color-scheme: light;
+}
+.ini *,
+.ini *::before,
+.ini *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+.ini h1,
+.ini h2,
+.ini h3 {
+  font-family: 'Outfit', 'Outfit reserva', sans-serif;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.ini h2 {
+  font-size: clamp(30px, 3.6vw, 46px);
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+}
+.ini h3 {
+  font-size: 20px;
+  line-height: 1.3;
+}
+.ini a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+/* o sistema tira o sublinhado de todo link; aqui ele volta, e as classes abaixo ainda podem tirar */
+.ini :where(a) {
+  text-decoration: underline;
+}
+.ini ul,
+.ini ol {
+  list-style: none;
+}
+.ini img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.ini button,
+.ini input,
+.ini select,
+.ini textarea {
+  font: inherit;
+  color: inherit;
+}
+.ini :focus-visible {
+  outline: 3px solid var(--brinco);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.ini main:focus {
+  outline: none;
+}
+.ini [id] {
+  scroll-margin-top: 84px;
+}
+.ini-largura {
+  width: min(1240px, 100% - 48px);
+  margin-inline: auto;
+}
+.ini-secao {
+  padding: clamp(64px, 9vw, 120px) 0;
+}
+.ini-fundo {
+  background: var(--faixa);
+}
+.ini-so-leitor,
+.ini-armadilha {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ini-pular {
+  position: absolute;
+  left: 16px;
+  top: -80px;
+  z-index: 60;
+  padding: 10px 16px;
+  background: var(--brinco);
+  color: #14100a !important;
+}
+.ini-pular:focus {
+  top: 12px;
+}
+
+/* Botões */
+.ini-botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 10px 24px;
+  border: 1.5px solid var(--verde);
+  border-radius: 8px;
+  background: var(--verde);
+  color: var(--sobre-verde) !important;
+  font-weight: 700 !important;
+  text-decoration: none;
+  cursor: pointer;
+}
+.ini-botao:hover {
+  background: var(--verde-forte);
+  border-color: var(--verde-forte);
+}
+.ini-botao:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ini-botao-linha {
+  background: transparent;
+  border-color: var(--linha-forte);
+  color: var(--texto) !important;
+}
+.ini-botao-linha:hover {
+  background: var(--superficie);
+  border-color: var(--texto);
+}
+
+/* Topo */
+.ini-topo {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--fundo);
+  border-bottom: 1px solid var(--linha);
+}
+.ini-topo > div {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  min-height: 68px;
+}
+.ini-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font:
+    700 23px/1 'Outfit',
+    'Outfit reserva',
+    sans-serif;
+  text-decoration: none;
+}
+.ini-marca-svg {
+  fill: var(--verde);
+}
+.ini-links {
+  display: flex;
+  gap: 26px;
+  font-size: 15px;
+}
+.ini-links a,
+.ini-entrar {
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ini-links a {
+  color: var(--suave);
+}
+.ini-links a:hover,
+.ini-entrar:hover {
+  color: var(--texto);
+  text-decoration: underline;
+}
+.ini-acoes {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-left: auto;
+  font-size: 15px;
+}
+.ini-botao-topo {
+  min-height: 44px;
+  padding: 8px 18px;
+  white-space: nowrap;
+}
+.ini-tema,
+.ini-menu summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  list-style: none;
+}
+.ini-menu summary::-webkit-details-marker {
+  display: none;
+}
+.ini-menu {
+  display: none;
+}
+.ini-menu nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  display: grid;
+  padding: 8px 24px 20px;
+  background: var(--fundo);
+  border-bottom: 1px solid var(--linha);
+}
+.ini-menu nav a {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--linha);
+  font-size: 17px;
+  text-decoration: none;
+}
+
+/* Abertura */
+.ini-abertura {
+  padding: clamp(40px, 6vw, 84px) 0 clamp(56px, 7vw, 96px);
+}
+.ini-abertura-texto {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 32px 64px;
+  align-items: end;
+  margin-bottom: clamp(32px, 4vw, 56px);
+}
+.ini h1 {
+  font-size: clamp(40px, 6vw, 76px);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+}
+.ini-abertura-texto p {
+  font-size: 19px;
+  color: var(--suave);
+}
+.ini-abertura-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 26px;
+  margin: 24px 0 14px;
+}
+.ini-abertura small {
+  font-size: 15px;
+  color: var(--suave);
+}
+
+/* Fotos das telas */
+.ini-tela img {
+  width: 100%;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: #030711;
+}
+.ini-tela figcaption {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--suave);
+}
+.ini-arraste {
+  display: none;
+}
+.ini-notas {
+  display: grid;
+  grid-template-columns: 1.1fr 1.1fr 1fr;
+  gap: 24px 48px;
+  margin-top: 40px;
+}
+.ini-notas dt,
+.ini-regras dt,
+.ini-equipamentos dt {
+  font-weight: 700;
+}
+.ini-notas dd,
+.ini-regras dd,
+.ini-equipamentos dd {
+  color: var(--suave);
+}
+
+/* História do 2147 */
+.ini-historia {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+  gap: 48px 72px;
+  align-items: start;
+}
+.ini-historia-titulo {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  gap: 32px;
+  align-items: start;
+  margin-bottom: 48px;
+}
+.ini-historia-titulo p,
+.ini-cabeca p,
+.ini-pesagem > div > p,
+.ini-contato > div > p {
+  margin-top: 18px;
+  color: var(--suave);
+  max-width: 62ch;
+}
+.ini-brinco {
+  width: 124px;
+  transform: rotate(-5deg);
+}
+.ini-brinco-corpo {
+  fill: var(--brinco);
+}
+.ini-brinco-furo {
+  fill: var(--faixa);
+}
+.ini-brinco text {
+  font:
+    700 47px 'Outfit',
+    'Outfit reserva',
+    sans-serif;
+  fill: #14100a;
+}
+.ini-passos li {
+  padding: 22px 0;
+  border-top: 1px solid var(--linha);
+}
+.ini-passos span {
+  font-size: 15px;
+  color: var(--suave);
+}
+.ini-passos h3 {
+  margin: 2px 0 6px;
+}
+.ini-passos p {
+  color: var(--suave);
+  max-width: 60ch;
+}
+.ini-historia-telas {
+  position: sticky;
+  top: 96px;
+  display: grid;
+  gap: 28px;
+}
+
+/* Perfis */
+.ini-cabeca {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 12px 64px;
+  align-items: end;
+  margin-bottom: 48px;
+}
+.ini-cabeca p {
+  margin-top: 0;
+}
+.ini-perfis-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--linha);
+  font-weight: 600;
+}
+.ini-perfis-links a {
+  padding: 6px 0;
+}
+.ini-perfil {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 32px 64px;
+  align-items: start;
+  padding: 64px 0;
+}
+.ini-perfil + .ini-perfil {
+  border-top: 1px solid var(--linha);
+}
+.ini-perfil:last-child {
+  padding-bottom: 0;
+}
+.ini-perfil-texto > div > p:not(.ini-numero) {
+  color: var(--suave);
+}
+.ini-numero {
+  margin: 14px 0 18px;
+  font-size: 19px;
+  line-height: 1.35;
+}
+.ini-numero strong {
+  display: block;
+  font:
+    600 clamp(52px, 6vw, 76px) / 1.05 'Outfit',
+    'Outfit reserva',
+    sans-serif;
+  letter-spacing: -0.03em;
+  color: var(--numero);
+}
+.ini-perfil ul {
+  margin-top: 22px;
+}
+.ini-perfil li {
+  padding: 11px 0;
+  border-top: 1px solid var(--linha);
+}
+/* a tabela do confinamento é larga: ocupa a linha inteira para dar para ler */
+.ini-perfil-engorda {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ini-perfil-engorda .ini-perfil-texto {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  column-gap: 64px;
+}
+
+/* No curral */
+.ini-curral {
+  background: var(--verde);
+  color: var(--sobre-verde);
+}
+.ini-curral > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 48px 96px;
+  align-items: center;
+}
+.ini-curral-texto {
+  padding: clamp(56px, 8vw, 104px) 0;
+}
+.ini-curral-texto > p {
+  margin: 18px 0 36px;
+  font-size: 19px;
+  max-width: 60ch;
+}
+.ini-sinal {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px 56px;
+}
+.ini-sinal li {
+  padding: 9px 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+.ini-sinal h3 {
+  margin-bottom: 10px;
+}
+.ini-celular img {
+  border: 9px solid #0b0f17;
+  border-radius: 38px;
+}
+.ini-celular {
+  margin: 48px 0;
+}
+
+/* Pesagem */
+.ini-pesagem {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 48px 72px;
+  align-items: start;
+}
+.ini-equipamentos {
+  margin-top: 32px;
+}
+.ini-equipamentos > div {
+  padding: 16px 0;
+  border-top: 1px solid var(--linha);
+}
+.ini-instalar {
+  border-block: 1px solid var(--linha);
+}
+.ini-instalar summary,
+.ini-faq summary {
+  padding: 18px 40px 18px 0;
+  font-weight: 700;
+  cursor: pointer;
+  position: relative;
+  list-style: none;
+}
+.ini-instalar summary::-webkit-details-marker,
+.ini-faq summary::-webkit-details-marker {
+  display: none;
+}
+.ini-instalar summary::after,
+.ini-faq summary::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  top: 25px;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ini details[open] > summary::after {
+  top: 30px;
+  transform: rotate(-135deg);
+}
+.ini-instalar > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  padding-bottom: 22px;
+  font-size: 16px;
+}
+.ini-instalar h3 {
+  font-size: 17px;
+}
+.ini-instalar ol {
+  list-style: decimal;
+  padding-left: 20px;
+  color: var(--suave);
+}
+.ini-instalar li {
+  margin-top: 8px;
+}
+
+/* Módulos e comparação */
+.ini-modulos {
+  columns: 3 300px;
+  column-gap: 56px;
+}
+.ini-modulos > div {
+  break-inside: avoid;
+  padding: 20px 0 30px;
+  border-top: 2px solid var(--texto);
+}
+.ini-modulos li {
+  padding: 7px 0;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--suave);
+}
+.ini-modulos h3 {
+  margin-bottom: 6px;
+}
+.ini-comparacao {
+  width: 100%;
+  margin-top: 72px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.ini-comparacao caption {
+  margin-bottom: 20px;
+  font:
+    600 28px/1.2 'Outfit',
+    'Outfit reserva',
+    sans-serif;
+  text-align: left;
+}
+.ini-comparacao th,
+.ini-comparacao tbody td {
+  padding: 16px 32px 16px 0;
+  border-bottom: 1px solid var(--linha);
+  vertical-align: top;
+}
+.ini-comparacao tbody th {
+  width: 18%;
+  font-weight: 700;
+}
+.ini-comparacao td[data-rotulo='Na planilha'] {
+  width: 36%;
+  color: var(--suave);
+}
+
+/* Planos */
+.ini-dias {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 48px;
+  margin-bottom: 64px;
+}
+.ini-dias span {
+  font-size: 15px;
+  color: var(--suave);
+}
+.ini-dias p {
+  margin-top: 6px;
+  color: var(--suave);
+}
+.ini-campanha {
+  margin-bottom: 24px;
+  padding: 14px 20px;
+  background: var(--brinco);
+  color: #14100a;
+  border-radius: 8px;
+}
+.ini-planos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  background: var(--superficie);
+}
+.ini-plano {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 26px;
+}
+.ini-plano + .ini-plano {
+  border-left: 1px solid var(--linha);
+}
+.ini-plano h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 22px;
+}
+.ini-recomendado {
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: var(--brinco);
+  color: #14100a;
+  font:
+    600 13px/1.6 'Inter',
+    'Inter reserva',
+    sans-serif;
+}
+.ini-preco {
+  margin-top: 10px;
+}
+.ini-preco strong {
+  font:
+    600 38px/1.1 'Outfit',
+    'Outfit reserva',
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.ini-preco s {
+  display: block;
+  color: var(--suave);
+}
+.ini-por-cabeca {
+  font-size: 14px;
+  color: var(--suave);
+}
+.ini-limites {
+  margin: 20px 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--linha);
+  font-weight: 600;
+}
+.ini-limites li,
+.ini-recursos li {
+  padding: 4px 0;
+}
+.ini-recursos {
+  flex: 1;
+  margin-bottom: 26px;
+  font-size: 16px;
+  color: var(--suave);
+}
+.ini-planos-vazio {
+  min-height: 220px;
+  padding: 28px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.ini-regras {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 24px 48px;
+  margin-top: 40px;
+}
+
+/* Depoimentos */
+.ini-depoimentos {
+  columns: 2 360px;
+  column-gap: 56px;
+  margin-top: 32px;
+}
+.ini-depoimentos blockquote {
+  break-inside: avoid;
+  padding: 24px 0;
+  border-top: 1px solid var(--linha);
+}
+.ini-depoimentos footer {
+  margin-top: 12px;
+  color: var(--suave);
+}
+
+/* Perguntas */
+.ini-faq {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 32px 72px;
+  align-items: start;
+}
+.ini-faq > div > p {
+  margin-top: 16px;
+  color: var(--suave);
+}
+.ini-faq details {
+  border-bottom: 1px solid var(--linha);
+}
+.ini-faq details:first-child {
+  border-top: 1px solid var(--linha);
+}
+.ini-faq details p {
+  padding-bottom: 22px;
+  max-width: 68ch;
+  color: var(--suave);
+}
+
+/* Contato */
+.ini-contato {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 48px 72px;
+  align-items: start;
+}
+.ini-contato > div > .ini-botao {
+  margin: 26px 0;
+}
+.ini-canais li {
+  padding: 4px 0;
+}
+.ini-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 24px;
+}
+.ini-form-ok {
+  display: block;
+  padding: 32px;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.ini-form-ok p {
+  margin: 8px 0 22px;
+}
+.ini-campo-largo {
+  grid-column: 1 / -1;
+}
+.ini-campo label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ini-campo label span {
+  font-weight: 400;
+  color: var(--suave);
+}
+.ini-campo input,
+.ini-campo select,
+.ini-campo textarea {
+  width: 100%;
+  min-height: 50px;
+  padding: 11px 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: 8px;
+  background: var(--superficie);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.ini-campo textarea {
+  display: block;
+  resize: vertical;
+}
+.ini-campo [aria-invalid] {
+  border-color: var(--erro);
+}
+.ini-erro {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--erro);
+}
+.ini-aceite {
+  display: flex;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--suave);
+}
+.ini-aceite input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  accent-color: var(--verde);
+}
+
+/* Rodapé */
+.ini-rodape {
+  padding: 56px 0 36px;
+  border-top: 1px solid var(--linha);
+  font-size: 15px;
+}
+.ini-rodape > div {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.3fr 1.3fr;
+  gap: 32px 40px;
+}
+.ini-rodape p {
+  margin-top: 12px;
+  color: var(--suave);
+}
+.ini-rodape h2 {
+  margin-bottom: 8px;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+.ini-rodape a:not(.ini-marca),
+.ini-rodape button {
+  display: block;
+  padding: 7px 0;
+  color: var(--suave);
+  background: none;
+  border: 0;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ini-rodape a:hover,
+.ini-rodape button:hover {
+  color: var(--texto);
+  text-decoration: underline;
+}
+.ini-direitos {
+  grid-column: 1 / -1;
+}
+
+.ini-cookies {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  align-items: center;
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 18px 22px;
+  background: var(--superficie);
+  border: 1px solid var(--linha-forte);
+  border-radius: 10px;
+  font-size: 15px;
+}
+.ini-cookies p {
+  flex: 1 1 320px;
+}
+.ini-cookies div {
+  display: flex;
+  gap: 10px;
+}
+
+@media (max-width: 1120px) {
+  .ini-links {
+    display: none;
+  }
+  .ini-menu {
+    display: block;
+  }
+  .ini-plano:nth-child(3) {
+    border-left: 0;
+  }
+  .ini-plano:nth-child(n + 3) {
+    border-top: 1px solid var(--linha);
+  }
+}
+@media (max-width: 960px) {
+  .ini-abertura-texto,
+  .ini-historia,
+  .ini-cabeca,
+  .ini-perfil,
+  .ini-perfil-engorda .ini-perfil-texto,
+  .ini-curral > div,
+  .ini-pesagem,
+  .ini-faq,
+  .ini-contato {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ini-historia-telas {
+    position: static;
+  }
+  .ini-curral-texto {
+    padding-bottom: 0;
+  }
+  .ini-celular {
+    width: 280px;
+    margin: 0 auto 56px;
+  }
+  .ini-notas,
+  .ini-dias,
+  .ini-regras {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .ini {
+    font-size: 16px;
+  }
+  .ini-largura {
+    width: calc(100% - 40px);
+  }
+  .ini-topo > div {
+    gap: 8px;
+  }
+  .ini-acoes {
+    gap: 6px;
+  }
+  .ini-entrar {
+    display: none;
+  }
+  .ini-historia-titulo {
+    grid-template-columns: 84px 1fr;
+    gap: 20px;
+  }
+  .ini-brinco {
+    width: 84px;
+  }
+  .ini-perfil {
+    padding: 48px 0;
+  }
+  /* tabela larga demais para o celular: a pessoa arrasta para o lado e lê no tamanho certo */
+  .ini-larga picture {
+    display: block;
+    overflow-x: auto;
+  }
+  .ini-arraste {
+    display: block;
+    margin-top: 10px;
+    font-size: 14px;
+    color: var(--suave);
+  }
+  .ini-larga img {
+    width: 980px;
+    max-width: none;
+  }
+  .ini-sinal,
+  .ini-form,
+  .ini-instalar > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ini-plano + .ini-plano {
+    border-left: 0;
+    border-top: 1px solid var(--linha);
+  }
+  .ini-comparacao thead {
+    display: none;
+  }
+  .ini-comparacao tr,
+  .ini-comparacao tbody th,
+  .ini-comparacao tbody td {
+    display: block;
+    width: auto !important;
+    padding: 0;
+    border: 0;
+  }
+  .ini-comparacao tr {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--linha);
+  }
+  .ini-comparacao tbody td {
+    margin-top: 8px;
+  }
+  .ini-comparacao td[data-rotulo]::before {
+    content: attr(data-rotulo) ': ';
+    font-weight: 600;
+    color: var(--texto);
+  }
+  .ini-rodape > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ini-rodape-marca {
+    grid-column: 1 / -1;
+  }
+}
+/* telas de 320 px: o menu não pode sair da tela */
+@media (max-width: 380px) {
+  .ini-largura {
+    width: calc(100% - 28px);
+  }
+  .ini-topo .ini-marca-svg {
+    display: none;
+  }
+  .ini-acoes {
+    gap: 0;
+  }
+  .ini-botao-topo {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.ini) {
+    scroll-behavior: smooth;
+  }
+}

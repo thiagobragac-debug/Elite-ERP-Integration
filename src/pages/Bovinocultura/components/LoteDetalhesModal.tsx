@@ -1,9 +1,11 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Layers, Beef, CheckCircle2, ArrowRight, FileDown } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { formatDateBR } from '../../../utils/date';
+import { custoDoApontamento, folhaRateadaNoCusteio } from '../../../utils/custoApontamento';
 import { exportToPDF } from '../../../utils/export';
 import {
   formatarReais,
@@ -55,15 +57,12 @@ const rotulo: React.CSSProperties = {
   fontSize: 10,
   fontWeight: 800,
   color: 'hsl(var(--text-muted))',
-  textTransform: 'uppercase',
-  letterSpacing: '0.04em',
   marginBottom: 6,
 };
 const valor: React.CSSProperties = { fontSize: 18, fontWeight: 800 };
 const tituloSecao: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 800,
-  textTransform: 'uppercase',
   color: 'hsl(var(--text-muted))',
   margin: '24px 0 10px',
 };
@@ -122,7 +121,9 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
     queryFn: async () => {
       const { data, error } = await supabase
         .from('frota_apontamentos')
-        .select('id, data, uso, atividade, custo_total, maquinas:maquina_id(nome, tipo_medidor)')
+        .select(
+          'id, data, uso, atividade, custo_total, custo_operador, maquinas:maquina_id(nome, tipo_medidor)'
+        )
         .eq('tenant_id', tenantId as string)
         .eq('lote_id', loteId as string)
         .order('data', { ascending: false })
@@ -130,7 +131,11 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
       if (error) {
         return [] as any[];
       }
-      return (data || []) as any[];
+      const folhaRateada = await folhaRateadaNoCusteio(tenantId as string);
+      return ((data || []) as any[]).map((a) => ({
+        ...a,
+        custo: custoDoApontamento(a, folhaRateada),
+      }));
     },
   });
 
@@ -195,7 +200,7 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
     return null;
   }
 
-  const custoMaquinario = maquinario.reduce((s, a) => s + (Number(a.custo_total) || 0), 0);
+  const custoMaquinario = maquinario.reduce((s, a) => s + (Number(a.custo) || 0), 0);
   const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   const status = String(lote.status || 'ATIVO').toUpperCase();
@@ -447,7 +452,7 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                   <div style={valor}>{brl(Number(custoSanidade.custo) || 0)}</div>
                   <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
                     {brl(Number(custoSanidade.custo_por_cabeca) || 0)}/cab ·{' '}
-                    {Number(custoSanidade.cabecas) || 0} animais
+                    {quantos(Number(custoSanidade.cabecas) || 0, 'animal', 'animais')}
                   </div>
                 </div>
               )}
@@ -487,7 +492,7 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                     {fmt(a.uso, 1, a.maquinas?.tipo_medidor === 'Odômetro' ? ' km' : ' h')}
                   </span>
                   <span style={{ marginLeft: 'auto', fontWeight: 700 }}>
-                    {a.custo_total ? brl(Number(a.custo_total)) : 'sem custo'}
+                    {a.custo ? brl(Number(a.custo)) : 'sem custo'}
                   </span>
                 </div>
               ))}

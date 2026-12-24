@@ -173,8 +173,31 @@ describe('executarManejoSanitario', () => {
     const out = await executarManejoSanitario(jobSan({ sentOnce: true }));
     expect(out).toEqual({ type: 'done' });
     expect(state.rpcCalls).toHaveLength(1);
-    const args = (state.rpcCalls[0] as { args: { p_payload: { animal_id: string }[] } }).args;
+    const { args } = state.rpcCalls[0] as { args: { p_payload: { animal_id: string }[] } };
     expect(args.p_payload.map((i) => i.animal_id)).toEqual(['a2']);
+  });
+
+  it('SAN-03: segundo lote do dia com o mesmo produto não é descartado no reenvio', async () => {
+    // já existe no servidor o manejo do 1º lote: mesmo título, data e produto
+    state.selectResponses = [
+      { data: [{ titulo: 'Vacina', data_manejo: '2026-12-07', produto_id: 'p1' }], error: null },
+    ];
+    const lote2 = {
+      titulo: 'Vacina',
+      data_manejo: '2026-12-07',
+      produto_id: 'p1',
+      animal_ids: ['b1', 'b2'],
+      client_uuid: '11111111-1111-4111-8111-111111111111',
+    };
+    const out = await executarManejoSanitario(
+      jobSan({
+        sentOnce: true,
+        payload: { itens: [lote2], tenantId: 't1', fazendaId: 'f1' },
+      })
+    );
+    expect(out).toEqual({ type: 'done' });
+    // vai ao servidor, que reconhece o client_uuid e decide se já gravou
+    expect(state.rpcCalls).toHaveLength(1);
   });
 
   it('RPC recusada (ex.: estoque insuficiente) vira "rejected"', async () => {

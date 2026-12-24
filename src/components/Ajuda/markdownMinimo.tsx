@@ -68,8 +68,27 @@ export function renderMarkdownMinimo(md: string): React.ReactNode[] {
   return out;
 }
 
-/** Artigo de ajuda da rota: primeiro segmento conhecido, senão "inicio". */
+/** Telas com passo a passo próprio; a mais específica vem primeiro. */
+const ARTIGOS: [RegExp, string][] = [
+  [/^\/bovinocultura\/campo/, 'campo'],
+  [/^\/bovinocultura\/pesagem/, 'pesagem'],
+  [/^\/bovinocultura\/sanidade/, 'sanidade'],
+  [/^\/bovinocultura\/nutricao/, 'trato'],
+  [/^\/bovinocultura\/compra/, 'compras'],
+  [/^\/bovinocultura\/(romaneio|embarque)/, 'vendas'],
+  [
+    /^\/(bovinocultura|estoque|financeiro|admin|frota|compras|vendas|mercado|relatorios)(\/|$)/,
+    '$1',
+  ],
+];
+
+/** Artigo de ajuda da rota (public/ajuda/<nome>.md); sem artigo próprio, "inicio". */
 export function slugDaAjuda(pathname: string): string {
-  const seg = pathname.split('/').filter(Boolean)[0] ?? '';
-  return ['bovinocultura', 'estoque', 'financeiro', 'admin'].includes(seg) ? seg : 'inicio';
+  for (const [rota, artigo] of ARTIGOS) {
+    const m = rota.exec(pathname);
+    if (m) {
+      return artigo === '$1' ? m[1] : artigo;
+    }
+  }
+  return 'inicio';
 }

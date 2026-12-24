@@ -27,10 +27,17 @@
 
 .detail-grid {
   display: grid;
-  grid-template-columns: 1fr 380px;
+  grid-template-columns: minmax(0, 1fr) 400px;
   grid-template-rows: auto auto;
   gap: 16px;
   margin-top: 16px;
+}
+
+/* celular e tablet: uma coluna, sem empurrar a página para o lado */
+@media (max-width: 1100px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .detail-grid .analytics-canvas {
@@ -116,8 +123,6 @@
   font-size: 0.65rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .info-item span {
@@ -190,8 +195,6 @@
   font-size: 0.7rem;
   font-weight: 900;
   color: hsl(var(--brand));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .event-date {

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { supabase } from '../../lib/supabase';
 import { Search, Briefcase, Edit2, Trash2 } from 'lucide-react';
@@ -29,7 +28,7 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<Cargo | null>(null);
-  const [formData, setFormData] = usePersistentState('RoleManagement_formData', {
+  const [formData, setFormData] = useState({
     nome: '',
     descricao: '',
     is_active: true,
@@ -183,7 +182,7 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
           <div className="flex flex-col">
             <span className="main-text">{item.nome}</span>
             {item.descricao && (
-              <span className="sub-meta text-[10px] uppercase font-bold text-slate-400">
+              <span className="sub-meta text-[10px] font-bold text-slate-400">
                 {item.descricao}
               </span>
             )}

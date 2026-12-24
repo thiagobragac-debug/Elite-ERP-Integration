@@ -3,6 +3,8 @@ import type { ReportHandler } from '../../types/reports';
 import { getTodayStr } from '../../utils/date';
 import { montarDre, type LinhaDre, type LinhaServidorDre } from '../../utils/dre';
 import { fmtBRL as fmt, withTimeout } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
+import { avisoSemCustoOrigem } from '../../utils/valorImplantacao';
 
 const pctTxt = (p: number | null) => (p === null ? '—' : `${p.toFixed(1).replace('.', ',')}%`);
 
@@ -27,8 +29,12 @@ export const dreCompetencia: ReportHandler = async (
             ? `${r.linha} (não entra no resultado)`
             : r.linha,
     },
-    { header: 'Valor', accessor: (r: LinhaDre) => fmt(r.valor) },
-    { header: '% da receita líquida', accessor: (r: LinhaDre) => pctTxt(r.pct) },
+    { header: 'Valor', accessor: (r: LinhaDre) => fmt(r.valor), align: 'right' as const },
+    {
+      header: '% da receita líquida',
+      accessor: (r: LinhaDre) => pctTxt(r.pct),
+      align: 'right' as const,
+    },
   ];
   if (!tenantId) {
     return { data: [], stats: [], columns, totalCount: 0 };
@@ -39,36 +45,40 @@ export const dreCompetencia: ReportHandler = async (
   const inicio = iso.test(String(filters.dateStart ?? ''))
     ? String(filters.dateStart)
     : `${fim.slice(0, 4)}-01-01`;
-  const { data, error } = await withTimeout(
-    supabase.rpc('financeiro_dre', {
-      p_inicio: inicio,
-      p_fim: fim,
-      p_fazenda: fazendaId || null,
-    }) as unknown as Promise<any>
-  );
+  const args = { p_inicio: inicio, p_fim: fim, p_fazenda: fazendaId || null };
+  // uma linha por conta e por mês: período de vários anos passa de mil linhas
+  const lerLinhas = (fn: 'financeiro_dre' | 'financeiro_dre_economico') =>
+    withTimeout(
+      lerTudo<LinhaServidorDre>(
+        supabase.rpc(fn, args).order('mes').order('grupo').order('linha') as any
+      )
+    );
+  const [{ data, error }, economico, origem] = await Promise.all([
+    lerLinhas('financeiro_dre'),
+    // Segunda fase (depreciação e rebanho) e conferência do custo: se falharem, o relatório sai e diz o que falta
+    lerLinhas('financeiro_dre_economico').catch((e) => ({ data: [], error: e })),
+    withTimeout(
+      supabase.rpc('vendas_sem_custo_origem' as never, args as never) as unknown as Promise<any>
+    ).catch((e) => ({ data: null, error: e })),
+  ]);
   if (error) {
     // quem chama mostra o erro: devolver vazio faria parecer que não houve movimento
     throw error;
   }
-  // Segunda fase (depreciação e rebanho): se a consulta falhar, o relatório segue só com a primeira fase.
-  const { data: economico } = await withTimeout(
-    supabase.rpc('financeiro_dre_economico', {
-      p_inicio: inicio,
-      p_fim: fim,
-      p_fazenda: fazendaId || null,
-    }) as unknown as Promise<any>
-  );
-  const dre = montarDre(
-    (data || []) as LinhaServidorDre[],
-    inicio,
-    fim,
-    'COMPETENCIA',
-    (economico || []) as LinhaServidorDre[]
-  );
+  const avisos = [
+    economico.error
+      ? 'DRE incompleto: não foi possível calcular a depreciação das máquinas e a variação do valor do rebanho. Gere de novo antes de usar o resultado.'
+      : '',
+    origem.error
+      ? 'Não foi possível conferir se há animal vendido sem custo de origem.'
+      : avisoSemCustoOrigem(origem.data?.sem_custo, origem.data?.vendidos),
+  ].filter(Boolean);
+  const dre = montarDre(data, inicio, fim, 'COMPETENCIA', economico.data);
+  const periodo = `${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`;
   const stat = (id: string, label: string, valor: number, change: string, color: string) => ({
     id,
     label,
-    subtitle: `Competência de ${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
+    subtitle: `Competência de ${periodo}`,
     sparkline: [],
     value: fmt(valor),
     change,
@@ -80,6 +90,7 @@ export const dreCompetencia: ReportHandler = async (
     data: dre.linhas,
     columns,
     totalCount: dre.linhas.length,
+    meta: { periodo: `Competência de ${periodo}`, avisos },
     stats: [
       stat(
         'dre-receita',

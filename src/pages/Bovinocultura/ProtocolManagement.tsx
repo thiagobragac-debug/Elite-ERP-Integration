@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { perguntar } from '../../lib/dialogos';
 import { useNavigate } from 'react-router-dom';
@@ -376,7 +377,7 @@ export const ProtocolManagement: React.FC<{
                       color: 'hsl(var(--text-muted))',
                     }}
                   >
-                    SISTEMA
+                    Sistema
                   </span>
                 )}
               </div>
@@ -477,7 +478,7 @@ export const ProtocolManagement: React.FC<{
         icon: Beef,
         color: 'hsl(142 71% 45%)',
         subtitle: 'Matrizes participantes',
-        change: animaisTotal > 0 ? `${animaisTotal} matrizes` : 'Sem animais',
+        change: animaisTotal > 0 ? quantos(animaisTotal, 'matriz', 'matrizes') : 'Sem animais',
         trend: 'neutral' as const,
       },
       {
@@ -502,9 +503,9 @@ export const ProtocolManagement: React.FC<{
         subtitle: 'Prenhas ÷ inseminadas no protocolo',
         change:
           inseminadas.length > 0
-            ? `${prenhas} de ${inseminadas.length} inseminada(s)`
+            ? concordar(`${prenhas} de ${inseminadas.length} inseminada(s)`)
             : concluidos.length > 0
-              ? `${concluidos.length} concluído(s), sem diagnóstico`
+              ? concordar(`${concluidos.length} concluído(s), sem diagnóstico`)
               : 'Sem diagnósticos',
         trend: 'neutral' as const,
       },
@@ -542,7 +543,7 @@ export const ProtocolManagement: React.FC<{
       const n = (r?.eventos_cancelados ?? 0) + (r?.manejos_cancelados ?? 0);
       toast.success(
         n > 0
-          ? `Protocolo cancelado. ${n} item(ns) da agenda também foram cancelados.`
+          ? concordar(`Protocolo cancelado. ${n} item(ns) da agenda também foram cancelados.`)
           : 'Protocolo cancelado.'
       );
     },
@@ -574,7 +575,7 @@ export const ProtocolManagement: React.FC<{
     const matrizes = (animais.data ?? []) as any[];
     if (matrizes.length > 0 && temImplanteNoCorpo((etapas.data ?? []) as EtapaDeImplante[])) {
       retirada = await confirm({
-        title: `${matrizes.length} matriz(es) com implante`,
+        title: concordar(`${matrizes.length} matriz(es) com implante`),
         description: `O implante/dispositivo ainda não foi retirado de: ${matrizes
           .map((m) => m.animais?.brinco ?? '?')
           .join(', ')}. Confirme que a retirada será feita; ela fica agendada na Sanidade.`,
@@ -799,7 +800,7 @@ export const ProtocolManagement: React.FC<{
                 </>
               ) : isHoje ? (
                 <>
-                  <Clock size={11} /> HOJE
+                  <Clock size={11} /> Hoje
                 </>
               ) : (
                 <>{fmtDate(proxima.data_prevista)}</>

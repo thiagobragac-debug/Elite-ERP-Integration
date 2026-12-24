@@ -298,7 +298,7 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
                 <div style={{ color: '#ec4899' }}>
                   <Baby size={18} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Parição Iminente
                 </span>
               </div>
@@ -314,14 +314,14 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#ec4899' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

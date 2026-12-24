@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { CampoTecnico } from '../../../components/Forms/CampoTecnico';
 import {
@@ -32,9 +33,11 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
 import { useEstoqueRepro } from './useEstoqueRepro';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 const LOTE_ALERTA = '__alerta__';
 
@@ -129,6 +132,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       .eq('tenant_id', tenantId)
       .eq('sexo', 'M')
       .or(FILTRO_CATEGORIA_TOURO)
+      .in('status', [...STATUS_REBANHO_VIVO])
       .is('deleted_at', null);
     if (activeFarmId) {
       q = q.eq('fazenda_id', activeFarmId);
@@ -279,7 +283,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                   86400000
               )
             : null,
-          diagnostico: 'Prenha',
+          // REP-02: sem resultado marcado. Vindo "Prenha", salvar sem revisar deixava o lote inteiro prenhe.
+          diagnostico: '',
           dias_gestacao: '',
           condicao_parto: 'Normal',
           cria: novaCria(),
@@ -387,6 +392,20 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       return;
     }
     if (eventType === 'Palpação') {
+      const semResultado = selectedAnimals.filter((a) => !a.diagnostico);
+      if (semResultado.length > 0) {
+        const lista = semResultado
+          .slice(0, 6)
+          .map((a) => a.brinco)
+          .join(', ');
+        toast.error(
+          concordar(
+            `Falta o resultado de ${semResultado.length} matriz(es): ${lista}${semResultado.length > 6 ? '…' : ''}.`
+          ),
+          { duration: 8000 }
+        );
+        return;
+      }
       const invalida = selectedAnimals.find(
         (a) =>
           a.diagnostico === 'Prenha' &&
@@ -522,15 +541,19 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     ).length;
 
     if (eventType === 'IATF') {
-      summary = `Você está prestes a aplicar IATF${protocolo ? ` (${protocolo})` : ''} em ${selectedCount} matrizes selecionadas do ${lotName}${touro ? ` usando sêmen ${touro}` : ''}.`;
+      summary = `Você está prestes a aplicar IATF${protocolo ? ` (${protocolo})` : ''} em ${quantos(selectedCount, 'matriz selecionada', 'matrizes selecionadas')} do ${lotName}${touro ? ` usando sêmen ${touro}` : ''}.`;
       // 'AAAA-MM-DD' como data local (new Date(eventDate) é UTC e recuava 1 dia)
       const prev = new Date(`${eventDate}T12:00:00`);
       prev.setDate(prev.getDate() + 30);
       predictedDate = `Diagnóstico (ultrassom) a partir de: ${formatDateBR(prev)}`;
     } else if (eventType === 'Palpação') {
-      summary = `Lançamento de diagnóstico individualizado para ${selectedCount} matrizes selecionadas do ${lotName}.`;
+      const marcadas = lotAnimals.filter(
+        (a) => a.selected && !abaixoDaIdade(a, eventType, idadeMinimaCoberturaMeses)
+      );
+      const n = (r: string) => marcadas.filter((a) => a.diagnostico === r).length;
+      summary = `Diagnóstico de ${quantos(selectedCount, 'matriz', 'matrizes')} do ${lotName}: ${quantos(n('Prenha'), 'prenha', 'prenhas')}, ${quantos(n('Vazia'), 'vazia', 'vazias')}, ${quantos(n('Duvidosa'), 'duvidosa', 'duvidosas')}${n('') > 0 ? ` e ${n('')} sem resultado` : ''}.`;
     } else {
-      summary = `Você vai registrar ${eventType} em lote para ${selectedCount} matrizes selecionadas do ${lotName}.`;
+      summary = `Você vai registrar ${eventType} em lote para ${quantos(selectedCount, 'matriz selecionada', 'matrizes selecionadas')} do ${lotName}.`;
     }
 
     return { summary, predictedDate };
@@ -565,10 +588,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       submitLabel={
         step === 1
           ? selectedLotId
-            ? `Configurar para ${lotAnimalCount} Animais`
+            ? `Configurar para ${quantos(lotAnimalCount, 'animal', 'animais')}`
             : 'Selecione um lote'
           : step === 2
-            ? `Lançar para ${visiveis.filter((a) => a.selected).length} matrizes selecionadas`
+            ? `Lançar para ${quantos(visiveis.filter((a) => a.selected).length, 'matriz selecionada', 'matrizes selecionadas')}`
             : 'Concluir e Fechar'
       }
       hideSubmit={step === 1 && !selectedLotId}
@@ -649,7 +672,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '14px', fontWeight: 800 }}>{lot.nome}</div>
                         <div style={{ fontSize: '10px', fontWeight: 600, opacity: 0.6 }}>
-                          {!isEligible ? 'LOTE DE MACHOS (INELEGÍVEL)' : 'LOTE DE MATRIZES'}
+                          {!isEligible
+                            ? 'Lote de machos (não entra na reprodução)'
+                            : 'Lote de matrizes'}
                         </div>
                       </div>
                       <div
@@ -693,7 +718,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                   padding: '16px',
                   background: 'hsl(var(--text-main))',
                   borderRadius: '16px',
-                  color: 'white',
+                  color: 'hsl(var(--bg-main))',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '12px',
@@ -703,13 +728,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 <Users size={18} />
                 <div>
                   <div style={{ fontSize: '10px', fontWeight: 700, opacity: 0.7 }}>
-                    LOTE SELECIONADO
+                    Lote selecionado
                   </div>
                   <div style={{ fontSize: '13px', fontWeight: 800 }}>
                     {selectedLotId === LOTE_ALERTA
                       ? animaisAlerta?.rotulo
                       : lots.find((l) => l.id === selectedLotId)?.nome}{' '}
-                    • {lotAnimalCount} Matrizes
+                    • {quantos(lotAnimalCount, 'matriz', 'matrizes')}
                   </div>
                 </div>
               </div>
@@ -854,9 +879,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     <label className="tauze-label">
                       <CalendarDays size={14} /> Período esperado de secagem (dias)
                     </label>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       min={1}
                       max={120}
                       value={periodoSecagem}
@@ -1040,8 +1065,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     role="status"
                     style={{ gridColumn: 'span 4', fontSize: 12, color: '#b45309' }}
                   >
-                    {foraDaIdade.length} fêmea(s) abaixo de {idadeMinimaCoberturaMeses} meses fora
-                    da lista: {foraDaIdade.map((a) => a.brinco).join(', ')}
+                    {concordar(`${foraDaIdade.length} fêmea(s)`)} abaixo de{' '}
+                    {idadeMinimaCoberturaMeses} meses fora da lista:{' '}
+                    {foraDaIdade.map((a) => a.brinco).join(', ')}
                   </div>
                 )}
                 {lotAnimals.length > 0 && (
@@ -1196,6 +1222,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                           setLotAnimals(newAnimals);
                                         }}
                                       >
+                                        <option value="">Escolha…</option>
                                         <option value="Prenha">Prenha</option>
                                         <option value="Vazia">Vazia</option>
                                         <option value="Duvidosa">Duvidosa (re-toque)</option>
@@ -1209,8 +1236,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                   accessor: (item: any) => {
                                     const idx = lotAnimals.findIndex((a) => a.id === item.id);
                                     return (
-                                      <input
-                                        type="number"
+                                      <CampoNumero
+                                        casas={0}
                                         className="tauze-input"
                                         style={{ padding: '4px', height: '30px', fontSize: '12px' }}
                                         placeholder="Dias"
@@ -1370,7 +1397,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     marginBottom: '8px',
                   }}
                 >
-                  <AlertTriangle size={18} /> CONFIRMAÇÃO DE IMPACTO EM MASSA
+                  <AlertTriangle size={18} /> Confirmação de impacto em massa
                 </div>
                 <div
                   style={{ fontSize: '14px', color: 'hsl(var(--text-main))', lineHeight: '1.5' }}
@@ -1438,7 +1465,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
               </h3>
               <p style={{ fontSize: '14px', color: 'hsl(var(--text-muted))' }}>
                 O protocolo de {eventType} foi gravado com sucesso no histórico de{' '}
-                <strong>{totalLancado} matrizes</strong>.
+                <strong>{quantos(totalLancado, 'matriz', 'matrizes')}</strong>.
               </p>
             </motion.div>
           )}

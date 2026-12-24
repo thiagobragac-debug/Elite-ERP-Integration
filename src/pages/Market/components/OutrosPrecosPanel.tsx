@@ -15,6 +15,7 @@ import {
   lerNumeroBR,
   precoMedioDiesel,
 } from '../../../lib/marketIndicators';
+import { lerTudo } from '../../../utils/supabasePaging';
 import './RelacaoTrocaPanel.css';
 
 interface PrecoManual {
@@ -44,20 +45,24 @@ function useIndicadoresInternos(tenantId: string | null | undefined) {
     queryFn: async () => {
       const desde = hojeMaisDiasBrasilia(-30);
       const estoque = (colunas: string) =>
-        supabase
-          .from('produtos')
-          .select(colunas)
-          .eq('tenant_id', tenantId as string)
-          .is('deleted_at', null)
-          .gt('estoque_atual', 0)
-          .limit(2000);
+        lerTudo<any>(
+          (supabase as any)
+            .from('produtos')
+            .select(colunas)
+            .eq('tenant_id', tenantId as string)
+            .is('deleted_at', null)
+            .gt('estoque_atual', 0)
+            .order('id')
+        );
       const [ab, est] = await Promise.all([
-        supabase
-          .from('abastecimentos')
-          .select('litros, valor_total, tipo_combustivel, valor_combustivel, litros_combustivel')
-          .eq('tenant_id', tenantId as string)
-          .gte('data', desde)
-          .limit(1000),
+        lerTudo<any>(
+          supabase
+            .from('abastecimentos')
+            .select('litros, valor_total, tipo_combustivel, valor_combustivel, litros_combustivel')
+            .eq('tenant_id', tenantId as string)
+            .gte('data', desde)
+            .order('id')
+        ),
         estoque('nome, unidade_medida, custo_medio, estoque_atual, categoria_mercado').then((r) =>
           // coluna ainda não existe no banco: segue só pelo nome
           r.error ? estoque('nome, unidade_medida, custo_medio, estoque_atual') : r

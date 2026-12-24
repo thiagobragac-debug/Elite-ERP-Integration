@@ -126,7 +126,7 @@ describe('MaintenanceManagement', () => {
   it('renders headers and buttons', () => {
     renderComponent();
     expect(screen.getAllByText('Manutenções').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('NOVA ORDEM').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Nova ordem').length).toBeGreaterThan(0);
   });
 
   it('renders stats correctly', async () => {

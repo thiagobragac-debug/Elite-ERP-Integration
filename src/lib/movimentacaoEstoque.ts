@@ -107,6 +107,50 @@ export function montarPayloadsMovimentacao(
   return { payloads };
 }
 
+export interface ContaDaEntrada {
+  fornecedor_id: string;
+  vencimento: string | null;
+  metodo: string;
+  documento: string | null;
+  /** pago na hora: conta ou caixa de onde saiu o dinheiro */
+  conta_bancaria_id: string | null;
+}
+
+/** Só a compra sem nota vira conta a pagar; ajuste, doação e devolução não geram dívida. */
+export const entradaGeraConta = (formData: any): boolean =>
+  formData?.tipo === 'in' && formData?.motivo === 'Compra sem NF';
+
+/**
+ * EST-06: entrada de compra sem nota + conta a pagar ligada, numa transação só. A compra vai para o
+ * estoque e só vira custo no consumo; lançada solta no Financeiro ela contava duas vezes.
+ */
+export async function registrarEntradaComConta(payloads: any[], conta: ContaDaEntrada) {
+  const { data, error } = await supabase.rpc('registrar_entrada_com_conta', {
+    payloads,
+    p_conta: conta,
+  });
+  if (error || !data?.success) {
+    throw error || new Error(data?.error || 'Erro ao registrar a entrada');
+  }
+  return data as { conta_pagar_id: string; valor: number; baixa_falhou?: string | null };
+}
+
+/** Grava a movimentação do formulário e devolve a frase que a tela mostra ao usuário. */
+export async function salvarMovimentacao(formData: any, payloads: any[]): Promise<string> {
+  if (!formData?.conta_pagar || !entradaGeraConta(formData)) {
+    await registrarMovimentacoes(payloads);
+    return 'Movimentação registrada com sucesso!';
+  }
+  const r = await registrarEntradaComConta(payloads, formData.conta_pagar);
+  const valor = Number(r.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  if (r.baixa_falhou) {
+    return `Entrada registrada. A conta de ${valor} ficou em aberto em Contas a Pagar: ${String(r.baixa_falhou).replace(/^[A-Z_]{5,}:\s*/, '')}`;
+  }
+  return formData.conta_pagar.conta_bancaria_id
+    ? `Entrada registrada e ${valor} pagos.`
+    : `Entrada registrada e conta a pagar de ${valor} lançada no Financeiro.`;
+}
+
 /**
  * Envia todos os itens numa única transação (EST-28): se um falhar, nenhum fica gravado.
  * Antes cada item era uma chamada e o terceiro erro deixava os dois primeiros no razão.
@@ -139,6 +183,17 @@ export async function registrarMovimentacoes(payloads: any[]) {
     const k = `${p.deposito_id}>${p.deposito_destino_id}`;
     docs.set(k, [...(docs.get(k) || []), p]);
   });
+
+  // EST-04: mais de um destino é um lançamento só — ou grava tudo, ou não grava nada.
+  if (docs.size + (diretos.length > 0 ? 1 : 0) > 1) {
+    const { data, error } = await supabase.rpc('registrar_lancamento_estoque', {
+      p_payloads: payloads,
+    });
+    if (error || !data?.success) {
+      throw error || new Error(data?.error || 'Erro ao registrar a movimentação');
+    }
+    return (data.itens || []) as any[];
+  }
 
   let itens: any[] = [];
   if (diretos.length > 0) {

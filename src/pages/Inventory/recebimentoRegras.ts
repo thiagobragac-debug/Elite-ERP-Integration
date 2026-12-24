@@ -44,3 +44,22 @@ export function montarItensRecebimento(linhas: LinhaConferencia[]) {
   }
   return { erro: itens.length ? null : 'Informe o que chegou em ao menos um item.', itens };
 }
+
+/** CMP-05: em pedido parcial, quem confere a descarga precisa do que falta, não do pedido inteiro. */
+export function textoAReceber(i: {
+  quantidade: number | string;
+  unidade: string;
+  embalagem_fator?: number | string | null;
+  embalagem_nome?: string | null;
+  /** na unidade de estoque; ausente enquanto o servidor não tiver a versão nova */
+  ja_recebido?: number | string | null;
+}): string {
+  const un = i.embalagem_nome || i.unidade;
+  const br = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  const pedido = Number(i.quantidade) || 0;
+  const veio = (Number(i.ja_recebido) || 0) / (Number(i.embalagem_fator) || 1);
+  if (!(veio > 0)) {
+    return `pedido: ${br(pedido)} ${un}`;
+  }
+  return `falta ${br(Math.max(0, pedido - veio))} de ${br(pedido)} ${un}`;
+}

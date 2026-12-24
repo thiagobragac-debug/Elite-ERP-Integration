@@ -25,7 +25,7 @@ export const MachineQrLabel: React.FC<{ maquinaId: string; nome: string }> = ({
         toast.error('O navegador bloqueou a janela de impressão.');
         return;
       }
-      const titulo = nome.replace(/[<>&"]/g, '');
+      const titulo = nome.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
       w.document.write(
         `<html><head><title>Etiqueta ${titulo}</title></head><body style="font-family:sans-serif;text-align:center">` +
           `<h2>${titulo}</h2><img src="${img}" width="320" height="320" alt="QR da máquina"/>` +
@@ -42,7 +42,7 @@ export const MachineQrLabel: React.FC<{ maquinaId: string; nome: string }> = ({
   };
 
   return (
-    <button type="button" className="btn-secondary" disabled={gerando} onClick={imprimir}>
+    <button type="button" className="glass-btn secondary" disabled={gerando} onClick={imprimir}>
       {gerando ? 'Gerando...' : 'Imprimir etiqueta QR'}
     </button>
   );

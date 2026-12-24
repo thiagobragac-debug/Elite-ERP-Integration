@@ -8,7 +8,7 @@ describe('avisoGmd', () => {
   });
   it('avisa sobre pesagem de entrada e descartados', () => {
     const texto = avisoGmd({ gmdComEntrada: 1, gmdDescartados: 2 });
-    expect(texto).toContain('Em 1 animal(is) o ganho parte da pesagem de entrada');
-    expect(texto).toContain('2 animal(is) fora da média');
+    expect(texto).toContain('Em 1 animal o ganho parte da pesagem de entrada');
+    expect(texto).toContain('2 animais fora da média');
   });
 });

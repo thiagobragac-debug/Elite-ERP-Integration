@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -41,6 +43,7 @@ import {
   type EtapaDieta,
   type PesoEntradaLote,
 } from './ConfinementExtras';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface ConfinementFormProps {
   isOpen: boolean;
@@ -361,7 +364,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
         );
       } else if (capacidade !== noLote) {
         alertas.push(
-          `O lote tem ${noLote} animais cadastrados, mas a capacidade informada é ${capacidade}. Confira.`
+          `O lote tem ${quantos(noLote, 'animal cadastrado', 'animais cadastrados')}, mas a capacidade informada é ${capacidade}. Confira.`
         );
       }
     }
@@ -622,12 +625,11 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <label className="tauze-label">
                       <Users size={14} /> Capacidade (Animais)
                     </label>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       min={1}
                       max={LIM.capacidadeMax}
-                      step={1}
                       placeholder="100"
                       value={formData.capacidade_animais}
                       onChange={(e) =>
@@ -664,12 +666,10 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <label className="tauze-label">
                       <Scale size={14} /> Peso Médio Entrada (kg)
                     </label>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
                       min={1}
                       max={LIM.pesoMax}
-                      step="0.1"
                       placeholder="420.0"
                       value={formData.peso_entrada}
                       onChange={(e) => {
@@ -703,12 +703,11 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <label className="tauze-label">
                       <Clock size={14} /> DOF Alvo (Dias)
                     </label>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       min={1}
                       max={LIM.dofMax}
-                      step={1}
                       placeholder="90"
                       value={formData.dof_alvo}
                       onChange={(e) => setFormData({ ...formData, dof_alvo: e.target.value })}
@@ -720,12 +719,10 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <label className="tauze-label">
                       <TrendingUp size={14} /> GMD Projetado (kg/dia)
                     </label>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
                       min={0}
                       max={LIM.gmdMax}
-                      step="0.01"
                       placeholder="1.50"
                       value={formData.gmd_projetado}
                       onChange={(e) => setFormData({ ...formData, gmd_projetado: e.target.value })}
@@ -762,7 +759,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           value: String(lot.id),
                           label: `${String(
                             lot.nome
-                          )} · ${Number(lot.animais?.[0]?.count ?? 0)} animais${
+                          )} · ${quantos(Number(lot.animais?.[0]?.count ?? 0), 'animal', 'animais')}${
                             !activeFarm && lot.fazendas?.nome ? ` (${lot.fazendas.nome})` : ''
                           }`,
                           fazenda_id: lot.fazenda_id, // guardando referencia extra
@@ -830,7 +827,6 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           fontWeight: 800,
                           fontSize: '13px',
                           marginBottom: '8px',
-                          textTransform: 'uppercase',
                         }}
                       >
                         <Target size={18} /> Projeção do Lote
@@ -848,14 +844,14 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         <div>
                           Peso de Saída (Média):{' '}
                           <strong>
-                            {predicao.pesoFinal.toFixed(1)} kg ({predicao.arrobas.toFixed(1)} @)
+                            {decimal(predicao.pesoFinal, 1)} kg ({decimal(predicao.arrobas, 1)} @)
                           </strong>
                           <br />
                           Previsão de Saída: <strong>{predicao.dataSaidaStr}</strong>
                         </div>
                         <div>
                           Total Ganho Lote:{' '}
-                          <strong>+{predicao.arrobasGanhosLote.toFixed(1)} @</strong>
+                          <strong>+{decimal(predicao.arrobasGanhosLote, 1)} @</strong>
                           <br />
                           Receita do ganho (R${' '}
                           {predicao.cotacaoArroba.toLocaleString('pt-BR', {
@@ -900,7 +896,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           marginBottom: '4px',
                         }}
                       >
-                        <AlertTriangle size={18} /> ALERTAS DE VIABILIDADE
+                        <AlertTriangle size={18} /> Alertas de viabilidade
                       </div>
                       <div
                         style={{

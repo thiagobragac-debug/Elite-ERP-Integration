@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { lerTudo } from '../../utils/supabasePaging';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface Curral {
   id: string;
@@ -37,14 +39,16 @@ export async function buscarPesoEntradaDoLote(
   loteId: string,
   dataEntrada: string
 ): Promise<PesoEntradaLote> {
-  const { data: animais } = await supabase
-    .from('animais')
-    .select('id')
-    .eq('tenant_id', tenantId)
-    .eq('lote_id', loteId)
-    .in('status', ['ATIVO', 'QUARENTENA'])
-    .is('deleted_at', null)
-    .limit(2000);
+  const { data: animais } = await lerTudo<{ id: string }>(
+    supabase
+      .from('animais')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('lote_id', loteId)
+      .in('status', ['ATIVO', 'QUARENTENA'])
+      .is('deleted_at', null)
+      .order('id')
+  );
   const ids = (animais ?? []).map((a: { id: string }) => a.id);
   if (ids.length === 0) {
     return { media: null, pesados: 0, total: 0 };
@@ -190,9 +194,9 @@ export const PlanoDietasEditor: React.FC<PlanoProps> = ({ etapas, dietas, onChan
               </option>
             ))}
           </select>
-          <input
+          <CampoNumero
+            casas={0}
             className="tauze-input"
-            type="number"
             min={1}
             style={{ width: 90 }}
             aria-label={`Do dia (etapa ${i + 1})`}
@@ -200,9 +204,9 @@ export const PlanoDietasEditor: React.FC<PlanoProps> = ({ etapas, dietas, onChan
             value={e.do_dia}
             onChange={(ev) => atualiza(i, 'do_dia', ev.target.value)}
           />
-          <input
+          <CampoNumero
+            casas={0}
             className="tauze-input"
-            type="number"
             min={1}
             style={{ width: 90 }}
             aria-label={`Até o dia (etapa ${i + 1})`}
@@ -222,7 +226,7 @@ export const PlanoDietasEditor: React.FC<PlanoProps> = ({ etapas, dietas, onChan
       ))}
       <button
         type="button"
-        className="tauze-btn-secondary"
+        className="glass-btn secondary"
         onClick={() =>
           onChange([
             ...etapas,
@@ -314,9 +318,8 @@ export const CurralEstrutura: React.FC<{ curralId: string }> = ({ curralId }) =>
     <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
       <label className="tauze-label" style={{ flex: 1, minWidth: 120 }}>
         Área do curral (m²)
-        <input
+        <CampoNumero
           className="tauze-input"
-          type="number"
           min={1}
           value={area}
           onChange={(e) => setArea(e.target.value)}
@@ -324,15 +327,14 @@ export const CurralEstrutura: React.FC<{ curralId: string }> = ({ curralId }) =>
       </label>
       <label className="tauze-label" style={{ flex: 1, minWidth: 120 }}>
         Cocho linear (m)
-        <input
+        <CampoNumero
           className="tauze-input"
-          type="number"
           min={1}
           value={cocho}
           onChange={(e) => setCocho(e.target.value)}
         />
       </label>
-      <button type="button" className="tauze-btn-secondary" disabled={salvando} onClick={salvar}>
+      <button type="button" className="glass-btn secondary" disabled={salvando} onClick={salvar}>
         Salvar estrutura
       </button>
       {msg && <small role="status">{msg}</small>}

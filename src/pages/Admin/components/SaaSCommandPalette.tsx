@@ -195,7 +195,6 @@ export const SaaSCommandPalette: React.FC<SaaSCommandPaletteProps> = ({
           right: 0,
           bottom: 0,
           background: 'rgba(15, 23, 42, 0.65)',
-          backdropFilter: 'blur(8px)',
           zIndex: 999999,
           display: 'flex',
           justifyContent: 'center',

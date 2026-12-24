@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import toast from 'react-hot-toast';
@@ -25,13 +27,18 @@ import {
   Package,
   FileText,
 } from 'lucide-react';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
+import { useRascunho } from '../../hooks/useFormDraft';
+import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { SearchableSelect } from './SearchableSelect';
 import { ColorPicker } from './ColorPicker';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { DateInput } from '../../components/Form/DateInput';
+import { errosDasMetas, gmdAltoDemais } from '../../utils/limitesZootecnicos';
 import { SectionBadge } from './SectionBadge';
+import { textoDeNumero } from '../../utils/numeroDoTexto';
 
 const getToday = () => new Date().toLocaleDateString('en-CA');
 
@@ -170,73 +177,52 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       : `draft_lot_${activeTenantId}_new`;
   }, [activeTenantId, initialData?.id]);
 
-  const clearDraft = useCallback(() => {
-    if (draftKey) {
-      sessionStorage.removeItem(draftKey);
-    }
-  }, [draftKey]);
-
-  useEffect(() => {
-    if (!draftKey || !isOpen) {
-      return;
-    }
-    const timeout = setTimeout(() => {
-      const hasData =
-        formData.nome || formData.finalidade || formData.fazenda_id || formData.peso_entrada;
-      if (hasData) {
-        sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      }
-    }, 800);
-    return () => clearTimeout(timeout);
-  }, [formData, draftKey, isOpen]);
+  // Só no cadastro novo: na edição o formulário sempre recarrega do banco.
+  const { clearDraft } = useRascunho({
+    chave: draftKey,
+    ativo: isOpen && !!draftKey && !initialData,
+    dados: formData,
+    vale: (d) => !!(d.nome || d.finalidade || d.peso_entrada),
+    aoContinuar: (d) => {
+      setFormData({ ...INITIAL_FORM, ...d });
+      setPesoAlvoEditadoManualmente(false);
+      setPesoCarcacaEditadoManualmente(false);
+      setDuplicateNome(false);
+    },
+  });
 
   useEffect(() => {
     if (!isOpen) {
       return;
     }
     if (initialData) {
-      // Reinicia o formulário ao abrir (e restaura rascunho com toast): reset intencional dirigido pela abertura.
+      // Reinicia o formulário ao abrir : reset intencional dirigido pela abertura.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setFormData({
         nome: initialData.nome || '',
         finalidade: initialData.finalidade || '',
         descricao: initialData.descricao || '',
         status: initialData.status || 'ATIVO',
-        capacidade: initialData.capacidade
-          ? initialData.capacidade.toString().replace(/[^\d.-]/g, '')
-          : '',
+        capacidade: initialData.capacidade ? textoDeNumero(initialData.capacidade) : '',
         data_inicio: initialData.data_inicio || getToday(),
         data_fim_prevista: initialData.data_fim_prevista || '',
-        dias_ciclo: initialData.dias_ciclo
-          ? initialData.dias_ciclo.toString().replace(/[^\d.-]/g, '')
-          : '',
-        peso_entrada: initialData.peso_entrada
-          ? initialData.peso_entrada.toString().replace(/[^\d.-]/g, '')
-          : '',
-        gmd_alvo: initialData.gmd_alvo
-          ? initialData.gmd_alvo.toString().replace(/[^\d.-]/g, '')
-          : '',
-        peso_alvo: initialData.peso_alvo
-          ? initialData.peso_alvo.toString().replace(/[^\d.-]/g, '')
-          : '',
+        dias_ciclo: initialData.dias_ciclo ? textoDeNumero(initialData.dias_ciclo) : '',
+        peso_entrada: initialData.peso_entrada ? textoDeNumero(initialData.peso_entrada) : '',
+        gmd_alvo: initialData.gmd_alvo ? textoDeNumero(initialData.gmd_alvo) : '',
+        peso_alvo: initialData.peso_alvo ? textoDeNumero(initialData.peso_alvo) : '',
         fazenda_id: initialData.fazenda_id || '',
         pasto_id: initialData.pasto_id || '',
         sexo_permitido: initialData.sexo_permitido || 'MISTO',
         regime_alimentar: initialData.regime_alimentar || '',
-        custo_diario: initialData.custo_diario
-          ? initialData.custo_diario.toString().replace(/[^\d.-]/g, '')
-          : '',
+        custo_diario: initialData.custo_diario ? textoDeNumero(initialData.custo_diario) : '',
         exige_rastreabilidade: initialData.exige_rastreabilidade || false,
         cor: initialData.cor || '#6366f1',
         programa_bonificacao: initialData.programa_bonificacao || '',
         meta_rendimento_carcaca: initialData.meta_rendimento_carcaca
-          ? initialData.meta_rendimento_carcaca.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.meta_rendimento_carcaca)
           : '',
         peso_carcaca_alvo: initialData.peso_carcaca_alvo
-          ? initialData.peso_carcaca_alvo.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.peso_carcaca_alvo)
           : '',
         // Campos NF/SLA
         data_limite: initialData.data_limite || '',
@@ -244,10 +230,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
         nf_numero: initialData.nf_numero || '',
         quantidade_nota: initialData.quantidade_nota ? String(initialData.quantidade_nota) : '',
         custo_total_aquisicao: initialData.custo_total_aquisicao
-          ? initialData.custo_total_aquisicao.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.custo_total_aquisicao)
           : '',
         custo_por_cabeca: initialData.custo_por_cabeca
-          ? initialData.custo_por_cabeca.toString().replace(/[^\d.-]/g, '')
+          ? textoDeNumero(initialData.custo_por_cabeca)
           : '',
       });
       setPesoAlvoEditadoManualmente(true);
@@ -255,108 +241,17 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       setDuplicateNome(false);
       return;
     }
-    if (draftKey) {
-      try {
-        const raw = sessionStorage.getItem(draftKey);
-        if (raw) {
-          const { data: draftData, savedAt } = JSON.parse(raw);
-          const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
-          const hasData =
-            draftData.nome ||
-            draftData.finalidade ||
-            draftData.fazenda_id ||
-            draftData.peso_entrada;
-          if (hasData) {
-            setFormData(draftData);
-            setPesoAlvoEditadoManualmente(false);
-            setPesoCarcacaEditadoManualmente(false);
-            setDuplicateNome(false);
-            const label =
-              minutesAgo < 1
-                ? 'agora mesmo'
-                : minutesAgo === 1
-                  ? 'há 1 minuto'
-                  : `há ${minutesAgo} minutos`;
-            toast(
-              (t) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '16px' }}>📋</span>
-                    <div>
-                      <p style={{ fontWeight: 800, fontSize: '13px', margin: 0, color: '#1e293b' }}>
-                        Rascunho restaurado
-                      </p>
-                      <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>
-                        Você tinha campos preenchidos ({label})
-                      </p>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => toast.dismiss(t.id)}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: '#10b981',
-                        color: 'white',
-                        fontWeight: 800,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Manter
-                    </button>
-                    <button
-                      onClick={() => {
-                        clearDraft();
-                        setFormData(INITIAL_FORM);
-                        setPesoAlvoEditadoManualmente(false);
-                        setPesoCarcacaEditadoManualmente(false);
-                        toast.dismiss(t.id);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: '1px solid #e2e8f0',
-                        background: 'white',
-                        color: '#64748b',
-                        fontWeight: 700,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Descartar
-                    </button>
-                  </div>
-                </div>
-              ),
-              {
-                id: 'draft-restore-lot',
-                duration: 8000,
-                style: {
-                  maxWidth: '320px',
-                  padding: '16px',
-                  borderRadius: '16px',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-                },
-              }
-            );
-            return;
-          }
-        }
-      } catch {
-        /* corrompido */
-      }
-    }
     setFormData(INITIAL_FORM);
     setPesoAlvoEditadoManualmente(false);
     setPesoCarcacaEditadoManualmente(false);
     setDuplicateNome(false);
-  }, [isOpen, initialData, draftKey]);
+  }, [isOpen, initialData]);
+
+  useFazendaPadrao({
+    ativo: isOpen && !initialData,
+    fazendas,
+    aplicar: (id) => setFormData((p) => (p.fazenda_id ? p : { ...p, fazenda_id: id })),
+  });
 
   const handleDiasCicloChange = (dias: string) => {
     setFormData((prev) => {
@@ -454,7 +349,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     }
     const cap = parseInt(formData.capacidade);
     return !isNaN(cap) && cap < animaisAtuais
-      ? `⚠ Capacidade menor que os ${animaisAtuais} animais atuais no lote`
+      ? `⚠ Capacidade menor que o rebanho atual do lote (${quantos(animaisAtuais, 'animal', 'animais')})`
       : null;
   }, [formData.capacidade, animaisAtuais]);
 
@@ -469,6 +364,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       }
     }
   }
+
+  const metasComErro = useMemo(() => errosDasMetas(formData), [formData]);
 
   const sectionProgress = useMemo(
     () => ({
@@ -498,12 +395,18 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       showValidationAlert(parsed.error); // Evita toast duplicado
       return;
     }
+    const errosMetas = errosDasMetas(formData);
+    if (errosMetas.length > 0) {
+      showValidationAlert(errosMetas);
+      return;
+    }
 
     setLoading(true);
     try {
       await onSubmit(formData);
       clearDraft();
-      toast.dismiss('draft-restore-lot');
+    } catch {
+      // Quem salvou já mostrou o erro; o painel e o rascunho ficam.
     } finally {
       setLoading(false);
     }
@@ -547,7 +450,6 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       onClose={onClose}
       onCancel={() => {
         clearDraft();
-        toast.dismiss('draft-restore-lot');
         onClose();
       }}
       onSubmit={handleSubmit}
@@ -748,9 +650,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '8px' }}>
               <div style={{ position: 'relative' }}>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   placeholder="0"
                   title="Duração em Dias"
@@ -922,9 +824,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <label className="tauze-label">
               <Scale size={14} /> Peso de Entrada (kg)
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
               placeholder="Ex: 300"
               value={formData.peso_entrada}
               onChange={(e) => setFormData({ ...formData, peso_entrada: e.target.value })}
@@ -934,11 +836,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <label className="tauze-label">
               <TrendingUp size={14} /> GMD Alvo (kg/dia)
             </label>
-            <input
+            <CampoNumero
+              casas={3}
               className="tauze-input"
-              type="number"
-              step="0.001"
-              placeholder="Ex: 1.200"
+              placeholder="Ex: 1,200"
               value={formData.gmd_alvo}
               onChange={(e) => setFormData({ ...formData, gmd_alvo: e.target.value })}
             />
@@ -957,9 +858,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 () => setPesoAlvoEditadoManualmente(false)
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
               placeholder="Ex: 420"
               value={formData.peso_alvo}
               onChange={(e) => {
@@ -974,11 +875,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <label className="tauze-label">
               <TrendingUp size={14} /> Meta de Rendimento (%)
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
-              step="0.1"
-              placeholder="Ex: 54.5"
+              placeholder="Ex: 54,5"
               value={formData.meta_rendimento_carcaca}
               onChange={(e) =>
                 setFormData({ ...formData, meta_rendimento_carcaca: e.target.value })
@@ -999,11 +899,10 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 () => setPesoCarcacaEditadoManualmente(false)
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={1}
               className="tauze-input"
-              type="number"
-              step="0.1"
-              placeholder="Ex: 15.0"
+              placeholder="Ex: 15,0"
               value={formData.peso_carcaca_alvo}
               onChange={(e) => {
                 setPesoCarcacaEditadoManualmente(true);
@@ -1033,9 +932,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 </span>
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               className={`tauze-input${capacidadeWarning ? ' tauze-input-error' : ''}`}
-              type="number"
               placeholder="Qtd. máxima"
               value={formData.capacidade}
               onChange={(e) => setFormData({ ...formData, capacidade: e.target.value })}
@@ -1067,17 +966,31 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 </span>
               )}
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
-              placeholder="Ex: 15.50"
+              placeholder="Ex: 15,50"
               value={formData.custo_diario}
               onChange={(e) => setFormData({ ...formData, custo_diario: e.target.value })}
             />
           </div>
         </div>
       </section>
+
+      {/* Metas impossíveis: aparece ao digitar, não só ao salvar */}
+      {(metasComErro.length > 0 || gmdAltoDemais(formData.gmd_alvo)) && (
+        <div role="status" style={{ display: 'grid', gap: '4px' }}>
+          {metasComErro.map((m) => (
+            <span key={m} className="tauze-field-error">
+              {m}
+            </span>
+          ))}
+          {gmdAltoDemais(formData.gmd_alvo) && (
+            <span style={{ fontSize: '12px', color: '#b45309' }}>
+              GMD acima de 2 kg/dia só em confinamento intensivo. Confira o número.
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Smart Card */}
       {(formData.peso_entrada || formData.dias_ciclo || formData.custo_diario) && (
@@ -1113,8 +1026,6 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 fontSize: '12px',
                 fontWeight: 800,
                 color: 'hsl(var(--brand))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Estratégia do Lote
@@ -1128,14 +1039,19 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               }}
             >
               O animal entrará com{' '}
-              <strong>{formData.peso_entrada ? `${formData.peso_entrada}kg` : '___kg'}</strong>,
-              ficará{' '}
-              <strong>{formData.dias_ciclo ? `${formData.dias_ciclo} dias` : '___ dias'}</strong>
-              {formData.gmd_alvo ? ` ganhando ${formData.gmd_alvo}kg/dia` : ''}, e sairá com{' '}
-              <strong style={{ color: 'hsl(var(--brand))' }}>
-                {formData.peso_alvo ? `${formData.peso_alvo}kg` : '___kg'}
+              <strong>
+                {formData.peso_entrada ? `${quantia(formData.peso_entrada)}kg` : '___kg'}
               </strong>
-              {formData.peso_carcaca_alvo ? ` (≈ ${formData.peso_carcaca_alvo}@)` : ''}.
+              , ficará{' '}
+              <strong>
+                {formData.dias_ciclo ? quantos(formData.dias_ciclo, 'dia', 'dias') : '___ dias'}
+              </strong>
+              {formData.gmd_alvo ? ` ganhando ${quantia(formData.gmd_alvo)}kg/dia` : ''}, e sairá
+              com{' '}
+              <strong style={{ color: 'hsl(var(--brand))' }}>
+                {formData.peso_alvo ? `${quantia(formData.peso_alvo)}kg` : '___kg'}
+              </strong>
+              {formData.peso_carcaca_alvo ? ` (≈ ${quantia(formData.peso_carcaca_alvo)}@)` : ''}.
               {formData.dias_ciclo && formData.custo_diario ? (
                 <>
                   {' '}
@@ -1191,7 +1107,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 lineHeight: 1.6,
               }}
             >
-              Este lote ficará <strong style={{ color: '#f59e0b' }}>PENDENTE</strong> até ser
+              Este lote ficará <strong style={{ color: '#f59e0b' }}>Pendente</strong> até ser
               processado via <strong>Processar Lote</strong>. Preencha os dados da NF para facilitar
               a conferência no recebimento.
             </p>
@@ -1244,9 +1160,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               <label className="tauze-label">
                 <Package size={14} /> Qtd. de Animais (NF)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min="1"
                 placeholder="Ex: 60"
                 value={formData.quantidade_nota}
@@ -1262,11 +1178,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                   <DollarSign size={14} /> Valor Total NF (R$)
                 </span>
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
-                placeholder="Ex: 90000.00"
+                placeholder="Ex: 90.000,00"
                 value={formData.custo_total_aquisicao}
                 onChange={(e) =>
                   setFormData({ ...formData, custo_total_aquisicao: e.target.value })

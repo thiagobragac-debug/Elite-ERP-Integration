@@ -3,6 +3,8 @@
  * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
  */
 
+import { decimal, quantia } from '../../../../utils/format';
+import { concordar, quantos } from '../../../../lib/concordar';
 import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 
 export type FormaPagamento = 'avista' | 'prazo' | 'entrada_parcelas' | 'troca';
@@ -373,7 +375,10 @@ export const PESO_MAX_KG = 1500;
 
 export const pesoNaFaixa = (kg: number): boolean => kg >= PESO_MIN_KG && kg <= PESO_MAX_KG;
 
-/** Status com que os animais de uma compra nascem: ainda não chegaram à fazenda. */
+/**
+ * Status enviado na compra. O servidor (rpc_registrar_compra_animais) grava A_CHEGAR enquanto a carga não chega
+ * (V-12) e só passa para QUARENTENA/ATIVO na chegada: gado na estrada não é rebanho nem quarentena.
+ */
 export const STATUS_INICIAL_ANIMAL_COMPRA = 'QUARENTENA';
 
 /** Texto do resumo da etapa 4: mostra o status REAL gravado e explica o porquê. */
@@ -383,10 +388,12 @@ export const descricaoStatusInicial = (
 ): { valor: string; explicacao: string } => {
   const dias = Math.floor(num(diasQuarentena)) || 14;
   return {
-    valor: STATUS_INICIAL_ANIMAL_COMPRA,
+    valor: 'A CHEGAR',
     explicacao: exigeQuarentena
-      ? `Em quarentena até a chegada e por mais ${dias} dia(s) depois dela; a liberação para ATIVO é automática no fim do prazo.`
-      : 'Em quarentena até a chegada: ao registrar a chegada da compra os animais viram ATIVO.',
+      ? concordar(
+          `Fora do rebanho até a chegada; depois dela, ${dias} dia(s) em quarentena e liberação automática (ATIVO) no fim do prazo.`
+        )
+      : 'Fora do rebanho até a chegada: ao registrar a chegada da compra os animais viram ATIVO.',
   };
 };
 
@@ -449,7 +456,7 @@ export const distribuirSexo = (
   if (m + f !== quantidade) {
     return {
       ok: false,
-      mensagem: `Informe quantos são machos e quantos são fêmeas: a soma (${m + f}) precisa ser igual às ${quantidade} cabeças da compra.`,
+      mensagem: `Informe quantos são machos e quantos são fêmeas: a soma (${m + f}) precisa ser igual às ${quantos(quantidade, 'cabeça', 'cabeças')} da compra.`,
     };
   }
   return {
@@ -503,7 +510,7 @@ export const validarEntradaAnimais = (f: {
     if (peso > 0 && !pesoNaFaixa(peso / qtd)) {
       return {
         etapa,
-        mensagem: `Peso médio de ${(peso / qtd).toFixed(1)} kg por cabeça fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
+        mensagem: `Peso médio de ${decimal(peso / qtd, 1)} kg por cabeça fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
       };
     }
     return null;
@@ -514,7 +521,7 @@ export const validarEntradaAnimais = (f: {
     if (linhas.length !== qtd) {
       return {
         etapa,
-        mensagem: `Você informou ${qtd} cabeças na Etapa 2, mas identificou ${linhas.length} na grid. Complete todas as linhas (ou use "Lote Fechado").`,
+        mensagem: `Você informou ${quantos(qtd, 'cabeça', 'cabeças')} na Etapa 2, mas identificou ${linhas.length} na grid. Complete todas as linhas (ou use "Lote Fechado").`,
       };
     }
     const brincos = linhas.map((a) => a.brinco.trim());
@@ -545,7 +552,7 @@ export const validarEntradaAnimais = (f: {
     if (pesoForaFaixa) {
       return {
         etapa,
-        mensagem: `Peso de ${pesoForaFaixa.peso} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg).`,
+        mensagem: `Peso de ${quantia(pesoForaFaixa.peso)} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg).`,
       };
     }
   }
@@ -803,3 +810,69 @@ export const ratearCustoPorAnimal = (
   }
   return arred;
 };
+
+// ── Compra rápida (V-13) ──────────────────────────────────────────────────────
+
+const SO_MACHOS = ['Garrote', 'Boi', 'Touro'];
+const SO_FEMEAS = ['Novilha', 'Vaca'];
+
+type SexoDaRapida = {
+  quantidade_cabecas: string;
+  categoria_predominante: string;
+  qtd_machos: string;
+  qtd_femeas: string;
+};
+
+/** Machos que a categoria já responde: boi é tudo macho, vaca é tudo fêmea; bezerro precisa perguntar. */
+const machosPelaCategoria = (f: SexoDaRapida): string =>
+  SO_FEMEAS.includes(f.categoria_predominante)
+    ? '0'
+    : SO_MACHOS.includes(f.categoria_predominante) && f.quantidade_cabecas !== ''
+      ? f.quantidade_cabecas
+      : '';
+
+/**
+ * Na rápida só se pergunta quantos são machos: o resto entra como fêmea. A categoria sugere o número
+ * enquanto a pessoa não digitou outro.
+ */
+export const dividirSexoNaRapida = <T extends SexoDaRapida>(
+  antes: T,
+  mudanca: Partial<SexoDaRapida>
+): T => {
+  const f = { ...antes, ...mudanca };
+  const digitou = antes.qtd_machos !== '' && antes.qtd_machos !== machosPelaCategoria(antes);
+  if (mudanca.qtd_machos === undefined && !digitou) {
+    f.qtd_machos = machosPelaCategoria(f);
+  }
+  const total = parseInt(f.quantidade_cabecas) || 0;
+  f.qtd_femeas =
+    f.qtd_machos === '' || !total ? '' : String(Math.max(0, total - (parseInt(f.qtd_machos) || 0)));
+  return f;
+};
+
+/** Falta algo que está à vista na compra rápida? (se não, o erro está em "Mais detalhes") */
+export const faltaCampoDaRapida = (
+  f: SexoDaRapida & {
+    fornecedor_id: string;
+    data_compra: string;
+    valor_total: string;
+    desm_mode: string;
+    integracao_financeira: string;
+    forma_pagamento: string;
+    data_primeiro_vencimento: string;
+  }
+): boolean =>
+  !f.fornecedor_id ||
+  !f.data_compra ||
+  !(parseInt(f.quantidade_cabecas) > 0) ||
+  !(num(f.valor_total) > 0) ||
+  (f.desm_mode === 'media' &&
+    num(f.qtd_machos) + num(f.qtd_femeas) !== parseInt(f.quantidade_cabecas)) ||
+  (f.desm_mode === 'media' && f.qtd_machos === '') ||
+  (f.integracao_financeira === 'new' &&
+    ['prazo', 'entrada_parcelas'].includes(f.forma_pagamento) &&
+    !f.data_primeiro_vencimento);
+
+/** A compra rápida não tem etapas: tira "(Etapa 2)" e parecidos da mensagem. */
+export const semNumeroDaEtapa = (mensagem: string): string =>
+  mensagem.replace(/\s*\(Etapa \d\)/gi, '').replace(/ na Etapa \d/gi, '');

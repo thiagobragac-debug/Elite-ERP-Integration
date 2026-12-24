@@ -1,5 +1,6 @@
+import { decimal, quantia } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
-import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -23,6 +24,7 @@ import {
   Gauge,
   FileText,
 } from 'lucide-react';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
@@ -47,27 +49,19 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import type { MaquinaMedidor } from '../../utils/manutencaoFrota';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
 import { usePermissions } from '../../hooks/usePermissions';
 import { PendenciasAparelho } from './components/PendenciasAparelho';
 import { useFilaPendencias } from './hooks/useFilaPendencias';
-import { criarFilaOffline, deveGuardarNaFila, lancarSeErro, novoId } from './utils/filaOffline';
+import { novoId } from './utils/filaOffline';
+import { enviarAbastecimento, filaAbastecimento, salvarAbastecimento } from './utils/filasFrota';
+import { motivoDaLeitura } from './utils/leituraMedidor';
+import { CorrigirAbastecimentoGuardado } from './components/CorrigirAbastecimentoGuardado';
 import { buildSparkline } from '../../utils/report-utils';
 
 const newActionId = () => Date.now();
-
-/**
- * Abastecimento guardado no aparelho (PCT-28 · FRO-09). O id nasce no aparelho: se o envio chegou ao
- * servidor mas a resposta se perdeu, o reenvio responde "já gravado" e não baixa o tanque de novo.
- */
-interface AbastecimentoGuardado {
-  id: string;
-  rpc: 'registrar_abastecimento' | 'registrar_abastecimento_com_titulo';
-  payload: Record<string, any>;
-  maquina_nome: string;
-}
-const filaAbastecimento = criarFilaOffline<AbastecimentoGuardado>('frota_abastecimento_fila');
 
 /** Filtro "Alta eficiência / Alto consumo": a mesma situação do trecho mostrada na coluna. */
 const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) => {
@@ -78,108 +72,6 @@ const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) =
     return false;
   }
   return filtro === 'efficient' ? status === 'NORMAL' || status === 'BAIXO' : status === 'ALTO';
-};
-
-/** Corrige um abastecimento guardado no aparelho e recusado (data, leitura e litros por item) e reenvia com o mesmo id. */
-const CorrigirAbastecimentoGuardado: React.FC<{
-  item: { registro: AbastecimentoGuardado; ultimoErro?: string | null } | null;
-  onClose: () => void;
-  onSalvar: (registro: AbastecimentoGuardado) => Promise<void>;
-}> = ({ item, onClose, onSalvar }) => {
-  const p = item?.registro.payload;
-  const [data, setData] = useState<string>(p?.data || '');
-  const [medidor, setMedidor] = useState<string>(
-    p?.valor_medidor != null ? String(p.valor_medidor) : ''
-  );
-  const [qtds, setQtds] = useState<string[]>(
-    (p?.itens || []).map((i: any) => String(i.quantidade))
-  );
-  const [salvando, setSalvando] = useState(false);
-  if (!item || !p) {
-    return null;
-  }
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!data || qtds.some((q) => !(Number(q) > 0))) {
-      toast.error('Informe a data e a quantidade (maior que zero) de cada item.');
-      return;
-    }
-    setSalvando(true);
-    try {
-      await onSalvar({
-        ...item.registro,
-        payload: {
-          ...p,
-          data,
-          valor_medidor: medidor === '' ? null : medidor,
-          itens: (p.itens || []).map((i: any, n: number) => ({
-            ...i,
-            quantidade: Number(qtds[n]),
-          })),
-        },
-      });
-    } finally {
-      setSalvando(false);
-    }
-  };
-  return (
-    <SidePanel
-      isOpen
-      onClose={onClose}
-      onSubmit={enviar}
-      title="Corrigir abastecimento guardado"
-      subtitle={item.registro.maquina_nome}
-      icon={Fuel}
-      loading={salvando}
-      submitLabel="Corrigir e reenviar"
-      iconSubmit={Check}
-    >
-      <section className="tauze-form-section" style={{ marginBottom: 0 }}>
-        {item.ultimoErro && (
-          <div
-            style={{ color: '#b91c1c', fontWeight: 600, fontSize: '13px', marginBottom: '12px' }}
-          >
-            Motivo da recusa: {item.ultimoErro}
-          </div>
-        )}
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group">
-            <label className="tauze-label">Data</label>
-            <input
-              className="tauze-input"
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-            />
-          </div>
-          <div className="tauze-field-group">
-            <label className="tauze-label">Leitura do medidor</label>
-            <input
-              className="tauze-input"
-              type="number"
-              min="0"
-              step="0.1"
-              value={medidor}
-              onChange={(e) => setMedidor(e.target.value)}
-            />
-          </div>
-          {qtds.map((q, n) => (
-            <div className="tauze-field-group" key={n}>
-              <label className="tauze-label">Quantidade (item {n + 1})</label>
-              <input
-                className="tauze-input"
-                type="number"
-                min="0"
-                step="0.1"
-                value={q}
-                onChange={(e) => setQtds((l) => l.map((x, i) => (i === n ? e.target.value : x)))}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-    </SidePanel>
-  );
 };
 
 export const FuelManagement: React.FC = () => {
@@ -196,9 +88,9 @@ export const FuelManagement: React.FC = () => {
     queryFn: async () => {
       const { data } = await supabase
         .from('maquinas')
-        .select('id, nome')
+        .select('id, nome, tipo_medidor, horimetro_atual, quilometragem_atual')
         .eq('tenant_id', activeTenantId);
-      return (data || []) as { id: string; nome: string }[];
+      return (data || []) as (MaquinaMedidor & { id: string; nome: string })[];
     },
     enabled: !!activeTenantId,
   });
@@ -213,20 +105,7 @@ export const FuelManagement: React.FC = () => {
     fila: filaAbastecimento,
     tenantId: activeTenantId,
     rotulo: 'abastecimentos',
-    enviar: async (g) => {
-      const res = await supabase.rpc(g.rpc, { payload: g.payload });
-      try {
-        lancarSeErro(res);
-        if (res.data && res.data.success === false) {
-          throw Object.assign(new Error(res.data.error || 'Erro ao registrar abastecimento'), {
-            code: 'P0001',
-          });
-        }
-      } catch (err: any) {
-        err.message = traduzErroEstoque(err.message);
-        throw err;
-      }
-    },
+    enviar: enviarAbastecimento,
     aoEntregar: invalidarAbastecimentos,
   });
   const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
@@ -405,7 +284,8 @@ export const FuelManagement: React.FC = () => {
         icon: Gauge,
         color: '#3b82f6',
         progress: 0,
-        change: logs.length > 0 ? `${logs.length} abastecimento(s) no período` : 'Sem dados',
+        change:
+          logs.length > 0 ? concordar(`${logs.length} abastecimento(s) na lista`) : 'Sem dados',
         sparkline: buildSparkline(logs, 'data', 'litros'),
       },
       {
@@ -441,10 +321,21 @@ export const FuelManagement: React.FC = () => {
       // Litros, combustível e data definem a baixa do tanque; para corrigi-los exclui-se o
       // lançamento (o combustível volta ao tanque) e lança-se de novo.
       if (selectedLog) {
+        const leitura = formData.meter_value === '' ? null : parseFloat(formData.meter_value);
+        const mudou = Number(leitura ?? 0) !== Number(selectedLog.valor_medidor ?? 0);
+        const motivo = mudou
+          ? await motivoDaLeitura({
+              maquinaId: selectedLog.maquina_id,
+              data: selectedLog.data,
+              leitura,
+              registroId: selectedLog.id,
+            })
+          : undefined;
         const { error } = await supabase
           .from('abastecimentos')
           .update({
-            valor_medidor: formData.meter_value === '' ? null : parseFloat(formData.meter_value),
+            valor_medidor: leitura,
+            ...(motivo ? { leitura_motivo: motivo } : {}),
             responsavel: formData.responsible || null,
             numero_recibo: formData.numero_recibo || null,
             tanque_cheio: !!formData.tanque_cheio,
@@ -476,7 +367,7 @@ export const FuelManagement: React.FC = () => {
       // Global não há fazenda ativa e o registro não pode ser abandonado em silêncio.
       const { data: maqFazenda } = await supabase
         .from('maquinas')
-        .select('fazenda_id')
+        .select('fazenda_id, tipo_medidor, horimetro_atual, quilometragem_atual')
         .eq('id', formData.machine_id)
         .eq('tenant_id', activeTenantId)
         .maybeSingle();
@@ -506,7 +397,13 @@ export const FuelManagement: React.FC = () => {
       }
 
       // Abastecimento, baixa do tanque e conta a pagar são uma operação só no servidor (tudo ou nada).
-      const idAbastecimento = novoId();
+      const leituraMotivo = await motivoDaLeitura({
+        maquinaId: formData.machine_id,
+        data: formData.date,
+        leitura: formData.meter_value === '' ? null : Number(formData.meter_value),
+        maquina: maqFazenda ?? nomesMaquinas.find((m) => m.id === formData.machine_id),
+      });
+      const idAbastecimento = formData.novo_id || novoId();
       const rpc = comTitulo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento';
       const payloadAbastecimento = {
         ...(comTitulo ? { conta_pagar: formData.conta_pagar } : {}),
@@ -516,6 +413,7 @@ export const FuelManagement: React.FC = () => {
         maquina_id: formData.machine_id,
         data: formData.date,
         valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
+        ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         responsavel: formData.responsible,
         is_interno: interno,
         fornecedor_id: formData.fornecedor_id || null,
@@ -523,35 +421,16 @@ export const FuelManagement: React.FC = () => {
         tanque_cheio: !!formData.tanque_cheio,
         itens,
       };
-      let { data, error, status } = await supabase.rpc(rpc, { payload: payloadAbastecimento });
-      // PCT-36 (FRO-11): combustível diferente do cadastro da máquina pede confirmação
-      if (error && String(error.message).includes('COMBUSTIVEL_DIVERGENTE')) {
-        const aviso = String(error.message).replace(/^.*COMBUSTIVEL_DIVERGENTE:\s*/, '');
-        if (!(await confirmar(aviso))) {
-          throw new Error('Abastecimento não registrado: confira o combustível.');
-        }
-        ({ data, error, status } = await supabase.rpc(rpc, {
-          payload: { ...payloadAbastecimento, confirmar_combustivel: true },
-        }));
+      const r = await salvarAbastecimento(fila.salvar, {
+        id: idAbastecimento,
+        rpc,
+        payload: payloadAbastecimento,
+        maquina_nome: nomesMaquinas.find((m) => m.id === formData.machine_id)?.nome || 'Máquina',
+      });
+      if (!r) {
+        throw new Error('confira o combustível.');
       }
-      if (error) {
-        // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho com o mesmo id (reenvio seguro).
-        if (activeTenantId && deveGuardarNaFila(Object.assign(error, { status }))) {
-          fila.guardar({
-            id: idAbastecimento,
-            rpc,
-            payload: payloadAbastecimento,
-            maquina_nome:
-              nomesMaquinas.find((m) => m.id === formData.machine_id)?.nome || 'Máquina',
-          });
-          return 'guardado' as const;
-        }
-        throw error;
-      }
-      if (data && data.success === false) {
-        throw new Error(data.error || 'Erro ao registrar abastecimento');
-      }
-      return 'enviado' as const;
+      return r;
     },
     onSuccess: (_res: unknown, formData: any) => {
       queryClient.invalidateQueries({
@@ -562,6 +441,9 @@ export const FuelManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['movements'] });
       queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
       setIsModalOpen(false);
+      if (_res === 'aguardando') {
+        return;
+      }
       if (_res === 'guardado') {
         toast(
           'Sem conexão: abastecimento guardado no aparelho. Será enviado quando o sinal voltar e o combustível baixa do tanque nessa hora.',
@@ -586,17 +468,14 @@ export const FuelManagement: React.FC = () => {
     },
   });
 
-  const handleSubmit = async (formData: any) => {
-    saveMutation.mutate(formData);
-  };
+  // devolve a promessa: o botão do formulário fica travado até a resposta (toque duplo não repete)
+  const handleSubmit = (formData: any) => saveMutation.mutateAsync(formData);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const filteredData = logsWithPerformance.filter((l: any) => {
       const matchesSearch =
         (l.maquinas?.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (l.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'LOG' ? true : l.tipo_combustivel === 'Especial';
-
       const matchesStatus = passaFiltroConsumo(l.trecho?.status, filterValues.status);
 
       const matchesFuel =
@@ -606,9 +485,7 @@ export const FuelManagement: React.FC = () => {
         (!filterValues.dateStart || new Date(l.data) >= new Date(filterValues.dateStart)) &&
         (!filterValues.dateEnd || new Date(l.data) <= new Date(filterValues.dateEnd));
 
-      return (
-        matchesSearch && matchesTab && matchesStatus && matchesFuel && matchesLiters && matchesDate
-      );
+      return matchesSearch && matchesStatus && matchesFuel && matchesLiters && matchesDate;
     });
 
     const exportData = filteredData.map((item: any) => {
@@ -684,7 +561,7 @@ export const FuelManagement: React.FC = () => {
       header: 'Ativo / Equipamento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.maquinas?.nome || 'Ativo'}
           </span>
           <span
@@ -725,8 +602,7 @@ export const FuelManagement: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 700,
-              color: '#475569',
-              textTransform: 'uppercase',
+              color: 'hsl(var(--text-muted))',
             }}
           >
             {item.tipo_combustivel || 'Diesel'}
@@ -745,11 +621,11 @@ export const FuelManagement: React.FC = () => {
             alignItems: 'center',
             gap: '4px',
             fontWeight: 800,
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
           }}
         >
           <Droplets size={14} color="#3b82f6" />
-          <span>{item.litros} L</span>
+          <span>{quantia(item.litros)} L</span>
         </div>
       ),
       align: 'center' as const,
@@ -868,7 +744,7 @@ export const FuelManagement: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO REGISTRO
+              Novo registro
             </button>
           )}
         </div>
@@ -1103,8 +979,7 @@ export const FuelManagement: React.FC = () => {
         item={fila.itens.find((i) => i.id === corrigindoId) || null}
         onClose={() => setCorrigindoId(null)}
         onSalvar={async (registro) => {
-          fila.guardar(registro);
-          await fila.reenviarUm(registro.id);
+          await fila.salvar(registro);
           setCorrigindoId(null);
         }}
       />
@@ -1164,7 +1039,6 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1198,7 +1072,6 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1233,7 +1106,6 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '11px',
                       fontWeight: 700,
                       color: '#ef4444',
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -1246,7 +1118,7 @@ export const FuelManagement: React.FC = () => {
                       fontSize: '16px',
                       fontWeight: 800,
                       marginTop: '8px',
-                      color: '#1e293b',
+                      color: 'hsl(var(--text-main))',
                     }}
                   >
                     {autonomyAnalysis[0]?.nome}
@@ -1312,7 +1184,7 @@ export const FuelManagement: React.FC = () => {
                                   borderRadius: '12px',
                                 }}
                               >
-                                MAIOR GASTO
+                                Maior gasto
                               </span>
                             )}
                           </span>
@@ -1322,10 +1194,10 @@ export const FuelManagement: React.FC = () => {
                             style={{
                               fontSize: '20px',
                               fontWeight: 900,
-                              color: isGargalo ? '#ef4444' : '#1e293b',
+                              color: isGargalo ? '#ef4444' : 'hsl(var(--text-main))',
                             }}
                           >
-                            {m.consumoReal > 0 ? m.consumoReal.toFixed(1) : '---'}{' '}
+                            {m.consumoReal > 0 ? decimal(m.consumoReal, 1) : '---'}{' '}
                             <span
                               style={{
                                 fontSize: '12px',
@@ -1356,7 +1228,6 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Trabalho (Período)
@@ -1373,12 +1244,11 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Volume
                           </label>
-                          <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                          <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                             {m.litrosTotais.toLocaleString()} L
                           </span>
                         </div>
@@ -1389,7 +1259,6 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Custo Total
@@ -1408,12 +1277,11 @@ export const FuelManagement: React.FC = () => {
                               fontSize: '10px',
                               color: 'hsl(var(--text-muted))',
                               fontWeight: 700,
-                              textTransform: 'uppercase',
                             }}
                           >
                             Abastecimentos
                           </label>
-                          <span style={{ fontWeight: 700, color: '#1e293b' }}>
+                          <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                             {m.abastecimentos}
                           </span>
                         </div>

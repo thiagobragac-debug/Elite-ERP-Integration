@@ -3,6 +3,7 @@
  * Orchestrates all components for accounts payable management
  */
 
+import { concordar } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { cancelarTitulo } from '../cancelarTitulo';
 import { useSearchParams } from 'react-router-dom';
@@ -190,7 +191,7 @@ export const AccountsPayable: React.FC = () => {
       } else {
         exportToPDF(exportData, 'contas_pagar', 'Relatório de Contas a Pagar');
       }
-      toast.success(`${rows.length} título(s) exportado(s).`, { id: aviso });
+      toast.success(concordar(`${rows.length} título(s) exportado(s).`), { id: aviso });
     } catch (err) {
       console.error('[AccountsPayable] Erro ao exportar:', err);
       toast.error('Não foi possível exportar. Tente novamente.', { id: aviso });
@@ -261,20 +262,20 @@ export const AccountsPayable: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => setIsCalendarOpen(true)}>
             <Calendar size={18} />
-            CALENDÁRIO
+            Calendário
           </button>
           <button className="glass-btn secondary" onClick={() => setIsAgingOpen(true)}>
             <Hourglass size={18} />
-            POR IDADE
+            Por idade
           </button>
           <button className="glass-btn secondary" onClick={() => setIsRecurringOpen(true)}>
             <Repeat size={18} />
-            RECORRENTES
+            Recorrentes
           </button>
           {canWrite && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA CONTA
+              Nova conta
             </button>
           )}
         </div>

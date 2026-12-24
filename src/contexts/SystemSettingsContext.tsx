@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
+import { textoConfigurado } from '../lib/textosDoSite';
 
-interface SystemSettings {
+export interface SystemSettings {
   system_name: string;
   logo_base64: string | null;
   favicon_base64: string | null;
@@ -11,9 +12,6 @@ interface SystemSettings {
   sidebar_font_color: string | null;
   landing_hero_title: string;
   landing_hero_subtitle: string;
-  landing_hero_cta: string;
-  landing_show_ticker: boolean;
-  landing_show_mockup: boolean;
   landing_show_faq: boolean;
   landing_faq_items: Array<{ q: string; a: string }>;
   landing_whatsapp: string;
@@ -22,29 +20,15 @@ interface SystemSettings {
   landing_analytics_id: string | null;
   landing_pixel_id: string | null;
   landing_seo_description: string;
-  landing_seo_keywords: string;
   landing_social_instagram: string | null;
   landing_social_linkedin: string | null;
   landing_social_youtube: string | null;
-  landing_features: Array<{ icon: string; title: string; desc: string }>;
   landing_chat_script: string | null;
-  landing_mockup_type: string;
-  landing_mockup_image_url: string | null;
-  landing_mockup_video_embed: string | null;
-  landing_default_theme: 'light' | 'dark';
   broadcast_active: boolean;
   broadcast_message: string;
   bloquear_embarque_carencia: boolean;
   login_hero_title: string;
   login_hero_subtitle: string;
-  login_kpis: Array<{
-    label: string;
-    value: string;
-    change: string;
-    positive: boolean;
-    color: string;
-    spark: number[];
-  }>;
 }
 
 interface SystemSettingsContextProps {
@@ -60,12 +44,8 @@ const defaultSettings: SystemSettings = {
   brand_color: '#00b865',
   sidebar_bg_color: null,
   sidebar_font_color: null,
-  landing_hero_title: 'Tecnologia de Precisão que Transforma sua Produção',
-  landing_hero_subtitle:
-    'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
-  landing_hero_cta: 'Teste Gratuito',
-  landing_show_ticker: true,
-  landing_show_mockup: true,
+  landing_hero_title: '',
+  landing_hero_subtitle: '',
   landing_show_faq: true,
   landing_faq_items: [],
   landing_whatsapp: '',
@@ -74,57 +54,15 @@ const defaultSettings: SystemSettings = {
   landing_analytics_id: null,
   landing_pixel_id: null,
   landing_seo_description: '',
-  landing_seo_keywords: '',
   landing_social_instagram: null,
   landing_social_linkedin: null,
   landing_social_youtube: null,
-  landing_features: [],
   landing_chat_script: null,
-  landing_mockup_type: 'image',
-  landing_mockup_image_url: null,
-  landing_mockup_video_embed: null,
-  landing_default_theme: 'dark',
   broadcast_active: false,
   broadcast_message: '',
   bloquear_embarque_carencia: false,
-  login_hero_title: 'Bem-vindo de volta à sua operação.',
-  login_hero_subtitle:
-    'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.',
-  // mesmos números do painel de exemplo da página inicial
-  login_kpis: [
-    {
-      label: 'Rebanho ativo',
-      value: '1.248 cab.',
-      change: '+36 no mês',
-      positive: true,
-      color: '#00b865',
-      spark: [],
-    },
-    {
-      label: 'GMD médio',
-      value: '0,92 kg/dia',
-      change: '+0,07 vs. mês anterior',
-      positive: true,
-      color: '#00b865',
-      spark: [],
-    },
-    {
-      label: 'Custo por arroba',
-      value: 'R$ 212,40',
-      change: 'Meta R$ 205,00',
-      positive: false,
-      color: '#f59e0b',
-      spark: [],
-    },
-    {
-      label: 'Saldo de caixa',
-      value: 'R$ 84.300',
-      change: 'A receber R$ 126 mil',
-      positive: true,
-      color: '#00b865',
-      spark: [],
-    },
-  ],
+  login_hero_title: '',
+  login_hero_subtitle: '',
 };
 
 const SystemSettingsContext = createContext<SystemSettingsContextProps>({
@@ -196,14 +134,8 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           brand_color: data.brand_color || '#00b865',
           sidebar_bg_color: data.sidebar_bg_color || null,
           sidebar_font_color: data.sidebar_font_color || null,
-          landing_hero_title:
-            data.landing_hero_title || 'Tecnologia de Precisão que Transforma sua Produção',
-          landing_hero_subtitle:
-            data.landing_hero_subtitle ||
-            'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
-          landing_hero_cta: data.landing_hero_cta || 'Teste Gratuito',
-          landing_show_ticker: data.landing_show_ticker ?? true,
-          landing_show_mockup: data.landing_show_mockup ?? true,
+          landing_hero_title: textoConfigurado(data.landing_hero_title),
+          landing_hero_subtitle: textoConfigurado(data.landing_hero_subtitle),
           landing_show_faq: data.landing_show_faq ?? true,
           landing_faq_items: Array.isArray(data.landing_faq_items) ? data.landing_faq_items : [],
           // sem número cadastrado: os botões de WhatsApp somem (nunca um número de exemplo)
@@ -214,29 +146,16 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
             : [],
           landing_analytics_id: data.landing_analytics_id || null,
           landing_pixel_id: data.landing_pixel_id || null,
-          landing_seo_description:
-            data.landing_seo_description ||
-            'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
-          landing_seo_keywords:
-            data.landing_seo_keywords ||
-            'erp rural, gestao fazenda, rfid pecuaria, controle frota agricola',
+          landing_seo_description: textoConfigurado(data.landing_seo_description),
           landing_social_instagram: data.landing_social_instagram || null,
           landing_social_linkedin: data.landing_social_linkedin || null,
           landing_social_youtube: data.landing_social_youtube || null,
-          landing_features: Array.isArray(data.landing_features) ? data.landing_features : [],
           landing_chat_script: data.landing_chat_script || null,
-          landing_mockup_type: data.landing_mockup_type || 'simulador',
-          landing_mockup_image_url: data.landing_mockup_image_url || null,
-          landing_mockup_video_embed: data.landing_mockup_video_embed || null,
-          landing_default_theme: data.landing_default_theme || 'dark',
           broadcast_active: data.broadcast_active ?? false,
           broadcast_message: data.broadcast_message || '',
           bloquear_embarque_carencia: data.bloquear_embarque_carencia ?? false,
-          login_hero_title: data.login_hero_title || 'Bem-vindo de volta à sua operação.',
-          login_hero_subtitle:
-            data.login_hero_subtitle ||
-            'Acompanhe rebanho, frota, finanças e colheita em tempo real, tudo em um único painel.',
-          login_kpis: Array.isArray(data.login_kpis) ? data.login_kpis : defaultSettings.login_kpis,
+          login_hero_title: textoConfigurado(data.login_hero_title),
+          login_hero_subtitle: textoConfigurado(data.login_hero_subtitle),
         });
       }
     } catch (err) {
@@ -298,113 +217,6 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
         );
       } else {
         document.documentElement.style.removeProperty('--sidebar-font-custom');
-      }
-
-      // 5. SEO Description & Keywords
-      if (settings.landing_seo_description) {
-        let metaDesc = document.querySelector("meta[name='description']") as HTMLMetaElement;
-        if (!metaDesc) {
-          metaDesc = document.createElement('meta');
-          metaDesc.name = 'description';
-          document.head.appendChild(metaDesc);
-        }
-        metaDesc.content = settings.landing_seo_description;
-      }
-      if (settings.landing_seo_keywords) {
-        let metaKeys = document.querySelector("meta[name='keywords']") as HTMLMetaElement;
-        if (!metaKeys) {
-          metaKeys = document.createElement('meta');
-          metaKeys.name = 'keywords';
-          document.head.appendChild(metaKeys);
-        }
-        metaKeys.content = settings.landing_seo_keywords;
-      }
-
-      // 6. Inject Google Analytics
-      if (settings.landing_analytics_id) {
-        const id = settings.landing_analytics_id;
-        const srcId = 'ga-gtag-src';
-        const inlineId = 'ga-gtag-inline';
-        if (!document.getElementById(srcId)) {
-          const script = document.createElement('script');
-          script.id = srcId;
-          script.async = true;
-          script.src = `https://www.googletagmanager.com/gtag/js?id=${id}`;
-          document.head.appendChild(script);
-        }
-        let inlineScript = document.getElementById(inlineId);
-        if (!inlineScript) {
-          inlineScript = document.createElement('script');
-          inlineScript.id = inlineId;
-          document.head.appendChild(inlineScript);
-        }
-        inlineScript.innerHTML = `
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          gtag('js', new Date());
-          gtag('config', '${id}');
-        `;
-      }
-
-      // 7. Inject Facebook Pixel
-      if (settings.landing_pixel_id) {
-        const id = settings.landing_pixel_id;
-        const scriptId = 'fb-pixel-script';
-        const noscriptId = 'fb-pixel-noscript';
-        if (!document.getElementById(scriptId)) {
-          const script = document.createElement('script');
-          script.id = scriptId;
-          script.innerHTML = `
-            !function(f,b,e,v,n,t,s)
-            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-            n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
-            'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${id}');
-            fbq('track', 'PageView');
-          `;
-          document.head.appendChild(script);
-        }
-        if (!document.getElementById(noscriptId)) {
-          const noscript = document.createElement('noscript');
-          noscript.id = noscriptId;
-          noscript.innerHTML = `<img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${id}&ev=PageView&noscript=1" />;`;
-          document.body.appendChild(noscript);
-        }
-      }
-
-      // 8. Inject Chat Script (Crisp, JivoChat, WhatsApp, etc.)
-      if (settings.landing_chat_script) {
-        const containerId = 'landing-chat-container';
-        let container = document.getElementById(containerId);
-        if (!container) {
-          container = document.createElement('div');
-          container.id = containerId;
-          document.body.appendChild(container);
-
-          try {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(settings.landing_chat_script, 'text/html');
-            const elements = Array.from(doc.body.childNodes);
-            elements.forEach((el) => {
-              if (el.nodeName === 'SCRIPT') {
-                const s = document.createElement('script');
-                Array.from((el as HTMLScriptElement).attributes).forEach((attr) =>
-                  s.setAttribute(attr.name, attr.value)
-                );
-                s.innerHTML = (el as HTMLScriptElement).innerHTML;
-                container?.appendChild(s);
-              } else {
-                container?.appendChild(el.cloneNode(true));
-              }
-            });
-          } catch (e) {
-            console.error('SystemSettingsContext: Failed to parse and inject chat script', e);
-          }
-        }
       }
     }
   }, [settings, loading, isAuthenticated]);

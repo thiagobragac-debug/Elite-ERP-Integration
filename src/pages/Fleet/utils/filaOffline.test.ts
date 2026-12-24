@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   classificarErro,
+  codigoDaRegra,
   criarFilaOffline,
-  deveGuardarNaFila,
+  EVENTO_FILA,
   ehChaveDuplicada,
   processarFila,
 } from './filaOffline';
@@ -20,6 +21,15 @@ describe('fila offline', () => {
     fila.remover('t1', 'a');
     expect(fila.ler('t1')).toEqual([]);
     expect(fila.ler('t2')).toHaveLength(1);
+  });
+
+  it('sem espaço no aparelho lança erro, em vez de a tela dizer que guardou', () => {
+    const cheio = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const fila = criarFilaOffline<{ id: string }>('teste');
+    expect(() => fila.enfileirar('t1', { id: 'a' })).toThrow(/NÃO foi guardado/);
+    cheio.mockRestore();
   });
 
   it('o mesmo id não duplica na fila', () => {
@@ -75,15 +85,20 @@ describe('fila offline — PCT-28 (FRO-09): nada é descartado sozinho', () => {
     );
     expect(classificarErro({ status: 503, message: 'x' }).tipo).toBe('TEMPORARIO');
     expect(classificarErro({ status: 429, message: 'x' }).tipo).toBe('TEMPORARIO');
-    expect(classificarErro({ code: '42501', message: 'permission denied' }).tipo).toBe(
-      'TEMPORARIO'
-    );
+    // permissão e erro desconhecido são só deste registro: não seguram os de trás
+    expect(classificarErro({ code: '42501', message: 'permission denied' }).tipo).toBe('DO_ITEM');
     expect(classificarErro({ code: 'P0001', message: 'Saldo insuficiente' }).tipo).toBe('RECUSADO');
     expect(classificarErro({ code: '23503', message: 'fk' }).tipo).toBe('RECUSADO');
     expect(classificarErro({ code: '22023', message: 'regra' }).tipo).toBe('RECUSADO');
     expect(classificarErro(new TypeError('Failed to fetch')).tipo).toBe('REDE');
     // erro que não conhecemos: nunca descarta
-    expect(classificarErro({ code: 'XX999', message: 'estranho' }).tipo).toBe('TEMPORARIO');
+    expect(classificarErro({ code: 'XX999', message: 'estranho' }).tipo).toBe('DO_ITEM');
+    expect(classificarErro({ status: 500, code: '57014', message: 'timeout' }).tipo).toBe(
+      'DO_ITEM'
+    );
+    expect(classificarErro({ status: 500, message: 'fora' }).tipo).toBe('TEMPORARIO');
+    // o supabase-js devolve status 0 quando a resposta não chegou
+    expect(classificarErro({ status: 0, message: 'x' }).tipo).toBe('REDE');
   });
 
   it('sessão vencida: os itens continuam na fila e o laço para', async () => {
@@ -139,11 +154,73 @@ describe('fila offline — PCT-28 (FRO-09): nada é descartado sozinho', () => {
     expect(fila.ler('t1')).toEqual([]);
   });
 
-  it('deveGuardarNaFila: rede, sessão e servidor fora; regra e permissão aparecem na tela', () => {
-    expect(deveGuardarNaFila(new TypeError('Failed to fetch'))).toBe(true);
-    expect(deveGuardarNaFila({ status: 401, message: 'JWT expired' })).toBe(true);
-    expect(deveGuardarNaFila({ status: 502, message: 'bad gateway' })).toBe(true);
-    expect(deveGuardarNaFila({ code: 'P0001', message: 'Saldo insuficiente' })).toBe(false);
-    expect(deveGuardarNaFila({ code: '42501', message: 'permission denied' })).toBe(false);
+  it('tela aberta e envio automático juntos: cada registro vai uma vez só', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const enviar = vi.fn(async () => {
+      await Promise.resolve();
+    });
+    const [r1, r2] = await Promise.all([
+      processarFila({ fila, tenantId: 't1', enviar }),
+      processarFila({ fila, tenantId: 't1', enviar }),
+    ]);
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(r1.enviados + r2.enviados).toBe(2);
+  });
+
+  it('registro descartado enquanto outro sobe não é enviado', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const enviar = vi.fn(async () => {
+      fila.remover('t1', 'b');
+    });
+    await processarFila({ fila, tenantId: 't1', enviar });
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
+
+  it('recusa por regra guarda o código, para a tela pedir a confirmação certa', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    const enviar = vi.fn().mockRejectedValue({
+      code: '22023',
+      message: 'LEITURA_SUSPEITA: a leitura está 41.930 h acima',
+    });
+    await processarFila({ fila, tenantId: 't1', enviar });
+    expect(fila.ler('t1')[0]).toMatchObject({
+      situacao: 'RECUSADO',
+      regra: 'LEITURA_SUSPEITA',
+      ultimoErro: 'a leitura está 41.930 h acima',
+    });
+    expect(codigoDaRegra('Saldo insuficiente: falta')).toBeNull();
+  });
+
+  it('toda mudança na fila avisa as telas abertas', () => {
+    const ouvir = vi.fn();
+    window.addEventListener(EVENTO_FILA, ouvir);
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.remover('t1', 'a');
+    window.removeEventListener(EVENTO_FILA, ouvir);
+    expect(ouvir).toHaveBeenCalledTimes(2);
+  });
+
+  it('um registro sem permissão não segura os que vêm atrás', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const r = await processarFila({
+      fila,
+      tenantId: 't1',
+      enviar: async (reg) => {
+        if (reg.id === 'a') {
+          throw Object.assign(new Error('permission denied'), { code: '42501' });
+        }
+      },
+    });
+    expect(r).toMatchObject({ enviados: 1, parou: false });
+    expect(fila.ler('t1')).toMatchObject([{ id: 'a', situacao: 'PENDENTE' }]);
+    expect(fila.ler('t1')[0].ultimoErro).toMatch(/sem permissão/);
   });
 });

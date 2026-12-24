@@ -5,9 +5,10 @@
  * As consultas do carrinho e da pesagem são as mesmas das telas (carrinhoCampo.ts, pesagemCampo.ts).
  */
 import { supabase } from './supabase';
-import { fetchAllRows } from '../utils/supabasePaging';
+import { lerTudo, fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import { listasFrotaCampo } from './listasFrotaCampo';
 import { chaveCochoDia } from './cochoOffline';
 import { hojeBrasilia } from '../utils/date';
 import {
@@ -247,11 +248,15 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       supabase.from('profiles').select('id, full_name').eq('tenant_id', t)
     ),
     await baixar(ab, 'Fornecedores', chaveListaCampo('abastecimento_fornecedores', t), () =>
-      supabase
-        .from('parceiros')
-        .select('id, nome, fantasia, contato')
-        .eq('tenant_id', t)
-        .eq('is_supplier', true)
+      lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, contato')
+          .eq('tenant_id', t)
+          .eq('is_supplier', true)
+          .order('nome')
+          .order('id')
+      )
     )
   );
 
@@ -283,6 +288,39 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       quantidade: 0,
       erro: String((e as Error)?.message ?? e),
     });
+  }
+
+  // 3c) Frota no campo: abastecer, apontar uso, avisar defeito e checklist (FRO-03)
+  const fr = 'Frota no campo';
+  const escopoFrota = isGlobalMode ? 'global' : farmId;
+  const L = listasFrotaCampo;
+  out.push(
+    await baixar(fr, 'Máquinas', L.maquinas.chave(t, escopoFrota), () =>
+      L.maquinas.buscar(t, applyFarmFilter)
+    ),
+    await baixar(fr, 'Lotes', L.lotes.chave(t, escopoFrota), () =>
+      L.lotes.buscar(t, applyFarmFilter)
+    ),
+    await baixar(fr, 'Pastos', L.pastos.chave(t, escopoFrota), () =>
+      L.pastos.buscar(t, applyFarmFilter)
+    ),
+    await baixar(fr, 'Operadores', L.operadores.chave(t), () => L.operadores.buscar(t)),
+    await baixar(fr, 'Modelos de checklist', L.checklistModelos.chave(t), () =>
+      L.checklistModelos.buscar(t)
+    ),
+    await baixar(fr, 'Tanques', L.tanques.chave(t, farmId), () =>
+      L.tanques.buscar(t, applyFarmFilter)
+    )
+  );
+  const tanques = (await cacheGet<{ id: string; nome: string }[]>(L.tanques.chave(t, farmId)))
+    ?.data;
+  for (const tq of tanques ?? []) {
+    out.push(
+      // eslint-disable-next-line no-await-in-loop
+      await baixar(fr, `Combustível · ${tq.nome}`, L.combustiveis.chave(t, tq.id), () =>
+        L.combustiveis.buscar(t, tq.id)
+      )
+    );
   }
 
   // Nascimento: fazenda e raça são obrigatórias no cadastro do animal
@@ -329,7 +367,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
           supabase
             .from('animais')
             .select(
-              'id, brinco, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, categoria, sexo, peso_atual'
+              'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, categoria, sexo, situacao_reprodutiva, peso_atual'
             )
             .eq('tenant_id', t)
             .in('status', ['ATIVO', 'QUARENTENA'])

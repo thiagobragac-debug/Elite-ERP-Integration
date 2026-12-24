@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 export const useSaaSAdminLeads = () => {
+  const queryClient = useQueryClient();
   const [leadsList, setLeadsList] = useState<any[]>([]);
   const [leadsLoading, setLeadsLoading] = useState(true);
 
@@ -14,8 +16,12 @@ export const useSaaSAdminLeads = () => {
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       setLeadsList(data || []);
+      // contador de pendentes do menu
+      void queryClient.invalidateQueries({ queryKey: ['saas-leads-pendentes'] });
     } catch (err) {
       console.error('Erro ao buscar Leads:', err);
     } finally {
@@ -30,7 +36,9 @@ export const useSaaSAdminLeads = () => {
         .update({ status: newStatus })
         .eq('id', leadId);
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       toast.success('Status do lead atualizado!');
       await fetchLeads();
     } catch (err: any) {
@@ -42,7 +50,9 @@ export const useSaaSAdminLeads = () => {
     try {
       const { error } = await supabase.from('saas_leads').delete().eq('id', leadId);
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       toast.success('Lead removido com sucesso!');
       await fetchLeads();
     } catch (err: any) {

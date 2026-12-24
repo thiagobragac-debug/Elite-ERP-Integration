@@ -9,7 +9,15 @@ import toast from 'react-hot-toast';
 
 const TOAST_ID = 'pwa-update';
 
-export async function initPwaUpdate(): Promise<void> {
+let registro: Promise<void> | null = null;
+
+/** Pode ser chamada mais de uma vez (na abertura e no login): só registra uma. */
+export function initPwaUpdate(): Promise<void> {
+  registro ??= registrar();
+  return registro;
+}
+
+async function registrar(): Promise<void> {
   // O service worker só existe no build de produção (devOptions.enabled = false).
   if (!import.meta.env.PROD || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
     return;

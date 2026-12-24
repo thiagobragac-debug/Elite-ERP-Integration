@@ -318,8 +318,6 @@ export const LCDPRTerceiros: React.FC<Props> = ({
                       fontSize: 11,
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
                     }}
                   >
                     {h}

@@ -140,7 +140,7 @@ export const CompanyFilterModal: React.FC<CompanyFilterModalProps> = ({
                   }}
                   onClick={() => setFilters({ ...filters, type: t })}
                 >
-                  <span className="uppercase">{t === 'all' ? 'Todos os Tipos' : t}</span>
+                  <span className="">{t === 'all' ? 'Todos os Tipos' : t}</span>
                   {filters.type === t && <Check size={14} />}
                 </button>
               ))}
@@ -216,7 +216,7 @@ export const CompanyFilterModal: React.FC<CompanyFilterModalProps> = ({
                 <div style={{ color: '#10b981' }}>
                   <ShieldCheck size={18} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Dados Validados
                 </span>
               </div>
@@ -242,14 +242,14 @@ export const CompanyFilterModal: React.FC<CompanyFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#10a34a' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

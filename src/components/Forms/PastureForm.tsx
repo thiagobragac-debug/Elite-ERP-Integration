@@ -1,5 +1,8 @@
+import { decimal, quantia } from '../../utils/format';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { z } from 'zod';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -27,7 +30,10 @@ import {
   GitBranch,
   Clock,
 } from 'lucide-react';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
+import { avisosDoPasto } from '../../utils/limitesZootecnicos';
+import { confirmar } from '../../lib/dialogos';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { DateInput } from '../../components/Form/DateInput';
@@ -58,6 +64,7 @@ import {
   pressaoNivel,
   diasDesdeData,
 } from '../../constants/livestock';
+import { numeroDoTexto, textoDeNumero } from '../../utils/numeroDoTexto';
 
 // ---------------------------------------------------------------------------
 // Regex de validação de coordenadas  Ex: -15.7801, -47.9292
@@ -82,6 +89,8 @@ interface PastureFormProps {
   actionId?: number;
 }
 
+const NAO_AVALIADO = { value: '', label: 'Não avaliado' };
+
 export const PastureForm: React.FC<PastureFormProps> = ({
   isOpen,
   onClose,
@@ -99,16 +108,17 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     tipo_capim: '',
     status: PASTURE_STATUS.GRAZING as string,
     data_ultima_fertilizacao: '',
-    topografia: 'Plano',
-    tipo_solo: 'Latossolo',
-    agua: 'Natural (Rios/Nascentes)',
+    // ninguém avaliou ainda: gravar "Bom" ou "Latossolo" sozinho virava informação falsa (V-16)
+    topografia: '',
+    tipo_solo: '',
+    agua: '',
     observacoes: '',
     // A fazenda ativa já vem selecionada: faz parte do estado inicial, senão só
     // abrir o formulário já contaria como "rascunho" digitado.
     fazenda_id: activeFarmId || '',
-    estado_cerca: 'Bom',
-    sombreamento: 'Natural (Árvores)',
-    plantas_daninhas: 'Baixa Infestação',
+    estado_cerca: '',
+    sombreamento: '',
+    plantas_daninhas: '',
     sistema_pastejo: 'Contínuo',
     coordenadas: '',
     // Campos condicionais — Rotacionado
@@ -176,6 +186,13 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     }));
   }, [isOpen, activeFarmId, initialData]);
 
+  useFazendaPadrao({
+    ativo: isOpen && !initialData,
+    fazendas: farms,
+    aplicar: (id) =>
+      setFormData((p: typeof INITIAL_FORM) => (p.fazenda_id ? p : { ...p, fazenda_id: id })),
+  });
+
   // ── Preencher form no modo edição ────────────────────────────────────────
   useEffect(() => {
     if (!isOpen || !initialData) {
@@ -183,19 +200,19 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     }
     setFormData({
       nome: initialData.nome || '',
-      area: initialData.area ? initialData.area.toString().replace(/[^\d.-]/g, '') : '',
+      area: initialData.area ? textoDeNumero(initialData.area) : '',
       capacidade_ua: initialData.capacidade_ua?.toString() || String(CAPACIDADE_UA_HA_PADRAO),
       tipo_capim: initialData.tipo_capim || '',
       status: initialData.status || PASTURE_STATUS.GRAZING,
       data_ultima_fertilizacao: initialData.data_ultima_fertilizacao || '',
-      topografia: initialData.topografia || 'Plano',
-      tipo_solo: initialData.tipo_solo || 'Latossolo',
-      agua: initialData.agua || 'Natural (Rios/Nascentes)',
+      topografia: initialData.topografia || '',
+      tipo_solo: initialData.tipo_solo || '',
+      agua: initialData.agua || '',
       observacoes: initialData.observacoes || '',
       fazenda_id: initialData.fazenda_id || '',
-      estado_cerca: initialData.estado_cerca || 'Bom',
-      sombreamento: initialData.sombreamento || 'Natural (Árvores)',
-      plantas_daninhas: initialData.plantas_daninhas || 'Baixa Infestação',
+      estado_cerca: initialData.estado_cerca || '',
+      sombreamento: initialData.sombreamento || '',
+      plantas_daninhas: initialData.plantas_daninhas || '',
       sistema_pastejo: initialData.sistema_pastejo || 'Contínuo',
       coordenadas: initialData.coordenadas || '',
       num_piquetes: initialData.num_piquetes?.toString() || '',
@@ -261,7 +278,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       area: formData.area ? formData.area : ha.toFixed(2),
     });
     toast.success(
-      `Polígono importado: ${pontos.length} pontos, ${ha.toFixed(2)} ha.${
+      `Polígono importado: ${pontos.length} pontos, ${decimal(ha, 2)} ha.${
         formData.area ? ' A área informada foi mantida.' : ' Área preenchida pelo polígono.'
       }`
     );
@@ -304,7 +321,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     if (!initialData?.lotacao || !totalCapacity) {
       return null;
     }
-    const lotacaoNum = parseFloat((initialData.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+    const lotacaoNum = numeroDoTexto(initialData.lotacao);
     const cap = parseFloat(totalCapacity);
     if (isNaN(lotacaoNum) || cap <= 0) {
       return null;
@@ -449,6 +466,61 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       // checagem de duplicidade é auxiliar: se a consulta falhar, o servidor segue valendo
     }
 
+    // Área acima da fazenda e lotação fora do comum: mostra os números e pede confirmação.
+    const mudouArea =
+      !initialData ||
+      Number(formData.area) !== Number(initialData.area) ||
+      formData.fazenda_id !== (initialData.fazenda_id || '');
+    const mudouCapacidade =
+      !initialData || Number(formData.capacidade_ua) !== Number(initialData.capacidade_ua);
+    if (mudouArea || mudouCapacidade) {
+      const fazendaId = formData.fazenda_id || activeFarmId || '';
+      let areaOutros = 0;
+      let fazenda = null;
+      if (mudouArea && fazendaId) {
+        const [resFazenda, resPastos] = await Promise.all([
+          supabase
+            .from('fazendas')
+            .select('nome, area_util, area_total')
+            .eq('tenant_id', activeTenantId)
+            .eq('id', fazendaId)
+            .maybeSingle(),
+          supabase
+            .from('pastos')
+            .select('id, area')
+            .eq('tenant_id', activeTenantId)
+            .eq('fazenda_id', fazendaId)
+            .is('deleted_at', null),
+        ]);
+        if (resFazenda.error || resPastos.error) {
+          toast(
+            'Não foi possível conferir a área da fazenda agora. O pasto será salvo assim mesmo.'
+          );
+        } else {
+          fazenda = resFazenda.data;
+          areaOutros = (resPastos.data || [])
+            .filter((p: any) => p.id !== initialData?.id)
+            .reduce((s: number, p: any) => s + (Number(p.area) || 0), 0);
+        }
+      }
+      const avisos = avisosDoPasto({
+        area: Number(formData.area),
+        capacidadeUaHa: mudouCapacidade ? Number(formData.capacidade_ua) : 0,
+        areaOutros,
+        fazenda,
+      });
+      if (
+        avisos.length > 0 &&
+        !(await confirmar(avisos.join('\n\n'), {
+          confirmText: 'Salvar mesmo assim',
+          cancelText: 'Corrigir',
+          variant: 'warning',
+        }))
+      ) {
+        return;
+      }
+    }
+
     // O que aparece na tela é o que grava: o descanso calculado vale quando o
     // campo foi deixado em branco, e campos de outro sistema de pastejo não vazam.
     const payload = {
@@ -574,12 +646,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               <Maximize size={14} /> Área (ha){' '}
               <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
             </label>
-            <input
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              type="number"
-              step="0.01"
-              min="0.01"
-              placeholder="0.00"
+              placeholder="0,00"
               value={formData.area}
               onChange={(e) => setFormData({ ...formData, area: e.target.value })}
               required
@@ -615,14 +685,13 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     fontWeight: 700,
                   }}
                 >
-                  Suporta {totalCapacity} UA
+                  Suporta {decimal(totalCapacity, 1)} UA
                 </span>
               )}
             </label>
-            <input
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              type="number"
-              step="0.1"
               min="0.1"
               placeholder="1.0"
               value={formData.capacidade_ua}
@@ -641,8 +710,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             {capacidadeSugerida !== null &&
               String(capacidadeSugerida) !== formData.capacidade_ua && (
                 <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-                  Referência para {formData.tipo_capim}: {capacidadeSugerida} UA/ha nas águas (≈{' '}
-                  {(capacidadeSugerida * FATOR_CAPACIDADE_SECA).toFixed(1)} na seca).{' '}
+                  Referência para {formData.tipo_capim}: {quantia(capacidadeSugerida)} UA/ha nas
+                  águas (≈ {decimal(capacidadeSugerida * FATOR_CAPACIDADE_SECA, 1)} na seca).{' '}
                   <button
                     type="button"
                     onClick={() =>
@@ -723,7 +792,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             {formData.poligono && (
               <p style={{ margin: '4px 0 0', fontSize: 11, color: '#10b981' }}>
                 <CheckCircle size={12} /> Polígono com {formData.poligono.length} pontos ({' '}
-                {areaHectares(formData.poligono).toFixed(2)} ha){' '}
+                {decimal(areaHectares(formData.poligono), 2)} ha){' '}
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, poligono: null })}
@@ -762,24 +831,20 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           {/* Custos */}
           <div className="tauze-field-group">
             <label className="tauze-label">Custo de Formação (R$/ha)</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
-              placeholder="0.00"
+              placeholder="0,00"
               value={formData.custo_formacao_ha}
               onChange={(e) => setFormData({ ...formData, custo_formacao_ha: e.target.value })}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Custo de Manutenção (R$/ha/ano)</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
-              placeholder="0.00"
+              placeholder="0,00"
               value={formData.custo_manutencao_ha_ano}
               onChange={(e) =>
                 setFormData({ ...formData, custo_manutencao_ha_ano: e.target.value })
@@ -797,11 +862,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Altura de entrada do gado (cm)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.5"
               placeholder={alturaRef ? `Referência: ${alturaRef.entrada}` : ''}
               value={formData.altura_entrada_cm}
               onChange={(e) => setFormData({ ...formData, altura_entrada_cm: e.target.value })}
@@ -809,11 +872,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Altura de saída do gado (cm)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.5"
               placeholder={alturaRef ? `Referência: ${alturaRef.saida}` : ''}
               value={formData.altura_saida_cm}
               onChange={(e) => setFormData({ ...formData, altura_saida_cm: e.target.value })}
@@ -821,9 +882,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Prazo de ocupação (dias)</label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="0"
               value={formData.dias_ocupacao_alvo}
               onChange={(e) => setFormData({ ...formData, dias_ocupacao_alvo: e.target.value })}
@@ -831,9 +892,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Descanso desejado (dias)</label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="0"
               value={formData.dias_descanso_alvo}
               onChange={(e) => setFormData({ ...formData, dias_descanso_alvo: e.target.value })}
@@ -841,9 +902,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Re-adubar a cada (dias)</label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="7"
               max="1095"
               placeholder="Em branco = sem alerta"
@@ -934,9 +995,13 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               >
                 <XCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                 <span>
-                  <strong>Carência Ativa ({daysSinceFertilization} dias).</strong> Animais{' '}
-                  <u>não devem ser inseridos</u> nesta área. Aguardar{' '}
-                  {carenciaAdubacaoDias - daysSinceFertilization!} dia(s).
+                  <strong>
+                    Carência Ativa ({quantos(daysSinceFertilization, 'dia', 'dias')}).
+                  </strong>{' '}
+                  Animais <u>não devem ser inseridos</u>
+                  {concordar(
+                    ` nesta área. Aguardar ${carenciaAdubacaoDias - daysSinceFertilization!} dia(s).`
+                  )}
                 </span>
               </div>
             )}
@@ -958,8 +1023,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               >
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                 <span>
-                  <strong>Verifique laudos ({daysSinceFertilization} dias).</strong> Verifique
-                  análises antes do retorno ao pastejo.
+                  <strong>
+                    Verifique laudos ({quantos(daysSinceFertilization, 'dia', 'dias')}).
+                  </strong>{' '}
+                  Verifique análises antes do retorno ao pastejo.
                 </span>
               </div>
             )}
@@ -972,11 +1039,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 <label className="tauze-label">
                   <RotateCcw size={14} /> Nº de Piquetes
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="2"
-                  step="1"
                   placeholder="Ex: 8"
                   value={formData.num_piquetes}
                   onChange={(e) => setFormData({ ...formData, num_piquetes: e.target.value })}
@@ -1000,7 +1066,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     }
                     setFormData({ ...formData, num_piquetes: String(s.piquetes) });
                     toast.success(
-                      `${s.piquetes} piquetes${s.areaPorPiqueteHa ? ` de ${s.areaPorPiqueteHa} ha` : ''} dão ${s.descansoReal} dias de descanso.`
+                      `${quantos(s.piquetes, 'piquete', 'piquetes')}${s.areaPorPiqueteHa ? ` de ${quantia(s.areaPorPiqueteHa)} ha` : ''} dão ${quantos(s.descansoReal, 'dia', 'dias')} de descanso.`
                     );
                   }}
                 >
@@ -1012,11 +1078,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 <label className="tauze-label">
                   <Clock size={14} /> Dias de Ocupação / Piquete
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
-                  step="1"
                   placeholder="Ex: 3"
                   value={formData.dias_ocupacao}
                   onChange={(e) => setFormData({ ...formData, dias_ocupacao: e.target.value })}
@@ -1042,15 +1107,14 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      Calc: {periodoDescansoCalculado} dias
+                      Calc: {quantos(periodoDescansoCalculado, 'dia', 'dias')}
                     </span>
                   )}
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
-                  step="1"
                   placeholder={
                     periodoDescansoCalculado ? `${periodoDescansoCalculado} (calculado)` : 'Ex: 21'
                   }
@@ -1087,7 +1151,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 />
                 <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
                   {calendarioPreview
-                    ? `Hoje: piquete ${calendarioPreview.piqueteAtual} de ${calendarioPreview.totalPiquetes}; troca em ${calendarioPreview.diasParaTroca} dia(s).`
+                    ? concordar(
+                        `Hoje: piquete ${calendarioPreview.piqueteAtual} de ${calendarioPreview.totalPiquetes}; troca em ${calendarioPreview.diasParaTroca} dia(s).`
+                      )
                     : 'Informe a data em que o gado entrou no piquete 1 para ver o calendário.'}
                 </p>
               </div>
@@ -1205,7 +1271,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             <SearchableSelect
               value={formData.topografia}
               onChange={(val: any) => setFormData({ ...formData, topografia: val })}
-              options={TOPOGRAFIA_OPTIONS}
+              options={[NAO_AVALIADO, ...TOPOGRAFIA_OPTIONS]}
             />
           </div>
 
@@ -1216,7 +1282,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             <SearchableSelect
               value={formData.tipo_solo}
               onChange={(val: any) => setFormData({ ...formData, tipo_solo: val })}
-              options={TIPO_SOLO_OPTIONS}
+              options={[NAO_AVALIADO, ...TIPO_SOLO_OPTIONS]}
             />
           </div>
 
@@ -1227,7 +1293,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             <SearchableSelect
               value={formData.agua}
               onChange={(val: any) => setFormData({ ...formData, agua: val })}
-              options={AGUA_OPTIONS}
+              options={[NAO_AVALIADO, ...AGUA_OPTIONS]}
             />
           </div>
         </div>
@@ -1250,7 +1316,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             <SearchableSelect
               value={formData.estado_cerca}
               onChange={(val: any) => setFormData({ ...formData, estado_cerca: val })}
-              options={ESTADO_CERCA_OPTIONS}
+              options={[NAO_AVALIADO, ...ESTADO_CERCA_OPTIONS]}
             />
           </div>
 
@@ -1261,7 +1327,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             <SearchableSelect
               value={formData.sombreamento}
               onChange={(val: any) => setFormData({ ...formData, sombreamento: val })}
-              options={SOMBREAMENTO_OPTIONS}
+              options={[NAO_AVALIADO, ...SOMBREAMENTO_OPTIONS]}
             />
           </div>
 
@@ -1272,7 +1338,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             <SearchableSelect
               value={formData.plantas_daninhas}
               onChange={(val: any) => setFormData({ ...formData, plantas_daninhas: val })}
-              options={PLANTAS_DANINHAS_OPTIONS}
+              options={[NAO_AVALIADO, ...PLANTAS_DANINHAS_OPTIONS]}
             />
           </div>
 
@@ -1324,8 +1390,6 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 fontSize: 12,
                 fontWeight: 800,
                 color: 'hsl(var(--brand))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
               }}
             >
               Resumo Agronômico
@@ -1357,8 +1421,6 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   fontSize: 10,
                   color: 'hsl(var(--text-muted))',
                   fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
                 }}
               >
                 Capacidade Total
@@ -1371,7 +1433,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   color: 'hsl(142 71% 40%)',
                 }}
               >
-                {totalCapacity} <span style={{ fontSize: 12, fontWeight: 600 }}>UA</span>
+                {decimal(totalCapacity, 1)}{' '}
+                <span style={{ fontSize: 12, fontWeight: 600 }}>UA</span>
               </p>
             </div>
 
@@ -1390,8 +1453,6 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   fontSize: 10,
                   color: 'hsl(var(--text-muted))',
                   fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
                 }}
               >
                 Lotação Máx.
@@ -1404,7 +1465,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   color: 'hsl(var(--brand))',
                 }}
               >
-                {capNum.toFixed(1)} <span style={{ fontSize: 12, fontWeight: 600 }}>UA/ha</span>
+                {decimal(capNum, 1)} <span style={{ fontSize: 12, fontWeight: 600 }}>UA/ha</span>
               </p>
             </div>
 
@@ -1430,8 +1491,6 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     fontSize: 10,
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
                   }}
                 >
                   Pressão de Pastejo
@@ -1477,8 +1536,6 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     fontSize: 10,
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
                   }}
                 >
                   Área Total
@@ -1491,7 +1548,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     color: 'hsl(217 91% 55%)',
                   }}
                 >
-                  {areaNum.toFixed(1)} <span style={{ fontSize: 12, fontWeight: 600 }}>ha</span>
+                  {decimal(areaNum, 1)} <span style={{ fontSize: 12, fontWeight: 600 }}>ha</span>
                 </p>
               </div>
             )}
@@ -1509,7 +1566,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             {areaNum > 0 ? (
               <>
                 {' '}
-                possui <strong>{areaNum.toFixed(2)} hectares</strong>
+                possui <strong>{decimal(areaNum, 2)} hectares</strong>
               </>
             ) : (
               <> ainda não tem a área informada</>
@@ -1523,9 +1580,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             .{' '}
             {areaNum > 0 && capNum > 0 && totalCapacity ? (
               <>
-                Com lotação máxima de {capNum} UA/ha, a área suporta fisicamente até{' '}
+                Com lotação máxima de {quantia(capNum)} UA/ha, a área suporta fisicamente até{' '}
                 <strong style={{ color: 'hsl(142 71% 40%)' }}>
-                  {totalCapacity} Unidades Animais
+                  {decimal(totalCapacity, 1)} Unidades Animais
                 </strong>
                 .{' '}
               </>
@@ -1536,7 +1593,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               </>
             )}
             Status atual:{' '}
-            <strong style={{ textTransform: 'uppercase' }}>
+            <strong>
               {formData.status === PASTURE_STATUS.GRAZING
                 ? 'Em Pastejo'
                 : formData.status === PASTURE_STATUS.RESTING
@@ -1549,7 +1606,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             {isRotacionado && periodoDescansoCalculado && (
               <>
                 {' '}
-                Rotação calculada: <strong>{periodoDescansoCalculado} dias de descanso</strong> por
+                Rotação calculada:{' '}
+                <strong>{quantos(periodoDescansoCalculado, 'dia', 'dias')} de descanso</strong> por
                 piquete.
               </>
             )}

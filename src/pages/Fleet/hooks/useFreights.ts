@@ -1,3 +1,4 @@
+import { lerTudo } from '../../../utils/supabasePaging';
 import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -67,6 +68,7 @@ export interface Frete {
   maquina_nome: string | null;
   uso: number | null;
   operador: string | null;
+  horas_operador?: number | null;
   transportadora_id: string | null;
   transportadora_nome: string | null;
   valor_terceiro: number;
@@ -103,6 +105,8 @@ export interface DadosFrete {
   maquina_id?: string | null;
   uso?: number | null;
   operador?: string | null;
+  /** caminhão de km: horas do motorista, para somar a mão de obra */
+  horas_operador?: number | null;
   transportadora_id?: string | null;
   valor_terceiro?: number;
   vencimento_pagar?: string | null;
@@ -208,11 +212,14 @@ export const useFreights = () => {
         .eq('tenant_id', activeTenantId)
         .order('nome');
       l = applyFarmFilter(l);
-      const p = supabase
-        .from('parceiros')
-        .select('id, nome, fantasia, is_supplier, is_customer, status')
-        .eq('tenant_id', activeTenantId)
-        .order('nome');
+      const p = lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, is_supplier, is_customer, status')
+          .eq('tenant_id', activeTenantId)
+          .order('nome')
+          .order('id')
+      );
       const corte = hojeMaisDiasBrasilia(-180);
       let c = supabase
         .from('lotes_compra')

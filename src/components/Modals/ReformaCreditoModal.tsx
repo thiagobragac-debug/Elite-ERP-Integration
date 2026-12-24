@@ -246,7 +246,7 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 style={{ width: '100%', display: 'block' }}
               />
             </label>
-            <button type="button" className="btn-primary" onClick={salvar}>
+            <button type="button" className="primary-btn" onClick={salvar}>
               Salvar parâmetro
             </button>
           </div>
@@ -280,7 +280,11 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <td style={celula}>{p.observacao || ''}</td>
                 <td style={celula}>
                   {podeExcluir && (
-                    <button type="button" className="btn-secondary" onClick={() => remover(p.id)}>
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      onClick={() => remover(p.id)}
+                    >
                       Remover
                     </button>
                   )}
@@ -344,7 +348,7 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </table>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-          <button type="button" className="btn-secondary" onClick={onClose}>
+          <button type="button" className="glass-btn secondary" onClick={onClose}>
             Fechar
           </button>
         </div>

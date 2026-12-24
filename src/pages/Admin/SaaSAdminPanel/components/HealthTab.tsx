@@ -73,7 +73,7 @@ export const HealthTab: React.FC<HealthTabProps> = ({ remediationStates, handleT
         <div style={{ display: 'flex', gap: 8 }}>
           <button
             type="button"
-            className="tauze-btn"
+            className="glass-btn secondary"
             onClick={() => void carregar()}
             disabled={carregando}
           >
@@ -82,7 +82,7 @@ export const HealthTab: React.FC<HealthTabProps> = ({ remediationStates, handleT
           {handleTestGateways && (
             <button
               type="button"
-              className="tauze-btn"
+              className="glass-btn secondary"
               onClick={handleTestGateways}
               disabled={testando}
             >

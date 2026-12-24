@@ -3,6 +3,7 @@
  * Handles batch liquidation and history modals
  */
 
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Check } from 'lucide-react';
@@ -47,7 +48,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         type="payable"
         title={selectedBill ? 'Pagar título' : 'Pagar em lote'}
         subtitle={
-          selectedBill ? selectedBill.descricao : `${selectedItems.length} títulos selecionados.`
+          selectedBill
+            ? selectedBill.descricao
+            : `${quantos(selectedItems.length, 'título selecionado', 'títulos selecionados')}.`
         }
       />
 
@@ -74,11 +77,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
             <div className="batch-actions">
               <button className="batch-btn secondary" onClick={onClearSelection}>
-                CANCELAR
+                Cancelar
               </button>
               <button className="batch-btn success" onClick={onOpenBatchModal}>
                 <Check size={18} />
-                LIQUIDAR EM LOTE
+                Liquidar em lote
               </button>
             </div>
           </motion.div>

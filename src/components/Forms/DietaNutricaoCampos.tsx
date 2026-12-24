@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { cronogramaAdaptacao, type NutricaoDieta } from '../../utils/dietaNutricao';
+import { CampoNumero } from '../Form/CampoNumero';
 
 export type NutricaoForm = Record<
   'categoria' | 'peso_kg' | 'gmd_alvo' | 'fdn_pct_ms' | 'volumoso_pct_ms' | 'ureia_pct_ms',
@@ -123,9 +124,9 @@ export const DietaNutricaoCampos: React.FC<Props> = ({ valor, onChange, dietaId,
                 </option>
               ))}
           </select>
-          <input
+          <CampoNumero
+            casas={0}
             className="tauze-input"
-            type="number"
             min="1"
             placeholder="Dias"
             aria-label={`Dias do passo ${i + 1}`}

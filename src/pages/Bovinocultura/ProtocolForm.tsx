@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   FlaskConical,
@@ -23,7 +24,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
@@ -31,6 +32,7 @@ import { TemplateForm } from './TemplateForm';
 import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
 import { hojeBrasilia, somarDiasData } from '../../utils/date';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 interface Template {
@@ -222,13 +224,15 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
     queryKey: ['protocolo_form_produtos', activeTenantId],
     enabled: !!activeTenantId && isOpen && step === 4,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId!)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(1000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId!)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -436,7 +440,9 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
       const total = selectedAnimais.length * etapas.length;
       toast.success(
         `✅ Protocolo "${config.nome}" iniciado com sucesso!${
-          total > 0 ? ` ${total} evento(s) pendente(s) gerado(s) em Reprodução e Sanidade.` : ''
+          total > 0
+            ? concordar(` ${total} evento(s) pendente(s) gerado(s) em Reprodução e Sanidade.`)
+            : ''
         }`
       );
       onClose();
@@ -618,7 +624,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
             disabled={step === 1}
             onClick={() => setStep((s) => s - 1)}
           >
-            <ChevronLeft size={18} /> ANTERIOR
+            <ChevronLeft size={18} /> Anterior
           </button>
           <span style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
             Etapa {step} de {STEPS.length}
@@ -643,7 +649,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                 'Salvando...'
               ) : (
                 <>
-                  <FlaskConical size={18} /> INICIAR PROTOCOLO
+                  <FlaskConical size={18} /> Iniciar protocolo
                 </>
               )}
             </button>
@@ -775,9 +781,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
                             marginBottom: '8px',
-                            textTransform: 'uppercase',
                             fontSize: '11px',
-                            letterSpacing: '0.08em',
                           }}
                         >
                           {grupo}
@@ -1078,7 +1082,12 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                           color: 'hsl(142 71% 38%)',
                         }}
                       >
-                        ✓ {selectedAnimais.length} animais selecionados
+                        ✓{' '}
+                        {quantos(
+                          selectedAnimais.length,
+                          'animal selecionado',
+                          'animais selecionados'
+                        )}
                       </div>
                     )}
                     <div
@@ -1279,8 +1288,6 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                             fontSize: '11px',
                             marginBottom: '10px',
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.07em',
                           }}
                         >
                           Animais Selecionados ({selectedAnimais.length})
@@ -1429,8 +1436,8 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                   >
                                     D+
                                   </span>
-                                  <input
-                                    type="number"
+                                  <CampoNumero
+                                    casas={0}
                                     className="form-input"
                                     style={{ width: '56px', textAlign: 'center' }}
                                     value={e.dia_relativo}
@@ -1613,8 +1620,6 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                           fontSize: '11px',
                                           fontWeight: 800,
                                           color: 'hsl(258 90% 66%)',
-                                          textTransform: 'uppercase',
-                                          letterSpacing: '0.06em',
                                         }}
                                       >
                                         Insumos Fármacos
@@ -1681,8 +1686,6 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                           fontSize: '10px',
                                           fontWeight: 700,
                                           color: 'hsl(var(--text-muted))',
-                                          textTransform: 'uppercase',
-                                          letterSpacing: '0.06em',
                                         }}
                                       >
                                         <span>Produto / Fármaco</span>
@@ -1830,8 +1833,14 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                       {[
                         { label: 'Data D0', value: config.data_inicio },
                         { label: 'Técnico', value: config.tecnico_resp || 'Não informado' },
-                        { label: 'Animais', value: `${selectedAnimais.length} matrizes` },
-                        { label: 'Etapas', value: `${etapas.length} etapas programadas` },
+                        {
+                          label: 'Animais',
+                          value: quantos(selectedAnimais.length, 'matriz', 'matrizes'),
+                        },
+                        {
+                          label: 'Etapas',
+                          value: quantos(etapas.length, 'etapa programada', 'etapas programadas'),
+                        },
                         {
                           label: 'Última etapa',
                           value:

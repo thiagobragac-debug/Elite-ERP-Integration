@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -233,7 +234,7 @@ export const CompanyManagement: React.FC = () => {
         },
         {
           label: 'Governança Fiscal',
-          value: isTemplate ? 'TEMPLATE MASTER' : matrizCount > 0 ? 'MATRIZ ATIVA' : 'PENDENTE',
+          value: isTemplate ? 'Template master' : matrizCount > 0 ? 'Matriz ativa' : 'PENDENTE',
           icon: ShieldCheck,
           color: isTemplate ? '#10b981' : matrizCount > 0 ? '#10b981' : '#ef4444',
           progress: isTemplate ? 100 : matrizCount > 0 ? 100 : 0,
@@ -648,7 +649,7 @@ export const CompanyManagement: React.FC = () => {
       accessor: (item: any) => (
         <div className="table-cell-title">
           <span className="main-text">{item.razao_social || item.nome}</span>
-          <div className="sub-meta uppercase font-bold text-[10px] tracking-wider">
+          <div className="sub-meta font-bold text-[10px]">
             CNPJ: {item.cnpj || item.documento || '---'}
           </div>
         </div>
@@ -713,7 +714,7 @@ export const CompanyManagement: React.FC = () => {
       accessor: (item: any) => (
         <div className="table-cell-title">
           <span className="main-text">{item.nome}</span>
-          <div className="sub-meta uppercase font-bold text-[10px] tracking-wider">
+          <div className="sub-meta font-bold text-[10px]">
             {item.localizacao || 'Sem localização'}
           </div>
         </div>
@@ -738,7 +739,7 @@ export const CompanyManagement: React.FC = () => {
           style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}
         >
           <Layout size={14} style={{ color: 'hsl(var(--brand))' }} />
-          <span>{item.area_total || 0} ha</span>
+          <span>{quantia(item.area_total)} ha</span>
         </div>
       ),
     },
@@ -814,7 +815,7 @@ export const CompanyManagement: React.FC = () => {
             }
           >
             <Plus size={18} />
-            {activeTab === 'companies' ? 'ADICIONAR EMPRESA' : 'NOVA FAZENDA'}
+            {activeTab === 'companies' ? 'Adicionar empresa' : 'Nova fazenda'}
           </button>
         </div>
       </header>
@@ -964,10 +965,10 @@ export const CompanyManagement: React.FC = () => {
             </div>
             <div className="warning-actions">
               <button className="glass-btn secondary sm" onClick={syncWithTenant}>
-                SINCRONIZAR COM TENANT
+                Sincronizar com a organização
               </button>
               <button className="glass-btn primary sm" onClick={() => setIsCompanyModalOpen(true)}>
-                CRIAR MATRIZ MANUAL
+                Criar matriz manual
               </button>
             </div>
           </motion.div>
@@ -1118,7 +1119,7 @@ export const CompanyManagement: React.FC = () => {
 
                           {/* Featured Metric Panel (Highlighting value/importance) */}
                           <div className="featured-metric-panel">
-                            <div className="metric-label">FAZENDAS VINCULADAS</div>
+                            <div className="metric-label">Fazendas vinculadas</div>
                             <div className="metric-value">
                               {farmCount} {farmCount === 1 ? 'Fazenda' : 'Fazendas'}
                             </div>
@@ -1127,7 +1128,7 @@ export const CompanyManagement: React.FC = () => {
                           {/* Fiscal compliance bar */}
                           <div className="progress-section">
                             <div className="progress-label-row">
-                              <span>SAÚDE FISCAL & CADASTROS</span>
+                              <span>Saúde fiscal & cadastros</span>
                               <span>{healthPercentage}%</span>
                             </div>
                             <div className="premium-progress-bar">
@@ -1269,7 +1270,7 @@ export const CompanyManagement: React.FC = () => {
                             <h3 className="entity-name" title={f.nome}>
                               {f.nome}
                             </h3>
-                            <span className="status-pill active">PRODUTIVA</span>
+                            <span className="status-pill active">Produtiva</span>
                           </div>
 
                           <div className="entity-sub-info">
@@ -1278,7 +1279,7 @@ export const CompanyManagement: React.FC = () => {
 
                           {/* Featured Area Metric Panel (Premium prominence) */}
                           <div className="featured-metric-panel area-highlight">
-                            <div className="metric-label">ÁREA TOTAL PRODUTIVA</div>
+                            <div className="metric-label">Área total produtiva</div>
                             <div className="metric-value">
                               {totalArea.toLocaleString('pt-BR', {
                                 minimumFractionDigits: 0,
@@ -1291,7 +1292,7 @@ export const CompanyManagement: React.FC = () => {
                           {/* Associated parent company info */}
                           <div className="progress-section">
                             <div className="progress-label-row">
-                              <span>VÍNCULO SOCIETÁRIO</span>
+                              <span>Vínculo societário</span>
                             </div>
                             <div className="parent-link-badge">
                               <Building2 size={12} />
@@ -1614,8 +1615,6 @@ export const CompanyManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
           margin-bottom: 12px;
         }
 
@@ -1636,8 +1635,6 @@ export const CompanyManagement: React.FC = () => {
           font-size: 9px;
           font-weight: 900;
           color: hsl(var(--text-muted));
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
           margin-bottom: 2px;
         }
 

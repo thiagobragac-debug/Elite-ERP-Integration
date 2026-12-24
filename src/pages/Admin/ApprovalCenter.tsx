@@ -81,6 +81,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { mensagemAmigavel } from '../../utils/erros';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 export const ApprovalCenter: React.FC = () => {
   const { page, pageSize, setPage } = useServerPagination(20);
@@ -348,10 +349,11 @@ export const ApprovalCenter: React.FC = () => {
     },
   });
   const [limiteTexto, setLimiteTexto] = useState<string | null>(null);
-  const limiteMostrado = limiteTexto ?? (limiteNota != null ? String(limiteNota) : '');
+  const limiteMostrado =
+    limiteTexto ?? (limiteNota != null ? String(limiteNota).replace('.', ',') : '');
   const salvarLimiteMutation = useMutation({
     mutationFn: async (texto: string) => {
-      const valor = texto.trim() === '' ? null : Number(texto.replace(',', '.'));
+      const valor = texto.trim() === '' ? null : numeroBr(texto);
       if (valor !== null && (!Number.isFinite(valor) || valor < 0)) {
         throw new Error('Informe um valor em reais (ou deixe em branco para não limitar).');
       }
@@ -509,7 +511,7 @@ export const ApprovalCenter: React.FC = () => {
             className="main-text"
             style={{
               fontWeight: 800,
-              color: '#1e293b',
+              color: 'hsl(var(--text-main))',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
@@ -538,7 +540,7 @@ export const ApprovalCenter: React.FC = () => {
       header: 'Solicitante & Data',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.requester}
           </span>
           <span
@@ -547,10 +549,8 @@ export const ApprovalCenter: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              textTransform: 'uppercase',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#94a3b8',
             }}
           >
@@ -609,7 +609,7 @@ export const ApprovalCenter: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Layers size={10} /> ETAPA ATUAL
+                <Layers size={10} /> Etapa atual
               </span>
               <span
                 style={{
@@ -683,7 +683,7 @@ export const ApprovalCenter: React.FC = () => {
       header: 'Módulo / Gatilho',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.module}
           </span>
           <span
@@ -692,10 +692,8 @@ export const ApprovalCenter: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
-              textTransform: 'uppercase',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#94a3b8',
             }}
           >
@@ -753,7 +751,7 @@ export const ApprovalCenter: React.FC = () => {
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Layers size={10} /> NÍVEIS
+                <Layers size={10} /> Níveis
               </span>
               <span style={{ color: '#6366f1' }}>{item.stages}</span>
             </div>
@@ -880,7 +878,7 @@ export const ApprovalCenter: React.FC = () => {
               }}
             >
               <Plus size={18} />
-              <span>NOVA REGRA</span>
+              <span>Nova regra</span>
             </button>
           )}
         </div>
@@ -1018,7 +1016,6 @@ export const ApprovalCenter: React.FC = () => {
                             borderRadius: '6px',
                             fontWeight: 700,
                             fontSize: '11px',
-                            textTransform: 'uppercase',
                           }}
                           title="Aprovar"
                           onClick={() => handleApprove(item)}
@@ -1035,7 +1032,6 @@ export const ApprovalCenter: React.FC = () => {
                             borderRadius: '6px',
                             fontWeight: 700,
                             fontSize: '11px',
-                            textTransform: 'uppercase',
                           }}
                           title="Rejeitar"
                           onClick={() => abrirMotivo(item, 'rejected')}
@@ -1123,7 +1119,7 @@ export const ApprovalCenter: React.FC = () => {
                 </label>
                 <button
                   type="button"
-                  className="btn-primary"
+                  className="primary-btn"
                   disabled={limiteTexto === null || salvarLimiteMutation.isPending}
                   onClick={() => salvarLimiteMutation.mutate(limiteMostrado)}
                 >
@@ -1274,7 +1270,7 @@ export const ApprovalCenter: React.FC = () => {
                           }}
                         >
                           <Plus size={12} />
-                          <span>NOVA REGRA</span>
+                          <span>Nova regra</span>
                         </button>
                       )}
                     </div>
@@ -1353,13 +1349,13 @@ export const ApprovalCenter: React.FC = () => {
                                 <span className={`status-pill mini ${badgeClass}`}>
                                   {badgeText}
                                 </span>
-                                <div className="card-type-meta">REGRA DE APROVAÇÃO</div>
+                                <div className="card-type-meta">Regra de aprovação</div>
                               </div>
                             </div>
 
                             <div className="card-occupation-section">
                               <div className="occ-header">
-                                <span>HIERARQUIA</span>
+                                <span>Hierarquia</span>
                                 <span>
                                   {rule.stages} {rule.stages === 1 ? 'NÍVEL' : 'NÍVEIS'}
                                 </span>
@@ -1398,7 +1394,7 @@ export const ApprovalCenter: React.FC = () => {
                     }}
                   >
                     <Plus size={32} />
-                    <span>NOVA REGRA</span>
+                    <span>Nova regra</span>
                   </button>
                 </div>
               )}
@@ -1545,8 +1541,6 @@ export const ApprovalCenter: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {
@@ -1733,12 +1727,16 @@ export const ApprovalCenter: React.FC = () => {
               style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
-              <button type="button" className="btn-secondary" onClick={() => setRejectTarget(null)}>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setRejectTarget(null)}
+              >
                 Cancelar
               </button>
               <button
                 type="button"
-                className="btn-primary"
+                className="primary-btn"
                 style={{ background: rejectMode === 'reverted' ? '#f59e0b' : '#ef4444' }}
                 onClick={confirmReject}
               >

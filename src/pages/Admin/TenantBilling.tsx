@@ -1,3 +1,5 @@
+import { formatDateBR } from '../../utils/date';
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -58,7 +60,7 @@ import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
 import { mensagemAmigavel } from '../../utils/erros';
-import { situacaoDaAssinatura } from '../../utils/situacaoAssinatura';
+import { situacaoDaAssinatura, vigenciaDoPlano } from '../../utils/situacaoAssinatura';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 
 const corDoTom = (tom: 'ok' | 'aviso' | 'erro') =>
@@ -174,6 +176,7 @@ export const TenantBilling: React.FC = () => {
     storageBytes: 0 as number | null,
     storageLimit: 0,
     daysLeft: null as number | null,
+    legendaVigencia: 'Sem data de renovação',
     activeModules: '0/8',
     /** null = não foi possível contar */
     animalsCount: 0 as number | null,
@@ -454,6 +457,7 @@ export const TenantBilling: React.FC = () => {
               .select('*', { count: 'exact' })
               .eq('tenant_id', tenant.id)
               .order('due_date', { ascending: false })
+              .order('id')
               .range(from, to);
 
             if (searchQuery) {
@@ -566,7 +570,7 @@ export const TenantBilling: React.FC = () => {
           .eq('tenant_id', tenant.id)
           .is('deleted_at', null)
           .or(
-            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO)'
+            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO,A_CHEGAR)'
           );
         if (erroAnimais) {
           console.error('TenantBilling: animais não contados:', erroAnimais);
@@ -586,22 +590,14 @@ export const TenantBilling: React.FC = () => {
         }
         const storageBytes = erroStorage ? null : Number(bytesMedidos) || 0;
 
-        // Calculate days left from settings
-        let days: number | null = null;
-        const periodEnd =
-          tenant.settings?.current_period_end ||
-          tenant.settings?.stripe_current_period_end ||
-          validadeDoServidor;
-        if (periodEnd) {
-          const diffTime = new Date(periodEnd as string).getTime() - Date.now();
-          days = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-        } else {
-          const pendingInvoice = (invoicesData || []).find((inv: any) => inv.status !== 'pago');
-          if (pendingInvoice && pendingInvoice.due_date) {
-            const diffTime = new Date(pendingInvoice.due_date).getTime() - Date.now();
-            days = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-          }
-        }
+        const vigencia = vigenciaDoPlano({
+          plano: (cicloData?.plano ?? tenant.plano) as string | null,
+          trialEndsAt: tenant.trial_ends_at as string | null | undefined,
+          validoAte: (tenant.settings?.current_period_end ||
+            tenant.settings?.stripe_current_period_end ||
+            validadeDoServidor) as string | null,
+          faturas: invoicesData,
+        });
 
         // Calculate active modules
         const tenantModules = Array.isArray(tenant.plan_details?.modules)
@@ -619,7 +615,8 @@ export const TenantBilling: React.FC = () => {
           usersLimit: uLimit,
           storageBytes,
           storageLimit: sLimit,
-          daysLeft: days,
+          daysLeft: vigencia.dias,
+          legendaVigencia: vigencia.legenda,
           activeModules: `${mainModulesCount}/${totalModules}`,
           animalsCount: erroAnimais ? null : (animaisUsados ?? 0),
           animalsLimit: aLimit,
@@ -638,6 +635,7 @@ export const TenantBilling: React.FC = () => {
           storageBytes: null,
           storageLimit: 0,
           daysLeft: null,
+          legendaVigencia: 'Sem data de renovação',
           activeModules: '0/8',
           animalsCount: null,
           animalsLimit: 0,
@@ -677,7 +675,6 @@ export const TenantBilling: React.FC = () => {
               fontWeight: 800,
               color: 'hsl(var(--text-main))',
               fontSize: '13px',
-              textTransform: 'uppercase',
             }}
           >
             Fatura - {item.plan_name}
@@ -689,8 +686,8 @@ export const TenantBilling: React.FC = () => {
       header: 'Vencimento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '12px' }}>
-            {new Date(item.due_date).toLocaleDateString('pt-BR')}
+          <span style={{ fontWeight: 800, color: 'hsl(var(--text-main))', fontSize: '12px' }}>
+            {formatDateBR(item.due_date)}
           </span>
           {item.paid_at && (
             <span style={{ fontSize: '10px', color: '#10b981', fontWeight: 600 }}>
@@ -756,7 +753,6 @@ export const TenantBilling: React.FC = () => {
               fontWeight: 800,
               cursor: 'pointer',
               fontSize: '11px',
-              textTransform: 'uppercase',
             }}
           >
             Pagar Agora
@@ -888,9 +884,11 @@ export const TenantBilling: React.FC = () => {
         />
         <TauzeStatCard
           label="Vigência do plano"
-          value={billingStats.daysLeft === null ? '—' : `${billingStats.daysLeft} dias`}
-          change={billingStats.daysLeft === null ? 'Sem data de renovação' : 'Até a renovação'}
-          trend="down"
+          value={
+            billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias')
+          }
+          change={billingStats.legendaVigencia}
+          trend={billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? 'down' : 'neutral'}
           icon={Clock}
           color={
             billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? '#ef4444' : '#10b981'
@@ -903,7 +901,7 @@ export const TenantBilling: React.FC = () => {
           label="Módulos ativos"
           value={billingStats.activeModules.replace('/', ' de ')}
           change={`${billingStats.activeModules.replace('/', ' de ')} módulos no plano`}
-          trend="up"
+          trend="neutral"
           icon={LayoutGrid}
           color="#3b82f6"
           periodLabel="No seu plano"
@@ -1071,9 +1069,7 @@ export const TenantBilling: React.FC = () => {
                       margin: 0,
                       fontSize: '12px',
                       color: '#64748b',
-                      textTransform: 'uppercase',
                       fontWeight: 800,
-                      letterSpacing: '1.5px',
                       marginBottom: '12px',
                     }}
                   >
@@ -1136,7 +1132,7 @@ export const TenantBilling: React.FC = () => {
                         {/* Decorative background blur */}
                         {plan.isPopular && <div className="popular-blur-bg" />}
 
-                        {plan.isPopular && <div className="popular-badge">MAIS ESCOLHIDO</div>}
+                        {plan.isPopular && <div className="popular-badge">Mais escolhido</div>}
 
                         <div className="plan-header-content">
                           <div className="plan-icon-wrapper">
@@ -1219,8 +1215,8 @@ export const TenantBilling: React.FC = () => {
                                 ? `TROCA AGENDADA PARA ${dataCurta(trocaAgendadaEm)}`
                                 : ehAtual
                                   ? trocaAgendadaEm
-                                    ? 'MANTER ESTE PLANO'
-                                    : 'PLANO ATUAL'
+                                    ? 'Manter este plano'
+                                    : 'Plano atual'
                                   : isChangingPlan
                                     ? 'AGUARDE...'
                                     : `MUDAR PARA ${plan.name}`}
@@ -1241,15 +1237,7 @@ export const TenantBilling: React.FC = () => {
               <LoadingSkeleton variant="table" rows={5} columns={5} fullScreen={false} />
             ) : (
               <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '24px',
-                    marginBottom: '24px',
-                  }}
-                >
+                <div className="tauze-controls-row">
                   <div className="tauze-tab-group">
                     <button
                       className={`tauze-tab-item ${statusFilter === 'all' ? 'active' : ''}`}
@@ -1467,7 +1455,7 @@ export const TenantBilling: React.FC = () => {
                                 fontWeight: 800,
                               }}
                             >
-                              ATIVO
+                              Ativo
                             </div>
                           )}
                           <h4
@@ -1681,7 +1669,7 @@ export const TenantBilling: React.FC = () => {
         .popular .plan-icon-wrapper { background: rgba(16, 185, 129, 0.1); }
         .standard-icon { color: #3b82f6; }
 
-        .plan-name { font-size: 13px; font-weight: 900; text-transform: uppercase; margin: 0 0 16px; letter-spacing: 1.5px; }
+        .plan-name { font-size: 13px; font-weight: 900;margin: 0 0 16px;}
         .standard .plan-name { color: #64748b; }
         .popular .plan-name { color: #059669; }
 
@@ -1709,12 +1697,12 @@ export const TenantBilling: React.FC = () => {
 
         .standard-action-btn {
           width: 100%; padding: 20px; border-radius: 16px; font-weight: 900; font-size: 13px; 
-          text-transform: uppercase; letter-spacing: 1px; cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
+cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
           background: hsl(var(--bg-card)); color: hsl(var(--text-main)); border: 2px solid #e2e8f0;
         }
         .popular-btn {
           width: 100%; padding: 20px; border-radius: 16px; font-weight: 900; font-size: 13px; 
-          text-transform: uppercase; letter-spacing: 1px; cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
+cursor: pointer; transition: all 0.3s ease; position: relative; z-index: 1;
           background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; box-shadow: 0 15px 30px -10px rgba(16, 185, 129, 0.4);
         }
 

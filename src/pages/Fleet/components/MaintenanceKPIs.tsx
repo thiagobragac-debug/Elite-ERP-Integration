@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo } from 'react';
 import { AlertCircle, Clock, DollarSign, Zap, Wrench } from 'lucide-react';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
@@ -128,7 +129,7 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
         trend: 'neutral' as const,
         change:
           mttr !== null
-            ? `Média de ${concluidas.length} OS concluída(s)`
+            ? concordar(`Média de ${concluidas.length} OS concluída(s)`)
             : 'Sem OS concluída na lista',
         sparkline: buildSparkline(orders || [], 'data_inicio', null),
       },

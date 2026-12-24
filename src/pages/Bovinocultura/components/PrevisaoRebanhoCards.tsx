@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -94,7 +95,9 @@ export const PrevisaoRebanhoCards: React.FC = () => {
         <div style={{ display: 'flex', gap: 24, marginTop: 8 }}>
           {faixas.map((f) => (
             <div key={f.dias}>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>em {f.dias} dias</div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                em {quantos(f.dias, 'dia', 'dias')}
+              </div>
               <div style={{ fontWeight: 800 }}>{f.cabecas} cab.</div>
               <div>{f.arrobas.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} @</div>
             </div>
@@ -112,7 +115,8 @@ export const PrevisaoRebanhoCards: React.FC = () => {
           <ul style={{ margin: '8px 0 0', padding: 0, listStyle: 'none' }}>
             {semPesagem.slice(0, 5).map((l) => (
               <li key={l.loteId}>
-                {l.nome}: {l.dias === null ? 'nunca pesado' : `há ${l.dias} dias`}
+                {l.nome}:{' '}
+                {l.dias === null ? 'nunca pesado' : `há ${quantos(l.dias, 'dia', 'dias')}`}
               </li>
             ))}
             {semPesagem.length > 5 && <li>e mais {semPesagem.length - 5}</li>}
@@ -122,7 +126,7 @@ export const PrevisaoRebanhoCards: React.FC = () => {
           Alerta após {DIAS_SEM_PESAGEM.confinamento} dias no confinamento e{' '}
           {DIAS_SEM_PESAGEM.pasto} a pasto.{' '}
           <button className="view-all-btn" onClick={() => navigate('/bovinocultura/pesagem')}>
-            ABRIR PESAGENS
+            Abrir pesagens
           </button>
         </div>
       </section>

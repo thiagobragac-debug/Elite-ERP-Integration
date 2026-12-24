@@ -38,7 +38,7 @@ export const NcmSettingsTab: React.FC<{
   const [importResults, setImportResults] = useState<any[]>([]);
   const [importing, setImporting] = useState(false);
 
-  const [formData, setFormData] = usePersistentState('InventorySettings_formData', {
+  const [formData, setFormData] = useState({
     codigo: '',
     descricao: '',
     is_active: true,

@@ -1,3 +1,6 @@
+import { lerTudo } from '../../utils/supabasePaging';
+import { decimal } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -22,6 +25,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import type { SalesOrderItemInput } from '../../pages/Sales/SalesOrders/types';
 import { hojeBrasilia } from '../../utils/date';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface SalesOrderFormProps {
   isOpen: boolean;
@@ -119,32 +123,39 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       return;
     }
     let cancelado = false;
-    supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .order('nome')
-      .limit(1000)
-      .then(({ data }) => {
-        if (!cancelado) {
-          setParceirosTodos(data || []);
-        }
-      });
-    Promise.all([
+    lerTudo<any>(
       supabase
         .from('parceiros')
-        .select('id, nome, status')
+        .select('id, nome')
         .eq('tenant_id', activeTenantId)
-        .eq('is_customer', true)
-        .order('nome'),
-      supabase
-        .from('produtos')
-        .select('id, nome, unidade_medida, custo_medio, preco_custo')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_sellable', true)
-        .eq('is_active', true)
-        .is('deleted_at', null)
-        .order('nome'),
+        .order('nome')
+        .order('id')
+    ).then(({ data }) => {
+      if (!cancelado) {
+        setParceirosTodos(data || []);
+      }
+    });
+    Promise.all([
+      lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_customer', true)
+          .order('nome')
+          .order('id')
+      ),
+      lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome, unidade_medida, custo_medio, preco_custo')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_sellable', true)
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      ),
     ]).then(([c, p]) => {
       if (cancelado) {
         return;
@@ -396,12 +407,13 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               value={formData.status}
               onChange={(val: any) => setFormData({ ...formData, status: val })}
               options={[
-                { value: 'pending', label: 'Pendente' },
-                // "Entregue" só nasce da nota (VEN-03): aparece apenas quando o pedido já está assim.
+                // "Entregue" só nasce da nota (VEN-03) e só sai dela: para mudar, cancela-se a nota (VEN-01).
                 ...(formData.status === 'delivered'
                   ? [{ value: 'delivered', label: 'Entregue (com nota)' }]
-                  : []),
-                { value: 'canceled', label: 'Cancelado' },
+                  : [
+                      { value: 'pending', label: 'Pendente' },
+                      { value: 'canceled', label: 'Cancelado' },
+                    ]),
               ]}
             />
           </div>
@@ -454,10 +466,10 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               {idx === 0 && (
                 <label className="tauze-label">Qtd {item.unidade && `(${item.unidade})`}</label>
               )}
-              <input
+              <CampoNumero
+                casas={4}
+                milharComPonto
                 className="tauze-input"
-                type="number"
-                step="0.001"
                 min="0"
                 value={item.quantidade}
                 onChange={(e) => setItem(idx, { quantidade: parseFloat(e.target.value) || 0 })}
@@ -465,10 +477,11 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             </div>
             <div className="tauze-field-group">
               {idx === 0 && <label className="tauze-label">Preço unit. (R$)</label>}
-              <input
+              <CampoNumero
+                casas={4}
+                casasMinimas={2}
+                milharComPonto
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 min="0"
                 value={item.preco_unitario}
                 onChange={(e) => setItem(idx, { preco_unitario: parseFloat(e.target.value) || 0 })}
@@ -476,10 +489,8 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             </div>
             <div className="tauze-field-group">
               {idx === 0 && <label className="tauze-label">Desconto (R$)</label>}
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 min="0"
                 value={item.desconto}
                 onChange={(e) => setItem(idx, { desconto: parseFloat(e.target.value) || 0 })}
@@ -531,11 +542,11 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               setFormData((prev) => ({ ...prev, items: [...prev.items, itemVazio()] }))
             }
           >
-            <Plus size={16} /> ADICIONAR ITEM
+            <Plus size={16} /> Adicionar item
           </button>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
-              VALOR TOTAL DO PEDIDO
+              Valor total do pedido
             </div>
             <div style={{ fontSize: '20px', fontWeight: 900, color: 'hsl(var(--success))' }}>
               {brl(total)}
@@ -549,9 +560,11 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
                   color: margemPct < 0 ? 'hsl(var(--danger))' : 'hsl(var(--text-muted))',
                 }}
               >
-                Custo {brl(custoTotal)} • margem {brl(margemLiquida)} ({margemPct.toFixed(1)}%)
+                Custo {brl(custoTotal)} • margem {brl(margemLiquida)} ({decimal(margemPct, 1)}%)
                 {comissaoValor > 0 ? ' já descontada a comissão' : ''}
-                {itensSemCusto > 0 ? ` • ${itensSemCusto} item(ns) sem custo cadastrado` : ''}
+                {itensSemCusto > 0
+                  ? concordar(` • ${itensSemCusto} item(ns) sem custo cadastrado`)
+                  : ''}
               </div>
             )}
           </div>
@@ -645,10 +658,8 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             <label className="tauze-label">
               <Percent size={14} /> Comissão (%)
             </label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              step="0.1"
               min="0"
               max="100"
               value={formData.comissao}
@@ -664,10 +675,10 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, comissionado_id: val })}
               options={[
                 { value: '', label: 'Selecione quem recebe a comissão...' },
-                ...(parceirosTodos || []).map((c) => ({
-                  value: String(c.id),
-                  label: String(c.nome),
-                })),
+                // quem compra não recebe comissão da própria compra
+                ...(parceirosTodos || [])
+                  .filter((c) => String(c.id) !== String(formData.clientId))
+                  .map((c) => ({ value: String(c.id), label: String(c.nome) })),
               ]}
             />
             {comissaoValor > 0 && !formData.comissionado_id && (

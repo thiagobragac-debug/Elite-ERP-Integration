@@ -1,3 +1,6 @@
+import { decimal, quantia } from '../../utils/format';
+import { semSinalAgora } from '../../lib/conexao';
+import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 /* eslint-disable react-hooks/set-state-in-effect */
 /* eslint-disable react-hooks/exhaustive-deps */
@@ -24,6 +27,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
+import { CampoNumero } from '../Form/CampoNumero';
+import { referenciaDaPesagem } from '../../utils/referenciaPesagem';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
@@ -141,8 +146,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
   const { quebraJejumPct, pesoBoiGordo } = useParametrosPecuaria();
   const [animals, setAnimals] = useState<any[]>([]);
-  const [lastWeighing, setLastWeighing] = useState<any>(null);
-  const [weightHistory, setWeightHistory] = useState<any[]>([]);
+  // Pesagens do animal, da mais recente para a mais antiga; null = ainda não carregou.
+  const [historico, setHistorico] = useState<any[] | null>(null);
+  const buscaHistoricoRef = useRef(0);
   const [todayCount, setTodayCount] = useState(0);
   const [animalSelected, setAnimalSelected] = useState<any>(null);
   // Smart Session History: animais pesados nesta sessão de trabalho (hoje)
@@ -166,6 +172,21 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     isOpen,
     isEditMode: !!initialData,
   });
+
+  // A comparação depende da DATA informada: trocar a data troca a pesagem de referência.
+  const lastWeighing = useMemo(
+    () =>
+      historico && animalSelected
+        ? referenciaDaPesagem(
+            historico,
+            formData.data_pesagem,
+            // Na edição, o peso atual do cadastro pode ser o desta mesma pesagem.
+            initialData ? { ...animalSelected, peso_atual: null } : animalSelected
+          )
+        : null,
+    [historico, animalSelected, formData.data_pesagem, initialData]
+  );
+  const weightHistory = useMemo(() => (historico ?? []).slice(0, 5).reverse(), [historico]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
@@ -201,8 +222,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       em_jejum: keepDate ? !!formData.em_jejum : false,
     });
     setSearchQuery('');
-    setLastWeighing(null);
-    setWeightHistory([]);
+    setHistorico(null);
     setAnimalSelected(null);
     setWeightConfirmed(false);
   };
@@ -296,6 +316,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   };
 
   const fetchLastWeight = async (animalId: string, excludeId?: string) => {
+    const busca = ++buscaHistoricoRef.current;
     try {
       let query = supabase
         .from('pesagens')
@@ -305,22 +326,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       if (excludeId) {
         query = query.neq('id', excludeId);
       }
-      const { data } = await query.order('data_pesagem', { ascending: false }).limit(5);
+      const { data } = await query.order('data_pesagem', { ascending: false }).limit(500);
 
-      if (data && data[0]) {
-        setLastWeighing(data[0]);
-        setWeightHistory([...data].reverse());
-      } else {
-        const animal = animals.find((a) => a.id === animalId);
-        if (animal) {
-          setLastWeighing({
-            // sem pesagem registrada: a referência é o peso ATUAL do cadastro (cai para o de entrada)
-            peso: animal.peso_atual || animal.peso_inicial,
-            data_pesagem: animal.created_at || null,
-            isInitial: true,
-          });
-          setWeightHistory([]);
-        }
+      // trocou de animal enquanto a consulta ia e voltava: a resposta velha não vale
+      if (data && busca === buscaHistoricoRef.current) {
+        setHistorico(data);
       }
     } catch (err) {
       console.error('Error fetching last weight:', err);
@@ -410,6 +420,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const handleAnimalChange = (animal: any) => {
     setFormData({ ...formData, animal_id: animal.id });
     setAnimalSelected(animal);
+    setHistorico(null);
     fetchLastWeight(animal.id);
     // #8 — focus peso after picking animal
     setTimeout(() => pesoInputRef.current?.focus(), 100);
@@ -419,8 +430,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     setFormData({ ...formData, animal_id: '' });
     setAnimalSelected(null);
     setSearchQuery('');
-    setLastWeighing(null);
-    setWeightHistory([]);
+    buscaHistoricoRef.current++;
+    setHistorico(null);
   };
 
   const minDate = useMemo(() => {
@@ -432,10 +443,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   /** Pesagem anterior à última já registrada: entra no histórico e não muda o peso atual. */
   const historica =
     !initialData &&
-    !!lastWeighing?.data_pesagem &&
-    !lastWeighing.isInitial &&
+    !!historico?.[0]?.data_pesagem &&
     !!formData.data_pesagem &&
-    formData.data_pesagem < String(lastWeighing.data_pesagem).split('T')[0];
+    formData.data_pesagem < String(historico[0].data_pesagem).split('T')[0];
 
   const handleSubmit = async (e: React.FormEvent, saveAndNext = false) => {
     e.preventDefault();
@@ -454,13 +464,10 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const limits = limitesDePesagem(
-      animalSelected?.categoria,
-      historica ? null : Number(lastWeighing?.peso) || null
-    );
+    const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
-        `⚠️ Peso ${pesoNum} kg fora do intervalo esperado para esta categoria (${limits.min}–${limits.max} kg). Verifique o valor.`
+        `⚠️ Peso ${quantia(pesoNum)} kg fora do intervalo esperado para esta categoria (${limits.min}–${quantia(limits.max)} kg). Verifique o valor.`
       );
       return;
     }
@@ -471,8 +478,14 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       return;
     }
 
+    // Já trava os botões: com sinal fraco a conferência demora e o segundo toque enviava de novo.
+    setLoading(true);
     // Validação 5: pesagem duplicada no mesmo dia
     try {
+      // Sem sinal não há o que conferir (a consulta tentaria por ~15 s); o servidor confere no envio.
+      if (semSinalAgora()) {
+        throw new Error('sem rede');
+      }
       let dupQuery = supabase
         .from('pesagens')
         .select('id', { count: 'exact', head: true })
@@ -570,13 +583,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             style: { background: '#0f172a', color: '#f1f5f9', maxWidth: '340px' },
           }
         );
+        setLoading(false);
         return;
       }
     } catch {
       /* noop — não bloqueia o save por falha de verificação */
     }
 
-    setLoading(true);
     try {
       await onSubmit(formData);
     } catch {
@@ -619,8 +632,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const percentChange = hasWeight && lastWeightVal > 0 ? (diff / lastWeightVal) * 100 : 0;
   // Limiares únicos (utils/zootecnia): >15% alerta, >30% exige confirmação
   const variationLevel = hasWeight && lastWeightVal > 0 ? classifyVariation(percentChange) : 'ok';
-  const isTypoWarning = !historica && variationLevel === 'confirm';
-  const isMildWarning = !historica && variationLevel === 'warn';
+  const isTypoWarning = variationLevel === 'confirm';
+  const isMildWarning = variationLevel === 'warn';
 
   // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
   const slaughterTarget = metaAbateKg(animalSelected?.raca, animalSelected?.sexo, pesoBoiGordo);
@@ -631,25 +644,24 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   // Arrobas de carcaça (base de negócio): pesoVivo × rendimento% / 15
   const arrobasCarcacaVal = hasWeight ? arrobasCarcaca(newWeightVal, carcassYield) : 0;
 
-  const lastDateStr = lastWeighing?.data_pesagem || lastWeighing?.created_at;
+  const lastDateStr = lastWeighing?.data_pesagem;
   const currDateObj = parseLocalDate(formData.data_pesagem) ?? new Date();
 
   // GMD só existe com pesagem anterior em dia DIFERENTE (mesmo dia => sem GMD)
   // REB-34: par que mistura peso cheio e peso em jejum converte o cheio (GMD "ajustado").
-  const parGmd =
-    hasWeight && !historica
-      ? gmdDoPar(
-          {
-            pesoAtual: newWeightVal,
-            jejumAtual: !!formData.em_jejum,
-            pesoAnterior: lastWeightVal,
-            jejumAnterior: lastWeighing?.em_jejum === true,
-            dataAtual: formData.data_pesagem,
-            dataAnterior: lastDateStr,
-          },
-          quebraJejumPct
-        )
-      : { gmd: null, ajustado: false };
+  const parGmd = hasWeight
+    ? gmdDoPar(
+        {
+          pesoAtual: newWeightVal,
+          jejumAtual: !!formData.em_jejum,
+          pesoAnterior: lastWeightVal,
+          jejumAnterior: lastWeighing?.em_jejum === true,
+          dataAtual: formData.data_pesagem,
+          dataAnterior: lastDateStr,
+        },
+        quebraJejumPct
+      )
+    : { gmd: null, ajustado: false };
   const gmdRaw = lastWeightVal > 0 ? parGmd.gmd : null;
   const gmdAjustado = parGmd.ajustado;
   const gmd = gmdRaw ?? 0;
@@ -702,13 +714,15 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         onClose();
       }}
       onSubmit={handleSubmit}
+      // "Salvar e próximo" mantém o painel aberto: só há o que perder se houver peso ou observação.
+      dirty={initialData ? undefined : !!(formData.peso || formData.observacao)}
       title={initialData ? 'Editar Pesagem' : 'Nova Pesagem'}
       size="large"
       subtitle={
         initialData
           ? `Editando pesagem de ${parseLocalDate(initialData.data_pesagem)?.toLocaleDateString('pt-BR') ?? '—'} — Animal #${initialData.animais?.brinco ?? animalSelected?.brinco ?? ''}`
           : todayCount > 0
-            ? `Registre o peso individual de um animal — ${todayCount} pesagem${todayCount !== 1 ? 's' : ''} hoje`
+            ? `Registre o peso individual de um animal — ${todayCount} ${todayCount === 1 ? 'pesagem' : 'pesagens'} hoje`
             : 'Registre o peso individual de um animal.'
       }
       icon={Scale}
@@ -939,7 +953,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             </div>
                             {todayWeighedAnimals.map((p: any) => {
                               const brinco = p.animais?.brinco ?? '—';
-                              const pesoReg = Number(p.peso).toFixed(1);
+                              const pesoReg = decimal(p.peso, 1);
                               const animalFromList = animals.find((a: any) => a.id === p.animal_id);
                               return (
                                 <div
@@ -1001,7 +1015,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                         color: '#10b981',
                                       }}
                                     >
-                                      {pesoReg} kg
+                                      {quantia(pesoReg)} kg
                                     </div>
                                     <span className="session-history-badge">Pesado hoje</span>
                                   </div>
@@ -1064,8 +1078,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                     fontSize: '10px',
                                     fontWeight: 700,
                                     color: 'hsl(var(--text-muted))',
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.05em',
                                     borderTop:
                                       todayWeighedAnimals.length > 0
                                         ? '1px solid hsl(var(--border) / 0.5)'
@@ -1199,12 +1211,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 <Scale size={14} /> Novo Peso (kg)
               </label>
               <div style={{ position: 'relative', width: '100%' }}>
-                <input
+                <CampoNumero
                   className="tauze-input no-spin"
                   ref={pesoInputRef}
-                  type="number"
-                  step="0.1"
-                  placeholder="0.0"
+                  casas={1}
+                  placeholder="0,0"
                   value={formData.peso}
                   onChange={(e) => setFormData({ ...formData, peso: e.target.value })}
                   required
@@ -1232,7 +1243,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       pointerEvents: 'none',
                     }}
                   >
-                    ~ {arrobasVivo.toFixed(1)} @PV
+                    ~ {decimal(arrobasVivo, 1)} @PV
                   </div>
                 )}
               </div>
@@ -1290,6 +1301,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   Pesagem histórica: não muda o peso atual do animal.
                 </span>
               )}
+              {historico && animalSelected && !lastWeighing && (
+                <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                  {historico.length > 0
+                    ? 'Este animal não tem pesagem antes desta data: não há com o que comparar.'
+                    : 'Primeira pesagem deste animal.'}
+                </span>
+              )}
             </div>
           </div>
         </section>
@@ -1332,8 +1350,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   color: isTypoWarning ? 'hsl(0 84% 60%)' : 'hsl(var(--brand))',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
                 }}
               >
                 <Activity size={16} style={{ animation: 'pulse 2s infinite' }} />
@@ -1352,7 +1368,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
               >
                 Intervalo:{' '}
                 {(() => {
-                  const lastDateStr = lastWeighing.data_pesagem || lastWeighing.created_at;
+                  const lastDateStr = lastWeighing.data_pesagem;
                   if (!lastDateStr) {
                     return '--';
                   }
@@ -1379,7 +1395,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     fontSize: '11px',
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
                   }}
                 >
                   Peso Anterior
@@ -1394,14 +1409,17 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     display: 'block',
                   }}
                 >
-                  {Number(lastWeighing.peso || 0).toFixed(2)} kg
+                  {Number(lastWeighing.peso || 0).toLocaleString('pt-BR', {
+                    maximumFractionDigits: 1,
+                  })}{' '}
+                  kg
                 </span>
                 <span
                   className="p-meta"
                   style={{ fontSize: '11px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}
                 >
                   {lastWeighing.isInitial
-                    ? 'Peso Inicial'
+                    ? 'Peso do cadastro'
                     : lastWeighing.data_pesagem
                       ? (parseLocalDate(lastWeighing.data_pesagem)?.toLocaleDateString('pt-BR') ??
                         'Sem data')
@@ -1422,7 +1440,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     fontSize: '11px',
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
                   }}
                 >
                   Evolução
@@ -1449,7 +1466,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                               margin: '4px 0',
                             }}
                           >
-                            {isPositive ? `+${diff.toFixed(2)}` : diff.toFixed(2)} kg
+                            {isPositive ? `+${decimal(diff, 2)}` : decimal(diff, 2)} kg
                           </span>
                           {isSlaughterTargetReached && (
                             <span
@@ -1482,7 +1499,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                           {percentChange !== 0 && (
                             <span style={{ marginLeft: '4px', opacity: 0.8 }}>
                               ({isPositive ? '+' : ''}
-                              {percentChange.toFixed(1)}%)
+                              {decimal(percentChange, 1)}%)
                             </span>
                           )}
                         </span>
@@ -1521,7 +1538,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     fontSize: '11px',
                     color: 'hsl(var(--text-muted))',
                     fontWeight: 700,
-                    textTransform: 'uppercase',
                   }}
                 >
                   GMD Projetado
@@ -1601,7 +1617,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             display: 'block',
                           }}
                         >
-                          {gmd.toFixed(2)}{' '}
+                          {decimal(gmd, 2)}{' '}
                           <span
                             style={{
                               fontSize: '11px',
@@ -1709,12 +1725,10 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       fontSize: '11px',
                       fontWeight: 800,
                       color: 'hsl(142 71% 45%)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                       marginBottom: '4px',
                     }}
                   >
-                    Predição de Abate ({slaughterTarget}kg)
+                    Predição de Abate ({quantia(slaughterTarget)} kg)
                   </div>
                   <div
                     style={{
@@ -1724,10 +1738,12 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       lineHeight: 1.4,
                     }}
                   >
-                    Neste ritmo ({gmd.toFixed(2)} kg/dia), o animal estará pronto para o frigorífico
-                    em{' '}
-                    <strong style={{ color: 'hsl(142 71% 45%)' }}>~{daysToSlaughter} dias</strong>.
-                    (Previsto: {slaughterDateStr})
+                    Neste ritmo ({decimal(gmd, 2)} kg/dia), o animal estará pronto para o
+                    frigorífico em{' '}
+                    <strong style={{ color: 'hsl(142 71% 45%)' }}>
+                      ~{quantos(daysToSlaughter, 'dia', 'dias')}
+                    </strong>
+                    . (Previsto: {slaughterDateStr})
                   </div>
                 </div>
               </div>
@@ -1765,7 +1781,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       <strong>Atenção:</strong>{' '}
                       {isTypoWarning ? 'Variação muito acentuada' : 'Variação moderada'} (
                       {percentChange > 0 ? '+' : ''}
-                      {percentChange.toFixed(1)}%).{' '}
+                      {decimal(percentChange, 1)}%).{' '}
                       {isTypoWarning
                         ? 'Verifique se houve erro de digitação antes de salvar.'
                         : 'Confirme o peso antes de salvar.'}
@@ -1781,7 +1797,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                         onChange={(e) => setWeightConfirmed(e.target.checked)}
                       />
                       <span>
-                        Confirmo que o peso de <strong>{newWeightVal.toFixed(1)} kg</strong> está
+                        Confirmo que o peso de <strong>{decimal(newWeightVal, 1)} kg</strong> está
                         correto e não é um erro de digitação.
                       </span>
                     </label>
@@ -1906,8 +1922,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       style={{
                         fontSize: '9px',
                         fontWeight: 700,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.03em',
                       }}
                     >
                       {eccLabels[score].label}

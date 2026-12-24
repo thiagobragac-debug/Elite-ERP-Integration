@@ -1,14 +1,14 @@
+import { concordar } from '../../../lib/concordar';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { criarFilaOffline, deveGuardarNaFila, lancarSeErro, novoId } from '../utils/filaOffline';
+import { novoId } from '../utils/filaOffline';
+import { enviarApontamento, filaApontamentosOffline } from '../utils/filasFrota';
+import { motivoDaLeitura } from '../utils/leituraMedidor';
+import { listaComCache } from '../../../lib/listaComCache';
+import { listasFrotaCampo } from '../../../lib/listasFrotaCampo';
 import { useFilaPendencias } from './useFilaPendencias';
-
-/** Mesma chave do armazenamento antigo: o que já estava guardado no aparelho continua valendo. */
-export const filaApontamentosOffline = criarFilaOffline<Record<string, unknown> & { id: string }>(
-  'frota_apontamentos_fila'
-);
 
 export interface Apontamento {
   id: string;
@@ -25,6 +25,10 @@ export interface Apontamento {
   observacao: string | null;
   custo_unitario: number | null;
   custo_total: number | null;
+  /** mão de obra gravada no lançamento (horas × R$/hora do operador) */
+  custo_operador?: number | null;
+  /** em máquina de km, as horas do motorista; em máquina de hora, vazio = as horas da máquina */
+  horas_operador?: number | null;
   custo_origem?: 'MEDIDO' | 'REFERENCIA' | 'MANUAL' | null;
   maquinas?: { nome: string; tipo_medidor: string | null } | null;
   pastos?: { nome: string } | null;
@@ -45,6 +49,8 @@ export interface DadosApontamento {
   medidor_final?: number | null;
   operador: string | null;
   observacao: string | null;
+  /** só em máquina de km: horas do motorista, para somar a mão de obra */
+  horas_operador?: number | null;
   /** só no lançamento: informado à mão quando a máquina ainda não tem custo calculado */
   custo_unitario?: number | null;
 }
@@ -79,6 +85,34 @@ export interface RateioLinha {
   custo: number;
   sem_custo: number;
 }
+
+export interface ResultadoRecalculo {
+  atualizados: number;
+  mes_fechado: number;
+  sem_base: number;
+  recusados: number;
+}
+
+/** Diz o que foi completado e, principalmente, o que ficou de fora e por quê. */
+export const textoRecalculo = (r: ResultadoRecalculo): string => {
+  const partes = [
+    r.atualizados > 0
+      ? concordar(`Custo preenchido em ${r.atualizados} apontamento(s).`)
+      : 'Nenhum apontamento mudou.',
+  ];
+  if (r.sem_base > 0) {
+    partes.push(
+      `Sem custo ainda: ${r.sem_base}. A máquina não tem custo medido nem custo de referência no cadastro.`
+    );
+  }
+  if (r.mes_fechado > 0) {
+    partes.push(`De mês fechado, que não muda: ${r.mes_fechado}.`);
+  }
+  if (r.recusados > 0) {
+    partes.push(`Recusados: ${r.recusados}. Abra e salve cada um para ver o motivo.`);
+  }
+  return partes.join(' ');
+};
 
 const mensagemErro = (err: any) => String(err?.message || 'erro desconhecido');
 
@@ -145,35 +179,24 @@ export const useUsageLog = () => {
   const { data: opcoes } = useQuery({
     queryKey: ['frota_apontamento_opcoes', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let m = supabase
-        .from('maquinas')
-        .select(
-          'id, nome, tipo, classe, tipo_medidor, status, horimetro_atual, quilometragem_atual'
-        )
-        .eq('tenant_id', activeTenantId)
-        .neq('status', 'inactive')
-        .order('nome');
-      m = applyFarmFilter(m);
-      let p = supabase
-        .from('pastos')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .order('nome');
-      p = applyFarmFilter(p);
-      let l = supabase
-        .from('lotes')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId)
-        .order('nome');
-      l = applyFarmFilter(l);
-      const [mr, pr, lr] = await Promise.all([m, p, l]);
+      // cópia no aparelho: sem lote e pasto na lista, o trato não podia ser apontado sem sinal
+      const escopo = isGlobalMode ? 'global' : activeFarmId;
+      const ler = async (lista: 'maquinas' | 'pastos' | 'lotes') =>
+        (
+          await listaComCache<any>(
+            listasFrotaCampo[lista].chave(activeTenantId, escopo),
+            () => listasFrotaCampo[lista].buscar(activeTenantId, applyFarmFilter) as never
+          )
+        ).data || [];
+      const [maquinas, pastos, lotes] = await Promise.all([
+        ler('maquinas'),
+        ler('pastos'),
+        ler('lotes'),
+      ]);
       return {
-        maquinas: mr.data || [],
-        pastos: pr.data || [],
-        lotes: (lr.data || []).filter(
-          (x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'
-        ),
+        maquinas,
+        pastos,
+        lotes: lotes.filter((x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'),
       };
     },
     enabled: habilitado,
@@ -191,9 +214,7 @@ export const useUsageLog = () => {
     fila: filaApontamentosOffline,
     tenantId: activeTenantId,
     rotulo: 'apontamentos',
-    enviar: async (registro) => {
-      lancarSeErro(await supabase.from('frota_apontamentos').insert([registro]));
-    },
+    enviar: enviarApontamento,
     aoEntregar: () => {
       queryClient.invalidateQueries({ queryKey: ['frota_apontamentos'] });
       queryClient.invalidateQueries({ queryKey: ['frota_rateio'] });
@@ -201,9 +222,21 @@ export const useUsageLog = () => {
     },
   });
 
+  const motivo = (d: DadosApontamento) =>
+    motivoDaLeitura({
+      maquinaId: d.maquina_id,
+      data: d.data,
+      leitura: d.medidor_final,
+      uso: d.uso,
+      registroId: d.id,
+      maquina: opcoes?.maquinas.find((m) => m.id === d.maquina_id),
+    });
+
   const saveMutation = useMutation({
     mutationFn: async (d: DadosApontamento) => {
+      const leituraMotivo = await motivo(d);
       const campos = {
+        ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         data: d.data,
         uso: d.uso,
         atividade: d.atividade.trim(),
@@ -214,6 +247,7 @@ export const useUsageLog = () => {
         medidor_final: d.medidor_final ?? null,
         operador: d.operador?.trim() || null,
         observacao: d.observacao?.trim() || null,
+        ...(d.horas_operador !== undefined ? { horas_operador: d.horas_operador } : {}),
       };
       if (d.id) {
         const { error } = await supabase
@@ -226,7 +260,7 @@ export const useUsageLog = () => {
         }
         return 'enviado' as const;
       }
-      const registro = {
+      return fila.salvar({
         ...campos,
         id: novoId(),
         maquina_id: d.maquina_id,
@@ -234,18 +268,7 @@ export const useUsageLog = () => {
         ...(d.custo_unitario !== undefined && d.custo_unitario !== null
           ? { custo_unitario: d.custo_unitario }
           : {}),
-      };
-      try {
-        lancarSeErro(await supabase.from('frota_apontamentos').insert([registro]));
-        return 'enviado' as const;
-      } catch (err: any) {
-        // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho (o que foi digitado não se perde).
-        if (activeTenantId && deveGuardarNaFila(err)) {
-          fila.guardar(registro);
-          return 'guardado' as const;
-        }
-        throw err;
-      }
+      });
     },
     onSuccess: (r, d) => {
       invalidar();
@@ -254,6 +277,9 @@ export const useUsageLog = () => {
           'Sem conexão: apontamento guardado no aparelho. Será enviado quando o sinal voltar.',
           { icon: '📶', duration: 6000 }
         );
+        return;
+      }
+      if (r === 'aguardando') {
         return;
       }
       toast.success(d.id ? 'Apontamento atualizado.' : 'Uso da máquina apontado.');
@@ -281,7 +307,33 @@ export const useUsageLog = () => {
       toast.error(`Não foi possível excluir o apontamento: ${mensagemErro(err)}`),
   });
 
+  const recalcularMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc(
+        'frota_recalcular_sem_custo' as never,
+        { p_fazenda: isGlobalMode ? null : activeFarmId } as never
+      );
+      if (error) {
+        throw error;
+      }
+      return data as unknown as ResultadoRecalculo;
+    },
+    onSuccess: (r) => {
+      invalidar();
+      const texto = textoRecalculo(r);
+      if (r.atualizados > 0) {
+        toast.success(texto, { duration: 8000 });
+      } else {
+        toast(texto, { duration: 8000 });
+      }
+    },
+    onError: (err: any) =>
+      toast.error(`Não foi possível recalcular os apontamentos: ${mensagemErro(err)}`),
+  });
+
   return {
+    recalcularSemCusto: () => recalcularMutation.mutate(),
+    recalculando: recalcularMutation.isPending,
     apontamentos,
     rateio,
     conciliacao,
@@ -290,7 +342,9 @@ export const useUsageLog = () => {
     fila,
     /** Corrige um apontamento guardado (recusado) e reenvia com o mesmo id. */
     corrigirGuardado: async (id: string, d: DadosApontamento & { maquina_id: string }) => {
-      fila.guardar({
+      const leituraMotivo = await motivo(d);
+      return fila.salvar({
+        ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
         data: d.data,
         uso: d.uso,
         atividade: d.atividade.trim(),
@@ -301,12 +355,12 @@ export const useUsageLog = () => {
         medidor_final: d.medidor_final ?? null,
         operador: d.operador?.trim() || null,
         observacao: d.observacao?.trim() || null,
+        ...(d.horas_operador !== undefined ? { horas_operador: d.horas_operador } : {}),
         id,
         maquina_id: d.maquina_id,
         tenant_id: activeTenantId,
         ...(d.custo_unitario != null ? { custo_unitario: d.custo_unitario } : {}),
       });
-      await fila.reenviarUm(id);
     },
     saveEntry: saveMutation.mutate,
     isSaving: saveMutation.isPending,

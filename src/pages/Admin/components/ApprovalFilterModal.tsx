@@ -13,6 +13,7 @@ import {
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ApprovalFilters {
   status: string;
@@ -282,7 +283,6 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: 700,
                         color: '#94a3b8',
-                        textTransform: 'uppercase',
                       }}
                     >
                       Data Inicial
@@ -300,7 +300,6 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
                         fontSize: '10px',
                         fontWeight: 700,
                         color: '#94a3b8',
-                        textTransform: 'uppercase',
                       }}
                     >
                       Data Final
@@ -320,15 +319,13 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
                   Faixa de Valor (R$) <DollarSign size={14} />
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="Mínimo"
                     value={filters.minAmount}
                     onChange={(e) => setFilters({ ...filters, minAmount: e.target.value })}
                   />
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="Máximo"
                     value={filters.maxAmount}
@@ -342,14 +339,14 @@ export const ApprovalFilterModal: React.FC<ApprovalFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#3b82f6' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { perguntar } from '../../lib/dialogos';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -22,6 +23,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import toast from 'react-hot-toast';
 import { ProtocolStepExecutor } from './components/ProtocolStepExecutor';
+import { avisoDoBrinco, buscarAnimalPorBrinco } from '../../lib/animalPorBrinco';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const fmtDate = (d?: string | null) =>
@@ -178,21 +180,23 @@ export const ProtocolDetail: React.FC = () => {
     if (!brinco) {
       return;
     }
-    const { data: achada } = await supabase
-      .from('animais')
-      .select('id')
-      .eq('tenant_id', activeTenantId!)
-      .eq('brinco', brinco)
-      .is('deleted_at', null)
-      .limit(1)
-      .maybeSingle();
-    if (!achada) {
-      toast.error(`Animal com brinco ${brinco} não encontrado.`);
+    const achada = await buscarAnimalPorBrinco(brinco, {
+      tenantId: activeTenantId!,
+      fazendaId: (protocolo as { fazenda_id?: string | null } | null | undefined)?.fazenda_id,
+      sexo: 'F',
+      soVivos: true,
+    }).catch(() => null);
+    if (achada?.tipo !== 'achado') {
+      toast.error(
+        achada
+          ? (avisoDoBrinco(brinco, achada, 'Matriz') as string)
+          : 'Não foi possível procurar o brinco. Confira a internet e tente de novo.'
+      );
       return;
     }
     await chamar(
       'protocolo_incluir_matriz',
-      { p_protocolo_id: id, p_animal_id: (achada as { id: string }).id },
+      { p_protocolo_id: id, p_animal_id: achada.animal.id },
       'Matriz incluída no protocolo.'
     );
   };
@@ -345,24 +349,24 @@ export const ProtocolDetail: React.FC = () => {
             onClick={() => navigate('/bovinocultura/reproducao?tab=PROTOCOLOS')}
           >
             <ChevronLeft size={18} />
-            VOLTAR
+            Voltar
           </button>
           {podeExcluir &&
             ultimaRealizada &&
             (protocolo.status === 'ativo' || protocolo.status === 'concluido') && (
               <button className="glass-btn secondary" onClick={handleDesfazerUltima}>
-                DESFAZER ÚLTIMA ETAPA
+                Desfazer última etapa
               </button>
             )}
           {podeEscrever && protocolo.status === 'ativo' && nenhumaObrigatoriaRealizada && (
             <button className="glass-btn secondary" onClick={handleIncluir}>
-              INCLUIR MATRIZ
+              Incluir matriz
             </button>
           )}
           {podeEscrever && protocolo.status === 'ativo' && proximaEtapa && (
             <button className="primary-btn" onClick={() => handleExecuteStep(proximaEtapa)}>
               <Play size={18} />
-              EXECUTAR PRÓXIMA ETAPA
+              Executar próxima etapa
             </button>
           )}
         </div>
@@ -384,7 +388,7 @@ export const ProtocolDetail: React.FC = () => {
             value: totalAnimais,
             sub: [
               'matrizes ativas',
-              encerradasPrenhas > 0 && `${encerradasPrenhas} encerrada(s) prenha(s)`,
+              encerradasPrenhas > 0 && concordar(`${encerradasPrenhas} encerrada(s) prenha(s)`),
               foraDoProtocolo > 0 && `${foraDoProtocolo} fora do protocolo`,
             ]
               .filter(Boolean)
@@ -397,7 +401,9 @@ export const ProtocolDetail: React.FC = () => {
             value: diagnosticados > 0 ? prenhas : '—',
             sub:
               diagnosticados > 0
-                ? `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))`
+                ? concordar(
+                    `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))`
+                  )
                 : 'Aguardando diagnóstico',
             color: 'hsl(142 71% 45%)',
           },
@@ -593,7 +599,7 @@ export const ProtocolDetail: React.FC = () => {
                           gap: '4px',
                         }}
                       >
-                        <Play size={10} /> EXECUTAR
+                        <Play size={10} /> Executar
                       </button>
                     )}
                   </div>

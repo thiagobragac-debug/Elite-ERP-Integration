@@ -26,7 +26,7 @@ const manejo: ManejoDaSessao = {
 
 describe('Sessão de curral (SAN-21)', () => {
   it('normaliza a leitura do bastão', () => {
-    expect(normalizaLeitura(' 900 000\n001 ')).toBe('900000001');
+    expect(normalizaLeitura(' 900 000\n001 ')).toBe('900 000 001');
   });
 
   it('5 brincos lidos em sequência → 5 na lista; repetido é recusado', () => {

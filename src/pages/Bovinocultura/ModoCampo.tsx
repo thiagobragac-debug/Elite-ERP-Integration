@@ -1,20 +1,16 @@
+import { lerComSinal } from '../../lib/conexao';
+import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
+import { concordar } from '../../lib/concordar';
 import { pesoDaBusca } from './buscaAnimal';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import {
-  Wifi,
-  WifiOff,
-  Clock3,
-  Search,
-  ArrowLeft,
-  Syringe,
-  CheckSquare,
-  Square,
-} from 'lucide-react';
-import { resumoFila } from '../../lib/resumoFila';
+import { Wifi, WifiOff, Search, ArrowLeft, Syringe, CheckSquare, Square } from 'lucide-react';
+import { usePendenciasDeEnvio } from '../../components/OfflineSync/pendenciasContexto';
+import { textoDaSituacao } from '../../components/OfflineSync/textoDaSituacao';
 import { CampoTratar } from './components/CampoTratar';
+import { CampoNasceu } from './components/CampoNasceu';
 import { CampoApartar } from './components/CampoApartar';
 import { CampoCocho } from './components/CampoCocho';
 import {
@@ -35,6 +31,10 @@ import { CHAVES_CAMPO } from '../../lib/modoCampo';
 import { BatchWeightModal } from '../../components/Modals/BatchWeightModal';
 import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
+import { EmptyState } from '../../components/Feedback/EmptyState';
+import { useTenantProfile } from '../../contexts/TenantContext';
+import { comBaixaGuardada, podeTerParido } from '../../lib/modoCampoLista';
+import { hojeBrasilia } from '../../utils/date';
 
 interface AnimalVivo {
   id: string;
@@ -45,6 +45,9 @@ interface AnimalVivo {
   lote_id?: string | null;
   fazenda_id?: string | null;
   pasto_id?: string | null;
+  sexo?: string | null;
+  situacao_reprodutiva?: string | null;
+  peso_atual?: number | null;
 }
 interface LoteLeve {
   id: string;
@@ -53,23 +56,8 @@ interface LoteLeve {
 
 const MAX_NA_LISTA = 30;
 
-/** Estado da conexão do aparelho (o navegador avisa quando cai e quando volta). */
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() =>
-    typeof navigator === 'undefined' ? true : navigator.onLine
-  );
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-  return online;
-}
+type Tarefa = 'pesar' | 'mover' | 'nasceu' | 'morreu' | 'tratar' | 'apartar' | 'cocho';
+const NA_TELA: Tarefa[] = ['nasceu', 'morreu', 'tratar', 'apartar', 'cocho'];
 
 const botaoGrande: React.CSSProperties = {
   display: 'flex',
@@ -78,7 +66,7 @@ const botaoGrande: React.CSSProperties = {
   justifyContent: 'center',
   gap: 10,
   minHeight: 132,
-  padding: 16,
+  padding: 12,
   borderRadius: 18,
   border: '1px solid hsl(var(--border))',
   background: 'hsl(var(--bg-secondary))',
@@ -91,20 +79,37 @@ const botaoGrande: React.CSSProperties = {
 /**
  * Modo Campo (REB-45, BOV-A-11): ações grandes para o celular, uma coluna só, sem jargão.
  * Pesar e Mover abrem os painéis de sempre; Morreu escolhe o animal pelo brinco (lista guardada no aparelho)
- * e abre a baixa; Nasceu leva ao cadastro de animal. Sem sinal, o que for registrado fica guardado e sobe sozinho.
+ * e abre a baixa; Nasceu registra o parto na matriz e já cadastra a cria (REP-01). Sem sinal, o que for registrado fica guardado e sobe sozinho.
  */
 export const ModoCampo: React.FC = () => {
+  // cada visita começa limpa: o animal escolhido em "Nasceu" não pode ir para "Morreu"
+  const { key } = useLocation();
+  return <Tarefas key={key} />;
+};
+
+const Tarefas: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
-  const { jobs, pendingCount, rejectedCount, syncing, syncNow } = useOfflineJobs();
-  const online = useOnline();
+  const { jobs } = useOfflineJobs();
+  const { semSinal, aguardando, recusados, setAberta } = usePendenciasDeEnvio();
+  const { userProfile } = useTenantProfile();
 
-  const [pesar, setPesar] = useState(false);
-  const [mover, setMover] = useState(false);
-  const [tarefa, setTarefa] = useState<'morreu' | 'tratar' | 'apartar' | 'cocho' | null>(null);
+  const [params, setParams] = useSearchParams();
+  const pedida = params.get('tarefa') as Tarefa | null;
+  const setTarefa = (t: Tarefa | null) =>
+    setParams(t ? { tarefa: t } : {}, { replace: t === null });
+  // pesar e mover abrem os painéis de sempre por cima das tarefas
+  const pesar = pedida === 'pesar';
+  const mover = pedida === 'mover';
+  const tarefa = pedida && NA_TELA.includes(pedida) ? pedida : null;
   const [escolhidos, setEscolhidos] = useState<AnimalVivo[]>([]);
-  const escolhe = tarefa === 'morreu' || tarefa === 'tratar' || tarefa === 'apartar';
+  const [mae, setMae] = useState<AnimalVivo | null>(null);
+  const escolhe =
+    (tarefa === 'nasceu' && !mae) ||
+    tarefa === 'morreu' ||
+    tarefa === 'tratar' ||
+    tarefa === 'apartar';
   const [baixa, setBaixa] = useState<AnimalVivo[]>([]);
   const [busca, setBusca] = useState('');
   const [loteId, setLoteId] = useState('');
@@ -124,24 +129,22 @@ export const ModoCampo: React.FC = () => {
     try {
       let vivos: AnimalVivo[] | null = null;
       try {
-        // sem rede, vai direto à cópia do aparelho (o cliente repetiria a chamada por ~15 s)
-        if (navigator.onLine === false) {
-          throw new Error('sem rede');
-        }
-        vivos = await fetchAllRows<AnimalVivo>(
-          (from, to) =>
-            applyFarmFilter(
-              supabase
-                .from('animais')
-                .select(
-                  'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id'
-                )
-                .eq('tenant_id', activeTenantId)
-                .in('status', ['ATIVO', 'QUARENTENA'])
-                .is('deleted_at', null)
-                .order('brinco', { ascending: true })
-                .order('id', { ascending: true })
-            ).range(from, to) as any
+        vivos = await lerComSinal(() =>
+          fetchAllRows<AnimalVivo>(
+            (from, to) =>
+              applyFarmFilter(
+                supabase
+                  .from('animais')
+                  .select(
+                    'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, sexo, situacao_reprodutiva, peso_atual'
+                  )
+                  .eq('tenant_id', activeTenantId)
+                  .in('status', ['ATIVO', 'QUARENTENA'])
+                  .is('deleted_at', null)
+                  .order('brinco', { ascending: true })
+                  .order('id', { ascending: true })
+              ).range(from, to) as any
+          )
         );
       } catch {
         vivos = null;
@@ -183,11 +186,24 @@ export const ModoCampo: React.FC = () => {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- carga ao abrir a escolha do animal
       void carregarLista();
     }
-  }, [escolhe, carregarLista]);
+  }, [escolhe, carregarLista, semSinal]);
 
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    const doLote = animais.filter((a) => !loteId || a.lote_id === loteId);
+    const ehPrenha = (a: AnimalVivo) => /prenh/i.test(String(a.situacao_reprodutiva ?? ''));
+    const baixados = comBaixaGuardada(jobs);
+    const hoje = hojeBrasilia();
+    const doLote = animais.filter(
+      (a) =>
+        (!loteId || a.lote_id === loteId) &&
+        !baixados.has(a.id) &&
+        // lista antiga do aparelho pode não ter o sexo: mostra, e o servidor confere
+        (tarefa !== 'nasceu' || podeTerParido(a, hoje))
+    );
+    if (tarefa === 'nasceu') {
+      // quem está prenha aparece primeiro
+      doLote.sort((x, y) => Number(ehPrenha(y)) - Number(ehPrenha(x)));
+    }
     if (!t) {
       return doLote.slice(0, MAX_NA_LISTA);
     }
@@ -197,19 +213,29 @@ export const ModoCampo: React.FC = () => {
       .sort((x, y) => y.peso - x.peso)
       .map((x) => x.a)
       .slice(0, MAX_NA_LISTA);
-  }, [animais, busca, loteId]);
+  }, [animais, busca, loteId, tarefa, jobs]);
 
   if (!activeTenantId) {
-    return null;
+    return (
+      <EmptyState
+        icon={IconeMoverPasto}
+        title="Nenhuma fazenda aberta"
+        description={
+          userProfile?.role === 'SAAS_ADMIN'
+            ? 'O Modo Campo registra pesagem, nascimento e morte numa fazenda, e a conta de administrador do sistema não tem nenhuma. Para usar, acesse um cliente pelo painel de clientes.'
+            : 'O Modo Campo registra pesagem, nascimento e morte numa fazenda, e esta conta ainda não tem nenhuma. Cadastre a fazenda ou peça acesso ao administrador.'
+        }
+      />
+    );
   }
 
-  const voltar = () => {
-    setTarefa(null);
-    setEscolhidos([]);
-    setBusca('');
-  };
+  const voltar = () => setTarefa(null);
 
   const escolher = (a: AnimalVivo) => {
+    if (tarefa === 'nasceu') {
+      setMae(a);
+      return;
+    }
     if (tarefa === 'morreu') {
       setBaixa([a]);
       return;
@@ -249,76 +275,35 @@ export const ModoCampo: React.FC = () => {
         </p>
       </div>
 
-      <div
-        role="status"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-          padding: '12px 14px',
-          borderRadius: 14,
-          border: '1px solid hsl(var(--border))',
-          background: 'hsl(var(--bg-secondary))',
-          fontSize: 14,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-          {online ? (
-            <Wifi size={16} color="hsl(142 76% 45%)" />
-          ) : (
-            <WifiOff size={16} color="#f59e0b" />
-          )}
-          {online ? 'Com sinal' : 'Sem sinal: o que você registrar fica neste aparelho'}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Clock3 size={16} />
-          {pendingCount === 0
-            ? 'Nenhum lançamento esperando envio.'
-            : `${pendingCount} ${pendingCount === 1 ? 'lançamento pendente' : 'lançamentos pendentes'} de envio (${resumoFila(jobs)}).`}
-          {pendingCount > 0 && online && (
-            <button
-              type="button"
-              onClick={() => void syncNow()}
-              disabled={syncing}
-              style={{
-                marginLeft: 'auto',
-                padding: '6px 12px',
-                borderRadius: 10,
-                border: '1px solid hsl(var(--border))',
-                background: 'transparent',
-                color: 'inherit',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              {syncing ? 'Enviando…' : 'Enviar agora'}
-            </button>
-          )}
-        </div>
-        {rejectedCount > 0 && (
-          <div style={{ color: '#f59e0b' }}>
-            {rejectedCount}{' '}
-            {rejectedCount === 1 ? 'lançamento foi recusado' : 'lançamentos foram recusados'} pelo
-            sistema e precisa(m) da sua atenção (ícone de pendências no menu).
-          </div>
+      <DicaDePrimeiraVisita tela="campo">
+        Antes de sair da sede, abra o menu e toque em “Preparar para o campo”: a lista de animais
+        fica guardada no aparelho e tudo funciona sem sinal.
+      </DicaDePrimeiraVisita>
+
+      <div className="campo-situacao">
+        {semSinal ? <WifiOff size={18} /> : <Wifi size={18} />}
+        <span role="status">
+          {textoDaSituacao(semSinal, aguardando, recusados) ||
+            'Com sinal. Nenhum lançamento esperando envio.'}
+        </span>
+        {(aguardando > 0 || recusados > 0) && (
+          <button type="button" className="secondary-btn" onClick={() => setAberta(true)}>
+            Ver
+          </button>
         )}
       </div>
 
       {tarefa === null ? (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <button type="button" style={botaoGrande} onClick={() => setPesar(true)}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+          <button type="button" style={botaoGrande} onClick={() => setTarefa('pesar')}>
             <IconeBalancaGado size={46} />
             Pesar
           </button>
-          <button type="button" style={botaoGrande} onClick={() => setMover(true)}>
+          <button type="button" style={botaoGrande} onClick={() => setTarefa('mover')}>
             <IconeMoverPasto size={46} />
             Mover de pasto
           </button>
-          <button
-            type="button"
-            style={botaoGrande}
-            onClick={() => navigate('/bovinocultura/animal?novo=nascimento')}
-          >
+          <button type="button" style={botaoGrande} onClick={() => setTarefa('nasceu')}>
             <IconeBezerro size={46} />
             Nasceu
           </button>
@@ -360,13 +345,29 @@ export const ModoCampo: React.FC = () => {
           >
             <ArrowLeft size={16} /> Voltar
           </button>
+          {tarefa === 'nasceu' && mae && (
+            <CampoNasceu
+              tenantId={activeTenantId}
+              fazendaPadrao={isGlobalMode ? null : activeFarmId}
+              mae={mae}
+              onTrocarMae={() => setMae(null)}
+              onFeito={() => {
+                voltar();
+                invalidar();
+              }}
+            />
+          )}
           {tarefa === 'cocho' && (
             <CampoCocho tenantId={activeTenantId} fazendaId={isGlobalMode ? null : activeFarmId} />
           )}
           {escolhe && (
             <>
               <h2 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>
-                {tarefa === 'morreu' ? 'Qual animal morreu?' : 'Quais animais?'}
+                {tarefa === 'nasceu'
+                  ? 'Qual matriz pariu?'
+                  : tarefa === 'morreu'
+                    ? 'Qual animal morreu?'
+                    : 'Quais animais?'}
               </h2>
               {aviso && (
                 <div role="status" style={{ fontSize: 13, color: '#f59e0b' }}>
@@ -423,7 +424,9 @@ export const ModoCampo: React.FC = () => {
                   type="button"
                   onClick={() => escolher(a)}
                   aria-pressed={
-                    tarefa === 'morreu' ? undefined : escolhidos.some((x) => x.id === a.id)
+                    tarefa === 'morreu' || tarefa === 'nasceu'
+                      ? undefined
+                      : escolhidos.some((x) => x.id === a.id)
                   }
                   style={{
                     ...botaoGrande,
@@ -436,20 +439,41 @@ export const ModoCampo: React.FC = () => {
                 >
                   {tarefa === 'morreu' ? (
                     <IconeObito size={22} />
+                  ) : tarefa === 'nasceu' ? (
+                    <IconeBezerro size={22} />
                   ) : escolhidos.some((x) => x.id === a.id) ? (
                     <CheckSquare size={20} />
                   ) : (
                     <Square size={20} />
                   )}{' '}
                   Brinco {a.brinco ?? '—'}
+                  {tarefa === 'nasceu' && /prenh/i.test(String(a.situacao_reprodutiva ?? '')) && (
+                    <span style={{ fontSize: 13, fontWeight: 600, opacity: 0.75 }}>prenha</span>
+                  )}
                 </button>
               ))}
+              {tarefa === 'nasceu' && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/bovinocultura/animal?novo=nascimento')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    minHeight: 44,
+                    color: 'hsl(var(--brand))',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Não sei qual é a mãe: cadastrar só o bezerro
+                </button>
+              )}
               {animais.length > MAX_NA_LISTA && filtrados.length === MAX_NA_LISTA && (
                 <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
                   Mostrando {MAX_NA_LISTA} animais. Digite mais do brinco para achar o seu.
                 </div>
               )}
-              {tarefa !== 'morreu' && escolhidos.length > 0 && (
+              {escolhidos.length > 0 && (
                 <div style={{ fontSize: 14 }}>
                   Escolhidos: {escolhidos.map((a) => a.brinco ?? '—').join(', ')}
                 </div>
@@ -480,18 +504,16 @@ export const ModoCampo: React.FC = () => {
 
       <BatchWeightModal
         isOpen={pesar}
-        onClose={() => setPesar(false)}
-        onSaveSuccess={() => {
-          invalidar();
-          setPesar(false);
-        }}
+        onClose={() => setTarefa(null)}
+        // Quem fecha é o próprio painel: se o servidor recusar parte, o resumo precisa continuar na tela.
+        onSaveSuccess={invalidar}
       />
       <PastureRelocateForm
         isOpen={mover}
-        onClose={() => setMover(false)}
+        onClose={() => setTarefa(null)}
         onSubmit={() => {
           invalidar();
-          setMover(false);
+          setTarefa(null);
         }}
       />
       <AnimalBaixaModal
@@ -500,7 +522,9 @@ export const ModoCampo: React.FC = () => {
         animals={baixa}
         activeTenantId={activeTenantId}
         onSuccess={(n) => {
-          toast.success(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`);
+          toast.success(
+            concordar(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`)
+          );
           setBaixa([]);
           voltar();
           invalidar();

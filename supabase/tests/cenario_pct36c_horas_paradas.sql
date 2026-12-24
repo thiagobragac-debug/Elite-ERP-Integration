@@ -25,10 +25,10 @@ BEGIN
          parada_fim = (v_hoje - 9)::timestamp AT TIME ZONE 'America/Sao_Paulo' + interval '5 hours', data_inicio = v_hoje - 10, data_fim = v_hoje - 9 WHERE id = v_os;
   v_j := frota_indicadores(T, F, v_hoje - 9, v_hoje - 5);
   INSERT INTO _r(ok,teste,detalhe) VALUES ((v_j->>'horas_paradas')::numeric - v_base = 5, 'H2 parada que comecou antes do periodo conta so 5 h de dentro', ((v_j->>'horas_paradas')::numeric - v_base)::text);
-  -- sem horario: continua por dias x 24
+  -- FRO-07 (Lote 10): concluida sem horario de parada = a maquina nao parou
   UPDATE manutencao_frota SET parada_inicio = NULL, parada_fim = NULL, data_inicio = v_hoje - 8, data_fim = v_hoje - 8 WHERE id = v_os;
   v_j := frota_indicadores(T, F, v_hoje - 9, v_hoje - 5);
-  INSERT INTO _r(ok,teste,detalhe) VALUES ((v_j->>'horas_paradas')::numeric - v_base = 24, 'H3 sem horario segue dias x 24', ((v_j->>'horas_paradas')::numeric - v_base)::text);
+  INSERT INTO _r(ok,teste,detalhe) VALUES ((v_j->>'horas_paradas')::numeric - v_base = 0, 'H3 concluida sem parada informada nao conta', ((v_j->>'horas_paradas')::numeric - v_base)::text);
 END $t$;
 DO $t$ DECLARE v text; BEGIN
   SELECT string_agg((CASE WHEN ok THEN 'OK ' ELSE 'FALHA ' END) || teste || ' [' || COALESCE(detalhe,'') || ']', E'\n' ORDER BY n) INTO v FROM _r;

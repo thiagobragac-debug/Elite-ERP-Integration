@@ -89,7 +89,7 @@ describe('InventoryDashboard', () => {
   it('renders page headers', () => {
     renderComponent();
     expect(screen.getAllByText('Painel').length).toBeGreaterThan(0);
-    expect(screen.getByText('VALORAÇÃO TOTAL')).toBeInTheDocument();
+    expect(screen.getByText('Valoração total')).toBeInTheDocument();
   });
 
   it('renders stats calculations correctly', () => {

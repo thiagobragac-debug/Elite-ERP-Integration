@@ -5,14 +5,14 @@ import * as financeiro from './financeiro';
 import * as logistica from './logistica';
 import * as frota from './frota';
 import * as governanca from './governanca';
-import * as comercial from './comercial';
+import * as listagens from './listagens';
+import * as rebanho from './relatoriosRebanho';
 import { livestockOverview } from './livestockOverview';
 import * as fechamento from './fechamento';
 import * as zootecnico from './zootecnico';
 
 export const handlers: Record<string, ReportHandler> = {
   // Bovinocultura
-  'performance-ponderal': bovinocultura.performancePonderal,
   'sanidade-animal': bovinocultura.sanidadeAnimal,
   pastagens: bovinocultura.pastagens,
   confinamento: bovinocultura.confinamento,
@@ -30,20 +30,9 @@ export const handlers: Record<string, ReportHandler> = {
   'extrato-bancario': financeiro.extratoBancario,
   'finance-overview': financeiro.financeOverview,
 
-  // Logística/Suprimentos
-  'consumo-frotas': logistica.consumoFrotas,
-  'manutencoes-frota': logistica.manutencoesFrota,
-  'suprimentos-inventario': logistica.suprimentosInventario,
-  'pedidos-compra': logistica.pedidosCompra,
-
   // Governança
   'admin-overview': governanca.adminOverview,
   'audit-logs': governanca.auditLogs,
-  'perfis-usuario': governanca.perfisUsuario,
-
-  // Comercial
-  'pedidos-venda': comercial.pedidosVenda,
-  clientes: comercial.clientes,
 
   // Fechamento do mês (REL-05): somas no servidor, período obrigatório
   'extrato-por-conta': fechamento.extratoPorConta,
@@ -58,29 +47,69 @@ export const handlers: Record<string, ReportHandler> = {
 
   // IDs numéricos do catálogo de relatórios (src/pages/Reports/catalogo.ts). Só o que abre o que o título promete:
   // os retirados (7, 8, 9, 15, 17, 19 a 28) apontavam para o relatório de outro assunto (REL-01).
-  '1': bovinocultura.performancePonderal,
+  '1': rebanho.ganhoDePeso,
   '2': bovinocultura.pastagens,
-  '3': bovinocultura.animais,
+  '3': bovinocultura.inventarioDoRebanho,
   '4': bovinocultura.sanidadeAnimal,
   '5': bovinocultura.confinamento,
   '6': financeiro.fluxoCaixa,
   '10': logistica.tcoFrota,
   '11': logistica.eficienciaDiesel,
   '12': logistica.planoPreventivoFrota,
-  '13': logistica.suprimentosInventario,
-  '14': logistica.pedidosCompra,
-  '16': comercial.pedidosVenda,
+  '13': listagens.posicaoEstoque,
+  '14': listagens.pedidosCompra,
+  '16': listagens.pedidosVenda,
   '18': governanca.auditLogs,
   // listagens da Frota que os relatórios 10-12 deixaram de ser
-  '29': logistica.manutencoesFrota,
-  '30': logistica.consumoFrotas,
+  '29': listagens.ordensDeServico,
+  '30': listagens.abastecimentosFrota,
   'frota-rateio': frota.rateioFrota,
   'frota-fretes': frota.fretesFrota,
   'frota-vencimentos': frota.vencimentosFrota,
   'frota-paradas': frota.paradasFrota,
   'frota-operadores': frota.consumoPorOperador,
   '31': dreCompetencia,
-  'evolucao-desfrute': zootecnico.evolucaoDesfrute,
+  'evolucao-desfrute': rebanho.evolucaoDesfrute,
   desmama: zootecnico.desmama,
   'carencia-vigente': zootecnico.carenciaVigente,
+
+  // Para entregar fora da fazenda: banco, contador, defesa sanitária e sócio (REL-05)
+  'inventario-categoria': rebanho.inventarioPorCategoria,
+  'movimentacao-rebanho': rebanho.movimentacaoRebanho,
+  'ganho-por-lote': rebanho.ganhoPorLote,
+  'fechamento-confinamento': rebanho.fechamentoConfinamento,
 };
+
+/**
+ * Relatórios que já leem o conjunto inteiro para somar. O visualizador pede tudo de uma vez e pagina na tela, e a
+ * exportação não relê a cada mil linhas; têm também mais tempo para responder.
+ */
+export const LEEM_TUDO = new Set([
+  '1',
+  '13',
+  '14',
+  '16',
+  '29',
+  '30',
+  'inventario-categoria',
+  'movimentacao-rebanho',
+  'ganho-por-lote',
+  'fechamento-confinamento',
+  'evolucao-desfrute',
+  'desmama',
+  'carencia-vigente',
+  'extrato-por-conta',
+  'razao-categoria',
+  'vendas-por-comprador',
+  'funrural-periodo',
+  'inadimplencia',
+  'fluxo-previsto-realizado',
+  'resultado-lote-vendido',
+  'posicao-contratos',
+  'posicao-financiamentos',
+  'frota-rateio',
+  'frota-fretes',
+  'frota-vencimentos',
+  'frota-paradas',
+  'frota-operadores',
+]);

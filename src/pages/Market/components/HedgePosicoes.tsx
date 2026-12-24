@@ -2,6 +2,8 @@
  * Posições de hedge na B3 (MER-04). Posição de derivativo: NÃO é contrato de venda física e não aparece
  * na carteira de Vendas. Ajuste e encerramento passam pelas funções do banco.
  */
+import { AjustesHedgeNoFinanceiro } from '../../../components/AjustesHedgeNoFinanceiro';
+import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -9,6 +11,7 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { getTodayStr, formatDateBR } from '../../../utils/date';
 import { ARROBAS_POR_CONTRATO_BGI } from '../../../lib/hedge';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -167,9 +170,9 @@ export const HedgePosicoes: React.FC<{
           }}
         >
           <div style={{ fontSize: 13, fontWeight: 700, flexBasis: '100%' }}>
-            Registrar posição vendida: {rascunho.ticker} · {rascunho.contratos} contrato(s) a R${' '}
-            {rascunho.precoEntrada.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · vence em{' '}
-            {formatDateBR(rascunho.vencimento)}
+            {concordar(
+              `Registrar posição vendida: ${rascunho.ticker} · ${rascunho.contratos} contrato(s) a R$ ${rascunho.precoEntrada.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · vence em ${formatDateBR(rascunho.vencimento)}`
+            )}
           </div>
           <label style={{ fontSize: 12 }}>
             Data da entrada
@@ -262,7 +265,9 @@ export const HedgePosicoes: React.FC<{
                   <td>{brl(Number(p.margem_depositada))}</td>
                   <td style={{ color: Number(p.ajuste_total) < 0 ? '#ef4444' : undefined }}>
                     {brl(Number(p.ajuste_total))}
-                    <small style={{ display: 'block' }}>{p.ajustes_qtd} lançamento(s)</small>
+                    <small style={{ display: 'block' }}>
+                      {concordar(`${p.ajustes_qtd} lançamento(s)`)}
+                    </small>
                   </td>
                   <td style={{ fontWeight: 700 }}>{brl(Number(p.resultado_liquido))}</td>
                   <td>
@@ -297,7 +302,7 @@ export const HedgePosicoes: React.FC<{
                           type="button"
                           className="glass-btn secondary"
                           onClick={() => {
-                            const preco = Number((precoAjuste[p.id] || '').replace(',', '.'));
+                            const preco = numeroBr(precoAjuste[p.id]);
                             if (!(preco > 0)) {
                               toast.error('Informe o preço de ajuste (R$/@).');
                               return;
@@ -316,6 +321,11 @@ export const HedgePosicoes: React.FC<{
                         >
                           Lançar ajuste
                         </button>
+                        <AjustesHedgeNoFinanceiro
+                          origem="POSICAO"
+                          paiId={p.id}
+                          versao={`${p.ajustes_qtd}-${p.ajuste_total}`}
+                        />
                         {p.ajustes_qtd > 0 && (
                           <button
                             type="button"
@@ -335,7 +345,7 @@ export const HedgePosicoes: React.FC<{
                           type="button"
                           className="glass-btn secondary"
                           onClick={() => {
-                            const preco = Number((precoAjuste[p.id] || '').replace(',', '.'));
+                            const preco = numeroBr(precoAjuste[p.id]);
                             if (!(preco > 0)) {
                               toast.error('Informe o preço de saída no campo R$/@ para encerrar.');
                               return;

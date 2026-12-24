@@ -1,39 +1,14 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import './index.css';
-import App from './App.tsx';
-import { QueryProvider } from './contexts/QueryProvider';
-import { validateEnv } from './lib/validateEnv';
-import { initWebVitals } from './lib/webVitals';
-import { initSentry } from './lib/sentry';
-import { initAnalytics } from './lib/analytics';
-import { RootErrorBoundary } from './components/Feedback/RootErrorBoundary';
-import { initPwaUpdate } from './lib/pwaUpdate';
-import { instalarTradutorDeErros } from './lib/erroGlobal';
+/** Escolhe o que carregar: a página do site para o visitante, o sistema para o resto. */
+import { abertoPeloIcone, abreInicio, temSessaoGuardada } from './lib/visitante';
 
-// Validar variáveis de ambiente antes de iniciar o app
-validateEnv();
-instalarTradutorDeErros();
+// quem abre pelo ícone do celular já é cliente: vai para o login, não para a página de vendas
+if (window.location.pathname === '/' && abertoPeloIcone() && !temSessaoGuardada()) {
+  window.history.replaceState(null, '', '/login');
+  document.getElementById('root')!.innerHTML = '';
+}
 
-// Inicializar Sentry para rastreamento de erros (apenas produção).
-// O SDK é carregado sob demanda (fora do bundle inicial); erros do intervalo ficam em buffer.
-initSentry();
-
-// Inicializar PostHog para analytics de negócio (apenas produção)
-initAnalytics();
-
-// Inicializar monitoramento de Web Vitals (apenas produção)
-initWebVitals();
-
-// Service worker: avisa quando há versão nova em vez de recarregar a página sozinho (apenas produção)
-void initPwaUpdate();
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <RootErrorBoundary>
-      <QueryProvider>
-        <App />
-      </QueryProvider>
-    </RootErrorBoundary>
-  </StrictMode>
-);
+if (abreInicio(window.location.pathname)) {
+  void import('./visitante');
+} else {
+  void import('./aplicativo');
+}

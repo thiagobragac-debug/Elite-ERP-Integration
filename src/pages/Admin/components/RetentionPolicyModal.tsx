@@ -3,6 +3,7 @@ import { Shield } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface RetentionPolicyModalProps {
   isOpen: boolean;
@@ -95,9 +96,10 @@ export const RetentionPolicyModal: React.FC<RetentionPolicyModalProps> = ({ isOp
           <label style={rotulo} htmlFor="prazo-aviso">
             Aviso antes do vencimento (dias)
           </label>
-          <input
+          <CampoNumero
+            casas={0}
+            className=""
             id="prazo-aviso"
-            type="number"
             min={0}
             value={prazos.dias_aviso}
             onChange={(e) => setPrazos({ ...prazos, dias_aviso: numero(e.target.value) })}
@@ -108,9 +110,10 @@ export const RetentionPolicyModal: React.FC<RetentionPolicyModalProps> = ({ isOp
           <label style={rotulo} htmlFor="prazo-leitura">
             Somente consulta após o vencimento (dias)
           </label>
-          <input
+          <CampoNumero
+            casas={0}
+            className=""
             id="prazo-leitura"
-            type="number"
             min={1}
             value={prazos.dias_somente_leitura}
             onChange={(e) => setPrazos({ ...prazos, dias_somente_leitura: numero(e.target.value) })}
@@ -121,9 +124,10 @@ export const RetentionPolicyModal: React.FC<RetentionPolicyModalProps> = ({ isOp
           <label style={rotulo} htmlFor="prazo-suspensao">
             Bloqueio após o vencimento (dias)
           </label>
-          <input
+          <CampoNumero
+            casas={0}
+            className=""
             id="prazo-suspensao"
-            type="number"
             min={2}
             value={prazos.dias_suspensao}
             onChange={(e) => setPrazos({ ...prazos, dias_suspensao: numero(e.target.value) })}

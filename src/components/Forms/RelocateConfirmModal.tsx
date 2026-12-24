@@ -54,7 +54,6 @@ export const RelocateConfirmModal: React.FC<RelocateConfirmModalProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(0, 0, 0, 0.65)',
-            backdropFilter: 'blur(6px)',
             zIndex: 99999,
             display: 'flex',
             alignItems: 'center',

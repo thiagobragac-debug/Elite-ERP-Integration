@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -26,6 +27,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { BankAccountForm } from '../../components/Forms/BankAccountForm';
@@ -45,7 +47,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { montarCamposOpcionais } from '../../utils/lcdprCadastro';
+import { montarCamposOpcionais, nomeDaConta } from '../../utils/lcdprCadastro';
 import { hojeBrasilia } from '../../utils/date';
 import { buildSparkline } from '../../utils/report-utils';
 
@@ -222,7 +224,7 @@ export const BankAccounts: React.FC = () => {
         label: 'Uso do limite de crédito',
         value:
           totalLimites > 0
-            ? `${((Math.abs(Math.min(0, totalSaldos)) / totalLimites) * 100).toFixed(1)}%`
+            ? `${decimal((Math.abs(Math.min(0, totalSaldos)) / totalLimites) * 100, 1)}%`
             : '---',
         icon: CreditCard,
         color: '#ef4444',
@@ -246,7 +248,7 @@ export const BankAccounts: React.FC = () => {
       },
       {
         label: 'Rendimento médio',
-        value: avgBenchmark > 0 ? `${avgBenchmark.toFixed(2)}%` : '---',
+        value: avgBenchmark > 0 ? `${decimal(avgBenchmark, 2)}%` : '---',
         icon: TrendingUp,
         color: '#f59e0b',
         progress: Math.min(100, avgBenchmark * 10),
@@ -283,8 +285,12 @@ export const BankAccounts: React.FC = () => {
       );
 
       const num = (v: unknown) => Number(String(v ?? '').replace(',', '.'));
-      if (!String(formData.banco || '').trim()) {
-        throw new Error('Informe o banco ou a instituição da conta.');
+      const nome = nomeDaConta(formData);
+      const emDinheiro = formData.tipo === 'CAIXA';
+      if (!nome) {
+        throw new Error(
+          emDinheiro ? 'Dê um nome ao caixa.' : 'Informe o banco ou a instituição da conta.'
+        );
       }
       const saldoDigitado = num(formData.saldo_inicial === '' ? 0 : formData.saldo_inicial);
       if (!Number.isFinite(saldoDigitado)) {
@@ -301,11 +307,11 @@ export const BankAccounts: React.FC = () => {
 
       // O saldo NÃO vai no UPDATE: só muda por baixa, estorno ou ajuste (que entra no extrato).
       const payload = {
-        banco: String(formData.banco).trim(),
-        agencia: formData.agencia,
-        conta: formData.conta,
+        banco: nome,
+        agencia: emDinheiro ? '' : formData.agencia,
+        conta: emDinheiro ? '' : formData.conta,
         tipo: formData.tipo,
-        limite_credito: limite,
+        limite_credito: emDinheiro ? 0 : limite,
         benchmark_rendimento: Number.isFinite(benchmark as number) ? benchmark : null,
         descricao: formData.descricao,
         tenant_id: activeTenantId,
@@ -349,9 +355,7 @@ export const BankAccounts: React.FC = () => {
       return null;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'contas_bancarias');
       setIsModalOpen(false);
       toast.success('Conta bancária salva com sucesso!');
     },
@@ -371,8 +375,7 @@ export const BankAccounts: React.FC = () => {
       return ativa;
     },
     onSuccess: (ativa) => {
-      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
+      atualizarCadastro(queryClient, 'contas_bancarias');
       toast.success(
         ativa ? 'Conta reativada.' : 'Conta desativada: não aparece mais nos seletores.'
       );
@@ -410,8 +413,7 @@ export const BankAccounts: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'contas_bancarias');
       toast.success('Conta bancária excluída com sucesso!');
     },
     onError: (err: any) => {
@@ -547,7 +549,7 @@ export const BankAccounts: React.FC = () => {
       header: 'Banco / Instituição',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.banco}
             {item.ativa === false && (
               <span className="status-pill info" style={{ marginLeft: 8 }}>
@@ -577,7 +579,7 @@ export const BankAccounts: React.FC = () => {
             justifyContent: 'center',
           }}
         >
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             Cc: {item.conta}
           </span>
           <span
@@ -586,7 +588,6 @@ export const BankAccounts: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             Ag: {item.agencia}
@@ -611,8 +612,7 @@ export const BankAccounts: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 700,
-              color: '#475569',
-              textTransform: 'uppercase',
+              color: 'hsl(var(--text-muted))',
             }}
           >
             {item.tipo || 'Corrente'}
@@ -630,8 +630,8 @@ export const BankAccounts: React.FC = () => {
             }}
           >
             {item.is_global
-              ? 'USO GLOBAL'
-              : companies.find((c: any) => c.id === item.unidade_id)?.name || 'NÃO VINCULADO'}
+              ? 'Uso global'
+              : companies.find((c: any) => c.id === item.unidade_id)?.name || 'Não vinculado'}
           </span>
         </div>
       ),
@@ -679,7 +679,7 @@ export const BankAccounts: React.FC = () => {
                 color: '#64748b',
               }}
             >
-              <span>OCUPAÇÃO</span>
+              <span>Ocupação</span>
               <span style={{ color: utilPercent > 80 ? '#f43f5e' : '#10b981' }}>
                 {utilPercent.toFixed(0)}%
               </span>
@@ -709,7 +709,6 @@ export const BankAccounts: React.FC = () => {
               fontSize: '10px',
               fontWeight: 700,
               color: '#94a3b8',
-              textTransform: 'uppercase',
             }}
           >
             Sem Limite
@@ -757,25 +756,25 @@ export const BankAccounts: React.FC = () => {
             onClick={() => navigate('/financeiro/credito-rural')}
           >
             <Landmark size={18} />
-            CRÉDITO RURAL
+            Crédito rural
           </button>
           <button
             className="glass-btn secondary"
             onClick={() => navigate('/financeiro/conciliacao')}
           >
             <Layout size={18} />
-            CONCILIAÇÃO
+            Conciliação
           </button>
           {canWrite && (
             <button className="glass-btn secondary" onClick={() => setIsTransferOpen(true)}>
               <ArrowRightLeft size={18} />
-              TRANSFERIR
+              Transferir
             </button>
           )}
           {canWrite && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA CONTA
+              Nova conta
             </button>
           )}
         </div>
@@ -1088,7 +1087,7 @@ export const BankAccounts: React.FC = () => {
                         }}
                       >
                         <Plus size={12} />
-                        <span>NOVA CONTA</span>
+                        <span>Nova conta</span>
                       </button>
                     )}
                   </div>
@@ -1156,7 +1155,7 @@ export const BankAccounts: React.FC = () => {
                         }}
                       >
                         <span className="card-role-badge">{acc.tipo || 'CONTA CORRENTE'}</span>
-                        {acc.ativa === false && <span className="card-role-badge">INATIVA</span>}
+                        {acc.ativa === false && <span className="card-role-badge">Inativa</span>}
                         <span
                           className="card-role-badge"
                           style={{
@@ -1167,9 +1166,9 @@ export const BankAccounts: React.FC = () => {
                           }}
                         >
                           {acc.is_global
-                            ? 'USO GLOBAL'
+                            ? 'Uso global'
                             : companies.find((c: any) => c.id === acc.unidade_id)?.name ||
-                              'NÃO VINCULADO'}
+                              'Não vinculado'}
                         </span>
                       </div>
                     </div>
@@ -1244,7 +1243,6 @@ export const BankAccounts: React.FC = () => {
                           fontSize: '10px',
                           fontWeight: 800,
                           color: '#10b981',
-                          textTransform: 'uppercase',
                         }}
                       >
                         <Clock size={12} style={{ color: '#10b981' }} />
@@ -1257,7 +1255,7 @@ export const BankAccounts: React.FC = () => {
             })()}
             <button className="add-account-card-premium" onClick={handleOpenCreate}>
               <Plus size={32} />
-              <span>NOVA CONTA</span>
+              <span>Nova conta</span>
             </button>
           </motion.div>
         )}
@@ -1471,7 +1469,6 @@ export const BankAccounts: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
         }
 
         .limit-bar-bg {
@@ -1536,8 +1533,7 @@ export const BankAccounts: React.FC = () => {
         isOpen={isTransferOpen}
         onClose={() => setIsTransferOpen(false)}
         onDone={() => {
-          queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'contas_bancarias');
         }}
       />
       <HistoryModal

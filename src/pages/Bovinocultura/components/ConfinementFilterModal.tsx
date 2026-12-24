@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import React from 'react';
 import {
   X,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ConfinementFilterModalProps {
   isOpen: boolean;
@@ -197,11 +199,11 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
                   marginBottom: '12px',
                 }}
               >
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Teto de Gasto Diario
                 </span>
                 <span style={{ fontSize: '14px', fontWeight: 900, color: '#2563eb' }}>
-                  R$ {filters.maxCPD.toFixed(2)}
+                  R$ {decimal(filters.maxCPD, 2)}
                 </span>
               </div>
               <input
@@ -222,8 +224,7 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div className="tauze-field">
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   placeholder="Min"
                   value={filters.minWeight}
@@ -231,8 +232,7 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
                 />
               </div>
               <div className="tauze-field">
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   placeholder="Max"
                   value={filters.maxWeight}
@@ -255,7 +255,7 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
                 <div style={{ color: '#10b981' }}>
                   <Activity size={18} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Apenas Ciclos Ativos
                 </span>
               </div>
@@ -271,14 +271,14 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#3b82f6' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -9,6 +10,7 @@ import { DateInput } from '../../../components/Form/DateInput';
 import { exportToExcel } from '../../../utils/export';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { traduzirErroFinanceiro } from '../titulos';
+import { lerTudo } from '../../../utils/supabasePaging';
 
 /** Livro caixa do período (cada entrada e saída das contas, com categoria, documento e lote) para o contador. */
 export const LivroCaixaPanel: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
@@ -44,11 +46,14 @@ export const LivroCaixaPanel: React.FC<{ isOpen: boolean; onClose: () => void }>
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc('financeiro_livro_caixa', {
-        p_inicio: ini,
-        p_fim: fim,
-        p_conta: conta || null,
-      });
+      const { data, error } = await lerTudo<any>(
+        supabase.rpc('financeiro_livro_caixa', {
+          p_inicio: ini,
+          p_fim: fim,
+          p_conta: conta || null,
+        }),
+        { completo: true }
+      );
       if (error) {
         throw error;
       }
@@ -81,7 +86,7 @@ export const LivroCaixaPanel: React.FC<{ isOpen: boolean; onClose: () => void }>
         })),
         `livro_caixa_${ini}_a_${fim}`
       );
-      toast.success(`${rows.length} movimentação(ões) exportada(s).`);
+      toast.success(concordar(`${rows.length} movimentação(ões) exportada(s).`));
       onClose();
     } catch (err) {
       toast.error(traduzirErroFinanceiro(err));

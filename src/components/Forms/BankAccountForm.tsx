@@ -1,3 +1,4 @@
+import { CampoNumero } from '../Form/CampoNumero';
 import { SearchableSelect } from './SearchableSelect';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -11,12 +12,14 @@ import {
   ShieldCheck,
   TrendingUp,
   Tractor,
+  Wallet,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { useTenant } from '../../contexts/TenantContext';
 import { showValidationAlert } from '../../utils/validationAlert';
 import {
   BANCOS_COMUNS,
+  nomeDaConta,
   soDigitos,
   sugerirCodigoBanco,
   validarCodigoBanco,
@@ -49,7 +52,6 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
     saldo_inicial_data: '',
     limite_credito: '0',
     benchmark_rendimento: '',
-    taxa_juros: '',
     descricao: '',
     unidade_id: activeCompany?.id || (null as string | null),
     is_global: false,
@@ -63,6 +65,8 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  // dinheiro na mão: só nome e saldo, sem nada de banco (V-14)
+  const emDinheiro = formData.tipo === 'CAIXA';
   const sugestaoBanco = sugerirCodigoBanco(formData.banco);
 
   React.useEffect(() => {
@@ -78,8 +82,7 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
       saldo_inicial: initialData.saldo_atual?.toString() || '0',
       saldo_inicial_data: '',
       limite_credito: initialData.limite_credito?.toString() || '0',
-      benchmark_rendimento: initialData.benchmark_rendimento || '',
-      taxa_juros: initialData.taxa_juros || '',
+      benchmark_rendimento: initialData.benchmark_rendimento?.toString() || '',
       descricao: initialData.descricao || '',
       unidade_id: initialData.is_global
         ? null
@@ -95,8 +98,12 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
       showValidationAlert(erroBanco);
       return;
     }
-    if (!String(formData.banco || '').trim()) {
-      showValidationAlert('Informe o banco ou a instituição da conta.');
+    if (!nomeDaConta(formData)) {
+      showValidationAlert(
+        emDinheiro
+          ? 'Dê um nome ao caixa. Ex.: Caixa da sede.'
+          : 'Informe o banco ou a instituição da conta.'
+      );
       return;
     }
     setLoading(true);
@@ -134,6 +141,57 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
 
         <div className="tauze-field-group full-width">
           <label className="tauze-label">
+            <Activity size={14} /> Tipo de Conta
+          </label>
+          <div
+            className="tauze-form-radio-group"
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}
+          >
+            <div
+              className={`tauze-form-radio-item ${formData.tipo === 'CORRENTE' ? 'active' : ''}`}
+              onClick={() => setFormData({ ...formData, tipo: 'CORRENTE' })}
+            >
+              <CreditCard size={16} />
+              <span>Corrente</span>
+            </div>
+            <div
+              className={`tauze-form-radio-item ${formData.tipo === 'CUSTEIO' ? 'active' : ''}`}
+              style={
+                formData.tipo === 'CUSTEIO'
+                  ? { background: '#f0fdf4', borderColor: '#166534', color: '#166534' }
+                  : {}
+              }
+              onClick={() => setFormData({ ...formData, tipo: 'CUSTEIO' })}
+            >
+              <Tractor size={16} />
+              <span>Custeio</span>
+            </div>
+            <div
+              className={`tauze-form-radio-item ${formData.tipo === 'POUPANCA' ? 'active' : ''}`}
+              onClick={() => setFormData({ ...formData, tipo: 'POUPANCA' })}
+            >
+              <Building2 size={16} />
+              <span>Poupança</span>
+            </div>
+            <div
+              className={`tauze-form-radio-item ${formData.tipo === 'INVESTIMENTO' ? 'active' : ''}`}
+              onClick={() => setFormData({ ...formData, tipo: 'INVESTIMENTO' })}
+            >
+              <Activity size={16} />
+              <span>Invest.</span>
+            </div>
+            <div
+              className={`tauze-form-radio-item ${formData.tipo === 'CAIXA' ? 'active' : ''}`}
+              onClick={() => setFormData({ ...formData, tipo: 'CAIXA' })}
+            >
+              <Wallet size={16} />
+              <span>Dinheiro</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="tauze-field-group full-width">
+          <label className="tauze-label">
             <Building2 size={14} /> Vinculação (CNPJ / Empresa)
           </label>
           <SearchableSelect
@@ -149,7 +207,7 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
               { value: 'GLOBAL', label: 'Uso Global (Todos os CNPJs do Grupo)' },
               ...companies.map((c: any) => ({
                 value: String(c.id),
-                label: `${c.name} - ${c.document}`,
+                label: c.document ? `${c.name} · ${c.document}` : c.name,
               })),
             ]}
           />
@@ -270,72 +328,17 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Info size={14} /> Descrição / Apelido
+              <Info size={14} /> {emDinheiro ? 'Nome do caixa' : 'Apelido (opcional)'}
             </label>
             <input
               type="text"
               className="tauze-input"
-              placeholder="Ex: Conta Principal"
+              placeholder={emDinheiro ? 'Ex.: Caixa da sede' : 'Ex.: Conta principal'}
+              aria-label={emDinheiro ? 'Nome do caixa' : 'Apelido da conta'}
+              required={emDinheiro}
               value={formData.descricao}
               onChange={(e) => setFormData({ ...formData, descricao: e.target.value })}
             />
-          </div>
-        </div>
-
-        <div className="tauze-field-group full-width">
-          <label className="tauze-label">
-            <Activity size={14} /> Tipo de Conta
-          </label>
-          <div className="tauze-form-radio-group" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
-            <div
-              className={`tauze-form-radio-item ${formData.tipo === 'CORRENTE' ? 'active' : ''}`}
-              onClick={() => setFormData({ ...formData, tipo: 'CORRENTE' })}
-            >
-              <CreditCard size={16} />
-              <span>Corrente</span>
-            </div>
-            <div
-              className={`tauze-form-radio-item ${formData.tipo === 'CUSTEIO' ? 'active' : ''}`}
-              style={
-                formData.tipo === 'CUSTEIO'
-                  ? { background: '#f0fdf4', borderColor: '#166534', color: '#166534' }
-                  : {}
-              }
-              onClick={() => setFormData({ ...formData, tipo: 'CUSTEIO' })}
-            >
-              <Tractor size={16} />
-              <span>Custeio</span>
-            </div>
-            <div
-              className={`tauze-form-radio-item ${formData.tipo === 'POUPANCA' ? 'active' : ''}`}
-              onClick={() => setFormData({ ...formData, tipo: 'POUPANCA' })}
-            >
-              <Building2 size={16} />
-              <span>Poupança</span>
-            </div>
-            <div
-              className={`tauze-form-radio-item ${formData.tipo === 'INVESTIMENTO' ? 'active' : ''}`}
-              onClick={() => setFormData({ ...formData, tipo: 'INVESTIMENTO' })}
-            >
-              <Activity size={16} />
-              <span>Invest.</span>
-            </div>
-            <div
-              className={`tauze-form-radio-item ${formData.tipo === 'CAIXA' ? 'active' : ''}`}
-              onClick={() =>
-                setFormData({
-                  ...formData,
-                  tipo: 'CAIXA',
-                  banco: '',
-                  codigo_banco: '',
-                  agencia: '',
-                  conta: '',
-                })
-              }
-            >
-              <Hash size={16} />
-              <span>Caixa</span>
-            </div>
           </div>
         </div>
       </section>
@@ -351,14 +354,13 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
             <label className="tauze-label">
               <CreditCard size={14} /> {initialData ? 'Saldo atual (R$)' : 'Saldo inicial (R$)'}
             </label>
-            <input
-              type="number"
-              step="0.01"
+            <CampoNumero
               className="tauze-input"
               placeholder="0,00"
               value={formData.saldo_inicial}
               onChange={(e) => setFormData({ ...formData, saldo_inicial: e.target.value })}
               required
+              casasMinimas={2}
             />
             {initialData && (
               <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
@@ -391,51 +393,40 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
               <label className="tauze-label">
                 <ShieldCheck size={14} /> Limite de Crédito (R$)
               </label>
-              <input
-                type="number"
-                step="0.01"
+              <CampoNumero
                 className="tauze-input"
                 placeholder="0,00"
                 value={formData.limite_credito}
                 onChange={(e) => setFormData({ ...formData, limite_credito: e.target.value })}
+                casasMinimas={2}
               />
             </div>
           )}
 
           {formData.tipo === 'INVESTIMENTO' && (
             <div className="tauze-field-group full-width">
-              <label className="tauze-label">
-                <TrendingUp size={14} /> Benchmark Rendimento
+              <label className="tauze-label" htmlFor="rendimento-cdi">
+                <TrendingUp size={14} /> Rende quantos % do CDI (opcional)
               </label>
-              <select
+              <CampoNumero
+                id="rendimento-cdi"
+                min="0"
                 className="tauze-input"
+                placeholder="Ex: 100"
                 value={formData.benchmark_rendimento}
                 onChange={(e) => setFormData({ ...formData, benchmark_rendimento: e.target.value })}
-              >
-                <option value="">Nenhum</option>
-                <option value="100% CDI">100% CDI</option>
-                <option value="95% CDI">95% CDI</option>
-                <option value="Poupança">Poupança</option>
-                <option value="IPCA+">IPCA+</option>
-              </select>
+              />
             </div>
           )}
 
           {formData.tipo === 'CUSTEIO' && (
-            <div className="tauze-field-group full-width">
-              <label className="tauze-label" style={{ color: '#166534' }}>
-                <TrendingUp size={14} /> Taxa de Juros a.a. (%)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                className="tauze-input"
-                placeholder="Ex: 8.5"
-                value={formData.taxa_juros}
-                onChange={(e) => setFormData({ ...formData, taxa_juros: e.target.value })}
-                style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}
-              />
-            </div>
+            <p
+              className="full-width"
+              style={{ margin: 0, fontSize: 12, color: 'hsl(var(--text-muted))' }}
+            >
+              Juros, parcelas e vencimento do financiamento ficam em Financeiro › Crédito rural, não
+              na conta.
+            </p>
           )}
         </div>
       </section>

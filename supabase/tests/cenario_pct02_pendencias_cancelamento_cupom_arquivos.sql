@@ -120,6 +120,7 @@ BEGIN
   INSERT INTO auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
     VALUES (v_u1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'zz02.pend1@example.com', 'x', now(), now(), now(), '{}'::jsonb, '{}'::jsonb);
   DELETE FROM profiles WHERE id = v_u1;
+  PERFORM set_config('request.jwt.claims', '{"role":"service_role"}', true);   -- o cadastro só aceita o serviço ou o próprio usuário
   PERFORM register_new_tenant(v_u1, 'zz02.pend1@example.com', 'ZZ02 Pend', 'ZZ02 Fazenda Pend', NULL, NULL, NULL, NULL, NULL);
   SELECT tenant_id INTO v_t1 FROM profiles WHERE id = v_u1;
   INSERT INTO saas_invoices (tenant_id, plan_name, amount, status, due_date, gateway, kind, campaign_id)

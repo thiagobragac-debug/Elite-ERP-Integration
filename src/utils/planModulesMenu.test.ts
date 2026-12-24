@@ -21,8 +21,7 @@ const ACOMPANHAM_O_MODULO = new Set([
   'Bovinocultura:Modo Campo',
   'Bovinocultura:Evolução do rebanho',
   'Bovinocultura:Indicadores do rebanho',
-  'Máquina & Frota:Painel da frota',
-  'Máquina & Frota:Tela de campo (celular)',
+  'Máquina & Frota:Máquinas no campo',
   'Estoque:Lotes e validades',
   'Estoque:Requisições de materiais',
   'Estoque:Recebimento de compras',
@@ -49,7 +48,7 @@ const MESMA_TELA_COM_OUTRO_NOME = new Set([
 ]);
 
 const telasDoMenu = menuItems.flatMap((m) =>
-  (m.subItems ?? []).map((s) => `${m.title}:${s.title}`)
+  (m.subItems ?? []).map((s) => s.plano ?? `${m.title}:${s.title}`)
 );
 const catalogo = new Set(SAAS_MODULES.flatMap((m) => m.submodules.map((s) => s.id)));
 

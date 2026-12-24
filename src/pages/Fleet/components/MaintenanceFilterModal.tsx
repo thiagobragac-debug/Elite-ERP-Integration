@@ -4,6 +4,9 @@ import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
 
+/** Valor que `useMaintenanceData` lê como "sem filtro de custo". */
+const SEM_TETO = 1000000;
+
 interface MaintenanceFilterModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -41,7 +44,7 @@ export const MaintenanceFilterModal: React.FC<MaintenanceFilterModalProps> = ({
     setFilters({
       status: 'all',
       types: [],
-      maxCost: 50000,
+      maxCost: SEM_TETO,
       dateStart: '',
       dateEnd: '',
       onlyHighCost: false,
@@ -172,12 +175,14 @@ export const MaintenanceFilterModal: React.FC<MaintenanceFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#ed6c02' }}>
-                  {filters.maxCost.toLocaleString('pt-BR')}
+                  {filters.maxCost >= SEM_TETO
+                    ? 'Sem limite'
+                    : `R$ ${filters.maxCost.toLocaleString('pt-BR')}`}
                 </span>
                 <span
                   style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
                 >
-                  Teto Orçamentário
+                  Custo máximo da ordem
                 </span>
               </div>
               <input
@@ -185,8 +190,12 @@ export const MaintenanceFilterModal: React.FC<MaintenanceFilterModalProps> = ({
                 min="0"
                 max="50000"
                 step="1000"
-                value={filters.maxCost}
-                onChange={(e) => setFilters({ ...filters, maxCost: parseInt(e.target.value) })}
+                value={Math.min(filters.maxCost, 50000)}
+                // no fim da régua não há teto: ordem acima de R$ 50 mil também aparece
+                onChange={(e) => {
+                  const v = parseInt(e.target.value);
+                  setFilters({ ...filters, maxCost: v >= 50000 ? SEM_TETO : v });
+                }}
                 style={{ width: '100%', accentColor: '#ed6c02', height: '6px', cursor: 'pointer' }}
               />
             </div>
@@ -217,14 +226,14 @@ export const MaintenanceFilterModal: React.FC<MaintenanceFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#ed6c02' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

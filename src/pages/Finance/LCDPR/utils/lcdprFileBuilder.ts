@@ -15,6 +15,7 @@
  * ATENCAO: nao ha validacao oficial automatizada neste projeto. O arquivo deve ser conferido no
  * validador da Receita Federal antes de qualquer entrega.
  */
+import { decimal } from '../../../../utils/format';
 import { isValidCNPJ, isValidCPF } from '../../../../utils/validators';
 
 // ─── Constantes do leiaute ──────────────────────────────────────────────────────
@@ -559,7 +560,7 @@ export const validarLCDPR = (input: LCDPRInput): LCDPRPendencia[] => {
       if (Math.abs(soma - 100) > 0.01) {
         aviso(
           `0045 (${sanitizarTexto(im.nome) || im.codImovel})`,
-          `A soma das participações (declarante + terceiros) é ${soma.toFixed(2)}%, diferente de 100%.`
+          `A soma das participações (declarante + terceiros) é ${decimal(soma, 2)}%, diferente de 100%.`
         );
       }
     }

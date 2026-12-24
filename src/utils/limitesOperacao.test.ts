@@ -9,6 +9,7 @@ describe('lerLimite', () => {
     expect(lerLimite('0', true)).toBe(0);
     expect(lerLimite('1.500,50')).toBe(1500.5);
     expect(lerLimite('1500.5')).toBe(1500.5);
+    expect(lerLimite('5.000')).toBe(5000);
   });
   it('recusa negativo, texto e fração de animal', () => {
     expect(() => lerLimite('-1')).toThrow();

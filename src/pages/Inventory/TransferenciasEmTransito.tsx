@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { confirmar } from '../../lib/dialogos';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,6 +11,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 interface ItemTransferencia {
   produto_id: string;
@@ -20,7 +23,7 @@ interface ItemTransferencia {
 
 interface Transferencia {
   id: string;
-  status: 'EM_TRANSITO' | 'RECEBIDA' | 'CANCELADA';
+  status: 'EM_TRANSITO' | 'RECEBIDA' | 'CANCELADA' | 'ESTORNADA';
   origem_deposito_id: string;
   destino_deposito_id: string;
   origem_fazenda_id: string;
@@ -34,6 +37,7 @@ const ROTULO_STATUS: Record<string, string> = {
   EM_TRANSITO: 'Em trânsito',
   RECEBIDA: 'Recebida',
   CANCELADA: 'Cancelada',
+  ESTORNADA: 'Estornada',
 };
 
 /** EST-17: documentos de transferência entre fazendas — envio, conferência no recebimento e cancelamento. */
@@ -89,12 +93,13 @@ export const TransferenciasEmTransito: React.FC = () => {
       const doc = docs.find((d) => d.id === id);
       const itens = (doc?.itens || []).map((i) => ({
         produto_id: i.produto_id,
-        quantidade_recebida: Number(
-          conferencia[id]?.[i.produto_id] !== undefined && conferencia[id][i.produto_id] !== ''
-            ? conferencia[id][i.produto_id].replace(',', '.')
-            : i.quantidade
-        ),
+        quantidade_recebida: conferencia[id]?.[i.produto_id]?.trim()
+          ? numeroBr(conferencia[id][i.produto_id])
+          : Number(i.quantidade),
       }));
+      if (itens.some((i) => !(i.quantidade_recebida >= 0))) {
+        throw new Error('Quantidade recebida inválida: use só números, como 1.250,50.');
+      }
       const { data, error } = await supabase.rpc('receber_transferencia_estoque', {
         p_id: id,
         p_itens: itens,
@@ -147,7 +152,7 @@ export const TransferenciasEmTransito: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {d.itens.map((i) => (
                 <div key={i.produto_id}>
-                  {i.nome}: {i.quantidade} {i.unidade}
+                  {i.nome}: {quantia(i.quantidade)} {i.unidade}
                   {d.status === 'RECEBIDA' ? ` / ${i.quantidade_recebida ?? i.quantidade}` : ''}
                   {podeAgir(d, 'destino') && (
                     <input
@@ -177,7 +182,7 @@ export const TransferenciasEmTransito: React.FC = () => {
             const dias = Math.floor((Date.now() - new Date(d.enviado_em).getTime()) / 86400000);
             return d.status === 'EM_TRANSITO' && dias >= 3 ? (
               <span style={{ color: '#b45309', fontWeight: 600 }}>
-                {ROTULO_STATUS[d.status]} há {dias} dias
+                {ROTULO_STATUS[d.status]} há {quantos(dias, 'dia', 'dias')}
               </span>
             ) : (
               ROTULO_STATUS[d.status]
@@ -190,7 +195,7 @@ export const TransferenciasEmTransito: React.FC = () => {
             <div style={{ display: 'flex', gap: 8 }}>
               {podeAgir(d, 'destino') && (
                 <button
-                  className="tauze-btn tauze-btn-primary"
+                  className="primary-btn"
                   disabled={acao.isPending}
                   onClick={() => acao.mutate({ id: d.id, tipo: 'receber' })}
                 >
@@ -199,7 +204,7 @@ export const TransferenciasEmTransito: React.FC = () => {
               )}
               {podeAgir(d, 'origem') && (
                 <button
-                  className="tauze-btn tauze-btn-secondary"
+                  className="glass-btn secondary"
                   disabled={acao.isPending}
                   onClick={async () => {
                     if (await confirmar('Cancelar a transferência e devolver os itens à origem?')) {

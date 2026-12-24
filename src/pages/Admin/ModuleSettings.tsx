@@ -70,8 +70,8 @@ export const ModuleSettings: React.FC = () => {
           { id: 'cargos', label: 'Cargos Corporativos' },
           { id: 'governance', label: 'Políticas' },
           { id: 'certificados', label: 'Certificados Fiscais' },
-          { id: 'bi', label: 'BI' },
-          { id: 'canvas', label: 'Canvas' },
+          { id: 'bi', label: 'Metas do painel' },
+          { id: 'canvas', label: 'Indicadores do painel' },
           { id: 'importacao', label: 'Importar planilhas' },
         ];
       case 'estoque':
@@ -135,25 +135,25 @@ export const ModuleSettings: React.FC = () => {
   const getActionLabel = () => {
     if (isSalvarParametros) {
       return systemIsSaving
-        ? 'SALVANDO...'
+        ? 'Salvando...'
         : systemSaveSuccess
-          ? 'PARÂMETROS SALVOS'
-          : 'SALVAR PARÂMETROS';
+          ? 'Parâmetros salvos'
+          : 'Salvar parâmetros';
     }
     if (activeModule === 'sistema') {
       if (activeSetting === 'certificados') {
-        return 'NOVO CERTIFICADO';
+        return 'Novo certificado';
       }
       return systemIsSaving
         ? 'SINCRONIZANDO...'
         : systemSaveSuccess
-          ? 'CONFIGURAÇÕES SALVAS'
-          : 'SALVAR ALTERAÇÕES';
+          ? 'Configurações salvas'
+          : 'Salvar alterações';
     }
     if (activeSetting === 'ncms') {
-      return 'NOVO NCM';
+      return 'Novo NCM';
     }
-    return 'NOVA CATEGORIA';
+    return 'Nova categoria';
   };
 
   return (
@@ -178,7 +178,7 @@ export const ModuleSettings: React.FC = () => {
           {activeSetting === 'ncms' && (
             <button className="secondary-btn" onClick={() => setTriggerImport((prev) => prev + 1)}>
               <Search size={18} />
-              <span>IMPORTAR DA RECEITA</span>
+              <span>Importar da receita</span>
             </button>
           )}
           {!semAcaoPrincipal && (

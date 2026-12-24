@@ -1,3 +1,4 @@
+import { quantos } from '../../../../lib/concordar';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -447,7 +448,7 @@ export function useUserManagementState() {
         },
         {
           label: 'Proteção MFA',
-          value: `${mfaCompliant} usuários`,
+          value: quantos(mfaCompliant, 'usuário', 'usuários'),
           icon: Lock,
           color: '#8b5cf6',
           progress: mfaCompliant > 0 ? (mfaCompliant / (totalUsers || 1)) * 100 : 0,
@@ -910,7 +911,7 @@ export function useUserManagementState() {
               </div>
               <div className="flex flex-col">
                 <span className="main-text">{item.name}</span>
-                <span className="text-[10px] text-slate-400 font-bold uppercase tracking-tight">
+                <span className="text-[10px] text-slate-400 font-bold">
                   {item.profile || 'Sem Perfil'}
                 </span>
               </div>
@@ -945,7 +946,7 @@ export function useUserManagementState() {
       accessor: (item: any) => (
         <div className="table-cell-title">
           <span className="main-text">{item.nome}</span>
-          <div className="sub-meta uppercase font-bold text-[10px] tracking-wider">
+          <div className="sub-meta font-bold text-[10px]">
             {item.descricao || 'Controle de acesso'}
           </div>
         </div>

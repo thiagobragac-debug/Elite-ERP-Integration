@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import QRCode from 'qrcode';
@@ -139,7 +140,7 @@ const formatWeight = (value?: number) => {
   if (value === undefined || value === null) {
     return '—';
   }
-  return `${value} kg`;
+  return `${quantia(value)} kg`;
 };
 
 /** Data local de hoje (YYYY-MM-DD), isolada do render. */
@@ -214,7 +215,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
     },
     {
       label: 'Ganho de Peso',
-      value: ganho !== undefined ? `+${ganho} kg` : '—',
+      value: ganho !== undefined ? `${ganho > 0 ? '+' : ''}${quantia(ganho)} kg` : '—',
       color: '#f59e0b',
       bg: 'rgba(245,158,11,0.08)',
     },
@@ -260,8 +261,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
         alignItems: 'center',
         justifyContent: 'center',
         padding: '16px',
-        backdropFilter: 'blur(6px)',
-        WebkitBackdropFilter: 'blur(6px)',
         background: 'rgba(0,0,0,0.45)',
         animation: 'rast-fade-in 0.2s ease',
       }}
@@ -338,8 +337,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
                   fontSize: 11,
                   fontWeight: 700,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.07em',
                   margin: '2px 0 0',
                 }}
               >
@@ -437,8 +434,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
                   style={{
                     fontSize: 9,
                     fontWeight: 900,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.08em',
                     color: kpi.color,
                   }}
                 >
@@ -466,8 +461,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
               style={{
                 fontSize: 11,
                 fontWeight: 900,
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
                 color: 'hsl(var(--text-muted))',
                 marginBottom: 16,
                 display: 'flex',
@@ -637,8 +630,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
               style={{
                 fontSize: 11,
                 fontWeight: 900,
-                textTransform: 'uppercase',
-                letterSpacing: '0.08em',
                 color: 'hsl(var(--text-muted))',
                 display: 'flex',
                 alignItems: 'center',
@@ -705,8 +696,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
                       color: '#fff',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                     }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLButtonElement).style.opacity = '0.9';
@@ -737,8 +726,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
                       color: copied ? '#15803d' : 'hsl(var(--text-main))',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                     }}
                     onMouseEnter={(e) => {
                       if (!copied) {
@@ -789,8 +776,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
               fontWeight: 800,
               color: 'hsl(var(--text-main))',
               cursor: 'pointer',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
               transition: 'all 0.2s',
             }}
             onMouseEnter={(e) => {
@@ -816,8 +801,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
               fontWeight: 800,
               color: '#fff',
               cursor: 'pointer',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
               display: 'flex',
               alignItems: 'center',
               gap: 7,

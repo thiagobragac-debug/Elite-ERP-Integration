@@ -1,5 +1,7 @@
+import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
+import { comFalhas } from './base';
 import { withTimeout, buildSparkline, fmtBRL as fmt } from '../../utils/report-utils';
 import { formatDateBR } from '../../utils/date';
 
@@ -70,12 +72,15 @@ async function aplicarFiltros(
   if (termo) {
     // descrição, documento ou nome do parceiro
     const colParceiro = tipo === 'PAGAR' ? 'fornecedor_id' : 'cliente_id';
-    const { data: parc } = await supabase
+    const { data: parc, error: erroParceiros } = await supabase
       .from('parceiros')
       .select('id')
       .eq('tenant_id', tenantId)
       .ilike('nome', `%${termo}%`)
       .limit(200);
+    if (erroParceiros) {
+      throw erroParceiros;
+    }
     const ids = (parc || []).map((p: any) => p.id);
     const partes = [`descricao.ilike.%${termo}%`, `documento.ilike.%${termo}%`];
     if (ids.length) {
@@ -109,6 +114,7 @@ export async function listarTitulosParaExportar(
       .select(SELECT_TITULO)
       .match(scope)
       .order('data_vencimento', { ascending: true })
+      .order('id')
       .range(from, from + 999);
     q = await aplicarFiltros(q, tipo, tenantId, filtros);
     const { data, error } = await q;
@@ -133,6 +139,11 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
     {
       header: 'Valor Total',
       accessor: (row: any) => (row.valor_total ? fmt(Number(row.valor_total)) : 'R$ 0,00'),
+      align: 'right' as const,
+      soma: {
+        de: (row: any) => (row.status === 'CANCELADO' ? 0 : Number(row.valor_total || 0)),
+        como: fmt,
+      },
     },
     {
       header: 'Vencimento',
@@ -143,9 +154,11 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
       accessor: (row: any) =>
         ['PAGO', 'RECEBIDO'].includes(row.status)
           ? pagar
-            ? '✅ Pago'
-            : '✅ Recebido'
-          : '⏳ Em aberto',
+            ? 'Pago'
+            : 'Recebido'
+          : row.status === 'CANCELADO'
+            ? 'Cancelado'
+            : 'Em aberto',
     },
   ];
 
@@ -162,6 +175,7 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
         .match(scope)
         // em aberto: o mais urgente primeiro; histórico (pagos / todos): o mais recente primeiro
         .order('data_vencimento', { ascending: abertos })
+        .order('id')
         .range(from, to);
       query = await aplicarFiltros(query, tipo, tenantId, filters || {});
 
@@ -196,7 +210,7 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           value: emAberto > 0 ? fmt(emAberto) : '---',
           color: pagar ? '#6366f1' : '#10b981',
           progress: emAberto > 0 ? 100 : 0,
-          change: `${r.em_aberto_qtd || 0} título(s)`,
+          change: concordar(`${r.em_aberto_qtd || 0} título(s)`),
           periodLabel: 'Total em aberto',
           trend: 'neutral' as const,
         },
@@ -207,7 +221,8 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           value: vencido > 0 ? fmt(vencido) : '---',
           color: '#ef4444',
           progress: emAberto > 0 ? Math.min(100, (vencido / emAberto) * 100) : 0,
-          change: r.vencido_qtd > 0 ? `${r.vencido_qtd} título(s) vencido(s)` : 'Nada vencido',
+          change:
+            r.vencido_qtd > 0 ? concordar(`${r.vencido_qtd} título(s) vencido(s)`) : 'Nada vencido',
           periodLabel: 'Até hoje',
           trend: r.vencido_qtd > 0 ? ('down' as const) : ('neutral' as const),
         },
@@ -231,13 +246,19 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           value: baixadoMes > 0 ? fmt(baixadoMes) : '---',
           color: '#3b82f6',
           progress: baixadoMes > 0 ? 100 : 0,
-          change: `${r.baixado_mes_qtd || 0} baixa(s) no mês`,
+          change: concordar(`${r.baixado_mes_qtd || 0} baixa(s) no mês`),
           periodLabel: 'Mês atual',
           trend: baixadoMes > 0 ? ('up' as const) : ('neutral' as const),
         },
       ];
 
-      return { data: bills, columns: colunas, stats, totalCount: billsRes.count || 0 };
+      return comFalhas({ data: bills, columns: colunas, stats, totalCount: billsRes.count || 0 }, [
+        {
+          falhou: resumoRes.error,
+          oQue: 'os totais em aberto, vencidos e do mês',
+          cartoes: stats.map((s) => s.label),
+        },
+      ]);
     } catch (error: any) {
       console.error(`[Financeiro] Erro ao listar ${tabela}:`, error);
       return {

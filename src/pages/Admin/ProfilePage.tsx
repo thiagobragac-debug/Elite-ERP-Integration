@@ -380,7 +380,7 @@ export const ProfilePage: React.FC = () => {
           gap: 24px;
         }
 
-        .tauze-field label { display: block; font-size: 11px; font-weight: 800; color: #94a3b8; margin-bottom: 10px; text-transform: uppercase; }
+        .tauze-field label { display: block; font-size: 11px; font-weight: 800; color: #94a3b8; margin-bottom: 10px;}
         .tauze-field input {
           width: 100%;
           padding: 14px 20px;

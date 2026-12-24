@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
@@ -12,6 +13,8 @@ import {
   type StatusOS,
 } from '../../../utils/manutencaoFrota';
 import { buscarTodasAsLinhas } from '../utils/buscarTodas';
+import { motivoDaLeitura } from '../utils/leituraMedidor';
+import { hojeBrasilia } from '../../../utils/date';
 import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 
 export type MaintenanceStatus = StatusOS;
@@ -19,12 +22,23 @@ export type MaintenanceStatus = StatusOS;
 /** As regras da OS já vêm em português; as do estoque (saldo, lote vencido) são traduzidas. */
 const mensagemErro = (err: any) => traduzErroEstoque(String(err?.message || 'erro desconhecido'));
 
-export const useMaintenanceData = (filterValues: any, activeTab: string, searchTerm: string) => {
+export const useMaintenanceData = (
+  filterValues: any,
+  activeTab: string,
+  searchTerm: string,
+  /** quadro: todas as OS do filtro (não tem páginas); lista: 20 por vez */
+  quadro = false
+) => {
   const { activeFarmId, activeTenantId, isGlobalMode, applyFarmFilter, insertPayload } =
     useFarmFilter();
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const queryClient = useQueryClient();
   const range = getRange();
+
+  // filtro novo começa da primeira página (a página 3 de antes pode nem existir)
+  useEffect(() => {
+    queueMicrotask(() => setPage(1));
+  }, [filterValues, activeTab, searchTerm, activeFarmId, setPage]);
 
   /** Consulta da lista com os filtros da tela; null quando a combinação de filtros não admite nenhuma OS. */
   const montarConsulta = (comContagem: boolean) => {
@@ -35,7 +49,8 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
         comContagem ? { count: 'exact' } : undefined
       )
       .eq('tenant_id', activeTenantId)
-      .order('data_inicio', { ascending: false });
+      .order('data_inicio', { ascending: false })
+      .order('id');
 
     query = applyFarmFilter(query);
 
@@ -82,14 +97,21 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     return query;
   };
 
+  /** Todas as OS do filtro atual (não só a página), para o quadro e para exportar — FRO-19. */
+  const buscarTodasOrdens = async () => {
+    if (!montarConsulta(false)) {
+      return { linhas: [] as any[], truncado: false };
+    }
+    return buscarTodasAsLinhas<any>((de, ate) => montarConsulta(false)!.range(de, ate));
+  };
+
   const { data: orders = [], isLoading: loading } = useQuery({
     queryKey: [
       'maintenance_orders',
       activeFarmId,
       activeTenantId,
       isGlobalMode,
-      range.from,
-      range.to,
+      quadro ? 'quadro' : range.from,
       filterValues,
       activeTab,
       searchTerm,
@@ -99,6 +121,10 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       if (!query) {
         setTotalCount(0);
         return [];
+      }
+      if (quadro) {
+        const { linhas } = await buscarTodasOrdens();
+        return linhas;
       }
       const { data, count, error } = await query.range(range.from, range.to);
 
@@ -146,14 +172,6 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
   });
 
-  /** Todas as OS do filtro atual (não só a página), para exportar — FRO-19. */
-  const buscarTodasOrdens = async () => {
-    if (!montarConsulta(false)) {
-      return { linhas: [] as any[], truncado: false };
-    }
-    return buscarTodasAsLinhas<any>((de, ate) => montarConsulta(false)!.range(de, ate));
-  };
-
   const invalidar = () => {
     queryClient.invalidateQueries({ queryKey: ['maintenance_orders'] });
     queryClient.invalidateQueries({ queryKey: ['maintenance_board'] });
@@ -183,7 +201,16 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       valor_medidor: number | null;
       responsavel: string;
       contaPagar: DadosContaPagar | null;
+      maquina_id?: string;
     }) => {
+      const leituraMotivo = data.maquina_id
+        ? await motivoDaLeitura({
+            maquinaId: data.maquina_id,
+            data: data.data_fim.slice(0, 10),
+            leitura: data.valor_medidor,
+            registroId: data.id,
+          })
+        : undefined;
       const { data: res, error } = await supabase.rpc('concluir_manutencao_frota', {
         payload: {
           id: data.id,
@@ -197,6 +224,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
           parada_fim: data.parada_fim ?? null,
           data_fim: data.data_fim,
           ...(data.valor_medidor !== null ? { valor_medidor: data.valor_medidor } : {}),
+          ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}),
           responsavel: data.responsavel,
           ...(data.contaPagar
             ? {
@@ -223,7 +251,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       toast.success(
         data.contaPagar
           ? 'Ordem de serviço concluída e conta a pagar gerada no Financeiro.'
-          : 'Ordem de serviço concluída. A máquina foi liberada.'
+          : 'Ordem de serviço concluída.'
       );
     },
     onError: (err: any) => {
@@ -261,6 +289,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       // Só entram no comando os campos informados: fechar uma OS manda meia dúzia de campos e
       // não pode apagar descrição, trocar o tipo ou mover a OS de fazenda.
       const campos: Record<string, unknown> = {};
+      let leituraMotivo: string | undefined;
       const leva = (chave: string, valor: unknown) => {
         if (valor !== undefined) {
           campos[chave] = valor;
@@ -290,15 +319,37 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       if (data.valor_medidor !== undefined) {
         const leitura = data.valor_medidor === '' ? null : Number(data.valor_medidor);
         campos.valor_medidor = leitura !== null && Number.isFinite(leitura) ? leitura : null;
+        if (data.maquina_id) {
+          leituraMotivo = await motivoDaLeitura({
+            maquinaId: data.maquina_id,
+            data:
+              campos.status === 'completed'
+                ? String(data.data_fim || hojeBrasilia()).slice(0, 10)
+                : data.data_inicio || hojeBrasilia(),
+            leitura: campos.valor_medidor as number | null,
+            registroId: data.id,
+          });
+        }
       }
+
+      const envio = { ...campos, ...(leituraMotivo ? { leitura_motivo: leituraMotivo } : {}) };
 
       // Formulário da OS (nova, ou edição com a lista de peças): OS e peças são gravadas numa
       // operação só no servidor — se faltar saldo de uma peça, nada é gravado.
       if (!data.id || data.itens !== undefined) {
         const { data: res, error } = await supabase.rpc('salvar_manutencao_frota', {
           payload: {
-            ...campos,
-            ...(data.id ? { id: data.id } : { fazenda_id: insertPayload.fazenda_id }),
+            ...envio,
+            ...(data.id
+              ? {
+                  id: data.id,
+                  ...(data.esperado ? { esperado: data.esperado } : {}),
+                  ...(data.itens_conhecidos ? { itens_conhecidos: data.itens_conhecidos } : {}),
+                }
+              : {
+                  fazenda_id: insertPayload.fazenda_id,
+                  ...(data.novo_id ? { novo_id: data.novo_id } : {}),
+                }),
             tenant_id: activeTenantId,
             ...(data.itens !== undefined ? { itens: data.itens } : {}),
           },
@@ -315,7 +366,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       // Fechamento da OS: atualização parcial (as peças não são tocadas).
       const { error } = await supabase
         .from('manutencao_frota')
-        .update(campos)
+        .update(envio)
         .eq('id', data.id)
         .eq('tenant_id', activeTenantId);
       if (error) {
@@ -326,7 +377,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       invalidar();
       toast.success(
         statusOS(data?.status) === 'completed' && data?.id
-          ? 'Ordem de serviço concluída. A máquina foi liberada.'
+          ? 'Ordem de serviço concluída.'
           : data?.id
             ? 'Ordem de serviço atualizada.'
             : 'Ordem de serviço aberta.'
@@ -339,13 +390,19 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
 
   const statusMutation = useMutation({
     mutationFn: async ({ orderId, status }: { orderId: string; status: MaintenanceStatus }) => {
-      const { error } = await supabase
+      // tela aberta há tempo: OS que alguém já concluiu ou cancelou não volta a abrir por aqui
+      const { data, error } = await supabase
         .from('manutencao_frota')
         .update({ status: statusOS(status) })
         .eq('id', orderId)
-        .eq('tenant_id', activeTenantId);
+        .eq('tenant_id', activeTenantId)
+        .in('status', STATUS_OS_ATIVOS)
+        .select('id');
       if (error) {
         throw error;
+      }
+      if (data?.length === 0) {
+        throw new Error('ela foi encerrada em outro aparelho. A lista foi atualizada.');
       }
     },
     onSuccess: () => {
@@ -353,6 +410,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       toast.success('Status da ordem de serviço atualizado.');
     },
     onError: (err: any) => {
+      invalidar();
       toast.error(`Não foi possível mudar o status: ${mensagemErro(err)}`);
     },
   });
@@ -387,6 +445,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     totalCount,
     setPage,
     saveOrder: saveMutation.mutate,
+    saveOrderAsync: saveMutation.mutateAsync,
     isSaving: saveMutation.isPending,
     updateStatus: statusMutation.mutate,
     isUpdatingStatus: statusMutation.isPending,

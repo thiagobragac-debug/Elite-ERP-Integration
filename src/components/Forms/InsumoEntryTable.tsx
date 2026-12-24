@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -26,6 +27,8 @@ import {
   MATCH_STATUS_CONFIG,
   type MatchStatus,
 } from '../../utils/fuzzyMatch';
+import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
+import { numeroBr } from '../../utils/numeroDigitado';
 
 export interface InsumoItem {
   id: string;
@@ -125,7 +128,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       query = query.eq('is_sellable', true);
     }
 
-    const { data } = await query.order('nome');
+    const { data } = await lerTudo<any>(query.order('nome').order('id'));
     if (data) {
       setAvailableProducts(data);
 
@@ -630,7 +633,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           {!isReadOnly && (
             <button type="button" className="add-insumo-btn" onClick={handleAddItem}>
               <Plus size={14} />
-              ADICIONAR ITEM
+              Adicionar item
             </button>
           )}
         </div>
@@ -883,8 +886,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                               fontWeight: 800,
                               color: 'hsl(var(--text-muted))',
                               marginBottom: '2px',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.5px',
                               fontStyle: 'normal',
                             }}
                           >
@@ -938,8 +939,9 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
 
                   {/* QUANTIDADE */}
                   <td data-label="Qtd">
-                    <input
-                      type="number"
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
                       className="tauze-table-input centered"
                       value={item.quantidade || ''}
                       onChange={(e) =>
@@ -957,13 +959,12 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                         XML em {item.xml_unidade}, cadastro em {item.unidade}: quantos{' '}
                         {item.unidade} tem 1 {item.xml_unidade}?
                         <input
-                          type="number"
-                          min="0"
-                          step="any"
+                          type="text"
+                          inputMode="decimal"
                           className="tauze-table-input centered"
                           aria-label={`Quantos ${item.unidade} tem 1 ${item.xml_unidade}`}
-                          onChange={(e) => {
-                            const n = parseFloat(e.target.value);
+                          onBlur={(e) => {
+                            const n = numeroBr(e.target.value);
                             if (n > 0) {
                               handleUpdateItem(item.id, {
                                 embalagem_fator: n,
@@ -1043,9 +1044,10 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   <td data-label="Preço unit.">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix">R$</span>
-                      <input
-                        type="number"
-                        step="0.01"
+                      <CampoNumero
+                        casas={4}
+                        casasMinimas={2}
+                        milharComPonto
                         className="tauze-table-input"
                         value={item.preco_unitario || ''}
                         onChange={(e) =>
@@ -1065,9 +1067,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       <span className="currency-prefix" style={{ color: 'hsl(var(--brand))' }}>
                         +R$
                       </span>
-                      <input
-                        type="number"
-                        step="0.01"
+                      <CampoMoeda
                         className="tauze-table-input"
                         style={{ color: 'hsl(var(--brand))' }}
                         value={item.despesa_adicional || ''}
@@ -1088,9 +1088,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       <span className="currency-prefix" style={{ color: '#ef4444' }}>
                         -R$
                       </span>
-                      <input
-                        type="number"
-                        step="0.01"
+                      <CampoMoeda
                         className="tauze-table-input"
                         style={{ color: '#ef4444' }}
                         value={item.desconto || ''}
@@ -1216,8 +1214,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           font-size: 14px;
           font-weight: 800;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
         .add-insumo-btn {
           display: flex;
@@ -1251,8 +1247,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
           border-bottom: 1px solid hsl(var(--border));
           background: hsl(var(--bg-main)/0.2);
           white-space: nowrap;
@@ -1284,8 +1278,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
             margin-bottom: 4px;
             font-size: 10px;
             font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
             color: hsl(var(--text-muted));
           }
           .insumo-batch-table td[data-label="Produto"],

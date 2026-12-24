@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -55,9 +56,9 @@ export const LimiteAnimaisBanner: React.FC = () => {
     >
       <AlertTriangle size={16} />
       <span>
-        Você passou do limite do plano em {data.excedente} animal(is) ({data.atual} de {data.limite}
-        ). Os nascimentos continuam sendo registrados, mas novos cadastros e compras ficam
-        bloqueados até contratar um add-on ou mudar de plano.
+        {concordar(
+          `Você passou do limite do plano em ${data.excedente} animal(is) (${data.atual} de ${data.limite}). Os nascimentos continuam sendo registrados, mas novos cadastros e compras ficam bloqueados até contratar um add-on ou mudar de plano.`
+        )}
       </span>
       <Link to="/assinatura" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
         Ver planos e add-ons

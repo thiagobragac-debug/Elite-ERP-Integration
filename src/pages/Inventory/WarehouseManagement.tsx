@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -26,6 +27,7 @@ import {
   Warehouse,
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -45,6 +47,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { lerTudo } from '../../utils/supabasePaging';
+import { formatarNumeroCampo, numeroBr } from '../../utils/numeroDigitado';
 export const WarehouseManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
@@ -173,7 +177,8 @@ export const WarehouseManagement: React.FC = () => {
           { count: 'exact' }
         )
         .is('deleted_at', null)
-        .order('nome', { ascending: true });
+        .order('nome', { ascending: true })
+        .order('id');
       query = applyFarmFilter(query);
       const range = getRange();
       const { data, count, error } = await query.range(range.from, range.to);
@@ -289,7 +294,7 @@ export const WarehouseManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] });
+      atualizarCadastro(queryClient, 'depositos');
       setIsModalOpen(false);
       toast.success(selectedWarehouse ? 'Depósito atualizado!' : 'Depósito cadastrado!');
     },
@@ -310,7 +315,7 @@ export const WarehouseManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['warehouses'] });
+      atualizarCadastro(queryClient, 'depositos');
       toast.success('Depósito excluído!');
     },
     onError: (err: any) => {
@@ -326,7 +331,7 @@ export const WarehouseManagement: React.FC = () => {
     }
     if (!canCreate && !selectedWarehouse) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar um novo depósito. No modo Visão Global, o cadastro requer uma fazenda definida.'
+        '⚠️ Selecione uma unidade específica para criar um novo depósito. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
       );
       return;
     }
@@ -350,14 +355,14 @@ export const WarehouseManagement: React.FC = () => {
       toast.error('Informe o nome do depósito.');
       return;
     }
-    const capacidade = Number(formData.get('capacidade_maxima') || 0);
+    const capacidade = numeroBr(String(formData.get('capacidade_maxima') || 0));
     if (!Number.isFinite(capacidade) || capacidade < 0) {
-      toast.error('A capacidade máxima não pode ser negativa.');
+      toast.error('Confira a capacidade máxima: informe um número a partir de zero.');
       return;
     }
     const tipo = String(formData.get('tipo') || 'Galpão');
     const responsavelTecnico = String(formData.get('responsavel_tecnico') || '').trim();
-    if ((tipo === 'Defensivos' || tipo === 'Farmácia veterinária') && !responsavelTecnico) {
+    if (tipo === 'Defensivos' && !responsavelTecnico) {
       toast.error('Depósito de defensivos exige o responsável técnico (nome e CREA).');
       return;
     }
@@ -367,9 +372,9 @@ export const WarehouseManagement: React.FC = () => {
       toast.error(erroTerceiros);
       return;
     }
-    const custoOperacional = Number(formData.get('custo_operacional') || 0);
+    const custoOperacional = numeroBr(String(formData.get('custo_operacional') || 0));
     if (!Number.isFinite(custoOperacional) || custoOperacional < 0) {
-      toast.error('O custo operacional não pode ser negativo.');
+      toast.error('Confira o custo operacional: informe um número a partir de zero.');
       return;
     }
     const fazendaDoDeposito = String(formData.get('fazenda_id') || activeFarmId || '');
@@ -424,11 +429,15 @@ export const WarehouseManagement: React.FC = () => {
 
     // Check if inactivating and verify balance
     if (selectedWarehouse && payload.status === 'inativo' && selectedWarehouse.status === 'ativo') {
-      const { data: balanceData, error: balanceError } = await supabase
-        .from('saldos_estoque')
-        .select('quantidade')
-        .eq('tenant_id', activeTenantId)
-        .eq('deposito_id', selectedWarehouse.id);
+      const { data: balanceData, error: balanceError } = await lerTudo<any>(
+        supabase
+          .from('saldos_estoque')
+          .select('quantidade')
+          .eq('tenant_id', activeTenantId)
+          .eq('deposito_id', selectedWarehouse.id)
+          .order('produto_id')
+          .order('id')
+      );
 
       if (!balanceError && balanceData) {
         const totalBalance = balanceData.reduce(
@@ -515,7 +524,7 @@ export const WarehouseManagement: React.FC = () => {
       header: 'Depósito / Estrutura',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
@@ -532,7 +541,9 @@ export const WarehouseManagement: React.FC = () => {
       header: 'Tipo & Localização',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{item.tipo}</span>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
+            {item.tipo}
+          </span>
           {item.de_terceiros && (
             <span style={{ fontSize: '10px', fontWeight: 800, color: '#c2410c' }}>
               DE TERCEIROS · {item.proprietario_nome}
@@ -544,7 +555,6 @@ export const WarehouseManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             Local: {item.localizacao_tecnica || 'Sede'}
@@ -557,7 +567,7 @@ export const WarehouseManagement: React.FC = () => {
       header: 'Capacidade Máxima',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#475569' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
             {Number(item.capacidade_maxima || 0).toLocaleString('pt-BR')} {item.unidade_capacidade}
           </span>
         </div>
@@ -590,7 +600,7 @@ export const WarehouseManagement: React.FC = () => {
                 color: '#64748b',
               }}
             >
-              <span>OCUPAÇÃO</span>
+              <span>Ocupação</span>
               <span style={{ color: isOvercrowded ? '#f43f5e' : '#6366f1' }}>
                 {Math.round(perc)}%
               </span>
@@ -631,7 +641,7 @@ export const WarehouseManagement: React.FC = () => {
             justifyContent: 'center',
             gap: '4px',
             fontWeight: 800,
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
           }}
         >
           <DollarSign size={14} className="text-emerald-500" />
@@ -680,7 +690,7 @@ export const WarehouseManagement: React.FC = () => {
               }}
             >
               <Plus size={18} />
-              NOVO DEPÓSITO
+              Novo depósito
             </button>
           </div>
         )}
@@ -993,7 +1003,7 @@ export const WarehouseManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO DEPÓSITO</span>
+                    <span>Novo depósito</span>
                   </button>
                 )}
               </div>
@@ -1077,13 +1087,13 @@ export const WarehouseManagement: React.FC = () => {
                         >
                           {w.status === 'ativo' ? 'ATIVO' : 'INATIVO'}
                         </span>
-                        <div className="card-type-meta">{w.tipo || 'DEPÓSITO GERAL'}</div>
+                        <div className="card-type-meta">{w.tipo || 'Depósito geral'}</div>
                         {w.de_terceiros && (
                           <span
                             title={`Estoque de ${w.proprietario_nome || 'terceiros'}: custo zero, fora do patrimônio`}
                             style={{ fontSize: 10, fontWeight: 800, color: '#c2410c' }}
                           >
-                            TERCEIROS
+                            Terceiros
                           </span>
                         )}
                       </div>
@@ -1091,7 +1101,7 @@ export const WarehouseManagement: React.FC = () => {
 
                     <div className="card-occupation-section">
                       <div className="occ-header">
-                        <span>OCUPAÇÃO ATUAL</span>
+                        <span>Ocupação atual</span>
                         <span
                           className={
                             w.capacidade_maxima > 0 && w.saldo_atual / w.capacidade_maxima > 0.9
@@ -1115,7 +1125,8 @@ export const WarehouseManagement: React.FC = () => {
                       </div>
                       <div className="occ-footer">
                         <span className="balance-text">
-                          {w.saldo_atual} / {w.capacidade_maxima || '∞'}{' '}
+                          {quantia(w.saldo_atual)} /{' '}
+                          {w.capacidade_maxima ? quantia(w.capacidade_maxima) : '∞'}{' '}
                           {w.unidade_capacidade || 'un'}
                         </span>
                       </div>
@@ -1155,7 +1166,7 @@ export const WarehouseManagement: React.FC = () => {
                 }}
               >
                 <Plus size={32} />
-                <span>NOVO DEPÓSITO</span>
+                <span>Novo depósito</span>
               </button>
             )}
           </div>
@@ -1289,8 +1300,6 @@ export const WarehouseManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {
@@ -1462,7 +1471,7 @@ export const WarehouseManagement: React.FC = () => {
         <div className="form-grid">
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
-              <Warehouse size={14} className="text-muted" /> NOME DO DEPÓSITO
+              <Warehouse size={14} className="text-muted" /> Nome do depósito
             </label>
             <input
               name="nome"
@@ -1476,7 +1485,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Layout size={14} className="text-muted" /> TIPO DE ESTRUTURA
+              <Layout size={14} className="text-muted" /> Tipo de estrutura
             </label>
             <select
               name="tipo"
@@ -1514,27 +1523,35 @@ export const WarehouseManagement: React.FC = () => {
                   color: '#991b1b',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
-                <ShieldAlert size={16} /> Compliance Agrícola (NR-31)
+                <ShieldAlert size={16} />{' '}
+                {selectedType === 'Defensivos'
+                  ? 'Compliance Agrícola (NR-31)'
+                  : 'Guarda de medicamentos'}
               </div>
               <p style={{ fontSize: '11px', color: '#7f1d1d', margin: 0, lineHeight: '1.4' }}>
-                Atenção: Áreas de armazenamento de defensivos exigem distanciamento de alojamentos,
-                ventilação cruzada, piso impermeável e bacia de contenção.
+                {selectedType === 'Defensivos'
+                  ? 'Atenção: Áreas de armazenamento de defensivos exigem distanciamento de alojamentos, ventilação cruzada, piso impermeável e bacia de contenção.'
+                  : 'Mantenha trancado, longe de defensivos e ração. Vacinas ficam na geladeira, de 2 a 8 °C. Produtos que exigem receita precisam do médico-veterinário responsável.'}
               </p>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ color: '#991b1b' }}>
-                  <UserCheck size={14} /> Responsável Técnico (CREA)
+                  <UserCheck size={14} />{' '}
+                  {selectedType === 'Defensivos'
+                    ? 'Responsável Técnico (CREA)'
+                    : 'Médico-veterinário responsável (CRMV), opcional'}
                 </label>
                 <input
                   name="responsavel_tecnico"
                   type="text"
                   className="tauze-input"
-                  placeholder="Nome do Agrônomo / CREA..."
+                  placeholder={
+                    selectedType === 'Defensivos' ? 'Nome do Agrônomo / CREA...' : 'Nome e CRMV'
+                  }
                   style={{ borderColor: '#fca5a5' }}
                   defaultValue={selectedWarehouse?.responsavel_tecnico || ''}
-                  required
+                  required={selectedType === 'Defensivos'}
                 />
               </div>
             </div>
@@ -1563,7 +1580,6 @@ export const WarehouseManagement: React.FC = () => {
                   color: 'hsl(var(--brand))',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 <Zap size={16} /> Infraestrutura Ativa
@@ -1615,10 +1631,9 @@ export const WarehouseManagement: React.FC = () => {
                   </label>
                   <input
                     name="custo_operacional"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    defaultValue={selectedWarehouse?.custo_operacional ?? ''}
+                    type="text"
+                    inputMode="decimal"
+                    defaultValue={formatarNumeroCampo(selectedWarehouse?.custo_operacional, 2, 2)}
                     className="tauze-input"
                     placeholder="Estimativa de gasto energético/manutenção..."
                   />
@@ -1629,17 +1644,17 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Scale size={14} className="text-muted" /> CAPACIDADE MÁXIMA
+              <Scale size={14} className="text-muted" /> Capacidade máxima
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
                 name="capacidade_maxima"
-                type="number"
-                min="0"
+                type="text"
+                inputMode="decimal"
                 className="tauze-input"
                 style={{ flex: 1 }}
-                placeholder="0.00"
-                defaultValue={selectedWarehouse?.capacidade_maxima}
+                placeholder="0,00"
+                defaultValue={formatarNumeroCampo(selectedWarehouse?.capacidade_maxima, 4, 0)}
               />
               <select
                 name="unidade_capacidade"
@@ -1669,7 +1684,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
-              <Boxes size={14} className="text-muted" /> CATEGORIAS ACEITAS
+              <Boxes size={14} className="text-muted" /> Categorias aceitas
             </label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {categoriasEstoque.map((c) => {
@@ -1714,7 +1729,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Layout size={14} className="text-muted" /> FAZENDA VINCULADA
+              <Layout size={14} className="text-muted" /> Fazenda vinculada
             </label>
             {activeFarm ? (
               <>
@@ -1749,7 +1764,7 @@ export const WarehouseManagement: React.FC = () => {
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Activity size={14} className="text-muted" /> STATUS DO ATIVO
+              <Activity size={14} className="text-muted" /> Status do ativo
             </label>
             <select
               name="status"

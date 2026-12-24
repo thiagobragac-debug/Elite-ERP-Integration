@@ -1,3 +1,5 @@
+import { numeroBr } from '../../utils/numeroDigitado';
+
 /** EST-24: atendimento parcial de requisição e saldo que falta. */
 interface ItemRequisicao {
   produto_id: string;
@@ -15,9 +17,7 @@ export function itensDaEntrega(
 ) {
   const informados = itens.flatMap((i) => {
     const txt = (digitado[`${requisicaoId}:${i.produto_id}`] ?? '').trim();
-    return txt
-      ? [{ produto_id: i.produto_id, quantidade_atendida: Number(txt.replace(',', '.')) }]
-      : [];
+    return txt ? [{ produto_id: i.produto_id, quantidade_atendida: numeroBr(txt) }] : [];
   });
   return informados.length ? informados : null;
 }

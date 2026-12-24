@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../../lib/supabase';
+import { alterarPreferencias } from '../../lib/preferenciasDoPerfil';
 import {
   FileText,
   Download,
   Filter,
   Calendar,
-  PieChart,
   ClipboardList,
   Activity,
   DollarSign,
@@ -19,11 +18,10 @@ import {
   Shield,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
 import { ReportViewer } from './components/ReportViewer';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
-import { fetchReportForExport } from '../../hooks/useReportData';
+import { avisoExportacaoCortada, fetchReportForExport } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
@@ -39,11 +37,11 @@ import {
   RELATORIOS_PERIODO_OBRIGATORIO,
 } from './catalogo';
 import { periodoEfetivo, resolverPeriodo } from './periodo';
+import { registrarGeracao } from './registrarGeracao';
 
 export const Reports: React.FC = () => {
   const { tenant, userProfile, refreshProfile } = useTenant();
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId } = useFarmFilter();
-  const navigate = useNavigate();
   const { can } = usePermissions();
   const [activeCategory, setActiveCategory] = useState<
     'all' | 'finance' | 'livestock' | 'fleet' | 'supply' | 'sales' | 'gov'
@@ -83,25 +81,14 @@ export const Reports: React.FC = () => {
     setFavorites(newFavorites);
 
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          settings: {
-            ...(userProfile.settings || {}),
-            reportFavorites: newFavorites,
-          },
-        })
-        .eq('id', userProfile.id);
-
-      if (error) {
-        throw error;
-      }
+      await alterarPreferencias(userProfile.id, (s) => ({ ...s, reportFavorites: newFavorites }));
       // Opcional: atualizar o perfil no contexto para manter consistência
       await refreshProfile();
     } catch (error) {
       console.error('Erro ao salvar favorito:', error);
       // Reverter em caso de erro
       setFavorites(favorites);
+      toast.error('Não foi possível salvar o favorito.');
     }
   };
 
@@ -124,41 +111,26 @@ export const Reports: React.FC = () => {
         ? resolverPeriodo(
             periodoEfetivo(selectedPeriod, RELATORIOS_PERIODO_OBRIGATORIO.has(report.id))
           )
-        : {};
+        : null;
       const {
         data,
         columns,
         error: erroDados,
+        truncado,
       } = await fetchReportForExport(report.id, activeTenantId || '', activeFarmId || undefined, {
-        dateStart: (periodoRel as any).dateStart,
-        dateEnd: (periodoRel as any).dateEnd,
+        dateStart: periodoRel?.dateStart,
+        dateEnd: periodoRel?.dateEnd,
       });
 
       if (erroDados) {
         toast.error(`Não foi possível gerar o relatório: ${erroDados}`);
       } else if (data && data.length > 0) {
         exportToBrazilianCSV(data, columns, report.title);
-
-        // Atualizar timestamp de geração
-        if (userProfile?.id) {
-          const now = new Date().toISOString();
-          const newHistory = {
-            ...(userProfile.settings?.generationHistory || {}),
-            [report.id]: now,
-          };
-
-          await supabase
-            .from('profiles')
-            .update({
-              settings: {
-                ...(userProfile.settings || {}),
-                generationHistory: newHistory,
-              },
-            })
-            .eq('id', userProfile.id);
-
-          await refreshProfile();
+        if (truncado) {
+          toast(avisoExportacaoCortada, { duration: 8000 });
         }
+
+        void registrarGeracao(userProfile?.id, report.id, refreshProfile);
       } else {
         toast.error('Este relatório não possui dados para exportação no momento.');
       }
@@ -231,12 +203,6 @@ export const Reports: React.FC = () => {
               : `Listagem técnica e exportação de documentos da unidade ${activeFarm?.name || 'sua fazenda'}.`}
           </p>
         </div>
-        <div className="page-actions">
-          <button className="glass-btn secondary" onClick={() => navigate('/bi')}>
-            <PieChart size={18} />
-            RELATÓRIOS
-          </button>
-        </div>
       </header>
 
       <motion.div key="main-content" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -272,17 +238,19 @@ export const Reports: React.FC = () => {
           <div className="tauze-filter-group">
             <button
               className={`icon-btn-secondary ${selectedPeriod !== 'todos' ? 'active' : ''}`}
-              title="Filtrar por Período"
+              style={{ width: 'auto', padding: '0 14px', gap: 8, fontSize: 13, fontWeight: 700 }}
+              title="Período dos relatórios"
               onClick={() => setIsPeriodModalOpen(true)}
             >
               <Calendar size={18} />
+              {selectedPeriod === 'todos' ? 'Período' : resolverPeriodo(selectedPeriod).rotulo}
             </button>
             <button
               className={`icon-btn-secondary ${
                 advancedFilters.tags.length > 0 || advancedFilters.onlyFavorites ? 'active' : ''
               }`}
               onClick={() => setIsFilterModalOpen(true)}
-              title="Filtros Avançados"
+              title="Filtrar a lista de relatórios"
             >
               <Filter size={18} />
             </button>
@@ -293,7 +261,7 @@ export const Reports: React.FC = () => {
           {/* Sidebar de Navegação */}
           <aside className="report-sidebar-nav">
             <div className="nav-section">
-              <span className="section-label">CATEGORIAS</span>
+              <span className="section-label">Categorias</span>
               <div className="nav-items">
                 <button
                   className={`nav-item-btn ${activeCategory === 'all' ? 'active' : ''}`}
@@ -379,7 +347,7 @@ export const Reports: React.FC = () => {
             </div>
 
             <div className="nav-section" style={{ marginTop: '32px' }}>
-              <span className="section-label">PREFERIDOS</span>
+              <span className="section-label">Preferidos</span>
               <div className="nav-items">
                 {favorites.length > 0 ? (
                   accessibleReports
@@ -404,9 +372,9 @@ export const Reports: React.FC = () => {
           {/* Lista Principal de Documentos */}
           <main className="report-document-list">
             <div className={`list-header-meta ${viewMode === 'grid' ? 'hidden' : ''}`}>
-              <div className="col-name">NOME DO DOCUMENTO</div>
-              <div className="col-meta">METADADOS TÉCNICOS</div>
-              <div className="col-last">ÚLTIMA GERAÇÃO</div>
+              <div className="col-name">Nome do documento</div>
+              <div className="col-meta">Metadados técnicos</div>
+              <div className="col-last">Última geração</div>
               <div className="col-actions" />
             </div>
 
@@ -522,62 +490,6 @@ export const Reports: React.FC = () => {
       />
 
       <style>{`
-        .reporting-engine-bar {
-          background: #0f172a;
-          padding: 8px 24px;
-          border-radius: 12px;
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: 16px;
-        }
-
-        .engine-status {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-
-        .status-indicator.online {
-          width: 8px;
-          height: 8px;
-          background: #10b981;
-          border-radius: 50%;
-          box-shadow: 0 0 10px #10b981;
-        }
-
-        .status-text {
-          font-size: 10px;
-          font-weight: 900;
-          color: white;
-          letter-spacing: 0.1em;
-        }
-
-        .engine-metrics {
-          display: flex;
-          gap: 32px;
-        }
-
-        .e-metric {
-          display: flex;
-          flex-direction: column;
-        }
-
-        .m-label {
-          font-size: 8px;
-          font-weight: 800;
-          color: #64748b;
-          letter-spacing: 0.05em;
-        }
-
-        .m-val {
-          font-size: 11px;
-          font-weight: 700;
-          color: #e2e8f0;
-        }
-
-
-
         .icon-btn-secondary {
           width: 38px;
           height: 38px;

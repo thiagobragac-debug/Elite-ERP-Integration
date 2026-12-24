@@ -11,8 +11,11 @@ import {
  * Busca os parâmetros zootécnicos do tenant, no MESMO lugar em que a aba
  * Configurações > Bovinocultura os salva: fazendas.configuracoes.pecuaria da
  * primeira fazenda do tenant (ordenada por created_at, p/ ser determinística).
+ * `lidos: false` = a leitura falhou e vieram os padrões do sistema: relatório que os usa precisa avisar.
  */
-export async function fetchParametrosPecuaria(tenantId: string): Promise<ParametrosPecuaria> {
+export async function fetchParametrosPecuaria(
+  tenantId: string
+): Promise<ParametrosPecuaria & { lidos: boolean }> {
   const { data, error } = await supabase
     .from('fazendas')
     .select('configuracoes')
@@ -25,7 +28,7 @@ export async function fetchParametrosPecuaria(tenantId: string): Promise<Paramet
     // Cai nos padrões do sistema (a tela segue funcionando), mas o erro NÃO some em silêncio.
     console.error('[parametros_pecuaria] falha ao ler as configurações da fazenda', error);
   }
-  return resolverParametrosPecuaria((data?.configuracoes as any)?.pecuaria);
+  return { ...resolverParametrosPecuaria((data?.configuracoes as any)?.pecuaria), lidos: !error };
 }
 
 /** Parâmetros efetivos (padrão do sistema + o que o usuário configurou). */

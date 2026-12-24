@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -21,7 +22,8 @@ import {
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { fmtMoeda, fmtNum, diaNum, isoDeDiaNum } from '../homeCalc';
 import { getTodayStr } from '../../../utils/date';
-import type { HomeData, Atividade } from '../hooks/useExecutiveData';
+import { DEFINA_A_META } from '../kpiCatalog';
+import type { HomeData, Atividade, FonteHome } from '../hooks/useExecutiveData';
 
 // ── Hoje na fazenda ──────────────────────────────────────────────────────────
 
@@ -35,13 +37,55 @@ interface Linha {
   href: string;
 }
 
+/** Fontes do painel do dia e como chamar cada uma quando não carrega. */
+const FONTES_DO_DIA: [FonteHome, string][] = [
+  ['financeiro', 'Contas a pagar e a receber'],
+  ['sanidade', 'Manejos sanitários'],
+  ['resumo', 'Animais em carência'],
+  ['estoque', 'Estoque'],
+];
+
 export const TodayPanel: React.FC<{
   d: HomeData;
   podeFinanceiro: boolean;
   podeEstoque: boolean;
-}> = ({ d, podeFinanceiro, podeEstoque }) => {
+  falhou: ReadonlySet<FonteHome>;
+  carregandoFonte: ReadonlySet<FonteHome>;
+  recarregar: () => void;
+}> = ({ d, podeFinanceiro, podeEstoque, falhou, carregandoFonte, recarregar }) => {
   const navigate = useNavigate();
+  const naoCarregou = FONTES_DO_DIA.filter(([f]) => falhou.has(f));
+  const carregando = FONTES_DO_DIA.some(([f]) => carregandoFonte.has(f));
   const linhas: Linha[] = [];
+  if (podeFinanceiro && d.titulos) {
+    const { pagarVencidas, pagarSemana, receberVencidas, receberSemana } = d.titulos;
+    const conta = (
+      chave: string,
+      rotulo: string,
+      t: { qtd: number; valor: number },
+      tom: Linha['tom'],
+      href: string
+    ) =>
+      linhas.push({
+        chave,
+        icone: href.endsWith('pagar') ? <Wallet size={16} /> : <Receipt size={16} />,
+        rotulo,
+        qtd: t.qtd,
+        extra: t.qtd > 0 ? fmtMoeda(t.valor) : undefined,
+        tom,
+        href,
+      });
+    conta('pagar-venc', 'Contas a pagar vencidas', pagarVencidas, 'alerta', '/financeiro/pagar');
+    conta('pagar-7', 'Contas a pagar em 7 dias', pagarSemana, 'info', '/financeiro/pagar');
+    conta(
+      'receber-venc',
+      'Contas a receber vencidas',
+      receberVencidas,
+      'alerta',
+      '/financeiro/receber'
+    );
+    conta('receber-7', 'Contas a receber em 7 dias', receberSemana, 'info', '/financeiro/receber');
+  }
 
   if (d.sanidade) {
     linhas.push({
@@ -88,53 +132,49 @@ export const TodayPanel: React.FC<{
       tom: 'alerta',
       href: '/estoque/insumo',
     });
-  }
-  if (podeFinanceiro && d.titulos) {
     linhas.push({
-      chave: 'pagar-venc',
-      icone: <Wallet size={16} />,
-      rotulo: 'Contas a pagar vencidas',
-      qtd: d.titulos.pagarVencidas.qtd,
-      extra: d.titulos.pagarVencidas.qtd > 0 ? fmtMoeda(d.titulos.pagarVencidas.valor) : undefined,
+      chave: 'est-venc',
+      icone: <CalendarClock size={16} />,
+      rotulo: 'Insumos vencidos ou perto de vencer',
+      qtd: d.estoque.vencendo,
       tom: 'alerta',
-      href: '/financeiro/pagar',
-    });
-    linhas.push({
-      chave: 'pagar-7',
-      icone: <Wallet size={16} />,
-      rotulo: 'Contas a pagar nos próximos 7 dias',
-      qtd: d.titulos.pagarSemana.qtd,
-      extra: d.titulos.pagarSemana.qtd > 0 ? fmtMoeda(d.titulos.pagarSemana.valor) : undefined,
-      tom: 'info',
-      href: '/financeiro/pagar',
-    });
-    linhas.push({
-      chave: 'receber-venc',
-      icone: <Receipt size={16} />,
-      rotulo: 'Contas a receber vencidas',
-      qtd: d.titulos.receberVencidas.qtd,
-      extra:
-        d.titulos.receberVencidas.qtd > 0 ? fmtMoeda(d.titulos.receberVencidas.valor) : undefined,
-      tom: 'alerta',
-      href: '/financeiro/receber',
+      href: '/estoque/dashboard',
     });
   }
-
   const pendentes = linhas.filter((l) => l.qtd > 0);
   return (
     <section className="today-panel" aria-label="Hoje na fazenda">
       <div className="panel-header">
         <h3>Hoje na fazenda</h3>
         <span className="today-badge">
-          {pendentes.length === 0
-            ? 'Tudo em dia'
-            : `${pendentes.length} ${pendentes.length === 1 ? 'ponto' : 'pontos'} de atenção`}
+          {pendentes.length > 0
+            ? `${pendentes.length} ${pendentes.length === 1 ? 'ponto' : 'pontos'} de atenção`
+            : naoCarregou.length > 0
+              ? 'Não foi possível carregar tudo'
+              : carregando
+                ? 'Carregando…'
+                : linhas.length > 0
+                  ? 'Tudo em dia'
+                  : ''}
         </span>
       </div>
-      {linhas.length === 0 ? (
-        <p className="today-empty">Sem pendências para mostrar.</p>
+      {linhas.length === 0 && naoCarregou.length === 0 ? (
+        <p className="today-empty">
+          {carregando ? 'Carregando as pendências…' : 'Sem pendências para mostrar.'}
+        </p>
       ) : (
         <ul className="today-list">
+          {naoCarregou.map(([f, nome]) => (
+            <li key={f}>
+              <button type="button" className="today-row falha" onClick={recarregar}>
+                <span className="today-ico">
+                  <AlertCircle size={16} />
+                </span>
+                <span className="today-label">{nome}: não foi possível carregar</span>
+                <span className="today-extra">Tentar de novo</span>
+              </button>
+            </li>
+          ))}
           {linhas.map((l) => (
             <li key={l.chave}>
               <button
@@ -151,6 +191,82 @@ export const TodayPanel: React.FC<{
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+};
+
+// ── Rebanho por categoria (PNL-04) ───────────────────────────────────────────
+
+export const RebanhoPorCategoria: React.FC<{
+  d: HomeData;
+  falhou: boolean;
+  carregando: boolean;
+}> = ({ d, falhou, carregando }) => {
+  const total = d.categorias.reduce(
+    (t, l) => ({
+      cabecas: t.cabecas + l.cabecas,
+      comPeso: t.comPeso + l.comPeso,
+      kg: t.kg + (l.pesoMedio ?? 0) * l.comPeso,
+      arrobas: t.arrobas + l.arrobas,
+    }),
+    { cabecas: 0, comPeso: 0, kg: 0, arrobas: 0 }
+  );
+  const semPeso = total.cabecas - total.comPeso;
+  return (
+    <section className="today-panel" aria-label="Rebanho por categoria">
+      <div className="panel-header">
+        <h3>Rebanho por categoria</h3>
+        {total.cabecas > 0 && (
+          <span className="today-badge">@ em pé, com rendimento de {fmtNum(d.rendimentoPct)}%</span>
+        )}
+      </div>
+      {falhou || total.cabecas === 0 ? (
+        <p className="today-empty">
+          {falhou
+            ? 'Não foi possível carregar. Use “Atualizar” para tentar de novo.'
+            : carregando
+              ? 'Carregando o rebanho…'
+              : 'Sem animais ativos.'}
+        </p>
+      ) : (
+        <div className="categorias-rolagem">
+          <table className="categorias-tabela">
+            <thead>
+              <tr>
+                <th scope="col">Categoria</th>
+                <th scope="col">Cabeças</th>
+                <th scope="col">Peso médio</th>
+                <th scope="col">@ em pé</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.categorias.map((l) => (
+                <tr key={l.categoria}>
+                  <th scope="row">{l.categoria}</th>
+                  <td>{fmtNum(l.cabecas)}</td>
+                  <td>{l.pesoMedio === null ? 'sem peso' : `${fmtNum(l.pesoMedio)} kg`}</td>
+                  <td>{l.comPeso > 0 ? fmtNum(l.arrobas) : '---'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td>{fmtNum(total.cabecas)}</td>
+                <td>{total.comPeso > 0 ? `${fmtNum(total.kg / total.comPeso)} kg` : 'sem peso'}</td>
+                <td>{total.comPeso > 0 ? fmtNum(total.arrobas) : '---'}</td>
+              </tr>
+            </tfoot>
+          </table>
+          {semPeso > 0 && (
+            <p className="today-empty">
+              {semPeso === 1
+                ? '1 animal sem peso ficou fora das @ e do peso médio.'
+                : `${quantos(fmtNum(semPeso), 'animal', 'animais')} sem peso ficaram fora das @ e do peso médio.`}
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
@@ -230,26 +346,41 @@ export const QuickActions: React.FC<{
 
 // ── Análise estratégica (projeção por lote, desvio de meta, carência) ───────
 
-export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number | null }> = ({
-  d,
-  gmdMeta,
-}) => {
+export const StrategicInsights: React.FC<{
+  d: HomeData;
+  gmdMeta: number | null;
+  falhou: ReadonlySet<FonteHome>;
+  carregandoFonte: ReadonlySet<FonteHome>;
+}> = ({ d, gmdMeta, falhou, carregandoFonte }) => {
   const navigate = useNavigate();
   const hoje = getTodayStr();
 
   const proximo = d.projecao.find((p) => p.dias !== null);
+  /** "não foi possível carregar" / "carregando" da fonte; null = o número pode ser mostrado */
+  const situacao = (f: FonteHome) =>
+    falhou.has(f) ? 'Não foi possível carregar' : carregandoFonte.has(f) ? 'Carregando…' : null;
   let projTxt = '---';
-  let projRodape = 'Sem lote com 2 pesagens válidas';
+  let projRodape =
+    situacao('pesagens') ??
+    (d.semLoteDeEngorda
+      ? 'Sem lote em recria ou engorda'
+      : d.projecao.length > 0
+        ? 'Nenhum lote com ganho nas pesagens de 30 dias'
+        : 'Sem lote pesado nos últimos 90 dias');
   if (proximo) {
     if (proximo.dias === 0) {
       projTxt = 'Pronto';
-      projRodape = `${proximo.nome} · ${fmtNum(proximo.pesoMedio, 0)} kg (alvo ${fmtNum(d.pesoAlvo)} kg)`;
+      projRodape = `${proximo.nome} · ${fmtNum(proximo.pesoMedio, 0)} kg (alvo ${fmtNum(proximo.pesoAlvo)} kg)`;
     } else {
       const data = isoDeDiaNum(diaNum(hoje) + (proximo.dias as number));
-      projTxt = new Date(`${data}T12:00:00`)
-        .toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
-        .toUpperCase();
-      projRodape = `${proximo.nome} · ${fmtNum(proximo.pesoMedio, 0)} kg, GMD ${fmtNum(proximo.gmd ?? 0, 2)}`;
+      projTxt = new Date(`${data}T12:00:00`).toLocaleDateString('pt-BR', {
+        month: 'short',
+        year: 'numeric',
+      });
+      projRodape = `${proximo.nome} · ${fmtNum(proximo.pesoMedio, 0)} kg, faltam ${fmtNum(
+        proximo.pesoAlvo - proximo.pesoMedio,
+        0
+      )} kg a ${fmtNum(proximo.gmd ?? 0, 2)} kg/dia`;
     }
   }
 
@@ -294,9 +425,11 @@ export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number | null }
           {desvio === null ? '---' : `${desvio > 0 ? '+' : ''}${fmtNum(desvio, 1)}%`}
         </div>
         <div className="i-footer">
-          {gmdMeta === null
-            ? 'Defina a meta no lote ou no Studio'
-            : `Meta ${fmtNum(gmdMeta, 2)} kg/dia`}
+          {desvio === null && situacao('gmd')
+            ? situacao('gmd')
+            : gmdMeta === null
+              ? (situacao('metaGmd') ?? DEFINA_A_META)
+              : `Meta ${fmtNum(gmdMeta, 2)} kg/dia`}
         </div>
       </div>
 
@@ -316,7 +449,7 @@ export const StrategicInsights: React.FC<{ d: HomeData; gmdMeta: number | null }
         <div className="i-value">{Number.isFinite(carencia) ? fmtNum(carencia) : '---'}</div>
         <div className="i-footer">
           {!Number.isFinite(carencia)
-            ? 'Indisponível agora'
+            ? (situacao('resumo') ?? 'Indisponível agora')
             : carencia > 0
               ? 'animais com abate bloqueado'
               : 'Todos liberados para abate'}
@@ -343,7 +476,7 @@ export const ActivityFeed: React.FC<{ itens: Atividade[]; erro: boolean }> = ({ 
     return (
       <EmptyState
         title="Não foi possível carregar"
-        description="Tente sincronizar novamente."
+        description="Use “Atualizar” para tentar de novo."
         icon={AlertCircle}
       />
     );

@@ -60,6 +60,8 @@ export const MaintenanceManagement: React.FC = () => {
     maxCost: 1000000,
   });
 
+  // as OS que pedem ação cabem todas no quadro; o histórico cresce sem fim e vem em páginas
+  const quadroCompleto = viewMode === 'kanban' && activeTab !== 'HISTORY';
   const {
     orders,
     ordensIndicadores,
@@ -69,7 +71,7 @@ export const MaintenanceManagement: React.FC = () => {
     pageSize,
     totalCount,
     setPage,
-    saveOrder,
+    saveOrderAsync,
     isSaving,
     updateStatus,
     isUpdatingStatus,
@@ -78,7 +80,7 @@ export const MaintenanceManagement: React.FC = () => {
     isClosing,
     generatePayable,
     isGeneratingPayable,
-  } = useMaintenanceData(filterValues, activeTab, searchTerm);
+  } = useMaintenanceData(filterValues, activeTab, searchTerm, quadroCompleto);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
@@ -111,14 +113,18 @@ export const MaintenanceManagement: React.FC = () => {
   const handleFormSubmit = (data: any) => {
     // a OS nova nasce na fazenda em uso; editar uma OS existente não depende disso
     if (!canCreate && !selectedOrder) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.'
-      );
-      return;
+      const aviso =
+        'Selecione uma unidade específica para registrar uma manutenção. Em “Todas as fazendas”, a fazenda deve ser definida.';
+      toast.error(aviso);
+      throw new Error(aviso); // não salvou: o formulário mantém o rascunho
     }
-    saveOrder(
+    // devolve a promessa: o botão fica travado até a resposta (toque duplo não abre duas)
+    return saveOrderAsync(
       {
         id: selectedOrder?.id,
+        novo_id: data.novo_id,
+        esperado: data.esperado,
+        itens_conhecidos: data.itens_conhecidos,
         maquina_id: data.maquina_id,
         tipo: data.tipo,
         descricao: data.descricao,
@@ -204,6 +210,7 @@ export const MaintenanceManagement: React.FC = () => {
     closeOrder(
       {
         id: data.orderId,
+        maquina_id: closingOrder?.maquina_id,
         custo_pecas_externas: data.custoPecasExternas,
         custo_mao_obra: data.custoMaoObra,
         mao_obra_propria_horas: data.maoObraPropriaHoras,
@@ -244,7 +251,7 @@ export const MaintenanceManagement: React.FC = () => {
         <div className="page-actions">
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
-              <Plus size={18} /> NOVA ORDEM
+              <Plus size={18} /> Nova ordem
             </button>
           )}
         </div>
@@ -372,22 +379,36 @@ export const MaintenanceManagement: React.FC = () => {
             podeExcluir={podeExcluir}
           />
         ) : viewMode === 'kanban' ? (
-          <MaintenanceKanban
-            orders={orders}
-            searchTerm={searchTerm}
-            onUpdateStatus={updateStatus}
-            onOpenClosingPanel={(o) => {
-              setClosingOrder(o);
-              setIsClosingPanelOpen(true);
-            }}
-            onViewDetails={handleViewDetails}
-            onGeneratePayable={podeGerarTitulo ? setPayableOrder : undefined}
-            onEdit={handleOpenEdit}
-            onDelete={handleDelete}
-            podeEscrever={podeEscrever}
-            podeExcluir={podeExcluir}
-            isUpdatingStatus={isUpdatingStatus}
-          />
+          <>
+            <MaintenanceKanban
+              orders={orders}
+              searchTerm={searchTerm}
+              onUpdateStatus={updateStatus}
+              onOpenClosingPanel={(o) => {
+                setClosingOrder(o);
+                setIsClosingPanelOpen(true);
+              }}
+              onViewDetails={handleViewDetails}
+              onGeneratePayable={podeGerarTitulo ? setPayableOrder : undefined}
+              onEdit={handleOpenEdit}
+              onDelete={handleDelete}
+              podeEscrever={podeEscrever}
+              podeExcluir={podeExcluir}
+              isUpdatingStatus={isUpdatingStatus}
+            />
+            {!quadroCompleto && (
+              <ModernTable
+                onlyPagination
+                data={orders}
+                columns={[]}
+                totalCount={totalCount}
+                currentPage={page}
+                onPageChange={setPage}
+                itemsPerPage={pageSize}
+                loading={loading}
+              />
+            )}
+          </>
         ) : (
           <ModernTable
             data={orders}

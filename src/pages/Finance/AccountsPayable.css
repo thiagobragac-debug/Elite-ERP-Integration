@@ -45,8 +45,6 @@
   font-size: 0.75rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .stat-value {
@@ -166,7 +164,6 @@
   box-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.25);
   border: 1px solid hsl(var(--border));
   z-index: 1000;
-  backdrop-filter: blur(10px);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 

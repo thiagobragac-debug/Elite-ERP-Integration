@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileText } from 'lucide-react';
@@ -51,6 +52,8 @@ interface Indicadores {
     total: number;
     por_ha: number | null;
     por_ha_ano: number | null;
+    perdidas_morte?: number | null;
+    perdidas_outras?: number | null;
   };
   saidas_comerciais: {
     cabecas: number;
@@ -131,7 +134,7 @@ export const RebanhoIndicadores: React.FC = () => {
         'Mortalidade',
         'Taxa no período',
         pct(data.mortalidade.taxa_pct),
-        `${data.mortalidade.mortes} mortes sobre ${data.mortalidade.base} cabeças expostas`
+        `${quantos(data.mortalidade.mortes, 'morte', 'mortes')} em ${quantos(data.mortalidade.base, 'cabeça', 'cabeças')}`
       ),
       ...data.mortalidade.por_categoria.map((c) =>
         i(
@@ -163,13 +166,15 @@ export const RebanhoIndicadores: React.FC = () => {
         num(data.arrobas.total, 1),
         `rendimento de carcaça ${data.rendimento_carcaca_pct}%`
       ),
+      i('Arrobas perdidas', 'Por morte', num(data.arrobas.perdidas_morte ?? 0, 1)),
+      i('Arrobas perdidas', 'Por roubo e doação', num(data.arrobas.perdidas_outras ?? 0, 1)),
       i('Arrobas produzidas', 'Por hectare', num(data.arrobas.por_ha, 2)),
       i('Arrobas produzidas', 'Por hectare por ano', num(data.arrobas.por_ha_ano, 2)),
       i(
         'Vendas e abates',
         'Idade média (meses)',
         num(data.saidas_comerciais.idade_media_meses, 1),
-        `${data.saidas_comerciais.cabecas} cabeças`
+        quantos(data.saidas_comerciais.cabecas, 'cabeça', 'cabeças')
       ),
       i('Vendas e abates', 'Peso médio (kg)', num(data.saidas_comerciais.peso_medio_kg, 1)),
     ];
@@ -287,8 +292,9 @@ export const RebanhoIndicadores: React.FC = () => {
               role="alert"
               style={{ color: '#b45309', fontSize: '13px', marginBottom: '12px', fontWeight: 600 }}
             >
-              {data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: os números
-              do período podem ficar incompletos até isso ser corrigido.
+              {concordar(
+                `${data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: os números do período podem ficar incompletos até isso ser corrigido.`
+              )}
             </div>
           )}
 
@@ -296,7 +302,7 @@ export const RebanhoIndicadores: React.FC = () => {
             {cartao(
               'Mortalidade',
               pct(data.mortalidade.taxa_pct),
-              `${data.mortalidade.mortes} mortes sobre ${data.mortalidade.base} cabeças`
+              `${data.mortalidade.mortes} mortes sobre ${quantos(data.mortalidade.base, 'cabeça', 'cabeças')}`
             )}
             {cartao(
               'Desfrute',
@@ -308,15 +314,21 @@ export const RebanhoIndicadores: React.FC = () => {
               data.lotacao.ua_por_ha === null
                 ? SEM_DADOS
                 : `${num(data.lotacao.ua_por_ha, 2)} UA/ha`,
-              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto` +
-                (Number(data.lotacao.ua_confinada_media) > 0
+              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto${
+                Number(data.lotacao.ua_confinada_media) > 0
                   ? ` · ${num(data.lotacao.ua_confinada_media!, 1)} UA em confinamento ficam de fora`
-                  : '')
+                  : ''
+              }`
             )}
             {cartao(
               'Arrobas produzidas',
               `${num(data.arrobas.total, 1)} @`,
               `Rendimento de carcaça ${data.rendimento_carcaca_pct}% · arroba de 15 kg`
+            )}
+            {cartao(
+              'Arrobas perdidas',
+              `${num(Number(data.arrobas.perdidas_morte ?? 0) + Number(data.arrobas.perdidas_outras ?? 0), 1)} @`,
+              `${num(Number(data.arrobas.perdidas_morte ?? 0), 1)} @ por morte · ${num(Number(data.arrobas.perdidas_outras ?? 0), 1)} @ por roubo e doação (não entram na produção)`
             )}
             {cartao(
               'Arrobas por hectare por ano',
@@ -334,7 +346,7 @@ export const RebanhoIndicadores: React.FC = () => {
                 : `${num(data.saidas_comerciais.idade_media_meses, 1)} meses`,
               data.saidas_comerciais.cabecas === 0
                 ? 'Nenhuma venda ou abate no período'
-                : `Peso médio ${num(data.saidas_comerciais.peso_medio_kg, 1)} kg · ${data.saidas_comerciais.cabecas} cabeças`
+                : `Peso médio ${num(data.saidas_comerciais.peso_medio_kg, 1)} kg · ${quantos(data.saidas_comerciais.cabecas, 'cabeça', 'cabeças')}`
             )}
           </div>
 

@@ -1,15 +1,15 @@
 import { descreverPrecoPraca, type PrecoPraca } from '../../../lib/precoPraca';
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { isAdminRole } from '../../../types/tenant';
 import { getTodayStr } from '../../../utils/date';
-import { fetchAllRows } from '../../../utils/supabasePaging';
+import { fetchAllRows, lerTudo } from '../../../utils/supabasePaging';
 import { fetchParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
-import { RENDIMENTO_CARCACA_PADRAO } from '../../../constants/livestock';
+import { pesoVivoParaArrobas, RENDIMENTO_CARCACA_PADRAO } from '../../../constants/livestock';
 import {
   buscarResumo,
   buscarLotacao,
@@ -21,6 +21,7 @@ import { montarDre, type LinhaServidorDre } from '../../../utils/dre';
 import {
   diaNum,
   isoDeDiaNum,
+  fatosDosLotes,
   serieSemanal,
   projecaoPorLote,
   sparkSaldo,
@@ -30,7 +31,16 @@ import {
   type PontoSerie,
   type ProjecaoLote,
 } from '../homeCalc';
-import { valorDoRebanho } from '../../../utils/valorRebanho';
+import {
+  agruparRebanho,
+  rebanhoPorCategoria,
+  valorDoRebanho,
+  type AnimalValor,
+  type LinhaCategoria,
+} from '../../../utils/valorRebanho';
+import { capacidadeEfetiva } from '../../../utils/pastagem';
+import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
+import { lerPainelAgregado, type PainelAgregado } from './painelAgregado';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -46,6 +56,8 @@ interface Lotacao {
   media_lotacao?: number;
   area_total?: number;
   pastos_total?: number;
+  /** na seca, `capacidade_total` já vem reduzida */
+  seca?: boolean;
 }
 export interface Atividade {
   id: string;
@@ -66,6 +78,26 @@ interface Custeio {
   margem_cabeca: number | null;
 }
 
+/** De onde vem cada número do painel: serve para dizer qual não carregou (PNL-03). */
+export type FonteHome =
+  | 'resumo'
+  | 'gmd'
+  | 'lotacao'
+  | 'prenhez'
+  | 'pesagens'
+  | 'financeiro'
+  | 'estoque'
+  | 'diesel'
+  | 'mortalidade'
+  | 'cotacao'
+  | 'custeio'
+  | 'valorRebanho'
+  | 'categorias'
+  | 'sanidade'
+  | 'atividades'
+  | 'ecc'
+  | 'metaGmd';
+
 export interface HomeData {
   resumo: Resumo | null;
   gmd: { gmd: number | null; animais: number } | null;
@@ -73,8 +105,10 @@ export interface HomeData {
   lotacao: Lotacao | null;
   prenhez: { taxa: number | null; prenhas: number; diagnosticadas: number } | null;
   serie: PontoSerie[];
-  projecao: (ProjecaoLote & { nome: string })[];
-  pesoAlvo: number;
+  projecao: ProjecaoLote[];
+  /** existe lote com pesagem recente, mas nenhum de recria ou engorda */
+  semLoteDeEngorda: boolean;
+  categorias: LinhaCategoria[];
   rendimentoPct: number;
   caixa: { saldo: number; spark: { value: number; label: string }[] } | null;
   resultadoMes: {
@@ -87,8 +121,14 @@ export interface HomeData {
     pagarVencidas: { qtd: number; valor: number };
     pagarSemana: { qtd: number; valor: number };
     receberVencidas: { qtd: number; valor: number };
+    receberSemana: { qtd: number; valor: number };
   } | null;
-  estoque: { valor: number | null; abaixoMinimo: number; itens: number } | null;
+  estoque: {
+    valor: number | null;
+    abaixoMinimo: number;
+    /** insumos com lote vencido ou perto de vencer (no prazo de alerta da empresa) */
+    vencendo: number;
+  } | null;
   diesel: { litros: number; valor: number | null; abastecimentos: number } | null;
   mortalidade: { pct: number | null; mortes: number } | null;
   custeio: Custeio | null;
@@ -147,9 +187,23 @@ function useHomeScope() {
 
 const soma = (a: number, b: unknown) => a + Number(b || 0);
 
+/** Consulta que o painel não pode ignorar: erro vira exceção, nunca lista vazia (PNL-03). */
+function exigir<R extends { error: { message: string } | null }>(r: R): R {
+  if (r.error) {
+    throw new Error(r.error.message);
+  }
+  return r;
+}
+
+/** Quinze minutos; com economia de dados ligada no celular, só quando a pessoa pede. */
+const INTERVALO_ATUALIZACAO = 15 * 60_000;
+const economiaDeDados = () =>
+  (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
+
 // ── Hook principal ───────────────────────────────────────────────────────────
 
 export function useExecutiveData() {
+  const queryClient = useQueryClient();
   const sc = useHomeScope();
   const { can } = usePermissions();
   const podeFinanceiro = can('financeiro', 'read');
@@ -163,7 +217,8 @@ export function useExecutiveData() {
     enabled: pronto && !!tenantId,
     staleTime: 60_000,
     retry: 1,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: () => (economiaDeDados() ? (false as const) : INTERVALO_ATUALIZACAO),
+    refetchIntervalInBackground: false,
   };
   // Dado do rebanho: sem leitura de Pecuária nem se pergunta (o servidor recusaria).
   const basePecuaria = { ...base, enabled: base.enabled && podePecuaria };
@@ -236,11 +291,21 @@ export function useExecutiveData() {
       const ua = partes.reduce((s, l) => soma(s, l.ua_total), 0);
       const cap = partes.reduce((s, l) => soma(s, l.capacidade_total), 0);
       const area = partes.reduce((s, l) => soma(s, (l as Lotacao).area_total), 0);
+      // UA/ha é sobre a área em uso (sem descanso e reforma), como na tela de Pastos: vem da média do servidor
+      const areaEmUso = partes.reduce((s, l) => {
+        const media = Number(l.media_lotacao) || 0;
+        return (
+          s + (media > 0 ? Number(l.ua_total) / media : Number((l as Lotacao).area_total) || 0)
+        );
+      }, 0);
+      // PNL-01: na seca vale a capacidade reduzida, a mesma conta do painel da Bovinocultura
+      const { capacidade, seca } = capacidadeEfetiva(cap, await fetchParametrosPecuaria(tenantId!));
       return {
         ua_total: ua,
-        capacidade_total: cap,
+        capacidade_total: capacidade,
+        seca,
         area_total: area,
-        media_lotacao: area > 0 ? ua / area : 0,
+        media_lotacao: areaEmUso > 0 ? ua / areaEmUso : 0,
         pastos_total: partes.reduce((s, l) => soma(s, l.pastos_total), 0),
       };
     },
@@ -261,21 +326,44 @@ export function useExecutiveData() {
     },
   });
 
-  // Pesagens: série semanal real + projeção de abate por lote
+  // PNL-05: série, lotes, rebanho por categoria e escore já somados no servidor, numa chamada.
+  // null = a função ainda não existe neste banco: as consultas abaixo leem as linhas e somam aqui.
+  const agregado = useQuery({
+    ...basePecuaria,
+    enabled: basePecuaria.enabled && escopos.length > 0,
+    staleTime: 5 * 60_000,
+    queryKey: key('agregado', hoje),
+    queryFn: (): Promise<PainelAgregado | null> =>
+      lerPainelAgregado(
+        tenantId!,
+        escopos.includes(null) ? null : escopos.filter((f): f is string => !!f)
+      ),
+  });
+  const somarAqui = basePecuaria.enabled && agregado.isSuccess && agregado.data === null;
+
+  const parametros = useQuery({
+    ...basePecuaria,
+    staleTime: 10 * 60_000,
+    queryKey: key('parametros'),
+    queryFn: () => fetchParametrosPecuaria(tenantId!),
+  });
+  const rendimentoPct = parametros.data?.rendimentoCarcacaPct ?? RENDIMENTO_CARCACA_PADRAO;
+
+  // Pesagens: série semanal real + o que se sabe de cada lote
   const pesagens = useQuery({
     ...basePecuaria,
+    enabled: somarAqui,
     staleTime: 5 * 60_000,
     queryKey: key('pesagens', hoje),
     queryFn: async () => {
       const desde = isoDeDiaNum(diaNum(hoje) - 150);
-      const [parametros, rows] = await Promise.all([
-        fetchParametrosPecuaria(tenantId!),
+      const [rows, lotes, currais] = await Promise.all([
         fetchAllRows<any>((a, b) =>
           applyFarmFilter(
             supabase
               .from('pesagens')
               .select(
-                'animal_id, peso, data_pesagem, created_at, animais!inner(lote_id, status, deleted_at)'
+                'animal_id, peso, data_pesagem, created_at, animais!inner(lote_id, sexo, categoria, status, deleted_at)'
               )
               .is('deleted_at', null)
               .is('animais.deleted_at', null)
@@ -286,27 +374,44 @@ export function useExecutiveData() {
               .range(a, b)
           )
         ),
+        lerTudo<any>(
+          applyTenantFilter(
+            supabase
+              .from('lotes')
+              .select('id, nome, finalidade, peso_alvo')
+              .is('deleted_at', null)
+              .order('id')
+          )
+        ).then(exigir),
+        lerTudo<any>(
+          applyTenantFilter(
+            supabase
+              .from('confinamento')
+              .select('lote_id')
+              .eq('status', 'active')
+              .is('deleted_at', null)
+              .order('id')
+          )
+        ).then(exigir),
       ]);
       const linhas: PesagemHome[] = rows.map((r: any) => ({
         ...r,
         animais: Array.isArray(r.animais) ? r.animais[0] : r.animais,
       }));
-      const rend = parametros.rendimentoCarcacaPct; // o que a aba Configurações > Bovinocultura salva
-      const projecao = projecaoPorLote(linhas, hoje, parametros.pesoBoiGordo).slice(0, 5);
-      const ids = projecao.map((p) => p.loteId).filter((x): x is string => !!x);
-      const nomes = new Map<string, string>();
-      if (ids.length) {
-        const { data } = await supabase.from('lotes').select('id, nome').in('id', ids);
-        (data || []).forEach((l: any) => nomes.set(l.id, l.nome));
-      }
+      const confinados = new Set(currais.data.map((c) => c.lote_id));
       return {
-        serie: serieSemanal(linhas, hoje, 12, rend),
-        projecao: projecao.map((p) => ({
-          ...p,
-          nome: p.loteId ? (nomes.get(p.loteId) ?? 'Lote') : 'Sem lote',
-        })),
-        pesoAlvo: parametros.pesoBoiGordo,
-        rendimentoPct: rend,
+        serie: serieSemanal(linhas, hoje, 12),
+        lotes: fatosDosLotes(
+          linhas,
+          hoje,
+          lotes.data.map((l) => ({
+            loteId: l.id,
+            nome: l.nome,
+            finalidade: l.finalidade,
+            pesoAlvo: l.peso_alvo,
+            confinado: confinados.has(l.id),
+          }))
+        ),
       };
     },
   });
@@ -334,36 +439,42 @@ export function useExecutiveData() {
             'ativa',
             true
           )
-        ),
-        applyTenantFilter(
-          supabase
-            .from('movimentos_bancarios')
-            .select('data, tipo, valor, conta_bancaria_id')
-            .gte('data', desde30)
-            .limit(5000)
-        ),
+        ).then(exigir),
+        lerTudo<any>(
+          applyTenantFilter(
+            supabase
+              .from('movimentos_bancarios')
+              .select('data, tipo, valor, conta_bancaria_id')
+              .gte('data', desde30)
+              .order('id')
+          )
+        ).then(exigir),
         // Resultado do mês: a mesma conta de Financeiro > Resultado (DRE), uma chamada por fazenda do escopo
         Promise.all(
           escopos.map((f) =>
             supabase.rpc('financeiro_dre', { p_inicio: mesIni, p_fim: hoje, p_fazenda: f })
           )
         ),
-        applyFarmFilter(
-          supabase
-            .from('contas_pagar')
-            .select('valor_total, valor_baixado, data_vencimento')
-            .in('status', abertos)
-            .lte('data_vencimento', em7)
-            .limit(5000)
-        ),
-        applyFarmFilter(
-          supabase
-            .from('contas_receber')
-            .select('valor_total, valor_baixado, data_vencimento')
-            .in('status', abertos)
-            .lt('data_vencimento', hoje)
-            .limit(5000)
-        ),
+        lerTudo<any>(
+          applyFarmFilter(
+            supabase
+              .from('contas_pagar')
+              .select('valor_total, data_vencimento')
+              .in('status', abertos)
+              .lte('data_vencimento', em7)
+              .order('id')
+          )
+        ).then(exigir),
+        lerTudo<any>(
+          applyFarmFilter(
+            supabase
+              .from('contas_receber')
+              .select('valor_total, data_vencimento')
+              .in('status', abertos)
+              .lte('data_vencimento', em7)
+              .order('id')
+          )
+        ).then(exigir),
       ]);
 
       const contasAtivas = (contas.data as any[]) || [];
@@ -377,18 +488,22 @@ export function useExecutiveData() {
             mesIni,
             hoje
           );
-      const saldoAberto = (t: any) => Number(t.valor_total || 0) - Number(t.valor_baixado || 0);
+      // em aberto, valor_total já é o saldo: a baixa parcial o reduz no banco
+      const saldoAberto = (t: any) => Number(t.valor_total || 0);
       const agrega = (lista: any[]) => ({
         qtd: lista.length,
         valor: lista.reduce((s, t) => s + saldoAberto(t), 0),
       });
-      const pagar = (pagAb.data as any[]) || [];
+      const pagar = pagAb.data as any[];
+      const receber = recAb.data as any[];
       return {
+        // só o resultado do mês depende do DRE: se ele falhar, o cartão dele avisa e o resto continua
+        dreFalhou: dre === null,
         caixa: {
           saldo,
           spark: sparkSaldo(
             saldo,
-            ((movs.data as any[]) || []).filter((m) => idsContas.has(m.conta_bancaria_id)),
+            (movs.data as any[]).filter((m) => idsContas.has(m.conta_bancaria_id)),
             hoje
           ),
         },
@@ -401,7 +516,8 @@ export function useExecutiveData() {
         titulos: {
           pagarVencidas: agrega(pagar.filter((t) => t.data_vencimento < hoje)),
           pagarSemana: agrega(pagar.filter((t) => t.data_vencimento >= hoje)),
-          receberVencidas: agrega((recAb.data as any[]) || []),
+          receberVencidas: agrega(receber.filter((t) => t.data_vencimento < hoje)),
+          receberSemana: agrega(receber.filter((t) => t.data_vencimento >= hoje)),
         },
       };
     },
@@ -413,29 +529,22 @@ export function useExecutiveData() {
     enabled: base.enabled && podeEstoque,
     queryKey: key('estoque', podeFinanceiro),
     queryFn: async () => {
-      const rows = await fetchAllRows<any>((a, b) =>
-        applyFarmFilter(
-          supabase
-            .from('produtos')
-            .select('estoque_atual, estoque_minimo, custo_medio')
-            .is('deleted_at', null)
-            .neq('is_active', false)
-            .order('id')
-            .range(a, b)
-        )
+      // Os mesmos números do painel do Estoque, por depósito da fazenda. O saldo que está no cadastro do insumo
+      // soma todas as fazendas, e filtrar o cadastro por fazenda deixava insumo de fora.
+      const partes = await porEscopo(
+        async (f) =>
+          exigir(
+            await supabase.rpc('get_inventory_dashboard_stats', {
+              p_tenant_id: tenantId!,
+              p_fazenda_id: f,
+            } as any)
+          ).data as Record<string, unknown> | null
       );
+      const total = (campo: string) => partes.reduce((s, p) => soma(s, p[campo]), 0);
       return {
-        itens: rows.length,
-        abaixoMinimo: rows.filter(
-          (r) => Number(r.estoque_minimo) > 0 && Number(r.estoque_atual) <= Number(r.estoque_minimo)
-        ).length,
-        // saldo negativo não abate o valor do estoque
-        valor: podeFinanceiro
-          ? rows.reduce(
-              (s, r) => s + Math.max(0, Number(r.estoque_atual || 0)) * Number(r.custo_medio || 0),
-              0
-            )
-          : null,
+        abaixoMinimo: total('itens_ruptura'),
+        vencendo: total('itens_maturidade'),
+        valor: podeFinanceiro ? total('capital_imobilizado') : null,
       };
     },
   });
@@ -485,8 +594,11 @@ export function useExecutiveData() {
             .from('animais')
             .select('id', { count: 'exact', head: true })
             .is('deleted_at', null)
-            .neq('status', 'EXCLUIDO')
-            .lte('created_at', `${d12}T23:59:59`)
+            .not('status', 'in', '("EXCLUIDO","A_CHEGAR")')
+            // estava aqui há 12 meses: pela data de entrada; sem ela, pela de cadastro
+            .or(
+              `data_entrada.lte.${d12},and(data_entrada.is.null,created_at.lte.${d12}T23:59:59-03:00)`
+            )
             .or(`baixa_data.is.null,baixa_data.gt.${d12}`)
         ),
         applyFarmFilter(
@@ -495,9 +607,10 @@ export function useExecutiveData() {
             .select('id', { count: 'exact', head: true })
             .is('deleted_at', null)
             // INT-21: animal embarcado ainda é do rebanho (fn_no_rebanho no servidor)
-            .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'])
+            .in('status', [...STATUS_REBANHO_VIVO])
         ),
       ]);
+      [mortes, inicio, fim].forEach(exigir);
       const m = mortes.count ?? 0;
       return { mortes: m, pct: taxaMortalidade(m, inicio.count ?? 0, fim.count ?? 0) };
     },
@@ -516,7 +629,10 @@ export function useExecutiveData() {
         .eq('principal', true)
         .order('date', { ascending: false })
         .limit(30);
-      if (error || !data?.length) {
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (!data?.length) {
         return null;
       }
       const serie = data.map((r: any) => ({ date: String(r.date), value: Number(r.value) }));
@@ -548,59 +664,64 @@ export function useExecutiveData() {
     ...base,
     enabled: base.enabled && podeFinanceiro,
     staleTime: 10 * 60_000,
-    queryKey: key(
-      'custeio',
-      pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO,
-      cotacaoValor
-    ),
+    queryKey: key('custeio', rendimentoPct, cotacaoValor),
     queryFn: async (): Promise<Custeio | null> => {
       const partes = await porEscopo(async (f) => {
         const { data, error } = await supabase.rpc('get_dashboard_custeio', {
           p_tenant_id: tenantId!,
           p_fazenda_id: f,
-          p_rendimento_pct: pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO,
+          p_rendimento_pct: rendimentoPct,
           p_preco_arroba: cotacaoValor,
         } as any);
-        return error ? null : (data as Custeio);
+        if (error) {
+          throw new Error(error.message);
+        }
+        return data as Custeio;
       });
       // custo por @ não se soma entre fazendas: só exibe quando há um escopo único
       return partes.length === 1 ? partes[0] : null;
     },
   });
 
-  // Valor do rebanho a mercado por categoria (utils/valorRebanho)
-  const valorRebanho = useQuery({
-    ...base,
-    enabled: base.enabled && podeFinanceiro,
+  // Rebanho por categoria: peso atual de cada animal (última pesagem; sem pesagem, o peso de entrada)
+  const gruposAqui = useQuery({
+    ...basePecuaria,
+    enabled: somarAqui,
     staleTime: 10 * 60_000,
-    queryKey: key('valor_rebanho', cotacaoValor, pesagens.data?.rendimentoPct),
-    queryFn: async () => {
-      // Peso atual de cada animal (última pesagem; sem pesagem, o peso de entrada). A soma só das
-      // pesagens deixava de fora o gado comprado que ainda não passou na balança.
-      const rows = await fetchAllRows<any>((a, b) =>
-        applyFarmFilter(
-          supabase
-            .from('animais')
-            .select('categoria, finalidade, peso_atual, peso_inicial')
-            .is('deleted_at', null)
-            .in('status', ['ATIVO', 'QUARENTENA'])
-            .order('id')
-            .range(a, b)
+    queryKey: key('grupos_rebanho'),
+    queryFn: async () =>
+      agruparRebanho(
+        await fetchAllRows<AnimalValor>((a, b) =>
+          applyFarmFilter(
+            supabase
+              .from('animais')
+              .select('categoria, finalidade, peso_atual, peso_inicial')
+              .is('deleted_at', null)
+              .in('status', [...STATUS_REBANHO_VIVO])
+              .order('id')
+              .range(a, b)
+          )
         )
+      ),
+  });
+  const grupos = agregado.data?.rebanho ?? gruposAqui.data ?? null;
+
+  // Sem a cotação do bezerro, ele entra pelo peso: o valor continua saindo
+  const bezerro = useQuery({
+    queryKey: ['home', 'cotacao_bezerro'],
+    staleTime: 60 * 60_000,
+    enabled: base.enabled && podeFinanceiro,
+    queryFn: async () => {
+      const { data } = exigir(
+        await supabase
+          .from('vw_mercado_cotacoes' as any)
+          .select('value')
+          .eq('indicator', 'bezerro_ms_cepea')
+          .eq('principal', true)
+          .order('date', { ascending: false })
+          .limit(1)
       );
-      const { data: bezerro } = await supabase
-        .from('vw_mercado_cotacoes' as any)
-        .select('value')
-        .eq('indicator', 'bezerro_ms_cepea')
-        .eq('principal', true)
-        .order('date', { ascending: false })
-        .limit(1);
-      return valorDoRebanho(
-        rows,
-        cotacaoValor,
-        Number((bezerro as any)?.[0]?.value) || null,
-        pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO
-      );
+      return Number((data as any)?.[0]?.value) || null;
     },
   });
 
@@ -610,14 +731,16 @@ export function useExecutiveData() {
     queryKey: key('sanidade', hoje),
     queryFn: async () => {
       const em7 = isoDeDiaNum(diaNum(hoje) + 7);
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('sanidade')
-          .select('data_manejo')
-          .in('status', ['PENDENTE', 'AGENDADO'])
-          .is('deleted_at', null)
-          .lte('data_manejo', em7)
-          .limit(5000)
+      const { data, error } = await lerTudo<any>(
+        applyFarmFilter(
+          supabase
+            .from('sanidade')
+            .select('data_manejo')
+            .in('status', ['PENDENTE', 'AGENDADO'])
+            .is('deleted_at', null)
+            .lte('data_manejo', em7)
+            .order('id')
+        )
       );
       if (error) {
         throw new Error(error.message);
@@ -715,8 +838,9 @@ export function useExecutiveData() {
   });
 
   // ECC (escala 1–5): último escore de cada animal que está no rebanho; "baixo" = abaixo de 3
-  const ecc = useQuery({
+  const eccAqui = useQuery({
     ...basePecuaria,
+    enabled: somarAqui,
     staleTime: 10 * 60_000,
     queryKey: key('ecc'),
     queryFn: async () => {
@@ -773,11 +897,43 @@ export function useExecutiveData() {
     },
   });
 
+  // Cada fonte com as consultas de que depende. Falhou = nenhuma leitura boa desde que a tela abriu; se já havia
+  // número na tela, ele fica (com a faixa avisando que não é o mais novo).
+  // Sem internet a consulta fica parada (`paused`): também é falha, não "sem dado".
+  type Consulta = {
+    isError: boolean;
+    isLoading: boolean;
+    fetchStatus: 'fetching' | 'paused' | 'idle';
+    data: unknown;
+  };
+  const semResposta = (c: Consulta) =>
+    c.data === undefined && (c.isError || c.fetchStatus === 'paused');
+  const fontes: Record<FonteHome, Consulta[]> = {
+    resumo: [resumo],
+    gmd: [gmd],
+    lotacao: [lotacao],
+    prenhez: [prenhez],
+    pesagens: [agregado, pesagens],
+    financeiro: [financeiro],
+    estoque: [estoque],
+    diesel: [diesel],
+    mortalidade: [mortalidade],
+    cotacao: [cotacao],
+    custeio: [custeio],
+    valorRebanho: [agregado, gruposAqui, cotacao],
+    categorias: [agregado, gruposAqui],
+    sanidade: [sanidade],
+    atividades: [atividades],
+    ecc: [agregado, eccAqui],
+    metaGmd: [metaGmd],
+  };
   const consultas = [
     resumo,
     gmd,
     lotacao,
     prenhez,
+    agregado,
+    parametros,
     pesagens,
     financeiro,
     estoque,
@@ -785,12 +941,30 @@ export function useExecutiveData() {
     mortalidade,
     cotacao,
     custeio,
-    valorRebanho,
+    gruposAqui,
     sanidade,
     atividades,
-    ecc,
+    eccAqui,
     metaGmd,
   ];
+  const nomes = Object.keys(fontes) as FonteHome[];
+  const falhou = new Set(nomes.filter((n) => fontes[n].some(semResposta)));
+  // com o preço da praça em mãos, a cotação de São Paulo não faz falta ao valor do rebanho
+  if (precoPraca.data?.valor != null && !falhou.has('categorias')) {
+    falhou.delete('valorRebanho');
+  }
+  const aguardandoFazenda = !base.enabled;
+  const carregandoFonte = new Set(
+    nomes.filter((n) => !falhou.has(n) && (aguardandoFazenda || fontes[n].some((c) => c.isLoading)))
+  );
+
+  const fatos = agregado.data?.lotes ?? pesagens.data?.lotes ?? [];
+  const projecao = parametros.data
+    ? projecaoPorLote(fatos, {
+        macho: parametros.data.pesoBoiGordo,
+        femea: parametros.data.pesoVaca,
+      })
+    : [];
 
   const data: HomeData = {
     resumo: resumo.data ?? null,
@@ -798,10 +972,14 @@ export function useExecutiveData() {
     ultimaPesagem: gmd.data?.ultimaPesagem ?? null,
     lotacao: lotacao.data ?? null,
     prenhez: prenhez.data ?? null,
-    serie: pesagens.data?.serie ?? [],
-    projecao: pesagens.data?.projecao ?? [],
-    pesoAlvo: pesagens.data?.pesoAlvo ?? 500,
-    rendimentoPct: pesagens.data?.rendimentoPct ?? RENDIMENTO_CARCACA_PADRAO,
+    serie: (agregado.data?.serie ?? pesagens.data?.serie ?? []).map((p) => ({
+      ...p,
+      arroba: p.peso === null ? null : pesoVivoParaArrobas(p.peso, 'carcaca', rendimentoPct),
+    })),
+    projecao: projecao.slice(0, 5),
+    semLoteDeEngorda: !!parametros.data && fatos.length > 0 && projecao.length === 0,
+    categorias: grupos ? rebanhoPorCategoria(grupos, rendimentoPct) : [],
+    rendimentoPct,
     caixa: financeiro.data?.caixa ?? null,
     resultadoMes: financeiro.data?.resultadoMes ?? null,
     titulos: financeiro.data?.titulos ?? null,
@@ -809,7 +987,10 @@ export function useExecutiveData() {
     diesel: diesel.data ?? null,
     mortalidade: mortalidade.data ?? null,
     custeio: custeio.data ?? null,
-    valorRebanho: valorRebanho.data ?? null,
+    valorRebanho:
+      grupos && podeFinanceiro
+        ? valorDoRebanho(grupos, cotacaoValor, bezerro.data ?? null, rendimentoPct)
+        : null,
     cotacao: cotacao.data ?? null,
     precoPraca:
       precoPraca.data?.valor != null
@@ -821,24 +1002,23 @@ export function useExecutiveData() {
         : null,
     sanidade: sanidade.data ?? null,
     atividades: atividades.data ?? [],
-    ecc: ecc.data ?? null,
+    ecc: agregado.data?.ecc ?? eccAqui.data ?? null,
     gmdMetaLotes: metaGmd.data ?? null,
   };
 
   return {
     data,
     carregando: consultas.some((c) => c.isLoading && c.fetchStatus !== 'idle'),
-    erros: {
-      resumo: resumo.isError,
-      gmd: gmd.isError,
-      lotacao: lotacao.isError,
-      pesagens: pesagens.isError,
-      financeiro: financeiro.isError,
-      atividades: atividades.isError,
-    },
+    /** fontes que não carregaram: o cartão diz isso, nunca zero */
+    falhou,
+    carregandoFonte,
+    dreFalhou: !!financeiro.data?.dreFalhou,
+    /** alguma leitura falhou, mesmo que ainda haja um número anterior na tela */
+    comErro: consultas.some((c) => c.isError || semResposta(c)) || !!financeiro.data?.dreFalhou,
     atualizadoEm: Math.max(0, ...consultas.map((c) => c.dataUpdatedAt || 0)) || null,
     atualizando: consultas.some((c) => c.isFetching),
-    recarregar: () => consultas.forEach((c) => void c.refetch()),
+    // só as consultas ligadas: `refetch` em consulta desligada (sem permissão ou de reserva) a executaria
+    recarregar: () => void queryClient.refetchQueries({ queryKey: ['home'], type: 'active' }),
     podeFinanceiro,
     podeEstoque,
     podePecuaria,

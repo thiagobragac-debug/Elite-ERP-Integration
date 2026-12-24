@@ -2,6 +2,7 @@
  * Consultas do carrinho de consumo (depósitos e produtos), separadas da tela para o
  * "Preparar para o campo" guardar no aparelho exatamente o que o carrinho vai pedir (UX-03).
  */
+import { lerTudo } from '../utils/supabasePaging';
 import { supabase } from './supabase';
 
 type Resultado = { data: any[] | null; error?: unknown };
@@ -75,5 +76,5 @@ export async function buscarProdutosDoCarrinho(
     pQuery = pQuery.neq('is_storable', false).or('tipo.is.null,tipo.eq.produto');
   }
 
-  return (await pQuery.order('nome')) as Resultado;
+  return (await lerTudo<any>(pQuery.order('nome').order('id') as any)) as Resultado;
 }

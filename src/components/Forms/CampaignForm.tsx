@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface CampaignFormProps {
   isOpen: boolean;
@@ -200,9 +201,8 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                     >
                       <Percent size={14} />
                     </div>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
                       min="1"
                       max="100"
                       value={formData.discount_percentage}
@@ -226,9 +226,8 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                     >
                       <DollarSign size={14} />
                     </div>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
                       min="1"
                       value={formData.discountAmount}
                       onChange={(e) => setFormData({ ...formData, discountAmount: e.target.value })}
@@ -299,9 +298,9 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                 <label className="tauze-label">
                   <Clock size={14} /> Duração em Meses
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="2"
                   max="24"
                   value={formData.durationInMonths}
@@ -314,9 +313,9 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                 <label className="tauze-label">
                   <ShieldCheck size={14} /> Limite de Resgates (Opcional)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   value={formData.maxRedemptions}
                   onChange={(e) => setFormData({ ...formData, maxRedemptions: e.target.value })}
@@ -336,9 +335,9 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                 <label className="tauze-label">
                   <ShieldCheck size={14} /> Limite de Resgates (Opcional)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   value={formData.maxRedemptions}
                   onChange={(e) => setFormData({ ...formData, maxRedemptions: e.target.value })}
@@ -391,7 +390,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
               }}
             >
               Selecione os planos que aceitam esta campanha. Se nenhum for marcado, ela será válida
-              para <strong>TODOS</strong> os planos pagos.
+              para <strong>Todos</strong> os planos pagos.
             </span>
             <div
               style={{

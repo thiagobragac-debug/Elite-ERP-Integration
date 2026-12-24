@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { indicadorPorId } from './marketIndicators';
+import { lerTudo } from '../utils/supabasePaging';
 
 /** Série dos preços que o cliente digita (indicadores MANUAL); com mais de um por dia (fazendas), vale o primeiro. */
 const fetchPrecosManuais = async (
@@ -13,14 +14,14 @@ const fetchPrecosManuais = async (
     .select('date, value')
     .eq('produto', produto)
     .order('date', { ascending })
-    .limit(5000);
+    .order('id');
   if (startDate) {
     q = q.gte('date', startDate);
   }
   if (endDate) {
     q = q.lte('date', endDate);
   }
-  const { data, error } = await q;
+  const { data, error } = await lerTudo<any>(q);
   if (error) {
     throw error;
   }

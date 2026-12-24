@@ -28,6 +28,7 @@ vi.mock('./supabase', () => {
 });
 
 import { CHAVES_CAMPO, prepararParaCampo } from './modoCampo';
+import { listasFrotaCampo } from './listasFrotaCampo';
 import { chaveCachePesagemAnimais, chaveCachePesagemLotes } from './pesagemCampo';
 
 const ctx = {
@@ -63,6 +64,23 @@ describe('prepararParaCampo', () => {
     expect(salvos.has(CHAVES_CAMPO.lotes('t1', 'f1'))).toBe(true);
     expect(salvos.has(CHAVES_CAMPO.pastos('t1', 'f1'))).toBe(true);
     expect(salvos.has(CHAVES_CAMPO.animaisVivos('t1', 'f1'))).toBe(true);
+  });
+
+  it('FRO-03: guarda as listas da Frota no campo sob as chaves que as telas leem', async () => {
+    respostas = { data: [{ id: 'tq1', nome: 'Tanque' }], error: null };
+    await prepararParaCampo(ctx);
+    const L = listasFrotaCampo;
+    for (const chave of [
+      L.maquinas.chave('t1', 'f1'),
+      L.lotes.chave('t1', 'f1'),
+      L.pastos.chave('t1', 'f1'),
+      L.operadores.chave('t1'),
+      L.checklistModelos.chave('t1'),
+      L.tanques.chave('t1', 'f1'),
+      L.combustiveis.chave('t1', 'tq1'),
+    ]) {
+      expect(salvos.has(chave)).toBe(true);
+    }
   });
 
   it('chave da pesagem separa fazenda, visão global e lote', () => {

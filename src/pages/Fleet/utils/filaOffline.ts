@@ -15,8 +15,17 @@ export interface ItemFilaOffline<T = Record<string, unknown>> {
   guardadoEm: string;
   tentativas?: number;
   ultimoErro?: string | null;
+  /** código da regra que recusou (ex.: COMBUSTIVEL_DIVERGENTE), para a tela pedir a confirmação certa */
+  regra?: string | null;
   situacao?: SituacaoFila;
 }
+
+/** Avisa as telas abertas que a fila do aparelho mudou (outra tela ou o envio automático). */
+export const EVENTO_FILA = 'tauze:fila-mudou';
+
+/** "LEITURA_SUSPEITA: a leitura..." → "LEITURA_SUSPEITA" */
+export const codigoDaRegra = (mensagem?: string): string | null =>
+  /^([A-Z]+(?:_[A-Z]+)+): /.exec(mensagem || '')?.[1] ?? null;
 
 export const criarFilaOffline = <T extends { id: string }>(nome: string) => {
   const chave = (tenantId: string) => `tauze:${nome}:${tenantId}`;
@@ -31,22 +40,26 @@ export const criarFilaOffline = <T extends { id: string }>(nome: string) => {
     }
   };
 
-  const gravar = (tenantId: string, fila: ItemFilaOffline<T>[]) => {
+  const gravar = (tenantId: string, fila: ItemFilaOffline<T>[]): boolean => {
     try {
       if (fila.length === 0) {
         localStorage.removeItem(chave(tenantId));
       } else {
         localStorage.setItem(chave(tenantId), JSON.stringify(fila));
       }
+      window.dispatchEvent(new Event(EVENTO_FILA));
+      return true;
     } catch {
-      // armazenamento cheio ou bloqueado
+      return false; // armazenamento cheio ou bloqueado
     }
   };
 
   return {
+    nome,
     ler,
-    enfileirar: (tenantId: string, registro: T) =>
-      gravar(tenantId, [
+    /** Lança se o aparelho não conseguiu guardar: a tela não pode dizer "guardado" e perder o registro. */
+    enfileirar: (tenantId: string, registro: T) => {
+      const guardou = gravar(tenantId, [
         ...ler(tenantId).filter((i) => i.id !== registro.id),
         {
           id: registro.id,
@@ -56,7 +69,13 @@ export const criarFilaOffline = <T extends { id: string }>(nome: string) => {
           ultimoErro: null,
           situacao: 'PENDENTE',
         },
-      ]),
+      ]);
+      if (!guardou) {
+        throw new Error(
+          'Sem sinal e sem espaço no aparelho: o registro NÃO foi guardado. Não feche esta tela; libere espaço ou tente com sinal.'
+        );
+      }
+    },
     remover: (tenantId: string, id: string) =>
       gravar(
         tenantId,
@@ -90,21 +109,28 @@ const ehFalhaDeRede = (err: any): boolean => {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return true;
   }
+  if (err?.status === 0) {
+    return true; // o supabase-js devolve 0 quando a resposta não chegou
+  }
   const msg = String(err?.message || err || '').toLowerCase();
   return (
     err?.name === 'TypeError' ||
     msg.includes('failed to fetch') ||
     msg.includes('networkerror') ||
     msg.includes('network request failed') ||
-    msg.includes('load failed')
+    msg.includes('load failed') ||
+    msg.includes('network error') ||
+    msg.includes('aborted') ||
+    msg.includes('timed out')
   );
 };
 
-type TipoErroFila = 'ENTREGUE' | 'REDE' | 'SESSAO' | 'TEMPORARIO' | 'RECUSADO';
+type TipoErroFila = 'ENTREGUE' | 'REDE' | 'SESSAO' | 'TEMPORARIO' | 'RECUSADO' | 'DO_ITEM';
 
 interface ClasseErroFila {
   tipo: TipoErroFila;
   mensagem: string;
+  regra?: string | null;
 }
 
 export const MSG_SESSAO_EXPIRADA = 'Sessão expirada, entre de novo.';
@@ -116,7 +142,8 @@ const CODIGOS_DE_REGRA = ['22023', '23503', '23502', '23514', '23P01', 'P0001'];
  * Decide o destino de um registro cujo envio falhou.
  *  - ENTREGUE: o servidor já tinha o registro (chave repetida);
  *  - REDE / SESSAO / TEMPORARIO: mantém PENDENTE e para o laço (tentar o próximo daria o mesmo erro);
- *  - RECUSADO: regra de negócio; mantém o item com o motivo e segue para o próximo.
+ *  - RECUSADO: regra de negócio; mantém o item com o motivo e segue para o próximo;
+ *  - DO_ITEM: permissão ou erro só deste registro; continua PENDENTE, mas não segura os de trás.
  */
 export function classificarErro(err: any): ClasseErroFila {
   if (ehChaveDuplicada(err)) {
@@ -138,7 +165,8 @@ export function classificarErro(err: any): ClasseErroFila {
   if (ehFalhaDeRede(err)) {
     return { tipo: 'REDE', mensagem: 'Sem conexão com a internet.' };
   }
-  if (status === 408 || status === 429 || status >= 500) {
+  // 500 com código do banco é erro deste registro; sem código, é o servidor fora
+  if (status === 408 || status === 429 || status > 500 || (status === 500 && !code)) {
     return {
       tipo: 'TEMPORARIO',
       mensagem: 'O servidor está indisponível ou ocupado; vamos tentar de novo.',
@@ -151,16 +179,17 @@ export function classificarErro(err: any): ClasseErroFila {
     baixo.includes('acesso negado')
   ) {
     return {
-      tipo: 'TEMPORARIO',
+      tipo: 'DO_ITEM',
       mensagem:
         'Seu perfil está sem permissão para este lançamento agora. Peça liberação ao administrador.',
     };
   }
   if (CODIGOS_DE_REGRA.includes(code)) {
-    return { tipo: 'RECUSADO', mensagem: texto };
+    const regra = err?.regra ?? codigoDaRegra(texto);
+    return { tipo: 'RECUSADO', mensagem: texto.replace(`${regra}: `, ''), regra };
   }
-  // erro que não sabemos classificar: nunca descarta; fica pendente e para
-  return { tipo: 'TEMPORARIO', mensagem: texto };
+  // erro que não sabemos classificar: nunca descarta; fica pendente com o motivo
+  return { tipo: 'DO_ITEM', mensagem: texto };
 }
 
 interface ResultadoEnvioFila {
@@ -169,23 +198,53 @@ interface ResultadoEnvioFila {
   /** o envio parou antes do fim (sem rede, sessão vencida, servidor fora) */
   parou: boolean;
   motivoParada: ClasseErroFila | null;
+  /** última falha, tenha ou não parado o envio */
+  ultimaFalha: ClasseErroFila | null;
 }
+
+interface OpcoesEnvio<T extends { id: string }> {
+  fila: FilaOffline<T>;
+  tenantId: string;
+  enviar: (registro: T) => Promise<void>;
+  somenteIds?: string[];
+}
+
+const emAndamento = new Map<string, Promise<unknown>>();
 
 /**
  * Reenvia a fila em ordem. `somenteIds` restringe a esses itens (e inclui os RECUSADOS entre eles,
  * para o "corrigir e reenviar"). Sem `somenteIds`, itens RECUSADOS não são reenviados sozinhos.
  */
-export async function processarFila<T extends { id: string }>(opcoes: {
-  fila: FilaOffline<T>;
-  tenantId: string;
-  enviar: (registro: T) => Promise<void>;
-  somenteIds?: string[];
-}): Promise<ResultadoEnvioFila> {
+export function processarFila<T extends { id: string }>(
+  opcoes: OpcoesEnvio<T>
+): Promise<ResultadoEnvioFila> {
+  // a tela aberta e o envio automático usam a mesma fila: um espera o outro, nunca mandam juntos
+  const chave = `${opcoes.fila.nome}:${opcoes.tenantId}`;
+  const vez = (emAndamento.get(chave) ?? Promise.resolve()).then(() => enviarFila(opcoes));
+  emAndamento.set(
+    chave,
+    vez.catch(() => undefined)
+  );
+  return vez;
+}
+
+async function enviarFila<T extends { id: string }>(
+  opcoes: OpcoesEnvio<T>
+): Promise<ResultadoEnvioFila> {
   const { fila, tenantId, enviar, somenteIds } = opcoes;
-  const r: ResultadoEnvioFila = { enviados: 0, recusados: 0, parou: false, motivoParada: null };
+  const r: ResultadoEnvioFila = {
+    enviados: 0,
+    recusados: 0,
+    parou: false,
+    motivoParada: null,
+    ultimaFalha: null,
+  };
   for (const item of fila.ler(tenantId)) {
     if (somenteIds ? !somenteIds.includes(item.id) : item.situacao === 'RECUSADO') {
       continue;
+    }
+    if (!fila.ler(tenantId).some((i) => i.id === item.id)) {
+      continue; // descartado enquanto os anteriores subiam
     }
     try {
       // eslint-disable-next-line no-await-in-loop
@@ -197,10 +256,14 @@ export async function processarFila<T extends { id: string }>(opcoes: {
       if (c.tipo === 'ENTREGUE') {
         fila.remover(tenantId, item.id);
         r.enviados += 1;
-      } else if (c.tipo === 'RECUSADO') {
+        continue;
+      }
+      r.ultimaFalha = c;
+      if (c.tipo === 'RECUSADO') {
         fila.atualizar(tenantId, item.id, {
           situacao: 'RECUSADO',
           ultimoErro: c.mensagem,
+          regra: c.regra ?? null,
           tentativas: (item.tentativas || 0) + 1,
         });
         r.recusados += 1;
@@ -210,9 +273,11 @@ export async function processarFila<T extends { id: string }>(opcoes: {
           ultimoErro: c.mensagem,
           tentativas: (item.tentativas || 0) + 1,
         });
-        r.parou = true;
-        r.motivoParada = c;
-        break;
+        if (c.tipo !== 'DO_ITEM') {
+          r.parou = true;
+          r.motivoParada = c;
+          break;
+        }
       }
     }
   }
@@ -224,17 +289,4 @@ export function lancarSeErro(res: { error: any; status?: number }): void {
   if (res.error) {
     throw Object.assign(res.error, { status: res.status });
   }
-}
-
-/**
- * Falha em que vale guardar o registro no aparelho em vez de perder o que foi digitado:
- * sem rede, sessão vencida ou servidor fora/ocupado. Erro de regra e de permissão aparecem na tela.
- */
-export function deveGuardarNaFila(err: any): boolean {
-  const c = classificarErro(err);
-  if (c.tipo === 'REDE' || c.tipo === 'SESSAO') {
-    return true;
-  }
-  const status = Number(err?.status ?? err?.statusCode ?? 0);
-  return status === 408 || status === 429 || status >= 500;
 }

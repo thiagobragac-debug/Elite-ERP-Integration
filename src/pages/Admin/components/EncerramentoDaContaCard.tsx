@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Download, Loader2, ShieldAlert } from 'lucide-react';
@@ -114,7 +115,9 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
       setExportacao(r);
       if (r.tabelas_com_erro && r.tabelas_com_erro.length > 0) {
         toast.error(
-          `O arquivo saiu sem ${r.tabelas_com_erro.length} tabela(s). Veja o LEIA-ME dentro do ZIP.`
+          concordar(
+            `O arquivo saiu sem ${r.tabelas_com_erro.length} tabela(s). Veja o LEIA-ME dentro do ZIP.`
+          )
         );
       } else {
         toast.success('Seus dados estão prontos para baixar.');
@@ -243,7 +246,7 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
             {exportacao && (
               <p style={{ margin: 0, fontSize: 13 }}>
                 Arquivo pronto ({tamanhoLegivel(exportacao.tamanho_bytes)},{' '}
-                {exportacao.linhas.toLocaleString('pt-BR')} linhas em {exportacao.tabelas} tabelas).{' '}
+                {quantos(exportacao.linhas, 'linha', 'linhas')} em {exportacao.tabelas} tabelas).{' '}
                 <a href={exportacao.url} download="meus-dados-tauze.zip">
                   Baixar de novo
                 </a>{' '}
@@ -276,7 +279,7 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
             </div>
           )}
 
-          {estado === 'cancelada' && (
+          {(estado === 'cancelada' || estado === 'trial') && (
             <div style={{ display: 'grid', gap: 8 }}>
               <strong>Encerrar a conta e apagar os dados</strong>
               <p style={{ margin: 0, color: '#64748b', fontSize: 13 }}>
@@ -284,6 +287,8 @@ export const EncerramentoDaContaCard: React.FC<Props> = ({ tenantId, aoMudar }) 
                 agendada para 30 dias; até lá você pode desistir. Baixe seus dados antes. As
                 cobranças que fizemos a você ficam guardadas como exige a lei fiscal (veja a
                 Política de Privacidade).
+                {estado === 'trial' &&
+                  ' Assim que você agendar, o teste grátis para e a conta fica só para consulta e exportação.'}
               </p>
               {!painelEncerrar ? (
                 <div>

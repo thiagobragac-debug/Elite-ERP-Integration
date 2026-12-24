@@ -78,11 +78,14 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
             : 'warning',
           ...rotulos,
         }),
-      (rotulo) =>
+      (rotulo, o) =>
         askText({
-          title: 'Informe',
+          title: o?.titulo ?? 'Informe',
           description: rotulo,
-          input: { label: 'Resposta', minLength: 0 },
+          confirmText: o?.confirmar,
+          cancelText: o?.cancelar,
+          variant: o?.titulo ? 'warning' : undefined,
+          input: { label: o?.rotulo ?? 'Resposta', minLength: o?.minimo ?? 0 },
         })
     );
     return () => registrarDialogos(null, null);
@@ -141,7 +144,6 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
               position: 'fixed',
               inset: 0,
               background: 'rgba(5, 8, 15, 0.75)',
-              backdropFilter: 'blur(4px)',
               zIndex: 999999,
               display: 'flex',
               alignItems: 'center',

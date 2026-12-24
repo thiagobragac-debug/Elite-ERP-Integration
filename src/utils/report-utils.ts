@@ -24,6 +24,9 @@ type DbRecord = Record<string, unknown>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SupabaseQuery = any;
 
+/** Toda falha de relatório chega à tela como falha: vazio quer dizer "não há registros" (PNL-01, REL-02). */
+export const FALHA_AO_CARREGAR = 'Não foi possível carregar os dados. Tente de novo.';
+
 // ─── Constantes ──────────────────────────────────────────────
 const REPORT_TIMEOUT_MS = 30_000;
 

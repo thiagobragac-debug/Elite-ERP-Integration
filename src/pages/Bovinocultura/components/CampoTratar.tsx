@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { salvarManejoSanitario } from '../../../lib/offlineJobHandlers';
@@ -5,11 +6,12 @@ import { chaveListaCampo, listaComCache } from '../../../lib/listaComCache';
 import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
 import { SANITARIO_VAZIO, erroSanitario, montarItensSanitarios } from '../../../utils/curral';
 import { hojeBrasilia } from '../../../utils/date';
+import { resumoDaDose } from '../../../utils/dose';
 
 interface Props {
   tenantId: string;
   fazendaPadrao: string;
-  animais: { id: string; fazenda_id?: string | null }[];
+  animais: { id: string; fazenda_id?: string | null; peso_atual?: number | null }[];
   onFeito: () => void;
 }
 
@@ -28,9 +30,18 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
     ).then((r) => setProdutos(r.data ?? []));
   }, [tenantId]);
 
+  const unidade = produtos.find((p) => p.id === s.produto_id)?.unidade as string | undefined;
+  const resumo = s.produto_id
+    ? resumoDaDose(
+        s.dose,
+        animais.map((a) => a.peso_atual),
+        unidade
+      )
+    : null;
+
   const salvar = async () => {
     const data = hojeBrasilia();
-    const erro = erroSanitario(s, data);
+    const erro = erroSanitario(s, data, unidade);
     if (erro) {
       toast.error(erro);
       return;
@@ -101,7 +112,7 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
       {(
         [
           ['titulo', 'Descrição (ex.: Aftosa)', 'text'],
-          ['dose', 'Dose por animal (ex.: 5 ml)', 'text'],
+          ['dose', 'Dose (ex.: 5 ml ou 1 ml/50 kg)', 'text'],
           ['carencia_dias', 'Carência de abate (dias)', 'number'],
           ['lote_produto', 'Lote do frasco (opcional)', 'text'],
           ['validade_produto', 'Validade do frasco (opcional)', 'date'],
@@ -118,6 +129,11 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
           />
         </label>
       ))}
+      {resumo && (
+        <div role="status" style={{ fontSize: 15, fontWeight: 700 }}>
+          {resumo}
+        </div>
+      )}
       <button
         type="button"
         className="primary-btn"
@@ -125,7 +141,7 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
         disabled={salvando || animais.length === 0}
         onClick={() => void salvar()}
       >
-        {salvando ? 'Salvando…' : `Registrar em ${animais.length} animal(is)`}
+        {salvando ? 'Salvando…' : concordar(`Registrar em ${animais.length} animal(is)`)}
       </button>
     </div>
   );

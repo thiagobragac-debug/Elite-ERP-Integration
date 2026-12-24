@@ -125,27 +125,34 @@ const CheckoutConteudo = ({
     setCartao((c) => ({ ...c, cep }));
     if (cep.length === 8) {
       void buscarCep(cep).then((r) => {
-        if (r) setCartao((c) => (c.cep === cep ? { ...c, ...r } : c));
+        if (r) {
+          setCartao((c) => (c.cep === cep ? { ...c, ...r } : c));
+        }
       });
     }
   };
 
   // Depois de enviar o cartão, acompanha a fatura até o webhook marcá-la como paga.
   useEffect(() => {
-    if (!isOpen || etapa !== 'processando' || !faturaId) return;
+    if (!isOpen || etapa !== 'processando' || !faturaId) {
+      return;
+    }
     let ativo = true;
     let tentativas = 0;
     const id = window.setInterval(async () => {
       tentativas += 1;
       const status = await statusDaFatura(faturaId).catch(() => null);
-      if (!ativo) return;
+      if (!ativo) {
+        return;
+      }
       if (status === 'pago') {
         setEtapa('pago');
         onPago?.();
       } else if (status === 'cancelado' || tentativas >= 45) {
         window.clearInterval(id);
-        if (status === 'cancelado')
+        if (status === 'cancelado') {
           setErro('O pagamento não foi concluído. Gere uma nova cobrança.');
+        }
       }
     }, 4000);
     return () => {
@@ -156,7 +163,9 @@ const CheckoutConteudo = ({
 
   const pagarComCartao = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!faturaId || !transparentData?.chavePublica) return;
+    if (!faturaId || !transparentData?.chavePublica) {
+      return;
+    }
     const invalido = validarCartao(cartao);
     if (invalido) {
       setErro(invalido);
@@ -211,7 +220,9 @@ const CheckoutConteudo = ({
     toast.success(msg);
   };
 
-  if (!isOpen || !transparentData) return null;
+  if (!isOpen || !transparentData) {
+    return null;
+  }
   const d = transparentData;
 
   return createPortal(
@@ -225,7 +236,6 @@ const CheckoutConteudo = ({
         justifyContent: 'center',
         padding: 16,
         background: 'rgba(0,0,0,0.6)',
-        backdropFilter: 'blur(4px)',
       }}
     >
       <motion.div
@@ -234,10 +244,13 @@ const CheckoutConteudo = ({
         style={{
           width: '100%',
           maxWidth: 440,
+          // Formulário de cartão é mais alto que o celular: sem rolagem o botão Pagar ficava fora da tela.
+          maxHeight: '100%',
           background: 'hsl(var(--bg-card))',
           border: '1px solid hsl(var(--border))',
           borderRadius: 24,
-          overflow: 'hidden',
+          overflowX: 'hidden',
+          overflowY: 'auto',
           boxShadow: '0 24px 48px -12px rgba(0,0,0,0.5)',
         }}
       >
@@ -607,6 +620,8 @@ const CheckoutConteudo = ({
  * ao fechamento do modal nem passa para outro pagamento.
  */
 export const EmbeddedCheckoutModal = (props: React.ComponentProps<typeof CheckoutConteudo>) => {
-  if (!props.isOpen || !props.transparentData) return null;
+  if (!props.isOpen || !props.transparentData) {
+    return null;
+  }
   return <CheckoutConteudo key={props.faturaId ?? 'sem-fatura'} {...props} />;
 };

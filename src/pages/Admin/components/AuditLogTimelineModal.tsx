@@ -157,7 +157,13 @@ export const AuditLogTimelineModal: React.FC<AuditLogTimelineModalProps> = ({
                         marginBottom: '4px',
                       }}
                     >
-                      <span style={{ fontWeight: 700, fontSize: '14px', color: '#1e293b' }}>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          fontSize: '14px',
+                          color: 'hsl(var(--text-main))',
+                        }}
+                      >
                         {log.action} • {log.entity}
                       </span>
                       <span style={{ fontSize: '11px', color: '#94a3b8' }}>

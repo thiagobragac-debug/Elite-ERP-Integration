@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { avisoSemCustoOrigem } from '../../../utils/valorImplantacao';
 import { formatDateBR } from '../../../utils/date';
 import { traduzirErroFinanceiro } from '../titulos';
 
@@ -110,10 +111,9 @@ export const DreConciliacaoLotes: React.FC<{
                 mês em que aconteceram, que pode ser anterior a este período. Por isso os dois
                 resultados não precisam coincidir.
               </p>
-              {soma('animais_sem_custo') > 0 && (
+              {soma('animais_sem_origem') > 0 && (
                 <p style={{ color: '#b45309' }}>
-                  {soma('animais_sem_custo')} animal(is) sem custo cadastrado: a margem deles
-                  aparece maior do que a real.
+                  {avisoSemCustoOrigem(soma('animais_sem_origem'), soma('animais_vendidos'))}
                 </p>
               )}
               {data.total > LIMITE && (

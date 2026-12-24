@@ -4,8 +4,10 @@
  * Cada executor é IDEMPOTENTE por reconciliação: antes de reenviar um trabalho que pode ter
  * saído do aparelho, confere no banco o que já está lá.
  */
+import { concordar } from './concordar';
 import { supabase } from './supabase';
 import { chunk } from '../utils/supabasePaging';
+import { formatDateBR } from '../utils/date';
 import {
   buildJob,
   classifyError,
@@ -24,6 +26,8 @@ const TIMEOUT_ENVIO_MS = 20_000;
 const TIMEOUT_LEITURA_MS = 10_000;
 /** Folga de relógio entre o aparelho e o servidor ao procurar o que "este trabalho" gravou. */
 const FOLGA_RELOGIO_MS = 10 * 60_000;
+
+const kg = (n: number): string => `${n.toLocaleString('pt-BR')} kg`;
 
 type ResultadoSupabase = { error: { message?: string; code?: string } | null; status?: number };
 
@@ -127,7 +131,9 @@ export const executarPesagens: JobHandler = async (job) => {
           faltam.push(r);
         } else if (Math.abs(ja - r.peso) > 0.01) {
           const nome = brincos[r.animal_id] ? `#${brincos[r.animal_id]}` : r.animal_id.slice(0, 8);
-          conflitos.push(`${nome} (já havia ${ja} kg em ${data}; guardado: ${r.peso} kg)`);
+          conflitos.push(
+            `${nome} (já havia ${kg(ja)} em ${formatDateBR(data)}; guardado: ${kg(r.peso)})`
+          );
         }
       }
     }
@@ -141,7 +147,7 @@ export const executarPesagens: JobHandler = async (job) => {
     if (conflitos.length > 0) {
       return {
         type: 'rejected',
-        message: `Já existe outra pesagem na mesma data: ${conflitos.slice(0, 5).join('; ')}${conflitos.length > 5 ? '…' : ''}. As demais foram gravadas.`,
+        message: `Já existe outra pesagem na mesma data: ${conflitos.slice(0, 5).join('; ')}${conflitos.length > 5 ? '…' : ''}.${rows.length > conflitos.length ? ' As demais foram gravadas.' : ''}`,
       };
     }
     return { type: 'done' };
@@ -179,7 +185,9 @@ export const executarManejoSanitario: JobHandler = async (job) => {
   let { itens } = payload;
 
   try {
-    if (job.sentOnce) {
+    // SAN-03: com client_uuid o próprio servidor pula o que já gravou. Comparar por título e data só serve para o
+    // manejo guardado por versão antiga: dois lotes vacinados no mesmo dia com o mesmo produto pareciam repetidos.
+    if (job.sentOnce && !itens.every((i) => i.client_uuid)) {
       const desde = new Date(new Date(job.createdAt).getTime() - FOLGA_RELOGIO_MS).toISOString();
       const gravados = new Set<string>();
       for (const ids of chunk(
@@ -793,7 +801,9 @@ export async function salvarPesagens(
     tenantId: rows[0].tenant_id,
     label:
       opts.label ??
-      `${rows.length} pesagem(ns) · ${datas.map((d) => d.split('-').reverse().join('/')).join(', ')}`,
+      concordar(
+        `${rows.length} pesagem(ns) · ${datas.map((d) => d.split('-').reverse().join('/')).join(', ')}`
+      ),
     payload: { rows, brincos: opts.brincos },
   });
   return enviar(job);
@@ -818,7 +828,9 @@ export async function salvarManejoSanitario(
   const job = buildJob<HealthPayload>('health_event', {
     userId,
     tenantId: ctx.tenantId,
-    label: ctx.label ?? `Manejo sanitário · ${itens[0]?.titulo ?? ''} · ${itens.length} animal(is)`,
+    label:
+      ctx.label ??
+      concordar(`Manejo sanitário · ${itens[0]?.titulo ?? ''} · ${itens.length} animal(is)`),
     payload: { itens: itensComChave, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId },
   });
   return enviar(job);
@@ -845,7 +857,7 @@ export async function guardarTratoNutricao(
   const job = buildJob<TratoPayload>('nutricao_trato', {
     userId,
     tenantId: ctx.tenantId,
-    label: `Trato de nutrição · ${payloads.length} lançamento(s)`,
+    label: concordar(`Trato de nutrição · ${payloads.length} lançamento(s)`),
     payload: { payloads, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId, chave: ctx.chave },
   });
   await enqueueJob(job, { sentOnce: ctx.sentOnce, reason: ctx.motivo });

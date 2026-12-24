@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, BookOpen } from 'lucide-react';
@@ -9,6 +10,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { formatDateBR } from '../../utils/date';
 import { rotuloTipoKardex, situacaoLote } from '../../lib/estoqueConsultas';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const qtd = (v: number) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -38,14 +40,16 @@ export const FichaItem: React.FC = () => {
     queryKey: ['ficha_produtos', activeTenantId],
     enabled: !!activeTenantId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select('id, nome, unidade')
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .eq('is_storable', true)
-        .order('nome')
-        .limit(2000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome, unidade')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .eq('is_storable', true)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -96,13 +100,17 @@ export const FichaItem: React.FC = () => {
     queryKey: ['ficha_kardex', activeTenantId, produtoId, depositoId, de, ate],
     enabled: !!activeTenantId && !!produtoId && !!depositoId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_kardex', {
-        p_tenant_id: activeTenantId,
-        p_produto_id: produtoId,
-        p_deposito_id: depositoId,
-        p_de: de || null,
-        p_ate: ate || null,
-      });
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .rpc('get_kardex', {
+            p_tenant_id: activeTenantId,
+            p_produto_id: produtoId,
+            p_deposito_id: depositoId,
+            p_de: de || null,
+            p_ate: ate || null,
+          })
+          .order('ordem')
+      );
       if (error) {
         throw error;
       }
@@ -114,11 +122,16 @@ export const FichaItem: React.FC = () => {
     queryKey: ['ficha_lotes', activeTenantId, produtoId, depositoId],
     enabled: !!activeTenantId && !!produtoId && !!depositoId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_lotes_deposito', {
-        p_tenant_id: activeTenantId,
-        p_deposito_id: depositoId,
-        p_produto_id: produtoId,
-      });
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .rpc('get_lotes_deposito', {
+            p_tenant_id: activeTenantId,
+            p_deposito_id: depositoId,
+            p_produto_id: produtoId,
+          })
+          .order('validade', { nullsFirst: false })
+          .order('lote')
+      );
       if (error) {
         throw error;
       }
@@ -319,7 +332,7 @@ export const FichaItem: React.FC = () => {
                         return s === 'vencido'
                           ? 'Vencido'
                           : s === 'vence_logo'
-                            ? `Vence em ${l.dias_para_vencer} dia(s)`
+                            ? concordar(`Vence em ${l.dias_para_vencer} dia(s)`)
                             : s === 'ok'
                               ? 'Dentro da validade'
                               : 'Sem validade';

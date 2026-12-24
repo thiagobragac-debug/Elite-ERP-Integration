@@ -1,3 +1,4 @@
+import { quantos } from '../../../../lib/concordar';
 /**
  * Resumo legível de uma compra de animais (lotes_compra) para a tela de detalhe e para a
  * impressão. Só monta texto: nada aqui consulta banco nem depende de React.
@@ -117,7 +118,9 @@ export const montarResumoCompra = (c: any): CompraSecao[] => {
       ['Parcelas', parcelas === null ? null : String(parcelas)],
       [
         'Intervalo entre parcelas',
-        num(c.intervalo_parcelas_dias) === null ? null : `${num(c.intervalo_parcelas_dias)} dias`,
+        num(c.intervalo_parcelas_dias) === null
+          ? null
+          : quantos(num(c.intervalo_parcelas_dias), 'dia', 'dias'),
       ],
       ['Primeiro vencimento', data(c.data_primeiro_vencimento)],
     ]),

@@ -45,8 +45,8 @@ BEGIN
   v_res := v_res || E'\n3b. com outro centro de custo não traz nenhuma linha: ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
 
   -- sem cotação anterior ao período: mês sem preço não gera linha (2020 não tem cotação ZZ35; só vale se o banco não tiver cotação antiga)
-  SELECT count(*) INTO v_n FROM financeiro_dre_economico('2025-03-01', '2025-03-31', NULL, NULL) WHERE grupo = 'DEPRECIACAO';
-  v_res := v_res || E'\n4. mês sem uso medido não gera depreciação: ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
+  SELECT max(valor) INTO v_x FROM financeiro_dre_economico('2025-03-01', '2025-03-31', NULL, NULL) WHERE grupo = 'DEPRECIACAO';
+  v_res := v_res || E'\n4. mês sem uso medido deprecia pelo tempo (90.000 em 10 anos = 750,00): ' || CASE WHEN v_x = 750 THEN 'OK' ELSE 'FALHA ' || COALESCE(v_x::text, 'sem linha') END;
 
   -- fazenda diferente da da máquina
   SELECT count(*) INTO v_n FROM financeiro_dre_economico('2025-02-01', '2025-02-28', v_f, NULL) WHERE grupo = 'DEPRECIACAO';

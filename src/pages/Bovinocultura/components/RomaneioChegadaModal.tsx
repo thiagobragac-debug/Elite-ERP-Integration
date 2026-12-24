@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -5,6 +6,8 @@ import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { TIPO_DESTINO_LABEL, normalizarComposicao, quebraPesoPct } from '../../../utils/romaneio';
+import { numeroBr } from '../../../utils/numeroDigitado';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 export interface DadosChegada {
   data_chegada: string;
@@ -83,7 +86,7 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
     () => normalizarComposicao(romaneio.composicao_carga).reduce((s, i) => s + i.peso_total, 0),
     [romaneio.composicao_carga]
   );
-  const pesoNum = peso.trim() === '' ? null : Number(peso.replace(',', '.'));
+  const pesoNum = peso.trim() === '' ? null : numeroBr(peso);
   const pesoValido = pesoNum === null || (Number.isFinite(pesoNum) && pesoNum > 0);
   const quebra = pesoNum && pesoNum > 0 ? quebraPesoPct(pesoEmbarque, pesoNum) : null;
   // ROM-15: o alerta acompanha a quebra configurada na fazenda (margem de 1 ponto), não um 4% fixo.
@@ -169,8 +172,8 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
         <p style={{ margin: 0, ...ajuda, fontSize: '13px', lineHeight: 1.5 }}>
           Destino:{' '}
           <strong>{TIPO_DESTINO_LABEL[romaneio.tipo_destino] || romaneio.tipo_destino}</strong>. Os
-          animais que chegaram vivos serão marcados como <strong>{statusFinal}</strong>. Esta ação
-          não pode ser desfeita.
+          animais que chegaram vivos serão marcados como <strong>{statusFinal}</strong>. Se errar,
+          use “Estornar conclusão” na lista de romaneios.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -197,12 +200,9 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
           <label htmlFor="chegada-peso" style={rotulo}>
             Peso total na chegada (kg) <span style={{ fontWeight: 500 }}>(opcional)</span>
           </label>
-          <input
+          <CampoNumero
             id="chegada-peso"
-            type="number"
-            inputMode="decimal"
             min="0"
-            step="0.1"
             className="tauze-input"
             value={peso}
             onChange={(e) => setPeso(e.target.value)}
@@ -268,7 +268,9 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
           </div>
           <span style={ajuda}>
             {mortos.size > 0
-              ? `${mortos.size} morto(s) → status MORTO · ${vivos} chegaram vivos → ${statusFinal}`
+              ? concordar(
+                  `${mortos.size} morto(s) → status MORTO · ${vivos} chegaram vivos → ${statusFinal}`
+                )
               : 'Nenhum marcado: todos chegaram vivos.'}
           </span>
         </div>
@@ -278,10 +280,10 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
             <label htmlFor="chegada-prazo" style={rotulo}>
               Prazo para receber (dias)
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               id="chegada-prazo"
               className="tauze-input"
-              type="number"
               min={0}
               max={720}
               value={prazo}

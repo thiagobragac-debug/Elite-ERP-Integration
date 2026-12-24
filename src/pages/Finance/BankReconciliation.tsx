@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   RefreshCw,
@@ -37,6 +38,7 @@ import {
   IgnorarLinhaPanel,
   type LinhaConciliacao,
 } from './components/ConciliacaoPanels';
+import { lerTudo } from '../../utils/supabasePaging';
 
 interface Linha extends LinhaConciliacao {
   conta_bancaria_id: string;
@@ -154,20 +156,24 @@ export const BankReconciliation: React.FC = () => {
           .order('data', { ascending: false })
           .order('created_at', { ascending: false })
           .limit(1500),
-        supabase
-          .from('contas_pagar')
-          .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'PENDENTE')
-          .order('data_vencimento', { ascending: true })
-          .limit(1000),
-        supabase
-          .from('contas_receber')
-          .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'PENDENTE')
-          .order('data_vencimento', { ascending: true })
-          .limit(1000),
+        lerTudo<any>(
+          supabase
+            .from('contas_pagar')
+            .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'PENDENTE')
+            .order('data_vencimento', { ascending: true })
+            .order('id')
+        ),
+        lerTudo<any>(
+          supabase
+            .from('contas_receber')
+            .select('id, descricao, valor_total, data_vencimento, parceiros(nome)')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'PENDENTE')
+            .order('data_vencimento', { ascending: true })
+            .order('id')
+        ),
       ]);
       if (ln.error) {
         throw ln.error;
@@ -184,13 +190,15 @@ export const BankReconciliation: React.FC = () => {
       if (pendentesDatas.length > 0) {
         const desde = new Date(`${pendentesDatas.reduce((a, b) => (a < b ? a : b))}T12:00:00`);
         desde.setDate(desde.getDate() - 10);
-        const { data: movs } = await supabase
-          .from('movimentos_bancarios')
-          .select('id, data, tipo, valor, descricao, origem, estorno_de')
-          .eq('tenant_id', activeTenantId)
-          .eq('conta_bancaria_id', contaId)
-          .gte('data', desde.toISOString().slice(0, 10))
-          .limit(2000);
+        const { data: movs } = await lerTudo<any>(
+          supabase
+            .from('movimentos_bancarios')
+            .select('id, data, tipo, valor, descricao, origem, estorno_de')
+            .eq('tenant_id', activeTenantId)
+            .eq('conta_bancaria_id', contaId)
+            .gte('data', desde.toISOString().slice(0, 10))
+            .order('id')
+        );
         const lista = (movs as any[]) || [];
         const estornados = new Set(lista.filter((m) => m.estorno_de).map((m) => m.estorno_de));
         const jaCasados = new Set(
@@ -289,9 +297,11 @@ export const BankReconciliation: React.FC = () => {
       const novas = Number((data as any)?.inseridas || 0);
       const repetidas = lido.linhas.length - novas;
       toast.success(
-        `${novas} lançamento(s) importado(s)${
-          repetidas > 0 ? `; ${repetidas} já estava(m) importado(s).` : '.'
-        }${lido.ignoradas > 0 ? ` ${lido.ignoradas} linha(s) do arquivo foram ignoradas por falta de data ou valor.` : ''}`
+        concordar(
+          `${novas} lançamento(s) importado(s)${
+            repetidas > 0 ? `; ${repetidas} já estava(m) importado(s).` : '.'
+          }${lido.ignoradas > 0 ? ` ${lido.ignoradas} linha(s) do arquivo foram ignoradas por falta de data ou valor.` : ''}`
+        )
       );
       // O OFX traz o saldo final: guarda para conferir com o saldo do sistema na mesma data.
       if (lido.saldoFinal) {
@@ -444,7 +454,9 @@ export const BankReconciliation: React.FC = () => {
       header: 'Descrição no extrato',
       accessor: (l: Linha) => (
         <div style={{ textAlign: 'left' }}>
-          <div style={{ fontWeight: 700, fontSize: 12, color: '#1e293b' }}>{l.descricao}</div>
+          <div style={{ fontWeight: 700, fontSize: 12, color: 'hsl(var(--text-main))' }}>
+            {l.descricao}
+          </div>
           {l.observacao && <div style={{ fontSize: 10, color: '#94a3b8' }}>{l.observacao}</div>}
         </div>
       ),
@@ -463,19 +475,19 @@ export const BankReconciliation: React.FC = () => {
       header: aba === 'PENDENTE' ? 'Sugestão' : 'Situação',
       accessor: (l: Linha) => {
         if (l.status === 'CONCILIADA') {
-          return <span className="status-pill active">CONCILIADA</span>;
+          return <span className="status-pill active">Conciliada</span>;
         }
         if (l.status === 'IGNORADA') {
-          return <span className="status-pill pending">IGNORADA</span>;
+          return <span className="status-pill pending">Ignorada</span>;
         }
         const mv = sugestoesMov.get(l.id);
         if (mv) {
           return (
             <div style={{ textAlign: 'left', fontSize: 11 }}>
               <span className="status-pill active" style={{ marginBottom: 2 }}>
-                JÁ LANÇADO NO SISTEMA
+                Já lançado no sistema
               </span>
-              <div style={{ color: '#475569', fontWeight: 600 }}>
+              <div style={{ color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
                 {mv.descricao || 'Movimento da conta'}
               </div>
               <div style={{ color: '#94a3b8' }}>em {formatDateBR(mv.data)}</div>
@@ -488,14 +500,14 @@ export const BankReconciliation: React.FC = () => {
             <span className="status-pill active" style={{ marginBottom: 2 }}>
               {s.score}% PARECIDO
             </span>
-            <div style={{ color: '#475569', fontWeight: 600 }}>
+            <div style={{ color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
               {s.titulo.descricao || 'Sem descrição'}
             </div>
             <div style={{ color: '#94a3b8' }}>vence {formatDateBR(s.titulo.data_vencimento)}</div>
           </div>
         ) : (
           <span className="status-pill warning">
-            <AlertCircle size={12} /> SEM PAR
+            <AlertCircle size={12} /> Sem par
           </span>
         );
       },
@@ -576,7 +588,7 @@ export const BankReconciliation: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={aposMudanca}>
             <RefreshCw size={18} />
-            ATUALIZAR
+            Atualizar
           </button>
           {canWrite && (
             <label
@@ -584,7 +596,7 @@ export const BankReconciliation: React.FC = () => {
               style={{ cursor: 'pointer' }}
             >
               <Upload size={18} />
-              {importando ? 'IMPORTANDO...' : 'IMPORTAR EXTRATO (OFX/CSV)'}
+              {importando ? 'Importando...' : 'Importar extrato (OFX/CSV)'}
               <input
                 type="file"
                 style={{ display: 'none' }}
@@ -728,7 +740,7 @@ export const BankReconciliation: React.FC = () => {
       {movimentosSemLinha.length > 0 && (
         <section
           className="management-content"
-          style={{ marginTop: 16, fontSize: 12, color: '#475569' }}
+          style={{ marginTop: 16, fontSize: 12, color: 'hsl(var(--text-muted))' }}
         >
           <strong>No sistema e não no banco ({movimentosSemLinha.length})</strong>
           <div style={{ color: '#94a3b8', marginBottom: 6 }}>

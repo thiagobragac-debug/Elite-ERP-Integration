@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -10,6 +11,8 @@ import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { TIPOS_MANEJO } from '../../../constants/sanidade';
 import { MODELOS_CALENDARIO, OBS_MODELO } from '../../../utils/sanidadeProtocolo';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
+import { lerTudo, lerPorIds } from '../../../utils/supabasePaging';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface Item {
   id: string;
@@ -94,14 +97,16 @@ export const CalendarioSanitarioModal: React.FC<{
     const [it, pe, pr] = await Promise.all([
       db.from('calendario_sanitario').select('*').order('nome'),
       db.rpc('sanidade_calendario_pendencias', { p_dias_aviso: 30 }),
-      db
-        .from('produtos')
-        .select('id, nome')
-        .eq('is_storable', true)
-        .eq('is_active', true)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(500),
+      lerTudo<any>(
+        db
+          .from('produtos')
+          .select('id, nome')
+          .eq('is_storable', true)
+          .eq('is_active', true)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      ),
     ]);
     if (it.error) {
       toast.error('Não foi possível carregar o calendário sanitário.');
@@ -136,7 +141,8 @@ export const CalendarioSanitarioModal: React.FC<{
       }
     >();
     for (const p of pendencias) {
-      const chave = `${p.item_id}|${p.lote_id ?? 'sem-lote'}|${p.situacao}`;
+      // quem já foi agendado fica em outro grupo: senão o botão some para os que ainda faltam
+      const chave = `${p.item_id}|${p.lote_id ?? 'sem-lote'}|${p.situacao}|${p.agendado_para ?? ''}`;
       const g = mapa.get(chave) ?? {
         chave,
         item_id: p.item_id,
@@ -162,8 +168,7 @@ export const CalendarioSanitarioModal: React.FC<{
   const foraDoPrazo = pendencias.filter((p) => p.situacao === 'FORA_DO_PRAZO').length;
 
   const agendar = async (g: (typeof grupos)[number]) => {
-    if (!activeTenantId || !activeFarmId) {
-      toast.error('Escolha uma fazenda no topo da tela para agendar o manejo.');
+    if (!activeTenantId) {
       return;
     }
     const item = itens.find((i) => i.id === g.item_id);
@@ -180,23 +185,42 @@ export const CalendarioSanitarioModal: React.FC<{
       status: 'PENDENTE',
       origem: 'CALENDARIO',
       calendario_item_id: item.id,
-      observacao: `Agendado pelo calendário sanitário (${g.animais.length} animal(is) pendente(s)).`,
+      observacao: concordar(
+        `Agendado pelo calendário sanitário (${g.animais.length} animal(is) pendente(s)).`
+      ),
     };
-    // Um manejo PENDENTE por lote; animais sem lote ganham um manejo cada.
-    const payload = g.lote_id
-      ? [{ ...base, lote_id: g.lote_id }]
-      : g.animais.map((a) => ({ ...base, animal_id: a.animal_id }));
-    const { error } = await supabase.rpc('register_health_event', {
-      p_payload: payload,
-      p_tenant_id: activeTenantId,
-      p_fazenda_id: activeFarmId,
-    } as any);
-    if (error) {
-      toast.error(`Não foi possível agendar: ${traduzErroEstoque(error.message)}`);
+    // SAN-02: só os animais que estão pendentes. Agendar o LOTE vacinava no sistema quem não podia tomar
+    // (ex.: brucelose B19, só para fêmea de 3 a 8 meses, registrada em macho e vaca adulta).
+    const ids = g.animais.map((a) => a.animal_id);
+    try {
+      // A lista junta todas as fazendas do usuário: cada animal é agendado na fazenda em que está.
+      const animais = await lerPorIds<{ id: string; fazenda_id: string | null }>(ids, (bloco) =>
+        supabase.from('animais').select('id, fazenda_id').in('id', bloco).order('id')
+      );
+      const porFazenda = new Map<string, string[]>();
+      for (const a of animais) {
+        const f = a.fazenda_id ?? activeFarmId ?? '';
+        porFazenda.set(f, [...(porFazenda.get(f) ?? []), a.id]);
+      }
+      for (const [fazenda, doGrupo] of porFazenda) {
+        const alvo = doGrupo.length > 1 ? { animal_ids: doGrupo } : { animal_id: doGrupo[0] };
+        // eslint-disable-next-line no-await-in-loop
+        const { error } = await supabase.rpc('register_health_event', {
+          p_payload: [{ ...base, ...alvo }],
+          p_tenant_id: activeTenantId,
+          p_fazenda_id: fazenda || null,
+        } as any);
+        if (error) {
+          throw error;
+        }
+      }
+    } catch (err: any) {
+      toast.error(`Não foi possível agendar: ${traduzErroEstoque(err?.message)}`);
+      await carregar();
       return;
     }
     toast.success(
-      g.lote_id ? 'Manejo agendado para o lote.' : `${payload.length} manejo(s) agendado(s).`
+      `Manejo agendado para ${ids.length} ${ids.length === 1 ? 'animal' : 'animais'}. Confirme em Sanidade quando aplicar.`
     );
     await carregar();
     onChange?.();
@@ -319,7 +343,7 @@ export const CalendarioSanitarioModal: React.FC<{
     }
     toast.success(
       novos
-        ? `${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`
+        ? concordar(`${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`)
         : 'Esse modelo já estava no calendário.'
     );
     await carregar();
@@ -378,7 +402,7 @@ export const CalendarioSanitarioModal: React.FC<{
             Pendências ({pendencias.length})
             {foraDoPrazo > 0 && (
               <span style={{ color: 'hsl(var(--destructive))', marginLeft: 8, fontSize: 13 }}>
-                {foraDoPrazo} animal(is) passaram da idade sem a dose
+                {concordar(`${foraDoPrazo} animal(is) passaram da idade sem a dose`)}
               </span>
             )}
           </h4>
@@ -409,8 +433,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 >
                   <span>
                     <strong>{g.item_nome}</strong>
-                    {g.obrigatoria ? ' (obrigatória)' : ''} · {g.lote_nome} · {g.animais.length}{' '}
-                    animal(is)
+                    {concordar(
+                      `${g.obrigatoria ? ' (obrigatória)' : ''} · ${g.lote_nome} · ${g.animais.length} animal(is)`
+                    )}
                     <br />
                     <span style={{ color: 'hsl(var(--muted-foreground))' }}>
                       {g.animais
@@ -430,7 +455,12 @@ export const CalendarioSanitarioModal: React.FC<{
                     {g.agendado_para ? (
                       <span style={{ fontSize: 12 }}>Agendado {formatDateBR(g.agendado_para)}</span>
                     ) : (
-                      canWrite && (
+                      canWrite &&
+                      (g.situacao === 'FORA_DO_PRAZO' ? (
+                        <span style={{ fontSize: 12 }}>
+                          Passou da idade de aplicação: consulte o veterinário
+                        </span>
+                      ) : (
                         <button
                           type="button"
                           className="glass-btn secondary"
@@ -439,7 +469,7 @@ export const CalendarioSanitarioModal: React.FC<{
                         >
                           <CalendarPlus size={14} /> Agendar para estes animais
                         </button>
-                      )
+                      ))
                     )}
                   </span>
                 </div>
@@ -628,9 +658,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 <label className="tauze-label" htmlFor="cal-min">
                   Idade mínima (meses)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="cal-min"
-                  type="number"
                   min={0}
                   className="tauze-input"
                   value={form.idade_min_meses}
@@ -641,9 +671,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 <label className="tauze-label" htmlFor="cal-max">
                   Idade máxima (meses, opcional)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="cal-max"
-                  type="number"
                   min={0}
                   className="tauze-input"
                   value={form.idade_max_meses}
@@ -654,9 +684,9 @@ export const CalendarioSanitarioModal: React.FC<{
                 <label className="tauze-label" htmlFor="cal-int">
                   Repetir a cada (dias; vazio = dose única)
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="cal-int"
-                  type="number"
                   min={1}
                   className="tauze-input"
                   value={form.intervalo_dias}
@@ -664,7 +694,7 @@ export const CalendarioSanitarioModal: React.FC<{
                 />
               </div>
               <div className="tauze-field-group">
-                <span className="tauze-label">Mês(es) de campanha (opcional)</span>
+                <span className="tauze-label">Meses de campanha (opcional)</span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {MESES.map((nome, idx) => {
                     const mes = idx + 1;

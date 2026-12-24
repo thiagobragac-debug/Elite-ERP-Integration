@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import { comSerie, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
@@ -339,7 +340,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               subtitle={serieDoCliente ? 'Lançada pela sua equipe' : `Fonte: ${fonte.rotulo}`}
               icon={DollarSign}
               color={stats.isEmpty ? '#ef4444' : liveVariation >= 0 ? '#10b981' : '#ef4444'}
-              change={stats.isEmpty ? 'Sem Dados' : `${Math.abs(liveVariation).toFixed(2)}%`}
+              change={stats.isEmpty ? 'Sem Dados' : `${decimal(Math.abs(liveVariation), 2)}%`}
               trend={stats.isEmpty ? undefined : liveVariation >= 0 ? 'up' : 'down'}
               progress={posicaoNoPeriodo(currentPrice)}
               periodLabel={periodLabel}

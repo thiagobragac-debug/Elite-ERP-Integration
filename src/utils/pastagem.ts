@@ -7,6 +7,9 @@ import {
   MES_SECA_FIM_PADRAO,
   MES_SECA_INICIO_PADRAO,
   PASTURE_STATUS,
+  PRESSAO_ATENCAO_PCT,
+  PRESSAO_IDEAL_MIN_PCT,
+  PRESSAO_LIMITE_PCT,
   capacidadeTotalUA,
   mesEmSeca,
   normalizePastureStatus,
@@ -117,6 +120,34 @@ export function capacidadeNaEstacaoUA(
 ): number {
   const total = capacidadeTotalUA(pasto.area, pasto.capacidade_ua);
   return estacao === 'seca' ? total * fatorSeca(seca) : total;
+}
+
+/**
+ * PNL-01: capacidade que vale HOJE para um conjunto de pastos (a do cadastro é a das águas). Conta única do Painel e
+ * do painel da Bovinocultura: na seca os dois precisam mostrar o mesmo percentual.
+ */
+export function capacidadeEfetiva(
+  capacidadeTotal: unknown,
+  seca: ParametrosSeca = {},
+  hoje: Date = new Date()
+): { capacidade: number; seca: boolean } {
+  const total = Number(capacidadeTotal) || 0;
+  const naSeca = estacaoDoAno(hoje, seca) === 'seca';
+  return { capacidade: naSeca ? total * fatorSeca(seca) : total, seca: naSeca };
+}
+
+/** Percentual da capacidade em uso, com o nome da faixa e a cor do cartão. */
+export function pressaoDePastejo(ua: number, capacidade: number) {
+  const pct = capacidade > 0 ? (ua / capacidade) * 100 : 0;
+  const [faixa, cor] =
+    pct < PRESSAO_IDEAL_MIN_PCT
+      ? ['subutilizado', '#3b82f6']
+      : pct <= PRESSAO_ATENCAO_PCT
+        ? ['pressão adequada', '#10b981']
+        : pct <= PRESSAO_LIMITE_PCT
+          ? ['atenção', '#f59e0b']
+          : ['sobrelotado', '#ef4444'];
+  return { pct, faixa, cor, sobrelotado: pct > PRESSAO_LIMITE_PCT };
 }
 
 /** Capacidade (UA) do pasto HOJE: já considera se o mês está na seca configurada. */

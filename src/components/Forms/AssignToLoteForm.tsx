@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { fetchAllRows } from '../../utils/supabasePaging';
 /**
@@ -341,8 +343,6 @@ function CapacityBar({ current, max, adding }: { current: number; max: number; a
             fontSize: '11px',
             fontWeight: 700,
             color: 'hsl(var(--text-muted))',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
           }}
         >
           Cap. do destino
@@ -678,7 +678,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
         ctx: {
           tenantId: activeTenantId,
           chave,
-          label: `Associar ${selectedIds.length} animal(is) ao lote`,
+          label: concordar(`Associar ${selectedIds.length} animal(is) ao lote`),
           payload: {
             chave,
             animalIds: selectedIds,
@@ -965,8 +965,8 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
                   {selectedIds.length ===
                     filteredAnimals.filter((a) => !isAnimalBlocked(a).blocked).length &&
                   filteredAnimals.length > 0
-                    ? 'DESMARCAR TODOS'
-                    : 'MARCAR TODOS'}
+                    ? 'Desmarcar todos'
+                    : 'Marcar todos'}
                 </button>
               </div>
             </div>
@@ -1129,7 +1129,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
                         <div className="p-stats-row">
                           {animal.peso_atual && (
                             <span>
-                              <Weight size={11} /> {animal.peso_atual}kg
+                              <Weight size={11} /> {quantia(animal.peso_atual)}kg
                             </span>
                           )}
                           {animal.data_nascimento && (

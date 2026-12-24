@@ -11,6 +11,10 @@ interface ZootecnicaSectionProps {
   handleCategoriaChange: (val: string) => void;
   /** REB-22: volta a categoria ao cálculo automático (idade, sexo, peso). */
   onVoltarAutomatico?: () => void;
+  /** V-18: fêmea em idade de vaca, sem parto registrado. */
+  semParto?: boolean;
+  jaPariu?: boolean;
+  onJaPariu?: (v: boolean) => void;
 }
 
 export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
@@ -20,6 +24,9 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   categoriaEditadaManualmente,
   handleCategoriaChange,
   onVoltarAutomatico,
+  semParto,
+  jaPariu,
+  onJaPariu,
 }) => {
   return (
     <div className="tauze-input-grid grid-col-2">
@@ -77,6 +84,24 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
           ]}
           creatable={true}
         />
+        {semParto && onJaPariu && (
+          <>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+              <input
+                type="checkbox"
+                style={{ width: 16, height: 16, flex: 'none' }}
+                checked={!!jaPariu}
+                onChange={(e) => onJaPariu(e.target.checked)}
+              />
+              Já pariu antes de entrar no sistema
+            </label>
+            {!jaPariu && formData.categoria === 'Novilha' && (
+              <small style={{ color: 'hsl(var(--text-muted))' }}>
+                Sem parto registrado: fica como novilha até o primeiro parto.
+              </small>
+            )}
+          </>
+        )}
       </div>
 
       <div className="tauze-field-group">

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus,
@@ -6,6 +7,7 @@ import {
   CalendarClock,
   Percent,
   Pencil,
+  Undo2,
   Ban,
   CheckCheck,
 } from 'lucide-react';
@@ -24,6 +26,8 @@ import { SearchableSelect } from '../../components/Forms/SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzirErroFinanceiro } from './titulos';
+import { lerTudo } from '../../utils/supabasePaging';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 
 interface Financiamento {
   id: string;
@@ -111,6 +115,7 @@ export const CreditoRural: React.FC = () => {
   const navigate = useNavigate();
   const { can } = usePermissions();
   const [cancelando, setCancelando] = useState<Financiamento | null>(null);
+  const [desistindo, setDesistindo] = useState<Financiamento | null>(null);
   const [motivo, setMotivo] = useState('');
   const [editando, setEditando] = useState<Financiamento | null>(null);
   const [liquidando, setLiquidando] = useState<Financiamento | null>(null);
@@ -137,14 +142,16 @@ export const CreditoRural: React.FC = () => {
         .select('*')
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false }),
-      supabase
-        .from('contas_pagar')
-        .select(
-          'financiamento_id, valor_total, valor_amortizacao, status, data_vencimento, descricao'
-        )
-        .eq('tenant_id', activeTenantId)
-        .not('financiamento_id', 'is', null)
-        .limit(5000),
+      lerTudo<any>(
+        supabase
+          .from('contas_pagar')
+          .select(
+            'financiamento_id, valor_total, valor_amortizacao, status, data_vencimento, descricao'
+          )
+          .eq('tenant_id', activeTenantId)
+          .not('financiamento_id', 'is', null)
+          .order('id')
+      ),
       supabase
         .from('contas_bancarias')
         .select('id, banco, descricao')
@@ -252,7 +259,9 @@ export const CreditoRural: React.FC = () => {
       }
       const r = data as { parcelas: number; total_a_pagar: number; juros_totais: number };
       toast.success(
-        `Contrato criado: ${r.parcelas} parcela(s) em Contas a Pagar, total ${brl(Number(r.total_a_pagar))} (juros ${brl(Number(r.juros_totais))}).`,
+        concordar(
+          `Contrato criado: ${r.parcelas} parcela(s) em Contas a Pagar, total ${brl(Number(r.total_a_pagar))} (juros ${brl(Number(r.juros_totais))}).`
+        ),
         { duration: 7000 }
       );
       setAberto(false);
@@ -267,7 +276,11 @@ export const CreditoRural: React.FC = () => {
   const saldoPrincipal = (c: Financiamento) =>
     parcelas
       .filter((p) => p.financiamento_id === c.id && p.status === 'PENDENTE')
-      .reduce((s, p) => s + Number(p.valor_amortizacao ?? p.valor_total), 0);
+      // parcela paga em parte: valor_total já é o que falta, e o pagamento cobre os juros primeiro
+      .reduce(
+        (s, p) => s + Math.min(Number(p.valor_amortizacao ?? p.valor_total), Number(p.valor_total)),
+        0
+      );
 
   const abrirEdicao = (c: Financiamento) => {
     setForm({
@@ -349,6 +362,37 @@ export const CreditoRural: React.FC = () => {
     setLiquidando(c);
   };
 
+  // FIN-04: com alçada, a liquidação espera a aprovação e o pagamento; até lá o contrato segue ativo.
+  const liquidacaoPendente = (c: Financiamento) =>
+    parcelas.find(
+      (p) =>
+        p.financiamento_id === c.id &&
+        p.status === 'PENDENTE' &&
+        p.descricao?.startsWith('Liquidação antecipada')
+    );
+
+  const desistirLiquidacao = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (!desistindo) {
+      return;
+    }
+    if (motivo.trim().length < 5) {
+      return toast.error('Informe o motivo da desistência (mínimo 5 caracteres).');
+    }
+    setSalvando(true);
+    const { error } = await supabase.rpc('financeiro_desistir_liquidacao', {
+      p_id: desistindo.id,
+      p_motivo: motivo.trim(),
+    });
+    setSalvando(false);
+    if (error) {
+      return toast.error(traduzirErroFinanceiro(error));
+    }
+    toast.success('Liquidação desfeita. As parcelas do contrato voltaram a ficar em aberto.');
+    setDesistindo(null);
+    carregar();
+  };
+
   const liquidar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
     if (!liquidando) {
@@ -369,11 +413,24 @@ export const CreditoRural: React.FC = () => {
       if (error) {
         throw error;
       }
-      const r = data as { parcelas_canceladas: number; juros: number };
-      toast.success(
-        `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`,
-        { duration: 7000 }
-      );
+      const r = data as {
+        parcelas_canceladas: number;
+        juros: number;
+        aguarda_aprovacao?: boolean;
+      };
+      if (r.aguarda_aprovacao) {
+        toast(
+          `A liquidação de ${brl(valor)} foi lançada em Contas a Pagar e aguarda aprovação. O contrato fica liquidado quando ela for paga.`,
+          { icon: 'ℹ️', duration: 9000 }
+        );
+      } else {
+        toast.success(
+          concordar(
+            `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`
+          ),
+          { duration: 7000 }
+        );
+      }
       setLiquidando(null);
       carregar();
     } catch (err) {
@@ -424,7 +481,15 @@ export const CreditoRural: React.FC = () => {
     {
       header: 'Situação',
       accessor: (c: Financiamento) => (
-        <b style={{ color: STATUS_ROTULO[c.status]?.cor }}>{STATUS_ROTULO[c.status]?.texto}</b>
+        <div>
+          <b style={{ color: STATUS_ROTULO[c.status]?.cor }}>{STATUS_ROTULO[c.status]?.texto}</b>
+          {c.status === 'ATIVO' && liquidacaoPendente(c) && (
+            <div style={{ fontSize: 10, color: '#b45309' }}>
+              liquidação de {brl(Number(liquidacaoPendente(c)?.valor_total))} aguardando aprovação e
+              pagamento
+            </div>
+          )}
+        </div>
       ),
       align: 'center' as const,
     },
@@ -525,11 +590,11 @@ export const CreditoRural: React.FC = () => {
         </div>
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => navigate('/financeiro/pagar')}>
-            <CalendarClock size={18} /> VER CONTAS A PAGAR
+            <CalendarClock size={18} /> Ver contas a pagar
           </button>
           {can('financeiro', 'write') && (
             <button className="primary-btn" onClick={abrirNovo}>
-              <Plus size={18} /> NOVO FINANCIAMENTO
+              <Plus size={18} /> Novo financiamento
             </button>
           )}
         </div>
@@ -542,7 +607,7 @@ export const CreditoRural: React.FC = () => {
           icon={Landmark}
           color="#7c3aed"
           progress={100}
-          change={`${contratos.length} contrato(s)`}
+          change={concordar(`${contratos.length} contrato(s)`)}
           periodLabel="Todos os contratos"
         />
         <TauzeStatCard
@@ -560,7 +625,9 @@ export const CreditoRural: React.FC = () => {
           icon={CalendarClock}
           color="#f59e0b"
           progress={0}
-          change={resumo.vencidas ? `${resumo.vencidas} parcela(s) vencida(s)` : 'Nada vencido'}
+          change={
+            resumo.vencidas ? concordar(`${resumo.vencidas} parcela(s) vencida(s)`) : 'Nada vencido'
+          }
           periodLabel="Vencimento"
         />
         <TauzeStatCard
@@ -605,7 +672,20 @@ export const CreditoRural: React.FC = () => {
                 >
                   <Pencil size={14} />
                 </button>
-                {c.status === 'ATIVO' && (
+                {c.status === 'ATIVO' && liquidacaoPendente(c) && (
+                  <button
+                    className="glass-btn secondary"
+                    title="Desistir da liquidação"
+                    aria-label="Desistir da liquidação"
+                    onClick={() => {
+                      setMotivo('');
+                      setDesistindo(c);
+                    }}
+                  >
+                    <Undo2 size={14} />
+                  </button>
+                )}
+                {c.status === 'ATIVO' && !liquidacaoPendente(c) && (
                   <>
                     <button
                       className="glass-btn secondary"
@@ -676,22 +756,18 @@ export const CreditoRural: React.FC = () => {
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Valor financiado (R$) *</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={form.valor}
                 onChange={(e) => set('valor', e.target.value)}
               />
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Taxa de juros (% ao ano) *</label>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={form.taxa}
                 placeholder="Ex: 12"
                 onChange={(e) => set('taxa', e.target.value)}
@@ -708,9 +784,9 @@ export const CreditoRural: React.FC = () => {
             {form.sistema !== 'BULLET' && (
               <div className="tauze-field-group">
                 <label className="tauze-label">Nº de parcelas mensais *</label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   max="240"
                   value={form.parcelas}
@@ -730,9 +806,9 @@ export const CreditoRural: React.FC = () => {
             )}
             <div className="tauze-field-group">
               <label className="tauze-label">Carência (meses)</label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min="0"
                 max="120"
                 value={form.carencia}
@@ -870,6 +946,34 @@ export const CreditoRural: React.FC = () => {
 
       <SidePanel
         size="large"
+        isOpen={!!desistindo}
+        onClose={() => setDesistindo(null)}
+        onSubmit={desistirLiquidacao}
+        title="Desistir da liquidação"
+        subtitle={desistindo?.descricao}
+        icon={Undo2}
+        loading={salvando}
+        submitLabel="Desistir da liquidação"
+      >
+        <section className="tauze-form-section">
+          <p style={{ margin: '0 0 14px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+            O lançamento da liquidação é cancelado e as parcelas do contrato voltam a ficar em
+            aberto, com os vencimentos que tinham.
+          </p>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Motivo da desistência *</label>
+            <input
+              className="tauze-input"
+              value={motivo}
+              maxLength={200}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+          </div>
+        </section>
+      </SidePanel>
+
+      <SidePanel
+        size="large"
         isOpen={!!liquidando}
         onClose={() => setLiquidando(null)}
         onSubmit={liquidar}
@@ -898,11 +1002,9 @@ export const CreditoRural: React.FC = () => {
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Valor negociado (R$) *</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={liq.valor}
                 onChange={(e) => setLiq((l) => ({ ...l, valor: e.target.value }))}
               />

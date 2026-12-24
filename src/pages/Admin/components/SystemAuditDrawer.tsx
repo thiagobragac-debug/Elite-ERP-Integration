@@ -167,7 +167,7 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
                 <span
                   style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}
                 >
-                  GRAU DE RISCO
+                  Grau de risco
                 </span>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   {['Todos', 'Crítico', 'Atenção', 'Info'].map((risk) => (
@@ -221,7 +221,6 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
                   fontSize: '10px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 {stat.label}

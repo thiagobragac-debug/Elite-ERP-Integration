@@ -1,3 +1,4 @@
+import { mensagemErro } from '../../lib/mensagemErro';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -146,6 +147,7 @@ export const PurchaseOrder: React.FC = () => {
         .select('*, parceiros(nome)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
+        .order('id')
         .range(from, to);
 
       query = applyFarmFilter(query);
@@ -482,7 +484,7 @@ export const PurchaseOrder: React.FC = () => {
       toast.success('Ordem de compra excluída!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir ordem: ${err.message}`);
+      toast.error(`❌ Erro ao excluir ordem: ${mensagemErro(err)}`);
     },
   });
 
@@ -637,7 +639,7 @@ export const PurchaseOrder: React.FC = () => {
         order.status === 'received'
           ? 'RECEBIDO'
           : order.status === 'partial'
-            ? 'RECEBIDO PARCIAL'
+            ? 'Recebido parcial'
             : 'AGUARDANDO',
       status: order.status === 'received' ? 'success' : 'info',
     });
@@ -680,7 +682,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Pedido / Código',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             #{item.numero_pedido || item.id?.slice(0, 8)?.toUpperCase()}
           </span>
           <span
@@ -697,7 +699,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Parceiro',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.parceiros?.nome || 'N/A'}
           </span>
         </div>
@@ -713,7 +715,7 @@ export const PurchaseOrder: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
-            color: '#475569',
+            color: 'hsl(var(--text-muted))',
             fontWeight: 600,
             fontSize: '12px',
           }}
@@ -743,21 +745,21 @@ export const PurchaseOrder: React.FC = () => {
                 className="status-pill warning"
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
-                AGUARDANDO APROVAÇÃO
+                Aguardando aprovação
               </span>
             ) : item.status === 'partial' ? (
               <span
                 className="status-pill info"
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
-                RECEBIDO PARCIAL
+                Recebido parcial
               </span>
             ) : item.status === 'cancelled' ? (
               <span
                 className="status-pill stopped"
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
-                CANCELADO
+                Cancelado
               </span>
             ) : STATUS_ABERTOS.includes(item.status) && item.previsao_entrega ? (
               <span
@@ -789,7 +791,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Condição Pagamento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
             {item.forma_pagamento || 'A Combinar'}
           </span>
           <span
@@ -798,7 +800,6 @@ export const PurchaseOrder: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.status === 'received'
@@ -848,7 +849,7 @@ export const PurchaseOrder: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA ORDEM
+              Nova ordem
             </button>
           )}
         </div>

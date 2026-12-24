@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SalesOrder, CepeaQuote, PriceAlert, Partner } from '../../types/pages';
@@ -27,6 +29,7 @@ import { montarFaturado, somaFaturado } from './faturado';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 import { dataBrasilia } from '../../utils/date';
+import { lerPorIds, lerTudo } from '../../utils/supabasePaging';
 
 export const SalesDashboard: React.FC = () => {
   const { activeFarmId, activeTenantId, isGlobalMode } = useTenant();
@@ -45,11 +48,14 @@ export const SalesDashboard: React.FC = () => {
       ordersQuery = applyFarmFilter(ordersQuery);
 
       // Parceiros são da empresa (não têm fazenda_id): filtrar por fazenda dava erro 400.
-      const clientsQuery = supabase
-        .from('parceiros')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_customer', true);
+      const clientsQuery = lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_customer', true)
+          .order('id')
+      );
 
       const [ordersRes, clientsRes] = await Promise.all([
         ordersQuery.order('created_at', { ascending: false }).limit(5),
@@ -61,9 +67,9 @@ export const SalesDashboard: React.FC = () => {
         .from('pedidos_venda')
         .select('valor_total, status, created_at')
         .gte('created_at', new Date(today.getFullYear(), 0, 1).toISOString())
-        .limit(5000);
+        .order('id');
       allOrdersQuery = applyFarmFilter(allOrdersQuery);
-      const allOrdersRes = await allOrdersQuery;
+      const allOrdersRes = await lerTudo<any>(allOrdersQuery);
 
       // VEN-03: faturamento = notas do ano + acertos de romaneio ainda sem nota (não o valor dos pedidos).
       const inicioAno = `${today.getFullYear()}-01-01`;
@@ -73,7 +79,7 @@ export const SalesDashboard: React.FC = () => {
         .eq('tenant_id', activeTenantId)
         .neq('status', 'canceled')
         .gte('data_emissao', inicioAno)
-        .limit(5000);
+        .order('id');
       notasQuery = applyFarmFilter(notasQuery);
       let acertosQuery = supabase
         .from('romaneios')
@@ -81,17 +87,25 @@ export const SalesDashboard: React.FC = () => {
         .eq('tenant_id', activeTenantId)
         .not('acerto_data', 'is', null)
         .gte('acerto_data', inicioAno)
-        .limit(5000);
+        .order('id');
       acertosQuery = applyFarmFilter(acertosQuery);
-      const [notasRes, acertosRes] = await Promise.all([notasQuery, acertosQuery]);
+      const [notasRes, acertosRes] = await Promise.all([
+        lerTudo<any>(notasQuery),
+        lerTudo<any>(acertosQuery),
+      ]);
       const idsAcertos = (acertosRes.data || []).map((r: any) => r.id);
       const comNotaRes = idsAcertos.length
-        ? await supabase
-            .from('notas_saida')
-            .select('romaneio_id')
-            .eq('tenant_id', activeTenantId)
-            .neq('status', 'canceled')
-            .in('romaneio_id', idsAcertos)
+        ? {
+            data: await lerPorIds<any>(idsAcertos, (bloco) =>
+              supabase
+                .from('notas_saida')
+                .select('romaneio_id')
+                .eq('tenant_id', activeTenantId)
+                .neq('status', 'canceled')
+                .in('romaneio_id', bloco)
+                .order('id')
+            ),
+          }
         : { data: [] as any[] };
       const faturadoDocs = montarFaturado(
         (notasRes.data || []) as any[],
@@ -150,7 +164,7 @@ export const SalesDashboard: React.FC = () => {
     });
   }, [dashboardData]);
 
-  // Último acerto de boi por @ e cronograma dos próximos 30 dias: contexto para o Copilot.
+  // Último acerto de boi por @ e cronograma dos próximos 30 dias: contexto para os pontos de atenção.
   const { data: contextoVendas } = useQuery({
     queryKey: ['sales_dashboard_ctx', activeTenantId],
     enabled: !!activeTenantId,
@@ -326,7 +340,7 @@ export const SalesDashboard: React.FC = () => {
         icon: DollarSign,
         color: '#10b981',
         progress: totalRevenue > 0 ? 100 : 0,
-        change: totalRevenue > 0 ? `${revChange > 0 ? '+' : ''}${revChange.toFixed(1)}%` : '---',
+        change: totalRevenue > 0 ? `${revChange > 0 ? '+' : ''}${decimal(revChange, 1)}%` : '---',
         trend: revChange >= 0 ? 'up' : 'down',
         periodLabel: 'Notas + acertos de romaneio',
         sparkline: totalRevenue > 0 ? sparklineData : [],
@@ -341,7 +355,7 @@ export const SalesDashboard: React.FC = () => {
             ? Math.min((pendingValue / (totalRevenue + pendingValue)) * 100, 100)
             : 0,
         change:
-          pendingValue > 0 ? `${pendChange > 0 ? '+' : ''}${pendChange.toFixed(1)}% novas` : '---',
+          pendingValue > 0 ? `${pendChange > 0 ? '+' : ''}${decimal(pendChange, 1)}% novas` : '---',
         trend: pendChange >= 0 ? 'up' : 'down',
         periodLabel: 'Volume a Faturar',
         sparkline: pendingValue > 0 ? sparklinePipeline : [],
@@ -389,7 +403,9 @@ export const SalesDashboard: React.FC = () => {
           progress: 0,
           change:
             abertas.length > 0
-              ? `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
+              ? concordar(
+                  `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
+                )
               : 'Sem posição aberta',
           trend: caixa >= 0 ? ('up' as const) : ('down' as const),
           periodLabel: 'Ajustes lançados',
@@ -445,11 +461,11 @@ export const SalesDashboard: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn secondary" onClick={() => navigate('/relatorios')}>
             <History size={18} />
-            RELATÓRIOS
+            Relatórios
           </button>
           <button className="primary-btn" onClick={() => navigate('/vendas/pedido')}>
             <Plus size={18} />
-            PEDIDOS DE VENDA
+            Pedidos de venda
           </button>
         </div>
       </header>
@@ -501,7 +517,7 @@ export const SalesDashboard: React.FC = () => {
             <div className="funnel-viz">
               <div className="funnel-step lead">
                 <div className="step-bar" style={{ height: '100%' }}>
-                  <span className="step-label">REGISTRADOS</span>
+                  <span className="step-label">Registrados</span>
                   <span className="step-value">
                     {funnelData.opps.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -521,7 +537,7 @@ export const SalesDashboard: React.FC = () => {
                         : '0%',
                   }}
                 >
-                  <span className="step-label">EM ABERTO</span>
+                  <span className="step-label">Em aberto</span>
                   <span className="step-value">
                     {funnelData.orders.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -541,7 +557,7 @@ export const SalesDashboard: React.FC = () => {
                         : '0%',
                   }}
                 >
-                  <span className="step-label">ENTREGUES</span>
+                  <span className="step-label">Entregues</span>
                   <span className="step-value">
                     {funnelData.revenue.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -555,14 +571,14 @@ export const SalesDashboard: React.FC = () => {
           </div>
         </section>
 
-        <section className="intelligence-card copilot-card">
+        <section className="intelligence-card atencao-card">
           <div className="card-header">
             <div className="header-info">
               <Zap size={18} className="text-amber-500" />
-              <h3>Tauze Copilot: Insights de Vendas</h3>
+              <h3>Pontos de atenção em vendas</h3>
             </div>
           </div>
-          <div className="copilot-content">
+          <div className="atencao-content">
             <div className="insight-item warning">
               <AlertTriangle size={16} />
               <div className="insight-text">
@@ -622,7 +638,7 @@ export const SalesDashboard: React.FC = () => {
                 style={{ background: '#3b82f615', border: '1px solid #3b82f630' }}
               >
                 <Bell size={16} color="#3b82f6" />
-                <div className="insight-text" style={{ color: '#1e293b' }}>
+                <div className="insight-text" style={{ color: 'hsl(var(--text-main))' }}>
                   <strong style={{ color: '#2563eb' }}>Alvo atingido:</strong>{' '}
                   <strong>{indicadorPorId(alert.indicator)?.nome ?? alert.indicator}</strong>{' '}
                   {alert.direction === 'UP' ? 'subiu' : 'caiu'} até{' '}
@@ -720,10 +736,10 @@ export const SalesDashboard: React.FC = () => {
         .step-bar { background: linear-gradient(180deg, hsl(var(--brand)), hsl(var(--brand) / 0.7)); border-radius: 12px 12px 4px 4px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
         .funnel-step.order .step-bar { background: linear-gradient(180deg, #3b82f6, #3b82f6aa); }
         .funnel-step.delivered .step-bar { background: linear-gradient(180deg, #10b981, #10b981aa); }
-        .step-label { font-size: 10px; font-weight: 900; opacity: 0.8; text-transform: uppercase; }
+        .step-label { font-size: 10px; font-weight: 900; opacity: 0.8;}
         .step-value { font-size: 18px; font-weight: 900; }
-        .copilot-card { background: linear-gradient(145deg, hsl(var(--bg-card)), hsl(var(--bg-main))); border: 1px solid hsl(var(--border)); }
-        .copilot-content { display: flex; flex-direction: column; gap: 16px; }
+        .atencao-card { background: linear-gradient(145deg, hsl(var(--bg-card)), hsl(var(--bg-main))); border: 1px solid hsl(var(--border)); }
+        .atencao-content { display: flex; flex-direction: column; gap: 16px; }
         .insight-item { display: flex; gap: 12px; padding: 12px; border-radius: 12px; font-size: 13px; }
         .insight-item.warning { background: #fffbeb; color: #92400e; border: 1px solid #fef3c7; }
         .insight-item.success { background: #ecfdf5; color: #065f46; border: 1px solid #d1fae5; }
@@ -732,11 +748,8 @@ export const SalesDashboard: React.FC = () => {
         [data-theme='dark'] .insight-item.warning { background: rgba(245, 158, 11, 0.1); color: #fcd34d; border-color: rgba(245, 158, 11, 0.2); }
         [data-theme='dark'] .insight-item.success { background: rgba(16, 185, 129, 0.1); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.2); }
         [data-theme='dark'] .insight-item.info { background: rgba(59, 130, 246, 0.1); color: #93c5fd; border-color: rgba(59, 130, 246, 0.2); }
-        [data-theme='dark'] .copilot-action { background: hsl(var(--bg-main)); border: 1px solid hsl(var(--border)); }
 
         .insight-text { line-height: 1.4; }
-        .copilot-action { width: 100%; margin-top: 20px; padding: 12px; background: hsl(var(--text-main)); color: white; border: none; border-radius: 12px; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: 0.2s; }
-        .copilot-action:hover { background: hsl(var(--brand)); transform: translateY(-2px); }
         .activity-list { display: flex; flex-direction: column; gap: 16px; }
         .activity-item { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid hsl(var(--border) / 0.5); }
         .activity-item:last-child { border: none; padding: 0; }

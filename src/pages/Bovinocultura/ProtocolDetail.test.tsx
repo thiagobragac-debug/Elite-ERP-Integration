@@ -85,7 +85,7 @@ describe('ProtocolDetail (REP-15)', () => {
   it('desfaz a última etapa realizada pedindo o motivo', async () => {
     vi.spyOn(window, 'prompt').mockReturnValue('data errada');
     montar();
-    fireEvent.click(await screen.findByText('DESFAZER ÚLTIMA ETAPA'));
+    fireEvent.click(await screen.findByText('Desfazer última etapa'));
     await waitFor(() =>
       expect(rpc).toHaveBeenCalledWith('desfazer_etapa_protocolo', {
         p_etapa_id: 'e1',
@@ -97,7 +97,7 @@ describe('ProtocolDetail (REP-15)', () => {
   it('sem motivo não chama o servidor', async () => {
     vi.spyOn(window, 'prompt').mockReturnValue('');
     montar();
-    fireEvent.click(await screen.findByText('DESFAZER ÚLTIMA ETAPA'));
+    fireEvent.click(await screen.findByText('Desfazer última etapa'));
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -113,6 +113,6 @@ describe('ProtocolDetail (REP-15)', () => {
       })
     );
     // D0 obrigatória já realizada → não oferece incluir matriz
-    expect(screen.queryByText('INCLUIR MATRIZ')).toBeNull();
+    expect(screen.queryByText('Incluir matriz')).toBeNull();
   });
 });

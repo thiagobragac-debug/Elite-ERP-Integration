@@ -1,3 +1,4 @@
+import { decimal, quantia } from '../../utils/format';
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -57,7 +58,12 @@ export const FleetDashboard: React.FC = () => {
   const { userProfile } = useTenant();
   const navigate = useNavigate();
 
-  const { data: dashboardData, isLoading: loading } = useQuery({
+  const {
+    data: dashboardData,
+    isLoading: loading,
+    isError: falhou,
+    refetch,
+  } = useQuery({
     queryKey: ['fleet_dashboard', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
       const queries = [
@@ -135,6 +141,10 @@ export const FleetDashboard: React.FC = () => {
       if (maintStatsRes.error) {
         throw maintStatsRes.error;
       }
+      // FRO-33: indicador que não carregou não pode virar "0,0%" nem "nenhuma máquina parada"
+      if (consumptionRes.error || fuelKpiRes.error) {
+        throw consumptionRes.error || fuelKpiRes.error;
+      }
 
       // Transform machines to include missing fields for UI
       const transformedMachines = (machRes.data || []).map((m: any) => ({
@@ -200,7 +210,7 @@ export const FleetDashboard: React.FC = () => {
         type: 'fuel',
         date: f.data,
         title: `Abastecimento: ${f.maquinas?.nome || 'Equipamento'}`,
-        subtitle: `${f.litros}L`,
+        subtitle: `${quantia(f.litros)}L`,
         value: Number(f.valor_total || 0).toLocaleString('pt-BR', {
           style: 'currency',
           currency: 'BRL',
@@ -290,7 +300,7 @@ export const FleetDashboard: React.FC = () => {
     return [
       {
         label: 'Disponibilidade agora',
-        value: total > 0 ? `${availability.toFixed(1)}%` : '---',
+        value: total > 0 ? `${decimal(availability, 1)}%` : '---',
         icon: Truck,
         color: 'hsl(var(--brand))',
         progress: availability,
@@ -381,10 +391,31 @@ export const FleetDashboard: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn primary" onClick={() => navigate('/relatorios')}>
             <BarChart3 size={18} />
-            RELATÓRIOS
+            Relatórios
           </button>
         </div>
       </header>
+
+      {falhou && (
+        <div
+          role="alert"
+          style={{
+            padding: '12px 16px',
+            marginBottom: '16px',
+            borderRadius: '12px',
+            border: '1px solid #fca5a5',
+            background: '#fef2f2',
+            color: '#b91c1c',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+        >
+          Não foi possível carregar os números da frota: os zeros abaixo não são reais.{' '}
+          <button type="button" className="glass-btn secondary" onClick={() => void refetch()}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -473,7 +504,7 @@ export const FleetDashboard: React.FC = () => {
 
                   <div className="asset-card-actions">
                     <button className="asset-btn" onClick={() => navigate('/frota/manutencao')}>
-                      VER ORDENS DE SERVIÇO
+                      Ver ordens de serviço
                     </button>
                   </div>
                 </div>
@@ -504,7 +535,7 @@ export const FleetDashboard: React.FC = () => {
                   className="asset-btn"
                   onClick={() => navigate('/frota/manutencao?tab=PLANS')}
                 >
-                  VER PLANO
+                  Ver plano
                 </button>
               </div>
               <div style={{ display: 'grid', gap: '6px' }}>
@@ -585,7 +616,7 @@ export const FleetDashboard: React.FC = () => {
           </div>
 
           <button className="view-all-btn" onClick={() => navigate('/frota/abastecimento')}>
-            VER ABASTECIMENTOS
+            Ver abastecimentos
             <ChevronRight size={16} />
           </button>
         </section>
@@ -661,7 +692,6 @@ export const FleetDashboard: React.FC = () => {
           background: hsl(var(--brand) / 0.1);
           padding: 4px 10px;
           border-radius: 8px;
-          text-transform: uppercase;
         }
 
         .critical-assets-grid {
@@ -724,7 +754,6 @@ export const FleetDashboard: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           margin-bottom: 8px;
-          text-transform: uppercase;
         }
 
         .urgent {

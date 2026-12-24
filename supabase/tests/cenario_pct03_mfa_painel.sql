@@ -29,7 +29,7 @@ BEGIN
   RESET ROLE;
 
   ------------------------------------------------ super admin
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated')::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   SET LOCAL ROLE authenticated;
 
   SELECT count(*) INTO v_n FROM saas_listar_usuarios_tenant(v_t_adm) WHERE user_id = v_adm AND tem_verificacao;

@@ -1,3 +1,5 @@
+import { decimal, quantia } from '../../utils/format';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -92,7 +94,7 @@ import { VirtualGrid } from '../../components/UI/VirtualGrid';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useViewMode } from '../../hooks/useViewMode';
 import { useTenantCore } from '../../contexts/TenantContext';
-import { hasDraftForFullKey } from '../../hooks/useFormDraft';
+import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { RomaneioEmbarqueModal } from '../../components/Modals/RomaneioEmbarqueModal';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -143,6 +145,8 @@ const GRUPOS_STATUS: Record<string, string[] | undefined> = {
   NO_REBANHO: ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'],
   QUARENTENA: ['QUARENTENA'],
   EM_MOVIMENTO: ['EM_EMBARQUE', 'EM_TRANSITO'],
+  // V-12: comprado que ainda não chegou não é rebanho nem quarentena
+  A_CHEGAR: ['A_CHEGAR'],
   SAIDAS: ['VENDIDO', 'ABATIDO', 'MORTO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'],
   TODOS: undefined,
 };
@@ -158,6 +162,7 @@ function statusPillClass(status: unknown): 'active' | 'warning' | 'stopped' | 'n
     case 'QUARENTENA':
     case 'EM_EMBARQUE':
     case 'EM_TRANSITO':
+    case 'A_CHEGAR':
       return 'warning';
     case 'MORTO':
     case 'DESCARTADO':
@@ -248,8 +253,19 @@ export const AnimalManagement: React.FC = () => {
   // REB-20: a lista abre em "No rebanho" (quem está na fazenda); as saídas ficam em aba própria.
   // Chaves novas (_v2): a preferência antiga era "Todos" + só aptos e escondia animais sem aviso.
   const [activeTab, setActiveTab] = usePersistentState<
-    'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'SAIDAS' | 'TODOS'
+    'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'A_CHEGAR' | 'SAIDAS' | 'TODOS'
   >('AnimalManagement_activeTab_v2', 'NO_REBANHO');
+  // Aba ou busca sem resultado não é fazenda sem animais
+  const vazioDaTela =
+    vazio.titulo === 'Nenhum animal cadastrado' &&
+    (activeTab !== 'NO_REBANHO' || !!searchTerm.trim())
+      ? {
+          titulo: 'Nenhum animal aqui',
+          texto: searchTerm.trim()
+            ? 'Nenhum animal corresponde à busca nesta aba.'
+            : 'Não há animais nesta situação agora. Veja as outras abas.',
+        }
+      : vazio;
   const [showRomaneio, setShowRomaneio] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [filterValues, setFilterValues] = usePersistentState('AnimalManagement_filterValues_v2', {
@@ -288,7 +304,7 @@ export const AnimalManagement: React.FC = () => {
       if (cancelado || n <= 0) {
         return;
       }
-      toast.success(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`);
+      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['animal'] });
     });
@@ -302,7 +318,7 @@ export const AnimalManagement: React.FC = () => {
     if (!activeTenantId || isModalOpen || !podeEscrever) {
       return;
     }
-    if (!hasDraftForFullKey(`draft_animal_${activeTenantId}_new`)) {
+    if (!hasDraftForKey(`draft_animal_${activeTenantId}_new`)) {
       return;
     }
     let cancelled = false;
@@ -788,7 +804,7 @@ export const AnimalManagement: React.FC = () => {
         toast.dismiss('export-toast');
         const ok = await confirm({
           title: 'PDF muito grande',
-          description: `O filtro tem ${todos.length.toLocaleString('pt-BR')} animais. O PDF pode demorar e ficar pesado: prefira Excel ou CSV. Gerar o PDF mesmo assim?`,
+          description: `O filtro tem ${quantos(todos.length, 'animal', 'animais')}. O PDF pode demorar e ficar pesado: prefira Excel ou CSV. Gerar o PDF mesmo assim?`,
           confirmText: 'Gerar PDF',
           cancelText: 'Cancelar',
           variant: 'danger',
@@ -803,7 +819,7 @@ export const AnimalManagement: React.FC = () => {
         const pesoAtual = Number(
           item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
         );
-        const arrobas = pesoAtual > 0 ? (pesoAtual / 30).toFixed(2) : 'Sem pesagem';
+        const arrobas = pesoAtual > 0 ? Number((pesoAtual / 30).toFixed(2)) : 'Sem pesagem';
         const idadeMeses = Number(
           item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
         );
@@ -820,9 +836,9 @@ export const AnimalManagement: React.FC = () => {
           Idade: item.data_nascimento ? `${idadeMeses} meses` : 'N/I',
           Peso_Atual_kg: pesoAtual > 0 ? pesoAtual : 'Sem pesagem',
           Arrobas_30kg: arrobas,
-          GMD_kg_dia: item.gmd_dias ? gmd.toFixed(3) : 'Sem base',
+          GMD_kg_dia: item.gmd_dias ? Number(gmd.toFixed(3)) : 'Sem base',
           GMD_periodo: item.gmd_dias
-            ? `${String(item.gmd_data_ini).slice(0, 10)} a ${String(item.gmd_data_fim).slice(0, 10)} (${item.gmd_dias} dias)`
+            ? `${String(item.gmd_data_ini).slice(0, 10)} a ${String(item.gmd_data_fim).slice(0, 10)} (${quantos(item.gmd_dias, 'dia', 'dias')})`
             : '',
           Status: statusRotulo(item.status),
           Lote: item.lote && item.lote !== '---' ? item.lote : 'N/A',
@@ -845,7 +861,9 @@ export const AnimalManagement: React.FC = () => {
           ? ` Animais em carência (${carenciaCount.toLocaleString('pt-BR')}) ficaram de fora: desligue "apenas animais em dia" para incluí-los.`
           : '';
       toast.success(
-        `Exportação concluída: ${exportData.length.toLocaleString('pt-BR')} animal(is), com os filtros da tela.${ocultos}`,
+        concordar(
+          `Exportação concluída: ${exportData.length.toLocaleString('pt-BR')} animal(is), com os filtros da tela.${ocultos}`
+        ),
         { id: 'export-toast', duration: ocultos ? 8000 : 4000 }
       );
     } catch (err: any) {
@@ -1029,9 +1047,12 @@ export const AnimalManagement: React.FC = () => {
       });
       setSelectedMap(mapa);
       setAllFilterSelected(true);
-      toast.success(`${todos.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`, {
-        id: 'select-all-toast',
-      });
+      toast.success(
+        concordar(`${todos.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`),
+        {
+          id: 'select-all-toast',
+        }
+      );
     } catch (err: any) {
       toast.error(`Não foi possível selecionar todos: ${err.message}`, { id: 'select-all-toast' });
     } finally {
@@ -1058,7 +1079,9 @@ export const AnimalManagement: React.FC = () => {
     }
     if (selecionados.length < todos.length) {
       toast(
-        `${todos.length - selecionados.length} animal(is) fora do rebanho ou embarcado(s) foram desconsiderados.`,
+        concordar(
+          `${todos.length - selecionados.length} animal(is) fora do rebanho ou embarcado(s) foram desconsiderados.`
+        ),
         { icon: 'ℹ️' }
       );
     }
@@ -1104,7 +1127,7 @@ export const AnimalManagement: React.FC = () => {
                     title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
                     style={{ fontSize: '9px', padding: '2px 6px' }}
                   >
-                    PROVISÓRIO
+                    Provisório
                   </span>
                 )}
                 {item.nome && (
@@ -1120,7 +1143,7 @@ export const AnimalManagement: React.FC = () => {
                       className="status-pill warning"
                       style={{ fontSize: '9px', padding: '2px 6px' }}
                     >
-                      PRONTO
+                      Pronto
                     </span>
                   )}
               </div>
@@ -1142,12 +1165,7 @@ export const AnimalManagement: React.FC = () => {
               Lote: {item.lote || 'Sem lote'}
             </span>
             <span className="sub-meta">Pasto: {item.pasto || 'Sem pasto'}</span>
-            <span
-              className="sub-meta"
-              style={{ textTransform: 'uppercase', letterSpacing: '0.03em' }}
-            >
-              Origem: {item.origem || 'Interna'}
-            </span>
+            <span className="sub-meta">Origem: {item.origem || 'Interna'}</span>
           </div>
         ),
         align: 'left' as const,
@@ -1164,11 +1182,8 @@ export const AnimalManagement: React.FC = () => {
                 {item.computedAgeStr}
                 {item.data_nascimento_estimada ? ' (estimada)' : ''}
               </span>
-              <span
-                className="sub-meta"
-                style={{ textTransform: 'uppercase', letterSpacing: '0.03em' }}
-              >
-                {item.computedDaysOnFarm} dias na fazenda
+              <span className="sub-meta">
+                {quantos(item.computedDaysOnFarm, 'dia', 'dias')} na fazenda
               </span>
             </div>
           );
@@ -1188,13 +1203,13 @@ export const AnimalManagement: React.FC = () => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                color: semPesagem ? '#94a3b8' : '#1e293b',
+                color: semPesagem ? '#94a3b8' : 'hsl(var(--text-main))',
                 fontWeight: semPesagem ? 500 : 800,
                 fontStyle: semPesagem ? 'italic' : 'normal',
               }}
             >
               <Scale size={14} color={semPesagem ? '#cbd5e1' : '#6366f1'} />
-              <span>{semPesagem ? 'Sem pesagem' : `${weight} kg`}</span>
+              <span>{semPesagem ? 'Sem pesagem' : `${quantia(weight)} kg`}</span>
             </div>
           );
         },
@@ -1222,14 +1237,14 @@ export const AnimalManagement: React.FC = () => {
                 }}
               >
                 {gain >= 0 ? '+' : ''}
-                {gain.toFixed(1)} kg
+                {decimal(gain, 1)} kg
               </span>
               <span
                 style={{ fontSize: '9px', color: '#64748b' }}
                 title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
               >
                 {item.gmd_dias
-                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${gmd.toFixed(2)}kg/d`
+                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${decimal(gmd, 2)}kg/d`
                   : 'GMD: sem base'}
               </span>
             </div>
@@ -1442,6 +1457,7 @@ export const AnimalManagement: React.FC = () => {
               { key: 'NO_REBANHO', label: 'No rebanho' },
               { key: 'QUARENTENA', label: 'Quarentena' },
               { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
+              { key: 'A_CHEGAR', label: 'A chegar' },
               { key: 'SAIDAS', label: 'Saídas' },
               { key: 'TODOS', label: 'Todos' },
             ] as const
@@ -1614,7 +1630,9 @@ export const AnimalManagement: React.FC = () => {
           <span>
             {allFilterSelected
               ? `Todos os ${selectedAnimalIds.length.toLocaleString('pt-BR')} animais do filtro estão selecionados.`
-              : `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`}
+              : concordar(
+                  `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`
+                )}
           </span>
           {!allFilterSelected && (
             <button
@@ -1674,8 +1692,8 @@ export const AnimalManagement: React.FC = () => {
           <ModernTable
             emptyState={
               <EmptyState
-                title={vazio.titulo}
-                description={vazio.texto}
+                title={vazioDaTela.titulo}
+                description={vazioDaTela.texto}
                 actionLabel={podeEscrever ? 'Novo Animal' : undefined}
                 onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Beef}
@@ -1809,7 +1827,7 @@ export const AnimalManagement: React.FC = () => {
                     margin: 0,
                   }}
                 >
-                  {vazio.titulo}
+                  {vazioDaTela.titulo}
                 </h3>
                 <p
                   style={{
@@ -1820,7 +1838,7 @@ export const AnimalManagement: React.FC = () => {
                     maxWidth: '260px',
                   }}
                 >
-                  {vazio.texto}
+                  {vazioDaTela.texto}
                 </p>
                 {podeEscrever && (
                   <button
@@ -1835,7 +1853,7 @@ export const AnimalManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO ANIMAL</span>
+                    <span>Novo animal</span>
                   </button>
                 )}
               </div>
@@ -1867,8 +1885,8 @@ export const AnimalManagement: React.FC = () => {
                     const weightGain = a.computed_gain || a.computedGain || 0;
                     const performanceText =
                       weightGain >= 0
-                        ? `+${weightGain.toFixed(1)} kg`
-                        : `${weightGain.toFixed(1)} kg`;
+                        ? `+${decimal(weightGain, 1)} kg`
+                        : `${decimal(weightGain, 1)} kg`;
                     const isPositiveGain = weightGain >= 0;
 
                     const projecaoCard = projecaoAbate(a, pesoBoiGordo);
@@ -2011,7 +2029,7 @@ export const AnimalManagement: React.FC = () => {
                                       title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
                                       style={{ fontSize: '9px', padding: '2px 6px' }}
                                     >
-                                      PROVISÓRIO
+                                      Provisório
                                     </span>
                                   )}
                                   <span
@@ -2046,7 +2064,6 @@ export const AnimalManagement: React.FC = () => {
                                     fontSize: '10px',
                                     fontWeight: 800,
                                     color: '#94a3b8',
-                                    textTransform: 'uppercase',
                                   }}
                                 >
                                   {a.raca || 'Nelore'} • {ageText} •{' '}
@@ -2114,7 +2131,7 @@ export const AnimalManagement: React.FC = () => {
                                 marginBottom: '2px',
                               }}
                             >
-                              <span>PESO ATUAL</span>
+                              <span>Peso atual</span>
                               <span
                                 style={{
                                   color: semPesagemCard ? '#94a3b8' : 'hsl(var(--text-main))',
@@ -2122,7 +2139,7 @@ export const AnimalManagement: React.FC = () => {
                                   fontStyle: semPesagemCard ? 'italic' : 'normal',
                                 }}
                               >
-                                {semPesagemCard ? 'Sem pesagem' : `${currentWeight} kg`}
+                                {semPesagemCard ? 'Sem pesagem' : `${quantia(currentWeight)} kg`}
                               </span>
                             </div>
                             <div
@@ -2311,7 +2328,7 @@ export const AnimalManagement: React.FC = () => {
                         style={{
                           fontSize: '12px',
                           fontWeight: 700,
-                          color: '#1e293b',
+                          color: 'hsl(var(--text-main))',
                           marginTop: '4px',
                         }}
                       >
@@ -2370,7 +2387,7 @@ export const AnimalManagement: React.FC = () => {
         animalsLimit={animalsLimit}
         animalsAtuais={animaisUsados}
         onImported={(n) => {
-          toast.success(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`);
+          toast.success(concordar(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`));
           queryClient.invalidateQueries({ queryKey: ['report'] });
           queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
@@ -2382,7 +2399,9 @@ export const AnimalManagement: React.FC = () => {
         animals={baixaAnimals}
         activeTenantId={activeTenantId || ''}
         onSuccess={(n) => {
-          toast.success(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`);
+          toast.success(
+            concordar(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`)
+          );
           setIsBaixaOpen(false);
           setBaixaAnimals([]);
           limparSelecao();
@@ -2400,8 +2419,8 @@ export const AnimalManagement: React.FC = () => {
         onSuccess={(n, acao) => {
           toast.success(
             acao === 'CASTRAR'
-              ? `${n.toLocaleString('pt-BR')} animal(is) castrado(s).`
-              : `${n.toLocaleString('pt-BR')} animal(is) atualizado(s).`
+              ? concordar(`${n.toLocaleString('pt-BR')} animal(is) castrado(s).`)
+              : concordar(`${n.toLocaleString('pt-BR')} animal(is) atualizado(s).`)
           );
           setAcaoCurral(null);
           limparSelecao();
@@ -2419,8 +2438,8 @@ export const AnimalManagement: React.FC = () => {
         onSuccess={(n, acao) => {
           toast.success(
             acao === 'COLOCAR'
-              ? `${n.toLocaleString('pt-BR')} animal(is) em quarentena.`
-              : `${n.toLocaleString('pt-BR')} animal(is) liberado(s) da quarentena.`
+              ? concordar(`${n.toLocaleString('pt-BR')} animal(is) em quarentena.`)
+              : concordar(`${n.toLocaleString('pt-BR')} animal(is) liberado(s) da quarentena.`)
           );
           setQuarentena(null);
           limparSelecao();
@@ -2589,8 +2608,6 @@ export const AnimalManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {

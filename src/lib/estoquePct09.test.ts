@@ -121,6 +121,11 @@ describe('INT-19: estorno pela tela só para lançamento avulso', () => {
 });
 
 describe('mensagens do servidor', () => {
+  it('estorno de transferência com documento diz onde desfazer, sem o código', () => {
+    expect(traduzErroEstoque('TRANSFERENCIA_EM_TRANSITO: x')).toMatch(/aba Transferências/);
+    expect(traduzErroEstoque('TRANSFERENCIA_JA_DEVOLVIDA: x')).toMatch(/já voltou à origem/);
+  });
+
   it('traduz SALDO_LOTE, CUSTO_OBRIGATORIO e ESTORNO_PELO_DOCUMENTO sem o código', () => {
     expect(traduzErroEstoque('SALDO_LOTE: o lote "L1" tem 10 e a saída pede 15.')).toBe(
       'o lote "L1" tem 10 e a saída pede 15.'

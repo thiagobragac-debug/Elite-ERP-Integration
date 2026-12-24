@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { getTodayStr } from '../../../utils/date';
+import { lerTudo } from '../../../utils/supabasePaging';
+import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import { useTenant } from '../../../contexts/TenantContext';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 const MOTIVOS = [
   { id: 'VENDA', rotulo: 'Venda' },
@@ -27,11 +31,40 @@ export const BaixaMaquinaModal: React.FC<Props> = ({ maquina, onClose, onDone })
   const [valor, setValor] = useState('');
   const [vencimento, setVencimento] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [compradorId, setCompradorId] = useState('');
+  const [compradores, setCompradores] = useState<{ value: string; label: string }[]>([]);
+  const { activeTenantId } = useTenant();
+
+  useEffect(() => {
+    if (motivo !== 'VENDA' || !activeTenantId) {
+      return;
+    }
+    void lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_customer', true)
+        .is('deleted_at', null)
+        .order('nome')
+        .order('id')
+    ).then(({ data: lista, error }) => {
+      if (error) {
+        toast.error('Não foi possível carregar os clientes. Feche e abra de novo.');
+        return;
+      }
+      setCompradores((lista || []).map((p) => ({ value: p.id, label: p.nome })));
+    });
+  }, [motivo, activeTenantId]);
 
   const confirmar = async () => {
     const v = valor === '' ? null : Number(valor);
     if (motivo === 'VENDA' && !(v && v > 0)) {
       toast.error('Informe o valor da venda.');
+      return;
+    }
+    if (motivo === 'VENDA' && !compradorId) {
+      toast.error('Informe quem comprou a máquina.');
       return;
     }
     setSalvando(true);
@@ -41,6 +74,7 @@ export const BaixaMaquinaModal: React.FC<Props> = ({ maquina, onClose, onDone })
         p_data: data,
         p_motivo: motivo,
         p_valor: v,
+        ...(motivo === 'VENDA' ? { p_comprador_id: compradorId } : {}),
         p_vencimento: vencimento || null,
       });
       if (error) {
@@ -117,15 +151,24 @@ export const BaixaMaquinaModal: React.FC<Props> = ({ maquina, onClose, onDone })
           <span className="tauze-label">
             Valor (R$){motivo === 'VENDA' ? '' : ' (opcional, ex.: indenização)'}
           </span>
-          <input
-            type="number"
+          <CampoMoeda
             min="0"
-            step="0.01"
             className="tauze-input"
             value={valor}
             onChange={(e) => setValor(e.target.value)}
           />
         </label>
+        {motivo === 'VENDA' && (
+          <div>
+            <span className="tauze-label">Comprador</span>
+            <SearchableSelect
+              value={compradorId}
+              onChange={(v: any) => setCompradorId(v)}
+              placeholder="Selecione o cliente..."
+              options={compradores}
+            />
+          </div>
+        )}
         {motivo === 'VENDA' && (
           <label>
             <span className="tauze-label">Vencimento do recebimento (opcional)</span>

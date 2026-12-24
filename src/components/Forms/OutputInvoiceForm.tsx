@@ -1,3 +1,6 @@
+import { lerTudo } from '../../utils/supabasePaging';
+import { notaDoRomaneio, ROTULO_NOTA_ROMANEIO } from '../../lib/notaDoRomaneio';
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -30,6 +33,7 @@ import { chaveAcessoValida, formatarChave, somenteDigitos } from '../../lib/chav
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { hojeBrasilia } from '../../utils/date';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 const todayLocalISO = () => hojeBrasilia();
 
@@ -98,6 +102,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 
@@ -113,21 +118,26 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   const [pendingMatches, setPendingMatches] = useState(0);
 
   const fetchClients = async () => {
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeFarm?.tenantId || '')
-      .eq('is_customer', true)
-      .order('nome');
+    const { data } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeFarm?.tenantId || '')
+        .eq('is_customer', true)
+        .order('nome')
+        .order('id')
+    );
     if (data) {
       setClients(data);
     }
-    const { data: todos } = await supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeFarm?.tenantId || '')
-      .order('nome')
-      .limit(1000);
+    const { data: todos } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeFarm?.tenantId || '')
+        .order('nome')
+        .order('id')
+    );
     if (todos) {
       setTransportadoras(todos);
     }
@@ -230,15 +240,16 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         supabase
           .from('romaneios')
           .select(
-            'id, codigo, comprador, animais_qtd, valor_bruto, valor_funrural, valor_liquido, acerto_data'
+            'id, codigo, comprador, animais_qtd, status, tipo_destino, gta_numero, valor_estimado, valor_bruto, valor_bonificacoes, valor_funrural, valor_liquido, acerto_data'
           )
           .eq('tenant_id', activeTenantId)
-          .not('acerto_data', 'is', null)
-          .order('acerto_data', { ascending: false })
-          .limit(100),
+          .in('tipo_destino', ['VENDA', 'ABATE'])
+          .in('status', ['Pendente', 'Em Trânsito', 'Concluído'])
+          .order('created_at', { ascending: false })
+          .limit(200),
         supabase
           .from('notas_saida')
-          .select('romaneio_id')
+          .select('romaneio_id, valor_total, funrural_retido')
           .eq('tenant_id', activeTenantId)
           .neq('status', 'canceled')
           .not('romaneio_id', 'is', null),
@@ -246,8 +257,18 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       if (cancelado) {
         return;
       }
-      const jaTemNota = new Set((usados.data || []).map((n: any) => n.romaneio_id));
-      setRomaneios((rom.data || []).filter((r: any) => !jaTemNota.has(r.id)));
+      // ROM-05: a nota sai no embarque (valor estimado); depois do acerto, só o complemento que faltar
+      setRomaneios(
+        (rom.data || [])
+          .map((r: any) => ({
+            ...r,
+            nota: notaDoRomaneio(
+              r,
+              (usados.data || []).filter((x: any) => x.romaneio_id === r.id)
+            ),
+          }))
+          .filter((r: any) => r.nota.tipo !== 'NENHUMA')
+      );
     })();
     return () => {
       cancelado = true;
@@ -524,8 +545,10 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         toast.error('O valor total da nota precisa ser maior que zero.');
         return;
       }
-    } else if (!(Number(romaneioEscolhido.valor_bruto) > 0)) {
-      toast.error('O acerto deste romaneio não tem valor bruto.');
+    } else if (!String(romaneioEscolhido.gta_numero || '').trim()) {
+      toast.error(
+        `O romaneio ${romaneioEscolhido.codigo} não tem GTA: informe o número no romaneio antes de emitir a nota.`
+      );
       return;
     }
     if (chaveStatus === 'incompleta' || chaveStatus === 'erro') {
@@ -581,7 +604,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(5, 8, 15, 0.75)',
-            backdropFilter: 'blur(4px)',
             zIndex: 999999,
             display: 'flex',
             alignItems: 'center',
@@ -710,6 +732,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         loading={loading}
         submitLabel="Registrar Nota"
         submitDisabled={pendingMatches > 0}
+        submitDisabledHint="Resolva os itens sem vínculo antes de salvar"
         size="xxlarge"
       >
         <section className="tauze-form-section">
@@ -864,7 +887,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   { value: '', label: 'Sem romaneio' },
                   ...romaneios.map((r) => ({
                     value: String(r.id),
-                    label: `${r.codigo} • ${r.comprador} • ${r.animais_qtd} cab. • ${Number(r.valor_bruto || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
+                    label: `${r.codigo} • ${r.comprador} • ${r.animais_qtd} cab. • ${Number(r.nota.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (${ROTULO_NOTA_ROMANEIO[r.nota.tipo as keyof typeof ROTULO_NOTA_ROMANEIO]})`,
                   })),
                 ]}
               />
@@ -957,11 +980,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               <label className="tauze-label">
                 <Package size={14} /> Valor do Frete (R$)
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 placeholder="0,00"
                 value={formData.freight_value}
                 onChange={(e) => setFormData({ ...formData, freight_value: e.target.value })}
@@ -1009,9 +1030,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               <label className="tauze-label">
                 <Scale size={14} /> Peso Bruto Total (Kg)
               </label>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
                 placeholder="Ex: 15000"
                 value={formData.gross_weight}
                 onChange={(e) => setFormData({ ...formData, gross_weight: e.target.value })}
@@ -1046,11 +1066,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               </label>
               {formData.funrural_retem && (
                 <>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
                     min="0"
-                    step="0.01"
                     placeholder="Valor retido (R$)"
                     value={formData.funrural_valor}
                     onChange={(e) => setFormData({ ...formData, funrural_valor: e.target.value })}
@@ -1161,7 +1179,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 className="tauze-section-badge"
                 style={{ background: 'rgba(99,102,241,0.1)', color: 'rgb(99,102,241)' }}
               >
-                IMPOSTOS
+                Impostos
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
@@ -1195,10 +1213,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.iss_retido}
                     onChange={(e) => setFormData({ ...formData, iss_retido: e.target.value })}
@@ -1227,10 +1243,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.irrf_retido}
                     onChange={(e) => setFormData({ ...formData, irrf_retido: e.target.value })}
@@ -1259,10 +1273,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.csll_retido}
                     onChange={(e) => setFormData({ ...formData, csll_retido: e.target.value })}
@@ -1291,10 +1303,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.pis_retido}
                     onChange={(e) => setFormData({ ...formData, pis_retido: e.target.value })}
@@ -1323,10 +1333,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.cofins_retido}
                     onChange={(e) => setFormData({ ...formData, cofins_retido: e.target.value })}
@@ -1355,10 +1363,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.inss_retido}
                     onChange={(e) => setFormData({ ...formData, inss_retido: e.target.value })}
@@ -1372,7 +1378,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   style={{
                     fontWeight: '800',
                     color: 'hsl(var(--danger))',
-                    textTransform: 'uppercase',
                   }}
                 >
                   Total Retido
@@ -1396,7 +1401,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                     type="text"
                     readOnly
                     disabled
-                    value={totalWithholdings.toFixed(2)}
+                    value={decimal(totalWithholdings, 2)}
                     style={{
                       paddingLeft: '32px',
                       color: '#ef4444',
@@ -1503,9 +1508,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 <label className="tauze-label">
                   <Hash size={14} /> Qtd. Parcelas
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   max="48"
                   value={formData.installments}
@@ -1566,7 +1571,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                     fontWeight: '800',
                     color: 'hsl(var(--text-muted))',
                     marginBottom: '12px',
-                    textTransform: 'uppercase',
                   }}
                 >
                   Cronograma de Recebimentos (Boletos)
@@ -1616,8 +1620,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                         >
                           R$
                         </span>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input"
                           style={{
                             height: '32px',

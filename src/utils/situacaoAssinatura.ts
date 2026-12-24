@@ -21,6 +21,45 @@ interface SituacaoAssinatura {
   tom: 'ok' | 'aviso' | 'erro';
 }
 
+interface VigenciaDoPlano {
+  /** Dias que faltam; null = sem data conhecida. */
+  dias: number | null;
+  legenda: string;
+}
+
+/**
+ * Cartão "Vigência do plano" (UX-26). No teste grátis vale o fim do teste, não o vencimento da primeira cobrança; e
+ * cobrança cancelada ou estornada nunca serve de data.
+ */
+export function vigenciaDoPlano(e: {
+  plano: string | null | undefined;
+  trialEndsAt?: string | null;
+  validoAte?: string | null;
+  faturas?: { status?: string | null; due_date?: string | null }[] | null;
+  agora?: Date;
+}): VigenciaDoPlano {
+  const agora = e.agora ?? new Date();
+  const teste = calcularTeste(e.plano, e.trialEndsAt, agora);
+  if (teste.isTrial && teste.trialDaysLeft !== null) {
+    return {
+      dias: teste.trialDaysLeft,
+      legenda: teste.isTrialExpired ? 'Teste grátis encerrado' : 'Até o fim do teste grátis',
+    };
+  }
+  const emAberto = (e.faturas ?? []).find(
+    (f) => f.due_date && (f.status === 'pendente' || f.status === 'atrasado')
+  );
+  const fim = e.validoAte || emAberto?.due_date;
+  const ms = fim ? new Date(fim).getTime() : NaN;
+  if (Number.isNaN(ms)) {
+    return { dias: null, legenda: 'Sem data de renovação' };
+  }
+  return {
+    dias: Math.max(0, Math.ceil((ms - agora.getTime()) / 86400000)),
+    legenda: 'Até a renovação',
+  };
+}
+
 const fmt = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 
 export function situacaoDaAssinatura(e: EntradaSituacao): SituacaoAssinatura {

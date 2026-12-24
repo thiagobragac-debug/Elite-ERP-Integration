@@ -1,3 +1,4 @@
+import { concordar } from '../lib/concordar';
 /** Escopo "sem filtro" do inventário físico. */
 export const CATEGORIA_TODOS_OS_ITENS = 'Todos os Itens';
 
@@ -52,7 +53,9 @@ export function validarContagem(
     return !c || (c.quantidade === '' && !c.confirmado_zero);
   });
   if (pendentes.length > 0) {
-    return `Você possui ${pendentes.length} item(ns) pendentes. Preencha a quantidade ou marque "Estoque zero".`;
+    return concordar(
+      `Você possui ${pendentes.length} item(ns) pendentes. Preencha a quantidade ou marque "Estoque zero".`
+    );
   }
   const invalido = itens.find((item) => {
     const c = contagens[item.key];

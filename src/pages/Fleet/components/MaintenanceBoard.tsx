@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Wrench, Clock, CheckCircle, Package, User } from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { formatDateBR, hojeMaisDiasBrasilia } from '../../../utils/date';
-import { rotuloTipoOS, statusOS } from '../../../utils/manutencaoFrota';
+import { rotuloTipoOS, statusOS, STATUS_OS_ATIVOS } from '../../../utils/manutencaoFrota';
 
 interface MaintenanceOrder {
   id: string;
@@ -62,7 +62,7 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
         .eq('tenant_id', activeTenantId)
         // PCT-36 (FRO-13): sem o histórico inteiro; concluídas só dos últimos 30 dias
         .or(
-          `status.in.(open,in_progress,waiting_parts),data_inicio.gte.${hojeMaisDiasBrasilia(-30)}`
+          `status.in.(open,in_progress,waiting_parts),data_inicio.gte.${hojeMaisDiasBrasilia(-30)},data_fim.gte.${hojeMaisDiasBrasilia(-30)}`
         )
         .order('data_inicio', { ascending: false });
 
@@ -100,13 +100,19 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
 
   const updateStatusMutation = useMutation({
     mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const { error } = await supabase
+      // tela aberta há tempo: OS que alguém já concluiu ou cancelou não volta a abrir por aqui
+      const { data, error } = await supabase
         .from('manutencao_frota')
         .update({ status })
         .eq('id', id)
-        .eq('tenant_id', activeTenantId);
+        .eq('tenant_id', activeTenantId)
+        .in('status', STATUS_OS_ATIVOS)
+        .select('id');
       if (error) {
         throw error;
+      }
+      if (data?.length === 0) {
+        throw new Error('ela foi encerrada em outro aparelho. A lista foi atualizada.');
       }
     },
     onMutate: async ({ id, status }) => {
@@ -126,7 +132,7 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
       queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
     },
     onError: (err: any) => {
-      toast.error(`Erro ao atualizar status: ${err.message}`);
+      toast.error(`Não foi possível mudar a OS: ${err.message}`);
       queryClient.invalidateQueries({
         queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode],
       });
@@ -387,7 +393,6 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
           font-weight: 800;
           padding: 4px 8px;
           border-radius: 6px;
-          text-transform: uppercase;
         }
 
         .card-date {

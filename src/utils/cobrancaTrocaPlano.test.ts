@@ -6,6 +6,7 @@ import {
   cancelarTrocasEmAberto,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
+  ehDividaVencida,
   iniciarCobranca,
   pagarFatura,
   type Adaptador,
@@ -538,5 +539,35 @@ describe('campanha de desconto (SAAS-17)', () => {
       );
       expect(pagarme.atualizarValorAssinatura).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('SAAS-03: cobrança nova não apaga dívida', () => {
+  it('troca de plano mantém a mensalidade vencida e substitui só o que ainda não venceu', async () => {
+    const { deps, faturas } = ambiente({ asaas: adaptador('asaas') });
+    faturas.set('vencida', { id: 'vencida', status: 'atrasado', kind: 'assinatura' });
+    faturas.set('venceu-hoje-cedo', {
+      id: 'venceu-hoje-cedo',
+      status: 'pendente',
+      kind: 'assinatura',
+      due_date: '2020-01-01',
+    });
+    faturas.set('a-vencer', {
+      id: 'a-vencer',
+      status: 'pendente',
+      kind: 'assinatura',
+      due_date: '2999-01-01',
+    });
+    await iniciarCobranca(deps, pedido({ kind: 'assinatura', valor: 397 }));
+    expect(faturas.get('vencida')!.status).toBe('atrasado');
+    expect(faturas.get('venceu-hoje-cedo')!.status).toBe('pendente');
+    expect(faturas.get('a-vencer')!.status).toBe('cancelado');
+  });
+
+  it('checkout abandonado (tem plano de destino) não é dívida', () => {
+    const base = { id: 'x', gateway: null, gateway_payment_ids: null, status: 'atrasado' };
+    expect(ehDividaVencida({ ...base, kind: 'assinatura', target_plan_id: 'p1' })).toBe(false);
+    expect(ehDividaVencida({ ...base, kind: 'troca_plano' })).toBe(false);
+    expect(ehDividaVencida({ ...base, kind: 'manual' })).toBe(true);
   });
 });

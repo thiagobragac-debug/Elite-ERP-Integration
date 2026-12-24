@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Filter, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import './ModernTable.css';
 
 interface Column<T> {
@@ -200,19 +200,19 @@ function ModernTableComponent<T extends { id: string | number }>({
     <div className="modern-table-container animate-slide-up">
       {!hideHeader && (
         <div className="table-header-row">
-          <div className="search-box">
-            <Search size={20} />
-            <input
-              type="text"
-              placeholder={searchPlaceholder}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
+          {/* com páginas no servidor a busca só veria a página aberta: quem usa a tabela oferece a sua */}
+          {!onPageChange && (
+            <div className="search-box">
+              <Search size={20} />
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+          )}
           <div className="table-actions">
-            <button className="icon-btn-secondary" title="Filtros Avançados">
-              <Filter size={20} />
-            </button>
             {onExport && (
               <button className="icon-btn-secondary" title="Exportar para Excel" onClick={onExport}>
                 <Download size={20} />

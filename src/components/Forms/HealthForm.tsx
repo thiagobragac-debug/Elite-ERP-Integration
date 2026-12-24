@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
@@ -40,9 +42,11 @@ import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { lerTudo, fetchAllRows, lerPorIds } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
+import { erroDaDose } from '../../utils/dose';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface HealthFormProps {
   isOpen: boolean;
@@ -143,6 +147,36 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     setContaGerada({ sid: initialData.id, cp: String(data) });
     toast.success('Conta a pagar gerada no financeiro.');
   };
+  // FIN-06: a conta do serviço só se desfaz por aqui (o Financeiro recusa excluir título com origem).
+  const [contaDesfeita, setContaDesfeita] = useState<string | null>(null);
+  const temConta = !!contaPagarId && contaPagarId !== contaDesfeita;
+  const desfazerContaPagar = async () => {
+    if (!initialData?.id) {
+      return;
+    }
+    const ok = await confirm({
+      title: 'Desfazer a conta a pagar',
+      description:
+        'A conta a pagar deste serviço será cancelada no Financeiro. Depois você pode corrigir o valor e gerar outra.',
+      confirmText: 'Desfazer conta',
+      cancelText: 'Voltar',
+      variant: 'danger',
+    });
+    if (!ok) {
+      return;
+    }
+    setGerandoCp(true);
+    const { error } = await (supabase as any).rpc('sanidade_desfazer_conta_pagar', {
+      p_sanidade_id: initialData.id,
+    });
+    setGerandoCp(false);
+    if (error) {
+      toast.error(String(error.message).replace(/^[A-Z_]{5,}:\s*/, ''));
+      return;
+    }
+    setContaDesfeita(contaPagarId);
+    toast.success('Conta a pagar do serviço cancelada.');
+  };
   // Manejo já realizado: o estoque, o custo e a carência já foram lançados com este produto, dose e
   // alvo. Trocar qualquer um deles na edição desencontraria tudo (SAN-01) — o servidor também recusa.
   const travadoRealizado = !!initialData && initialData.status === 'REALIZADO';
@@ -230,15 +264,19 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
 
       // 3. Fetch Products from inventory
-      const { data: prodData } = await applyFarmFilter(
-        supabase
-          .from('produtos')
-          .select(
-            'id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias'
-          )
-          .eq('tenant_id', activeTenantId)
-          .eq('is_storable', true)
-          .is('deleted_at', null)
+      const { data: prodData } = await lerTudo<any>(
+        applyFarmFilter(
+          supabase
+            .from('produtos')
+            .select(
+              'id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias'
+            )
+            .eq('tenant_id', activeTenantId)
+            .eq('is_storable', true)
+            .is('deleted_at', null)
+            .order('nome')
+            .order('id')
+        )
       );
       if (prodData) {
         setAvailableProducts(prodData);
@@ -460,12 +498,15 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     enabled: !!activeTenantId && isOpen,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data } = await supabase
-        .from('parceiros')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .eq('status', 'ATIVO')
-        .order('nome');
+      const { data } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'ATIVO')
+          .order('nome')
+          .order('id')
+      );
       return (data as Array<{ id: string; nome: string }>) ?? [];
     },
   });
@@ -496,6 +537,22 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       setFormData((prev) => ({ ...prev, carencia_abate_dias: '', carencia_leite_dias: '' }));
     }
   }, [itensValidos]);
+  // SAN-01: manejo agendado para vários animais guarda quem foi escolhido; confirmar aplica exatamente neles.
+  const qtdSelecao =
+    initialData?.status === 'PENDENTE' && Array.isArray(initialData?.alvo_animais)
+      ? initialData.alvo_animais.length
+      : 0;
+  const { data: brincosSelecao = [] } = useQuery({
+    queryKey: ['sanidade_selecao_brincos', initialData?.id],
+    enabled: isOpen && qtdSelecao > 0,
+    queryFn: async () =>
+      (
+        await lerPorIds<any>(initialData.alvo_animais as string[], (bloco) =>
+          supabase.from('animais').select('id, brinco').in('id', bloco).order('id')
+        )
+      ).map((a) => String(a.brinco ?? '—')),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -516,11 +573,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       initialData &&
       formData.status === 'REALIZADO' &&
       formData.produto_id &&
-      !/[0-9]/.test(String(formData.dose || ''))
+      erroDaDose(formData.dose)
     ) {
-      showValidationAlert(
-        `⚠️ Informe a dose de "${formData.produto}" para confirmar: sem ela o sistema baixaria 1 unidade do estoque por animal.`
-      );
+      showValidationAlert(`⚠️ "${formData.produto}": ${erroDaDose(formData.dose)}`);
       setActiveEtapa('aplicacao');
       return;
     }
@@ -539,7 +594,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
     }
 
-    if (!formData.animal_id && !formData.lote_id) {
+    if (!formData.animal_id && !formData.lote_id && qtdSelecao === 0) {
       showValidationAlert('⚠️ Selecione o animal ou lote alvo no Contexto.');
       setActiveEtapa('contexto');
       return;
@@ -613,7 +668,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
             .map((x) => `• ${x.produto} em #${x.brinco}: ${x.motivo}`)
             .join('\n');
           const ok = await confirm({
-            title: `${e.total} animal(is) fora da faixa de aplicação`,
+            title: concordar(`${e.total} animal(is) fora da faixa de aplicação`),
             description: `${linhas}${Number(e.total) > 8 ? `\n… e mais ${Number(e.total) - 8}.` : ''}\n\nAplicar assim mesmo?`,
             confirmText: 'Aplicar assim mesmo',
             cancelText: 'Voltar e revisar',
@@ -622,7 +677,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           if (!ok) {
             return;
           }
-          observacoesExtra = `Aplicação confirmada fora da faixa do produto (${e.total} animal(is)).`;
+          observacoesExtra = concordar(
+            `Aplicação confirmada fora da faixa do produto (${e.total} animal(is)).`
+          );
         }
       }
     }
@@ -783,7 +840,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     { id: 'regras', label: '3. Carência & Alertas', icon: AlertCircle, color: '#10b981' },
   ];
 
-  const isContextoDone = !!formData.titulo.trim() && (!!formData.animal_id || !!formData.lote_id);
+  const isContextoDone =
+    !!formData.titulo.trim() && (!!formData.animal_id || !!formData.lote_id || qtdSelecao > 0);
   const isAplicacaoDone =
     initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
   const isRegrasDone = !!formData.status;
@@ -792,11 +850,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     <>
       <div className="tauze-field-group">
         <label className="tauze-label">Custo do serviço (R$, opcional)</label>
-        <input
+        <CampoMoeda
           className="tauze-input"
-          type="number"
           min="0"
-          step="0.01"
           placeholder="Honorário, exame de laboratório..."
           value={formData.custo_servico ?? ''}
           onChange={(e) => setFormData({ ...formData, custo_servico: e.target.value })}
@@ -820,10 +876,20 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
       {initialData?.id && Number(formData.custo_servico) > 0 && (
         <div className="tauze-field-group">
-          {contaPagarId ? (
-            <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
-              ✅ Conta a pagar já gerada para este serviço
-            </span>
+          {temConta ? (
+            <>
+              <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
+                ✅ Conta a pagar já gerada para este serviço
+              </span>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                disabled={gerandoCp}
+                onClick={desfazerContaPagar}
+              >
+                {gerandoCp ? 'Desfazendo...' : 'Desfazer conta a pagar'}
+              </button>
+            </>
           ) : (
             <>
               <label className="tauze-label">Gerar conta a pagar — vencimento</label>
@@ -835,7 +901,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
               />
               <button
                 type="button"
-                className="tauze-btn-secondary"
+                className="glass-btn secondary"
                 disabled={gerandoCp || !vencimentoCp}
                 onClick={gerarContaPagar}
               >
@@ -1071,6 +1137,32 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
               {!initialData && formData.tipo === 'medicamento' && formData.animal_id && (
                 <CasoClinicoBloco animalId={formData.animal_id} value={caso} onChange={setCaso} />
+              )}
+
+              {qtdSelecao > 0 && !formData.animal_id && !formData.lote_id && (
+                <div
+                  role="status"
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    border: '1px solid hsl(var(--border))',
+                    fontSize: '13px',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <strong>
+                    {qtdSelecao} {qtdSelecao === 1 ? 'animal escolhido' : 'animais escolhidos'} no
+                    agendamento
+                  </strong>
+                  {brincosSelecao.length > 0 && (
+                    <>
+                      : {brincosSelecao.slice(0, 12).join(', ')}
+                      {brincosSelecao.length > 12 ? '…' : ''}
+                    </>
+                  )}
+                  . Ao marcar como Realizado, a aplicação vale só para eles. Para mudar, escolha um
+                  animal ou um lote abaixo.
+                </div>
               )}
 
               <div className="tauze-input-grid grid-col-2">
@@ -1657,7 +1749,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                             fontWeight: 800,
                           }}
                         >
-                          {`R$${Number(availableProducts.find((p) => p.id === formData.produto_id)?.custo_medio || 0).toFixed(2)}/un`}
+                          {`R$${decimal(availableProducts.find((p) => p.id === formData.produto_id)?.custo_medio || 0)}/un`}
                         </div>
                       )}
                       {showProductDropdown && !travadoRealizado && (
@@ -1755,7 +1847,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                                       marginLeft: '8px',
                                     }}
                                   >
-                                    {`R$${Number(p.custo_medio || 0).toFixed(2)}/un`}
+                                    {`R$${decimal(p.custo_medio || 0, 2)}/un`}
                                   </div>
                                 </div>
                               ))
@@ -1851,12 +1943,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <label className="tauze-label">
                       <Activity size={14} /> Temperatura retal do animal (°C)
                     </label>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
                       min="35"
                       max="43"
-                      step="0.1"
                       placeholder="Ex: 38,5 (35 a 43)"
                       value={formData.temperatura_aplicacao}
                       onChange={(e) =>
@@ -1882,10 +1972,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       ⚠️{' '}
                       {pesoDefasado.qtd === 1
                         ? '1 animal está'
-                        : `${pesoDefasado.qtd} animais estão`}{' '}
+                        : quantos(pesoDefasado.qtd, 'animal está', 'animais estão')}{' '}
                       sem pesagem há mais de {LIMITE_DIAS_PESAGEM} dias (a mais antiga:{' '}
                       {Number.isFinite(pesoDefasado.diasMax)
-                        ? `${pesoDefasado.diasMax} dias`
+                        ? quantos(pesoDefasado.diasMax, 'dia', 'dias')
                         : 'nunca pesado'}
                       ). A dose por kg usa o último peso registrado e pode ficar abaixo do real:
                       pese antes ou confira a dose.
@@ -1913,9 +2003,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <label className="tauze-label">
                       <BellRing size={14} /> Reforço Agendado (Dias)
                     </label>
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
                       placeholder="Ex: 21 (Opcional)"
                       value={formData.reforco_dias}
                       onChange={(e) => setFormData({ ...formData, reforco_dias: e.target.value })}
@@ -1929,9 +2019,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <label className="tauze-label">
                         <AlertCircle size={14} /> Carência Abate (Dias)
                       </label>
-                      <input
+                      <CampoNumero
+                        casas={0}
                         className="tauze-input"
-                        type="number"
                         placeholder="Ex: 30"
                         value={formData.carencia_abate_dias}
                         onChange={(e) =>
@@ -1960,9 +2050,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <label className="tauze-label">
                         <AlertCircle size={14} /> Carência Leite (Dias)
                       </label>
-                      <input
+                      <CampoNumero
+                        casas={0}
                         className="tauze-input"
-                        type="number"
                         placeholder="Ex: 5"
                         value={formData.carencia_leite_dias}
                         onChange={(e) =>
@@ -2106,7 +2196,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         marginBottom: '4px',
                       }}
                     >
-                      <ShieldAlert size={18} /> BLOQUEIO PARA ABATE
+                      <ShieldAlert size={18} /> Bloqueio para abate
                     </div>
                     <div
                       style={{
@@ -2192,7 +2282,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         marginBottom: '4px',
                       }}
                     >
-                      <Calendar size={18} /> REFORÇO VACINAL AGENDADO
+                      <Calendar size={18} /> Reforço vacinal agendado
                     </div>
                     <div
                       style={{

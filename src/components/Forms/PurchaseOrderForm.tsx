@@ -1,3 +1,5 @@
+import { lerTudo } from '../../utils/supabasePaging';
+import { quantos } from '../../lib/concordar';
 import toast from 'react-hot-toast';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -26,6 +28,7 @@ import { DateInput } from '../../components/Form/DateInput';
 import { normalizarPropostas, brl } from '../../pages/Purchasing/utils/cotacao';
 import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 import { exigeJustificativaSemCotacao } from '../../pages/Purchasing/utils/devolucao';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 const todayLocalISO = () => hojeBrasilia();
 
@@ -97,16 +100,20 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   const fetchSuppliers = async () => {
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .eq('status', 'ATIVO')
-      .order('nome');
+    const { data } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .eq('status', 'ATIVO')
+        .order('nome')
+        .order('id')
+    );
     if (data) {
       setSuppliers(data);
     }
@@ -239,7 +246,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     );
     if (doGrupo.length > 1) {
       toast.success(
-        `${doGrupo.length} itens do grupo com este fornecedor. Os demais vencedores geram outro pedido.`
+        `${quantos(doGrupo.length, 'item', 'itens')} do grupo com este fornecedor. Os demais vencedores geram outro pedido.`
       );
     }
   };
@@ -668,7 +675,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                       fontSize: '11px',
                       color: 'hsl(var(--text-muted))',
                       fontWeight: 800,
-                      textTransform: 'uppercase',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -692,10 +698,8 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                   <label className="tauze-label" style={{ fontSize: '11px' }}>
                     <Truck size={12} /> Valor do Frete (R$)
                   </label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.freight_value}
                     onChange={(e) => setFormData({ ...formData, freight_value: e.target.value })}
@@ -706,10 +710,8 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                   <label className="tauze-label" style={{ fontSize: '11px' }}>
                     <TrendingDown size={12} /> Desconto Global (R$)
                   </label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={formData.discount}
                     onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
@@ -739,7 +741,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                   letterSpacing: '0.05em',
                 }}
               >
-                TOTAL DO PEDIDO
+                Total do pedido
               </span>
               <span
                 style={{
@@ -806,9 +808,9 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
               <label className="tauze-label">
                 <Hash size={14} /> N° de Parcelas
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min="1"
                 max="48"
                 value={formData.installments}
@@ -887,7 +889,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                   fontWeight: '800',
                   color: 'hsl(var(--text-muted))',
                   marginBottom: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 Cronograma de Pagamento
@@ -937,8 +938,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                       >
                         R$
                       </span>
-                      <input
-                        type="number"
+                      <CampoNumero
                         className="tauze-input"
                         style={{
                           height: '32px',

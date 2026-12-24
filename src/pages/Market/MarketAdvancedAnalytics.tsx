@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { razaoSeries, posicaoNaFaixa } from '../../lib/casarSeries';
@@ -187,11 +188,11 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = data.map((item) => ({
       Data: item.displayDate,
-      Valor_Principal: item.value.toFixed(3),
-      MMA7: item.mma7 ? item.mma7.toFixed(3) : '',
-      MMA30: item.mma30 ? item.mma30.toFixed(3) : '',
-      Banda_Superior: item.bbUpper ? item.bbUpper.toFixed(3) : '',
-      Banda_Inferior: item.bbLower ? item.bbLower.toFixed(3) : '',
+      Valor_Principal: Number(item.value.toFixed(3)),
+      MMA7: item.mma7 ? Number(item.mma7.toFixed(3)) : '',
+      MMA30: item.mma30 ? Number(item.mma30.toFixed(3)) : '',
+      Banda_Superior: item.bbUpper ? Number(item.bbUpper.toFixed(3)) : '',
+      Banda_Inferior: item.bbLower ? Number(item.bbLower.toFixed(3)) : '',
       Fonte: fonte.coletaAtiva ? fonte.rotulo : 'Preços lançados pela equipe',
     }));
     const filename = `analise_avancada_${indicator}`;
@@ -240,7 +241,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       progress: posicaoNaFaixa(currentValue, minValue, maxValue),
       change:
         periodChange !== null
-          ? `${periodChange >= 0 ? '+' : ''}${periodChange.toFixed(1)}% no período`
+          ? `${periodChange >= 0 ? '+' : ''}${decimal(periodChange, 1)}% no período`
           : 'Carregando...',
       trend: periodChange !== null ? (periodChange >= 0 ? 'up' : 'down') : undefined,
       sparkline: sparkFromData(),
@@ -268,7 +269,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     },
     {
       label: 'Volatilidade anual',
-      value: volatility !== null ? `${volatility.toFixed(1)}%` : '—',
+      value: volatility !== null ? `${decimal(volatility, 1)}%` : '—',
       icon: Activity,
       color: '#f59e0b',
       progress: volatility !== null ? Math.min(volatility * 2.5, 100) : 0,
@@ -369,8 +370,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Indicador
@@ -397,8 +396,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Filtro Rápido (Ano)
@@ -432,8 +429,6 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
               }}
             >
               Período Customizado (De / Até)

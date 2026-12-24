@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React from 'react';
 import {
   TrendingDown,
@@ -11,7 +12,6 @@ import {
   Target,
   Activity,
   Plus,
-  Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -51,6 +51,7 @@ export const PurchasingDashboard: React.FC = () => {
         fetchAllRows<any>((from, to) =>
           applyFarmFilter(supabase.from(nome).select(colunas).eq('tenant_id', activeTenantId))
             .order('created_at', { ascending: false })
+            .order('id')
             .range(from, to)
         );
 
@@ -71,6 +72,7 @@ export const PurchasingDashboard: React.FC = () => {
             .select('nota_entrada_id')
             .eq('tenant_id', activeTenantId)
             .not('nota_entrada_id', 'is', null)
+            .order('id')
             .range(from, to)
         ),
         fetchAllRows<any>((from, to) =>
@@ -80,6 +82,7 @@ export const PurchasingDashboard: React.FC = () => {
             .eq('tenant_id', activeTenantId)
             .eq('reference_table', 'pedidos_compra')
             .not('approved_at', 'is', null)
+            .order('id')
             .range(from, to)
         ),
       ]);
@@ -131,7 +134,7 @@ export const PurchasingDashboard: React.FC = () => {
         {
           label: 'Agilidade de Fluxo',
           value:
-            sla === null ? '---' : sla < 48 ? `${sla.toFixed(0)} h` : `${(sla / 24).toFixed(1)} d`,
+            sla === null ? '---' : sla < 48 ? `${sla.toFixed(0)} h` : `${decimal(sla / 24, 1)} d`,
           icon: Clock,
           color: '#f59e0b',
           progress: 0,
@@ -250,13 +253,9 @@ export const PurchasingDashboard: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary">
-            <Zap size={18} />
-            IA COPILOT
-          </button>
           <button className="primary-btn">
             <Plus size={18} />
-            NOVA REQUISIÇÃO
+            Nova requisição
           </button>
         </div>
       </header>
@@ -423,7 +422,7 @@ export const PurchasingDashboard: React.FC = () => {
                 <div key={idx} className="bar-item">
                   <div className="bar-header">
                     <span className="name">{sup.name}</span>
-                    <span className="val">R$ {(sup.value / 1000).toFixed(1)}k</span>
+                    <span className="val">R$ {decimal(sup.value / 1000, 1)}k</span>
                   </div>
                   <div className="bar-track">
                     <motion.div
@@ -436,18 +435,6 @@ export const PurchasingDashboard: React.FC = () => {
                   </div>
                 </div>
               ))}
-            </div>
-          </section>
-
-          <section className="hub-section copilot-section mt-6">
-            <div className="copilot-icon-bg">
-              <Zap size={60} />
-            </div>
-            <h3>Insights do Copilot</h3>
-            <div className="insight-list">
-              <div className="insight-item text-center text-slate-400 font-bold py-4 text-xs">
-                Nenhum insight disponível no momento
-              </div>
             </div>
           </section>
 
@@ -473,14 +460,14 @@ export const PurchasingDashboard: React.FC = () => {
         .section-header h3 { font-size: 16px; font-weight: 800; color: hsl(var(--text-main)); }
         .funnel-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 24px; }
         .summary-card { display: flex; flex-direction: column; align-items: center; padding: 12px; background: hsl(var(--bg-main) / 0.3); border-radius: 16px; border: 1px solid hsl(var(--border)); }
-        .summary-card .label { font-size: 10px; font-weight: 800; color: hsl(var(--text-muted)); text-transform: uppercase; margin-bottom: 4px; }
+        .summary-card .label { font-size: 10px; font-weight: 800; color: hsl(var(--text-muted));margin-bottom: 4px; }
         .summary-card .value { font-size: 18px; font-weight: 900; color: hsl(var(--text-main)); }
         .tauze-data-table { width: 100%; border-collapse: collapse; }
-        .tauze-data-table th { text-align: left; font-size: 10px; font-weight: 800; color: hsl(var(--text-muted)); text-transform: uppercase; padding: 12px 0; border-bottom: 1px solid hsl(var(--border)); }
+        .tauze-data-table th { text-align: left; font-size: 10px; font-weight: 800; color: hsl(var(--text-muted));padding: 12px 0; border-bottom: 1px solid hsl(var(--border)); }
         .tauze-data-table td { padding: 16px 0; border-bottom: 1px solid hsl(var(--bg-main)); }
         .item-info { display: flex; flex-direction: column; }
         .item-name { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
-        .item-sub { font-size: 10px; font-weight: 700; color: hsl(var(--text-muted)); text-transform: uppercase; }
+        .item-sub { font-size: 10px; font-weight: 700; color: hsl(var(--text-muted));}
         .item-price { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
         .status-tag { font-size: 9px; font-weight: 900; padding: 4px 8px; border-radius: 6px; text-transform: uppercase; }
         .status-tag.warning { background: #f59e0b15; color: #f59e0b; }
@@ -494,16 +481,10 @@ export const PurchasingDashboard: React.FC = () => {
         .bar-header { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: hsl(var(--text-main)); }
         .bar-track { height: 6px; background: hsl(var(--border)); border-radius: 3px; overflow: hidden; }
         .bar-fill { height: 100%; border-radius: 3px; }
-        .copilot-section { background: #6366f108; border-color: #6366f120; position: relative; overflow: hidden; }
-        .copilot-icon-bg { position: absolute; top: -20px; right: -20px; opacity: 0.05; color: #6366f1; }
-        .copilot-section h3 { color: #6366f1; margin-bottom: 16px; }
-        .insight-list { display: flex; flex-direction: column; gap: 12px; }
-        .insight-item { background: hsl(var(--bg-card)); padding: 12px; border-radius: 16px; border: 1px solid #6366f115; }
-        .insight-item p { font-size: 11px; font-weight: 600; color: #4338ca; line-height: 1.5; }
         .quick-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
         .action-card { background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; transition: 0.2s; }
         .action-card:hover { background: hsl(var(--bg-main) / 0.5); border-color: #6366f1; color: #6366f1; }
-        .action-card span { font-size: 10px; font-weight: 800; text-transform: uppercase; }
+        .action-card span { font-size: 10px; font-weight: 800;}
         .mt-6 { margin-top: 24px; }
         .text-right { text-align: right; }
         @media (max-width: 1100px) { .purchasing-hub-grid { grid-template-columns: 1fr; } }

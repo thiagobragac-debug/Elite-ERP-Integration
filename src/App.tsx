@@ -5,17 +5,20 @@ import {
   Route,
   Navigate,
   Outlet,
+  useLocation,
   useNavigate,
 } from 'react-router-dom';
+import { anotarUsuario, esquecerDestino, guardarDestino, lerDestino } from './lib/destinoAposLogin';
 import { Toaster } from 'react-hot-toast';
 import { useMetaDaRotaPublica } from './hooks/useMetaDaRotaPublica';
 
 // Contexts
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { TenantProvider } from './contexts/TenantContext';
+import { TenantProvider, useTenantCore } from './contexts/TenantContext';
+import { usePermissions } from './hooks/usePermissions';
+import { ehPerfilDeCampo } from './utils/menuAcesso';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { CepeaProvider } from './contexts/CepeaContext';
-import { OfflineSyncProvider } from './contexts/OfflineSyncContext';
 import { OfflineJobsProvider } from './contexts/OfflineJobsContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
 import { SystemSettingsProvider } from './contexts/SystemSettingsContext';
@@ -24,6 +27,7 @@ import { ScaleProvider } from './contexts/ScaleContext';
 // Feedback
 import { ErrorBoundary } from './components/Feedback/ErrorBoundary';
 import { LoadingSkeleton } from './components/Feedback/LoadingSkeleton';
+import { TelaDeEspera } from './components/Feedback/TelaDeEspera';
 
 // Guards
 import { MFAGuard } from './components/Guards/MFAGuard';
@@ -37,6 +41,7 @@ import { CommandPalette } from './components/Navigation/CommandPalette';
 
 // Hooks & Utils
 import { useSuperAdmin } from './hooks/useSuperAdmin';
+import { initPwaUpdate } from './lib/pwaUpdate';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
@@ -57,8 +62,10 @@ import { EscolherOrganizacao } from './pages/Auth/EscolherOrganizacao';
 import { NaoEncontrada } from './pages/NaoEncontrada/NaoEncontrada';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
-const LandingPage = React.lazy(() =>
-  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+const Inicio = React.lazy(() =>
+  Promise.all([import('./pages/Inicio/Inicio'), import('./pages/Inicio/dados')]).then(([m, d]) => ({
+    default: () => <m.Inicio inicial={d.dadosDoBuild()} />,
+  }))
 );
 const TermosDeUso = React.lazy(() =>
   import('./pages/Legal/TermosDeUso').then((m) => ({ default: m.TermosDeUso }))
@@ -93,101 +100,63 @@ const ExecutiveDashboard = React.lazy(() =>
 
 // ── Root Index ────────────────────────────────────────────────────────────────
 
+/** Sem sessão: guarda a página pedida e leva ao login (RootIndex volta a ela). */
+function IrParaLogin() {
+  const { pathname, search, hash } = useLocation();
+  React.useEffect(() => {
+    guardarDestino(pathname + search + hash);
+  }, [pathname, search, hash]);
+  return <Navigate to="/login" replace />;
+}
+
 function RootIndex() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { isSuperAdmin, loading } = useSuperAdmin();
+  const { loading: lendoConta } = useTenantCore();
+  const { can } = usePermissions();
+  const uid = user?.id;
+  // lido uma vez ao entrar: depois de apagado, uma nova renderização não pode mandar para o painel
+  const [destino] = React.useState(() => (uid ? lerDestino(uid) : null));
+  React.useEffect(() => {
+    if (uid) {
+      esquecerDestino();
+    }
+  }, [uid]);
 
   if (!isAuthenticated) {
     return (
-      <React.Suspense
-        fallback={
-          <LoadingSkeleton
-            variant="card"
-            fullScreen={true}
-            message="Carregando página inicial..."
-          />
-        }
-      >
-        <LandingPage />
+      <React.Suspense fallback={<TelaDeEspera />}>
+        <Inicio />
       </React.Suspense>
     );
   }
 
-  if (loading) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          height: '100vh',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#080d14',
-        }}
-      >
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            border: '3px solid rgba(0,184,101,0.2)',
-            borderTopColor: '#00b865',
-            borderRadius: '50%',
-            animation: 'spin 1s linear infinite',
-          }}
-        />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+  if (loading || lendoConta) {
+    return <TelaDeEspera />;
   }
 
+  if (destino) {
+    return <Navigate to={destino} replace />;
+  }
   if (isSuperAdmin) {
     return <Navigate to="/select-role" replace />;
   }
-  return <Navigate to="/painel" replace />;
+  return <Navigate to={ehPerfilDeCampo(can) ? '/bovinocultura/campo' : '/painel'} replace />;
 }
 
 // ── AppContent ────────────────────────────────────────────────────────────────
 
 function AppContent() {
-  const { loading } = useAuth();
+  const { loading, isAuthenticated } = useAuth();
+  // o sistema só é guardado no aparelho (uso sem internet) de quem entra, não de quem visita o site
+  React.useEffect(() => {
+    if (isAuthenticated) {
+      void initPwaUpdate();
+    }
+  }, [isAuthenticated]);
 
   if (loading) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          height: '100vh',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#0f172a',
-          flexDirection: 'column',
-          gap: '24px',
-          color: '#6366f1',
-        }}
-      >
-        <div
-          style={{
-            width: '40px',
-            height: '40px',
-            border: '4px solid #1e293b',
-            borderTopColor: '#6366f1',
-            borderRadius: '50%',
-            animation: 'spin 1s linear infinite',
-          }}
-        />
-        <span
-          style={{
-            fontSize: '13px',
-            fontWeight: 800,
-            color: '#94a3b8',
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-          }}
-        >
-          Sincronizando Sessão Segura...
-        </span>
-        <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+    return <TelaDeEspera />;
   }
 
   return (
@@ -200,7 +169,13 @@ function AppContent() {
 // ── AppRoutes (inside Router — can use useNavigate) ───────────────────────────
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const uid = user?.id;
+  React.useEffect(() => {
+    if (uid) {
+      anotarUsuario(uid);
+    }
+  }, [uid]);
   useMetaDaRotaPublica(!isAuthenticated);
   const { toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -387,7 +362,7 @@ function AppRoutes() {
                   </SuperAdminGuard>
                 </MFAGuard>
               ) : (
-                <Navigate to="/login" replace />
+                <IrParaLogin />
               )
             }
           />
@@ -413,7 +388,7 @@ function AppRoutes() {
           >
             <Route index element={<RootIndex />} />
 
-            <Route element={isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />}>
+            <Route element={isAuthenticated ? <Outlet /> : <IrParaLogin />}>
               {/* Domain route modules */}
               {adminRoutes}
               {aprovacoesRoute}
@@ -478,53 +453,52 @@ import { createPortal } from 'react-dom';
 export function App() {
   return (
     <ThemeProvider>
-      <OfflineSyncProvider>
-        <AuthProvider>
-          <OfflineJobsProvider>
-            <TenantProvider>
-              <CepeaProvider>
-                <ConfirmProvider>
-                  <ScaleProvider>
-                    <SystemSettingsProvider>
-                      <ErrorBoundary>
-                        {createPortal(
-                          <Toaster
-                            position="bottom-left"
-                            containerStyle={{ zIndex: 2147483647, left: 20, bottom: 20 }}
-                            toastOptions={{
-                              duration: 4000,
-                              style: {
-                                background: '#ffffff',
-                                color: '#0f172a',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: '8px',
-                                fontSize: '14px',
-                                fontWeight: 600,
-                                boxShadow:
-                                  '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2)',
-                              },
-                              success: {
-                                iconTheme: { primary: '#10b981', secondary: 'white' },
-                                style: { borderLeft: '4px solid #10b981' },
-                              },
-                              error: {
-                                iconTheme: { primary: '#ef4444', secondary: 'white' },
-                                style: { borderLeft: '4px solid #ef4444' },
-                              },
-                            }}
-                          />,
-                          document.body
-                        )}
-                        <AppContent />
-                      </ErrorBoundary>
-                    </SystemSettingsProvider>
-                  </ScaleProvider>
-                </ConfirmProvider>
-              </CepeaProvider>
-            </TenantProvider>
-          </OfflineJobsProvider>
-        </AuthProvider>
-      </OfflineSyncProvider>
+      <AuthProvider>
+        <OfflineJobsProvider>
+          <TenantProvider>
+            <CepeaProvider>
+              <ConfirmProvider>
+                <ScaleProvider>
+                  <SystemSettingsProvider>
+                    <ErrorBoundary>
+                      {createPortal(
+                        <Toaster
+                          position="bottom-left"
+                          containerClassName="avisos-do-sistema"
+                          containerStyle={{ zIndex: 2147483647, left: 20, bottom: 20 }}
+                          toastOptions={{
+                            duration: 4000,
+                            style: {
+                              background: '#ffffff',
+                              color: '#0f172a',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '8px',
+                              fontSize: '14px',
+                              fontWeight: 600,
+                              boxShadow:
+                                '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2)',
+                            },
+                            success: {
+                              iconTheme: { primary: '#10b981', secondary: 'white' },
+                              style: { borderLeft: '4px solid #10b981' },
+                            },
+                            error: {
+                              iconTheme: { primary: '#ef4444', secondary: 'white' },
+                              style: { borderLeft: '4px solid #ef4444' },
+                            },
+                          }}
+                        />,
+                        document.body
+                      )}
+                      <AppContent />
+                    </ErrorBoundary>
+                  </SystemSettingsProvider>
+                </ScaleProvider>
+              </ConfirmProvider>
+            </CepeaProvider>
+          </TenantProvider>
+        </OfflineJobsProvider>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

@@ -174,7 +174,7 @@ export const LeitorCodigoBarras: React.FC<LeitorCodigoBarrasProps> = ({
     <>
       <button
         type="button"
-        className="btn-secondary"
+        className="glass-btn secondary"
         onClick={() => setAberto(true)}
         disabled={disabled}
         title={title}
@@ -305,7 +305,7 @@ export const LeitorCodigoBarras: React.FC<LeitorCodigoBarrasProps> = ({
                 />
                 <button
                   type="submit"
-                  className="btn-primary"
+                  className="primary-btn"
                   disabled={!normalizarCodigo(digitado)}
                 >
                   Buscar

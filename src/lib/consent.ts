@@ -7,11 +7,18 @@ export const CONSENT_EVENT = 'tauze:consentimento';
 /** Pede para reabrir o aviso (link "Preferências de cookies"). */
 export const ABRIR_COOKIES_EVENT = 'tauze:abrir-cookies';
 
-/** Há algum rastreador configurado (GA, Pixel ou PostHog)? Se sim, o aviso aparece. */
+/** Há algum rastreador configurado (GA, Pixel, chat do site ou PostHog)? Se sim, o aviso aparece. */
 export const temRastreador = (s: {
   landing_analytics_id?: string | null;
   landing_pixel_id?: string | null;
-}): boolean => !!(s.landing_analytics_id || s.landing_pixel_id || import.meta.env.VITE_POSTHOG_KEY);
+  landing_chat_script?: string | null;
+}): boolean =>
+  !!(
+    s.landing_analytics_id ||
+    s.landing_pixel_id ||
+    s.landing_chat_script ||
+    import.meta.env.VITE_POSTHOG_KEY
+  );
 
 export const lerConsentimento = (): ConsentValue => {
   try {

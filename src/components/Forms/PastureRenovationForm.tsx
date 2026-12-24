@@ -1,6 +1,6 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect, useMemo } from 'react';
 import { confirmar } from '../../lib/dialogos';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import {
   Sprout,
   Calendar,
@@ -26,6 +26,7 @@ import { ConsumptionCart } from './ConsumptionCart';
 import toast from 'react-hot-toast';
 import { ANIMAL_STATUS_ATIVO } from '../../constants/livestock';
 import { hojeBrasilia } from '../../utils/date';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface PastureRenovationFormProps {
   isOpen: boolean;
@@ -63,14 +64,14 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   const desfazerEtapa = async (etapa: any) => {
     if (
       !(await confirmar(
-        `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque e o custo da reforma é recalculado.`
+        `Desfazer a etapa "${etapa.tipo_etapa}"? Os insumos baixados voltam ao estoque, a conta a pagar do serviço em aberto é cancelada e o custo da reforma é recalculado.`
       ))
     ) {
       return;
     }
     setDesfazendoId(etapa.id);
     try {
-      const { error } = await supabase.rpc('desfazer_etapa_reforma_pasto', {
+      const { data, error } = await supabase.rpc('desfazer_etapa_reforma_pasto', {
         p_etapa_id: etapa.id,
         p_tenant_id: activeTenantId,
       });
@@ -78,16 +79,22 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         throw error;
       }
       setEtapasSalvas((prev) => prev.filter((e) => e.id !== etapa.id));
-      toast.success('Etapa desfeita e insumos devolvidos ao estoque.');
+      toast.success(
+        (data as any)?.conta_cancelada
+          ? 'Etapa desfeita: insumos devolvidos ao estoque e conta a pagar do serviço cancelada.'
+          : 'Etapa desfeita e insumos devolvidos ao estoque.'
+      );
     } catch (err: any) {
-      toast.error(`Não foi possível desfazer a etapa: ${err.message}`);
+      toast.error(
+        `Não foi possível desfazer a etapa: ${String(err.message).replace(/^SERVICO_PAGO:\s*/, '')}`
+      );
     } finally {
       setDesfazendoId(null);
     }
   };
 
   // Master Reforma State
-  const [reforma, setReforma] = usePersistentState('PastureRenovationForm_reforma', {
+  const [reforma, setReforma] = useState({
     id: '', // vazio = reforma nova; preenchido = continua a reforma em andamento
     objetivo: 'Reforma Total',
     data_inicio: hojeIso(),
@@ -123,6 +130,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
 
   useEffect(() => {
     if (initialData) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega a reforma ao abrir a edição
       setReforma({
         id: initialData.id || '',
         objetivo: initialData.objetivo || 'Reforma Total',
@@ -138,7 +146,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
 
       setEtapasSalvas(initialData.etapas || []);
       // Ao trocar de pasto, insumos/horas da etapa anterior não podem vazar para a nova.
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- idem: zera a etapa em edição ao trocar de pasto
+
       setItems([]);
       setEtapaData({
         data_registro: hojeIso(),
@@ -226,14 +234,15 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
     if (!isOpen || !activeTenantId) {
       return;
     }
-    supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .order('nome')
-      .limit(500)
-      .then(({ data }) => setFornecedores((data ?? []) as { id: string; nome: string }[]));
+    lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .order('nome')
+        .order('id')
+    ).then(({ data }) => setFornecedores((data ?? []) as { id: string; nome: string }[]));
   }, [isOpen, activeTenantId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -344,7 +353,6 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 fontSize: '11px',
                 fontWeight: 700,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -373,7 +381,6 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
               fontSize: '11px',
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
               marginBottom: '12px',
             }}
           >
@@ -616,10 +623,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group">
                   <label className="tauze-label">V% (Saturação Base)</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 45.5"
                     value={reforma.analise_v_percent}
                     onChange={(e) => setReforma({ ...reforma, analise_v_percent: e.target.value })}
@@ -627,10 +632,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Fósforo (mg/dm³)</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 5.2"
                     value={reforma.analise_p_mgdm3}
                     onChange={(e) => setReforma({ ...reforma, analise_p_mgdm3: e.target.value })}
@@ -638,10 +641,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Cálcio (cmol/dm³)</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 2.1"
                     value={reforma.analise_ca_cmolc}
                     onChange={(e) => setReforma({ ...reforma, analise_ca_cmolc: e.target.value })}
@@ -737,10 +738,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Horas Trabalhadas</label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.5"
                     placeholder="Ex: 4.5"
                     value={etapaData.horas_trabalhadas}
                     onChange={(e) =>
@@ -751,10 +750,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Custo por hora (R$)</label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     min="0"
                     placeholder="Ex: 122,00"
                     value={etapaData.custo_hora === '0' ? '' : etapaData.custo_hora}
@@ -799,11 +796,9 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
             <div className="tauze-input-grid grid-col-3">
               <div className="tauze-field-group">
                 <label className="tauze-label">Valor (R$)</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.01"
                   value={etapaData.servico_terceiros}
                   onChange={(e) =>
                     setEtapaData({ ...etapaData, servico_terceiros: e.target.value })

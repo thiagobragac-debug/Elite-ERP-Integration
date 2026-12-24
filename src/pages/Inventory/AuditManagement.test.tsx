@@ -92,7 +92,7 @@ describe('AuditManagement', () => {
   it('renders headers and new inventory button', () => {
     renderComponent();
     expect(screen.getAllByText('Inventário & Auditoria').length).toBeGreaterThan(0);
-    expect(screen.getByText('NOVO INVENTÁRIO')).toBeInTheDocument();
+    expect(screen.getByText('Novo inventário')).toBeInTheDocument();
   });
 
   it('renders stats correctly', () => {
@@ -101,7 +101,7 @@ describe('AuditManagement', () => {
     expect(screen.getAllByText('1').length).toBeGreaterThan(0);
 
     // Só inventário CONCLUÍDO tem acuracidade; o em andamento (88) fica fora da média.
-    expect(screen.getByText('99.0%')).toBeInTheDocument();
+    expect(screen.getByText('99,0%')).toBeInTheDocument();
   });
 
   it('renders audit list in table', () => {

@@ -17,8 +17,12 @@ vi.mock('../../contexts/TenantContext', () => ({
 vi.mock('../../lib/supabase', () => {
   const chain = (table: string) => {
     const result = () => {
-      if (table === 'produtos') return { data: mock.produtos };
-      if (table === 'produto_fornecedor_de_para') return { data: mock.deParaRow };
+      if (table === 'produtos') {
+        return { data: mock.produtos };
+      }
+      if (table === 'produto_fornecedor_de_para') {
+        return { data: mock.deParaRow };
+      }
       return { data: [] };
     };
     const q: any = {
@@ -27,6 +31,7 @@ vi.mock('../../lib/supabase', () => {
       in: () => q,
       is: () => q,
       order: () => q,
+      range: () => Promise.resolve(result()),
       maybeSingle: () => Promise.resolve({ data: mock.deParaRow }),
       then: (resolve: any) => resolve(result()),
     };

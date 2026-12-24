@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -38,6 +40,7 @@ import { PastureForm } from '../../components/Forms/PastureForm';
 import { PastureManejoForm } from '../../components/Forms/PastureManejoForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { EstornarManejoModal } from './components/EstornarManejoModal';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { PastureRenovationForm } from '../../components/Forms/PastureRenovationForm';
 import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
@@ -60,9 +63,11 @@ import {
 import { usePermissions } from '../../hooks/usePermissions';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
+import { numeroDoTexto } from '../../utils/numeroDoTexto';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
 const PASTURES_PAGE_SIZE = 12;
+const emBR = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 // ─── Helper: display unificado de status (usa enum — sem strings hardcoded) ───
 function getPastureDisplay(
@@ -310,7 +315,7 @@ const PastureManagement: React.FC = () => {
         m.altura_cm
           ? `${Number(m.altura_cm)} cm${m.momento && m.momento !== 'ROTINA' ? ` (${m.momento === 'ENTRADA' ? 'entrada' : 'saída'})` : ''}`
           : '',
-        m.quantidade ? `${Number(m.quantidade)} ${m.unidade || ''}`.trim() : '',
+        m.quantidade ? `${quantia(m.quantidade)} ${m.unidade || ''}`.trim() : '',
         Number(m.custo_total) > 0
           ? `custo ${Number(m.custo_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
           : '',
@@ -357,7 +362,7 @@ const PastureManagement: React.FC = () => {
 
       if (item.action === 'INSERT' && item.entity === 'pastos') {
         title = 'Pasto Cadastrado';
-        subtitle = `Área inicial: ${item.new_data?.area || 0} ha | Capim: ${item.new_data?.tipo_capim || 'N/A'}`;
+        subtitle = `Área inicial: ${quantia(item.new_data?.area)} ha | Capim: ${item.new_data?.tipo_capim || 'N/A'}`;
         value = 'CADASTRADO';
         status = 'success';
       } else if (item.action === 'MANEJO' || item.description?.includes('Manejo')) {
@@ -470,7 +475,7 @@ const PastureManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'pastos');
       refresh();
       toast.success('✅ Pasto excluído. O histórico foi mantido.');
     },
@@ -501,12 +506,12 @@ const PastureManagement: React.FC = () => {
       return;
     }
 
-    const areaNum = parseFloat((pasture.area || '').toString().replace(/[^\d.-]/g, ''));
+    const areaNum = numeroDoTexto(pasture.area);
     const area = isNaN(areaNum) ? 0 : areaNum;
 
     const isConfirmed = await confirm({
       title: `Excluir "${pasture.nome}"?`,
-      description: `O pasto "${pasture.nome}" (${area} ha | ${pasture.tipo_capim || 'capim não informado'}) deixará de aparecer nas listas e nos cálculos. O histórico de movimentações e manejos é mantido para auditoria.`,
+      description: `O pasto "${pasture.nome}" (${quantia(area)} ha | ${pasture.tipo_capim || 'capim não informado'}) deixará de aparecer nas listas e nos cálculos. O histórico de movimentações e manejos é mantido para auditoria.`,
       confirmText: 'Excluir pasto',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -542,7 +547,9 @@ const PastureManagement: React.FC = () => {
             .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
           if (count && count > 0) {
             throw new Error(
-              `Há ${count} animal(is) neste pasto. Remaneje-os antes de mudar a fazenda do pasto.`
+              concordar(
+                `Há ${count} animal(is) neste pasto. Remaneje-os antes de mudar a fazenda do pasto.`
+              )
             );
           }
         }
@@ -576,7 +583,7 @@ const PastureManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'pastos');
       setIsFormOpen(false);
       toast.success(selectedPasture ? '✅ Pasto atualizado!' : '✅ Pasto cadastrado!');
     },
@@ -595,13 +602,14 @@ const PastureManagement: React.FC = () => {
       status: data.status || PASTURE_STATUS.GRAZING,
       sistema_pastejo: data.sistema_pastejo || 'Contínuo',
       data_ultima_fertilizacao: data.data_ultima_fertilizacao || null,
-      topografia: data.topografia,
-      tipo_solo: data.tipo_solo,
-      agua: data.agua,
+      // vazio = ninguém avaliou; não inventar
+      topografia: data.topografia || null,
+      tipo_solo: data.tipo_solo || null,
+      agua: data.agua || null,
       observacoes: data.observacoes,
-      estado_cerca: data.estado_cerca || 'Bom',
-      sombreamento: data.sombreamento || 'Natural (Árvores)',
-      plantas_daninhas: data.plantas_daninhas || 'Baixa Infestação',
+      estado_cerca: data.estado_cerca || null,
+      sombreamento: data.sombreamento || null,
+      plantas_daninhas: data.plantas_daninhas || null,
       coordenadas: data.coordenadas || null,
       // Campos condicionais — Rotacionado
       num_piquetes: data.num_piquetes ? parseInt(data.num_piquetes) : null,
@@ -647,7 +655,7 @@ const PastureManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'pastos');
       setIsRenovationOpen(false);
       toast.success('✅ Etapa de Reforma registrada com sucesso!');
       refresh();
@@ -676,10 +684,10 @@ const PastureManagement: React.FC = () => {
     const matchesSearch = p.nome?.toLowerCase().includes(searchTerm.toLowerCase());
 
     // Parse values safely
-    const lotacaoNum = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+    const lotacaoNum = numeroDoTexto(p.lotacao);
     const lotacaoVal = isNaN(lotacaoNum) ? 0 : lotacaoNum;
 
-    const areaNum = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, ''));
+    const areaNum = numeroDoTexto(p.area);
     const areaVal = isNaN(areaNum) ? 0 : areaNum;
 
     // Tab Filter — usa enum canônico (sem strings hardcoded)
@@ -771,9 +779,9 @@ const PastureManagement: React.FC = () => {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     // Exporta TODOS os pastos do filtro atual (não só a página visível)
     const exportData = filteredPastures.map((p) => {
-      const area = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
-      const uas = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, '')) || 0;
-      const density = area > 0 ? (uas / area).toFixed(2) : '0';
+      const area = numeroDoTexto(p.area) || 0;
+      const uas = numeroDoTexto(p.lotacao) || 0;
+      const density = area > 0 ? Number((uas / area).toFixed(2)) : 0;
       let fertDias = '-';
       if (p.data_ultima_fertilizacao) {
         fertDias = String(
@@ -820,14 +828,14 @@ const PastureManagement: React.FC = () => {
       header: 'Identificação do Pasto',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 700, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
             className="sub-meta"
             style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
           >
-            Área: {item.area || 0} ha
+            Área: {emBR(Number(item.area) || 0)} ha
           </span>
         </div>
       ),
@@ -851,7 +859,7 @@ const PastureManagement: React.FC = () => {
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            <span className="main-text" style={{ fontWeight: 600, color: '#334155' }}>
+            <span className="main-text" style={{ fontWeight: 600, color: 'hsl(var(--text-main))' }}>
               {item.tipo_capim || 'Não informado'}
             </span>
             <span
@@ -859,12 +867,10 @@ const PastureManagement: React.FC = () => {
               style={{
                 fontWeight: 700,
                 fontSize: '9px',
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
                 color: needsFert ? '#f43f5e' : '#64748b',
               }}
             >
-              {fertDays >= 0 ? `${fertDays} dias sem adubo` : 'Sem adubação'}
+              {fertDays >= 0 ? `${quantos(fertDays, 'dia', 'dias')} sem adubo` : 'Sem adubação'}
             </span>
           </div>
         );
@@ -875,19 +881,18 @@ const PastureManagement: React.FC = () => {
       header: 'Solo & Relevo',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-            {item.tipo_solo || 'Solo: N/A'}
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
+            {item.tipo_solo || 'Solo não avaliado'}
           </span>
           <span
             className="sub-meta"
             style={{
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
               color: '#94a3b8',
             }}
           >
-            {item.topografia || 'Relevo: N/A'}
+            {item.topografia || 'Relevo não avaliado'}
           </span>
         </div>
       ),
@@ -917,10 +922,10 @@ const PastureManagement: React.FC = () => {
     {
       header: 'Lotação & Pressão',
       accessor: (item: any) => {
-        const uasNum = parseFloat((item.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+        const uasNum = numeroDoTexto(item.lotacao);
         const uas = isNaN(uasNum) ? 0 : uasNum;
 
-        const areaNum = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, ''));
+        const areaNum = numeroDoTexto(item.area);
         const area = isNaN(areaNum) || areaNum <= 0 ? 0 : areaNum;
 
         const density = area > 0 ? (uas / area).toFixed(2) : '0';
@@ -939,11 +944,11 @@ const PastureManagement: React.FC = () => {
                 alignItems: 'center',
                 gap: '4px',
                 fontWeight: 700,
-                color: '#0f172a',
+                color: 'hsl(var(--text-main))',
               }}
             >
               <Activity size={14} color="#6366f1" />
-              <span>{uas} UA</span>
+              <span>{emBR(uas)} UA</span>
             </div>
             <span
               style={{
@@ -951,11 +956,9 @@ const PastureManagement: React.FC = () => {
                 color: '#94a3b8',
                 fontWeight: 700,
                 marginTop: '4px',
-                letterSpacing: '0.05em',
-                textTransform: 'uppercase',
               }}
             >
-              {density} UA/ha
+              {emBR(Number(density))} UA/ha
             </span>
           </div>
         );
@@ -965,11 +968,11 @@ const PastureManagement: React.FC = () => {
     {
       header: 'Status Pastejo',
       accessor: (item: any) => {
-        const uasNum = parseFloat((item.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+        const uasNum = numeroDoTexto(item.lotacao);
         const uas = isNaN(uasNum) ? 0 : uasNum;
         // capacidade_ua é UA/ha (mesma semântica do form de cadastro e do KPI
         // agregado "Capacidade Suporte") — precisa multiplicar pela área.
-        const area = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
+        const area = numeroDoTexto(item.area) || 0;
         const maxUa = capacidadeDoMomentoUA(
           { area, capacidade_ua: item.capacidade_ua },
           parametrosSeca
@@ -1019,11 +1022,11 @@ const PastureManagement: React.FC = () => {
             <>
               <button className="glass-btn secondary" onClick={() => setIsAssignOpen(true)}>
                 <UserPlus size={18} />
-                ASSOCIAR ANIMAIS
+                Associar animais
               </button>
               <button className="glass-btn secondary" onClick={() => setIsRelocateOpen(true)}>
                 <RefreshCw size={18} />
-                REMANEJAR
+                Remanejar
               </button>
               <button className="primary-btn" onClick={handleOpenCreate}>
                 <Plus size={18} />
@@ -1302,16 +1305,16 @@ const PastureManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO PASTO</span>
+                    <span>Novo pasto</span>
                   </button>
                 )}
               </div>
             ) : (
               pagedPastures.map((p) => {
-                const uasNum = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, ''));
+                const uasNum = numeroDoTexto(p.lotacao);
                 const uas = isNaN(uasNum) ? 0 : uasNum;
 
-                const areaNum = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, ''));
+                const areaNum = numeroDoTexto(p.area);
                 const area = isNaN(areaNum) ? 0 : areaNum;
 
                 // capacidade_ua é UA/ha — precisa multiplicar pela área (ver
@@ -1417,7 +1420,9 @@ const PastureManagement: React.FC = () => {
                           {/* P2: Indicador de carência química */}
                           {emCarencia && (
                             <span
-                              title={`Carência ativa (${carencia.origem}): faltam ${carencia.diasRestantes} dia(s)`}
+                              title={concordar(
+                                `Carência ativa (${carencia.origem}): faltam ${carencia.diasRestantes} dia(s)`
+                              )}
                               style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -1460,7 +1465,7 @@ const PastureManagement: React.FC = () => {
                           let texto = '';
                           if (p.sistema_pastejo === 'Rotacionado') {
                             const partes = [
-                              p.num_piquetes ? `${p.num_piquetes} piquetes` : '',
+                              p.num_piquetes ? quantos(p.num_piquetes, 'piquete', 'piquetes') : '',
                               p.dias_ocupacao ? `ocupação ${p.dias_ocupacao} d` : '',
                               p.dias_descanso ? `descanso ${p.dias_descanso} d` : '',
                             ].filter(Boolean);
@@ -1484,7 +1489,7 @@ const PastureManagement: React.FC = () => {
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>OCUPAÇÃO ATUAL</span>
+                          <span>Ocupação atual</span>
                           <span className={occupancyPercent > PRESSAO_LIMITE_PCT ? 'critical' : ''}>
                             {Math.round(occupancyPercent)}%
                           </span>
@@ -1496,7 +1501,7 @@ const PastureManagement: React.FC = () => {
                           />
                         </div>
                         <div className="occ-footer">
-                          {uas.toFixed(2)} / {maxUa > 0 ? maxUa.toFixed(2) : '∞'} UA
+                          {emBR(uas)} / {maxUa > 0 ? emBR(maxUa) : '∞'} UA
                           {/* P2: Cabeças alocadas */}
                           {p.cabecas_alocadas > 0 && (
                             <span
@@ -1516,7 +1521,7 @@ const PastureManagement: React.FC = () => {
                       <div className="card-footer-meta">
                         <div className="meta-item">
                           <Map size={12} />
-                          <span>{area.toFixed(2)} ha</span>
+                          <span>{emBR(area)} ha</span>
                         </div>
                         <div className="meta-item">
                           <Activity size={12} />
@@ -1533,7 +1538,7 @@ const PastureManagement: React.FC = () => {
             {podeEditar && (
               <button className="add-pasture-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
-                <span>NOVO PASTO</span>
+                <span>Novo pasto</span>
               </button>
             )}
           </div>
@@ -1561,7 +1566,8 @@ const PastureManagement: React.FC = () => {
               Anterior
             </button>
             <span>
-              Página <b>{currentPage}</b> de <b>{totalPages}</b> · {filteredCount} pastos
+              Página <b>{currentPage}</b> de <b>{totalPages}</b> ·{' '}
+              {quantos(filteredCount, 'pasto', 'pastos')}
             </span>
             <button
               type="button"
@@ -1593,7 +1599,7 @@ const PastureManagement: React.FC = () => {
         isOpen={!!pastoParaEstorno}
         onClose={() => setPastoParaEstorno(null)}
         onDone={() => {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
         }}
         pasto={pastoParaEstorno}
@@ -1604,7 +1610,7 @@ const PastureManagement: React.FC = () => {
         isOpen={isManejoOpen}
         onClose={() => setIsManejoOpen(false)}
         onSubmit={() => {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
         }}
         initialPastureId={manejoPastureId}
@@ -1637,7 +1643,7 @@ const PastureManagement: React.FC = () => {
         onClose={() => setIsRelocateOpen(false)}
         onSubmit={() => {
           // Mover animais muda lotação, dashboard e rebanho: invalida todos os relatórios.
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
           setIsRelocateOpen(false);
         }}
@@ -1647,7 +1653,7 @@ const PastureManagement: React.FC = () => {
         isOpen={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
         onSubmit={() => {
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'pastos');
           refresh();
           setIsAssignOpen(false);
         }}
@@ -1786,8 +1792,6 @@ const PastureManagement: React.FC = () => {
           font-size: 10px;
           font-weight: 800;
           color: #94a3b8;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .card-occupation-section {

@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { CampoTecnico } from './CampoTecnico';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -36,8 +38,10 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
+import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface ReproductionFormProps {
   isOpen: boolean;
@@ -86,7 +90,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         .not(
           'status',
           'in',
-          '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO")'
+          '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO","A_CHEGAR")'
         );
 
       // BOV-B-07: o sexo é filtrado NO SERVIDOR, antes do limite (senão os machos ocupam a lista).
@@ -150,7 +154,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       tipo_evento: 'IATF',
       data_evento: todayLocalISO(),
       resultado: '',
-      resultado_diagnostico: 'Prenha',
+      resultado_diagnostico: '',
       dias_gestacao: '',
       // Vazio = uma cria viva com brinco provisório (o padrão do parto).
       crias: [] as CriaParto[],
@@ -194,8 +198,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         resultado: initialData.tipo_evento === 'Palpação' ? '' : initialData.resultado || '',
         resultado_diagnostico:
           initialData.tipo_evento === 'Palpação'
-            ? initialData.resultado || 'Prenha'
-            : initialData.resultado_diagnostico || 'Prenha',
+            ? initialData.resultado || ''
+            : initialData.resultado_diagnostico || '',
         // O banco devolve número; o schema (zod) e os inputs trabalham com texto —
         // sem isso, TODA edição falhava na validação ("Expected string").
         dias_gestacao: initialData.dias_gestacao != null ? String(initialData.dias_gestacao) : '',
@@ -400,7 +404,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .eq('tenant_id', activeTenantId)
       .eq('sexo', 'M')
       .or(FILTRO_CATEGORIA_TOURO)
-      .not('status', 'in', '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","TRANSFERIDO")')
+      .in('status', [...STATUS_REBANHO_VIVO])
       .is('deleted_at', null)
       .order('brinco')
       .limit(100);
@@ -535,7 +539,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       ...prev,
       tipo_evento: tipo,
       resultado: '',
-      resultado_diagnostico: 'Prenha',
+      resultado_diagnostico: '',
       dias_gestacao: '',
       touro: tipo === 'IATF' || tipo === 'Monta' ? prev.touro : '',
       touro_animal_id: tipo === 'IATF' || tipo === 'Monta' ? prev.touro_animal_id : '',
@@ -602,11 +606,26 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       );
       const diasCobertura = cobertura ? diasDesde(cobertura.data_evento) : null;
 
+      // REP-05: sem cobertura e sem idade gestacional, o parto previsto sairia da data do toque.
+      if (
+        formData.tipo_evento === 'Palpação' &&
+        formData.resultado_diagnostico === 'Prenha' &&
+        !(parseInt(formData.dias_gestacao) > 0) &&
+        (diasCobertura === null || diasCobertura > 330)
+      ) {
+        toast.error(
+          'Esta matriz não tem cobertura registrada. Informe os dias de gestação vistos no toque para calcular o parto previsto.'
+        );
+        return;
+      }
+
       if (formData.tipo_evento === 'Parto' && comCria) {
         // Menos de ~200 dias não é parto de bovino (aborto tardio ou natimorto: usar o resultado correto).
         if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < 200) {
           toast.error(
-            `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+            concordar(
+              `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+            )
           );
           return;
         }
@@ -633,7 +652,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         (jovem || leve) &&
         !(await confirm({
           title: 'Matriz abaixo do mínimo para cobertura',
-          description: `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${pesoAnimal} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`,
+          description: `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${quantia(pesoAnimal)} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`,
           confirmText: 'Registrar a monta',
         }))
       ) {
@@ -724,7 +743,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       }
       if (pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg) {
         avisos.push(
-          `Matriz com ${pesoAnimal} kg: abaixo do peso mínimo para cobertura (${pesoMinimoCoberturaKg} kg, configurado na fazenda).`
+          `Matriz com ${quantia(pesoAnimal)} kg: abaixo do peso mínimo para cobertura (${quantia(pesoMinimoCoberturaKg)} kg, configurado na fazenda).`
         );
       }
     }
@@ -734,7 +753,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         const d = diasAte(ultimoParto.data_evento);
         if (d >= 0 && d < diasMinimosPosParto) {
           avisos.push(
-            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (${diasMinimosPosParto} dias, configurado na fazenda). Fertilidade reduzida.`
+            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (${quantos(diasMinimosPosParto, 'dia', 'dias')}, configurado na fazenda). Fertilidade reduzida.`
           );
         }
       }
@@ -753,7 +772,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         informado > 0 ? informado : ultimaCobertura ? diasAte(ultimaCobertura.data_evento) : null;
       if (desdeCobertura !== null && desdeCobertura >= 0 && desdeCobertura < 28) {
         avisos.push(
-          `Diagnóstico de prenhez com ${desdeCobertura} dia(s) de gestação: antes de ~28–30 dias (ultrassom) o resultado não é confiável.`
+          concordar(
+            `Diagnóstico de prenhez com ${desdeCobertura} dia(s) de gestação: antes de ~28–30 dias (ultrassom) o resultado não é confiável.`
+          )
         );
       }
     }
@@ -1321,6 +1342,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           <Target size={14} /> Diagnóstico
                         </label>
                         <SearchableSelect
+                          placeholder="Escolha o resultado"
                           value={formData.resultado_diagnostico}
                           onChange={(val: any) =>
                             setFormData({ ...formData, resultado_diagnostico: val })
@@ -1354,9 +1376,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                             <label className="tauze-label">
                               <CalendarDays size={14} /> Dias de Gestação
                             </label>
-                            <input
+                            <CampoNumero
+                              casas={0}
                               className="tauze-input"
-                              type="number"
                               min={1}
                               max={300}
                               placeholder="Ex: 45"
@@ -1499,9 +1521,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                         <label className="tauze-label">
                           <CalendarDays size={14} /> Período Esperado de Secagem (dias)
                         </label>
-                        <input
+                        <CampoNumero
+                          casas={0}
                           className="tauze-input"
-                          type="number"
                           placeholder="Ex: 60"
                           value={formData.periodo_secagem}
                           onChange={(e) =>

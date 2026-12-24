@@ -1,3 +1,4 @@
+import { concordar } from '../lib/concordar';
 // BOV-B-17 / BOV-B-18: avisos nutricionais da dieta, adaptação e depósito padrão do insumo.
 // Nada aqui bloqueia o usuário: os limites são referências iniciais, editáveis por empresa, e as
 // exigências por categoria NÃO vêm preenchidas (quem cadastra é a fazenda, com o seu nutricionista).
@@ -194,7 +195,9 @@ export function avisosDaDieta(entrada: {
   ingredientes
     .filter((i) => Number(i.carencia_dias) > 0)
     .forEach((i) =>
-      avisos.push(`"${i.nome}" tem carência de ${i.carencia_dias} dia(s) no cadastro do insumo.`)
+      avisos.push(
+        concordar(`"${i.nome}" tem carência de ${i.carencia_dias} dia(s) no cadastro do insumo.`)
+      )
     );
   return avisos;
 }

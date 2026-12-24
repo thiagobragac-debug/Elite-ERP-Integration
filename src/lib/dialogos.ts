@@ -8,7 +8,15 @@ interface RotulosConfirmacao {
   variant?: 'danger' | 'warning' | 'primary';
 }
 type Confirmar = (mensagem: string, rotulos?: RotulosConfirmacao) => Promise<boolean>;
-type Perguntar = (rotulo: string) => Promise<string | null>;
+interface OpcoesPergunta {
+  titulo?: string;
+  rotulo?: string;
+  /** menos que isso não habilita o botão */
+  minimo?: number;
+  confirmar?: string;
+  cancelar?: string;
+}
+type Perguntar = (rotulo: string, opcoes?: OpcoesPergunta) => Promise<string | null>;
 
 let desenharConfirmacao: Confirmar | null = null;
 let desenharPergunta: Perguntar | null = null;
@@ -24,5 +32,5 @@ export const confirmar: Confirmar = (mensagem, rotulos) =>
     : Promise.resolve(window.confirm(mensagem));
 
 /** null = a pessoa cancelou. */
-export const perguntar: Perguntar = (rotulo) =>
-  desenharPergunta ? desenharPergunta(rotulo) : Promise.resolve(window.prompt(rotulo));
+export const perguntar: Perguntar = (rotulo, opcoes) =>
+  desenharPergunta ? desenharPergunta(rotulo, opcoes) : Promise.resolve(window.prompt(rotulo));

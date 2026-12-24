@@ -1,5 +1,6 @@
+import { quantia } from '../../utils/format';
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
 import {
   Trees,
@@ -27,6 +28,8 @@ import {
   CARENCIA_PRODUTO_MAX_DIAS,
 } from '../../constants/livestock';
 import { hojeBrasilia } from '../../utils/date';
+import { numeroBr } from '../../utils/numeroDigitado';
+import { CampoNumero } from '../Form/CampoNumero';
 
 /** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
 const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
@@ -43,13 +46,7 @@ export const TIPO_MANEJO_CODIGO: Record<string, string> = {
 
 /** Número do campo de texto (aceita vírgula); undefined se vazio ou inválido. */
 export function numeroDoCampo(v: unknown): number | undefined {
-  const t = String(v ?? '')
-    .trim()
-    .replace(',', '.');
-  if (t === '') {
-    return undefined;
-  }
-  const n = Number(t);
+  const n = numeroBr(typeof v === 'number' ? v : String(v ?? ''));
   return Number.isFinite(n) ? n : undefined;
 }
 
@@ -158,18 +155,15 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
   const [depositos, setDepositos] = useState<any[]>([]);
   const [maquinas, setMaquinas] = useState<any[]>([]);
 
-  const [formData, setFormData] = usePersistentState(
-    'PastureManejoForm_formData',
-    emptyForm(initialPastureId)
-  );
+  const [formData, setFormData] = useState(() => emptyForm(initialPastureId));
 
   const canFetch = !!activeTenantId && (!!activeFarmId || isGlobalMode);
 
   useEffect(() => {
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- formulário em branco a cada abertura
       setFormData(emptyForm(initialPastureId));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPastureId, isOpen]);
 
   const fetchPastures = async () => {
@@ -194,13 +188,16 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
   // Insumos do estoque (produto, depósito) e máquinas, para o manejo que baixa estoque e custa.
   const fetchInsumos = async () => {
     const [prod, dep, maq] = await Promise.all([
-      applyFarmFilter(
-        supabase
-          .from('produtos')
-          .select('id, nome, unidade, unidade_medida')
-          .eq('tenant_id', activeTenantId)
-          .is('deleted_at', null)
-          .order('nome')
+      lerTudo<any>(
+        applyFarmFilter(
+          supabase
+            .from('produtos')
+            .select('id, nome, unidade, unidade_medida')
+            .eq('tenant_id', activeTenantId)
+            .is('deleted_at', null)
+            .order('nome')
+            .order('id')
+        )
       ),
       applyFarmFilter(
         supabase
@@ -406,8 +403,8 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 <Lock size={14} /> Carência do produto (dias){' '}
                 <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
               </label>
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 min={1}
                 max={CARENCIA_PRODUTO_MAX_DIAS}
                 className="tauze-input"
@@ -427,8 +424,8 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
               <label className="tauze-label">
                 <Lock size={14} /> Aguardar quantos dias para o gado entrar (opcional)
               </label>
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 min={0}
                 max={180}
                 className="tauze-input"
@@ -449,10 +446,8 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 <Ruler size={14} /> Altura do capim (cm){' '}
                 <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
               </label>
-              <input
-                type="number"
+              <CampoNumero
                 min={1}
-                step="0.5"
                 className="tauze-input"
                 value={formData.altura_cm}
                 onChange={(e) => setFormData({ ...formData, altura_cm: e.target.value })}
@@ -523,7 +518,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   Área tratada (ha)
-                  {selectedPasture?.area ? ` — pasto: ${selectedPasture.area} ha` : ''}
+                  {selectedPasture?.area ? ` — pasto: ${quantia(selectedPasture.area)} ha` : ''}
                 </label>
                 <input
                   type="text"

@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import { confirmar } from '../../lib/dialogos';
 
@@ -24,6 +25,7 @@ import {
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { ClientForm } from '../../components/Forms/ClientForm';
+import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
 import { useTenant, useTenantProfile } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -47,6 +49,7 @@ import { LgpdTitularModal } from './components/LgpdTitularModal';
 import { isAdminRole } from '../../types/tenant';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 import { buildSparkline } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const TIPOS_CLIENTE: Record<string, string> = {
   FRIGORIFICO: 'Frigorífico',
@@ -126,12 +129,15 @@ export const ClientManagement: React.FC = () => {
         return { enrichedClients: [], totalSales: 0 };
       }
 
-      const { data: clientData, error: clientError } = await supabase
-        .from('parceiros')
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .eq('is_customer', true)
-        .order('nome', { ascending: true });
+      const { data: clientData, error: clientError } = await lerTudo<any>(
+        supabase
+          .from('parceiros')
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .eq('is_customer', true)
+          .order('nome', { ascending: true })
+          .order('id')
+      );
 
       if (clientError) {
         throw clientError;
@@ -139,11 +145,13 @@ export const ClientManagement: React.FC = () => {
 
       // Relação comercial REAL = títulos a receber (notas de saída, vendas de gado por romaneio...).
       // Antes somava pedidos de venda (inclusive cancelados) e inventava rating por faixa de valor.
-      const { data: titulos, error: salesError } = await supabase
-        .from('contas_receber')
-        .select('cliente_id, valor_total, valor_original, status, data_vencimento, created_at')
-        .eq('tenant_id', tenantId)
-        .limit(10000);
+      const { data: titulos, error: salesError } = await lerTudo<any>(
+        supabase
+          .from('contas_receber')
+          .select('cliente_id, valor_total, valor_original, status, data_vencimento, created_at')
+          .eq('tenant_id', tenantId)
+          .order('id')
+      );
 
       if (salesError) {
         throw salesError;
@@ -362,7 +370,9 @@ export const ClientManagement: React.FC = () => {
             : 0;
         })(),
         change: clients.some((c) => c.titulos > 0)
-          ? `${clients.filter((c) => c.rating === 'INADIMPLENTE').length} inadimplente(s)`
+          ? concordar(
+              `${clients.filter((c) => c.rating === 'INADIMPLENTE').length} inadimplente(s)`
+            )
           : 'Sem títulos',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
@@ -509,7 +519,7 @@ export const ClientManagement: React.FC = () => {
       return { unificado: false };
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
+      atualizarCadastro(queryClient, 'parceiros');
       setSelectedClient(null);
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
@@ -546,10 +556,10 @@ export const ClientManagement: React.FC = () => {
         contar('contas_receber'),
       ]);
       const vinculos = [
-        pedidos && `${pedidos} pedido(s)`,
-        notas && `${notas} nota(s) fiscal(is)`,
-        contratos && `${contratos} contrato(s)`,
-        titulos && `${titulos} título(s) a receber`,
+        pedidos && concordar(`${pedidos} pedido(s)`),
+        notas && concordar(`${notas} nota(s) fiscal(is)`),
+        contratos && concordar(`${contratos} contrato(s)`),
+        titulos && concordar(`${titulos} título(s) a receber`),
       ].filter(Boolean);
       if (vinculos.length > 0) {
         throw new Error(
@@ -570,8 +580,7 @@ export const ClientManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarCadastro(queryClient, 'parceiros');
       toast.success('Parceiro excluído com sucesso!');
     },
     onError: (err: any) => {
@@ -746,7 +755,7 @@ export const ClientManagement: React.FC = () => {
           className="table-cell-title text-left"
           style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
         >
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span className="sub-meta" style={{ color: '#64748b', fontSize: '10px' }}>
@@ -784,14 +793,13 @@ export const ClientManagement: React.FC = () => {
           className="table-cell-title text-left"
           style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
         >
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.segmento || '—'}
           </span>
           <span
             className="sub-meta"
             style={{
               fontSize: '10px',
-              textTransform: 'uppercase',
               color: '#94a3b8',
               fontWeight: 700,
             }}
@@ -816,7 +824,6 @@ export const ClientManagement: React.FC = () => {
             className="sub-meta"
             style={{
               fontSize: '9px',
-              textTransform: 'uppercase',
               color: '#94a3b8',
               fontWeight: 700,
             }}
@@ -847,7 +854,7 @@ export const ClientManagement: React.FC = () => {
               className="status-pill danger"
               style={{ fontSize: '8px', padding: '2px 6px', fontWeight: 900, borderRadius: '99px' }}
             >
-              RISCO CHURN
+              Risco de perder o cliente
             </span>
           )}
         </div>
@@ -877,7 +884,7 @@ export const ClientManagement: React.FC = () => {
             <Building2 size={64} className="mx-auto mb-6 opacity-20" />
             <h2 className="text-2xl font-bold mb-2">Unidade não Selecionada</h2>
             <p className="text-slate-400">
-              Selecione uma fazenda no menu lateral ou ative a Visão Global para gerenciar
+              Selecione uma fazenda no menu lateral ou escolha “Todas as fazendas” para gerenciar
               parceiros.
             </p>
           </div>
@@ -912,12 +919,12 @@ export const ClientManagement: React.FC = () => {
             }
           >
             <Star size={18} fill={selectedSegment !== 'TODOS' ? 'currentColor' : 'none'} />
-            {selectedSegment === 'TODOS' ? 'SITUAÇÃO COMERCIAL' : selectedSegment.toUpperCase()}
+            {selectedSegment === 'TODOS' ? 'Situação comercial' : selectedSegment.toUpperCase()}
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO CLIENTE
+              Novo cliente
             </button>
           )}
         </div>
@@ -1216,7 +1223,7 @@ export const ClientManagement: React.FC = () => {
                         }}
                       >
                         <Plus size={12} />
-                        <span>NOVO CLIENTE</span>
+                        <span>Novo cliente</span>
                       </button>
                     )}
                   </div>
@@ -1357,8 +1364,6 @@ export const ClientManagement: React.FC = () => {
                             fontSize: '9px',
                             fontWeight: 800,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
                             marginBottom: '10px',
                           }}
                         >
@@ -1379,11 +1384,9 @@ export const ClientManagement: React.FC = () => {
                               fontSize: '10px',
                               fontWeight: 800,
                               color: 'hsl(var(--text-muted))',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.05em',
                             }}
                           >
-                            LTV TOTAL
+                            Total comprado
                           </span>
                           <span
                             style={{
@@ -1480,7 +1483,7 @@ export const ClientManagement: React.FC = () => {
                 {podeEscrever && (
                   <button className="add-client-card-premium" onClick={handleOpenCreate}>
                     <Plus size={32} />
-                    <span>NOVO CLIENTE</span>
+                    <span>Novo cliente</span>
                   </button>
                 )}
               </motion.div>
@@ -1731,8 +1734,7 @@ export const ClientManagement: React.FC = () => {
         }
         onClose={() => setTitularLgpd(null)}
         onAnonimizado={() => {
-          queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          atualizarCadastro(queryClient, 'parceiros');
         }}
       />
 

@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React, { useState, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -30,7 +31,9 @@ import {
   validarCodMunIbge,
   validarParticipacao,
 } from '../../utils/lcdprCadastro';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
+import { erroAreaUtil } from '../../utils/limitesZootecnicos';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { FormSection } from './UI/FormSection';
@@ -185,6 +188,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const erros = [
+      erroAreaUtil(formData.totalArea, formData.area_util),
       validarCAEPF(formData.lcdpr_caepf),
       validarCEP(formData.cep),
       validarCodMunIbge(formData.cod_mun_ibge),
@@ -573,11 +577,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             <label className="tauze-label">
               <Maximize size={14} /> Área Total (ha)
             </label>
-            <input
-              type="number"
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              step="0.01"
-              placeholder="Ex: 1000.00"
+              placeholder="Ex: 1.000,00"
               value={formData.totalArea}
               onChange={(e) => setFormData({ ...formData, totalArea: e.target.value })}
               required
@@ -587,16 +590,21 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             <label className="tauze-label">
               <Leaf size={14} /> Área Útil / Produtiva (ha)
             </label>
-            <input
-              type="number"
+            <CampoNumero
+              casas={2}
               className="tauze-input"
-              step="0.01"
-              placeholder="Ex: 800.00"
+              placeholder="Ex: 800,00"
               value={formData.area_util}
               onChange={(e) => setFormData({ ...formData, area_util: e.target.value })}
             />
           </div>
         </div>
+
+        {erroAreaUtil(formData.totalArea, formData.area_util) && (
+          <span role="status" className="tauze-field-error">
+            {erroAreaUtil(formData.totalArea, formData.area_util)}
+          </span>
+        )}
 
         {parseFloat(formData.totalArea) > 0 && parseFloat(formData.area_util) > 0 && (
           <div
@@ -624,7 +632,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                     aproveitamento >= 80 ? '#10b981' : aproveitamento >= 50 ? '#f59e0b' : '#ef4444',
                 }}
               >
-                {aproveitamento.toFixed(1)}%
+                {decimal(aproveitamento, 1)}%
               </span>
             </div>
             <div
@@ -762,11 +770,9 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 <label className="tauze-label">
                   <Scale size={14} /> Peso Mín. Abate (kg/cbç)
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   placeholder="Ex: 500"
-                  step="0.1"
                   value={formData.configuracoes.peso_minimo_abate_kg}
                   onChange={(e) =>
                     setFormData({
@@ -796,10 +802,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             <div className="tauze-input-grid grid-col-4">
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  TRUCK
+                  Truck
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   placeholder="Ex: 18"
                   value={formData.configuracoes.capacidade_max_truck}
@@ -816,10 +822,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  CARRETA
+                  Carreta
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   placeholder="Ex: 25"
                   value={formData.configuracoes.capacidade_max_carreta}
@@ -836,10 +842,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  BI-TREM
+                  Bi-trem
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   placeholder="Ex: 32"
                   value={formData.configuracoes.capacidade_max_bitrem}
@@ -856,10 +862,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ fontSize: '11px' }}>
-                  RODO-TREM
+                  Rodo-trem
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   placeholder="Ex: 45"
                   value={formData.configuracoes.capacidade_max_rodotrem}

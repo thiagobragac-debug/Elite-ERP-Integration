@@ -22,7 +22,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 
 import { isValidUUID } from '../../utils/validation';
-import { hojeMaisDiasBrasilia } from '../../utils/date';
+import { hojeMaisDiasBrasilia, formatDateBR } from '../../utils/date';
 
 interface Notification {
   id: string;
@@ -397,7 +397,7 @@ export const NotificationCenter: React.FC = () => {
           type: 'alert',
           title: 'Conta em Atraso',
           description: `${b.descricao} · ${Number(b.valor_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
-          time: new Date(b.data_vencimento).toLocaleDateString('pt-BR'),
+          time: formatDateBR(b.data_vencimento),
           read: false,
           icon: CreditCard,
         })
@@ -558,8 +558,6 @@ export const NotificationCenter: React.FC = () => {
                     fontSize: '0.65rem',
                     fontWeight: 600,
                     color: 'hsl(var(--brand))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
                     padding: '4px 8px',
                     borderRadius: '6px',
                     transition: 'background 0.2s',

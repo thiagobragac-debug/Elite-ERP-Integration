@@ -15,6 +15,7 @@ import { SidePanel } from '../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../../hooks/usePermissions';
 import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 // ─────────────────────────────────────────────────────────────────────────────
 interface EtapaDraft {
@@ -210,8 +211,8 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                 {saveMutation.isPending
                   ? 'Salvando...'
                   : isEdit
-                    ? 'SALVAR ALTERAÇÕES'
-                    : 'CRIAR TEMPLATE'}
+                    ? 'Salvar alterações'
+                    : 'Criar template'}
               </button>
             )}
           </div>
@@ -301,7 +302,7 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                 <span
                   style={{ fontSize: '10px', fontWeight: 800, color: cor, letterSpacing: '0.05em' }}
                 >
-                  PREVIEW
+                  Prévia
                 </span>
               </div>
               <div
@@ -456,8 +457,6 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                         fontSize: '10px',
                         fontWeight: 700,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.06em',
                       }}
                     >
                       <span>#</span>
@@ -509,8 +508,8 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                           >
                             D+
                           </span>
-                          <input
-                            type="number"
+                          <CampoNumero
+                            casas={0}
                             className="tauze-input"
                             style={{ textAlign: 'center', fontSize: '13px' }}
                             value={e.dia_relativo}

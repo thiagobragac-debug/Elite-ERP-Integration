@@ -1,3 +1,4 @@
+import { lerComSinal } from '../../../lib/conexao';
 import React, { useState } from 'react';
 import { ClipboardCheck, Scale, Wheat } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -93,12 +94,8 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
     queryFn: async (): Promise<CochoDia & { doCache?: string }> => {
       // NUT-09: o quadro do dia fica guardado no aparelho; sem sinal abre a última cópia (com a hora dela).
       const chave = chaveCochoDia(tenantId, fazendaId, data);
-      const semRede = typeof navigator !== 'undefined' && navigator.onLine === false;
       try {
-        if (semRede) {
-          throw new Error('sem rede');
-        }
-        const q = await buscarCochoDia(tenantId as string, fazendaId, data);
+        const q = await lerComSinal(() => buscarCochoDia(tenantId as string, fazendaId, data));
         void cacheSet(chave, q);
         return q;
       } catch (e) {

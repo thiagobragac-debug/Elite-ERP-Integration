@@ -1,3 +1,4 @@
+import { ConvitesPendentes } from '../../components/Layout/ConvitesPendentes';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,6 +9,7 @@ import { isValidCPF, isValidCNPJ, formatCpfCnpj } from '../../utils/validators';
 import { fetchCNPJ } from '../../utils/brasilApi';
 import toast from 'react-hot-toast';
 import { TERMS_VERSION } from '../../lib/legal';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 export const OnboardingWizard = () => {
   const { user } = useAuth();
@@ -156,6 +158,7 @@ export const OnboardingWizard = () => {
         minHeight: '100dvh',
         width: '100%',
         display: 'flex',
+        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
@@ -167,6 +170,8 @@ export const OnboardingWizard = () => {
       }}
     >
       <style>{`
+        .onboarding-convites { width: 100%; max-width: 520px; position: relative; z-index: 11; color: #fff; }
+        .onboarding-convites > div { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.18) !important; }
         @keyframes float-a { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
         @keyframes float-b { 0%,100%{transform:translateY(-6px)} 50%{transform:translateY(4px)} }
         
@@ -235,6 +240,10 @@ export const OnboardingWizard = () => {
           color: #fff;
         }
       `}</style>
+      {/* ADM-04: quem foi convidado e ainda não tem empresa aceita aqui, sem criar uma fazenda nova */}
+      <div className="onboarding-convites">
+        <ConvitesPendentes ativo aoAceitar={() => window.location.assign('/')} />
+      </div>
 
       {/* Background Decorators */}
       <div
@@ -272,7 +281,6 @@ export const OnboardingWizard = () => {
           maxWidth: '520px',
           width: '100%',
           border: '1px solid rgba(255,255,255,0.08)',
-          backdropFilter: 'blur(20px)',
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',
           position: 'relative',
           zIndex: 10,
@@ -565,8 +573,7 @@ export const OnboardingWizard = () => {
                 >
                   Tamanho (Hectares)
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   value={hectares}
                   onChange={(e) => setHectares(e.target.value)}
                   placeholder="Ex: 500"

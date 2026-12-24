@@ -100,8 +100,6 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       fontSize: '11px',
                       fontWeight: 900,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                     }}
                   >
                     {month}
@@ -189,8 +187,6 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                           fontSize: '10px',
                           fontWeight: 800,
                           color: 'hsl(var(--brand))',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
                         }}
                       >
                         <Calendar size={12} />

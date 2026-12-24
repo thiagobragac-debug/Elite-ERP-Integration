@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useUltimaColeta } from '../../../hooks/useMercado';
@@ -123,7 +124,7 @@ export const MarketDataNotice: React.FC<MarketDataNoticeProps> = ({
           <AlertCircle size={16} color="#d97706" style={{ flex: 'none' }} />
           <span>
             Sem cotações de <strong>{dataBR(maior.de)}</strong> a{' '}
-            <strong>{dataBR(maior.ate)}</strong> ({maior.dias} dias)
+            <strong>{dataBR(maior.ate)}</strong> ({quantos(maior.dias, 'dia', 'dias')})
             {restantes > 0 ? ` e mais ${restantes} intervalo${restantes > 1 ? 's' : ''}` : ''}.
             Médias, máximas e variações consideram só os dias coletados.
           </span>

@@ -1,3 +1,4 @@
+import { quantos } from '../lib/concordar';
 /**
  * Frota — vocabulário único de ordem de serviço, situação e medidor da máquina.
  *
@@ -123,7 +124,7 @@ export function infoStatusMaquina(valor?: string | null) {
 }
 
 // ── Medidor (horímetro x hodômetro) ──────────────────────────────────────────
-type MaquinaMedidor = {
+export type MaquinaMedidor = {
   tipo_medidor?: string | null;
   horimetro_atual?: number | string | null;
   quilometragem_atual?: number | string | null;
@@ -238,7 +239,7 @@ function descreveDias(dias: number): string {
     const meses = dias / 30;
     return `${meses} ${meses === 1 ? 'mês' : 'meses'}`;
   }
-  return `${dias} dias`;
+  return quantos(dias, 'dia', 'dias');
 }
 
 /** "a cada 250 h" · "a cada 10.000 km ou 6 meses" */
@@ -321,7 +322,7 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     ano_modelo: int(f.ano_modelo),
     placa: f.placa,
     chassi: f.chassi,
-    combustivel: f.combustivel,
+    combustivel: f.combustivel || null,
     capacidade_tanque: num(f.capacidade_tanque),
     valor_compra: num(f.valor_compra),
     potencia: int(f.potencia),
@@ -345,6 +346,10 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
       0
     );
     campos.vida_util_uso = num(f.vida_util_uso);
+    if (f.vida_util_anos !== undefined) {
+      const anos = num(f.vida_util_anos);
+      campos.vida_util_anos = anos === null ? null : Math.min(Math.max(anos, 1), 50);
+    }
     const r = parseFloat(String(f.valor_residual_pct ?? '').replace(',', '.'));
     campos.valor_residual_pct = Number.isFinite(r) ? Math.min(Math.max(r, 0), 90) : null;
   }

@@ -1,8 +1,6 @@
 .header {
   height: var(--header-height);
-  background: hsl(var(--bg-card) / 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: hsl(var(--bg-card));
   border: 1px solid hsl(var(--border));
   display: flex;
   align-items: center;
@@ -169,8 +167,6 @@
   font-size: 0.65rem;
   font-weight: 900;
   color: hsl(var(--brand));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .user-avatar-container {

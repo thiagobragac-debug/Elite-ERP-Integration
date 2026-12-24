@@ -1,5 +1,7 @@
+import { notaDoRomaneio } from '../../lib/notaDoRomaneio';
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { formatCurrency } from '../../utils/format';
+import { formatCurrency, decimal, quantia } from '../../utils/format';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { avisoSemCustoOrigem } from '../../utils/valorImplantacao';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import { OutputInvoiceForm } from '../../components/Forms/OutputInvoiceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -39,6 +42,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { buildSparkline } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
 export const Invoices: React.FC = () => {
   const { can } = usePermissions();
@@ -127,12 +131,14 @@ export const Invoices: React.FC = () => {
 
       // Vínculo financeiro REAL: a nota só tem financeiro se existir título gerado por ela
       // (o elo é a descrição "NF Saída <número> - Parcela ..." + cliente, como na exclusão).
-      const { data: titulos } = await supabase
-        .from('contas_receber')
-        .select('cliente_id, descricao, nota_saida_id')
-        .eq('tenant_id', activeTenantId)
-        .or('nota_saida_id.not.is.null,descricao.ilike.NF Saída %')
-        .limit(5000);
+      const { data: titulos } = await lerTudo<any>(
+        supabase
+          .from('contas_receber')
+          .select('cliente_id, descricao, nota_saida_id')
+          .eq('tenant_id', activeTenantId)
+          .or('nota_saida_id.not.is.null,descricao.ilike.NF Saída %')
+          .order('id')
+      );
       const comFinanceiro = new Set(
         (titulos || []).map((t) => {
           if (t.nota_saida_id) {
@@ -263,7 +269,7 @@ export const Invoices: React.FC = () => {
         progress: totalValor > 0 ? (totalRetencoes / totalValor) * 100 : 0,
         change:
           totalValor > 0
-            ? `${((totalRetencoes / totalValor) * 100).toFixed(1)}% do faturamento (informado nas notas)`
+            ? `${decimal((totalRetencoes / totalValor) * 100, 1)}% do faturamento (informado nas notas)`
             : 'Sem dados',
         sparkline: serie,
       },
@@ -303,7 +309,7 @@ export const Invoices: React.FC = () => {
     }
     if (!canCreate) {
       toast.error(
-        'Selecione uma unidade específica (fazenda) para registrar uma nota. No modo Visão Global não há fazenda emitente.'
+        'Selecione uma unidade específica (fazenda) para registrar uma nota. Em “Todas as fazendas” não há fazenda emitente.'
       );
       return;
     }
@@ -360,7 +366,7 @@ export const Invoices: React.FC = () => {
             [
               data.freight_type ? `Frete: ${data.freight_type}` : '',
               data.vehicle_plate ? `Placa: ${data.vehicle_plate}` : '',
-              data.gross_weight ? `Peso bruto: ${data.gross_weight} kg` : '',
+              data.gross_weight ? `Peso bruto: ${quantia(data.gross_weight)} kg` : '',
             ]
               .filter(Boolean)
               .join(' | '),
@@ -399,36 +405,39 @@ export const Invoices: React.FC = () => {
       if (data.romaneio_id) {
         const { data: rom, error: romErr } = await supabase
           .from('romaneios')
-          .select('id, codigo, valor_bruto, valor_funrural, valor_liquido, acerto_data, gta_numero')
+          .select(
+            'id, codigo, status, tipo_destino, valor_estimado, valor_bruto, valor_bonificacoes, valor_funrural, acerto_data, gta_numero'
+          )
           .eq('id', data.romaneio_id)
           .eq('tenant_id', activeTenantId)
           .single();
         if (romErr || !rom) {
           throw new Error('Romaneio não encontrado.');
         }
-        if (!rom.acerto_data || !(Number(rom.valor_bruto) > 0)) {
-          throw new Error(
-            'O romaneio ainda não tem acerto com valor: faça o acerto antes de emitir a nota.'
-          );
-        }
         if (!String(rom.gta_numero || '').trim()) {
           throw new Error(
             `O romaneio ${rom.codigo} não tem GTA: informe o número da GTA no romaneio antes de emitir a nota.`
           );
         }
-        const { count: jaTem } = await supabase
+        // ROM-05: no embarque sai pelo valor estimado; depois do acerto, só o complemento que faltar
+        const { data: emitidas, error: emitidasErr } = await supabase
           .from('notas_saida')
-          .select('id', { count: 'exact', head: true })
+          .select('valor_total, funrural_retido')
           .eq('tenant_id', activeTenantId)
-          .eq('romaneio_id', rom.id);
-        if ((jaTem ?? 0) > 0) {
-          throw new Error(`O romaneio ${rom.codigo} já tem nota de saída.`);
+          .eq('romaneio_id', rom.id)
+          .neq('status', 'canceled');
+        if (emitidasErr) {
+          throw emitidasErr;
+        }
+        const notaRom = notaDoRomaneio(rom, emitidas || []);
+        if (notaRom.tipo === 'NENHUMA') {
+          throw new Error(`${rom.codigo}: ${notaRom.motivo}`);
         }
         romaneio = rom;
         Object.assign(payload, {
-          valor_total: Number(rom.valor_bruto),
-          funrural_retido: Number(rom.valor_funrural || 0),
-          valor_liquido: Number(rom.valor_liquido ?? rom.valor_bruto),
+          valor_total: notaRom.valor,
+          funrural_retido: notaRom.funrural,
+          valor_liquido: Math.round((notaRom.valor - notaRom.funrural) * 100) / 100,
           natureza_operacao: 'Venda de Animais (Romaneio)',
         });
       }
@@ -589,7 +598,7 @@ export const Invoices: React.FC = () => {
   const handleSubmit = async (data: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma nota fiscal. No modo Visão Global, a fazenda emitente deve ser definida.'
+        '⚠️ Selecione uma unidade específica para registrar uma nota fiscal. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
       );
       return false;
     }
@@ -811,7 +820,9 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
               id: 'estoque',
               date: inv.data_emissao,
               title: 'Saída de estoque',
-              subtitle: `${movs.length} lançamento(s), ${movs.reduce((a: number, m: any) => a + Number(m.quantidade || 0), 0).toLocaleString('pt-BR')} na unidade base`,
+              subtitle: concordar(
+                `${movs.length} lançamento(s), ${movs.reduce((a: number, m: any) => a + Number(m.quantidade || 0), 0).toLocaleString('pt-BR')} na unidade base`
+              ),
               value: 'Baixado',
               status: 'success',
             }
@@ -849,16 +860,16 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
       if (inv.romaneio_id) {
         const { data: mg } = await supabase.rpc('margem_romaneio', { p_romaneio: inv.romaneio_id });
         if (mg && Number(mg.animais) > 0) {
-          const semCusto = Number(mg.animais_sem_custo || 0);
+          const semOrigem = avisoSemCustoOrigem(mg.animais_sem_origem, mg.animais_vendidos);
           itens.push({
             id: 'margem-gado',
             date: inv.data_emissao,
             title: `Margem sobre o custo de aquisição: ${mg.margem_pct ?? '—'}%`,
             subtitle: `Receita ${brl(mg.receita)} − custo de aquisição ${brl(mg.custo_aquisicao)} (${mg.animais} cab.)${
-              semCusto > 0 ? ` • ${semCusto} animal(is) sem custo cadastrado` : ''
+              semOrigem ? ` • ${semOrigem}` : ''
             }`,
             value: brl(mg.margem),
-            status: Number(mg.margem) >= 0 && semCusto === 0 ? 'success' : 'warning',
+            status: Number(mg.margem) >= 0 && !semOrigem ? 'success' : 'warning',
           });
           // Custo total do motor único (aquisição + nutrição + sanidade + maquinário/frete + outros), o mesmo
           // do painel e do dossiê do animal; vale antes e depois de concluir o romaneio.
@@ -950,9 +961,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
       accessor: (item: any) => (
         <div className="table-cell-title text-left">
           <span className="main-text font-bold text-slate-800">NF {item.numero_nota}</span>
-          <div className="sub-meta uppercase font-bold text-[10px] tracking-wider text-slate-500">
-            Série {item.serie}
-          </div>
+          <div className="sub-meta font-bold text-[10px] text-slate-500">Série {item.serie}</div>
         </div>
       ),
       align: 'left' as const,
@@ -1013,11 +1022,11 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
         <div className="flex justify-center">
           {item.chave_acesso ? (
             <span className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black">
-              COM DOCUMENTO FISCAL
+              Com documento fiscal
             </span>
           ) : (
             <span className="text-slate-500 bg-slate-50 px-1.5 py-0.5 rounded-full border border-slate-200 text-[9px] font-black">
-              SÓ REGISTRO INTERNO
+              Só registro interno
             </span>
           )}
         </div>
@@ -1030,14 +1039,14 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
         <div className="flex justify-center">
           {item.hasFinancialLink ? (
             <div className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black flex items-center gap-1">
-              <CheckCircle2 size={10} /> COM TÍTULO
+              <CheckCircle2 size={10} /> Com título
               {item.recebimento === 'RECEBIDO' && ' · RECEBIDO'}
               {item.recebimento === 'PARCIAL' && ' · PARCIAL'}
               {item.recebimento === 'EM_ABERTO' && ' · A RECEBER'}
             </div>
           ) : (
             <div className="text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-100 text-[9px] font-black">
-              SEM TÍTULO
+              Sem título
             </div>
           )}
         </div>
@@ -1067,7 +1076,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              REGISTRAR NOTA
+              Registrar nota
             </button>
           )}
         </div>

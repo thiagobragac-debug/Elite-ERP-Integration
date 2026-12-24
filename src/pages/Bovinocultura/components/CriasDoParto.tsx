@@ -1,5 +1,6 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 export interface CriaParto {
   /** Preenchido quando a cria já está no rebanho (edição do parto). */
@@ -19,7 +20,7 @@ export function erroDasCrias(crias: CriaParto[]): string | null {
     if (!c.vivo) {
       continue;
     }
-    const peso = Number(c.peso.replace(',', '.'));
+    const peso = numeroBr(c.peso);
     if (c.peso.trim() && !(peso > 0 && peso <= 90)) {
       return 'Peso ao nascer deve estar entre 1 e 90 kg.';
     }
@@ -39,7 +40,7 @@ export const criasParaEnvio = (crias: CriaParto[]) =>
     vivo: c.vivo,
     sexo: c.sexo,
     brinco: c.brinco.trim() || null,
-    peso_nascimento: c.peso.trim() ? c.peso.replace(',', '.').trim() : null,
+    peso_nascimento: c.peso.trim() ? String(numeroBr(c.peso)) : null,
   }));
 
 interface Props {

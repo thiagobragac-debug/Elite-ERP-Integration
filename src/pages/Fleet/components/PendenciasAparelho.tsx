@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React from 'react';
 import { RefreshCw, Trash2, WifiOff, Pencil } from 'lucide-react';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -51,7 +52,10 @@ export const PendenciasAparelho: React.FC<Props> = ({
   const descartar = async (l: LinhaPendencia) => {
     const ok = await confirm({
       title: 'Descartar registro guardado',
-      description: `${l.titulo} nunca foi enviado ao sistema. Se descartar, o registro é perdido de vez.`,
+      description:
+        l.tentativas && !l.recusado
+          ? `${l.titulo} já teve tentativa de envio, sem confirmação do sistema. Se descartar e ele não tiver chegado, o registro é perdido de vez.`
+          : `${l.titulo} não está no sistema. Se descartar, o registro é perdido de vez.`,
       confirmText: 'Descartar',
       cancelText: 'Voltar',
       variant: 'danger',
@@ -83,7 +87,9 @@ export const PendenciasAparelho: React.FC<Props> = ({
         }}
       >
         <WifiOff size={16} />
-        Pendências do aparelho: {linhas.length} {rotulo} guardado(s), ainda não enviado(s).
+        {concordar(
+          `Pendências de envio: ${linhas.length} ${rotulo} guardado(s), ainda não enviado(s).`
+        )}
         <button
           type="button"
           className="secondary-btn"
@@ -112,7 +118,7 @@ export const PendenciasAparelho: React.FC<Props> = ({
               {l.detalhe && <span style={{ color: 'hsl(var(--text-muted))' }}> · {l.detalhe}</span>}
               <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
                 Guardado em {quando(l.guardadoEm)}
-                {l.tentativas ? ` · ${l.tentativas} tentativa(s)` : ''}
+                {l.tentativas ? concordar(` · ${l.tentativas} tentativa(s)`) : ''}
               </div>
               {l.motivo && (
                 <div
@@ -132,11 +138,9 @@ export const PendenciasAparelho: React.FC<Props> = ({
                 <Pencil size={14} /> Corrigir e reenviar
               </button>
             )}
-            {!l.recusado || !onCorrigir ? (
-              <button type="button" className="secondary-btn" onClick={() => onReenviar(l.id)}>
-                <RefreshCw size={14} /> Reenviar
-              </button>
-            ) : null}
+            <button type="button" className="secondary-btn" onClick={() => onReenviar(l.id)}>
+              <RefreshCw size={14} /> Reenviar
+            </button>
             <button type="button" className="secondary-btn" onClick={() => descartar(l)}>
               <Trash2 size={14} /> Descartar
             </button>

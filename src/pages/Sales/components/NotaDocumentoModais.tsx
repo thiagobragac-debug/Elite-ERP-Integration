@@ -6,13 +6,14 @@ import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { traduzErroVendas } from '../../../lib/vendasErros';
-import { formatCurrency } from '../../../utils/format';
+import { formatCurrency, quantia } from '../../../utils/format';
 import {
   chaveAcessoValida,
   formatarChave,
   serieENumeroDaChave,
   somenteDigitos,
 } from '../../../lib/chaveAcesso';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 const caixa: React.CSSProperties = {
   background: 'hsl(var(--bg-card, 0 0% 100%))',
@@ -160,16 +161,16 @@ export const DevolucaoVendaModal: React.FC<{
               }}
             >
               <span style={{ flex: 1 }}>
-                {i.descricao || 'Item'} — vendido {i.quantidade} {i.unidade || ''}
+                {i.descricao || 'Item'} — vendido {quantia(i.quantidade)} {i.unidade || ''}
                 {i.devolvido > 0 ? ` (já devolvido ${i.devolvido})` : ''}
               </span>
-              <input
+              <CampoNumero
+                casas={4}
+                milharComPonto
                 className="tauze-input"
                 style={{ width: 90 }}
-                type="number"
                 min="0"
                 max={livre}
-                step="0.01"
                 disabled={livre <= 0}
                 placeholder={livre <= 0 ? 'tudo devolvido' : `até ${livre}`}
                 value={qtd[i.id] || ''}

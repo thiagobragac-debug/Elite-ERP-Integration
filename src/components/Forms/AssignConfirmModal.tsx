@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -46,12 +47,12 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
   const isNearCapacity = afterPct !== null && afterPct > 85 && !isOverCapacity;
   const capacityColor = isOverCapacity ? '#ef4444' : isNearCapacity ? '#f59e0b' : '#10b981';
   const unit = isPasto ? 'UA' : 'Cab.';
-  const formatVal = (n: number) => (isPasto ? n.toFixed(1) : Math.round(n).toString());
+  const formatVal = (n: number) => (isPasto ? decimal(n, 1) : Math.round(n).toString());
   const formattedDate = new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR');
 
   const animalCountLabel =
     isPasto && selectedUa != null
-      ? `${selectedCount} ${selectedCount === 1 ? 'animal' : 'animais'} (${selectedUa.toFixed(1)} UA)`
+      ? `${selectedCount} ${selectedCount === 1 ? 'animal' : 'animais'} (${decimal(selectedUa, 1)} UA)`
       : `${selectedCount} ${selectedCount === 1 ? 'animal' : 'animais'}`;
 
   return createPortal(
@@ -66,7 +67,6 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(0,0,0,0.65)',
-            backdropFilter: 'blur(6px)',
             zIndex: 99999,
             display: 'flex',
             alignItems: 'center',

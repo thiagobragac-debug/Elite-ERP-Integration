@@ -1,6 +1,9 @@
+import { decimal } from '../../../utils/format';
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { AvisoCustoOrigem } from './AvisoCustoOrigem';
 import {
   Clock,
   FileText,
@@ -128,7 +131,7 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
     {
       header: 'Peso Médio',
       accessor: (item: any) => (
-        <span style={{ fontWeight: 700 }}>{item.peso_medio?.toFixed(1)} kg</span>
+        <span style={{ fontWeight: 700 }}>{decimal(item.peso_medio, 1)} kg</span>
       ),
       align: 'right' as const,
     },
@@ -248,7 +251,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
                 display: 'block',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -272,7 +274,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
                 display: 'block',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -314,7 +315,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
               margin: 0,
               fontSize: '11px',
               fontWeight: 900,
-              textTransform: 'uppercase',
               color: 'hsl(var(--text-muted))',
               borderBottom: '1px solid hsl(var(--border))',
               paddingBottom: '6px',
@@ -408,7 +408,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 margin: 0,
                 fontSize: '11px',
                 fontWeight: 900,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >
@@ -465,7 +464,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 margin: 0,
                 fontSize: '11px',
                 fontWeight: 900,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >
@@ -589,13 +587,12 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
                   display: 'block',
-                  textTransform: 'uppercase',
                 }}
               >
                 Volume Total
               </label>
               <span style={{ fontSize: '16px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
-                {romaneio.animais_qtd} cabeças
+                {quantos(romaneio.animais_qtd, 'cabeça', 'cabeças')}
               </span>
             </div>
           </div>
@@ -628,7 +625,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
                   display: 'block',
-                  textTransform: 'uppercase',
                 }}
               >
                 {romaneio.acerto_data ? 'Faturamento (acerto)' : 'Faturamento Est.'}
@@ -640,6 +636,8 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
           </div>
         </div>
 
+        {romaneio.tipo_destino !== 'TRANSFERENCIA' && <AvisoCustoOrigem romaneioId={romaneio.id} />}
+
         {/* Animais Carregados */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <h4
@@ -647,7 +645,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
               margin: 0,
               fontSize: '11px',
               fontWeight: 900,
-              textTransform: 'uppercase',
               color: 'hsl(var(--text-muted))',
             }}
           >
@@ -684,7 +681,6 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 margin: 0,
                 fontSize: '11px',
                 fontWeight: 900,
-                textTransform: 'uppercase',
                 color: 'hsl(var(--text-muted))',
               }}
             >

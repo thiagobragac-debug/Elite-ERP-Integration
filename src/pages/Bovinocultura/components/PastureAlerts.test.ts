@@ -80,7 +80,7 @@ describe('buildPastureAlerts', () => {
     ]);
     expect(alertas).toHaveLength(1);
     expect(alertas[0].itens.map((i) => i.nome)).toEqual(['A', 'B']);
-    expect(alertas[0].itens[0].detalhe).toBe('12.0 / 10.0 UA');
+    expect(alertas[0].itens[0].detalhe).toBe('12,0 / 10,0 UA');
   });
 
   describe('manejo avançado', () => {

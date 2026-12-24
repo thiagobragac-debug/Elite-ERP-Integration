@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Activity, Globe, Layers, Scale, Wallet } from 'lucide-react';
@@ -325,7 +326,7 @@ export const MarketB3Calculator: React.FC = () => {
             value={margemTotal !== null ? `R$ ${fmtNum(margemTotal, 2)}` : '---'}
             subtitle={
               margemTotal !== null
-                ? `${cobertura.contratos} contrato(s)`
+                ? concordar(`${cobertura.contratos} contrato(s)`)
                 : 'Informe a margem por contrato'
             }
             icon={Wallet}

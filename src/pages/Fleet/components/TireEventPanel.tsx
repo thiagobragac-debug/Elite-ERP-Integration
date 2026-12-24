@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CampoMoeda, CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
 import { Check, History } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -126,11 +127,10 @@ export const TireEventPanel: React.FC<{
           {c.medidor && (
             <div className="tauze-field-group">
               <label className="tauze-label">Leitura da máquina na instalação</label>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
+                casas={1}
                 min="0"
-                step="0.1"
                 value={medidor}
                 onChange={(e) => setMedidor(e.target.value)}
               />
@@ -139,11 +139,9 @@ export const TireEventPanel: React.FC<{
           {c.custo && (
             <div className="tauze-field-group">
               <label className="tauze-label">Custo da recapagem (R$)</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={custo}
                 onChange={(e) => setCusto(e.target.value)}
               />
@@ -152,11 +150,10 @@ export const TireEventPanel: React.FC<{
           {c.vida && (
             <div className="tauze-field-group">
               <label className="tauze-label">Nova vida útil prevista</label>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
+                casas={0}
                 min="0"
-                step="1"
                 value={vida}
                 onChange={(e) => setVida(e.target.value)}
               />

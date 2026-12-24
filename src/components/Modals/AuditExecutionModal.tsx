@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
 import {
@@ -20,6 +21,8 @@ import { LeitorCodigoBarras } from '../Forms/LeitorCodigoBarras';
 import { codigosIguais } from '../../lib/leitorCodigo';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
 import { folhaContagemHtml, qtdPorEmbalagem } from '../../lib/estoqueConsultas';
+import { lerTudo } from '../../utils/supabasePaging';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -75,17 +78,19 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
   const { data: produtosDoEscopo = [] } = useQuery({
     queryKey: ['audit_produtos_extra', audit?.id, activeTenantId],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select(
-          'id, nome, unidade, ean, codigo, categorias_sistema!produtos_categoria_id_fkey (nome)'
-        )
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .eq('is_storable', true)
-        .neq('tipo', 'servico')
-        .order('nome')
-        .limit(1000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select(
+            'id, nome, unidade, ean, codigo, categorias_sistema!produtos_categoria_id_fkey (nome)'
+          )
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .eq('is_storable', true)
+          .neq('tipo', 'servico')
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -124,9 +129,11 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         )
         .eq('tenant_id', activeTenantId)
         .eq('deposito_id', audit.deposito_id)
-        .gt('quantidade', 0);
+        .gt('quantidade', 0)
+        .order('id');
 
-      const { data, error } = await query;
+      // item que ficasse fora desta lista não seria contado e o ajuste sairia errado
+      const { data, error } = await lerTudo<any>(query, { completo: true });
       if (error) {
         throw error;
       }
@@ -399,7 +406,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     if (achados.length > 1) {
       setSearchTerm(achados[0].nome);
       setUltimaLeitura(
-        `${achados[0].nome} tem ${achados.length} lotes: informe a quantidade no lote.`
+        `${achados[0].nome} tem ${quantos(achados.length, 'lote', 'lotes')}: informe a quantidade no lote.`
       );
       return;
     }
@@ -518,7 +525,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       return;
     }
     queryClient.invalidateQueries({ queryKey: ['audit_contagem_salva'] });
-    toast.success(`Contagem salva (${data ?? itens.length} itens). Você pode continuar depois.`);
+    toast.success(
+      `Contagem salva (${quantos(data ?? itens.length, 'item', 'itens')}). Você pode continuar depois.`
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -569,7 +578,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         )
         .join(' • ');
       const ok = await confirm({
-        title: `${divergentes.length} item(ns) divergem do sistema`,
+        title: concordar(`${divergentes.length} item(ns) divergem do sistema`),
         description: `${lista}${divergentes.length > 8 ? ' • ...' : ''}. Este inventário é só conferência: o estoque não será alterado. Quer recontar antes?`,
         confirmText: 'Confirmar contagem',
         cancelText: 'Recontar',
@@ -763,7 +772,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                 }}
               >
-                PRODUTO
+                Produto
               </th>
               <th
                 style={{
@@ -773,7 +782,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                 }}
               >
-                LOTE / VAL.
+                Lote / val.
               </th>
               <th
                 style={{
@@ -783,7 +792,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                 }}
               >
-                QTD FÍSICA
+                Qtd física
               </th>
               <th
                 style={{
@@ -891,9 +900,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <input
-                          type="number"
-                          step="0.01"
+                        <CampoNumero
+                          casas={4}
+                          milharComPonto
                           min="0"
                           disabled={isZeroed}
                           value={state.quantidade}
@@ -958,10 +967,10 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                                 ))}
                               </select>
                               {atual.id && (
-                                <input
-                                  type="number"
+                                <CampoNumero
+                                  casas={4}
+                                  milharComPonto
                                   min="0"
-                                  step="1"
                                   aria-label="Quantidade de embalagens"
                                   placeholder="Qtd. emb."
                                   value={atual.qtd}

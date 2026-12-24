@@ -2,6 +2,7 @@
  * Indicadores e alertas de um lote (bovinocultura) — regra ÚNICA, pura e testável.
  * O handler `lotes` monta os insumos (animais, pesos, GMD, carência) e a tela só exibe.
  */
+import { concordar, quantos } from '../lib/concordar';
 import { addDaysISO, daysBetween, projectDaysToTarget } from './zootecnia';
 
 type NivelAlerta = 'danger' | 'warning' | 'info';
@@ -85,10 +86,13 @@ export function calcularIndicadoresLote(l: InsumosLote, hoje: string): Indicador
     if (dias_restantes !== null && dias_restantes < 0) {
       alertas.push({
         nivel: 'danger',
-        texto: `Ciclo previsto terminou há ${Math.abs(dias_restantes)} dia(s)`,
+        texto: concordar(`Ciclo previsto terminou há ${Math.abs(dias_restantes)} dia(s)`),
       });
     } else if (dias_restantes !== null && dias_restantes <= AVISO_FIM_CICLO_DIAS) {
-      alertas.push({ nivel: 'warning', texto: `Ciclo termina em ${dias_restantes} dia(s)` });
+      alertas.push({
+        nivel: 'warning',
+        texto: concordar(`Ciclo termina em ${dias_restantes} dia(s)`),
+      });
     }
 
     const gmdAlvo = Number(l.gmd_alvo) || 0;
@@ -104,7 +108,7 @@ export function calcularIndicadoresLote(l: InsumosLote, hoje: string): Indicador
       if (atraso !== null && atraso > FOLGA_PROJECAO_DIAS) {
         alertas.push({
           nivel: 'warning',
-          texto: `Peso-alvo projetado para ${fmtBR(projecao_peso_alvo)}, ${atraso} dias após o fim previsto`,
+          texto: `Peso-alvo projetado para ${fmtBR(projecao_peso_alvo)}, ${quantos(atraso, 'dia', 'dias')} após o fim previsto`,
         });
       }
     }
@@ -112,7 +116,9 @@ export function calcularIndicadoresLote(l: InsumosLote, hoje: string): Indicador
     if (l.animais_em_carencia > 0) {
       alertas.push({
         nivel: 'info',
-        texto: `${l.animais_em_carencia} animal(is) em carência sanitária (bloqueia embarque)`,
+        texto: concordar(
+          `${l.animais_em_carencia} animal(is) em carência sanitária (bloqueia embarque)`
+        ),
       });
     }
 

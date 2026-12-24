@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback } from 'react';
 import toast from 'react-hot-toast';
@@ -5,6 +6,8 @@ import { z } from 'zod';
 
 import { Beef } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
+import { useRascunho } from '../../hooks/useFormDraft';
+import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { supabase } from '../../lib/supabase';
 import { cacheGet } from '../../lib/offlineCache';
 import { chaveListaCampo, copiaMaisRecente, listaComCache } from '../../lib/listaComCache';
@@ -15,6 +18,7 @@ import {
   STATUS_REBANHO_VIVO,
   animalNoRebanho,
   calculateAnimalCategory,
+  femeaAdultaSemParto,
   calculateIdadeMeses,
 } from '../../utils/animalUtils';
 import { getTodayStr } from '../../utils/date';
@@ -23,6 +27,8 @@ import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/Loca
 import { OriginSection } from './AnimalFormSections/OriginSection';
 import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
 import { SectionBadge } from './SectionBadge';
+import { textoDeNumero } from '../../utils/numeroDoTexto';
+import { buscarAnimalPorBrinco } from '../../lib/animalPorBrinco';
 
 // ─── RFID Formatter ──────────────────────────────────────────────────────────
 const formatRFID = (value: string) => {
@@ -157,6 +163,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
   // FIX #4 — flag que protege a categoria de ser sobrescrita pelo auto-suggest
   const [categoriaEditadaManualmente, setCategoriaEditadaManualmente] = useState(false);
+  // V-18: fêmea adulta sem parto só vira "Vaca" se a pessoa disser que ela já pariu
+  const [jaPariu, setJaPariu] = useState(false);
 
   // FIX #5 — estado de validação de brinco duplicado
   const [duplicateBrinco, setDuplicateBrinco] = useState(false);
@@ -183,40 +191,30 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       : `draft_animal_${activeTenantId}_new`;
   }, [activeTenantId, initialData?.id]);
 
-  const clearDraft = useCallback(() => {
-    if (draftKey) {
-      sessionStorage.removeItem(draftKey);
-    }
-  }, [draftKey]);
+  // Só no cadastro novo: na edição o formulário sempre recarrega do banco.
+  const { clearDraft } = useRascunho({
+    chave: draftKey,
+    ativo: isOpen && !!draftKey && !initialData,
+    dados: formData,
+    vale: (d) =>
+      !!(
+        d.brinco ||
+        d.raca ||
+        d.peso_inicial ||
+        d.nome ||
+        d.mae_brinco ||
+        d.fornecedor ||
+        d.valor_compra ||
+        d.doador
+      ),
+    aoContinuar: (d) => {
+      setFormData({ ...getInitialForm(tenant?.settings), ...d });
+      setCategoriaEditadaManualmente(false);
+      setDuplicateBrinco(false);
+    },
+  });
 
-  // Auto-save: persiste o rascunho no sessionStorage com debounce de 800ms
-  // Isso garante que navegar para outra tela e voltar restaura o progresso
-  React.useEffect(() => {
-    if (!draftKey || !isOpen) {
-      return;
-    }
-    const timeout = setTimeout(() => {
-      const hasData =
-        formData.brinco ||
-        formData.raca ||
-        formData.peso_inicial ||
-        formData.nome ||
-        formData.fazenda_id ||
-        formData.mae_brinco ||
-        formData.fornecedor ||
-        formData.valor_compra ||
-        formData.doador;
-      if (hasData) {
-        sessionStorage.setItem(
-          draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
-        );
-      }
-    }, 800);
-    return () => clearTimeout(timeout);
-  }, [formData, draftKey, isOpen]);
-
-  // ── Reset + Draft Restore baseado em isOpen ───────────────────────────────
+  // ── Início do formulário a cada abertura ──────────────────────────────────
   React.useEffect(() => {
     if (!isOpen) {
       return;
@@ -245,9 +243,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         pasto_id: initialData.pasto_id || '',
         status: initialData.status || 'ATIVO',
         quarentena_ate: initialData.quarentena_ate || '',
-        peso_inicial: initialData.peso_inicial
-          ? initialData.peso_inicial.toString().replace(/[^\d.-]/g, '')
-          : '',
+        peso_inicial: initialData.peso_inicial ? textoDeNumero(initialData.peso_inicial) : '',
         pelagem: initialData.pelagem || '',
         origem: initialData.origem || 'Nascido',
         mae_brinco: initialData.mae_brinco || '',
@@ -262,9 +258,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         data_nascimento_estimada: !!initialData.data_nascimento_estimada,
         fornecedor: initialData.fornecedor || '',
         nota_fiscal: initialData.nota_fiscal || '',
-        valor_compra: initialData.valor_compra
-          ? initialData.valor_compra.toString().replace(/[^\d.-]/g, '')
-          : '',
+        valor_compra: initialData.valor_compra ? textoDeNumero(initialData.valor_compra) : '',
         doador: initialData.doador || '',
         categoria: initialData.categoria || '',
         finalidade: initialData.finalidade || 'Corte',
@@ -275,120 +269,25 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       });
       // REB-22: só protege a categoria quando ela foi mesmo definida à mão (senão a regra segue valendo)
       setCategoriaEditadaManualmente(!!initialData.categoria_manual);
+      setJaPariu(initialData.categoria === 'Vaca');
       setDuplicateBrinco(false);
       return;
     }
 
-    // ── NOVO CADASTRO: verificar se existe rascunho salvo ────────────────────
-    if (draftKey) {
-      try {
-        const raw = sessionStorage.getItem(draftKey);
-        if (raw) {
-          const { data: draftData, savedAt } = JSON.parse(raw);
-          const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
-          const hasData =
-            draftData.brinco ||
-            draftData.raca ||
-            draftData.peso_inicial ||
-            draftData.nome ||
-            draftData.fazenda_id;
-
-          if (hasData) {
-            // Restaurar o rascunho imediatamente e mostrar toast de controle
-            setFormData(draftData);
-            setCategoriaEditadaManualmente(false);
-            setDuplicateBrinco(false);
-
-            const label =
-              minutesAgo < 1
-                ? 'agora mesmo'
-                : minutesAgo === 1
-                  ? 'há 1 minuto'
-                  : `há ${minutesAgo} minutos`;
-
-            toast(
-              (t) => (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '16px' }}>📋</span>
-                    <div>
-                      <p style={{ fontWeight: 800, fontSize: '13px', margin: 0, color: '#1e293b' }}>
-                        Rascunho restaurado
-                      </p>
-                      <p style={{ fontSize: '11px', color: '#64748b', margin: 0 }}>
-                        Você tinha campos preenchidos ({label})
-                      </p>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      onClick={() => toast.dismiss(t.id)}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: 'none',
-                        background: '#10b981',
-                        color: 'white',
-                        fontWeight: 800,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Manter
-                    </button>
-                    <button
-                      onClick={() => {
-                        clearDraft();
-                        setFormData(getInitialForm(tenant?.settings));
-                        setCategoriaEditadaManualmente(false);
-                        toast.dismiss(t.id);
-                      }}
-                      style={{
-                        flex: 1,
-                        padding: '6px 0',
-                        borderRadius: '8px',
-                        border: '1px solid #e2e8f0',
-                        background: 'white',
-                        color: '#64748b',
-                        fontWeight: 700,
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Descartar
-                    </button>
-                  </div>
-                </div>
-              ),
-              {
-                id: 'draft-restore-animal',
-                duration: 8000,
-                style: {
-                  maxWidth: '320px',
-                  padding: '16px',
-                  borderRadius: '16px',
-                  border: '1px solid #e2e8f0',
-                  boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-                },
-              }
-            );
-            return;
-          }
-        }
-      } catch {
-        // sessionStorage corrompido — continuar com form limpo
-      }
-    }
-
-    // Sem rascunho: iniciar form limpo
+    // Cadastro novo abre sempre limpo; havendo rascunho, o painel pergunta se é para continuar.
     setFormData({
       ...getInitialForm(tenant?.settings),
       ...(nascimentoHoje ? { data_nascimento: getTodayStr(), idade_meses: '0' } : {}),
     });
     setCategoriaEditadaManualmente(false);
     setDuplicateBrinco(false);
-  }, [isOpen, initialData, draftKey, nascimentoHoje]);
+  }, [isOpen, initialData, nascimentoHoje]);
+
+  useFazendaPadrao({
+    ativo: isOpen && !initialData,
+    fazendas,
+    aplicar: (id) => setFormData((p: any) => (p.fazenda_id ? p : { ...p, fazenda_id: id })),
+  });
 
   // ── Data Fetchers ─────────────────────────────────────────────────────────
   const fetchFazendas = async () => {
@@ -507,13 +406,16 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (!activeTenantId) {
       return;
     }
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .eq('status', 'ATIVO')
-      .order('nome');
+    const { data } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .eq('status', 'ATIVO')
+        .order('nome')
+        .order('id')
+    );
     if (data) {
       setFornecedores(data);
     }
@@ -583,17 +485,17 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       if (!b || !activeTenantId) {
         return null;
       }
-      const { data } = await supabase
-        .from('animais')
-        .select('id, brinco, sexo, data_nascimento')
-        .eq('tenant_id', activeTenantId)
-        .eq('brinco', b)
-        .is('deleted_at', null)
-        .limit(1);
-      const a = data?.[0];
-      return a && a.sexo === sexo ? a : null;
+      const r = await buscarAnimalPorBrinco(b, {
+        tenantId: activeTenantId,
+        fazendaId: formData.fazenda_id || null,
+        sexo,
+      }).catch(() => null);
+      if (r?.tipo === 'ambiguo') {
+        return { ambiguo: r.quantos };
+      }
+      return r?.tipo === 'achado' ? r.animal : null;
     },
-    [activeTenantId]
+    [activeTenantId, formData.fazenda_id]
   );
 
   const handleDataNascimentoChange = (dataStr: string) => {
@@ -654,7 +556,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       castrado: formData.castrado,
       partos: initialData?.numero_partos,
     });
-    const suggestedCat = calculada === 'N/I' ? '' : calculada;
+    const semParto = femeaAdultaSemParto(
+      formData.sexo,
+      months,
+      initialData?.numero_partos,
+      limitesCategoria
+    );
+    const suggestedCat = calculada === 'N/I' ? '' : semParto && !jaPariu ? 'Novilha' : calculada;
 
     if (suggestedCat && suggestedCat !== formData.categoria) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- categoria sugerida a partir de idade/sexo/peso (campo derivado)
@@ -669,6 +577,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     formData.finalidade,
     formData.castrado,
     categoriaEditadaManualmente,
+    jaPariu,
     pesoBoiGordo,
     pesoVaca,
     idadeVaca,
@@ -875,10 +784,19 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       });
       // Só é manual quando o usuário escolheu (ou já estava assim): categoria velha não trava a regra.
       const categoriaManual =
-        categoriaEditadaManualmente && !!formData.categoria && formData.categoria !== regra;
+        !!formData.categoria &&
+        formData.categoria !== regra &&
+        (categoriaEditadaManualmente ||
+          // V-18: a idade diz "Vaca"; sem parto fica Novilha até o primeiro parto (o servidor promove)
+          (formData.categoria === 'Novilha' &&
+            femeaAdultaSemParto(
+              formData.sexo,
+              meses,
+              initialData?.numero_partos,
+              limitesCategoria
+            )));
       await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
-      toast.dismiss('draft-restore-animal');
     } catch {
       // REB-23: o erro já foi mostrado por quem salvou; o rascunho fica para o usuário corrigir e reenviar
     } finally {
@@ -922,7 +840,6 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       onClose={onClose}
       onCancel={() => {
         clearDraft();
-        toast.dismiss('draft-restore-animal');
         onClose();
       }}
       onSubmit={handleSubmit}
@@ -1007,6 +924,17 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           categoriaEditadaManualmente={categoriaEditadaManualmente}
           handleCategoriaChange={handleCategoriaChange}
           onVoltarAutomatico={() => setCategoriaEditadaManualmente(false)}
+          semParto={femeaAdultaSemParto(
+            formData.sexo,
+            parseInt(formData.idade_meses) || calculateIdadeMeses(formData.data_nascimento),
+            initialData?.numero_partos,
+            limitesCategoria
+          )}
+          jaPariu={jaPariu}
+          onJaPariu={(v) => {
+            setJaPariu(v);
+            setCategoriaEditadaManualmente(false);
+          }}
         />
       </section>
     </SidePanel>

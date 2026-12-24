@@ -116,8 +116,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
               style={{
                 fontSize: '13px',
                 fontWeight: '900',
-                color: '#0f172a',
-                textTransform: 'uppercase',
+                color: 'hsl(var(--text-main))',
                 letterSpacing: '-0.01em',
                 whiteSpace: 'nowrap',
               }}
@@ -170,13 +169,13 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Users size={12} style={{ color: '#6366f1' }} />
-            <span style={{ fontSize: '11px', fontWeight: '800', color: '#475569' }}>
+            <span style={{ fontSize: '11px', fontWeight: '800', color: 'hsl(var(--text-muted))' }}>
               {item.users} usuários
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Shield size={12} style={{ color: '#f59e0b' }} />
-            <span style={{ fontSize: '11px', fontWeight: '800', color: '#475569' }}>
+            <span style={{ fontSize: '11px', fontWeight: '800', color: 'hsl(var(--text-muted))' }}>
               {item.storage} storage
             </span>
           </div>
@@ -632,8 +631,6 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                             fontSize: 11,
                             fontWeight: 700,
                             color: 'hsl(var(--text-muted))',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em',
                           }}
                         >
                           Status

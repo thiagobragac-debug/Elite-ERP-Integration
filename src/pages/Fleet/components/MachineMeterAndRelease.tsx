@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { usaKm } from '../../../utils/manutencaoFrota';
+import { numeroBr } from '../../../utils/numeroDigitado';
 
 interface Props {
   maquina: {
@@ -18,8 +19,6 @@ interface Props {
   /** Devolve ao formulário o que mudou no servidor (situação e leitura). */
   onChanged: (patch: { status?: string; leitura?: number }) => void;
 }
-
-const num = (v: string) => Number(String(v).replace(',', '.'));
 
 /** Troca de horímetro/hodômetro (FRO-12) e liberação de máquina bloqueada pelo checklist (FRO-14). */
 export const MachineMeterAndRelease: React.FC<Props> = ({ maquina, onChanged }) => {
@@ -40,7 +39,7 @@ export const MachineMeterAndRelease: React.FC<Props> = ({ maquina, onChanged }) 
   };
 
   const trocar = async () => {
-    const nova = num(leitura);
+    const nova = numeroBr(leitura);
     if (leitura.trim() === '' || !Number.isFinite(nova) || nova < 0) {
       toast.error('Informe a leitura que o medidor novo mostra agora.');
       return;

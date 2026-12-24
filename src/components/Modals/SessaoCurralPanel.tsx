@@ -1,3 +1,5 @@
+import { lerTudo } from '../../utils/supabasePaging';
+import { concordar } from '../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -8,6 +10,7 @@ import {
   type FaixaApartacao,
   type SanitarioSessao,
 } from '../../utils/curral';
+import { CampoNumero } from '../Form/CampoNumero';
 
 /** Métodos aceitos por rpc_registrar_castracao (mesmos do modal de castração). */
 const METODOS_CASTRACAO = [
@@ -38,7 +41,6 @@ const rotulo: React.CSSProperties = {
   fontSize: '10px',
   fontWeight: 800,
   color: 'hsl(var(--text-muted))',
-  textTransform: 'uppercase',
   marginBottom: '4px',
 };
 const campo: React.CSSProperties = {
@@ -88,18 +90,20 @@ export const SessaoCurralPanel: React.FC<Props> = ({
       return;
     }
     let vivo = true;
-    supabase
-      .from('produtos')
-      .select('id, nome, unidade, custo_medio')
-      .eq('tenant_id', tenantId)
-      .eq('is_storable', true)
-      .is('deleted_at', null)
-      .order('nome')
-      .then(({ data }) => {
-        if (vivo && data) {
-          setProdutos(data as typeof produtos);
-        }
-      });
+    lerTudo<any>(
+      supabase
+        .from('produtos')
+        .select('id, nome, unidade, custo_medio')
+        .eq('tenant_id', tenantId)
+        .eq('is_storable', true)
+        .is('deleted_at', null)
+        .order('nome')
+        .order('id')
+    ).then(({ data }) => {
+      if (vivo && data) {
+        setProdutos(data as typeof produtos);
+      }
+    });
     return () => {
       vivo = false;
     };
@@ -110,7 +114,7 @@ export const SessaoCurralPanel: React.FC<Props> = ({
   const alterarFaixa = (i: number, patch: Partial<FaixaApartacao>) =>
     onFaixas(faixas.map((f, k) => (k === i ? { ...f, ...patch } : f)));
   const resumoFechado = [
-    faixas.length > 0 ? `${faixas.length} faixa(s) de apartação` : null,
+    faixas.length > 0 ? concordar(`${faixas.length} faixa(s) de apartação`) : null,
     sanitario.ativo ? `manejo: ${sanitario.titulo || '(sem título)'}` : null,
     totalCastrar > 0 ? `${totalCastrar} a castrar` : null,
     totalDesmamar > 0 ? `${totalDesmamar} a desmamar` : null,
@@ -276,7 +280,6 @@ export const SessaoCurralPanel: React.FC<Props> = ({
                 fontSize: '11px',
                 fontWeight: 900,
                 color: 'hsl(var(--text-main))',
-                textTransform: 'uppercase',
                 marginBottom: '8px',
               }}
             >
@@ -365,9 +368,10 @@ export const SessaoCurralPanel: React.FC<Props> = ({
                 </div>
                 <div>
                   <label style={rotulo}>Carência (dias)</label>
-                  <input
+                  <CampoNumero
+                    casas={0}
+                    className=""
                     style={campo}
-                    type="number"
                     min={0}
                     value={sanitario.carencia_dias}
                     disabled={disabled}

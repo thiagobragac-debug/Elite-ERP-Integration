@@ -46,6 +46,8 @@ describe('lerNumero', () => {
     expect(lerNumero('1.234,56')).toBe(1234.56);
     expect(lerNumero('12,5')).toBe(12.5);
     expect(lerNumero('12.5')).toBe(12.5);
+    expect(lerNumero('0.500')).toBe(0.5);
+    expect(lerNumero('10.000')).toBe(10000);
     expect(lerNumero('R$ 3,10')).toBe(3.1);
     expect(lerNumero('')).toBeNaN();
     expect(lerNumero('abc')).toBeNaN();

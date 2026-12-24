@@ -1,14 +1,17 @@
+import { concordar } from '../../lib/concordar';
 import { DreConciliacaoLotes } from './components/DreConciliacaoLotes';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Download, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { avisoSemCustoOrigem } from '../../utils/valorImplantacao';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { SearchableSelect } from '../../components/Forms/SearchableSelect';
-import { exportToBrazilianCSV } from '../../utils/export';
-import { getTodayStr } from '../../utils/date';
+import { emitenteAtual, exportToBrazilianCSV } from '../../utils/export';
+import { lerTudo } from '../../utils/supabasePaging';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 import {
   intervaloDre,
   montarDre,
@@ -53,13 +56,20 @@ export const Dre: React.FC = () => {
     queryKey: ['financeiro_dre', activeTenantId, activeFarmId, inicio, fim, regime, centro],
     enabled: !!activeTenantId && periodoValido,
     queryFn: async () => {
-      const { data: linhas, error: erro } = await supabase.rpc('financeiro_dre', {
-        p_inicio: inicio,
-        p_fim: fim,
-        p_fazenda: activeFarmId || null,
-        p_regime: regime,
-        p_centro_custo: centro || null,
-      });
+      // uma linha por conta e por mês: período de vários anos passa de mil linhas
+      const { data: linhas, error: erro } = await lerTudo<LinhaServidorDre>(
+        supabase
+          .rpc('financeiro_dre', {
+            p_inicio: inicio,
+            p_fim: fim,
+            p_fazenda: activeFarmId || null,
+            p_regime: regime,
+            p_centro_custo: centro || null,
+          })
+          .order('mes')
+          .order('grupo')
+          .order('linha') as any
+      );
       if (erro) {
         throw erro;
       }
@@ -85,6 +95,31 @@ export const Dre: React.FC = () => {
       return (linhas || []) as LinhaServidorDre[];
     },
   });
+
+  // V-11: animal vendido sem custo de origem deixa o resultado maior do que é
+  const { data: origem } = useQuery({
+    queryKey: ['vendas_sem_custo_origem', activeTenantId, activeFarmId, inicio, fim],
+    enabled:
+      !!activeTenantId &&
+      periodoValido &&
+      regime === 'COMPETENCIA' &&
+      (!centro || centro.toLowerCase() === 'bovinocultura'),
+    queryFn: async () => {
+      const { data: r, error: erro } = await supabase.rpc(
+        'vendas_sem_custo_origem' as never,
+        {
+          p_inicio: inicio,
+          p_fim: fim,
+          p_fazenda: activeFarmId || null,
+        } as never
+      );
+      if (erro) {
+        throw erro;
+      }
+      return r as unknown as { vendidos: number; sem_custo: number };
+    },
+  });
+  const avisoOrigem = avisoSemCustoOrigem(origem?.sem_custo, origem?.vendidos);
 
   const dre = useMemo(
     () => (periodoValido ? montarDre(data || [], inicio, fim, regime, economico || []) : null),
@@ -127,7 +162,17 @@ export const Dre: React.FC = () => {
           accessor: (l: LinhaDre) => (l.pct === null ? '' : String(l.pct).replace('.', ',')),
         },
       ],
-      `DRE_${caixa ? 'caixa' : 'competencia'}_${inicio}_a_${fim}`
+      `DRE_${caixa ? 'caixa' : 'competencia'}_${inicio}_a_${fim}`,
+      [
+        ['Relatório', `DRE por ${caixa ? 'caixa' : 'competência'}`],
+        ['Empresa', emitenteAtual()?.nome ?? ''],
+        ['Período', `${formatDateBR(inicio)} a ${formatDateBR(fim)}`],
+        ['Centro de custo', centro || 'Todos'],
+        ...(economicoFalhou && !caixa
+          ? [['Atenção', 'Incompleto: sem depreciação das máquinas nem variação do rebanho.']]
+          : []),
+        ...(avisoOrigem && !caixa ? [['Atenção', avisoOrigem]] : []),
+      ]
     );
   };
 
@@ -283,6 +328,12 @@ export const Dre: React.FC = () => {
             />
           </div>
 
+          {avisoOrigem && !caixa && (
+            <p role="status" style={{ fontSize: 13, color: '#b45309', margin: '0 0 16px' }}>
+              Atenção: {avisoOrigem} Informe o valor na ficha de cada animal, em Origem.
+            </p>
+          )}
+
           {dre.qtdSemCategoria > 0 && (
             <div
               style={{
@@ -301,7 +352,9 @@ export const Dre: React.FC = () => {
               <span>
                 {caixa
                   ? 'Há pagamentos ou recebimentos de títulos sem categoria neste período.'
-                  : `${dre.qtdSemCategoria} lançamento(s) sem categoria neste período.`}{' '}
+                  : concordar(
+                      `${dre.qtdSemCategoria} lançamento(s) sem categoria neste período.`
+                    )}{' '}
                 Classifique para aparecerem na linha certa e com a natureza no LCDPR.
               </span>
               <button
@@ -388,7 +441,7 @@ export const Dre: React.FC = () => {
           <p style={{ margin: '12px 4px 0', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
             {caixa
               ? 'Compras de gado e de insumo aparecem inteiras no mês em que foram pagas.'
-              : 'A depreciação das máquinas (pelo uso medido) e a variação do valor do rebanho que continua na fazenda (peso × rendimento de carcaça da fazenda — 52% se não configurado — ÷ 15 × @ do boi gordo, pela sua cotação ou, sem ela, a CEPEA; vaca de corte com 12% de deságio e bezerro por cabeça quando há cotação; matrizes e touros entram, a preço de vaca e de boi) ficam abaixo do resultado, como estimativa: não entram no resultado do período nem são lucro realizado. Os juros de financiamento são os gravados em cada parcela do contrato (contrato antigo, sem essa separação, aparece como "estimado" pela média). Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
+              : 'A depreciação das máquinas (em cada mês, a maior entre o uso medido e o tempo, pela vida útil do cadastro) e a variação do valor do rebanho que continua na fazenda (peso × rendimento de carcaça da fazenda — 52% se não configurado — ÷ 15 × @ do boi gordo, pela sua cotação ou, sem ela, a CEPEA; vaca de corte com 12% de deságio e bezerro por cabeça quando há cotação; matrizes e touros entram, a preço de vaca e de boi) ficam abaixo do resultado, como estimativa: não entram no resultado do período nem são lucro realizado. Os juros de financiamento são os gravados em cada parcela do contrato (contrato antigo, sem essa separação, aparece como "estimado" pela média). Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
           </p>
           {!caixa && periodoValido && (
             <DreConciliacaoLotes

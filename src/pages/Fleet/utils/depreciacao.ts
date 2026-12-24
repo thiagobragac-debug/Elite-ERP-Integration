@@ -67,8 +67,71 @@ export function depreciacaoPorUnidade(e: EntradaDepreciacao): number {
 
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+/** Vida útil em anos quando o cadastro não informa (mesma regra de fn_frota_vida_anos_padrao). */
+export function vidaAnosPadrao(tipo: string | null | undefined): number {
+  const t = String(tipo || '').toLowerCase();
+  if (/moto(cicleta|\b)/.test(t)) {
+    return 5;
+  }
+  return UTILITARIO.test(t) ? 7 : 10;
+}
+
+/** R$ por mês, pelo tempo: é o que o DRE usa quando o uso do mês foi menor que isso. */
+export function depreciacaoPorMes(e: EntradaDepreciacao & { vidaAnos?: number | null }): number {
+  const semTeto = depreciacaoPorUnidade({
+    ...e,
+    medidorAtual: 0,
+    medidorAquisicao: 0,
+    vidaUtil: 1,
+  });
+  const anos = Number(e.vidaAnos || 0) > 0 ? Number(e.vidaAnos) : vidaAnosPadrao(e.tipo);
+  return depreciacaoPorUnidade(e) === 0 ? 0 : semTeto / (anos * 12);
+}
+
+export interface SugestaoCusto {
+  valor: number;
+  partes: string;
+  semCombustivel: boolean;
+}
+
+/**
+ * Custo por hora (ou km) para começar, enquanto a máquina não tem custo medido: depreciação, manutenção
+ * estimada (ao longo da vida, 80% do valor de compra em máquina de hora e 40% em veículo) e combustível
+ * (meta de consumo × último preço pago). Sem valor de compra não há o que sugerir.
+ */
+export function sugerirCustoReferencia(
+  e: EntradaDepreciacao & {
+    consumo?: number | null;
+    precoCombustivel?: number | null;
+    temMotor?: boolean;
+  }
+): SugestaoCusto | null {
+  const valor = Number(e.valorCompra || 0);
+  if (!(valor > 0)) {
+    return null;
+  }
+  const vida =
+    Number(e.vidaUtil || 0) > 0 ? Number(e.vidaUtil) : padraoDepreciacao(e.tipo, e.emKm).vidaUtil;
+  const depreciacao = depreciacaoPorUnidade(e);
+  const manutencao = (valor * (e.emKm ? 0.4 : 0.8)) / vida;
+  const consumo = Number(e.consumo || 0);
+  const preco = Number(e.precoCombustivel || 0);
+  // meta em L/h (máquina de hora) ou km/L (veículo)
+  const combustivel = consumo > 0 && preco > 0 ? (e.emKm ? preco / consumo : consumo * preco) : 0;
+  const partes = [
+    `depreciação ${brl(depreciacao)}`,
+    `manutenção ${brl(manutencao)}`,
+    ...(combustivel > 0 ? [`combustível ${brl(combustivel)}`] : []),
+  ].join(' + ');
+  return {
+    valor: Math.round((depreciacao + manutencao + combustivel) * 100) / 100,
+    partes,
+    semCombustivel: e.temMotor !== false && combustivel === 0,
+  };
+}
+
 /** Linha mostrada no cadastro: "Depreciação: R$ 22,50 por hora". */
-export function textoDepreciacao(e: EntradaDepreciacao): string {
+export function textoDepreciacao(e: EntradaDepreciacao & { vidaAnos?: number | null }): string {
   const unidade = e.emKm ? 'km' : 'hora';
   if (!(Number(e.valorCompra || 0) > 0)) {
     return 'Informe o valor de compra para calcular a depreciação.';
@@ -77,5 +140,5 @@ export function textoDepreciacao(e: EntradaDepreciacao): string {
   if (v === 0) {
     return `Depreciação: ${brl(0)} por ${unidade} — a máquina já passou da vida útil informada.`;
   }
-  return `Depreciação: ${brl(v)} por ${unidade}.`;
+  return `Depreciação: ${brl(v)} por ${unidade}, ou ${brl(depreciacaoPorMes(e))} por mês se a máquina rodar pouco (o DRE usa o maior dos dois).`;
 }

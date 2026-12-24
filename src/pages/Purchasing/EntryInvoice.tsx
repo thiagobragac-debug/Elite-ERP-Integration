@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import { useState, useEffect } from 'react';
 import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -157,6 +158,7 @@ export const EntryInvoice: React.FC = () => {
         .select('*, parceiros(nome, produtor_rural, tipo_pessoa)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
+        .order('id')
         .range(from, to);
 
       query = applyFarmFilter(query);
@@ -263,7 +265,7 @@ export const EntryInvoice: React.FC = () => {
       trend: fiscalCredits > 0 ? ('up' as const) : ('neutral' as const),
       change:
         notasComImpostos.length > 0
-          ? `${notasComImpostos.length} de ${invoices.length} nota(s) com XML`
+          ? concordar(`${notasComImpostos.length} de ${invoices.length} nota(s) com XML`)
           : 'Nenhuma nota com XML importado',
       sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
     },
@@ -480,7 +482,21 @@ export const EntryInvoice: React.FC = () => {
           toast.error(`A nota foi lançada, mas o custo não foi apropriado: ${falha}.`);
         }
       }
-      return resultado as {
+      // CMP-01: com o mês da emissão fechado, o servidor lança as parcelas com a data da entrada.
+      const { data: parcela } = await supabase
+        .from('contas_pagar')
+        .select('data_emissao')
+        .eq('tenant_id', activeTenantId)
+        .eq('nota_entrada_id', notaId)
+        .limit(1)
+        .maybeSingle();
+      const lancadaEm = String(parcela?.data_emissao || '').slice(0, 10);
+      const emissao = String(payload.data_emissao || '').slice(0, 10);
+      return {
+        ...(resultado as object),
+        mes_fechado_lancada_em: lancadaEm && emissao && lancadaEm > emissao ? lancadaEm : null,
+      } as {
+        mes_fechado_lancada_em?: string | null;
         divergencias_recebimento?: unknown[];
         divergencia?: number;
         pedido_status?: string;
@@ -491,6 +507,12 @@ export const EntryInvoice: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
+      if (res?.mes_fechado_lancada_em) {
+        toast(
+          `O mês da emissão está fechado: a compra entrou no Financeiro com a data de entrada (${formatDateBR(res.mes_fechado_lancada_em)}).`,
+          { icon: 'ℹ️', duration: 9000 }
+        );
+      }
       if (res?.pedido_status === 'partial') {
         toast(
           'Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.',
@@ -687,7 +709,7 @@ export const EntryInvoice: React.FC = () => {
       header: 'Nota / Série',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             NF {item.numero_nota}
           </span>
           <span
@@ -708,14 +730,14 @@ export const EntryInvoice: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
+              color: 'hsl(var(--text-main))',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
             }}
           >
             <Building2 size={12} color="#94a3b8" />
-            {item.parceiros?.nome || 'FORNECEDOR N/A'}
+            {item.parceiros?.nome || 'Fornecedor N/A'}
           </span>
           <span
             className="sub-meta"
@@ -723,7 +745,6 @@ export const EntryInvoice: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             ID: {item.id?.slice(0, 8).toUpperCase()}
@@ -761,7 +782,7 @@ export const EntryInvoice: React.FC = () => {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '6px',
-            color: '#0f172a',
+            color: 'hsl(var(--text-main))',
             fontWeight: 700,
             fontSize: '12px',
           }}
@@ -857,12 +878,12 @@ export const EntryInvoice: React.FC = () => {
             }
           >
             <Activity size={18} />
-            {showDivergences ? 'AUDITORIA ATIVA' : 'DIVERGÊNCIAS'}
+            {showDivergences ? 'Auditoria ativa' : 'Divergências'}
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              LANÇAR NOTA
+              Lançar nota
             </button>
           )}
         </div>

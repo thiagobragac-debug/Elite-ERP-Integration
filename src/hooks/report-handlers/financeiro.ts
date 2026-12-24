@@ -1,5 +1,7 @@
+import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
+import { comFalhas, num } from './base';
 import {
   todayBR,
   monthYearBR,
@@ -28,24 +30,35 @@ export const fluxoCaixa: ReportHandler = async (
   const columns = [
     { header: 'Descrição', accessor: 'description' },
     { header: 'Categoria', accessor: 'category' },
-    { header: 'Valor', accessor: (row: any) => (row.amount ? fmt(row.amount) : 'R$ 0,00') },
+    {
+      header: 'Entrada',
+      accessor: (row: any) => (row.type === 'inflow' ? fmt(Number(row.amount || 0)) : ''),
+      align: 'right' as const,
+      soma: { de: (row: any) => (row.type === 'inflow' ? row.amount : 0), como: fmt },
+    },
+    {
+      header: 'Saída',
+      accessor: (row: any) => (row.type === 'inflow' ? '' : fmt(Number(row.amount || 0))),
+      align: 'right' as const,
+      soma: { de: (row: any) => (row.type === 'inflow' ? 0 : row.amount), como: fmt },
+    },
     {
       header: 'Vencimento / Data',
       accessor: (row: any) => (row.date ? formatDateBR(row.date) : 'N/A'),
     },
-    { header: 'Tipo', accessor: (row: any) => (row.type === 'inflow' ? '🟢 Entrada' : '🔴 Saída') },
     {
-      header: 'Status',
-      accessor: (row: any) => (row.status === 'paid' ? '✅ Liquidado' : '⏳ Pendente'),
+      header: 'Situação',
+      accessor: (row: any) =>
+        row.status === 'paid' ? 'Realizado' : row.atrasado ? 'Vencido' : 'A vencer',
     },
   ];
 
   try {
     const today = hojeBrasilia();
-    const inicio = (filters?.inicio as string) || somarDias(today, -30);
-    const fim = (filters?.fim as string) || somarDias(today, 90);
+    const inicio = ((filters?.inicio || filters?.dateStart) as string) || somarDias(today, -30);
+    const fim = ((filters?.fim || filters?.dateEnd) as string) || somarDias(today, 90);
 
-    const [bankRes, linhasRes, flowStatsRes, cpvRes] = await Promise.all([
+    const [bankRes, linhasRes, proximosRes, flowStatsRes, cpvRes] = await Promise.all([
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
           p_tenant_id: tenantId,
@@ -59,6 +72,14 @@ export const fluxoCaixa: ReportHandler = async (
           p_fazenda: fazendaId || null,
         }) as unknown as Promise<any>
       ),
+      // Fôlego: vencidos e a vencer nos próximos 30 dias, seja qual for o período escolhido
+      withTimeout(
+        supabase.rpc('financeiro_fluxo_caixa', {
+          p_inicio: today,
+          p_fim: somarDias(today, 30),
+          p_fazenda: fazendaId || null,
+        }) as unknown as Promise<any>
+      ),
       withTimeout(
         supabase.rpc('calculate_cash_flow_summary', {
           p_tenant_id: tenantId,
@@ -66,7 +87,6 @@ export const fluxoCaixa: ReportHandler = async (
         }) as unknown as Promise<any>
       ),
       // CPV (competência) dos animais vendidos/abatidos: maquinário + frete + despesa de venda.
-      // Falha silenciosa: a visão só existe depois da migration dos fretes da Frota.
       withTimeout(
         supabase
           .from('vw_frota_cpv_vendidos')
@@ -74,41 +94,50 @@ export const fluxoCaixa: ReportHandler = async (
           .eq('tenant_id', tenantId)
           .order('mes', { ascending: false })
           .limit(1) as unknown as Promise<any>
-      ).catch(() => ({ data: null })),
+      ).catch((error) => ({ data: null, error })),
     ]);
 
-    if (linhasRes.error) {
-      throw linhasRes.error;
+    // sem uma delas o saldo e o fôlego sairiam zerados, como se fosse verdade
+    const falha = [linhasRes, proximosRes, bankRes, flowStatsRes].find((r) => r.error);
+    if (falha) {
+      throw falha.error;
     }
     const linhas: any[] = Array.isArray(linhasRes.data) ? linhasRes.data : [];
     const previstoPagar = linhas.filter((l) => l.status === 'pending' && l.type === 'outflow');
     const previstoReceber = linhas.filter((l) => l.status === 'pending' && l.type === 'inflow');
 
     const totalBalance = Number(bankRes.data?.total_balance || bankRes.data?.saldo_total || 0);
-    const inMonth = Number(flowStatsRes.data?.inMonth || 0);
     const outMonth = Number(flowStatsRes.data?.outMonth || 0);
-    const netMonth = inMonth - outMonth;
+    // A tela Fluxo de Caixa mostra o mês corrente; o relatório, o que as linhas dele somam no período
+    const noRelatorio = !filters?.inicio;
+    const realizado = (tipo: string) =>
+      linhas
+        .filter((l) => l.status === 'paid' && l.type === tipo)
+        .reduce((s, l) => s + Number(l.amount || 0), 0);
+    const entrou = noRelatorio ? realizado('inflow') : Number(flowStatsRes.data?.inMonth || 0);
+    const saiu = noRelatorio ? realizado('outflow') : outMonth;
+    const liquido = entrou - saiu;
+    const quando = noRelatorio ? 'no período' : 'no mês';
+    const textoPeriodo = `${formatDateBR(inicio)} a ${formatDateBR(fim)}`;
 
     // Runway: meses de fôlego com base no burn rate mensal
     // Considera também os títulos a pagar já vencidos ou que vencem nos próximos 30 dias: o saldo "livre"
     // é o que sobra depois deles (LIVE-35: antes ignorava o compromisso já assumido).
-    const limite30 = new Date();
-    limite30.setDate(limite30.getDate() + 30);
-    const limite30Iso = limite30.toISOString().slice(0, 10);
-    const comprometido30 = previstoPagar
-      .filter((p) => p.atrasado || String(p.data_vencimento || '').slice(0, 10) <= limite30Iso)
-      .reduce((s, p) => s + Number(p.valor_total || 0), 0);
+    const pagarEm30 = (Array.isArray(proximosRes.data) ? (proximosRes.data as any[]) : []).filter(
+      (l) => l.status === 'pending' && l.type === 'outflow'
+    );
+    const comprometido30 = pagarEm30.reduce((s, p) => s + Number(p.amount || 0), 0);
     const saldoLivre = totalBalance - comprometido30;
-    const runway = outMonth > 0 ? (Math.max(0, saldoLivre) / outMonth).toFixed(1) : '---';
+    const runway = outMonth > 0 ? Math.max(0, saldoLivre) / outMonth : null;
 
     // Vencidos: títulos a pagar em aberto com vencimento anterior a hoje (lista completa, não só uma página)
-    const vencidosPagar = previstoPagar.filter((p) => p.atrasado).length;
+    const vencidosPagar = pagarEm30.filter((p) => p.atrasado).length;
 
     const cpvMes = cpvRes?.data?.[0] || null;
     const spPagar = buildSparkline(previstoPagar, 'data_vencimento', 'valor_total');
     const spReceber = buildSparkline(previstoReceber, 'data_vencimento', 'valor_total');
 
-    return {
+    const relatorio = {
       data: linhas,
       columns,
       stats: [
@@ -120,7 +149,7 @@ export const fluxoCaixa: ReportHandler = async (
           value: totalBalance !== 0 ? fmt(totalBalance) : '---',
           change:
             vencidosPagar > 0
-              ? `${vencidosPagar} título(s) a pagar vencido(s)`
+              ? concordar(`${vencidosPagar} título(s) a pagar vencido(s)`)
               : 'Contas bancárias e caixa',
           trend: 'neutral' as const,
           color: '#10b981',
@@ -128,14 +157,14 @@ export const fluxoCaixa: ReportHandler = async (
         },
         {
           id: 'resultado',
-          label: 'Resultado do mês (caixa)',
-          subtitle: `Recebido − pago em ${periodoBR()}`,
+          label: noRelatorio ? 'Resultado do período (caixa)' : 'Resultado do mês (caixa)',
+          subtitle: `Recebido − pago em ${noRelatorio ? textoPeriodo : periodoBR()}`,
           sparkline: spReceber,
-          value: inMonth > 0 || outMonth > 0 ? fmt(netMonth) : '---',
-          change: inMonth > 0 || outMonth > 0 ? 'Baixas do mês' : 'Sem baixas no mês',
-          trend: netMonth >= 0 ? ('up' as const) : ('down' as const),
+          value: entrou > 0 || saiu > 0 ? fmt(liquido) : '---',
+          change: entrou > 0 || saiu > 0 ? `Movimentos ${quando}` : `Sem movimentos ${quando}`,
+          trend: liquido >= 0 ? ('up' as const) : ('down' as const),
           color: '#3b82f6',
-          progress: inMonth > 0 ? Math.min(100, Math.max(0, (inMonth / (outMonth || 1)) * 50)) : 0,
+          progress: entrou > 0 ? Math.min(100, Math.max(0, (entrou / (saiu || 1)) * 50)) : 0,
         },
         {
           id: 'runway',
@@ -145,16 +174,16 @@ export const fluxoCaixa: ReportHandler = async (
               ? `(Saldo − ${fmt(comprometido30)} a pagar em 30 dias) ÷ gasto pago no mês`
               : 'Saldo ÷ gasto pago no mês',
           sparkline: spPagar,
-          value: runway !== '---' ? `${runway} meses` : '---',
+          value: runway !== null ? `${num(runway, 1, 1)} meses` : '---',
           change:
-            runway !== '---'
-              ? Number(runway) > 12
-                ? 'Folgado'
-                : 'Atenção'
+            runway !== null
+              ? comprometido30 > 0
+                ? `Já desconta ${fmt(comprometido30)} a pagar em 30 dias`
+                : 'Sem contas a pagar em 30 dias'
               : 'Sem pagamentos no mês',
-          trend: runway !== '---' && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
+          trend: runway !== null && runway > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
-          progress: runway !== '---' ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,
+          progress: runway !== null ? Math.min(100, (runway / 24) * 100) : 0,
         },
         {
           id: 'cpv',
@@ -165,7 +194,7 @@ export const fluxoCaixa: ReportHandler = async (
           sparkline: [],
           value: cpvMes ? fmt(Number(cpvMes.cpv_total || 0)) : '---',
           change: cpvMes
-            ? `${cpvMes.animais_baixados} animal(is) baixado(s)`
+            ? concordar(`${cpvMes.animais_baixados} animal(is) baixado(s)`)
             : 'Sem animais vendidos',
           trend: 'neutral' as const,
           color: '#f59e0b',
@@ -173,19 +202,26 @@ export const fluxoCaixa: ReportHandler = async (
         },
         {
           id: 'entradas',
-          label: 'Entradas no mês',
-          subtitle: `Referência: ${monthYearBR()}`,
+          label: `Entradas ${quando}`,
+          subtitle: noRelatorio ? textoPeriodo : `Referência: ${monthYearBR()}`,
           sparkline: spReceber,
-          value: inMonth > 0 ? fmt(inMonth) : '---',
-          change: inMonth > 0 ? 'Recebido' : 'Sem recebimentos no mês',
-          trend: inMonth > 0 ? ('up' as const) : ('neutral' as const),
+          value: entrou > 0 ? fmt(entrou) : '---',
+          change: entrou > 0 ? 'Recebido' : `Sem recebimentos ${quando}`,
+          trend: entrou > 0 ? ('up' as const) : ('neutral' as const),
           color: '#10b981',
-          progress: inMonth > 0 ? 100 : 0,
+          progress: entrou > 0 ? 100 : 0,
         },
       ],
       totalCount: linhas.length,
-      meta: { saldoContas: totalBalance, inicio, fim },
+      meta: { saldoContas: totalBalance, inicio, fim, periodo: textoPeriodo },
     };
+    return comFalhas(relatorio, [
+      {
+        falhou: cpvRes.error,
+        oQue: 'o CPV dos animais vendidos',
+        cartoes: ['CPV dos animais vendidos'],
+      },
+    ]);
   } catch (error: any) {
     console.error('Error:', error);
     return {
@@ -287,7 +323,7 @@ export const extratoBancario: ReportHandler = async (
         ? latestDate(contas, 'updated_at') || latestDate(contas, 'created_at')
         : null;
 
-    return {
+    const relatorio = {
       data: contas.map((c: any) => ({
         id: c.id,
         banco: c.banco || c.nome_banco || '---',
@@ -302,7 +338,8 @@ export const extratoBancario: ReportHandler = async (
           subtitle: _lastBankDate ? `Atualizado em ${_lastBankDate}` : `Posição em ${todayBR()}`,
           sparkline: spContas,
           value: saldoTotal !== 0 ? fmt(saldoTotal) : '---',
-          change: saldoTotal > 0 ? 'Total auditado' : saldoTotal < 0 ? 'Negativo!' : 'Sem saldo',
+          change:
+            saldoTotal > 0 ? 'Soma das contas ativas' : saldoTotal < 0 ? 'Negativo!' : 'Sem saldo',
           trend: saldoTotal > 0 ? ('up' as const) : ('neutral' as const),
         },
         {
@@ -333,6 +370,13 @@ export const extratoBancario: ReportHandler = async (
       ],
       totalCount: contasRes.count || 0,
     };
+    return comFalhas(relatorio, [
+      {
+        falhou: summaryRes.error,
+        oQue: 'o saldo consolidado',
+        cartoes: ['Saldo Consolidado', 'Contas Ativas', 'Liquidez Imediata'],
+      },
+    ]);
   } catch (error: any) {
     console.error('Error:', error);
     return {
@@ -451,7 +495,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
 
     // Runway: saldo ÷ média mensal do que realmente foi pago nos últimos 90 dias.
     const monthlyBurn = pagos90 / 3;
-    const runway = monthlyBurn > 0 ? (totalBalance / monthlyBurn).toFixed(1) : null;
+    const runway = monthlyBurn > 0 ? totalBalance / monthlyBurn : null;
 
     // Resultado de caixa (regime de caixa) dos últimos 90 dias — substitui o antigo
     // "EBITDA = 22% do A/R", que era uma margem fixa inventada, não um número da fazenda.
@@ -466,7 +510,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             id: 1,
             type: 'opportunity',
             title: 'Contas a receber em aberto',
-            desc: `Você tem ${fmt(totalReceivable)} a receber${overdueReceivable > 0 ? `, sendo ${overdueReceivable} título(s) em atraso` : ''}.`,
+            desc: `Você tem ${fmt(totalReceivable)} a receber${overdueReceivable > 0 ? concordar(`, sendo ${overdueReceivable} título(s) em atraso`) : ''}.`,
             impact: overdueReceivable > 0 ? 'ALTO' : 'MÉDIO',
             color: '#10b981',
           },
@@ -474,7 +518,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             id: 2,
             type: 'warning',
             title: 'Títulos Vencidos a Pagar',
-            desc: `${overduePayable} título(s) de contas a pagar estão vencidos. Risco de multa e juros.`,
+            desc: concordar(
+              `${overduePayable} título(s) de contas a pagar estão vencidos. Risco de multa e juros.`
+            ),
             impact: 'ALTO',
             color: '#ef4444',
           },
@@ -482,7 +528,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             id: 3,
             type: 'warning',
             title: 'Inadimplência Detectada',
-            desc: `${overdueReceivable} título(s) a receber em atraso. Acionar cobrança.`,
+            desc: concordar(
+              `${overdueReceivable} título(s) a receber em atraso. Acionar cobrança.`
+            ),
             impact: 'MÉDIO',
             color: '#f59e0b',
           },
@@ -491,7 +539,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
               id: 4,
               type: 'warning',
               title: 'Pouca folga para pagar as contas',
-              desc: `O saldo mais o que há a receber cobre ${currentRatio.toFixed(2).replace('.', ',')} vez(es) o que há a pagar. Vale reforçar o capital de giro.`,
+              desc: concordar(
+                `O saldo mais o que há a receber cobre ${currentRatio.toFixed(2).replace('.', ',')} vez(es) o que há a pagar. Vale reforçar o capital de giro.`
+              ),
               impact: 'ALTO',
               color: '#ef4444',
             },
@@ -542,15 +592,11 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           label: 'Quanto tempo o caixa aguenta',
           subtitle: 'Saldo ÷ média mensal paga (90 dias)',
           sparkline: spPay,
-          value: runway ? `${runway} meses` : '---',
-          change: runway
-            ? Number(runway) > 6
-              ? 'Estável'
-              : 'Atenção'
-            : 'Sem pagamentos no período',
-          trend: runway && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
+          value: runway ? `${num(runway, 1, 1)} meses` : '---',
+          change: runway ? (runway > 6 ? 'Estável' : 'Atenção') : 'Sem pagamentos no período',
+          trend: runway && runway > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
-          progress: runway ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,
+          progress: runway ? Math.min(100, (runway / 24) * 100) : 0,
           periodLabel: 'Dá para pagar as contas por esse tempo',
         },
         {
@@ -558,9 +604,8 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           label: 'Folga para pagar as contas',
           subtitle: `(A receber + saldo) ÷ a pagar, em ${todayBR()}`,
           sparkline: spReceive,
-          value: currentRatio > 0 ? currentRatio.toFixed(2) : '---',
-          change:
-            currentRatio > 0 ? (currentRatio > 1.5 ? 'Saudável ✅' : 'Atenção ⚠️') : 'Sem dados',
+          value: currentRatio > 0 ? num(currentRatio, 2, 2) : '---',
+          change: currentRatio > 0 ? (currentRatio > 1.5 ? 'Saudável' : 'Atenção') : 'Sem dados',
           trend:
             currentRatio > 1.5
               ? ('up' as const)

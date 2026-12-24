@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Scissors, Ban } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -123,7 +124,7 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
           ctx: {
             tenantId: activeTenantId as string,
             chave,
-            label: `Castração · ${ids.length} animal(is)`,
+            label: concordar(`Castração · ${ids.length} animal(is)`),
             payload,
           },
         });
@@ -172,7 +173,7 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title={titulo}
-      subtitle={`${elegiveis.length} animal(is)`}
+      subtitle={concordar(`${elegiveis.length} animal(is)`)}
       icon={Icone}
       iconSubmit={Icone}
       submitLabel="Confirmar"
@@ -235,8 +236,9 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
         {ignorados > 0 && (
           <div style={{ color: '#b45309', fontSize: '12px', display: 'flex', gap: '6px' }}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-            {ignorados} animal(is) da seleção foram desconsiderados
-            {castrar ? ' (fêmeas, já castrados ou fora do rebanho).' : '.'}
+            {concordar(
+              `${ignorados} animal(is) da seleção foram desconsiderados${castrar ? ' (fêmeas, já castrados ou fora do rebanho).' : '.'}`
+            )}
           </div>
         )}
         {erro && (

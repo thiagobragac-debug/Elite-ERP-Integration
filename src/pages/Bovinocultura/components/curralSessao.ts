@@ -28,8 +28,8 @@ type ResultadoLeitura =
   | { tipo: 'repetido'; brinco: string }
   | { tipo: 'vazio' };
 
-/** Normaliza o que o bastão/teclado entrega (espaços, quebra de linha, zeros à esquerda do RFID ficam como vieram). */
-export const normalizaLeitura = (bruto: string): string => bruto.replace(/\s+/g, '').trim();
+/** Tira quebra de linha e pontas do que o bastão ou o teclado entrega; a busca aceita com ou sem espaços. */
+export const normalizaLeitura = (bruto: string): string => bruto.replace(/\s+/g, ' ').trim();
 
 /** Soma o animal à lista da sessão, recusando repetido (mesmo id). */
 export function registraLeitura(lidos: AnimalLido[], animal: AnimalLido): ResultadoLeitura {

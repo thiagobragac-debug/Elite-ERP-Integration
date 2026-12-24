@@ -141,7 +141,7 @@ function converter(col: Coluna, v: unknown): { valor: unknown; erro?: string } {
     return n.ok ? { valor: n.value } : { valor: null, erro: `${col.nome}: número inválido.` };
   }
   if (col.formato === 'data') {
-    const d = parseData(v);
+    const d = parseData(v, undefined, col.nome === 'vencimento');
     return d.ok ? { valor: d.value } : { valor: null, erro: `${col.nome}: data inválida.` };
   }
   if (col.formato === 'simnao') {

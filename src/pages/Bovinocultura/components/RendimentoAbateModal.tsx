@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { agruparRendimento, type AgruparPor } from '../../../utils/rendimentoAbate';
+import { lerTudo } from '../../../utils/supabasePaging';
 
 interface Props {
   isOpen: boolean;
@@ -19,10 +20,13 @@ export const RendimentoAbateModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { data: linhas = [], isLoading } = useQuery({
     queryKey: ['vw_rendimento_abate'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('vw_rendimento_abate')
-        .select('brinco, lote_nome, fornecedor_nome, peso_embarque, peso_carcaca_kg, valor_bruto')
-        .limit(5000);
+      const { data, error } = await lerTudo(
+        supabase
+          .from('vw_rendimento_abate')
+          .select('brinco, lote_nome, fornecedor_nome, peso_embarque, peso_carcaca_kg, valor_bruto')
+          .order('romaneio_id')
+          .order('animal_id')
+      );
       if (error) {
         throw error;
       }

@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -178,7 +180,7 @@ export const CashFlow: React.FC = () => {
       (v) =>
         ({
           id: `proj-${v.lote_id}`,
-          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${v.gmd_usado}${v.gmd_fonte === 'real' ? ' (das pesagens)' : v.gmd_fonte === 'alvo' ? ' (meta do lote)' : ' padrão'})`,
+          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${quantia(v.arrobas)} @ a R$ ${Number(v.preco_arroba || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${quantia(v.gmd_usado)}${v.gmd_fonte === 'real' ? ' (das pesagens)' : v.gmd_fonte === 'alvo' ? ' (meta do lote)' : ' padrão'})`,
           category: 'Venda prevista (estimativa)',
           amount: Number(v.valor_previsto),
           date: v.data_prevista,
@@ -282,7 +284,7 @@ export const CashFlow: React.FC = () => {
   const handleSubmit = async (data: TituloFormData) => {
     if (!canCreate && !selectedTransaction) {
       throw new Error(
-        'Selecione uma unidade específica para lançar uma nova operação. No modo Visão Global, o caixa deve ser vinculado a uma fazenda.'
+        'Selecione uma unidade específica para lançar uma nova operação. Em “Todas as fazendas”, o caixa deve ser vinculado a uma fazenda.'
       );
     }
     const tipo = selectedTransaction
@@ -413,21 +415,21 @@ export const CashFlow: React.FC = () => {
             fontStyle: item.status === 'pending' ? 'italic' : 'normal',
           }}
         >
-          <span className="main-text" style={{ fontWeight: 700, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.description || 'Lançamento sem descrição'}
             {item.status === 'pending' && (
               <span
                 style={{
                   marginLeft: '6px',
                   fontSize: '10px',
-                  color: item.atrasado ? '#b91c1c' : '#f59e0b',
+                  color: item.atrasado ? '#b91c1c' : '#92400e',
                   background: item.atrasado ? '#fee2e2' : '#fef3c7',
                   padding: '2px 4px',
                   borderRadius: '4px',
                   fontStyle: 'normal',
                 }}
               >
-                {item.atrasado ? 'ATRASADO' : 'A REALIZAR'}
+                {item.atrasado ? 'Atrasado' : 'A realizar'}
               </span>
             )}
           </span>
@@ -437,7 +439,6 @@ export const CashFlow: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             DOC: {item.id?.slice(0, 8).toUpperCase() || 'PROVISIONADO'}
@@ -462,8 +463,7 @@ export const CashFlow: React.FC = () => {
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
-              textTransform: 'uppercase',
+              color: 'hsl(var(--text-main))',
             }}
           >
             {item.category}
@@ -540,7 +540,7 @@ export const CashFlow: React.FC = () => {
               gap: '6px',
               fontWeight: 900,
               fontSize: '13px',
-              color: isNegative ? '#dc2626' : '#1e293b',
+              color: isNegative ? '#dc2626' : 'hsl(var(--text-main))',
             }}
           >
             {isNegative && <AlertTriangle size={14} color="#dc2626" />}
@@ -633,7 +633,7 @@ export const CashFlow: React.FC = () => {
         </div>
         <div className="page-actions" style={{ display: 'flex', gap: '12px' }}>
           <button className="glass-btn secondary" onClick={() => setIsLivroOpen(true)}>
-            <FileText size={18} /> EXPORTAR PARA O CONTADOR
+            <FileText size={18} /> Exportar para o contador
           </button>
           {canWriteFin && (
             <button
@@ -652,7 +652,7 @@ export const CashFlow: React.FC = () => {
                 fontSize: '13px',
               }}
             >
-              <ArrowUpRight size={18} /> NOVA RECEITA
+              <ArrowUpRight size={18} /> Nova receita
             </button>
           )}
           {canWriteFin && (
@@ -672,7 +672,7 @@ export const CashFlow: React.FC = () => {
                 fontSize: '13px',
               }}
             >
-              <ArrowDownLeft size={18} /> NOVA DESPESA
+              <ArrowDownLeft size={18} /> Nova despesa
             </button>
           )}
           <button
@@ -681,7 +681,7 @@ export const CashFlow: React.FC = () => {
             title="Estimativa: peso atual + ganho de peso diário até o peso de abate × rendimento × preço da @ cadastrado na fazenda"
           >
             <Sparkles size={18} />{' '}
-            {incluirVendas ? 'OCULTAR VENDAS PREVISTAS' : 'VENDAS PREVISTAS DOS LOTES'}
+            {incluirVendas ? 'Ocultar vendas previstas' : 'Vendas previstas dos lotes'}
           </button>
           <button
             className="glass-btn secondary"
@@ -689,7 +689,7 @@ export const CashFlow: React.FC = () => {
             title="Parcelas programadas no cronograma dos contratos de venda. Previsão: o título a receber nasce na nota de saída."
           >
             <Sparkles size={18} />{' '}
-            {incluirContratos ? 'OCULTAR PARCELAS DE CONTRATOS' : 'PARCELAS DOS CONTRATOS'}
+            {incluirContratos ? 'Ocultar parcelas de contratos' : 'Parcelas dos contratos'}
           </button>
         </div>
       </header>
@@ -756,8 +756,9 @@ export const CashFlow: React.FC = () => {
             </span>
           )}
           <span style={{ fontSize: 11, color: '#94a3b8' }}>
-            {transactions.length} lançamento(s) no período, com todos os títulos em aberto até a
-            data final (vencidos inclusive).
+            {concordar(
+              `${transactions.length} lançamento(s) no período, com todos os títulos em aberto até a data final (vencidos inclusive).`
+            )}
           </span>
         </div>
 
@@ -802,7 +803,7 @@ export const CashFlow: React.FC = () => {
                       key={p.inicio}
                       style={{
                         textAlign: 'right',
-                        background: p.primeiroNegativo ? '#fee2e2' : undefined,
+                        background: p.primeiroNegativo ? 'rgba(220, 38, 38, 0.15)' : undefined,
                         fontWeight: p.primeiroNegativo ? 800 : 500,
                       }}
                     >
@@ -818,7 +819,12 @@ export const CashFlow: React.FC = () => {
                       <td style={{ padding: '4px 8px', color: '#e11d48' }}>
                         {p.saidas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                       </td>
-                      <td style={{ padding: '4px 8px', color: p.negativo ? '#dc2626' : '#1e293b' }}>
+                      <td
+                        style={{
+                          padding: '4px 8px',
+                          color: p.negativo ? '#dc2626' : 'hsl(var(--text-main))',
+                        }}
+                      >
                         {p.saldoFinal.toLocaleString('pt-BR', {
                           style: 'currency',
                           currency: 'BRL',
@@ -969,7 +975,7 @@ export const CashFlow: React.FC = () => {
             hideHeader={true}
             actions={(item) =>
               (item as any).estimated ? (
-                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>ESTIMADO</span>
+                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>Estimado</span>
               ) : !(item as any).titulo_id ? (
                 <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>
                   {String((item as any).origem || '') === 'ADIANTAMENTO'
@@ -1090,8 +1096,6 @@ export const CashFlow: React.FC = () => {
           font-size: 11px;
           font-weight: 900;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
           opacity: 0.6;
         }
 
@@ -1119,7 +1123,6 @@ export const CashFlow: React.FC = () => {
           padding: 24px;
           border-radius: 24px;
           background: hsl(var(--bg-card) / 0.4);
-          backdrop-filter: blur(20px);
           border: 1px solid hsl(var(--border));
           box-shadow: var(--shadow-sm);
         }
@@ -1129,8 +1132,6 @@ export const CashFlow: React.FC = () => {
           font-weight: 900;
           margin-bottom: 24px;
           color: hsl(var(--text-main));
-          text-transform: uppercase;
-          letter-spacing: 0.1em;
           opacity: 0.8;
         }
 

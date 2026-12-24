@@ -1,6 +1,18 @@
-import React, { createContext, useContext, useState, type ReactNode, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type ReactNode,
+  useEffect,
+} from 'react';
 import { supabase } from '../lib/supabase';
-import { lerSessaoGuardada, semRede } from '../lib/contaOffline';
+import {
+  apagarSessaoGuardada,
+  lerSessaoGuardada,
+  marcarRedeRuim,
+  semRede,
+} from '../lib/contaOffline';
 import { AuthError } from '@supabase/supabase-js';
 import { clearSentryContext, isSentryEnabled, loadSentry } from '../lib/sentry';
 import { resetUser } from '../lib/analytics';
@@ -42,21 +54,28 @@ interface AuthContextType {
   loading: boolean;
 }
 
+/** Sem sinal, o Supabase insiste antes de desistir de sair: a tela não espera por ele. */
+const LIMITE_SAIR_MS = 5000;
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [aal, setAal] = useState<'aal1' | 'aal2' | null>(null);
   const [loading, setLoading] = useState(true);
+  /** saiu sem o servidor confirmar: uma renovação que ainda estava a caminho não pode reabrir a conta */
+  const saiu = useRef(false);
 
   useEffect(() => {
     // Check active sessions and sets the user
-    // sem rede: entra com a sessão que já está no aparelho (devolve true se entrou)
+    // Sem resposta do servidor: entra com a sessão que já está no aparelho (devolve true se entrou).
+    // O Supabase só deixa a sessão guardada quando a falha foi de rede; recusada, ele mesmo a apaga.
     const entrarSemRede = () => {
-      const guardada = semRede() ? lerSessaoGuardada() : null;
+      const guardada = lerSessaoGuardada();
       if (!guardada) {
         return false;
       }
+      marcarRedeRuim(true);
       const u = guardada.user;
       setUser({
         id: u.id,
@@ -70,7 +89,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
 
     const getSession = async () => {
-      if (entrarSemRede()) {
+      if (semRede() && entrarSemRede()) {
         return;
       }
       try {
@@ -103,7 +122,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           } else {
             setAal('aal1');
           }
-        } else {
+        } else if (!entrarSemRede()) {
           setAal(null);
         }
       } catch (err) {
@@ -118,8 +137,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // Listen for changes on auth state (logged in, signed out, etc.)
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (evento, session) => {
+      if (session?.user && saiu.current && evento !== 'SIGNED_IN') {
+        apagarSessaoGuardada();
+        return;
+      }
       if (session?.user) {
+        saiu.current = false;
+        marcarRedeRuim(false);
         setUser({
           id: session.user.id,
           name: session.user.user_metadata.full_name || session.user.email?.split('@')[0] || 'User',
@@ -139,9 +164,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           console.error(e);
           setAal('aal1');
         }
-      } else if (entrarSemRede()) {
+      } else if (evento !== 'SIGNED_OUT' && entrarSemRede()) {
         return;
       } else {
+        marcarRedeRuim(false);
         setUser(null);
         setAal(null);
       }
@@ -214,9 +240,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = async () => {
-    await supabase.auth.signOut();
+    let confirmado = false;
+    try {
+      const resposta = await Promise.race([
+        supabase.auth.signOut(),
+        new Promise<null>((r) => {
+          setTimeout(() => r(null), LIMITE_SAIR_MS);
+        }),
+      ]);
+      confirmado = !!resposta && !resposta.error;
+    } catch {
+      // sem resposta: sai do aparelho mesmo assim
+    }
+    if (!confirmado) {
+      saiu.current = true;
+      apagarSessaoGuardada();
+    }
+    marcarRedeRuim(false);
     await limparCachesDeLeitura(); // nada lido fica no aparelho para o próximo usuário (ADM-08)
     setUser(null);
+    setAal(null);
     clearSentryContext();
     resetUser(); // Reset analytics user identity
   };

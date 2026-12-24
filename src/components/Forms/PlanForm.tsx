@@ -21,6 +21,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { SidePanel } from '../Layout/SidePanel';
 import { ToggleSwitch } from '../UI/ToggleSwitch';
 import { SAAS_MODULES } from '../../config/saasModules';
+import { CampoNumero } from '../Form/CampoNumero';
 
 interface PlanFormProps {
   isOpen: boolean;
@@ -60,6 +61,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     isRecommended: false,
     overagePolicy: 'auto_addon',
     setupFee: '',
+    toleranciaAnimais: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -102,6 +104,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
           ? 'auto_addon'
           : (initialData.settings?.overagePolicy ?? 'auto_addon'),
       setupFee: initialData.settings?.setupFee ?? '',
+      toleranciaAnimais: initialData.settings?.tolerancia_animais ?? '',
     });
   }, [isOpen, initialData]);
 
@@ -115,16 +118,20 @@ export const PlanForm: React.FC<PlanFormProps> = ({
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        const { isPublic, isRecommended, overagePolicy, setupFee, ...restData } = formData;
+        const { isPublic, isRecommended, overagePolicy, setupFee, toleranciaAnimais, ...restData } =
+          formData;
         clearDraft();
         onSubmit({
           ...restData,
           is_public: isPublic,
           features: restData.features.split('\n').filter((f) => f.trim()),
           settings: {
+            // mantém as chaves que não têm campo aqui (sem_restricao, restringir_telas_no_servidor)
+            ...(initialData?.settings ?? {}),
             isRecommended,
             overagePolicy,
             setupFee,
+            tolerancia_animais: String(Math.max(0, Math.trunc(Number(toleranciaAnimais) || 0))),
           },
         });
       }}
@@ -138,7 +145,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* COMERCIAL */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">COMERCIAL</div>
+            <div className="tauze-section-badge">Comercial</div>
             <h4 className="tauze-section-title">Definições do Produto</h4>
           </div>
 
@@ -178,7 +185,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               className="tauze-section-badge"
               style={{ background: 'hsl(var(--warning)/0.1)', color: 'hsl(var(--warning))' }}
             >
-              POLÍTICAS
+              Políticas
             </div>
             <h4 className="tauze-section-title">Regras de Venda & Excedente</h4>
           </div>
@@ -309,7 +316,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* LIMITES DE OPERAÇÃO */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">LIMITES</div>
+            <div className="tauze-section-badge">Limites</div>
             <h4 className="tauze-section-title">Regras de Operação</h4>
           </div>
 
@@ -318,9 +325,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Users size={14} /> Qtd. de Usuários
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.usersLimit}
                 onChange={(e) => setFormData({ ...formData, usersLimit: e.target.value })}
                 placeholder="Ex: 20"
@@ -330,21 +337,39 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Activity size={14} /> Qtd. de Animais
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.animalsLimit}
                 onChange={(e) => setFormData({ ...formData, animalsLimit: e.target.value })}
                 placeholder="Ex: 5000"
               />
             </div>
             <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="plano-tolerancia-animais">
+                <Activity size={14} /> Tolerância de Animais
+              </label>
+              <CampoNumero
+                casas={0}
+                id="plano-tolerancia-animais"
+                className="tauze-input"
+                min={0}
+                max={999999}
+                value={formData.toleranciaAnimais}
+                onChange={(e) => setFormData({ ...formData, toleranciaAnimais: e.target.value })}
+                placeholder="0"
+              />
+              <p style={{ margin: '6px 0 0', fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                Quantos animais acima do limite ainda podem ser cadastrados.
+              </p>
+            </div>
+            <div className="tauze-field-group">
               <label className="tauze-label">
                 <Building2 size={14} /> Matrizes (CNPJ/CPF)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.companiesLimit}
                 onChange={(e) => setFormData({ ...formData, companiesLimit: e.target.value })}
                 placeholder="Ex: 2"
@@ -354,9 +379,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <Map size={14} /> Qtd. de Fazendas
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.farmsLimit}
                 onChange={(e) => setFormData({ ...formData, farmsLimit: e.target.value })}
                 placeholder="Ex: 5"
@@ -366,9 +391,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               <label className="tauze-label">
                 <HardDrive size={14} /> Storage Base (GB)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 value={formData.storageLimit}
                 onChange={(e) => setFormData({ ...formData, storageLimit: e.target.value })}
                 placeholder="Ex: 100"
@@ -380,7 +405,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* FINANCEIRO E GATEWAY */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">FINANCEIRO & GATEWAY</div>
+            <div className="tauze-section-badge">Financeiro & gateway</div>
             <h4 className="tauze-section-title">Regras de Cobrança & Integrações</h4>
           </div>
 
@@ -432,7 +457,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* MÓDULOS ECOSSISTEMA */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">ECOSSISTEMA</div>
+            <div className="tauze-section-badge">Ecossistema</div>
             <h4 className="tauze-section-title">Módulos de Acesso Default</h4>
           </div>
 
@@ -572,7 +597,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
         {/* NOTAS COMERCIAIS */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">EXTRAS</div>
+            <div className="tauze-section-badge">Extras</div>
             <h4 className="tauze-section-title">Notas Comerciais</h4>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>

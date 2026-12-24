@@ -59,12 +59,12 @@ describe('calcularIndicadoresLote', () => {
 
   it('ciclo vencido é danger', () => {
     const t = textos({ ...base, data_fim_prevista: '2026-12-01' });
-    expect(t).toContain('Ciclo previsto terminou há 5 dia(s)');
+    expect(t).toContain('Ciclo previsto terminou há 5 dias');
   });
 
   it('avisa quando o ciclo termina em até 7 dias', () => {
     expect(textos({ ...base, data_fim_prevista: '2026-12-10' })).toContain(
-      'Ciclo termina em 4 dia(s)'
+      'Ciclo termina em 4 dias'
     );
   });
 
@@ -99,7 +99,7 @@ describe('calcularIndicadoresLote', () => {
       r.alertas.every((a) => a.nivel === 'info' || a.nivel === 'danger' || a.nivel === 'warning')
     ).toBe(true);
     const t = r.alertas.map((a) => a.texto);
-    expect(t).toContain('3 animal(is) em carência sanitária (bloqueia embarque)');
+    expect(t).toContain('3 animais em carência sanitária (bloqueia embarque)');
     expect(t).toContain('Lote sem animais');
     expect(t).toContain('Cadastro incompleto: defina capacidade, meta de GMD, peso-alvo');
   });

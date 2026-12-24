@@ -1,3 +1,4 @@
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 
 import { supabase } from '../../lib/supabase';
@@ -291,9 +292,7 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
       accessor: (item: any) => (
         <div className="table-cell-title">
           <span className="main-text">{item.titular}</span>
-          <div className="sub-meta uppercase font-bold text-[10px] tracking-wider">
-            CNPJ/CPF: {item.cnpj_cpf}
-          </div>
+          <div className="sub-meta font-bold text-[10px]">CNPJ/CPF: {item.cnpj_cpf}</div>
         </div>
       ),
     },
@@ -332,7 +331,8 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
             <span
               style={{ fontSize: 13, fontWeight: 600, color: isVencido ? '#ef4444' : 'inherit' }}
             >
-              {validade.toLocaleDateString('pt-BR')} {isExpirando && `(${diasRestantes} dias)`}
+              {validade.toLocaleDateString('pt-BR')}{' '}
+              {isExpirando && `(${quantos(diasRestantes, 'dia', 'dias')})`}
             </span>
           </div>
         );

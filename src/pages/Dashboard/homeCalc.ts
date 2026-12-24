@@ -13,7 +13,7 @@ export interface PesagemHome {
   peso: number | string;
   data_pesagem: string;
   created_at?: string | null;
-  animais?: { lote_id?: string | null } | null;
+  animais?: { lote_id?: string | null; sexo?: string | null; categoria?: string | null } | null;
 }
 
 export interface PontoSerie {
@@ -26,8 +26,28 @@ export interface PontoSerie {
   animais: number;
 }
 
+/** O que se sabe de um lote para dizer quando ele fecha. O servidor manda assim; ver `fatosDosLotes`. */
+export interface FatosLote {
+  loteId: string;
+  nome: string;
+  finalidade: string | null;
+  pesoAlvo: number | null;
+  confinado: boolean;
+  /** cabeças pesadas nos últimos 90 dias e a soma do último peso de cada uma */
+  pesados: number;
+  somaPeso: number;
+  femeas: number;
+  /** matrizes, touros e bezerros entre os pesados */
+  cria: number;
+  /** ganho (kg) e dias-animal das pesagens dos últimos 30 dias */
+  ganho: number;
+  diasAnimal: number;
+}
+
 export interface ProjecaoLote {
-  loteId: string | null;
+  loteId: string;
+  nome: string;
+  pesoAlvo: number;
   animais: number;
   pesoMedio: number;
   gmd: number | null;
@@ -132,15 +152,14 @@ export const serieSemanal = (
   });
 };
 
-/**
- * Projeção de abate POR LOTE: peso médio atual (última pesagem de cada animal, até 90 dias atrás),
- * GMD do lote nos últimos 30 dias e dias até o peso-alvo. Ordena do mais próximo do alvo.
- */
-export const projecaoPorLote = (
+const CATEGORIA_DE_CRIA = /^(vaca|matriz|touro|bezerr)/i;
+
+/** Peso médio atual (última pesagem de cada animal, até 90 dias) e ganho dos últimos 30 dias, por lote. */
+export const fatosDosLotes = (
   rows: PesagemHome[],
   hoje: string,
-  pesoAlvo: number
-): ProjecaoLote[] => {
+  lotes: Pick<FatosLote, 'loteId' | 'nome' | 'finalidade' | 'pesoAlvo' | 'confinado'>[]
+): FatosLote[] => {
   const h = diaNum(hoje);
   const ord = ordenar(rows);
   const ultimaPorAnimal = new Map<string, PesagemHome>();
@@ -149,28 +168,69 @@ export const projecaoPorLote = (
   }
   const pares = paresDeGanho(rows).filter((p) => p.dia > h - 30 && p.dia <= h);
 
-  const lotes = new Map<string, { pesos: number[]; ganho: number; dias: number }>();
+  const fatos = new Map<string, FatosLote>(
+    lotes.map((l) => [
+      l.loteId,
+      { ...l, pesados: 0, somaPeso: 0, femeas: 0, cria: 0, ganho: 0, diasAnimal: 0 },
+    ])
+  );
   for (const r of ultimaPorAnimal.values()) {
-    if (diaNum(r.data_pesagem) < h - 90 || Number(r.peso) <= 0) {
+    const l = fatos.get(r.animais?.lote_id ?? '');
+    if (!l || diaNum(r.data_pesagem) < h - 90 || Number(r.peso) <= 0) {
       continue;
     }
-    const chave = r.animais?.lote_id ?? '';
-    const l = lotes.get(chave) ?? { pesos: [], ganho: 0, dias: 0 };
-    l.pesos.push(Number(r.peso));
-    lotes.set(chave, l);
+    l.pesados++;
+    l.somaPeso += Number(r.peso);
+    l.femeas += r.animais?.sexo === 'F' ? 1 : 0;
+    l.cria += CATEGORIA_DE_CRIA.test(r.animais?.categoria || '') ? 1 : 0;
   }
   for (const p of pares) {
-    const l = lotes.get(p.lote ?? '');
+    const l = fatos.get(p.lote ?? '');
     if (l) {
       l.ganho += p.ganho;
-      l.dias += p.dias;
+      l.diasAnimal += p.dias;
     }
   }
+  return [...fatos.values()].filter((l) => l.pesados > 0);
+};
 
+/**
+ * PNL-02: o lote é de recria, engorda ou terminação? Vale a finalidade cadastrada (ou curral ativo no confinamento).
+ * Sem finalidade que diga, decide o gado: lote com mais matrizes, touros e bezerros do que o resto não "fecha".
+ */
+export const loteFecha = (
+  l: Pick<FatosLote, 'finalidade' | 'confinado' | 'pesados' | 'cria'>
+): boolean => {
+  const f = (l.finalidade || '').toLowerCase();
+  if (l.confinado || /engorda|termina|confin|corte|descarte/.test(f)) {
+    return true;
+  }
+  const cria = /\bcria\b/.test(f);
+  const recria = /recria/.test(f);
+  if (/reprod|matriz|maternidade/.test(f) || (cria && !recria)) {
+    return false;
+  }
+  return (recria && !cria) || l.cria * 2 <= l.pesados;
+};
+
+/**
+ * PNL-02: quando cada lote de recria ou engorda chega ao peso-alvo. O alvo é o do lote; sem ele, o da fazenda para
+ * macho ou para fêmea, conforme a maioria. Ordena do mais próximo de fechar.
+ */
+export const projecaoPorLote = (
+  fatos: FatosLote[],
+  alvos: { macho: number; femea: number }
+): ProjecaoLote[] => {
   const lista: ProjecaoLote[] = [];
-  for (const [chave, l] of lotes) {
-    const pesoMedio = l.pesos.reduce((s, v) => s + v, 0) / l.pesos.length;
-    const gmd = l.dias > 0 ? l.ganho / l.dias : null;
+  for (const l of fatos.filter(loteFecha)) {
+    const pesoAlvo =
+      Number(l.pesoAlvo) > 0
+        ? Number(l.pesoAlvo)
+        : l.femeas * 2 > l.pesados
+          ? alvos.femea
+          : alvos.macho;
+    const pesoMedio = l.somaPeso / l.pesados;
+    const gmd = l.diasAnimal > 0 ? l.ganho / l.diasAnimal : null;
     let dias: number | null;
     if (pesoMedio >= pesoAlvo) {
       dias = 0;
@@ -180,8 +240,10 @@ export const projecaoPorLote = (
       dias = null;
     }
     lista.push({
-      loteId: chave || null,
-      animais: l.pesos.length,
+      loteId: l.loteId,
+      nome: l.nome,
+      pesoAlvo,
+      animais: l.pesados,
       pesoMedio: Math.round(pesoMedio * 10) / 10,
       gmd: gmd === null ? null : Math.round(gmd * 1000) / 1000,
       dias,

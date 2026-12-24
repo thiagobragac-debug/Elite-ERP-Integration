@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import React, { useEffect, useState } from 'react';
 import { Undo2, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -38,7 +39,7 @@ const rotuloManejo = (m: ManejoLinha): string => {
   const data = new Date(`${m.data_manejo}T12:00:00`).toLocaleDateString('pt-BR');
   const partes = [`${data} · ${ROTULO[m.tipo] ?? m.tipo}`];
   if (m.quantidade) {
-    partes.push(`${Number(m.quantidade)} ${m.unidade || ''}`.trim());
+    partes.push(`${quantia(m.quantidade)} ${m.unidade || ''}`.trim());
   }
   if (Number(m.custo_total) > 0) {
     partes.push(

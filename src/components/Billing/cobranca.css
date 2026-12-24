@@ -1,0 +1,337 @@
+/* Telas em que o cliente paga: faixa de cobrança, acesso suspenso, teste encerrado e recibo. */
+
+/* Faixa no alto do sistema */
+.cob-faixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 12px 20px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  color: #fff;
+  background: #334155;
+}
+.cob-faixa.vencida {
+  background: #92400e;
+}
+.cob-faixa.consulta {
+  background: #b91c1c;
+}
+.cob-faixa-texto {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 280px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.cob-faixa-texto svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.cob-faixa-texto strong {
+  display: block;
+}
+.cob-faixa-texto p {
+  margin: 0;
+}
+.cob-faixa-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Página inteira (teste encerrado) e janela por cima de tudo (acesso suspenso) */
+.cob-pagina,
+.cob-bloqueio {
+  display: flex;
+  padding: 24px 16px;
+  overflow-y: auto;
+  background: hsl(var(--bg-main));
+}
+.cob-pagina {
+  min-height: 100dvh;
+}
+.cob-bloqueio {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+}
+.cob-cartao {
+  /* margin:auto centraliza sem cortar o topo quando o conteúdo é mais alto que a tela */
+  margin: auto;
+  width: 100%;
+  max-width: 480px;
+  padding: 32px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+  color: hsl(var(--text-main));
+}
+.cob-cartao.largo {
+  max-width: 860px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
+}
+.cob-cartao h1,
+.cob-cartao h2 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  line-height: 1.25;
+}
+.cob-cartao h2.menor {
+  font-size: 17px;
+}
+.cob-cartao p {
+  margin: 0 0 20px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: hsl(var(--text-muted));
+}
+.cob-icone {
+  display: flex;
+  margin-bottom: 16px;
+  color: #dc2626;
+}
+.cob-acoes {
+  display: grid;
+  gap: 10px;
+}
+.cob-acoes button {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+}
+.cob-lista {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cob-lista li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  font-size: 15px;
+}
+.cob-lista svg {
+  margin-top: 2px;
+  color: hsl(var(--brand));
+}
+.cob-lista p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.cob-cartao p.cob-nota {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+
+/* Recibo */
+.recibo-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.recibo-fundo {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+}
+.recibo-folha {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 540px;
+  max-height: 90dvh;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  background: hsl(var(--bg-card));
+  color: hsl(var(--text-main));
+  font-size: 14px;
+  line-height: 1.5;
+}
+.recibo-folha p {
+  margin: 0;
+}
+.recibo-topo,
+.recibo-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.recibo-topo {
+  justify-content: space-between;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.recibo-topo h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.recibo-topo > div,
+.recibo-situacao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.recibo-fechar {
+  display: flex;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.recibo-rodape {
+  justify-content: flex-end;
+  border-top: 1px solid hsl(var(--border));
+}
+.recibo-corpo {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  overflow-y: auto;
+}
+.recibo-situacao {
+  padding: 12px 14px;
+  border: 1px solid currentcolor;
+  border-radius: 10px;
+}
+.recibo-situacao.pago {
+  color: #059669;
+}
+.recibo-situacao.atrasado {
+  color: #dc2626;
+}
+.recibo-situacao.pendente {
+  color: #b45309;
+}
+.recibo-situacao strong {
+  display: block;
+}
+.recibo-partes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.recibo-rotulo {
+  font-size: 12px;
+  color: hsl(var(--text-muted));
+}
+.recibo-valores > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.recibo-valores > .recibo-total {
+  border-bottom: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .cob-cartao {
+    padding: 24px 20px;
+  }
+  .cob-cartao.largo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .cob-faixa-botao {
+    width: 100%;
+    justify-content: center;
+  }
+}
+@media (max-width: 480px) {
+  .recibo-partes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recibo-rodape > * {
+    flex: 1 1 100%;
+  }
+}
+
+.cob-acoes .glass-btn.secondary,
+.recibo-rodape .glass-btn.secondary {
+  color: hsl(var(--text-main));
+  border-color: hsl(var(--border-strong));
+}
+
+/* Uso do plano (estoque e frota) na página da assinatura */
+.uso-plano {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  background: hsl(var(--bg-card));
+  color: hsl(var(--text-main));
+  font-size: 14px;
+}
+.uso-plano-topo {
+  display: flex;
+  gap: 12px;
+}
+.uso-plano-topo svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.uso-plano h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.uso-plano p {
+  margin: 0;
+  color: hsl(var(--text-muted));
+}
+.uso-plano ul {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uso-plano-linha {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-bottom: 6px;
+}
+.uso-plano-linha span:first-child {
+  font-weight: 700;
+}
+.uso-plano-barra {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: hsl(var(--border));
+}
+.uso-plano-barra > div {
+  height: 100%;
+}

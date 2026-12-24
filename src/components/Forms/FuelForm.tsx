@@ -1,3 +1,5 @@
+import { quantia } from '../../utils/format';
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { ehImplemento } from '../../pages/Fleet/hooks/useFleetControls';
@@ -16,6 +18,7 @@ import {
   ChevronRight,
   MapPin,
 } from 'lucide-react';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
@@ -35,6 +38,7 @@ import {
   type LancamentoConsumo,
 } from '../../pages/Fleet/utils/consumo';
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
+import { novoId } from '../../pages/Fleet/utils/filaOffline';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
 import toast from 'react-hot-toast';
 import { hojeBrasilia } from '../../utils/date';
@@ -42,7 +46,8 @@ import { hojeBrasilia } from '../../utils/date';
 interface FuelFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  /** devolve a promessa do salvamento; recusado, o formulário continua aberto com o que foi digitado */
+  onSubmit: (data: any) => void | Promise<unknown>;
   initialData?: any;
   actionId?: number;
 }
@@ -74,6 +79,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     tanque_cheio: false,
     // posto: pago na hora, a prazo ou fora do Financeiro (PCT-16)
     pagamento_posto: 'VISTA' as 'VISTA' | 'PRAZO' | 'NAO_LANCAR',
+    novo_id: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -81,6 +87,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     initialState: INITIAL_FUEL_FORM,
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   const [activeEtapa, setActiveEtapa] = useState('contexto');
@@ -117,6 +124,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     queueMicrotask(() => {
       setActiveEtapa('contexto');
       setFormData({
+        novo_id: '',
         machine_id: initialData.maquina_id || '',
         date: initialData.data || getLocalDateISO(),
         meter_value: initialData.valor_medidor?.toString() || '',
@@ -220,11 +228,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     const { data: fornData } = await lista(
       chaveListaCampo('abastecimento_fornecedores', activeTenantId),
       () =>
-        supabase
-          .from('parceiros')
-          .select('id, nome, fantasia, contato')
-          .eq('tenant_id', activeTenantId)
-          .eq('is_supplier', true)
+        lerTudo<any>(
+          supabase
+            .from('parceiros')
+            .select('id, nome, fantasia, contato')
+            .eq('tenant_id', activeTenantId)
+            .eq('is_supplier', true)
+            .order('nome')
+            .order('id')
+        )
     );
     if (fornData) {
       setFornecedores(fornData);
@@ -311,14 +323,18 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     const capacidade = Number(selectedMachine?.capacidade_tanque) || 0;
     if (capacidade > 0 && litrosTotais > capacidade) {
       toast.error(
-        `O abastecimento (${litrosTotais} L) passa da capacidade do tanque (${capacidade} L). Confira os litros.`
+        `O abastecimento (${quantia(litrosTotais)} L) passa da capacidade do tanque (${quantia(capacidade)} L). Confira os litros.`
       );
       return;
     }
+    // o id nasce com o lançamento e fica no rascunho: salvar de novo depois de uma queda não repete
+    const novo_id = formData.novo_id || novoId();
+    setFormData((f) => ({ ...f, novo_id }));
     setLoading(true);
     try {
       await onSubmit({
         ...formData,
+        novo_id,
         items,
         // só abastecimento novo e em posto gera conta a pagar (a prazo ou já paga)
         conta_pagar:
@@ -333,6 +349,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               : { vencimento: contaPagar.vencimento, metodo: contaPagar.metodo },
       });
       clearDraft();
+    } catch {
+      // a página já mostrou o motivo
     } finally {
       setLoading(false);
     }
@@ -547,6 +565,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     <Truck size={14} /> Máquina / Veículo
                   </label>
                   <SearchableSelect
+                    disabled={!!initialData}
                     value={formData.machine_id}
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
@@ -576,7 +595,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       <Activity size={12} /> Último Reg:{' '}
                       {lastMeterValue ?? selectedMachine.horimetro_atual}
                       {selectedMachine.unidade_medida === 'horas' ? 'h' : 'km'} | Cap. Tanque:{' '}
-                      {selectedMachine.capacidade_tanque}L
+                      {quantia(selectedMachine.capacidade_tanque)}L
                     </div>
                   )}
                 </div>
@@ -593,9 +612,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       </>
                     )}
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={1}
                     className="tauze-input"
-                    type="number"
                     placeholder="Ex: 4520"
                     value={formData.meter_value}
                     onChange={(e) => setFormData({ ...formData, meter_value: e.target.value })}
@@ -663,9 +682,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     className="tauze-input"
                     type="date"
                     value={formData.date}
+                    disabled={!!initialData}
                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
                     required
                   />
+                  {initialData && (
+                    <div className="tauze-field-hint">
+                      Para mudar a data ou a máquina, exclua o abastecimento e lance de novo.
+                    </div>
+                  )}
                 </div>
 
                 <div className="tauze-field-group">
@@ -799,7 +824,6 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       fontWeight: 700,
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '8px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Consumo desde o último tanque cheio

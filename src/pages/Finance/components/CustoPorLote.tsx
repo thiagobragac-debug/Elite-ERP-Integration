@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
@@ -115,7 +116,9 @@ export const CustoPorLote: React.FC = () => {
                   style={{ padding: 6 }}
                   title={`Compra ${brl(Number(l.custo_aquisicao))} · trato ${brl(Number(l.custo_nutricao))} · sanidade ${brl(Number(l.custo_sanidade))} · outros ${brl(Number(l.custo_outros))}${
                     Number(l.perdas_qtd) > 0
-                      ? ` · inclui ${brl(Number(l.custo_perdas))} de ${l.perdas_qtd} animal(is) perdido(s)`
+                      ? concordar(
+                          ` · inclui ${brl(Number(l.custo_perdas))} de ${l.perdas_qtd} animal(is) perdido(s)`
+                        )
                       : ''
                   }`}
                 >

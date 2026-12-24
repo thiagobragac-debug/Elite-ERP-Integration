@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Tags } from 'lucide-react';
@@ -116,7 +117,7 @@ export const SemCategoriaPanel: React.FC<{
           throw new Error('Seu perfil não pode alterar este lançamento.');
         }
       }
-      toast.success(`${mudancas.length} lançamento(s) classificado(s).`);
+      toast.success(concordar(`${mudancas.length} lançamento(s) classificado(s).`));
       setEscolha({});
       onClose();
     } catch (err) {

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { hojeMaisDiasBrasilia } from '../../../utils/date';
+import { lerTudo } from '../../../utils/supabasePaging';
+import { custoDoApontamento, folhaRateadaNoCusteio } from '../../../utils/custoApontamento';
 
 interface MaquinarioPasto {
   custo: number;
@@ -23,13 +25,17 @@ export const usePastoMaquinario = () => {
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data: linhas, error } = await supabase
-        .from('frota_apontamentos')
-        .select('pasto_id, uso, custo_total, maquinas:maquina_id(tipo_medidor)')
-        .eq('tenant_id', activeTenantId as string)
-        .not('pasto_id', 'is', null)
-        .is('lote_id', null)
-        .gte('data', hojeMaisDiasBrasilia(-365));
+      const folhaRateada = await folhaRateadaNoCusteio(activeTenantId as string);
+      const { data: linhas, error } = await lerTudo<any>(
+        supabase
+          .from('frota_apontamentos')
+          .select('pasto_id, uso, custo_total, custo_operador, maquinas:maquina_id(tipo_medidor)')
+          .eq('tenant_id', activeTenantId as string)
+          .not('pasto_id', 'is', null)
+          .is('lote_id', null)
+          .gte('data', hojeMaisDiasBrasilia(-365))
+          .order('id')
+      );
       if (error) {
         return {} as Record<string, MaquinarioPasto>;
       }
@@ -44,9 +50,8 @@ export const usePastoMaquinario = () => {
         }
         if (l.custo_total === null || l.custo_total === undefined) {
           m.semCusto += 1;
-        } else {
-          m.custo += Number(l.custo_total) || 0;
         }
+        m.custo += custoDoApontamento(l, folhaRateada) || 0;
       });
       return mapa;
     },

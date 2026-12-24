@@ -1,3 +1,5 @@
+import { formatDateBR } from '../../../../utils/date';
+import { decimal } from '../../../../utils/format';
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -119,8 +121,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               style={{
                 fontSize: '13px',
                 fontWeight: '900',
-                color: '#0f172a',
-                textTransform: 'uppercase',
+                color: 'hsl(var(--text-main))',
                 letterSpacing: '-0.02em',
                 whiteSpace: 'nowrap',
                 lineHeight: '1',
@@ -167,8 +168,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               style={{
                 fontSize: '11px',
                 fontWeight: '900',
-                color: '#0f172a',
-                textTransform: 'uppercase',
+                color: 'hsl(var(--text-main))',
               }}
             >
               {item.plan}
@@ -196,8 +196,6 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               fontSize: '11px',
               fontWeight: '900',
               color: '#64748b',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
             }}
           >
             {item.gateway}
@@ -215,7 +213,6 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               fontSize: '11px',
               fontWeight: '900',
               color: '#64748b',
-              textTransform: 'uppercase',
             }}
           >
             {item.due}
@@ -406,7 +403,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
 
         <TauzeStatCard
           label="Taxa de Churn"
-          value={`${churnRate.toFixed(1)}%`}
+          value={`${decimal(churnRate, 1)}%`}
           change="-0.4%"
           trend="down"
           icon={Shield}
@@ -502,7 +499,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                   : t.payment_link?.includes('asaas')
                     ? 'Asaas'
                     : 'Manual'),
-              due: t.due_date ? new Date(t.due_date).toLocaleDateString('pt-BR') : 'Sem data',
+              due: t.due_date ? formatDateBR(t.due_date) : 'Sem data',
               plan: t.plan_name,
             }))}
             columns={billingColumns}
@@ -628,7 +625,6 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                   fontSize: '11px',
                   fontWeight: '800',
                   color: 'hsl(var(--text-main))',
-                  textTransform: 'uppercase',
                   whiteSpace: 'nowrap',
                 }}
               >

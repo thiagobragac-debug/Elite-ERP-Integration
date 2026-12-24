@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import React from 'react';
 import { X, Filter, Check, Tag, Scale, Activity, Beef, Layers, Flag } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -5,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface AnimalFilterModalProps {
   isOpen: boolean;
@@ -67,6 +69,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
     { id: 'all', label: 'Todos' },
     { id: 'ATIVO', label: 'Ativo' },
     { id: 'QUARENTENA', label: 'Quarentena' },
+    { id: 'A_CHEGAR', label: 'A chegar' },
     { id: 'EM_EMBARQUE', label: 'Em embarque' },
     { id: 'EM_TRANSITO', label: 'Em trânsito' },
     { id: 'VENDIDO', label: 'Vendido' },
@@ -214,7 +217,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
             </label>
             <div className="integrity-slider-container">
               <div className="slider-header">
-                <span className="slider-value">{filters.minWeight}kg</span>
+                <span className="slider-value">{quantia(filters.minWeight)} kg</span>
                 <span className="slider-hint">Filtro de Engorda</span>
               </div>
               <input
@@ -254,18 +257,18 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
               </div>
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Idade mín. (meses)"
                 aria-label="Idade mínima em meses"
                 value={filters.idadeMin || ''}
                 onChange={(e) => setFilters({ ...filters, idadeMin: Number(e.target.value) || 0 })}
               />
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Idade máx. (meses)"
                 aria-label="Idade máxima em meses"
@@ -274,18 +277,17 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
               />
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Peso máx. (kg)"
                 aria-label="Peso máximo em kg"
                 value={filters.maxWeight || ''}
                 onChange={(e) => setFilters({ ...filters, maxWeight: Number(e.target.value) || 0 })}
               />
-              <input
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
-                type="number"
                 min={0}
                 placeholder="Sem pesar há (dias)"
                 aria-label="Sem pesagem há N dias"
@@ -368,10 +370,10 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button className="primary-btn" style={{ flex: 1 }} onClick={onClose}>
-            FILTRAR REBANHO
+            Filtrar rebanho
           </button>
         </div>
       </motion.div>
@@ -448,8 +450,6 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
           font-size: 11px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
         }
 
         .tauze-range-slider {

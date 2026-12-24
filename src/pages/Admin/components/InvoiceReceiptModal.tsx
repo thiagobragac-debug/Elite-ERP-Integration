@@ -5,6 +5,7 @@ import { X, Receipt, CheckCircle, Clock, AlertCircle, FileText, Printer } from '
 import { supabase } from '../../../lib/supabase';
 import { useTenantCore } from '../../../contexts/TenantContext';
 import { numeroDaFatura, situacaoDaFatura } from './reciboFatura';
+import '../../../components/Billing/cobranca.css';
 
 interface InvoiceReceiptModalProps {
   isOpen: boolean;
@@ -88,10 +89,13 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
       `}</style>
       <div
         key="recibo-portal"
-        className="recibo-portal fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6"
+        className="recibo-portal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Recibo de pagamento"
       >
         <motion.div
-          className="absolute inset-0 bg-black/60 backdrop-blur-sm recibo-sem-impressao"
+          className="recibo-fundo recibo-sem-impressao"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -99,48 +103,40 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
         />
 
         <motion.div
-          className="recibo-folha relative w-full max-w-lg bg-[#0f172a] border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          className="recibo-folha"
           initial={{ opacity: 0, scale: 0.95, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: 20 }}
         >
-          <div className="flex items-center justify-between px-6 py-5 border-b border-slate-800/60 bg-[#0f172a]/95 z-10 sticky top-0">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center border border-indigo-500/20">
-                <Receipt className="text-indigo-400" size={20} />
-              </div>
+          <div className="recibo-topo">
+            <div>
+              <Receipt size={22} aria-hidden="true" />
               <div>
-                <h3 className="text-lg font-bold text-white">Recibo de pagamento</h3>
-                <p className="text-sm text-slate-400">Fatura nº {numeroDaFatura(invoice)}</p>
+                <h3>Recibo de pagamento</h3>
+                <p className="recibo-rotulo">Fatura nº {numeroDaFatura(invoice)}</p>
               </div>
             </div>
             <button
               onClick={onClose}
               aria-label="Fechar"
-              className="recibo-sem-impressao p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="recibo-fechar recibo-sem-impressao"
             >
               <X size={20} />
             </button>
           </div>
 
-          <div className="p-6 overflow-y-auto custom-scrollbar">
+          <div className="recibo-corpo">
             <div
-              className={`p-4 rounded-lg flex items-center gap-3 mb-6 ${
-                isPaid
-                  ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
-                  : isOverdue
-                    ? 'bg-red-500/10 border border-red-500/20 text-red-400'
-                    : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'
-              }`}
+              className={`recibo-situacao ${isPaid ? 'pago' : isOverdue ? 'atrasado' : 'pendente'}`}
             >
               {isPaid && <CheckCircle size={24} />}
               {isOverdue && <AlertCircle size={24} />}
               {isPending && <Clock size={24} />}
               <div>
-                <p className="font-semibold text-base">
+                <strong>
                   {isPaid ? 'Fatura paga' : isOverdue ? 'Fatura atrasada' : 'Fatura pendente'}
-                </p>
-                <p className="text-sm opacity-80">
+                </strong>
+                <p>
                   {isPaid
                     ? `Pagamento confirmado em ${formatDate(invoice.paid_at || invoice.updated_at)}`
                     : `Vencimento em ${formatDate(invoice.due_date)}`}
@@ -148,84 +144,61 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-sm">
-              <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Prestador</p>
-                <p className="text-slate-200 font-medium">
-                  {prestador.empresa_razao_social || 'Dados da empresa não informados'}
-                </p>
-                <p className="text-slate-400">{prestador.empresa_cnpj || ''}</p>
-                <p className="text-slate-400">{prestador.empresa_endereco || ''}</p>
+            <div className="recibo-partes">
+              <div>
+                <p className="recibo-rotulo">Prestador</p>
+                <p>{prestador.empresa_razao_social || 'Dados da empresa não informados'}</p>
+                <p>{prestador.empresa_cnpj || ''}</p>
+                <p>{prestador.empresa_endereco || ''}</p>
               </div>
-              <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Tomador</p>
-                <p className="text-slate-200 font-medium">{t?.nome || '—'}</p>
-                <p className="text-slate-400">CPF/CNPJ: {documentoTomador}</p>
+              <div>
+                <p className="recibo-rotulo">Tomador</p>
+                <p>{t?.nome || '—'}</p>
+                <p>CPF/CNPJ: {documentoTomador}</p>
               </div>
             </div>
 
-            <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 mb-6">
-              <h4 className="text-sm font-semibold text-slate-300 mb-4 uppercase tracking-wider">
-                Discriminação
-              </h4>
-              <div className="space-y-4">
-                <div className="flex justify-between items-center pb-4 border-b border-slate-800">
+            <div>
+              <p className="recibo-rotulo">Discriminação</p>
+              <div className="recibo-valores">
+                <div>
                   <div>
-                    <p className="text-white font-medium">{invoice.plan_name || 'Plano Base'}</p>
-                    <p className="text-sm text-slate-400">
-                      Assinatura (inclui adicionais consolidados)
-                    </p>
+                    <p>{invoice.plan_name || 'Plano Base'}</p>
+                    <p className="recibo-rotulo">Assinatura (inclui adicionais consolidados)</p>
                   </div>
-                  <span className="text-slate-300 font-medium">
+                  <span>
                     {formatCurrency(Number(invoice.amount) + Number(invoice.discount_amount || 0))}
                   </span>
                 </div>
                 {Number(invoice.discount_amount) > 0 && (
-                  <div className="flex justify-between items-center pb-4 border-b border-slate-800">
-                    <p className="text-sm text-emerald-400">Desconto da campanha</p>
-                    <span className="text-emerald-400 font-medium">
-                      − {formatCurrency(Number(invoice.discount_amount))}
-                    </span>
+                  <div>
+                    <p>Desconto da campanha</p>
+                    <span>− {formatCurrency(Number(invoice.discount_amount))}</span>
                   </div>
                 )}
-                <div className="flex justify-between items-center pt-2">
-                  <span className="text-lg font-bold text-white">Total</span>
-                  <span className="text-xl font-bold text-indigo-400">
-                    {formatCurrency(invoice.amount)}
-                  </span>
+                <div className="recibo-total">
+                  <span>Total</span>
+                  <span>{formatCurrency(invoice.amount)}</span>
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">
-                  Forma de pagamento
-                </p>
-                <p className="text-sm text-slate-300 font-medium">
-                  {invoice.forma || invoice.gateway || 'Automático'}
-                </p>
+            <div className="recibo-partes">
+              <div>
+                <p className="recibo-rotulo">Forma de pagamento</p>
+                <p>{invoice.forma || invoice.gateway || 'Automático'}</p>
               </div>
-              <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">
-                  ID da transação
-                </p>
-                <p className="text-sm text-slate-300 font-medium font-mono text-ellipsis overflow-hidden">
-                  {invoice.id}
-                </p>
+              <div>
+                <p className="recibo-rotulo">ID da transação</p>
+                <p>{invoice.id}</p>
               </div>
             </div>
-            <p className="text-xs text-slate-500 mt-6">
+            <p className="recibo-rotulo">
               Recibo de pagamento — não substitui a nota fiscal de serviço.
               {invoice.nfse_url ? (
                 <>
                   {' '}
-                  <a
-                    href={invoice.nfse_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline text-indigo-400"
-                  >
+                  <a href={invoice.nfse_url} target="_blank" rel="noreferrer">
                     Nota fiscal{invoice.nfse_numero ? ` nº ${invoice.nfse_numero}` : ''}
                   </a>
                 </>
@@ -233,27 +206,21 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
             </p>
           </div>
 
-          <div className="recibo-sem-impressao p-4 border-t border-slate-800 bg-[#0f172a] flex justify-end gap-3 rounded-b-xl">
+          <div className="recibo-rodape recibo-sem-impressao">
             {invoice.payment_link && !isPaid && (
               <a
                 href={invoice.payment_link}
                 target="_blank"
                 rel="noreferrer"
-                className="px-5 py-2.5 rounded-lg bg-indigo-500 text-white font-medium hover:bg-indigo-600 transition-colors flex items-center gap-2"
+                className="primary-btn"
               >
                 Pagar agora <FileText size={16} />
               </a>
             )}
-            <button
-              onClick={() => window.print()}
-              className="px-5 py-2.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition-colors flex items-center gap-2"
-            >
+            <button onClick={() => window.print()} className="glass-btn secondary">
               <Printer size={16} /> Imprimir / salvar PDF
             </button>
-            <button
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800 transition-colors"
-            >
+            <button onClick={onClose} className="glass-btn secondary">
               Fechar
             </button>
           </div>

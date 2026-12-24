@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import './fontes.css';
 
 :root {
   /* Next Gen Industrial Palette (Diamond Precision 5.0) */
@@ -263,8 +263,7 @@ a {
   top: 20px;
   right: 20px;
   z-index: 9999;
-  background: hsl(var(--bg-card) / 0.8);
-  backdrop-filter: blur(8px);
+  background: hsl(var(--bg-card));
   padding: 10px;
   border-radius: 50%;
   border: 1px solid hsl(var(--border));
@@ -367,17 +366,13 @@ a {
 
 /* Glassmorphism 2.0 */
 .glass {
-  background: hsl(var(--bg-card) / 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: hsl(var(--bg-card));
   border: 1px solid hsl(var(--border) / 0.5);
   box-shadow: inset 0 0 0 1px hsl(var(--border-glass));
 }
 
 .glass-dark {
-  background: hsl(var(--bg-sidebar) / 0.8);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: hsl(var(--bg-sidebar));
   border: 1px solid var(--border-glass);
 }
 
@@ -389,8 +384,6 @@ a {
   border-radius: var(--radius-md);
   font-weight: 800;
   font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -412,8 +405,6 @@ a {
   border-radius: var(--radius-md);
   font-weight: 800;
   font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -430,9 +421,7 @@ a {
 }
 
 .glass-btn {
-  background: hsl(var(--bg-card) / 0.4);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: hsl(var(--bg-card));
   padding: 10px 24px;
   border-radius: var(--radius-md);
   font-weight: 800;
@@ -442,8 +431,6 @@ a {
   gap: 8px;
   border: 1px solid hsl(var(--border) / 0.5);
   color: hsl(var(--text-main));
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   transition: all 0.3s ease;
 }
 
@@ -490,8 +477,6 @@ a {
   font-size: 0.75rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   margin-bottom: 4px;
 }
 
@@ -609,8 +594,6 @@ textarea:focus {
   font-size: 0.65rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
 }
 
 .kpi-value-tauze {
@@ -911,7 +894,6 @@ select {
   font-size: 0.7rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
 }
 
 .tauze-progress-track {
@@ -1118,8 +1100,6 @@ select {
   border-radius: 8px;
   font-size: 0.75rem;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
   color: #64748b;
   transition: all 0.2s;
 }
@@ -1157,13 +1137,11 @@ select {
 
 .modern-tabs {
   display: flex;
-  background: hsl(var(--bg-main) / 0.8);
+  background: hsl(var(--bg-main));
   padding: 5px;
   border-radius: 16px;
   gap: 4px;
   border: 1px solid hsl(var(--border) / 0.5);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .m-tab {
@@ -1171,8 +1149,6 @@ select {
   border-radius: 12px;
   font-size: 0.75rem;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: hsl(var(--text-muted));
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
@@ -1255,9 +1231,7 @@ select {
   right: 0;
   top: calc(100% + 8px);
   width: 200px;
-  background: hsl(var(--bg-card) / 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: hsl(var(--bg-card));
   border: 1px solid hsl(var(--border));
   border-radius: 16px;
   padding: 8px;
@@ -1389,16 +1363,14 @@ select {
 
 /* Contextual Overrides for Dark Headers */
 .tauze-modal-header .icon-btn-secondary,
-.modal-header-premium .close-m-btn,
-.copilot-header .close-copilot-btn {
+.modal-header-premium .close-m-btn {
   background: rgba(255, 255, 255, 0.1) !important;
   border: none !important;
   color: white !important;
 }
 
 .tauze-modal-header .icon-btn-secondary:hover,
-.modal-header-premium .close-m-btn:hover,
-.copilot-header .close-copilot-btn:hover {
+.modal-header-premium .close-m-btn:hover {
   background: rgba(255, 255, 255, 0.2) !important;
   transform: rotate(90deg) scale(1.1);
 }
@@ -1408,8 +1380,6 @@ select {
   position: fixed;
   inset: 0;
   background: hsla(222, 47%, 11%, 0.7); /* Slightly darker for better isolation */
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center; /* Centered as requested */
   justify-content: center;
@@ -1586,8 +1556,6 @@ select {
   font-size: 12px;
   font-weight: 800;
   color: hsl(var(--brand));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   padding-bottom: 8px;
   border-bottom: 1px solid hsl(var(--border));
   margin-top: 16px;
@@ -1730,8 +1698,6 @@ select {
   font-size: 0.7rem;
   font-weight: 900;
   color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .kpi-value-tauze {
@@ -1867,7 +1833,6 @@ select {
   font-size: 0.65rem;
   font-weight: 700;
   color: #94a3b8;
-  text-transform: uppercase;
   margin-top: 4px;
   display: block;
 }
@@ -1994,9 +1959,7 @@ select {
 .filter-field label {
   font-size: 0.7rem;
   font-weight: 850;
-  text-transform: uppercase;
   color: hsl(var(--text-muted));
-  letter-spacing: 0.05em;
 }
 
 .filter-actions-inline {
@@ -2090,8 +2053,6 @@ select:focus {
   font-size: 0.65rem;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
 }
 
 .kpi-value-tauze {
@@ -2227,7 +2188,6 @@ select:focus {
   position: fixed;
   inset: 0;
   background: rgba(2, 6, 23, 0.7);
-  backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2310,8 +2270,6 @@ select:focus {
   font-size: 12px;
   font-weight: 800;
   color: hsl(var(--brand));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   flex: 1;
 }
 
@@ -2418,8 +2376,6 @@ textarea.tauze-input {
   border-radius: 12px;
   font-size: 13px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
   cursor: pointer;
   transition: all 0.2s;
   border: 1px solid transparent;
@@ -2446,8 +2402,6 @@ textarea.tauze-input {
   border-radius: 14px;
   font-size: 13px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   cursor: pointer;
   transition: all 0.2s;
   display: flex;
@@ -2683,8 +2637,6 @@ textarea.tauze-input {
   display: flex;
   align-items: center;
   gap: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .tauze-tab-item.active {
   background: hsl(var(--bg-card));
@@ -2947,7 +2899,6 @@ textarea.tauze-input {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(4px);
   z-index: 9999;
   display: flex;
   justify-content: flex-end;
@@ -3028,8 +2979,6 @@ textarea.tauze-input {
   font-size: 11px;
   font-weight: 900;
   color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
   white-space: nowrap;
 }
 
@@ -3152,8 +3101,6 @@ textarea.tauze-input {
   border-radius: 12px;
   font-size: 13px;
   font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: hsl(var(--text-muted));
   background: transparent;
   border: none;
@@ -3636,8 +3583,6 @@ textarea.tauze-input {
 }
 .adv-section-header span {
   font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .adv-highlight-green {
@@ -3662,8 +3607,6 @@ textarea.tauze-input {
   font-weight: 800;
   color: hsl(var(--brand));
   cursor: pointer;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -3690,8 +3633,6 @@ textarea.tauze-input {
   font-weight: 800;
   border: none;
   cursor: pointer;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 .adv-smart-btn:hover:not(:disabled) {
   background: #fde68a;
@@ -3715,8 +3656,6 @@ textarea.tauze-input {
   font-size: 10px;
   font-weight: 700;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .adv-capacity-bar-track {
   background: hsl(var(--border));
@@ -3783,8 +3722,7 @@ input[type='number'] {
 }
 
 .tauze-kanban-column {
-  background: hsl(var(--bg-card) / 0.4);
-  backdrop-filter: blur(20px);
+  background: hsl(var(--bg-card));
   border: 1px solid hsl(var(--border));
   border-radius: 24px;
   padding: 20px;
@@ -3995,4 +3933,98 @@ input[type='number'] {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Pergunta do rascunho no alto dos formulários (UX-11) */
+.tauze-rascunho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border: 1px solid #b45309;
+  border-radius: 10px;
+  background: hsl(38 92% 50% / 0.1);
+  color: hsl(var(--text-main));
+  font-size: 14px;
+}
+
+.tauze-rascunho p {
+  margin: 0;
+}
+
+.tauze-rascunho > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tauze-rascunho .secondary-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+/* Situação do sinal no alto do Modo Campo */
+.campo-situacao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.campo-situacao > svg {
+  flex-shrink: 0;
+}
+
+.campo-situacao > span {
+  flex: 1;
+}
+
+.campo-situacao .secondary-btn {
+  min-height: 40px;
+  padding: 6px 14px;
+}
+
+/* Dica da primeira visita (UX-09) */
+.dica-primeira-visita {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-left: 4px solid hsl(var(--brand));
+  border-radius: 10px;
+  background: hsl(var(--bg-card));
+  font-size: 14px;
+}
+
+.dica-primeira-visita > svg {
+  flex-shrink: 0;
+  color: hsl(var(--brand));
+}
+
+.dica-primeira-visita > p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.dica-primeira-visita > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dica-primeira-visita .secondary-btn {
+  min-height: 44px;
+  padding: 8px 14px;
 }

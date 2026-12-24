@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -26,6 +27,14 @@ import { supabase } from '../../lib/supabase';
 import { remessaTerceirosFaltando, sugestaoRemessaTerceiros } from '../../lib/estoqueConsultas';
 import { DateInput } from '../../components/Form/DateInput';
 import { ConsumptionCart } from './ConsumptionCart';
+import {
+  ContaPagarCampos,
+  contaPagarInicial,
+  faltaNaContaPagar,
+  type DadosContaPagar,
+} from './ContaPagarCampos';
+import { usePermissions } from '../../hooks/usePermissions';
+import { entradaGeraConta } from '../../lib/movimentacaoEstoque';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import toast from 'react-hot-toast';
@@ -35,6 +44,8 @@ import {
   motivoPadraoDoTipo,
 } from '../../lib/estoqueDeposito';
 import { hojeBrasilia, dataBrasilia } from '../../utils/date';
+import { CampoNumero } from '../Form/CampoNumero';
+import { limparTermo } from '../Navigation/buscaGlobal';
 
 interface MovementFormProps {
   isOpen: boolean;
@@ -86,6 +97,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   // Cart of Items
@@ -100,6 +112,11 @@ export const MovementForm: React.FC<MovementFormProps> = ({
   const [maquinas, setMaquinas] = useState<any[]>([]);
   const [pastos, setPastos] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  // EST-06: a compra sem nota já nasce com a conta a pagar ligada (quem não lança no Financeiro não vê).
+  const { can } = usePermissions();
+  const podeGerarConta = !initialData && entradaGeraConta(formData) && can('financeiro', 'write');
+  const [gerarConta, setGerarConta] = useState(false);
+  const [conta, setConta] = useState<DadosContaPagar>(() => contaPagarInicial());
 
   useEffect(() => {
     if (!isOpen) {
@@ -142,7 +159,11 @@ export const MovementForm: React.FC<MovementFormProps> = ({
           ? prev
           : { ...prev, tipo, motivo: motivoPadraoDoTipo(tipo) };
       });
-      queueMicrotask(() => setItems([]));
+      queueMicrotask(() => {
+        setItems([]);
+        setGerarConta(false);
+        setConta(contaPagarInicial());
+      });
     }
   }, [initialData, isOpen, defaultType, actionId]);
 
@@ -154,7 +175,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         )
       `);
     query = applyTenantFilter(query).is('deleted_at', null);
-    const { data, error } = await query;
+    const { data, error } = await lerTudo<any>(query.order('nome').order('id'));
 
     if (error) {
       console.error('fetchProducts ERROR:', error);
@@ -258,7 +279,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   // Animais e Lotes agora usarão busca assíncrona (debounce), removendo limite de 500 no carregamento inicial
   const loadAnimaisELotesOptions = async (inputValue: string) => {
-    const term = inputValue.trim();
+    const term = limparTermo(inputValue);
     if (term.length < 2) {
       return [];
     }
@@ -297,6 +318,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       queryLotes.limit(10),
       queryAnimais.limit(20),
     ]);
+    if (resLotes.error || resAnimais.error) {
+      toast.error('Não foi possível buscar animais e lotes. Confira a internet e tente de novo.');
+    }
 
     const opts: any[] = [];
     if (resLotes.data) {
@@ -420,6 +444,13 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       }
     }
 
+    const comConta = podeGerarConta && gerarConta;
+    const faltaConta = comConta ? faltaNaContaPagar(conta) : null;
+    if (faltaConta) {
+      showValidationAlert(faltaConta);
+      return;
+    }
+
     // Depósito de cada linha: transferência sai SEMPRE da origem do cabeçalho; nos demais tipos
     // vale o da linha e, se estiver vazio, o padrão do cabeçalho. Não altera o estado do formulário
     // (editar os itens no lugar mantinha a origem antiga depois de uma falha no envio).
@@ -472,7 +503,20 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
     setLoading(true);
     try {
-      await onSubmit({ ...formData, origem_destino: finalOrigemDestino, items: itensEnvio });
+      await onSubmit({
+        ...formData,
+        origem_destino: finalOrigemDestino,
+        items: itensEnvio,
+        conta_pagar: comConta
+          ? {
+              fornecedor_id: conta.fornecedorId,
+              vencimento: conta.aVista ? formData.data_movimentacao : conta.vencimento,
+              metodo: conta.metodo,
+              documento: conta.documento || null,
+              conta_bancaria_id: conta.aVista ? conta.contaBancariaId || null : null,
+            }
+          : null,
+      });
       clearDraft();
     } finally {
       setLoading(false);
@@ -521,7 +565,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     >
       <section className="tauze-form-section">
         <div className="tauze-section-header">
-          <div className="tauze-section-badge">INFORMAÇÕES GERAIS</div>
+          <div className="tauze-section-badge">Informações gerais</div>
           <h4 className="tauze-section-title">Dados da Movimentação</h4>
         </div>
 
@@ -897,11 +941,30 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             </span>
           </div>
         </div>
+
+        {podeGerarConta && (
+          <div style={{ marginTop: 16 }}>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                style={{ width: 'auto', flex: 'none' }}
+                checked={gerarConta}
+                onChange={(e) => setGerarConta(e.target.checked)}
+              />
+              Gerar conta a pagar desta compra
+            </label>
+            <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: '6px 0 12px' }}>
+              O valor é o total dos itens. Não lance esta compra de novo em Contas a Pagar: ela
+              contaria duas vezes no resultado.
+            </p>
+            {gerarConta && <ContaPagarCampos valor={conta} onChange={setConta} comDocumento />}
+          </div>
+        )}
       </section>
 
       <section className="tauze-form-section">
         <div className="tauze-section-header">
-          <div className="tauze-section-badge">ITENS DA MOVIMENTAÇÃO</div>
+          <div className="tauze-section-badge">Itens da movimentação</div>
           <h4 className="tauze-section-title">{initialData ? 'Detalhes do Insumo' : 'Insumos'}</h4>
         </div>
 
@@ -999,9 +1062,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                 <label className="tauze-label">
                   <Hash size={14} /> Quantidade
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   className="tauze-input"
                   value={items[0]?.quantidade}
                   onChange={(e) => {
@@ -1018,9 +1081,10 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                     <DollarSign size={14} />{' '}
                     {formData.tipo === 'out' ? 'Custo Estimado (Referência)' : 'Valor Unitário'}
                   </label>
-                  <input
-                    type="number"
-                    step="0.01"
+                  <CampoNumero
+                    casas={4}
+                    casasMinimas={2}
+                    milharComPonto
                     className="tauze-input"
                     value={items[0]?.valor_unitario}
                     onChange={(e) => {
@@ -1138,7 +1202,6 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                   color: '#991b1b',
                   fontWeight: 800,
                   fontSize: '12px',
-                  textTransform: 'uppercase',
                 }}
               >
                 <AlertTriangle size={16} /> Compliance Ambiental (Defensivos)
@@ -1161,30 +1224,33 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             </div>
           )}
 
-          <div
-            style={{
-              background: 'hsl(var(--bg-main))',
-              padding: '16px',
-              borderRadius: '12px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              border: '1px solid hsl(var(--border))',
-            }}
-          >
-            <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
-              Valor Total da {formData.tipo === 'out' ? 'Despesa' : 'Movimentação'}:
-            </span>
-            <span
+          {/* Na saída o custo já aparece no carrinho (custo médio); aqui o preço não é digitado e daria zero. */}
+          {formData.tipo !== 'out' && (
+            <div
               style={{
-                fontSize: '24px',
-                fontWeight: 900,
-                color: formData.tipo === 'out' ? '#ef4444' : '#10b981',
+                background: 'hsl(var(--bg-main))',
+                padding: '16px',
+                borderRadius: '12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                border: '1px solid hsl(var(--border))',
               }}
             >
-              {totalMovementValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-            </span>
-          </div>
+              <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                Valor Total da Movimentação:
+              </span>
+              <span
+                style={{
+                  fontSize: '24px',
+                  fontWeight: 900,
+                  color: '#10b981',
+                }}
+              >
+                {totalMovementValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              </span>
+            </div>
+          )}
         </div>
       </section>
     </SidePanel>

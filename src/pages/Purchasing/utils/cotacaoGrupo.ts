@@ -1,3 +1,4 @@
+import { quantos } from '../../../lib/concordar';
 import type { Proposta, ResumoCotacao } from './cotacao';
 
 /**
@@ -104,8 +105,8 @@ export function agruparCotacoes(mapas: any[]): any[] {
       grupo_id: m.grupo_id,
       mapas: ordenados,
       tenant_id: m.tenant_id,
-      titulo: `${ordenados.length} itens: ${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? '…' : ''}`,
-      quantidade: `${ordenados.length} itens`,
+      titulo: `${quantos(ordenados.length, 'item', 'itens')}: ${nomes.slice(0, 3).join(', ')}${nomes.length > 3 ? '…' : ''}`,
+      quantidade: quantos(ordenados.length, 'item', 'itens'),
       unidade: '',
       status: todosFechados ? 'closed' : 'analyzing',
       created_at: m.created_at,

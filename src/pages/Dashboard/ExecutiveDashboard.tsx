@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Monitor, RefreshCw, Clock } from 'lucide-react';
+import { Monitor, RefreshCw, Clock, SlidersHorizontal } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { useTenant } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -10,9 +11,17 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useExecutiveData } from './hooks/useExecutiveData';
-import { KPI_CATALOGO, KPI_PADRAO, type KpiView } from './kpiCatalog';
-import { chaveMetricas, lerMetricas } from './metricsStorage';
-import { ActivityFeed, QuickActions, StrategicInsights, TodayPanel } from './components/HomeBlocks';
+import { KPI_CATALOGO, KPI_PADRAO, montarKpi } from './kpiCatalog';
+import { salvarMeusIndicadores } from './meusIndicadores';
+import {
+  ActivityFeed,
+  QuickActions,
+  RebanhoPorCategoria,
+  StrategicInsights,
+  TodayPanel,
+} from './components/HomeBlocks';
+import { SeletorDeIndicadores } from './components/SeletorDeIndicadores';
+import { SidePanel } from '../../components/Layout/SidePanel';
 import { PrimeirosPassos } from '../../components/Onboarding/PrimeirosPassos';
 import { planoTemModulo } from '../../utils/planModules';
 import { LimiteAnimaisBanner } from '../Bovinocultura/components/LimiteAnimaisBanner';
@@ -27,12 +36,14 @@ const horaCurta = (ms: number) =>
 export const ExecutiveDashboard: React.FC = () => {
   const navigate = useNavigate();
   const { can } = usePermissions();
-  const { tenant, userProfile } = useTenant();
-  const { activeFarm, isGlobalMode, activeTenantId, canCreate } = useFarmFilter();
+  const { tenant, userProfile, refreshProfile } = useTenant();
+  const { activeFarm, isGlobalMode, canCreate } = useFarmFilter();
   const {
     data: d,
-    carregando,
-    erros,
+    falhou,
+    carregandoFonte,
+    dreFalhou,
+    comErro,
     atualizadoEm,
     atualizando,
     recarregar,
@@ -45,39 +56,24 @@ export const ExecutiveDashboard: React.FC = () => {
   const [isTVMode, setIsTVMode] = usePersistentState('ExecutiveDashboard_isTVMode', false);
   const [metrica, setMetrica] = useState<MetricaGrafico>('gmd');
 
-  // ── Preferência de indicadores: navegador (por empresa+usuário) → perfil → empresa → padrão
+  // ── Preferência de indicadores: a da pessoa → o padrão da empresa → o do sistema
   const userId = (userProfile as { id?: string } | null)?.id ?? null;
-  const [locais, setLocais] = useState<string[] | null>(() => lerMetricas(activeTenantId, userId));
-  useEffect(() => {
-    // adia para fora do corpo síncrono do effect (evita setState em cascata)
-    queueMicrotask(() => setLocais(lerMetricas(activeTenantId, userId)));
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === chaveMetricas(activeTenantId, userId)) {
-        setLocais(lerMetricas(activeTenantId, userId));
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [activeTenantId, userId]);
-
   const idsEscolhidos = useMemo(() => {
-    const doBanco = (userProfile?.settings?.selected_metrics ||
-      tenant?.settings?.selected_metrics) as string[] | undefined;
-    const lista = locais ?? (doBanco && doBanco.length > 0 ? doBanco : KPI_PADRAO);
-    return lista;
-  }, [locais, userProfile, tenant]);
+    const salvos = [userProfile?.settings?.selected_metrics, tenant?.settings?.selected_metrics];
+    return salvos.find((l): l is string[] => Array.isArray(l) && l.length > 0) ?? KPI_PADRAO;
+  }, [userProfile, tenant]);
 
-  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A definida no Studio vale primeiro; senão, a dos
+  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A das Configurações vale primeiro; senão, a dos
   // lotes; sem nenhuma, a tela pede para definir (antes supunha 0,80 kg/dia para qualquer fazenda).
   const gmdMeta = useMemo(() => {
-    const alvos = (userProfile?.settings?.metric_targets || tenant?.settings?.metric_targets) as
+    const alvos = tenant?.settings?.metric_targets as
       | Record<string, { mode?: string; manualValue?: number }>
       | undefined;
     const cfg = alvos?.gmd;
     return cfg?.mode === 'manual' && Number(cfg.manualValue) > 0
       ? Number(cfg.manualValue)
       : d.gmdMetaLotes;
-  }, [userProfile, tenant, d.gmdMetaLotes]);
+  }, [tenant, d.gmdMetaLotes]);
 
   // Indicadores liberados para este usuário/plano
   const visiveis = useMemo(() => {
@@ -95,10 +91,38 @@ export const ExecutiveDashboard: React.FC = () => {
     });
   }, [tenant, podeFinanceiro, can]);
 
-  const kpis = idsEscolhidos
-    .map((id) => visiveis.find((k) => k.id === id))
-    .filter((k): k is (typeof visiveis)[number] => !!k)
-    .map((def) => ({ def, view: def.build({ d, gmdMeta }) as KpiView }));
+  const daLista = (ids: string[]) =>
+    ids
+      .map((id) => visiveis.find((k) => k.id === id))
+      .filter((k): k is (typeof visiveis)[number] => !!k);
+  // escolha antiga em que nada mais está liberado (mudou o perfil ou o plano) volta ao padrão
+  const escolhidos = daLista(idsEscolhidos);
+  const emUso = escolhidos.length > 0 ? escolhidos : daLista(KPI_PADRAO);
+  const kpis = emUso.map((def) => ({
+    def,
+    view: montarKpi(
+      def,
+      { d, gmdMeta, metaFalhou: falhou.has('metaGmd') },
+      { falhou, carregandoFonte, dreFalhou }
+    ),
+  }));
+
+  // ── Personalizar: rascunho aberto no painel lateral; null = fechado
+  const [rascunho, setRascunho] = useState<string[] | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const salvarEscolha = async (ids: string[] | null) => {
+    setSalvando(true);
+    try {
+      await salvarMeusIndicadores(userId, ids);
+      await refreshProfile();
+      setRascunho(null);
+      toast.success(ids ? 'Seu painel foi atualizado.' : 'Seu painel voltou ao padrão da empresa.');
+    } catch {
+      toast.error('Não foi possível salvar a escolha. Tente de novo.');
+    } finally {
+      setSalvando(false);
+    }
+  };
 
   // ── Gráfico: só semanas com pesagem (nada de zero inventado)
   const pontosGrafico = d.serie
@@ -160,11 +184,17 @@ export const ExecutiveDashboard: React.FC = () => {
             onClick={() => setIsTVMode(!isTVMode)}
           >
             <Monitor size={18} />
-            {isTVMode ? 'SAIR DO MODO TV' : 'MODO TV'}
+            {isTVMode ? 'Sair do modo TV' : 'Modo TV'}
           </button>
+          {!isTVMode && (
+            <button className="glass-btn" onClick={() => setRascunho(emUso.map((k) => k.id))}>
+              <SlidersHorizontal size={18} />
+              Personalizar
+            </button>
+          )}
           <button className="glass-btn secondary" onClick={recarregar} disabled={atualizando}>
             <RefreshCw size={18} className={atualizando ? 'animate-spin' : ''} />
-            {atualizando ? 'ATUALIZANDO…' : 'ATUALIZAR'}
+            {atualizando ? 'Atualizando…' : 'Atualizar'}
           </button>
         </div>
       </header>
@@ -172,9 +202,11 @@ export const ExecutiveDashboard: React.FC = () => {
       {escopoVazio && (
         <div className="erro-faixa">Nenhuma fazenda disponível para este usuário.</div>
       )}
-      {(erros.resumo || erros.gmd || erros.lotacao || erros.pesagens) && (
+      {comErro && !atualizando && (
         <div className="erro-faixa" role="alert">
-          Alguns indicadores não carregaram. Use “Atualizar” para tentar de novo.
+          {falhou.size > 0 || dreFalhou
+            ? 'Alguns números não carregaram. Use “Atualizar” para tentar de novo.'
+            : 'A última atualização falhou. Os números na tela são os últimos que carregaram.'}
         </div>
       )}
 
@@ -183,31 +215,48 @@ export const ExecutiveDashboard: React.FC = () => {
       {!isTVMode && <QuickActions canCreate={canCreate} can={can} />}
 
       <div className="next-gen-kpi-grid">
-        {carregando && kpis.length === 0
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : kpis.map(({ def, view }) => (
-              <TauzeStatCard
-                key={def.id}
-                label={def.label}
-                value={view.value}
-                subtitle={view.subtitle}
-                icon={def.icon}
-                color={view.color}
-                change={view.change}
-                trend={view.trend}
-                progress={view.progress}
-                sparkline={view.sparkline}
-                periodLabel={def.periodLabel}
-                isEmpty={view.vazio}
-                onClick={() => navigate(def.href)}
-                clickHint={def.hint}
-              />
-            ))}
+        {kpis.map(({ def, view }) =>
+          !view ? (
+            <KPISkeleton key={def.id} />
+          ) : (
+            <TauzeStatCard
+              key={def.id}
+              label={def.label}
+              value={view.value}
+              subtitle={view.subtitle}
+              icon={def.icon}
+              color={view.color}
+              change={view.change}
+              trend={view.trend}
+              progress={view.progress}
+              sparkline={view.sparkline}
+              periodLabel={def.periodLabel}
+              isEmpty={view.vazio}
+              onClick={() => navigate(def.href)}
+              clickHint={def.hint}
+            />
+          )
+        )}
       </div>
 
-      {!isTVMode && <TodayPanel d={d} podeFinanceiro={podeFinanceiro} podeEstoque={podeEstoque} />}
+      {!isTVMode && (
+        <TodayPanel
+          d={d}
+          podeFinanceiro={podeFinanceiro}
+          podeEstoque={podeEstoque}
+          falhou={falhou}
+          carregandoFonte={carregandoFonte}
+          recarregar={recarregar}
+        />
+      )}
+
+      {podePecuaria && !isTVMode && (
+        <RebanhoPorCategoria
+          d={d}
+          falhou={falhou.has('categorias')}
+          carregando={carregandoFonte.has('categorias')}
+        />
+      )}
 
       {podePecuaria && (
         <div className="dashboard-grid-layout">
@@ -216,7 +265,7 @@ export const ExecutiveDashboard: React.FC = () => {
               <div className="intelligence-main">
                 <div className="panel-header">
                   <div className="title-group">
-                    <h3 style={{ whiteSpace: 'nowrap' }}>Performance do Rebanho (12 semanas)</h3>
+                    <h3>Desempenho do rebanho (12 semanas)</h3>
                   </div>
                   <div className="chart-controls">
                     <div className="v-separator" />
@@ -231,14 +280,18 @@ export const ExecutiveDashboard: React.FC = () => {
                             : undefined
                         }
                       >
-                        {m === 'gmd' ? 'GMD' : m === 'peso' ? 'PESO' : '@'}
+                        {m === 'gmd' ? 'GMD' : m === 'peso' ? 'Peso' : '@'}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 <div className="chart-visual-wrapper">
-                  {carregando && d.serie.length === 0 ? (
+                  {falhou.has('pesagens') ? (
+                    <div className="chart-empty">
+                      Não foi possível carregar as pesagens. Use “Atualizar” para tentar de novo.
+                    </div>
+                  ) : carregandoFonte.has('pesagens') ? (
                     <TableSkeleton />
                   ) : pontosGrafico.length === 0 ? (
                     <div className="chart-empty">
@@ -262,30 +315,69 @@ export const ExecutiveDashboard: React.FC = () => {
 
               <div className="intelligence-sidebar">
                 <div className="sidebar-header">
-                  <span>ANÁLISE ESTRATÉGICA</span>
+                  <span>Próximos passos</span>
                 </div>
-                <StrategicInsights d={d} gmdMeta={gmdMeta} />
+                <StrategicInsights
+                  d={d}
+                  gmdMeta={gmdMeta}
+                  falhou={falhou}
+                  carregandoFonte={carregandoFonte}
+                />
               </div>
             </div>
           </div>
 
           <section className="recent-activity-panel">
             <div className="panel-header">
-              <h3>Atividades Recentes</h3>
+              <h3>Atividades recentes</h3>
               <Clock size={18} color="#64748b" />
             </div>
             <div className="activity-list">
-              {carregando && d.atividades.length === 0 ? (
+              {carregandoFonte.has('atividades') ? (
                 <div style={{ padding: '20px' }}>
                   <TableSkeleton />
                 </div>
               ) : (
-                <ActivityFeed itens={d.atividades} erro={erros.atividades} />
+                <ActivityFeed itens={d.atividades} erro={falhou.has('atividades')} />
               )}
             </div>
           </section>
         </div>
       )}
+
+      <SidePanel
+        isOpen={rascunho !== null}
+        onClose={() => setRascunho(null)}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void salvarEscolha(rascunho);
+        }}
+        title="Personalizar o painel"
+        subtitle="Vale só para você, em qualquer aparelho."
+        icon={SlidersHorizontal}
+        submitLabel="Salvar meu painel"
+        submitDisabled={!rascunho?.length}
+        submitDisabledHint="Escolha ao menos um indicador"
+        loading={salvando}
+        dirty={rascunho !== null && rascunho.join() !== emUso.map((k) => k.id).join()}
+      >
+        <SeletorDeIndicadores
+          disponiveis={visiveis}
+          escolhidos={rascunho ?? []}
+          onChange={setRascunho}
+        />
+        {!!userProfile?.settings?.selected_metrics && (
+          <button
+            type="button"
+            className="quick-btn"
+            style={{ marginTop: 24 }}
+            disabled={salvando}
+            onClick={() => void salvarEscolha(null)}
+          >
+            Voltar ao padrão da empresa
+          </button>
+        )}
+      </SidePanel>
     </div>
   );
 };

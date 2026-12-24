@@ -118,9 +118,9 @@ describe('MovementManagement', () => {
   it('renders headers and buttons', () => {
     renderComponent();
     expect(screen.getAllByText('Movimentações').length).toBeGreaterThan(0);
-    expect(screen.getByText('TRANSFERÊNCIA')).toBeInTheDocument();
-    expect(screen.getByText('LANÇAR ENTRADA')).toBeInTheDocument();
-    expect(screen.getByText('LANÇAR SAÍDA')).toBeInTheDocument();
+    expect(screen.getByText('Transferência')).toBeInTheDocument();
+    expect(screen.getByText('Lançar entrada')).toBeInTheDocument();
+    expect(screen.getByText('Lançar saída')).toBeInTheDocument();
   });
 
   it('renders stats correctly based on query data', () => {

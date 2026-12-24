@@ -3,6 +3,7 @@ import { X, Check, Users, Calendar, Clock, DollarSign, Truck } from 'lucide-reac
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface RomaneioFilterModalProps {
   isOpen: boolean;
@@ -111,15 +112,15 @@ export const RomaneioFilterModal: React.FC<RomaneioFilterModalProps> = ({
               className="date-range-inputs"
               style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}
             >
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 placeholder="Mínimo"
                 className="tauze-input"
                 value={filters.minAnimais}
                 onChange={(e) => setFilters({ ...filters, minAnimais: e.target.value })}
               />
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 placeholder="Máximo"
                 className="tauze-input"
                 value={filters.maxAnimais}
@@ -136,15 +137,13 @@ export const RomaneioFilterModal: React.FC<RomaneioFilterModalProps> = ({
               className="date-range-inputs"
               style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}
             >
-              <input
-                type="number"
+              <CampoNumero
                 placeholder="Mínimo"
                 className="tauze-input"
                 value={filters.minValor}
                 onChange={(e) => setFilters({ ...filters, minValor: e.target.value })}
               />
-              <input
-                type="number"
+              <CampoNumero
                 placeholder="Máximo"
                 className="tauze-input"
                 value={filters.maxValor}
@@ -179,10 +178,10 @@ export const RomaneioFilterModal: React.FC<RomaneioFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button className="primary-btn" style={{ flex: 1 }} onClick={onClose}>
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

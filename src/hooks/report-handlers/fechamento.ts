@@ -6,10 +6,9 @@ import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { getTodayStr } from '../../utils/date';
 import { fmtBRL, withTimeout } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
 
-// Sinal de menos tipográfico (U+2212): o hífen de "-R$ 10.000,00" é ponto de quebra de linha e, em cartão estreito,
-// o sinal ficava sozinho numa linha acima do valor.
-const fmt = (v: number): string => fmtBRL(v).replace('-', '\u2212');
+const fmt = fmtBRL;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const dataBR = (d: unknown) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
@@ -34,7 +33,22 @@ type Linha = Record<string, any>;
 interface Coluna {
   header: string;
   accessor: (r: Linha) => unknown;
+  align?: 'right';
+  soma?: { de: (r: Linha) => unknown; como: (n: number) => string };
 }
+
+const dinheiro = (header: string, campo: string, somar = true): Coluna => ({
+  header,
+  accessor: (r) => brl(r[campo]),
+  align: 'right',
+  ...(somar ? { soma: { de: (r: Linha) => r[campo], como: fmt } } : {}),
+});
+const quantidade = (header: string, campo: string, casas: number, somar: boolean): Coluna => ({
+  header,
+  accessor: (r) => qtd(r[campo], casas),
+  align: 'right',
+  ...(somar ? { soma: { de: (r: Linha) => r[campo], como: (n: number) => qtd(n, casas) } } : {}),
+});
 
 function criar(opts: {
   fn: string;
@@ -47,6 +61,7 @@ function criar(opts: {
     filters: Record<string, unknown>;
   }) => Record<string, unknown>;
   stats?: (linhas: Linha[]) => { label: string; value: string }[];
+  avisos?: (linhas: Linha[]) => string[];
 }): ReportHandler {
   return async (_tenantId, fazendaId, page = 1, pageSize = 20, filters = {}) => {
     const { inicio, fim } = intervaloDoRelatorio(filters);
@@ -55,22 +70,24 @@ function criar(opts: {
       ...(opts.semFazenda ? {} : { p_fazenda: fazendaId || null }),
       ...(opts.extraArgs?.({ inicio, fim, filters }) || {}),
     };
-    const { data, error } = await withTimeout(
-      supabase.rpc(opts.fn, args) as unknown as Promise<any>
+    // a função devolve em ordem fixa; a API entrega mil linhas por vez
+    const { data: linhas, error } = await withTimeout(
+      lerTudo<Linha>(supabase.rpc(opts.fn as any, args) as any)
     );
     if (error) {
       throw error;
     }
-    const linhas = (data || []) as Linha[];
+    const texto = opts.comPeriodo ? `${dataBR(inicio)} a ${dataBR(fim)}` : 'Posição de hoje';
     const from = (page - 1) * pageSize;
     return {
       data: linhas.slice(from, from + pageSize),
       columns: opts.colunas,
       totalCount: linhas.length,
+      meta: { periodo: texto, avisos: opts.avisos?.(linhas) ?? [] },
       stats: (opts.stats?.(linhas) || []).map((s, i) => ({
         id: `s${i}`,
         label: s.label,
-        subtitle: opts.comPeriodo ? `${dataBR(inicio)} a ${dataBR(fim)}` : 'Posição de hoje',
+        subtitle: texto,
         sparkline: [],
         value: s.value,
         change: '',
@@ -96,9 +113,9 @@ export const extratoPorConta: ReportHandler = criar({
     { header: 'Linha', accessor: (r) => r.r_linha },
     { header: 'Descrição', accessor: (r) => r.r_descricao || '' },
     { header: 'Origem', accessor: (r) => r.r_origem || '' },
-    { header: 'Crédito', accessor: (r) => brl(r.r_credito) },
-    { header: 'Débito', accessor: (r) => brl(r.r_debito) },
-    { header: 'Saldo', accessor: (r) => brl(r.r_saldo) },
+    dinheiro('Crédito', 'r_credito', false),
+    dinheiro('Débito', 'r_debito', false),
+    dinheiro('Saldo', 'r_saldo', false),
   ],
   stats: (l) => {
     const finais = l.filter((r) => r.r_linha === 'SALDO FINAL');
@@ -120,8 +137,8 @@ export const razaoPorCategoria: ReportHandler = criar({
     { header: 'Natureza', accessor: (r) => (r.r_natureza === 'RECEITA' ? 'Receita' : 'Despesa') },
     { header: 'Categoria', accessor: (r) => r.r_categoria },
     { header: 'Centro de custo', accessor: (r) => r.r_centro },
-    { header: 'Lançamentos', accessor: (r) => qtd(r.r_qtd, 0) },
-    { header: 'Total', accessor: (r) => brl(r.r_total) },
+    quantidade('Lançamentos', 'r_qtd', 0, true),
+    dinheiro('Total', 'r_total', false),
   ],
   stats: (l) => {
     const rec = soma(
@@ -145,16 +162,16 @@ export const vendasPorComprador: ReportHandler = criar({
   comPeriodo: true,
   colunas: [
     { header: 'Comprador', accessor: (r) => r.r_comprador },
-    { header: 'Romaneios', accessor: (r) => qtd(r.r_romaneios, 0) },
-    { header: 'Cabeças', accessor: (r) => qtd(r.r_cabecas, 0) },
-    { header: 'Kg de carcaça', accessor: (r) => qtd(r.r_kg_carcaca, 1) },
-    { header: '@ vendidas', accessor: (r) => qtd(r.r_arrobas) },
-    { header: 'R$/@ médio', accessor: (r) => brl(r.r_preco_medio_arroba) },
-    { header: 'Rendimento médio', accessor: (r) => pct(r.r_rendimento_medio) },
-    { header: 'Valor bruto', accessor: (r) => brl(r.r_valor_bruto) },
-    { header: 'Funrural retido', accessor: (r) => brl(r.r_funrural) },
-    { header: 'Valor líquido', accessor: (r) => brl(r.r_valor_liquido) },
-    { header: 'Prazo médio (dias)', accessor: (r) => qtd(r.r_prazo_medio_dias, 1) },
+    quantidade('Romaneios', 'r_romaneios', 0, true),
+    quantidade('Cabeças', 'r_cabecas', 0, true),
+    quantidade('Kg de carcaça', 'r_kg_carcaca', 1, true),
+    quantidade('@ vendidas', 'r_arrobas', 2, true),
+    dinheiro('R$/@ médio', 'r_preco_medio_arroba', false),
+    { header: 'Rendimento médio', accessor: (r) => pct(r.r_rendimento_medio), align: 'right' },
+    dinheiro('Valor bruto', 'r_valor_bruto'),
+    dinheiro('Funrural retido', 'r_funrural'),
+    dinheiro('Valor líquido', 'r_valor_liquido'),
+    quantidade('Prazo médio (dias)', 'r_prazo_medio_dias', 1, false),
   ],
   stats: (l) => [
     { label: 'Valor bruto vendido', value: fmt(soma(l, 'r_valor_bruto')) },
@@ -171,11 +188,11 @@ export const funruralPeriodo: ReportHandler = criar({
     { header: 'Romaneio', accessor: (r) => r.r_romaneio },
     { header: 'Comprador', accessor: (r) => r.r_comprador },
     { header: 'CNPJ/CPF', accessor: (r) => r.r_cnpj || '' },
-    { header: 'Valor bruto', accessor: (r) => brl(r.r_valor_bruto) },
-    { header: 'Base do Funrural', accessor: (r) => brl(r.r_base) },
-    { header: 'Alíquota', accessor: (r) => pct(r.r_aliquota) },
-    { header: 'Funrural retido', accessor: (r) => brl(r.r_funrural) },
-    { header: 'Valor líquido', accessor: (r) => brl(r.r_valor_liquido) },
+    dinheiro('Valor bruto', 'r_valor_bruto'),
+    dinheiro('Base do Funrural', 'r_base'),
+    { header: 'Alíquota', accessor: (r) => pct(r.r_aliquota), align: 'right' },
+    dinheiro('Funrural retido', 'r_funrural'),
+    dinheiro('Valor líquido', 'r_valor_liquido'),
   ],
   stats: (l) => [
     { label: 'Base somada', value: fmt(soma(l, 'r_base')) },
@@ -188,14 +205,14 @@ export const inadimplencia: ReportHandler = criar({
   comPeriodo: false,
   colunas: [
     { header: 'Cliente', accessor: (r) => r.r_cliente },
-    { header: 'A vencer', accessor: (r) => brl(r.r_a_vencer) },
-    { header: '1 a 30 dias', accessor: (r) => brl(r.r_d1_30) },
-    { header: '31 a 60 dias', accessor: (r) => brl(r.r_d31_60) },
-    { header: '61 a 90 dias', accessor: (r) => brl(r.r_d61_90) },
-    { header: 'Mais de 90 dias', accessor: (r) => brl(r.r_d90_mais) },
-    { header: 'Total vencido', accessor: (r) => brl(r.r_vencido) },
-    { header: 'Total em aberto', accessor: (r) => brl(r.r_total) },
-    { header: 'Maior atraso (dias)', accessor: (r) => qtd(r.r_maior_atraso, 0) },
+    dinheiro('A vencer', 'r_a_vencer'),
+    dinheiro('1 a 30 dias', 'r_d1_30'),
+    dinheiro('31 a 60 dias', 'r_d31_60'),
+    dinheiro('61 a 90 dias', 'r_d61_90'),
+    dinheiro('Mais de 90 dias', 'r_d90_mais'),
+    dinheiro('Total vencido', 'r_vencido'),
+    dinheiro('Total em aberto', 'r_total'),
+    quantidade('Maior atraso (dias)', 'r_maior_atraso', 0, false),
   ],
   stats: (l) => [
     { label: 'Total vencido', value: fmt(soma(l, 'r_vencido')) },
@@ -209,14 +226,14 @@ export const fluxoPrevistoRealizado: ReportHandler = criar({
   comPeriodo: true,
   colunas: [
     { header: 'Mês', accessor: (r) => String(r.r_mes).slice(0, 7).split('-').reverse().join('/') },
-    { header: 'Entradas previstas', accessor: (r) => brl(r.r_prev_entradas) },
-    { header: 'Saídas previstas', accessor: (r) => brl(r.r_prev_saidas) },
-    { header: 'Entradas realizadas', accessor: (r) => brl(r.r_real_entradas) },
-    { header: 'Saídas realizadas', accessor: (r) => brl(r.r_real_saidas) },
-    { header: 'Saldo previsto', accessor: (r) => brl(r.r_saldo_previsto) },
-    { header: 'Saldo realizado', accessor: (r) => brl(r.r_saldo_realizado) },
-    { header: 'Acumulado previsto', accessor: (r) => brl(r.r_acum_previsto) },
-    { header: 'Acumulado realizado', accessor: (r) => brl(r.r_acum_realizado) },
+    dinheiro('Entradas previstas', 'r_prev_entradas'),
+    dinheiro('Saídas previstas', 'r_prev_saidas'),
+    dinheiro('Entradas realizadas', 'r_real_entradas'),
+    dinheiro('Saídas realizadas', 'r_real_saidas'),
+    dinheiro('Saldo previsto', 'r_saldo_previsto'),
+    dinheiro('Saldo realizado', 'r_saldo_realizado'),
+    dinheiro('Acumulado previsto', 'r_acum_previsto', false),
+    dinheiro('Acumulado realizado', 'r_acum_realizado', false),
   ],
   stats: (l) => [
     { label: 'Saldo previsto', value: fmt(soma(l, 'r_saldo_previsto')) },
@@ -230,20 +247,28 @@ export const resultadoLoteVendido: ReportHandler = criar({
   colunas: [
     { header: 'Lote', accessor: (r) => r.r_lote },
     { header: 'Situação', accessor: (r) => r.r_situacao },
-    { header: 'Cabeças vendidas', accessor: (r) => qtd(r.r_vendidas, 0) },
-    { header: '@ vendidas', accessor: (r) => qtd(r.r_arrobas_vendidas) },
-    { header: 'Receita', accessor: (r) => brl(r.r_receita) },
-    { header: 'Custo dos vendidos', accessor: (r) => brl(r.r_custo_vendidos) },
-    { header: 'Margem', accessor: (r) => brl(r.r_margem) },
-    { header: 'Margem %', accessor: (r) => pct(r.r_margem_pct) },
-    { header: 'Custo R$/@', accessor: (r) => brl(r.r_custo_arroba) },
-    { header: 'Margem R$/@', accessor: (r) => brl(r.r_margem_arroba) },
+    quantidade('Cabeças vendidas', 'r_vendidas', 0, true),
+    quantidade('@ vendidas', 'r_arrobas_vendidas', 2, true),
+    dinheiro('Receita', 'r_receita'),
+    dinheiro('Custo dos vendidos', 'r_custo_vendidos'),
+    dinheiro('Margem', 'r_margem'),
+    { header: 'Margem %', accessor: (r) => pct(r.r_margem_pct), align: 'right' },
+    dinheiro('Custo R$/@', 'r_custo_arroba', false),
+    dinheiro('Margem R$/@', 'r_margem_arroba', false),
   ],
   stats: (l) => [
     { label: 'Receita dos lotes vendidos', value: fmt(soma(l, 'r_receita')) },
     { label: 'Custo dos vendidos', value: fmt(soma(l, 'r_custo_vendidos')) },
     { label: 'Margem', value: fmt(soma(l, 'r_margem')) },
   ],
+  avisos: (l) => {
+    const sem = l.filter((r) => Number(r.r_receita) > 0 && !(Number(r.r_custo_vendidos) > 0));
+    return sem.length > 0
+      ? [
+          `Sem nenhum custo lançado: ${sem.map((r) => r.r_lote).join(', ')}. A margem mostrada é a receita inteira.`,
+        ]
+      : [];
+  },
 });
 
 export const posicaoContratos: ReportHandler = criar({
@@ -254,12 +279,12 @@ export const posicaoContratos: ReportHandler = criar({
     { header: 'Contraparte', accessor: (r) => r.r_contraparte },
     { header: 'Produto', accessor: (r) => r.r_produto || '' },
     { header: 'Unidade', accessor: (r) => r.r_unidade || '' },
-    { header: 'Contratado', accessor: (r) => qtd(r.r_contratado) },
-    { header: 'Entregue', accessor: (r) => qtd(r.r_entregue) },
-    { header: 'A entregar', accessor: (r) => qtd(r.r_a_entregar) },
-    { header: 'Fixado', accessor: (r) => qtd(r.r_fixado) },
-    { header: 'A fixar', accessor: (r) => qtd(r.r_a_fixar) },
-    { header: 'Valor fixado', accessor: (r) => brl(r.r_valor_fixado) },
+    quantidade('Contratado', 'r_contratado', 2, false),
+    quantidade('Entregue', 'r_entregue', 2, false),
+    quantidade('A entregar', 'r_a_entregar', 2, false),
+    quantidade('Fixado', 'r_fixado', 2, false),
+    quantidade('A fixar', 'r_a_fixar', 2, false),
+    dinheiro('Valor fixado', 'r_valor_fixado'),
     { header: 'Fim', accessor: (r) => dataBR(r.r_fim) },
   ],
   stats: (l) => [
@@ -275,7 +300,7 @@ export const posicaoFinanciamentos: ReportHandler = criar({
     { header: 'Financiamento', accessor: (r) => r.r_financiamento },
     { header: 'Instituição', accessor: (r) => r.r_instituicao || '' },
     { header: 'Cédula', accessor: (r) => r.r_cedula || '' },
-    { header: 'Contratado', accessor: (r) => brl(r.r_valor_contratado) },
+    dinheiro('Contratado', 'r_valor_contratado'),
     {
       header: 'Parcelas pagas',
       accessor: (r) => `${qtd(r.r_parcelas_pagas, 0)}/${qtd(r.r_parcelas_total, 0)}`,
@@ -283,11 +308,13 @@ export const posicaoFinanciamentos: ReportHandler = criar({
     {
       header: 'Saldo devedor',
       accessor: (r) => brl(r.r_saldo_devedor) + (r.r_estimado ? ' (estimado)' : ''),
+      align: 'right',
+      soma: { de: (r) => r.r_saldo_devedor, como: fmt },
     },
-    { header: 'Total em aberto', accessor: (r) => brl(r.r_total_em_aberto) },
+    dinheiro('Total em aberto', 'r_total_em_aberto'),
     { header: 'Próxima parcela', accessor: (r) => dataBR(r.r_proxima_data) },
-    { header: 'Valor da próxima', accessor: (r) => brl(r.r_proxima_valor) },
-    { header: 'Juros no ano', accessor: (r) => brl(r.r_juros_ano) },
+    dinheiro('Valor da próxima', 'r_proxima_valor'),
+    dinheiro('Juros no ano', 'r_juros_ano'),
   ],
   stats: (l) => [
     { label: 'Saldo devedor', value: fmt(soma(l, 'r_saldo_devedor')) },

@@ -167,6 +167,15 @@ serve(async (req) => {
         return json({ error: 'Fazenda inválida.' }, 400);
       }
     }
+    // Quem só acessa algumas fazendas não convida para as outras (nem deixa a lista vazia, que libera todas).
+    if (!reenviar && papelPedido !== 'ADMIN') {
+      const { data: dentro, error: dentroErr } = await asUser.rpc('fn_fazendas_dentro_das_minhas', {
+        p_novas: fazendas,
+      });
+      if (dentroErr || dentro !== true) {
+        return json({ error: 'Você só pode dar acesso às fazendas que você também acessa.' }, 403);
+      }
+    }
 
     const redirectTo = req.headers.get('origin')
       ? `${req.headers.get('origin')}/definir-senha`
@@ -219,7 +228,8 @@ serve(async (req) => {
         .select('tenant_id')
         .eq('user_id', existente.id)
         .limit(1);
-      if (outras && outras.length > 0) {
+      // Quem já entrou no sistema também decide, mesmo sem empresa (ADM-04): ninguém é posto numa conta sem aceitar.
+      if ((outras && outras.length > 0) || !pendente) {
         const { error: convErr } = await admin.from('tenant_convites').upsert(
           {
             tenant_id: tenantId,
@@ -282,6 +292,19 @@ serve(async (req) => {
 
     if (reenviar) {
       return json({ error: 'Usuário não encontrado.' }, 404);
+    }
+
+    // ADM-03: sem vaga no plano o convite nem sai (antes a pessoa recebia um link que não funcionava).
+    // Antes da migration 20270504210000 a função não existe: vem erro e segue a conferência do banco, abaixo.
+    const { data: vagas } = await admin.rpc('fn_vagas_de_usuario', { p_tenant: tenantId });
+    if (typeof vagas === 'number' && vagas <= 0) {
+      return json(
+        {
+          error:
+            'O plano atingiu o limite de usuários. Inative um acesso ou mude de plano para convidar outra pessoa.',
+        },
+        400
+      );
     }
 
     const { data: convite, error: conviteErr } = await enviarConvite();

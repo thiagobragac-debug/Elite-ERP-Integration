@@ -48,7 +48,7 @@ describe('useSidebarAlerts hook', () => {
     // data...), então cada método devolve o próprio builder e o await resolve o resultado.
     const chain = (result: any) => {
       const builder: any = {};
-      ['select', 'eq', 'neq', 'in', 'lt', 'gt'].forEach((m) => {
+      ['select', 'eq', 'neq', 'in', 'lt', 'gt', 'gte'].forEach((m) => {
         builder[m] = vi.fn(() => builder);
       });
       builder.then = (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject);
@@ -81,7 +81,7 @@ describe('useSidebarAlerts hook', () => {
   it('conta certificado vencido ou a 30 dias de vencer no alerta de Configurações', async () => {
     const chain = (result: any) => {
       const builder: any = {};
-      ['select', 'eq', 'neq', 'in', 'lt', 'gt'].forEach((m) => {
+      ['select', 'eq', 'neq', 'in', 'lt', 'gt', 'gte'].forEach((m) => {
         builder[m] = vi.fn(() => builder);
       });
       builder.then = (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject);

@@ -41,7 +41,7 @@ describe('textos do custo por hora/km', () => {
     ).toContain('ao menos 3 abastecimentos');
     expect(
       textoMotivoSemCusto({ motivo_sem_custo: 'TRECHO_CURTO', dias_trecho: 12 }, 'h')
-    ).toContain('12 dia(s)');
+    ).toContain('12 dias');
     expect(textoMotivoSemCusto({ motivo_sem_custo: 'USO_BAIXO', uso: 30 }, 'h')).toContain('50 h');
     expect(textoMotivoSemCusto({ motivo_sem_custo: 'USO_BAIXO', uso: 300 }, 'km')).toContain(
       '1.000 km'

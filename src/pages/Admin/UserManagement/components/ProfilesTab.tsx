@@ -150,7 +150,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                       }}
                     >
                       <Plus size={12} />
-                      <span>NOVO PERFIL</span>
+                      <span>Novo perfil</span>
                     </button>
                   )}
                 </div>
@@ -268,7 +268,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
           })()}
           <button className="add-user-card-premium" onClick={() => setIsProfileModalOpen(true)}>
             <Plus size={32} />
-            <span>NOVO PERFIL</span>
+            <span>Novo perfil</span>
           </button>
         </motion.div>
       )}

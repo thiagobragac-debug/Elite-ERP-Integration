@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { formatDateBR } from '../../../utils/date';
 import { ordemDeParto } from '../../../constants/livestock';
+import { buscarAnimalPorBrinco } from '../../../lib/animalPorBrinco';
 
 interface CriaFicha {
   id: string;
@@ -51,24 +53,29 @@ const SITUACAO: Record<string, string> = {
 const kg = (v?: number | null) => (v == null ? '—' : `${Number(v).toFixed(0)} kg`);
 
 /** Brinco do pai/mãe que vira link quando o animal existe no tenant (REP-23). */
-export const BrincoComLink: React.FC<{ brinco?: string | null }> = ({ brinco }) => {
+export const BrincoComLink: React.FC<{
+  brinco?: string | null;
+  /** Vínculo já gravado: vale mais que o texto do brinco. */
+  animalId?: string | null;
+  sexo?: 'M' | 'F';
+  fazendaId?: string | null;
+}> = ({ brinco, animalId, sexo, fazendaId }) => {
   const navigate = useNavigate();
   const { activeTenantId } = useFarmFilter();
   const codigo = (brinco ?? '').trim();
-  const { data: id } = useQuery({
-    queryKey: ['animal_por_brinco', activeTenantId, codigo],
-    enabled: !!activeTenantId && !!codigo,
+  const { data: achado } = useQuery({
+    queryKey: ['animal_por_brinco', activeTenantId, codigo, sexo, fazendaId],
+    enabled: !!activeTenantId && !!codigo && !animalId,
     queryFn: async () => {
-      const { data } = await supabase
-        .from('animais')
-        .select('id')
-        .eq('tenant_id', activeTenantId)
-        .eq('brinco', codigo)
-        .is('deleted_at', null)
-        .limit(1);
-      return (data?.[0]?.id as string | undefined) ?? null;
+      const r = await buscarAnimalPorBrinco(codigo, {
+        tenantId: activeTenantId as string,
+        fazendaId,
+        sexo,
+      });
+      return r.tipo === 'achado' ? r.animal.id : null;
     },
   });
+  const id = animalId || achado;
   if (!codigo) {
     return <span>-</span>;
   }
@@ -161,21 +168,19 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
               'Intervalo entre partos',
               data.iep_medio_dias == null
                 ? '—'
-                : `${data.iep_medio_dias} dias (médio) · ${data.iep_ultimo_dias} (último)`
+                : `${quantos(data.iep_medio_dias, 'dia', 'dias')} (médio) · ${data.iep_ultimo_dias} (último)`
             )}
             {item('Dias em aberto', data.dias_em_aberto ?? '—')}
             {item(
               'Desmamados',
-              `${data.crias_desmamadas ?? 0} cria(s) · ${kg(data.kg_desmamados)}`
+              concordar(`${data.crias_desmamadas ?? 0} cria(s) · ${kg(data.kg_desmamados)}`)
             )}
           </>
         )}
       </div>
       {lista.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <label style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase' }}>
-            {macho ? 'Filhos' : 'Crias'}
-          </label>
+          <label style={{ fontSize: 11, fontWeight: 800 }}>{macho ? 'Filhos' : 'Crias'}</label>
           <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 4 }}>
             {lista.map((c) => (
               <li key={c.id} style={{ fontSize: 13 }}>

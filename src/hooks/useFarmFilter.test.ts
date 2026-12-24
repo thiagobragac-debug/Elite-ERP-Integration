@@ -30,6 +30,23 @@ describe('useFarmFilter', () => {
     vi.clearAllMocks();
   });
 
+  it('o filtro é a mesma função entre desenhos da tela (senão a busca em efeito entra em laço)', () => {
+    const contexto = {
+      isGlobalMode: false,
+      activeFarmId: mockFarmId1,
+      activeTenantId: mockTenantId,
+      activeFarm: null,
+      farms: [{ id: mockFarmId1 }],
+      userProfile: { role: 'admin' },
+    };
+    (useTenant as any).mockImplementation(() => ({ ...contexto }));
+    const { result, rerender } = renderHook(() => useFarmFilter());
+    const antes = result.current;
+    rerender();
+    expect(result.current.applyFarmFilter).toBe(antes.applyFarmFilter);
+    expect(result.current.applyTenantFilter).toBe(antes.applyTenantFilter);
+  });
+
   describe('Filter state management', () => {
     it('should return correct state in global mode with admin permissions', () => {
       (useTenant as any).mockReturnValue({

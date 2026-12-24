@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useTenantFarm, useTenantProfile } from '../contexts/TenantContext';
 import type { Farm } from '../types/tenant';
 import { podeVisaoGlobal } from '../utils/farmAccess';
@@ -36,71 +37,78 @@ export const useFarmFilter = (): FarmFilterReturn => {
   const { userProfile } = useTenantProfile();
 
   // UX-01: `permissoes` pode ser lista (formato antigo) ou objeto (formato atual); nunca lança erro.
-  const hasGlobalPermission = (): boolean => podeVisaoGlobal(userProfile);
+  const veTodas = podeVisaoGlobal(userProfile);
 
   /**
    * For tables that have fazenda_id:
    *   Global → filter by tenant_id
    *   Specific → filter by fazenda_id
+   * Mesma função entre desenhos da tela: quem a usa num efeito entraria em laço, buscando sem parar.
    */
-  const applyFarmFilter = (query: SupabaseQuery): SupabaseQuery => {
-    // Debug logging for troubleshooting UUID issues
-    if (import.meta.env.DEV) {
-      if (activeFarmId && !isValidUUID(activeFarmId)) {
-        console.warn(
-          `[useFarmFilter] Invalid activeFarmId detected: "${activeFarmId}". Query might fail.`,
-          {
-            isGlobalMode,
-            activeFarm,
-          }
-        );
+  const applyFarmFilter = useCallback(
+    (query: SupabaseQuery): SupabaseQuery => {
+      // Debug logging for troubleshooting UUID issues
+      if (import.meta.env.DEV) {
+        if (activeFarmId && !isValidUUID(activeFarmId)) {
+          console.warn(
+            `[useFarmFilter] Invalid activeFarmId detected: "${activeFarmId}". Query might fail.`,
+            {
+              isGlobalMode,
+              activeFarm,
+            }
+          );
+        }
       }
-    }
 
-    // MANDATORY SECURITY: Always filter by tenant_id first
-    let safeQuery = query;
-    if (activeTenantId && isValidUUID(activeTenantId)) {
-      safeQuery = safeQuery.eq('tenant_id', activeTenantId);
-    } else {
-      safeQuery = safeQuery.is('tenant_id', null);
-    }
-
-    if (isGlobalMode) {
-      if (hasGlobalPermission()) {
-        return safeQuery;
+      // MANDATORY SECURITY: Always filter by tenant_id first
+      let safeQuery = query;
+      if (activeTenantId && isValidUUID(activeTenantId)) {
+        safeQuery = safeQuery.eq('tenant_id', activeTenantId);
+      } else {
+        safeQuery = safeQuery.is('tenant_id', null);
       }
-      const farmIds = farms.map((f) => f.id);
-      if (farmIds.length === 0) {
+
+      if (isGlobalMode) {
+        if (veTodas) {
+          return safeQuery;
+        }
+        const farmIds = farms.map((f) => f.id);
+        if (farmIds.length === 0) {
+          return safeQuery.is('fazenda_id', null);
+        }
+        return safeQuery.in('fazenda_id', farmIds);
+      }
+
+      if (!activeFarmId) {
+        return safeQuery.is('fazenda_id', null);
+      } // Silent during load
+      if (!isValidUUID(activeFarmId)) {
+        console.error('[useFarmFilter] Invalid activeFarmId format', { activeFarmId });
         return safeQuery.is('fazenda_id', null);
       }
-      return safeQuery.in('fazenda_id', farmIds);
-    }
 
-    if (!activeFarmId) {
-      return safeQuery.is('fazenda_id', null);
-    } // Silent during load
-    if (!isValidUUID(activeFarmId)) {
-      console.error('[useFarmFilter] Invalid activeFarmId format', { activeFarmId });
-      return safeQuery.is('fazenda_id', null);
-    }
-
-    return safeQuery.eq('fazenda_id', activeFarmId);
-  };
+      return safeQuery.eq('fazenda_id', activeFarmId);
+    },
+    [activeTenantId, activeFarmId, activeFarm, farms, isGlobalMode, veTodas]
+  );
 
   /**
    * For tables that only have tenant_id (parceiros, fornecedores, etc.)
    * These are already "global" by nature — always filter by tenant.
    */
-  const applyTenantFilter = (query: SupabaseQuery): SupabaseQuery => {
-    if (!activeTenantId) {
-      return query.is('tenant_id', null);
-    } // Silent during load
-    if (!isValidUUID(activeTenantId)) {
-      console.error('[useFarmFilter] Invalid activeTenantId format', { activeTenantId });
-      return query.is('tenant_id', null);
-    }
-    return query.eq('tenant_id', activeTenantId);
-  };
+  const applyTenantFilter = useCallback(
+    (query: SupabaseQuery): SupabaseQuery => {
+      if (!activeTenantId) {
+        return query.is('tenant_id', null);
+      } // Silent during load
+      if (!isValidUUID(activeTenantId)) {
+        console.error('[useFarmFilter] Invalid activeTenantId format', { activeTenantId });
+        return query.is('tenant_id', null);
+      }
+      return query.eq('tenant_id', activeTenantId);
+    },
+    [activeTenantId]
+  );
 
   /**
    * Guard for INSERT operations.

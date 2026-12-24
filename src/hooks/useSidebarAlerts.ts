@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { hojeMaisDiasBrasilia } from '../utils/date';
 import { useFarmFilter } from './useFarmFilter';
 import { situacaoDoCertificado } from '../utils/certificadoPfx';
+import { lerTudo } from '../utils/supabasePaging';
 
 interface SidebarAlertsData {
   lotes: number;
@@ -68,7 +70,9 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
       .select('data_manejo, carencia_dias')
       .eq('tenant_id', activeTenantId)
       .eq('status', 'REALIZADO')
-      .gt('carencia_dias', 0);
+      .gt('carencia_dias', 0)
+      // carência não passa de um ano: o histórico antigo só empurrava os manejos recentes para fora das 1.000 linhas
+      .gte('data_manejo', hojeMaisDiasBrasilia(-400));
     sanidadeQuery = applyFarmFilter(sanidadeQuery);
 
     // 5. Query saas_invoices (status != 'pago') for configurations

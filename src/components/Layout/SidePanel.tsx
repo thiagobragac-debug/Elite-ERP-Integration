@@ -1,6 +1,24 @@
-import React, { type ReactNode, useEffect, useRef, useState } from 'react';
+import React, { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Save, type LucideIcon } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { DialogoSairSemSalvar } from './DialogoSairSemSalvar';
+import {
+  ATRIBUTO_CAMPO_INVALIDO,
+  ATRIBUTO_SAIR,
+  PainelContexto,
+  rascunhoDoPainel,
+  registrarPainel,
+  useOfertaDeRascunho,
+} from './painelContexto';
+
+/** Digitar numa busca ou escolher um arquivo de filtro não é alterar o formulário. */
+const ehBusca = (el: EventTarget): boolean =>
+  el instanceof HTMLElement &&
+  (el.getAttribute('role') === 'combobox' ||
+    el.getAttribute('type') === 'search' ||
+    el.dataset.busca !== undefined ||
+    /^(buscar|pesquisar|filtrar|procurar)/i.test(el.getAttribute('placeholder') ?? ''));
 
 interface SidePanelProps {
   isOpen: boolean;
@@ -24,6 +42,13 @@ interface SidePanelProps {
   submitDisabledHint?: string;
   /** Chamado ao clicar em "Cancelar" explicitamente. Use para clearDraft(). Se omitido, chama onClose. */
   onCancel?: () => void;
+  /**
+   * Há algo não salvo? Sem isto o painel descobre sozinho (qualquer digitação ou escolha). Informe só
+   * quando o formulário continua aberto depois de salvar, como em "Salvar e próximo".
+   */
+  dirty?: boolean;
+  /** Erro do formulário: o painel rola até ele e repete num aviso, para não ficar fora da vista. */
+  erro?: string | null;
 }
 
 export const SidePanel: React.FC<SidePanelProps> = ({
@@ -44,25 +69,119 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   customFooter,
   contentPadding,
   submitDisabled = false,
-  submitDisabledHint = 'Resolva os itens sem vínculo antes de salvar',
+  submitDisabledHint = 'Preencha os campos obrigatórios antes de salvar',
   onCancel,
+  dirty,
+  erro,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
+  const [id] = useState(() => Symbol('painel'));
+  const oferta = useOfertaDeRascunho(id);
+  const [perguntando, setPerguntando] = useState(false);
+  const focoAntesRef = useRef<HTMLElement | null>(null);
+  // Ref, e não estado: marcar cada tecla não pode redesenhar o formulário inteiro.
+  const alteradoRef = useRef(false);
+  const marcarAlterado = useCallback(() => {
+    alteradoRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    alteradoRef.current = false;
+    return registrarPainel(id);
+  }, [isOpen, id]);
+
+  const temOQueSalvar = !isReadOnly && (!!customFooter || (!!onSubmit && !hideSubmit));
+
+  /** Esc, X e clique fora. Sem nada digitado fecha direto e NÃO apaga rascunho anterior. */
+  const pedirParaSair = () => {
+    if (temOQueSalvar && (dirty ?? alteradoRef.current)) {
+      focoAntesRef.current = document.activeElement as HTMLElement | null;
+      setPerguntando(true);
+      return;
+    }
+    onClose();
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        (onCancel ?? onClose)();
+      if (e.key !== 'Escape' || !isOpen || e.defaultPrevented) {
+        return;
+      }
+      // Só a janela de cima responde: com dois painéis abertos, um Esc fechava os dois.
+      const janelas = document.querySelectorAll('[aria-modal="true"]');
+      if (janelas[janelas.length - 1] === panelRef.current) {
+        pedirParaSair();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  });
+
+  const mostrarErro = useCallback((mensagem: string) => {
+    toast.error(mensagem, { id: 'erro-do-painel', duration: 6000 });
+    const alvo = panelRef.current?.querySelector('[data-erro-do-painel]');
+    alvo?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, []);
+
+  const erroRef = useRef(erro);
+  useEffect(() => {
+    erroRef.current = erro;
+    if (isOpen && erro) {
+      mostrarErro(erro);
+    }
+  }, [isOpen, erro, mostrarErro]);
+
+  /** Data ou número ilegível vale vazio para o formulário: enviar gravaria sem o dado. */
+  const barrarIlegivel = (e: React.SyntheticEvent): boolean => {
+    const ilegivel = panelRef.current?.querySelector<HTMLElement>(`[${ATRIBUTO_CAMPO_INVALIDO}]`);
+    if (!ilegivel) {
+      return false;
+    }
+    e.preventDefault();
+    toast.error(`${ilegivel.getAttribute(ATRIBUTO_CAMPO_INVALIDO)}. Corrija o campo marcado.`, {
+      id: 'erro-do-painel',
+    });
+    ilegivel.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    ilegivel.focus({ preventScroll: true });
+    return true;
+  };
+
+  const enviandoRef = useRef(false);
+  const enviar = async (e: React.FormEvent) => {
+    if (barrarIlegivel(e)) {
+      return;
+    }
+    if (enviandoRef.current) {
+      e.preventDefault(); // toque duplo: o primeiro envio ainda não respondeu
+      return;
+    }
+    const erroAntes = erroRef.current;
+    const ocupar = (v: boolean) => {
+      enviandoRef.current = v;
+    };
+    ocupar(true);
+    try {
+      await onSubmit?.(e);
+    } finally {
+      // muitas telas só disparam a gravação e voltam na hora: segura até o botão aparecer travado
+      setTimeout(() => ocupar(false), 400);
+    }
+    // Mesma mensagem de novo: o texto não muda e o efeito acima não dispara.
+    setTimeout(() => {
+      if (erroAntes && erroRef.current === erroAntes) {
+        mostrarErro(erroAntes);
+      }
+    });
+  };
 
   // Quem tinha o foco antes de abrir: lido na renderização, antes de um autoFocus do conteúdo.
   const [origem, setOrigem] = useState(() => ({ aberto: isOpen, el: document.activeElement }));
   if (isOpen !== origem.aberto) {
     setOrigem({ aberto: isOpen, el: isOpen ? document.activeElement : origem.el });
+    setPerguntando(false); // fechado por fora com a pergunta na tela: não reabre perguntando
   }
 
   // O foco entra no painel ao abrir e volta para onde estava ao fechar.
@@ -136,7 +255,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
       className="tauze-sidepanel-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
-          onClose();
+          pedirParaSair();
         }
       }}
       style={{
@@ -146,7 +265,6 @@ export const SidePanel: React.FC<SidePanelProps> = ({
         right: 0,
         bottom: 0,
         backgroundColor: 'rgba(5, 8, 15, 0.6)',
-        backdropFilter: 'blur(5px)',
         zIndex: 9999,
         display: 'flex',
         justifyContent: 'flex-end',
@@ -273,8 +391,10 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Fechar"
             className="icon-btn-secondary"
-            onClick={onCancel ?? onClose}
+            onClick={pedirParaSair}
             style={{
               background: 'transparent',
               color: '#94a3b8',
@@ -287,19 +407,62 @@ export const SidePanel: React.FC<SidePanelProps> = ({
         </div>
 
         <form
-          onSubmit={onSubmit}
+          onSubmit={enviar}
           style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}
         >
-          <div className="tauze-sidepanel-content">
+          <div
+            className="tauze-sidepanel-content"
+            onInput={(e) => {
+              if (!ehBusca(e.target)) {
+                marcarAlterado();
+              }
+            }}
+          >
+            {oferta && (
+              <div role="region" aria-label="Rascunho encontrado" className="tauze-rascunho">
+                <p>
+                  Você começou este lançamento {oferta.quando} e não salvou.
+                  {rascunhoDoPainel(id)?.semItens ? ' A lista de itens não foi guardada.' : ''}
+                </p>
+                <div>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => {
+                      oferta.continuar();
+                      marcarAlterado();
+                    }}
+                  >
+                    Continuar de onde parei
+                  </button>
+                  <button type="button" className="secondary-btn" onClick={oferta.comecarDoZero}>
+                    Começar do zero
+                  </button>
+                </div>
+              </div>
+            )}
             <fieldset
               disabled={isReadOnly}
               style={{ border: 'none', padding: 0, margin: 0, display: 'contents' }}
             >
-              {children}
+              <PainelContexto.Provider value={marcarAlterado}>{children}</PainelContexto.Provider>
             </fieldset>
           </div>
 
-          <div className="tauze-sidepanel-footer">
+          <div
+            className="tauze-sidepanel-footer"
+            // Rodapé próprio chama o formulário direto: a mesma trava do botão padrão vale aqui.
+            onClickCapture={(e) => {
+              const botao = (e.target as HTMLElement).closest?.('button');
+              if (botao?.hasAttribute(ATRIBUTO_SAIR)) {
+                pedirParaSair();
+                return;
+              }
+              if (customFooter && botao?.classList.contains('primary-btn') && barrarIlegivel(e)) {
+                e.stopPropagation();
+              }
+            }}
+          >
             {customFooter ? (
               customFooter
             ) : (
@@ -310,7 +473,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                 {!hideSubmit && !isReadOnly && (
                   <button
                     type="button"
-                    onClick={onSubmit}
+                    onClick={enviar}
                     className="primary-btn"
                     disabled={loading || submitDisabled}
                     style={{
@@ -329,6 +492,26 @@ export const SidePanel: React.FC<SidePanelProps> = ({
           </div>
         </form>
       </div>
+      {perguntando && (
+        <DialogoSairSemSalvar
+          temRascunho={!!rascunhoDoPainel(id)}
+          rascunhoSemItens={rascunhoDoPainel(id)?.semItens}
+          onContinuar={() => {
+            setPerguntando(false);
+            focoAntesRef.current?.focus();
+          }}
+          onGuardar={() => {
+            setPerguntando(false);
+            rascunhoDoPainel(id)?.guardar();
+            onClose();
+          }}
+          onDescartar={() => {
+            setPerguntando(false);
+            rascunhoDoPainel(id)?.descartar();
+            (onCancel ?? onClose)();
+          }}
+        />
+      )}
     </div>,
     document.body
   );

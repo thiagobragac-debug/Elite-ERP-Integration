@@ -23,11 +23,11 @@ describe('formatNumber', () => {
   });
 
   it('should handle undefined values', () => {
-    expect(formatNumber(undefined)).toBe('0.00');
+    expect(formatNumber(undefined)).toBe('0,00');
   });
 
   it('should handle null values', () => {
-    expect(formatNumber(null)).toBe('0.00');
+    expect(formatNumber(null)).toBe('0,00');
   });
 
   it('should handle string numbers', () => {
@@ -36,7 +36,7 @@ describe('formatNumber', () => {
   });
 
   it('should handle invalid string values', () => {
-    expect(formatNumber('abc')).toBe('0.00');
+    expect(formatNumber('abc')).toBe('0,00');
     expect(formatNumber('')).toBe('0,00'); // Empty string converts to 0, which is then formatted
   });
 
@@ -101,58 +101,58 @@ describe('formatCurrency', () => {
 
 describe('formatPercent', () => {
   it('should format positive percentages with default 1 decimal', () => {
-    expect(formatPercent(50)).toBe('50.0%');
-    expect(formatPercent(75.5)).toBe('75.5%');
+    expect(formatPercent(50)).toBe('50,0%');
+    expect(formatPercent(75.5)).toBe('75,5%');
   });
 
   it('should format percentages with custom decimal places', () => {
-    expect(formatPercent(50.123, 2)).toBe('50.12%');
-    expect(formatPercent(50.123, 3)).toBe('50.123%');
+    expect(formatPercent(50.123, 2)).toBe('50,12%');
+    expect(formatPercent(50.123, 3)).toBe('50,123%');
     expect(formatPercent(50.123, 0)).toBe('50%');
   });
 
   it('should handle zero', () => {
-    expect(formatPercent(0)).toBe('0.0%');
-    expect(formatPercent(0, 2)).toBe('0.00%');
+    expect(formatPercent(0)).toBe('0,0%');
+    expect(formatPercent(0, 2)).toBe('0,00%');
   });
 
   it('should handle negative percentages', () => {
-    expect(formatPercent(-25)).toBe('-25.0%');
-    expect(formatPercent(-10.5)).toBe('-10.5%');
+    expect(formatPercent(-25)).toBe('-25,0%');
+    expect(formatPercent(-10.5)).toBe('-10,5%');
   });
 
   it('should handle undefined values', () => {
-    expect(formatPercent(undefined)).toBe('0.0%');
+    expect(formatPercent(undefined)).toBe('0,0%');
   });
 
   it('should handle null values', () => {
-    expect(formatPercent(null)).toBe('0.0%');
+    expect(formatPercent(null)).toBe('0,0%');
   });
 
   it('should handle string numbers', () => {
-    expect(formatPercent('50.5')).toBe('50.5%');
-    expect(formatPercent('0')).toBe('0.0%');
+    expect(formatPercent('50.5')).toBe('50,5%');
+    expect(formatPercent('0')).toBe('0,0%');
   });
 
   it('should handle invalid string values', () => {
-    expect(formatPercent('abc')).toBe('0.0%');
-    expect(formatPercent('')).toBe('0.0%');
+    expect(formatPercent('abc')).toBe('0,0%');
+    expect(formatPercent('')).toBe('0,0%');
   });
 
   it('should handle percentages over 100', () => {
-    expect(formatPercent(150)).toBe('150.0%');
-    expect(formatPercent(200.5)).toBe('200.5%');
+    expect(formatPercent(150)).toBe('150,0%');
+    expect(formatPercent(200.5)).toBe('200,5%');
   });
 
   it('should handle very small percentages', () => {
-    expect(formatPercent(0.1)).toBe('0.1%');
-    expect(formatPercent(0.01, 2)).toBe('0.01%');
+    expect(formatPercent(0.1)).toBe('0,1%');
+    expect(formatPercent(0.01, 2)).toBe('0,01%');
   });
 
   it('should round to specified decimal places', () => {
-    expect(formatPercent(50.456, 1)).toBe('50.5%');
-    expect(formatPercent(50.454, 1)).toBe('50.5%');
-    expect(formatPercent(50.444, 1)).toBe('50.4%');
+    expect(formatPercent(50.456, 1)).toBe('50,5%');
+    expect(formatPercent(50.454, 1)).toBe('50,5%');
+    expect(formatPercent(50.444, 1)).toBe('50,4%');
   });
 });
 

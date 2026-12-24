@@ -1,8 +1,10 @@
+import { quantia } from '../../../utils/format';
 import React from 'react';
 import { X, Filter, Check, Trees, Maximize, Activity, Calendar, Target, Zap } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { FORRAGEIRAS_NOMES } from '../../../constants/livestock';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface PastureFilterModalProps {
   isOpen: boolean;
@@ -175,7 +177,7 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#16a34a' }}>
-                  {filters.maxArea}ha
+                  {quantia(filters.maxArea)} ha
                 </span>
                 <span
                   style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
@@ -204,8 +206,7 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 <label className="tauze-label" style={{ fontSize: '10px', marginBottom: '8px' }}>
                   Min UA
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   value={Number.isFinite(filters.minUA) ? filters.minUA : ''}
                   onChange={(e) =>
@@ -220,8 +221,7 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 <label className="tauze-label" style={{ fontSize: '10px', marginBottom: '8px' }}>
                   Max UA
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   className="tauze-input"
                   value={Number.isFinite(filters.maxUA) ? filters.maxUA : ''}
                   onChange={(e) =>
@@ -248,7 +248,7 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 <div style={{ color: '#f59e0b' }}>
                   <Calendar size={18} />
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#1e293b' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   Necessita Adubação
                 </span>
               </div>
@@ -264,14 +264,14 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#16a34a' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

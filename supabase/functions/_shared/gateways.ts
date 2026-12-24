@@ -627,6 +627,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
 export interface FaturaAberta {
   id: string;
   kind?: string;
+  status?: string;
+  due_date?: string | null;
+  target_plan_id?: string | null;
   gateway: string | null;
   gateway_payment_ids: Record<string, string> | null;
 }
@@ -773,6 +776,18 @@ export async function cancelarAssinaturaDoCliente(
   return { assinaturaCancelada };
 }
 
+/**
+ * SAAS-03: mensalidade (ou cobrança avulsa do dono) já vencida é dívida: só pagamento, baixa ou perdão do dono encerra.
+ * Antes, iniciar uma cobrança nova e não pagar apagava a dívida e a conta voltava a 'ativo' na rotina da noite.
+ * Checkout que o cliente abandonou (tem target_plan_id) não é dívida e continua sendo substituído.
+ */
+export function ehDividaVencida(f: FaturaAberta, hoje = new Date()): boolean {
+  if ((f.kind !== 'assinatura' && f.kind !== 'manual') || f.target_plan_id) {
+    return false;
+  }
+  return f.status === 'atrasado' || (!!f.due_date && f.due_date < hoje.toISOString().slice(0, 10));
+}
+
 /** Faturas abertas anteriores do mesmo tipo deixam de valer (e suas assinaturas não cobram à toa). */
 async function substituirFaturasAbertas(
   deps: DepsCobranca,
@@ -784,6 +799,9 @@ async function substituirFaturasAbertas(
   try {
     const antigas = await deps.porta.faturasAbertas(tenant.id, kinds, faturaAtualId);
     for (const a of antigas) {
+      if (ehDividaVencida(a)) {
+        continue;
+      }
       await deps.porta.atualizarFatura(a.id, {
         status: 'cancelado',
         notes: 'Substituída por uma nova cobrança do cliente.',

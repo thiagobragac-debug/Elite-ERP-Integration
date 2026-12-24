@@ -187,8 +187,8 @@ describe('HealthManagement', () => {
 
   it('SAN-20: manejo agendado vencido aparece como ATRASADO e sem "LIBERADO"', () => {
     renderComponent();
-    expect(screen.getByText('ATRASADO')).toBeInTheDocument();
-    expect(screen.getAllByText('LIBERADO')).toHaveLength(1); // só o REALIZADO sem carência
+    expect(screen.getByText('Atrasado')).toBeInTheDocument();
+    expect(screen.getAllByText(/^liberado$/i)).toHaveLength(1); // só o REALIZADO sem carência
   });
 
   it('SAN-14: no modo "todas as fazendas" os botões de lançar ficam desabilitados com a dica', () => {

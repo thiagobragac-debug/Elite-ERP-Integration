@@ -1,3 +1,4 @@
+import { lerTudo } from '../../utils/supabasePaging';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -22,6 +23,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { extrairObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 import { hojeBrasilia } from '../../utils/date';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface ContractFormProps {
   isOpen: boolean;
@@ -140,22 +142,24 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       return;
     }
     let cancelado = false;
-    supabase
-      .from('parceiros')
-      .select('id, nome, status')
-      .eq('tenant_id', activeTenantId)
-      .eq(formData.party_type === 'client' ? 'is_customer' : 'is_supplier', true)
-      .order('nome')
-      .then(({ data }) => {
-        if (!cancelado && data) {
-          setParties(
-            data.filter(
-              (p) =>
-                String(p.status || 'ATIVO').toUpperCase() === 'ATIVO' || p.id === formData.party_id
-            )
-          );
-        }
-      });
+    lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome, status')
+        .eq('tenant_id', activeTenantId)
+        .eq(formData.party_type === 'client' ? 'is_customer' : 'is_supplier', true)
+        .order('nome')
+        .order('id')
+    ).then(({ data }) => {
+      if (!cancelado && data) {
+        setParties(
+          data.filter(
+            (p) =>
+              String(p.status || 'ATIVO').toUpperCase() === 'ATIVO' || p.id === formData.party_id
+          )
+        );
+      }
+    });
     return () => {
       cancelado = true;
     };
@@ -327,10 +331,10 @@ export const ContractForm: React.FC<ContractFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Volume Total
             </label>
-            <input
+            <CampoNumero
+              casas={4}
+              milharComPonto
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               value={formData.product_quantity}
               onChange={(e) =>
@@ -388,10 +392,11 @@ export const ContractForm: React.FC<ContractFormProps> = ({
                 <label className="tauze-label">
                   <DollarSign size={14} /> Preço por {formData.product_unit} ({formData.currency})
                 </label>
-                <input
+                <CampoNumero
+                  casas={4}
+                  casasMinimas={2}
+                  milharComPonto
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   min="0"
                   value={formData.product_price}
                   onChange={(e) =>
@@ -403,10 +408,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
                 <label className="tauze-label" style={{ color: 'hsl(var(--brand))' }}>
                   <DollarSign size={14} /> Valor Total do Contrato ({formData.currency})
                 </label>
-                <input
+                <CampoMoeda
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
                   min="0"
                   value={formData.total_value}
                   readOnly={totalCalculado}
@@ -479,10 +482,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Tolerância de volume (%)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               max="100"
               value={formData.tolerancia_pct}
@@ -491,10 +492,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Multa por descumprimento (%)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               max="100"
               value={formData.multa_pct}
@@ -518,10 +517,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Rendimento mínimo de carcaça (%)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               max="100"
               value={formData.rendimento_minimo_pct}
@@ -575,20 +572,17 @@ export const ContractForm: React.FC<ContractFormProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Diferencial de base (R$/@)</label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              step="0.01"
               value={formData.diferencial_base}
               onChange={(e) => setFormData({ ...formData, diferencial_base: e.target.value })}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Prazo de pagamento (dias)</label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
-              step="1"
               min="0"
               max="365"
               value={formData.prazo_pagamento_dias}

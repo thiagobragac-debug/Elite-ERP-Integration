@@ -1,3 +1,5 @@
+import { AvisoRecebidosSemNota } from '../../components/AvisoRecebidosSemNota';
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useNavigate } from 'react-router-dom';
@@ -26,7 +28,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { getTodayStr, formatDateBR } from '../../utils/date';
-import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
+import { montarPayloadsMovimentacao, salvarMovimentacao } from '../../lib/movimentacaoEstoque';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { pontoPedidoSugerido } from '../../lib/pontoSugerido';
 import { ProductForm } from '../../components/Forms/ProductForm';
@@ -38,7 +40,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { InventoryFilterModal } from './components/InventoryFilterModal';
-import { formatNumber } from '../../utils/format';
+import { decimal, formatNumber, quantia } from '../../utils/format';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
@@ -709,7 +711,7 @@ export const InventoryManagement: React.FC = () => {
     }
     if (!canCreate && !selectedProduct) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para cadastrar um novo produto. No modo Visão Global, a fazenda deve ser definida.'
+        '⚠️ Selecione uma unidade específica para cadastrar um novo produto. Em “Todas as fazendas”, a fazenda deve ser definida.'
       );
       return;
     }
@@ -726,12 +728,13 @@ export const InventoryManagement: React.FC = () => {
       if ('erro' in montado) {
         throw new Error(montado.erro);
       }
-      await registrarMovimentacoes(montado.payloads);
+      return salvarMovimentacao(data, montado.payloads);
     },
-    onSuccess: () => {
+    onSuccess: (mensagem) => {
       queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsMovementModalOpen(false);
-      toast.success('Movimentação registrada com sucesso!');
+      toast.success(mensagem, { duration: 6000 });
     },
     onError: (err: any) => {
       console.error('[Inventory] Erro ao registrar movimentação:', err);
@@ -1049,7 +1052,7 @@ export const InventoryManagement: React.FC = () => {
     {
       rota: '/estoque/lotes?faixa=ate30',
       label: 'Maturidade (30d)',
-      value: dashboardData ? `${dashboardData.itens_maturidade} itens` : '---',
+      value: dashboardData ? quantos(dashboardData.itens_maturidade, 'item', 'itens') : '---',
       icon: FlaskConical,
       color: '#f59e0b',
       progress:
@@ -1067,7 +1070,7 @@ export const InventoryManagement: React.FC = () => {
       label: 'Giro de Estoque',
       value:
         dashboardData && dashboardData.giro_anual !== undefined
-          ? `${Number(dashboardData.giro_anual).toFixed(1)}x`
+          ? `${decimal(dashboardData.giro_anual, 1)}x`
           : '---',
       icon: Zap,
       color: '#3b82f6',
@@ -1084,7 +1087,7 @@ export const InventoryManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+            <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
               {item.nome}
             </span>
             {item.is_active === false && (
@@ -1132,7 +1135,7 @@ export const InventoryManagement: React.FC = () => {
       header: 'Categoria & Marca',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.categoria}
           </span>
           <span
@@ -1141,7 +1144,6 @@ export const InventoryManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.tipo === 'servico' ? 'Serviço' : item.marca || 'Sem Marca'}
@@ -1154,7 +1156,7 @@ export const InventoryManagement: React.FC = () => {
       header: 'Localização / Armazém',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.tipo === 'servico'
               ? 'Sem Almoxarifado'
               : item.localizacao || 'Almoxarifado Geral'}
@@ -1165,7 +1167,6 @@ export const InventoryManagement: React.FC = () => {
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.tipo === 'servico' ? 'Mão de Obra / Execução' : 'Estoque Físico'}
@@ -1224,7 +1225,14 @@ export const InventoryManagement: React.FC = () => {
                 color: '#64748b',
               }}
             >
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#1e293b' }}>
+              <span
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  color: 'hsl(var(--text-main))',
+                }}
+              >
                 <Package size={12} color={isCritical ? '#f43f5e' : '#6366f1'} />
                 {atual} {item.unidade || 'un'}
               </span>
@@ -1290,10 +1298,7 @@ export const InventoryManagement: React.FC = () => {
                   currency: 'BRL',
                 })}
               </span>
-              <span
-                className="sub-meta"
-                style={{ fontSize: '9px', textTransform: 'uppercase', color: '#94a3b8' }}
-              >
+              <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8' }}>
                 Por {item.unidade || 'un'}
               </span>
             </div>
@@ -1313,10 +1318,7 @@ export const InventoryManagement: React.FC = () => {
             <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
               {totalValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
             </span>
-            <span
-              className="sub-meta"
-              style={{ fontSize: '9px', textTransform: 'uppercase', color: '#94a3b8' }}
-            >
+            <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8' }}>
               {Number(item.custo_medio || 0).toLocaleString('pt-BR', {
                 style: 'currency',
                 currency: 'BRL',
@@ -1356,6 +1358,7 @@ export const InventoryManagement: React.FC = () => {
 
   return (
     <div className="inventory-page animate-slide-up">
+      <AvisoRecebidosSemNota fazendaId={isGlobalMode ? null : activeFarmId} />
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
@@ -1376,7 +1379,7 @@ export const InventoryManagement: React.FC = () => {
               onClick={() => {
                 if (!activeFarmId || isGlobalMode) {
                   toast.error(
-                    '⚠️ Selecione uma unidade/fazenda específica no menu superior para lançar movimentações. Não é possível movimentar no modo Visão Global.'
+                    '⚠️ Selecione uma unidade/fazenda específica no alto do menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
                   );
                   return;
                 }
@@ -1384,11 +1387,11 @@ export const InventoryManagement: React.FC = () => {
               }}
             >
               <ArrowRightLeft size={18} />
-              MOVIMENTAÇÃO
+              Movimentação
             </button>
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO ITEM
+              Novo item
             </button>
           </div>
         )}
@@ -1707,7 +1710,7 @@ export const InventoryManagement: React.FC = () => {
                     }}
                   >
                     <Plus size={12} />
-                    <span>NOVO ITEM</span>
+                    <span>Novo item</span>
                   </button>
                 )}
               </div>
@@ -1846,7 +1849,7 @@ export const InventoryManagement: React.FC = () => {
                               className="meta-icon"
                               style={{ color: 'hsl(var(--brand))' }}
                             />
-                            <span style={{ fontWeight: 800, color: '#475569' }}>
+                            <span style={{ fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
                               Serviço Não Estocável
                             </span>
                           </div>
@@ -1860,8 +1863,8 @@ export const InventoryManagement: React.FC = () => {
                                   color: isCritical ? '#ef4444' : '#16a34a',
                                 }}
                               >
-                                Saldo: {p.estoque_atual || 0} {p.unidade} (Min:{' '}
-                                {p.estoque_minimo || 0})
+                                Saldo: {quantia(p.estoque_atual || 0)} {p.unidade} (Mín.:{' '}
+                                {quantia(p.estoque_minimo || 0)})
                               </span>
                             </div>
 
@@ -1959,7 +1962,7 @@ export const InventoryManagement: React.FC = () => {
             {podeEscrever && (
               <button className="add-product-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
-                <span>NOVO ITEM</span>
+                <span>Novo item</span>
               </button>
             )}
           </motion.div>
@@ -1986,7 +1989,8 @@ export const InventoryManagement: React.FC = () => {
               Anterior
             </button>
             <span style={{ fontSize: '12px', fontWeight: 700 }}>
-              Página {page} de {Math.max(1, Math.ceil(totalCount / pageSize))} · {totalCount} itens
+              Página {page} de {Math.max(1, Math.ceil(totalCount / pageSize))} ·{' '}
+              {quantos(totalCount, 'item', 'itens')}
             </span>
             <button
               className="icon-btn-secondary"
@@ -2205,7 +2209,7 @@ export const InventoryManagement: React.FC = () => {
           color: white;
         }
 
-        .tauze-label { display: block; font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .tauze-label { display: block; font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 8px;}
         .tauze-input { width: 100%; padding: 12px 16px; border-radius: 12px; border: 1px solid hsl(var(--border)); font-size: 14px; transition: 0.2s; background: hsl(var(--bg-main)); color: #1e293b; font-weight: 600; }
         .tauze-input:focus { border-color: #3b82f6; background: hsl(var(--bg-card)); outline: none; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1); }
 

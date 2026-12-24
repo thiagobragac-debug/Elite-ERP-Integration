@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Boxes } from 'lucide-react';
@@ -9,6 +10,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { getTodayStr } from '../../utils/date';
 import { totaisPosicao, type LinhaPosicao } from '../../lib/estoqueConsultas';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const qtd = (v: number) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -23,11 +25,18 @@ export const PosicaoEstoque: React.FC = () => {
     queryKey: ['posicao_estoque', activeTenantId, activeFarmId, isGlobalMode, data],
     enabled: !!activeTenantId && !!data && (isGlobalMode || !!activeFarmId),
     queryFn: async () => {
-      const { data: r, error } = await supabase.rpc('get_posicao_estoque', {
-        p_tenant_id: activeTenantId,
-        p_fazenda_id: isGlobalMode ? null : activeFarmId,
-        p_data: data,
-      });
+      const { data: r, error } = await lerTudo<any>(
+        supabase
+          .rpc('get_posicao_estoque', {
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: isGlobalMode ? null : activeFarmId,
+            p_data: data,
+          })
+          .order('produto_nome')
+          .order('deposito_nome')
+          .order('produto_id')
+          .order('deposito_id')
+      );
       if (error) {
         throw error;
       }
@@ -125,7 +134,7 @@ export const PosicaoEstoque: React.FC = () => {
           pdf
         </button>
         <strong style={{ marginLeft: 'auto' }}>
-          {tot.itens} item(ns) em {tot.depositos} depósito(s) · {moeda(tot.valor)}
+          {concordar(`${tot.itens} item(ns) em ${tot.depositos} depósito(s) · ${moeda(tot.valor)}`)}
         </strong>
       </div>
       <ModernTable

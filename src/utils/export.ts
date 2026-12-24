@@ -1,6 +1,8 @@
 // exceljs, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
 import toast from 'react-hot-toast';
 import { hojeBrasilia } from './date';
+import { textoDaCelula } from './relatorioPdf';
+import type { ColunaRelatorio } from '../types/reports';
 
 /** Data de hoje (AAAA-MM-DD) no fuso local — toISOString() usa UTC e, no Brasil, vira "amanhã" após as 21h. */
 const hojeLocal = (): string => {
@@ -16,10 +18,13 @@ const hojeLocal = (): string => {
  */
 const neutralizarFormula = (val: unknown): string => {
   const s = String(val);
+  // Excel brasileiro lê 15.2 como texto ou data: o decimal sai com vírgula
   if (typeof val === 'number') {
-    return s;
+    return s.replace('.', ',');
   }
-  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+([.,]\d+)?$/.test(s)) {
+  // traços ("sem valor") e números formatados, com ou sem R$ e unidade, não são fórmula
+  const numeroOuTraco = /^(-+|[-+]?(R\$ ?)?\d[\d.]*(,\d+)?( ?[a-z%@/]{1,8})?)$/i;
+  if (/^[=+\-@\t\r]/.test(s) && !numeroOuTraco.test(s)) {
     return `'${s}`;
   }
   return s;
@@ -99,6 +104,7 @@ let emitente: { nome?: string | null; documento?: string | null } | null = null;
 export const definirEmitente = (e: typeof emitente) => {
   emitente = e;
 };
+export const emitenteAtual = () => emitente;
 
 /**
  * Utility to export data to a professional PDF format
@@ -180,8 +186,16 @@ export const exportToPDF = async (data: any[], filename: string, title: string):
 /**
  * Special CSV export configured for Brazilian Excel compatibility
  * Uses BOM and ';' column separators
+ *
+ * `contexto`: linhas [rótulo, valor] antes da tabela (empresa, fazenda, período): quem recebe o arquivo por e-mail
+ * não tem o sistema para saber de onde e de quando são os números.
  */
-export const exportToBrazilianCSV = (data: any[], columns: any[], title: string) => {
+export const exportToBrazilianCSV = <T extends object>(
+  data: T[],
+  columns: ColunaRelatorio[],
+  title: string,
+  contexto: string[][] = []
+) => {
   if (!data || data.length === 0) {
     toast.error('Nenhum dado para exportar');
     return;
@@ -191,25 +205,28 @@ export const exportToBrazilianCSV = (data: any[], columns: any[], title: string)
   const BOM = '\uFEFF';
 
   // Cabeçalho das colunas separado por ponto e vírgula (padrão Excel Brasil)
-  const csvHeader = `${columns.map((col) => col.header).join(';')}\n`;
+  // menos tipográfico e espaço rígido de "R$ 10,00" fazem o Excel ler o número como texto
+  const celula = (texto: string) =>
+    `"${neutralizarFormula(
+      texto.replace(/[\u00a0\u202f]/g, ' ').replace(/\u2212(?=\s?(R\$)?\s?\d)/g, '-')
+    )
+      .replace(/"/g, '""')
+      .replace(/\r?\n/g, ' ')}"`;
+  const cabecalho = contexto.length
+    ? `${[...contexto, ['Gerado em', new Date().toLocaleString('pt-BR')]]
+        .map((linha) => linha.map(celula).join(';'))
+        .join('\n')}\n\n`
+    : '';
+  const csvHeader = `${columns.map((col) => celula(col.header)).join(';')}\n`;
 
   // Linhas de dados
   const csvRows = data
-    .map((item) => {
-      return columns
-        .map((col) => {
-          const val = typeof col.accessor === 'function' ? col.accessor(item) : item[col.accessor];
-          // Trata aspas e remove quebras de linha para não quebrar o CSV
-          const cleanVal = String(val || '')
-            .replace(/"/g, '""')
-            .replace(/\n/g, ' ');
-          return `"${cleanVal}"`;
-        })
-        .join(';');
-    })
+    .map((item) =>
+      columns.map((col) => celula(textoDaCelula(col, item as Record<string, unknown>))).join(';')
+    )
     .join('\n');
 
-  const csvContent = BOM + csvHeader + csvRows;
+  const csvContent = BOM + cabecalho + csvHeader + csvRows;
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

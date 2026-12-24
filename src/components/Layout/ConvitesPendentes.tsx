@@ -9,7 +9,10 @@ interface Convite {
 }
 
 /** ADM-15: convites para outra organização que aguardam o aceite da própria pessoa. */
-export const ConvitesPendentes: React.FC<{ ativo: boolean }> = ({ ativo }) => {
+export const ConvitesPendentes: React.FC<{ ativo: boolean; aoAceitar?: () => void }> = ({
+  ativo,
+  aoAceitar,
+}) => {
   const [convites, setConvites] = useState<Convite[]>([]);
   const [enviando, setEnviando] = useState(false);
 
@@ -43,6 +46,10 @@ export const ConvitesPendentes: React.FC<{ ativo: boolean }> = ({ ativo }) => {
       return;
     }
     setConvites((lista) => lista.filter((c) => c.id !== convite.id));
+    if (aceitar && aoAceitar) {
+      aoAceitar();
+      return;
+    }
     toast.success(
       aceitar
         ? `Convite aceito. ${convite.organizacao} já aparece em Perfil › Segurança para você trocar de organização.`
@@ -73,7 +80,7 @@ export const ConvitesPendentes: React.FC<{ ativo: boolean }> = ({ ativo }) => {
           </span>
           <button
             type="button"
-            className="btn-primary"
+            className="primary-btn"
             disabled={enviando}
             onClick={() => void responder(c, true)}
           >
@@ -81,7 +88,7 @@ export const ConvitesPendentes: React.FC<{ ativo: boolean }> = ({ ativo }) => {
           </button>
           <button
             type="button"
-            className="btn-secondary"
+            className="glass-btn secondary"
             disabled={enviando}
             onClick={() => void responder(c, false)}
           >

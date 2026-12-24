@@ -1,0 +1,75 @@
+.seletor-indicadores {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.seletor-indicadores fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.seletor-indicadores legend {
+  font-size: 14px;
+  font-weight: 700;
+  color: hsl(var(--text-main));
+  padding: 0;
+  margin-bottom: 8px;
+}
+.seletor-indicadores ol,
+.seletor-indicadores ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.seletor-indicadores li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.seletor-nome {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.seletor-nome strong {
+  font-weight: 600;
+}
+.seletor-nome small {
+  font-size: 12px;
+  color: hsl(var(--text-muted));
+}
+.seletor-indicadores button {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--bg-card));
+  color: hsl(var(--text-main));
+  cursor: pointer;
+}
+.seletor-indicadores button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.seletor-modelos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.seletor-modelos button {
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.seletor-modelos button[aria-pressed='true'] {
+  border-color: hsl(var(--brand));
+  color: hsl(var(--brand));
+}

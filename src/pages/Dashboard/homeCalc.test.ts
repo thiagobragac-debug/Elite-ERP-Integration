@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   paresDeGanho,
   serieSemanal,
+  fatosDosLotes,
   projecaoPorLote,
   sparkSaldo,
   taxaMortalidade,
   fmtMoeda,
+  type PesagemHome,
 } from './homeCalc';
 
 const p = (animal: string, data: string, peso: number, lote: string | null = 'L1') => ({
@@ -65,34 +67,71 @@ describe('serieSemanal', () => {
   });
 });
 
-describe('projecaoPorLote', () => {
+describe('projecaoPorLote (PNL-02)', () => {
+  const ALVOS = { macho: 500, femea: 420 };
+  const lote = (extra: Partial<Parameters<typeof fatosDosLotes>[2][number]> = {}) => ({
+    loteId: 'L1',
+    nome: 'Lote 1',
+    finalidade: 'Engorda',
+    pesoAlvo: null,
+    confinado: false,
+    ...extra,
+  });
+  const projetar = (rows: PesagemHome[], lotes = [lote()]) =>
+    projecaoPorLote(fatosDosLotes(rows, '2026-12-14', lotes), ALVOS);
+  const cat = (animal: string, sexo: string, categoria: string, peso = 400): PesagemHome => ({
+    animal_id: animal,
+    data_pesagem: '2026-12-10',
+    peso,
+    animais: { lote_id: 'L1', sexo, categoria },
+  });
+
   it('projeta dias até o peso-alvo pelo GMD do lote', () => {
-    const rows = [
+    const [l] = projetar([
       p('A', '2026-11-20', 420),
       p('A', '2026-12-10', 440), // 1,0 kg/dia
       p('B', '2026-11-20', 400),
       p('B', '2026-12-10', 420),
-    ];
-    const [lote] = projecaoPorLote(rows, '2026-12-14', 500);
-    expect(lote.animais).toBe(2);
-    expect(lote.pesoMedio).toBe(430);
-    expect(lote.gmd).toBe(1);
-    expect(lote.dias).toBe(70);
+    ]);
+    expect(l).toMatchObject({ nome: 'Lote 1', animais: 2, pesoMedio: 430, gmd: 1, dias: 70 });
+  });
+
+  it('o alvo cadastrado no lote vale mais que o da fazenda', () => {
+    const [l] = projetar([p('A', '2026-12-10', 510)], [lote({ pesoAlvo: 540 })]);
+    expect(l).toMatchObject({ pesoAlvo: 540, dias: null });
   });
 
   it('lote já no peso-alvo = 0 dia; sem GMD positivo = null', () => {
-    const pronto = projecaoPorLote([p('A', '2026-12-10', 510)], '2026-12-14', 500);
-    expect(pronto[0].dias).toBe(0);
-    const parado = projecaoPorLote(
-      [p('A', '2026-11-20', 400), p('A', '2026-12-10', 400)],
-      '2026-12-14',
-      500
-    );
-    expect(parado[0].dias).toBeNull();
+    expect(projetar([p('A', '2026-12-10', 510)])[0].dias).toBe(0);
+    expect(projetar([p('A', '2026-11-20', 400), p('A', '2026-12-10', 400)])[0].dias).toBeNull();
   });
 
-  it('ignora animal sem pesagem nos últimos 90 dias', () => {
-    expect(projecaoPorLote([p('A', '2026-06-01', 400)], '2026-12-14', 500)).toHaveLength(0);
+  it('novilha em engorda usa o peso-alvo de fêmea', () => {
+    const [l] = projetar([cat('A', 'F', 'Novilha', 430), cat('B', 'F', 'Novilha', 430)]);
+    expect(l).toMatchObject({ pesoAlvo: 420, dias: 0 });
+  });
+
+  it('lote de matrizes ou de cria não "fecha", mesmo pesado', () => {
+    const vacas = [cat('A', 'F', 'Vaca', 520), cat('B', 'F', 'Vaca', 510)];
+    expect(projetar(vacas, [lote({ finalidade: 'Cria' })])).toHaveLength(0);
+    expect(projetar(vacas, [lote({ finalidade: 'Reprodução' })])).toHaveLength(0);
+    expect(projetar(vacas, [lote({ finalidade: null })])).toHaveLength(0);
+    // vaca de descarte em engorda ou no confinamento fecha
+    expect(projetar(vacas, [lote({ finalidade: 'Descarte' })])).toHaveLength(1);
+    expect(projetar(vacas, [lote({ finalidade: null, confinado: true })])).toHaveLength(1);
+  });
+
+  it('sem finalidade que diga, decide o gado', () => {
+    const mista = [lote({ finalidade: 'Cria e Recria' })];
+    expect(projetar([cat('A', 'M', 'Garrote')], mista)).toHaveLength(1);
+    expect(projetar([cat('A', 'F', 'Vaca')], mista)).toHaveLength(0);
+    expect(projetar([cat('A', 'M', 'Garrote')], [lote({ finalidade: '' })])).toHaveLength(1);
+    expect(projetar([cat('A', 'M', 'Garrote')], [lote({ finalidade: 'Recria' })])).toHaveLength(1);
+  });
+
+  it('ignora animal sem pesagem nos últimos 90 dias e animal sem lote', () => {
+    expect(projetar([p('A', '2026-06-01', 400)])).toHaveLength(0);
+    expect(projetar([p('A', '2026-12-10', 400, null)])).toHaveLength(0);
   });
 });
 

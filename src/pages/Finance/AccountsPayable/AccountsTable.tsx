@@ -100,7 +100,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
               style={{
-                color: isOverdue ? '#e11d48' : '#1e293b',
+                color: isOverdue ? '#e11d48' : 'hsl(var(--text-main))',
                 fontWeight: 800,
                 fontSize: '12px',
               }}
@@ -128,7 +128,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
       header: 'Identificação Título',
       accessor: (item: Account) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 700, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
             {item.descricao || 'Sem descrição'}
           </span>
           <span
@@ -137,7 +137,6 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             DOC: {(item as any).documento || item.id?.slice(0, 8).toUpperCase() || 'N/A'}
@@ -155,7 +154,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
             display: 'flex',
             alignItems: 'center',
             gap: '6px',
-            color: '#334155',
+            color: 'hsl(var(--text-main))',
             fontWeight: 600,
             fontSize: '12px',
           }}
@@ -182,8 +181,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
             style={{
               fontSize: '12px',
               fontWeight: 600,
-              color: '#334155',
-              textTransform: 'uppercase',
+              color: 'hsl(var(--text-main))',
             }}
           >
             {item.categoria || 'Geral'}
@@ -194,7 +192,6 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               color: '#94a3b8',
               fontSize: '9px',
               fontWeight: 700,
-              textTransform: 'uppercase',
             }}
           >
             {item.metodo_pagamento || 'Boleto'}
@@ -208,7 +205,12 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
       accessor: (item: Account) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
-            style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a', textAlign: 'center' }}
+            style={{
+              fontSize: '12px',
+              fontWeight: 900,
+              color: 'hsl(var(--text-main))',
+              textAlign: 'center',
+            }}
           >
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',

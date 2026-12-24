@@ -167,7 +167,7 @@ export const BankAccountFilterModal: React.FC<BankAccountFilterModalProps> = ({
                 border: '1px solid hsl(var(--border))',
                 padding: '0 16px',
                 fontWeight: 600,
-                color: '#1e293b',
+                color: 'hsl(var(--text-main))',
               }}
             >
               <option value="all">Todas as Instituições</option>
@@ -182,14 +182,14 @@ export const BankAccountFilterModal: React.FC<BankAccountFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#3b82f6' }}
             onClick={onClose}
           >
-            APLICAR
+            Aplicar
           </button>
         </div>
       </motion.div>

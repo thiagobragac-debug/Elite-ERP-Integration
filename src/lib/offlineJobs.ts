@@ -1,7 +1,7 @@
 /**
  * Fila de trabalhos offline do curral (pesagem e manejo sanitário).
  *
- * Por que não a fila genérica de `OfflineSyncContext` (upsert por tabela)?
+ * Por que não uma fila genérica (upsert por tabela), como a que existia até o Lote 13?
  *  - o curral grava por INSERT/RPC com validação no servidor (peso, data, estoque), e um
  *    upsert cego passaria por cima disso;
  *  - ela descartava a operação em silêncio após 5 falhas — para dado de campo isso é perda.

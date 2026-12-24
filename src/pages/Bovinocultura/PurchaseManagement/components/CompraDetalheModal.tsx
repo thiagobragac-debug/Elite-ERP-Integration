@@ -64,8 +64,6 @@ export const CompraDetalheModal: React.FC<CompraDetalheModalProps> = ({
                 style={{
                   fontSize: 12,
                   fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
                   color: 'hsl(var(--text-muted))',
                   margin: '0 0 8px',
                 }}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
 import { logAudit } from '../../../../utils/audit';
 import toast from 'react-hot-toast';
+import { numeroDoTexto } from '../../../../utils/numeroDoTexto';
 
 export const useSaaSAdminPlans = (
   user: any,
@@ -59,12 +60,7 @@ export const useSaaSAdminPlans = (
       const planData = {
         name: data.name,
         // "1.297,50" (pt-BR) ou "99.9" (número já gravado): o ponto só é milhar quando há vírgula
-        price: parseFloat(
-          (String(data.price ?? '').includes(',')
-            ? String(data.price).replace(/\./g, '').replace(',', '.')
-            : String(data.price ?? '')
-          ).replace(/[^0-9.]/g, '') || '0'
-        ),
+        price: Math.abs(numeroDoTexto(data.price) || 0),
         farms_limit: parseInt(data.farmsLimit || '0'),
         users_limit: parseInt(data.usersLimit || '0'),
         storage_gb: parseInt(data.storageLimit || '0'),

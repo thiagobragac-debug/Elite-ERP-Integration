@@ -21,6 +21,7 @@ import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { SAAS_MODULES } from '../../../../config/saasModules';
+import { CampoNumero, CampoMoeda } from '../../../../components/Form/CampoNumero';
 
 interface AddonsTabProps {
   showAdvancedFilters?: boolean;
@@ -658,10 +659,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
               <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
                 PREÇO ORIGINAL (DE) <span style={{ fontWeight: 400 }}>(Opcional)</span>
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 value={formData.original_price}
                 onChange={(e) => setFormData({ ...formData, original_price: e.target.value })}
                 placeholder="0.00"
@@ -671,10 +670,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
               <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
                 PREÇO FINAL (POR)
               </label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
-                step="0.01"
                 value={formData.price}
                 onChange={(e) => setFormData({ ...formData, price: e.target.value })}
                 placeholder="0.00"
@@ -872,9 +869,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
                 Qual a quantidade que este pacote irá adicionar aos limites do cliente?
               </p>
 
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
                 value={formData.addition_value}
                 onChange={(e) => setFormData({ ...formData, addition_value: e.target.value })}
                 placeholder="Ex: 500"

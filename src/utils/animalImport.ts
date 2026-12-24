@@ -149,6 +149,9 @@ export function mapearColunas(header: unknown[]): {
 
 // ─── CSV ──────────────────────────────────────────────────────────────────────
 
+/** Aspas só abrem um campo no começo dele: em `Arame 14"` elas são polegada, não citação. */
+const abreAspas = (antes: string): boolean => /(^|[;,\t\r\n])\s*$/.test(antes);
+
 /** Lê CSV (vírgula, ponto-e-vírgula ou tab; aspas; CRLF; BOM) numa matriz de textos. */
 export function parseCsvText(texto: string): string[][] {
   const t = texto.replace(/^\uFEFF/, '');
@@ -157,7 +160,7 @@ export function parseCsvText(texto: string): string[][] {
   {
     let aspas = false;
     for (const ch of t) {
-      if (ch === '"') {
+      if (ch === '"' && (aspas || abreAspas(primeira))) {
         aspas = !aspas;
       }
       if (!aspas && (ch === '\n' || ch === '\r') && primeira.trim()) {
@@ -173,8 +176,11 @@ export function parseCsvText(texto: string): string[][] {
   const conta = (d: string) => {
     let n = 0;
     let aspas = false;
+    let antes = '';
     for (const ch of primeira) {
-      if (ch === '"') {
+      const abre = aspas || abreAspas(antes);
+      antes += ch;
+      if (ch === '"' && abre) {
         aspas = !aspas;
       } else if (!aspas && ch === d) {
         n++;
@@ -214,8 +220,9 @@ export function parseCsvText(texto: string): string[][] {
       }
       continue;
     }
-    if (ch === '"') {
+    if (ch === '"' && campo.trim() === '') {
       aspas = true;
+      campo = '';
     } else if (ch === usaDelim) {
       fecharCampo();
     } else if (ch === '\r') {
@@ -376,7 +383,12 @@ function isoDeYmd(a: number, m: number, d: number): string | null {
 }
 
 /** Data em AAAA-MM-DD, DD/MM/AAAA (ou com . e -), DD/MM/AA ou número de série do Excel. */
-export function parseData(v: unknown, anoAtual = new Date().getFullYear()): Parsed<string> {
+export function parseData(
+  v: unknown,
+  anoAtual = new Date().getFullYear(),
+  /** Vencimento: "15/01/27" é 2027. Nascimento e pesagem são passado: 99 é 1999. */
+  podeSerFuturo = false
+): Parsed<string> {
   if (v instanceof Date) {
     if (Number.isNaN(v.getTime())) {
       return { ok: false };
@@ -407,7 +419,7 @@ export function parseData(v: unknown, anoAtual = new Date().getFullYear()): Pars
   if (m) {
     let ano = Number(m[3]);
     if (m[3].length === 2) {
-      ano = ano <= anoAtual % 100 ? 2000 + ano : 1900 + ano;
+      ano = podeSerFuturo || ano <= anoAtual % 100 ? 2000 + ano : 1900 + ano;
     }
     const iso = isoDeYmd(ano, Number(m[2]), Number(m[1]));
     return iso ? { ok: true, value: iso } : { ok: false };
@@ -427,7 +439,7 @@ export function parseNumero(v: unknown): Parsed<number> {
     return { ok: true, value: null };
   }
   let normal: string | null = null;
-  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) {
+  if (/^-?([1-9]\d{0,2}(\.\d{3})+(,\d+)?|\d{1,3}(\.\d{3})+,\d+)$/.test(s)) {
     normal = s.replace(/\./g, '').replace(',', '.');
   } else if (/^-?\d+,\d+$/.test(s)) {
     normal = s.replace(',', '.');
@@ -478,6 +490,8 @@ export interface ImportRowPayload {
   peso_atual: number | null;
   data_pesagem: string | null;
   categoria: string | null;
+  /** REB-03: true = manter a categoria da planilha mesmo que idade e sexo digam outra */
+  categoria_fixa?: boolean;
   lote_id: string | null;
   pasto_id: string | null;
   mae_brinco: string | null;
@@ -490,6 +504,8 @@ export interface ImportRowPayload {
   pelagem: string | null;
   id_oficial: string | null;
   status: 'ATIVO' | 'QUARENTENA' | null;
+  /** REB-10: animal que a fazenda já tinha (saldo de implantação, não nascimento nem compra) */
+  implantacao?: boolean;
 }
 
 export interface ImportRowResult {

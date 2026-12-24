@@ -8,6 +8,18 @@ describe('exportação de relatórios (FRO-18)', () => {
   it('exporta 3.500 linhas apesar do teto de 1.000 por consulta', async () => {
     expect((await paginarExportacao(pagina)).data).toHaveLength(3500);
   });
+  it('avisa quando para no limite, e só quando sobra linha (REL-11)', async () => {
+    const cortado = await paginarExportacao(pagina, 2000);
+    expect(cortado.data).toHaveLength(2000);
+    expect(cortado.truncado).toBe(true);
+    const exato = await paginarExportacao(
+      async (p, t) => ({ ...(await pagina(p, t)), totalCount: 3500 }),
+      3500
+    );
+    expect(exato.data).toHaveLength(3500);
+    expect(exato.truncado).toBe(false);
+    expect((await paginarExportacao(pagina)).truncado).toBe(false);
+  });
   it('não repete quando o relatório ignora a página', async () => {
     const r = await paginarExportacao(async () => ({ data: base.slice(0, 1000) }));
     expect(r.data).toHaveLength(1000);

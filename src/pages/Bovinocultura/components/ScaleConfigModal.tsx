@@ -1,3 +1,4 @@
+import { decimal, quantia } from '../../../utils/format';
 import { useRef, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -23,6 +24,7 @@ import {
   type CustomUnit,
 } from '../../../utils/scaleParsers';
 import './ScaleConfigModal.css';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ScaleConfigModalProps {
   isOpen: boolean;
@@ -171,8 +173,6 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               fontSize: 12,
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
               marginBottom: 10,
             }}
           >
@@ -230,10 +230,10 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 <label className="scale-input-label" htmlFor="scale-pos">
                   Posição do peso
                 </label>
-                <input
+                <CampoNumero
+                  casas={0}
                   id="scale-pos"
                   className="tauze-input"
-                  type="number"
                   min={1}
                   max={20}
                   value={expr.posicao}
@@ -260,7 +260,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             </div>
             <button
               type="button"
-              className="btn-secondary"
+              className="glass-btn secondary"
               style={{ alignSelf: 'flex-start' }}
               onClick={() => {
                 setCustomExpr(expr);
@@ -279,8 +279,6 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               fontSize: 12,
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
               marginBottom: 10,
             }}
           >
@@ -296,8 +294,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               title={!BT_SUPPORT ? 'Use Chrome ou Edge no computador ou Android' : undefined}
             >
               <Bluetooth size={22} />
-              BLUETOOTH
-              {!BT_SUPPORT && <span className="scale-conn-soon">CHROME</span>}
+              Bluetooth
+              {!BT_SUPPORT && <span className="scale-conn-soon">Chrome</span>}
             </button>
 
             {/* Wi-Fi — Em breve */}
@@ -308,8 +306,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               title="Integração Wi-Fi disponível em breve"
             >
               <Wifi size={22} />
-              WI-FI / IP
-              <span className="scale-conn-soon">EM BREVE</span>
+              Wi-Fi / IP
+              <span className="scale-conn-soon">Em breve</span>
             </button>
 
             {/* USB */}
@@ -321,8 +319,8 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               title={!SERIAL_SUPPORT ? 'Use Chrome ou Edge no computador' : undefined}
             >
               <Usb size={22} />
-              USB / SERIAL
-              {!SERIAL_SUPPORT && <span className="scale-conn-soon">CHROME</span>}
+              USB / Serial
+              {!SERIAL_SUPPORT && <span className="scale-conn-soon">Chrome</span>}
             </button>
           </div>
         </div>
@@ -372,7 +370,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             {brand !== 'OUTRO' && brand !== 'COIMMA' && (
               <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 8 }}>
                 A lista do navegador mostra só aparelhos {brand}. Não apareceu o seu? Escolha a
-                marca <strong>OUTRO</strong> para listar todos os dispositivos Bluetooth.
+                marca <strong>Outro</strong> para listar todos os dispositivos Bluetooth.
               </p>
             )}
           </div>
@@ -470,7 +468,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 }}
               >
                 <X size={12} style={{ display: 'inline', marginRight: 4 }} />
-                DESCONECTAR
+                Desconectar
               </button>
             </div>
 
@@ -478,7 +476,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             {currentWeight !== null && (
               <div className="scale-weight-display">
                 <Zap size={18} color="hsl(var(--brand))" />
-                <span className="scale-weight-value">{currentWeight.toFixed(1)}</span>
+                <span className="scale-weight-value">{decimal(currentWeight, 1)}</span>
                 <span className="scale-weight-unit">kg</span>
                 <span
                   style={{
@@ -506,7 +504,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                   <span style={{ fontSize: 11, fontWeight: 700, color: 'hsl(120 50% 55%)' }}>
                     Raw Data Console
                   </span>
-                  <span className="scale-live-badge">LIVE</span>
+                  <span className="scale-live-badge">Ao vivo</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
@@ -551,7 +549,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
         <div>
           <button
             type="button"
-            className="btn-secondary"
+            className="glass-btn secondary"
             onClick={() => setMostrarDiag((v) => !v)}
             aria-expanded={mostrarDiag}
           >
@@ -571,13 +569,14 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 )}
                 {diag.map((l, i) => (
                   <div key={i} className={l.peso === null ? 'scale-log-error' : 'scale-log-weight'}>
-                    {l.hora} | {l.crua} | {l.peso === null ? 'não entendido' : `${l.peso} kg`}
+                    {l.hora} | {l.crua} |{' '}
+                    {l.peso === null ? 'não entendido' : `${quantia(l.peso)} kg`}
                   </div>
                 ))}
               </div>
               <button
                 type="button"
-                className="btn-secondary"
+                className="glass-btn secondary"
                 style={{ alignSelf: 'flex-start' }}
                 onClick={handleCopySuporte}
               >

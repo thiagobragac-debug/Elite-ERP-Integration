@@ -3,7 +3,10 @@
  * apartação por faixa de peso, agrupamento de remanejamentos e resumo por operação.
  * Sem tela e sem banco: a tela e o executor (lib/sessaoCurral) só chamam estas funções.
  */
+import { quantia } from './format';
+import { concordar } from '../lib/concordar';
 import { computeGmd } from './zootecnia';
+import { erroDaDose } from './dose';
 
 // ─── REB-34: tipo da pesagem e jejum ─────────────────────────────────────────
 
@@ -141,13 +144,13 @@ export function rotuloFaixa(f: FaixaApartacao): string {
   const min = numOuNull(f.min);
   const max = numOuNull(f.max);
   if (min !== null && max !== null) {
-    return `${min} – ${max} kg`;
+    return `${quantia(min)} – ${quantia(max)} kg`;
   }
   if (min !== null) {
-    return `≥ ${min} kg`;
+    return `≥ ${quantia(min)} kg`;
   }
   if (max !== null) {
-    return `< ${max} kg`;
+    return `< ${quantia(max)} kg`;
   }
   return '';
 }
@@ -270,9 +273,11 @@ export function textoOperacao(o: ResultadoOperacao): string {
   const rot = ROTULO_OPERACAO[o.chave];
   switch (o.status) {
     case 'feito':
-      return `${rot}: ${o.entrou} de ${o.total} gravado(s).`;
+      return concordar(`${rot}: ${o.entrou} de ${o.total} gravado(s).`);
     case 'fila':
-      return `${rot}: ${o.entrou} de ${o.total} guardado(s) no aparelho; seguem quando o sinal voltar.`;
+      return concordar(
+        `${rot}: ${o.entrou} de ${o.total} guardado(s) no aparelho; seguem quando o sinal voltar.`
+      );
     case 'recusado':
       return `${rot}: recusado pelo servidor${o.mensagem ? ` (${o.mensagem})` : ''}. Nada foi gravado nesta operação.`;
     case 'pendente':
@@ -313,7 +318,11 @@ export const SANITARIO_VAZIO: SanitarioSessao = {
 };
 
 /** Mesmas exigências do Manejo Rápido (título, produto do estoque, dose com número, frasco válido). */
-export function erroSanitario(s: SanitarioSessao, dataManejo: string): string | null {
+export function erroSanitario(
+  s: SanitarioSessao,
+  dataManejo: string,
+  unidadeEstoque?: string | null
+): string | null {
   if (!s.ativo) {
     return null;
   }
@@ -323,8 +332,9 @@ export function erroSanitario(s: SanitarioSessao, dataManejo: string): string | 
   if (!s.produto_id) {
     return 'Manejo sanitário: selecione o produto do estoque.';
   }
-  if (!/\d/.test(s.dose || '')) {
-    return 'Manejo sanitário: informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).';
+  const dose = erroDaDose(s.dose, unidadeEstoque);
+  if (dose) {
+    return `Manejo sanitário: ${dose}`;
   }
   if (s.validade_produto && s.validade_produto < dataManejo) {
     return 'Manejo sanitário: frasco vencido (a validade é anterior à data do manejo).';

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { supabase } from '../../lib/supabase';
 import { Tag, Search, Trash2, Edit2, Star } from 'lucide-react';
@@ -38,7 +37,7 @@ export const CategorySettingsTab: React.FC<{
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<Categoria | null>(null);
-  const [formData, setFormData] = usePersistentState('CategoryManagement_formData', {
+  const [formData, setFormData] = useState({
     nome: '',
     cor: '#94a3b8',
     is_active: true,
@@ -715,7 +714,7 @@ export const CategorySettingsTab: React.FC<{
                 fontWeight: 'bold',
               }}
             >
-              SISTEMA
+              Sistema
             </span>
           )}
           {modulo === 'racas' &&
@@ -731,7 +730,7 @@ export const CategorySettingsTab: React.FC<{
                   border: '1px solid rgba(245, 158, 11, 0.3)',
                 }}
               >
-                PADRÃO
+                Padrão
               </span>
             )}
         </div>
@@ -835,7 +834,7 @@ export const CategorySettingsTab: React.FC<{
           };
           const displayLabel = cat.modulo_vinculado
             ? moduleLabels[cat.modulo_vinculado] || cat.modulo_vinculado.replace('_', ' ')
-            : 'USO GERAL';
+            : 'Uso geral';
 
           return (
             <span
@@ -851,7 +850,7 @@ export const CategorySettingsTab: React.FC<{
         }
         return (
           <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748b' }}>
-            {cat.modulo_vinculado ? cat.modulo_vinculado.toUpperCase() : 'GERAL / MISTO'}
+            {cat.modulo_vinculado ? cat.modulo_vinculado.toUpperCase() : 'Geral / misto'}
           </span>
         );
       },

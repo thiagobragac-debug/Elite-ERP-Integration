@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Upload,
@@ -15,6 +16,8 @@ import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { getTodayStr } from '../../../utils/date';
 import { chunk } from '../../../utils/supabasePaging';
+import { CampoValorImplantacao } from '../../../components/Forms/CampoValorImplantacao';
+import { preencherValorImplantacao, type UnidadeValor } from '../../../utils/valorImplantacao';
 import {
   IMPORT_BLOCK_SIZE,
   IMPORT_COLUMNS,
@@ -44,6 +47,7 @@ type Etapa = 'upload' | 'preview' | 'importando' | 'concluido';
 
 interface ResultadoImportacao {
   importados: number;
+  categoriasAjustadas: number;
   falhas: FalhaImportacao[];
   naoProcessadas: number;
   limitePlano: { limite: number; usados: number; vagas: number } | null;
@@ -87,6 +91,12 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   const [progresso, setProgresso] = useState({ feitas: 0, total: 0 });
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
   const [fazendaEscolhida, setFazendaEscolhida] = useState('');
+  const [manterCategoria, setManterCategoria] = useState(false);
+  const [implantacao, setImplantacao] = useState(true);
+  const [valorPadrao, setValorPadrao] = useState<{ preco: number | null; unidade: UnidadeValor }>({
+    preco: null,
+    unidade: 'CAB',
+  });
 
   const fazendaId =
     (!isGlobalMode && activeFarmId) || fazendaEscolhida || (farms.length === 1 ? farms[0].id : '');
@@ -104,6 +114,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       setResultado(null);
       setSoComProblema(false);
       setProgresso({ feitas: 0, total: 0 });
+      setManterCategoria(false);
+      setImplantacao(true);
+      setValorPadrao({ preco: null, unidade: 'CAB' });
     }
   }
 
@@ -170,6 +183,10 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     [validacao]
   );
 
+  const semValor = linhasValidas.filter((l) => l.valor_compra === null);
+  const semValorNemPeso = semValor.filter((l) => !l.peso_atual).length;
+  const comCategoria = linhasValidas.filter((l) => l.categoria).length;
+
   const linhasVisiveis = useMemo(() => {
     const todas = validacao?.linhas ?? [];
     return (soComProblema ? todas.filter((l) => l.erros.length + l.avisos.length > 0) : todas).map(
@@ -192,7 +209,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       const m = await lerPlanilha(file);
       if (m.length - 1 > IMPORT_MAX_ROWS) {
         throw new Error(
-          `A planilha tem ${(m.length - 1).toLocaleString('pt-BR')} linhas. O máximo por arquivo é ${IMPORT_MAX_ROWS.toLocaleString('pt-BR')}: divida em partes.`
+          `A planilha tem ${quantos(m.length - 1, 'linha', 'linhas')}. O máximo por arquivo é ${IMPORT_MAX_ROWS.toLocaleString('pt-BR')}: divida em partes.`
         );
       }
       setMatriz(m);
@@ -217,12 +234,22 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     setProgresso({ feitas: 0, total: linhasValidas.length });
     const res: ResultadoImportacao = {
       importados: 0,
+      categoriasAjustadas: 0,
       falhas: [],
       naoProcessadas: 0,
       limitePlano: null,
       interrompidoPor: null,
     };
-    const blocos = chunk(linhasValidas, IMPORT_BLOCK_SIZE);
+    const prontas = preencherValorImplantacao(
+      linhasValidas,
+      valorPadrao.preco,
+      valorPadrao.unidade
+    ).map((l) => ({
+      ...l,
+      ...(manterCategoria ? { categoria_fixa: true } : {}),
+      ...(implantacao ? { implantacao: true } : {}),
+    }));
+    const blocos = chunk(prontas, IMPORT_BLOCK_SIZE);
     let processadas = 0;
 
     blocosLoop: for (let b = 0; b < blocos.length; b++) {
@@ -261,6 +288,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
         const r = (data ?? {}) as {
           ok?: boolean;
           importados?: number;
+          categorias_ajustadas?: number;
           codigo?: string;
           limite?: number;
           usados?: number;
@@ -270,6 +298,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
 
         if (r.ok) {
           res.importados += Number(r.importados ?? pendentes.length);
+          res.categoriasAjustadas += Number(r.categorias_ajustadas ?? 0);
           pendentes = [];
           break;
         }
@@ -388,7 +417,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
           >
             <Upload size={16} />
             {linhasValidas.length > 0
-              ? `Importar ${linhasValidas.length.toLocaleString('pt-BR')} animal(is)`
+              ? concordar(`Importar ${linhasValidas.length.toLocaleString('pt-BR')} animal(is)`)
               : 'Nada a importar'}
           </button>
         </>
@@ -544,8 +573,8 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                 <li>Obrigatórias: brinco, sexo (M ou F) e raça.</li>
                 <li>Datas no formato DD/MM/AAAA. Peso em kg (5 a 1500).</li>
                 <li>
-                  Lote e pasto pelo nome já cadastrado; categoria só se quiser fixá-la (sem ela o
-                  sistema calcula por idade e peso).
+                  Lote e pasto pelo nome já cadastrado. Categoria é opcional: o sistema calcula por
+                  idade, sexo e peso e ela acompanha o crescimento do animal.
                 </li>
                 <li>Formate a coluna brinco como texto para não perder zeros à esquerda.</li>
                 <li>Os animais entram como ATIVO, na fazenda escolhida.</li>
@@ -623,8 +652,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
 
                 {validacao.comErro > 0 && linhasValidas.length > 0 && (
                   <div style={{ fontSize: '12px', color: '#b45309', fontWeight: 600 }}>
-                    As {validacao.comErro.toLocaleString('pt-BR')} linha(s) com erro não serão
-                    importadas. Corrija a planilha e envie de novo, ou importe só as prontas.
+                    {concordar(
+                      `${validacao.comErro.toLocaleString('pt-BR')} linha(s) com erro não serão importadas. Corrija a planilha e envie de novo, ou importe só as prontas.`
+                    )}
                   </div>
                 )}
 
@@ -647,11 +677,57 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                   </div>
                 )}
 
+                {semValor.length > 0 && (
+                  <CampoValorImplantacao
+                    id="import-valor-implantacao"
+                    rotulo="Valor do animal na implantação (opcional)"
+                    preco={valorPadrao.preco}
+                    unidade={valorPadrao.unidade}
+                    onChange={(preco, unidade) => setValorPadrao({ preco, unidade })}
+                    ajuda={concordar(
+                      `${semValor.length.toLocaleString('pt-BR')} linha(s) sem valor de compra: este preço vale para elas. Sem valor, a margem na venda aparece maior do que a real.${
+                        valorPadrao.unidade === 'ARROBA' && semValorNemPeso > 0
+                          ? ` ${semValorNemPeso.toLocaleString('pt-BR')} não têm peso e continuam sem valor.`
+                          : ''
+                      }`
+                    )}
+                  />
+                )}
+
                 <label
                   style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
                 >
                   <input
                     type="checkbox"
+                    style={{ width: 16, height: 16, flex: 'none' }}
+                    checked={implantacao}
+                    onChange={(e) => setImplantacao(e.target.checked)}
+                  />
+                  É o rebanho que a fazenda já tinha: entra como saldo de implantação, sem contar
+                  como nascimento ou compra do período
+                </label>
+
+                {comCategoria > 0 && (
+                  <label
+                    style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
+                  >
+                    <input
+                      type="checkbox"
+                      style={{ width: 16, height: 16, flex: 'none' }}
+                      checked={manterCategoria}
+                      onChange={(e) => setManterCategoria(e.target.checked)}
+                    />
+                    Manter as categorias da planilha para sempre (sem marcar, elas acompanham a
+                    idade e o peso do animal)
+                  </label>
+                )}
+
+                <label
+                  style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
+                >
+                  <input
+                    type="checkbox"
+                    style={{ width: 16, height: 16, flex: 'none' }}
                     checked={soComProblema}
                     onChange={(e) => setSoComProblema(e.target.checked)}
                   />
@@ -678,7 +754,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{ fontWeight: 700 }}>
               Importando… {progresso.feitas.toLocaleString('pt-BR')} de{' '}
-              {progresso.total.toLocaleString('pt-BR')} linhas
+              {quantos(progresso.total, 'linha', 'linhas')}
             </div>
             <div
               role="progressbar"
@@ -718,18 +794,29 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
               }}
             >
               <div style={{ fontSize: '18px', fontWeight: 800, color: '#10b981' }}>
-                {resultado.importados.toLocaleString('pt-BR')} animal(is) importado(s)
+                {concordar(
+                  `${resultado.importados.toLocaleString('pt-BR')} animal(is) importado(s)`
+                )}
               </div>
               {resultado.falhas.length > 0 && (
                 <div style={{ color: '#ef4444', fontWeight: 600, marginTop: '4px' }}>
-                  {resultado.falhas.length.toLocaleString('pt-BR')} linha(s) não gravada(s) — veja o
-                  relatório.
+                  {concordar(
+                    `${resultado.falhas.length.toLocaleString('pt-BR')} linha(s) não gravada(s) — veja o relatório.`
+                  )}
+                </div>
+              )}
+              {resultado.categoriasAjustadas > 0 && (
+                <div style={{ fontSize: '12px', marginTop: '4px' }}>
+                  {concordar(
+                    `${resultado.categoriasAjustadas.toLocaleString('pt-BR')} animal(is) tiveram a categoria ajustada pela idade e pelo sexo.`
+                  )}
                 </div>
               )}
               {(validacao?.comErro ?? 0) > 0 && (
                 <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                  {validacao?.comErro.toLocaleString('pt-BR')} linha(s) já tinham erro na validação
-                  e ficaram de fora.
+                  {concordar(
+                    `${validacao?.comErro.toLocaleString('pt-BR')} linha(s) já tinham erro na validação e ficaram de fora.`
+                  )}
                 </div>
               )}
             </div>
@@ -746,12 +833,10 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                   lineHeight: 1.5,
                 }}
               >
-                <b>Limite do plano atingido.</b> Seu plano permite{' '}
-                {resultado.limitePlano.limite.toLocaleString('pt-BR')} animais e já há{' '}
-                {resultado.limitePlano.usados.toLocaleString('pt-BR')} cadastrados (
-                {resultado.limitePlano.vagas.toLocaleString('pt-BR')} vaga(s)).{' '}
-                {resultado.naoProcessadas.toLocaleString('pt-BR')} linha(s) não foram importadas.
-                Faça upgrade do plano para cadastrar o restante.
+                <b>Limite do plano atingido.</b>
+                {concordar(
+                  ` Seu plano permite ${resultado.limitePlano.limite.toLocaleString('pt-BR')} animais e já há ${resultado.limitePlano.usados.toLocaleString('pt-BR')} cadastrados (${resultado.limitePlano.vagas.toLocaleString('pt-BR')} vaga(s)). ${resultado.naoProcessadas.toLocaleString('pt-BR')} linha(s) não foram importadas. Faça upgrade do plano para cadastrar o restante.`
+                )}
               </div>
             )}
 
@@ -759,7 +844,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
               <div role="alert" style={{ color: '#ef4444', fontSize: '13px', fontWeight: 600 }}>
                 {resultado.interrompidoPor}{' '}
                 {resultado.naoProcessadas > 0 &&
-                  `${resultado.naoProcessadas.toLocaleString('pt-BR')} linha(s) não foram processadas.`}
+                  concordar(
+                    `${resultado.naoProcessadas.toLocaleString('pt-BR')} linha(s) não foram processadas.`
+                  )}
               </div>
             )}
           </div>

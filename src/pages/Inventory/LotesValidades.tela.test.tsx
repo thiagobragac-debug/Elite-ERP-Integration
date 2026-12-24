@@ -15,12 +15,16 @@ const lote = (codigo: string) => ({
   dias_para_vencer: null,
 });
 
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    rpc: vi.fn(async () => ({ data: [lote('L1'), lote('L2')], error: null })),
-    from: () => ({ select: () => ({ eq: async () => ({ data: [], error: null }) }) }),
-  },
-}));
+vi.mock('../../lib/supabase', async () => {
+  const { supabaseComTeto } = await import('../../test-utils/supabaseComTeto');
+  const banco = () => supabaseComTeto({ get_lotes_estoque: [lote('L1'), lote('L2')] });
+  return {
+    supabase: {
+      rpc: (fn: string) => banco().from(fn),
+      from: (tabela: string) => banco().from(tabela),
+    },
+  };
+});
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({ activeTenantId: 't1', activeFarmId: 'f1', isGlobalMode: false }),
 }));

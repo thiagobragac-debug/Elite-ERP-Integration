@@ -1,3 +1,4 @@
+import { quantia } from '../../utils/format';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, AlertTriangle } from 'lucide-react';
@@ -7,6 +8,7 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { getTodayStr } from '../../utils/date';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const ROTULO_CATEGORIA: Record<string, string> = {
   PERDA: 'Perda / vencimento',
@@ -42,13 +44,22 @@ export const RelatorioPerdas: React.FC = () => {
     queryKey: ['relatorio_perdas', activeTenantId, activeFarmId, isGlobalMode, de, ate],
     enabled: !!activeTenantId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_relatorio_perdas', {
-        p_tenant_id: activeTenantId,
-        p_fazenda_id: isGlobalMode ? null : activeFarmId,
-        p_de: de || null,
-        p_ate: ate || null,
-        p_deposito_id: null,
-      });
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .rpc('get_relatorio_perdas', {
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: isGlobalMode ? null : activeFarmId,
+            p_de: de || null,
+            p_ate: ate || null,
+            p_deposito_id: null,
+          })
+          .order('data', { ascending: false })
+          .order('produto_nome')
+          .order('produto_id')
+          .order('deposito_id')
+          .order('quantidade')
+          .order('detalhe')
+      );
       if (error) {
         throw error;
       }
@@ -138,7 +149,7 @@ export const RelatorioPerdas: React.FC = () => {
           { header: 'Depósito', accessor: (l: any) => l.deposito_nome || '—' },
           {
             header: 'Qtd.',
-            accessor: (l: any) => `${l.quantidade} ${l.unidade}`,
+            accessor: (l: any) => `${quantia(l.quantidade)} ${l.unidade}`,
             align: 'right' as const,
           },
           {

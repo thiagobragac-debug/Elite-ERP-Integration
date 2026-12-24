@@ -18,11 +18,13 @@ import {
   Truck,
   type LucideIcon,
 } from 'lucide-react';
+import { TIPOS_MANEJO } from '../../constants/sanidade';
+import { STATUS_OS } from '../../utils/manutencaoFrota';
 import { planoTemModulo } from '../../utils/planModules';
 
 type CategoriaRelatorio = 'livestock' | 'finance' | 'fleet' | 'supply' | 'sales' | 'gov';
 
-interface RelatorioCatalogo {
+export interface RelatorioCatalogo {
   id: string;
   title: string;
   category: CategoriaRelatorio;
@@ -31,7 +33,22 @@ interface RelatorioCatalogo {
   color: string;
   categoryLabel: string;
   tags: string[];
+  filtros?: FiltroRelatorio[];
+  /** O resumo é a posição geral de hoje: com filtro ou período ele não descreve as linhas, então não aparece. */
+  resumoSemFiltro?: boolean;
+  /** Não separa por fazenda: o documento diz isso em vez de levar o nome da fazenda escolhida. */
+  daEmpresa?: boolean;
 }
+
+/** Só entra filtro que a lista, o resumo, a planilha e o PDF respeitam. */
+export interface FiltroRelatorio {
+  id: string;
+  tipo: 'busca' | 'opcao' | 'lote' | 'conta' | 'maquina';
+  rotulo: string;
+  opcoes?: { valor: string; rotulo: string }[];
+}
+
+const igual = (valor: string) => ({ valor, rotulo: valor });
 
 const PECUARIA = {
   category: 'livestock' as const,
@@ -55,9 +72,13 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...PECUARIA,
     id: '1',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Brinco' },
+      { id: 'lote', tipo: 'lote', rotulo: 'Lote' },
+    ],
     title: 'Ganho de Peso (GMD)',
     icon: Activity,
-    desc: 'Pesagens por animal e o ganho médio diário do rebanho.',
+    desc: 'Cada pesagem com a anterior do mesmo animal, o ganho e o GMD entre as duas.',
     tags: ['Zootécnico', 'Operacional'],
   },
   {
@@ -71,6 +92,32 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...PECUARIA,
     id: '3',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Brinco, raça ou categoria' },
+      { id: 'lote', tipo: 'lote', rotulo: 'Lote' },
+      {
+        id: 'status',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: [
+          { valor: 'ATIVO', rotulo: 'Ativos' },
+          { valor: 'QUARENTENA', rotulo: 'Em quarentena' },
+          { valor: 'VENDIDO', rotulo: 'Vendidos' },
+          { valor: 'ABATIDO', rotulo: 'Abatidos' },
+          { valor: 'MORTO', rotulo: 'Mortos' },
+        ],
+      },
+      {
+        id: 'sexo',
+        tipo: 'opcao',
+        rotulo: 'Sexo',
+        opcoes: [
+          { valor: 'M', rotulo: 'Machos' },
+          { valor: 'F', rotulo: 'Fêmeas' },
+        ],
+      },
+    ],
+    resumoSemFiltro: true,
     title: 'Inventário do Rebanho',
     icon: ClipboardList,
     desc: 'Lista de animais com lote, peso e situação. Inclui os que já saíram (vendidos, abatidos e mortos).',
@@ -79,6 +126,22 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...PECUARIA,
     id: '4',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Brinco, lote ou produto' },
+      {
+        id: 'tipo',
+        tipo: 'opcao',
+        rotulo: 'Tipo',
+        opcoes: TIPOS_MANEJO.map((t) => ({ valor: t.value, rotulo: t.label })),
+      },
+      {
+        id: 'onlyBlocked',
+        tipo: 'opcao',
+        rotulo: 'Carência',
+        opcoes: [{ valor: 'sim', rotulo: 'Só em carência hoje' }],
+      },
+    ],
+    resumoSemFiltro: true,
     title: 'Manejos Sanitários',
     icon: Activity,
     desc: 'Vacinas, medicamentos e carências lançados no rebanho.',
@@ -87,10 +150,67 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...PECUARIA,
     id: '5',
+    filtros: [
+      {
+        id: 'tab',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: [
+          { valor: 'ATIVOS', rotulo: 'Ativos' },
+          { valor: 'HISTORICO', rotulo: 'Encerrados' },
+        ],
+      },
+    ],
+    resumoSemFiltro: true,
     title: 'Confinamento',
     icon: Target,
     desc: 'Currais com lote, cabeças, datas e ganho de peso.',
     tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...PECUARIA,
+    id: 'inventario-categoria',
+    title: 'Inventário por Categoria',
+    icon: ClipboardList,
+    desc: 'Cabeças, peso e @ por categoria em uma data. Serve para banco, sócio e balanço.',
+    tags: ['Zootécnico'],
+  },
+  {
+    ...PECUARIA,
+    id: 'movimentacao-rebanho',
+    title: 'Movimentação do Rebanho',
+    icon: TrendingUp,
+    desc: 'Entradas e saídas do período por data, sexo e idade, com GTA, nota e origem ou destino.',
+    tags: ['Zootécnico'],
+    filtros: [
+      {
+        id: 'tipo',
+        tipo: 'opcao',
+        rotulo: 'Movimento',
+        opcoes: [
+          { valor: 'entrada', rotulo: 'Só entradas' },
+          { valor: 'saida', rotulo: 'Só saídas' },
+          ...['Nascimento', 'Compra', 'Venda', 'Abate', 'Morte'].map(igual),
+        ],
+      },
+    ],
+  },
+  {
+    ...PECUARIA,
+    id: 'ganho-por-lote',
+    title: 'Ganho de Peso por Lote',
+    icon: Activity,
+    desc: 'GMD medido de cada lote no período contra a meta do lote.',
+    tags: ['Zootécnico'],
+  },
+  {
+    ...PECUARIA,
+    id: 'fechamento-confinamento',
+    title: 'Fechamento de Confinamento',
+    icon: Target,
+    desc: 'Ciclos encerrados no período com GMD, mortes, @ produzidas e custo por @.',
+    tags: ['Zootécnico'],
+    filtros: [{ id: 'searchTerm', tipo: 'busca', rotulo: 'Curral ou lote' }],
   },
   {
     ...PECUARIA,
@@ -103,6 +223,7 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...PECUARIA,
     id: 'desmama',
+    filtros: [{ id: 'searchTerm', tipo: 'busca', rotulo: 'Brinco' }],
     title: 'Desmama',
     icon: Activity,
     desc: 'Bezerros desmamados no período, com peso à desmama e ajustado aos 205 dias.',
@@ -111,6 +232,7 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...PECUARIA,
     id: 'carencia-vigente',
+    filtros: [{ id: 'searchTerm', tipo: 'busca', rotulo: 'Brinco ou manejo' }],
     title: 'Carência Vigente',
     icon: Shield,
     desc: 'Animais que hoje não podem ser embarcados e quando cada um libera.',
@@ -133,6 +255,20 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...FINANCEIRO,
     id: 'contas-pagar',
+    filtros: [
+      { id: 'search', tipo: 'busca', rotulo: 'Descrição, documento ou fornecedor' },
+      {
+        id: 'status',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: [
+          { valor: 'PENDENTE', rotulo: 'Em aberto' },
+          { valor: 'ATRASADO', rotulo: 'Vencidos' },
+          { valor: 'PAGO', rotulo: 'Pagos' },
+        ],
+      },
+    ],
+    resumoSemFiltro: true,
     title: 'Contas a Pagar',
     icon: BarChart3,
     desc: 'Títulos a pagar com fornecedor, vencimento, valor e situação.',
@@ -140,6 +276,20 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...FINANCEIRO,
     id: 'contas-receber',
+    filtros: [
+      { id: 'search', tipo: 'busca', rotulo: 'Descrição, documento ou cliente' },
+      {
+        id: 'status',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: [
+          { valor: 'PENDENTE', rotulo: 'Em aberto' },
+          { valor: 'ATRASADO', rotulo: 'Vencidos' },
+          { valor: 'RECEBIDO', rotulo: 'Recebidos' },
+        ],
+      },
+    ],
+    resumoSemFiltro: true,
     title: 'Contas a Receber',
     icon: BarChart3,
     desc: 'Títulos a receber com cliente, vencimento, valor e situação.',
@@ -147,6 +297,8 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...FINANCEIRO,
     id: 'extrato-por-conta',
+    filtros: [{ id: 'contaId', tipo: 'conta', rotulo: 'Conta' }],
+    daEmpresa: true,
     title: 'Extrato por Conta (fechamento)',
     icon: DollarSign,
     desc: 'Saldo inicial, movimentos e saldo final de cada conta no período, com aviso se o saldo cadastrado não bater.',
@@ -220,6 +372,15 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...FROTA,
     id: '29',
+    filtros: [
+      { id: 'maquina', tipo: 'maquina', rotulo: 'Máquina' },
+      {
+        id: 'status',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: STATUS_OS.map((s) => ({ valor: s.id, rotulo: s.rotulo })),
+      },
+    ],
     title: 'Ordens de Serviço da Frota',
     icon: Settings,
     desc: 'Lista de manutenções com tipo, status e custo, e disponibilidade da frota.',
@@ -228,6 +389,7 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...FROTA,
     id: '30',
+    filtros: [{ id: 'maquina', tipo: 'maquina', rotulo: 'Máquina' }],
     title: 'Abastecimentos da Frota',
     icon: Truck,
     desc: 'Lista de abastecimentos com responsável, leitura do medidor, litros e custo.',
@@ -276,6 +438,18 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...SUPRIMENTOS,
     id: '13',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Produto ou categoria' },
+      {
+        id: 'situacao',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: [
+          { valor: 'saldo', rotulo: 'Com saldo' },
+          { valor: 'abaixo', rotulo: 'Abaixo do mínimo' },
+        ],
+      },
+    ],
     title: 'Posição de Estoque',
     icon: Package,
     desc: 'Insumos com saldo atual, estoque mínimo e custo.',
@@ -284,6 +458,15 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   {
     ...SUPRIMENTOS,
     id: '14',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Número ou fornecedor' },
+      {
+        id: 'status',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: ['Aguardando entrega', 'Recebido em parte', 'Recebido', 'Cancelado'].map(igual),
+      },
+    ],
     title: 'Pedidos de Compra',
     icon: ShoppingCart,
     desc: 'Pedidos de compra com fornecedor, data, valor e situação.',
@@ -291,6 +474,15 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   },
   {
     id: '16',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Número, cliente ou produto' },
+      {
+        id: 'status',
+        tipo: 'opcao',
+        rotulo: 'Situação',
+        opcoes: ['Em aberto', 'Entregue', 'Cancelado'].map(igual),
+      },
+    ],
     title: 'Pedidos de Venda',
     category: 'sales',
     icon: TrendingUp,
@@ -331,6 +523,20 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   },
   {
     id: '18',
+    filtros: [
+      { id: 'search', tipo: 'busca', rotulo: 'Descrição ou brinco' },
+      {
+        id: 'action',
+        tipo: 'opcao',
+        rotulo: 'Ação',
+        opcoes: [
+          { valor: 'INSERT', rotulo: 'Inclusões' },
+          { valor: 'UPDATE', rotulo: 'Alterações' },
+          { valor: 'DELETE', rotulo: 'Exclusões' },
+        ],
+      },
+    ],
+    daEmpresa: true,
     title: 'Log de Auditoria',
     category: 'gov',
     icon: Shield,
@@ -341,9 +547,14 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
   },
 ];
 
-/** Etiquetas em uso no catálogo (o filtro só oferece o que existe). */
 /** Relatórios cujo handler aplica `dateStart`/`dateEnd`. Os demais mostram a posição de hoje e o visualizador avisa. */
 export const RELATORIOS_COM_PERIODO = new Set([
+  'inventario-categoria',
+  'movimentacao-rebanho',
+  'ganho-por-lote',
+  'fechamento-confinamento',
+  '6',
+  '14',
   'evolucao-desfrute',
   'desmama',
   '1',
@@ -367,6 +578,9 @@ export const RELATORIOS_COM_PERIODO = new Set([
   'frota-operadores',
 ]);
 
+/** Relatórios de posição: valem em uma data, não em um intervalo. */
+export const RELATORIOS_POR_DATA = new Set(['inventario-categoria']);
+
 /** Relatórios que só fazem sentido com período: sem escolha na tela, abrem no mês atual. */
 export const RELATORIOS_PERIODO_OBRIGATORIO = new Set([
   'extrato-por-conta',
@@ -376,6 +590,7 @@ export const RELATORIOS_PERIODO_OBRIGATORIO = new Set([
   'fluxo-previsto-realizado',
 ]);
 
+/** Etiquetas em uso no catálogo (o filtro só oferece o que existe). */
 export const TAGS_RELATORIOS = [...new Set(CATALOGO_RELATORIOS.flatMap((r) => r.tags))].sort(
   (a, b) => a.localeCompare(b, 'pt-BR')
 );

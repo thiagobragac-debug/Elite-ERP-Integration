@@ -1,3 +1,5 @@
+import { decimal, quantia } from '../../../utils/format';
+import { quantos } from '../../../lib/concordar';
 import React, { useState, useCallback, useEffect } from 'react';
 import { arrobasProduzidasPorAnimal } from '../../../utils/zootecnia';
 import {
@@ -49,6 +51,7 @@ export function percPVDaDieta(d: any): number | null {
 }
 
 import { hojeBrasilia } from '../../../utils/date';
+import { CampoNumero, CampoMoeda } from '../../../components/Form/CampoNumero';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -260,8 +263,6 @@ const SimKPI: React.FC<{
         fontSize: '10px',
         fontWeight: 800,
         color: 'hsl(var(--text-muted))',
-        textTransform: 'uppercase',
-        letterSpacing: '0.5px',
         marginBottom: '6px',
       }}
     >
@@ -492,15 +493,15 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
         head: [['Parâmetro', 'Valor']],
         body: [
           ['Dieta Selecionada', diet1.nome],
-          ['Custo da Dieta (R$/kg)', `R$ ${costPerKg1.toFixed(2)}`],
+          ['Custo da Dieta (R$/kg)', `R$ ${decimal(costPerKg1, 2)}`],
           ['Matéria Seca da Dieta', `${pms1}%`],
           ['Efetivo (Cabeças)', animalCount],
-          ['Peso de Entrada Médio', `${pesoEntrada} kg`],
+          ['Peso de Entrada Médio', `${quantia(pesoEntrada)} kg`],
           ['Peso Final Projetado', `${fmtNum(sim1.pesoFinal, 1)} kg`],
           ['Peso Médio do Período', `${fmtNum(sim1.pesoMedioPeriodo, 1)} kg`],
-          ['Janela de Simulação', `${diasTrato} dias`],
+          ['Janela de Simulação', quantos(diasTrato, 'dia', 'dias')],
           ['Consumo de MS (% PV)', `${percPV}%`],
-          ['GMD Alvo', `${gmd} kg/dia`],
+          ['GMD Alvo', `${quantia(gmd)} kg/dia`],
           ['Preço de Venda da @', `R$ ${preco}`],
           [
             'Base da Arroba',
@@ -654,7 +655,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
       <div style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
         {/* ── Painel Esquerdo: Parâmetros ─────────────────────────────── */}
         <div style={{ flex: '0 0 340px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Seleção de Dieta(s) */}
+          {/* Seleção de dieta */}
           <div
             style={{
               padding: '16px',
@@ -672,10 +673,9 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   fontSize: '12px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
-                Dieta(s)
+                {modoComparacao ? 'Dietas' : 'Dieta'}
               </span>
               <button
                 type="button"
@@ -711,7 +711,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   .filter((d) => d.tipo !== 'MATERIA_PRIMA')
                   .map((d) => ({
                     value: d.id,
-                    label: `${d.nome} (R$ ${Number(d.custo_por_kg).toFixed(2)}/kg · ${Number(d.percentual_ms) || 88}% MS)`,
+                    label: `${d.nome} (R$ ${decimal(d.custo_por_kg, 2)}/kg · ${Number(d.percentual_ms) || 88}% MS)`,
                   }))}
               />
               {diet1 && (
@@ -738,7 +738,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                       color: 'hsl(161 64% 39%)',
                     }}
                   >
-                    R$ {costPerKg1.toFixed(2)}/kg
+                    R$ {decimal(costPerKg1, 2)}/kg
                   </span>
                   <span
                     style={{
@@ -769,7 +769,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     .filter((d) => d.tipo !== 'MATERIA_PRIMA')
                     .map((d) => ({
                       value: d.id,
-                      label: `${d.nome} (R$ ${Number(d.custo_por_kg).toFixed(2)}/kg · ${Number(d.percentual_ms) || 88}% MS)`,
+                      label: `${d.nome} (R$ ${decimal(d.custo_por_kg, 2)}/kg · ${Number(d.percentual_ms) || 88}% MS)`,
                     }))}
                 />
                 {diet2 && (
@@ -796,7 +796,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                         color: 'hsl(161 64% 39%)',
                       }}
                     >
-                      R$ {costPerKg2.toFixed(2)}/kg
+                      R$ {decimal(costPerKg2, 2)}/kg
                     </span>
                     <span
                       style={{
@@ -817,13 +817,12 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     <label className="tauze-label" style={{ fontSize: '11px' }}>
                       GMD da B (kg/dia)
                     </label>
-                    <input
-                      type="number"
-                      step="0.1"
+                    <CampoNumero
+                      casas={3}
                       min="0"
                       className="tauze-input"
                       value={gmd2}
-                      placeholder={`igual à A (${gmd || '—'})`}
+                      placeholder={`igual à A (${gmd ? quantia(gmd) : '—'})`}
                       onChange={(e) => setGmd2(e.target.value)}
                     />
                   </div>
@@ -831,9 +830,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     <label className="tauze-label" style={{ fontSize: '11px' }}>
                       Consumo da B (% PV)
                     </label>
-                    <input
-                      type="number"
-                      step="0.1"
+                    <CampoNumero
                       min="0"
                       className="tauze-input"
                       value={percPV2}
@@ -877,7 +874,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   fontSize: '12px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 <Users size={12} style={{ display: 'inline', marginRight: 5 }} />
@@ -912,7 +908,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 fontSize: '12px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Parâmetros do Lote
@@ -922,8 +917,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 <label className="tauze-label">
                   <Beef size={13} /> Cabeças
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
+                  casas={0}
                   min="1"
                   className="tauze-input"
                   value={animalCount}
@@ -935,8 +930,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   <Scale size={13} /> Peso Entrada (kg)
                   <InfoTip text="Peso médio de entrada do lote. O simulador calcula o consumo sobre o peso médio do período (entrada + saída) / 2 — metodologia correta para projeções." />
                 </label>
-                <input
-                  type="number"
+                <CampoNumero
                   min="0"
                   className="tauze-input"
                   value={pesoEntrada}
@@ -948,8 +942,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
               <label className="tauze-label">
                 <Calendar size={13} /> Dias de Trato (janela)
               </label>
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 min="1"
                 className="tauze-input"
                 value={diasTrato}
@@ -975,7 +969,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 fontSize: '12px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
               }}
             >
               Metas Zootécnicas & Econômicas
@@ -986,9 +979,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   <Utensils size={13} /> Consumo de MS (% PV)
                   <InfoTip text="Percentual do Peso Vivo consumido diariamente em MATÉRIA SECA (a matéria natural fornecida é calculada pelo teor de MS da dieta). Bovinos em confinamento: 2,0–3,0% PV. Zebuínos tendem ao limite inferior." />
                 </label>
-                <input
-                  type="number"
-                  step="0.1"
+                <CampoNumero
                   min="0"
                   className="tauze-input"
                   value={percPV}
@@ -1013,9 +1004,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   <TrendingUp size={13} /> GMD Alvo (kg/dia)
                   <InfoTip text="Ganho Médio Diário esperado. Confinamento padrão: 1,2–1,8 kg/dia. Touros de raça taurina podem atingir 2,0+ kg/dia com dietas de alto grão." />
                 </label>
-                <input
-                  type="number"
-                  step="0.1"
+                <CampoNumero
+                  casas={3}
                   className="tauze-input"
                   value={gmd}
                   onChange={(e) => setGmd(e.target.value)}
@@ -1027,9 +1017,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 <label className="tauze-label">
                   <DollarSign size={13} /> Venda da @ (R$)
                 </label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CampoMoeda
                   placeholder="Cotação do dia"
                   className="tauze-input"
                   value={preco}
@@ -1060,9 +1048,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     <Award size={13} /> Rendimento de carcaça (%)
                     <InfoTip text="Relação carcaça quente ÷ peso vivo. Zebuíno terminado em confinamento: 50–54%. Padrão do sistema: 52%." />
                   </label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <CampoNumero
                     min="40"
                     max="62"
                     className="tauze-input"
@@ -1092,7 +1078,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   fontSize: '12px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                 }}
               >
                 Custo de Aquisição
@@ -1114,9 +1099,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   <DollarSign size={13} /> Compra do animal (R$/@)
                   <InfoTip text="Preço pago na compra do animal em R$ por arroba. Se informado, o simulador calculará o Lucro Real além da Margem de Alimentação." />
                 </label>
-                <input
-                  type="number"
-                  step="1"
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   placeholder="Ex: 220 — deixe vazio para omitir"
                   value={custoAquis}
@@ -1128,9 +1112,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   <Activity size={13} /> Outros custos (R$/cab)
                   <InfoTip text="Custo fixo por cabeça no período: sanidade, frete, rastreabilidade, etc. Soma ao custo de aquisição no cálculo de Lucro Real." />
                 </label>
-                <input
-                  type="number"
-                  step="1"
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
                   placeholder="Ex: 150 — deixe vazio para omitir"
                   value={outrosCustos}
@@ -1159,8 +1142,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 fontSize: '13px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Resultados em Tempo Real
@@ -1220,7 +1201,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <SimKPI
-                  label={`Custo Alimentar em ${diasTrato} dias`}
+                  label={`Custo Alimentar em ${quantos(diasTrato, 'dia', 'dias')}`}
                   value={money(sim1.custoAlimLotePeriodo)}
                   sub={semDieta ? undefined : `${fmtBrl(sim1.custoAlimCabPeriodo)}/cab`}
                 />
@@ -1238,8 +1219,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                         fontSize: '10px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.5px',
                         marginBottom: '6px',
                       }}
                     >
@@ -1276,7 +1255,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     <SimKPI
                       label="Ganho de Peso / cab"
                       value={`+${fmtNum(sim1.ganhoPesoCabPeriodo, 1)} kg`}
-                      sub={`em ${diasTrato} dias`}
+                      sub={`em ${quantos(diasTrato, 'dia', 'dias')}`}
                       color="hsl(217 91% 50%)"
                     />
                     <SimKPI
@@ -1319,7 +1298,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     fontSize: '10px',
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
                     marginBottom: '6px',
                   }}
                 >
@@ -1380,7 +1358,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                       fontSize: '10px',
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       marginBottom: '6px',
                     }}
                   >
@@ -1477,7 +1454,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                       fontWeight: 600,
                     }}
                   >
-                    R$ {col.cost.toFixed(2)}/kg · {col.ms}% MS
+                    R$ {decimal(col.cost, 2)}/kg · {quantia(col.ms)}% MS
                   </div>
                   {[
                     { l: 'Consumo MN/dia/cab', v: `${fmtNum(col.sim.consumoMNDia, 1)} kg` },
@@ -1522,7 +1499,6 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                         fontSize: '9px',
                         fontWeight: 800,
                         color: 'hsl(var(--text-muted))',
-                        textTransform: 'uppercase',
                         marginBottom: '4px',
                       }}
                     >

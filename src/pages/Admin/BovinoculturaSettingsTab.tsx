@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 import { RENDIMENTO_CARCACA_PADRAO, QUEBRA_JEJUM_PCT_PADRAO } from '../../constants/livestock';
 import { AJUSTE_COCHO_PADRAO } from '../../utils/cocho';
 
@@ -31,11 +32,6 @@ const LIMITES = {
     nome: 'Alerta de diagnóstico pendente (dias)',
   },
   diasAlertaVaziaSemCobertura: { min: 7, max: 120, nome: 'Alerta de vazia sem cobertura (dias)' },
-  toleranciaLimiteAnimais: {
-    min: 0,
-    max: 100000,
-    nome: 'Tolerância acima do limite do plano (animais)',
-  },
   diasAlertaPosPartoSemCobertura: {
     min: 15,
     max: 180,
@@ -100,7 +96,6 @@ export const BovinoculturaSettingsTab: React.FC<{
     diasAlertaDiagnosticoPendente: 30,
     diasAlertaVaziaSemCobertura: 21,
     diasAlertaPosPartoSemCobertura: 60,
-    toleranciaLimiteAnimais: 0,
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
@@ -114,6 +109,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     frotaChecklistBloqueia: 1,
     vendaVivaCarenciaBloqueia: 0,
     frotaBloqueiaCnhVencida: 0,
+    frotaKmDiaMax: 1200,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -166,7 +162,6 @@ export const BovinoculturaSettingsTab: React.FC<{
           diasAlertaDiagnosticoPendente: configBovinocultura.diasAlertaDiagnosticoPendente ?? 30,
           diasAlertaVaziaSemCobertura: configBovinocultura.diasAlertaVaziaSemCobertura ?? 21,
           diasAlertaPosPartoSemCobertura: configBovinocultura.diasAlertaPosPartoSemCobertura ?? 60,
-          toleranciaLimiteAnimais: configBovinocultura.toleranciaLimiteAnimais ?? 0,
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
@@ -180,6 +175,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
           vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
           frotaBloqueiaCnhVencida: configBovinocultura.frotaBloqueiaCnhVencida ?? 0,
+          frotaKmDiaMax: configBovinocultura.frotaKmDiaMax ?? 1200,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -332,8 +328,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </h3>
           <div className="tauze-input-group">
             <label className="tauze-label">Rendimento Padrão (%)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.rendimentoCarcaca}
               onChange={(e) =>
@@ -341,7 +336,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.rendimentoCarcaca.min}
               max={LIMITES.rendimentoCarcaca.max}
-              step={0.1}
             />
             <span
               style={{
@@ -359,12 +353,11 @@ export const BovinoculturaSettingsTab: React.FC<{
             <label className="tauze-label" htmlFor="cfg-custo-bezerro">
               Custo de formação por bezerro nascido (R$)
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               id="cfg-custo-bezerro"
-              type="number"
               className="tauze-input"
               min={0}
-              step={1}
               value={formData.custoFormacaoBezerro}
               onChange={(e) =>
                 setFormData({
@@ -457,8 +450,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>
             <label className="tauze-label">Diária operacional do confinamento (R$/cab/dia)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.diariaOperacionalConfinamento}
               onChange={(e) =>
@@ -466,7 +458,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.diariaOperacionalConfinamento.min}
               max={LIMITES.diariaOperacionalConfinamento.max}
-              step={0.1}
             />
             <span
               style={{
@@ -483,8 +474,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>
             <label className="tauze-label">Custo fixo por cabeça/dia (R$)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.custoFixoCabDia}
               onChange={(e) =>
@@ -492,7 +482,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.custoFixoCabDia.min}
               max={LIMITES.custoFixoCabDia.max}
-              step={0.1}
             />
             <span
               style={{
@@ -520,8 +509,7 @@ export const BovinoculturaSettingsTab: React.FC<{
         >
           <div className="tauze-input-group">
             <label className="tauze-label">Taxa para oferta a prazo (% ao mês)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.taxaDescontoPrazoMes}
               onChange={(e) =>
@@ -529,7 +517,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.taxaDescontoPrazoMes.min}
               max={LIMITES.taxaDescontoPrazoMes.max}
-              step={0.1}
             />
             <span
               style={{
@@ -545,8 +532,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>
             <label className="tauze-label">Despesa de venda (% do preço da @)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.despesaVendaPct}
               onChange={(e) =>
@@ -554,7 +540,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.despesaVendaPct.min}
               max={LIMITES.despesaVendaPct.max}
-              step={0.1}
             />
             <span
               style={{
@@ -681,6 +666,38 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* Frota: leitura do hodômetro fora do possível (Lote 9, FRO-02) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Máximo que um veículo roda por dia (km)</label>
+            <CampoNumero
+              casas={0}
+              min={100}
+              max={5000}
+              value={formData.frotaKmDiaMax}
+              onChange={(e) => setFormData({ ...formData, frotaKmDiaMax: Number(e.target.value) })}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Leitura de hodômetro acima disso, contando os dias desde a última, só entra com
+              motivo. Para horímetro o limite é de 24 horas por dia.
+            </span>
+          </div>
+        </div>
+
         {/* Leitura de cocho (PCT-23) */}
         <div
           style={{
@@ -702,8 +719,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </h3>
           <div className="tauze-input-group">
             <label className="tauze-label">Cocho limpo: aumentar o próximo trato em (%)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.cochoAumentoPct}
               onChange={(e) =>
@@ -711,7 +727,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.cochoAumentoPct.min}
               max={LIMITES.cochoAumentoPct.max}
-              step={0.5}
             />
             <span
               style={{
@@ -726,8 +741,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>
             <label className="tauze-label">Sobra moderada: reduzir o próximo trato em (%)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.cochoReducaoLevePct}
               onChange={(e) =>
@@ -735,7 +749,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.cochoReducaoLevePct.min}
               max={LIMITES.cochoReducaoLevePct.max}
-              step={0.5}
             />
             <span
               style={{
@@ -750,8 +763,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>
             <label className="tauze-label">Muita sobra: reduzir o próximo trato em (%)</label>
-            <input
-              type="number"
+            <CampoNumero
               className="tauze-input"
               value={formData.cochoReducaoAltaPct}
               onChange={(e) =>
@@ -759,7 +771,6 @@ export const BovinoculturaSettingsTab: React.FC<{
               }
               min={LIMITES.cochoReducaoAltaPct.min}
               max={LIMITES.cochoReducaoAltaPct.max}
-              step={0.5}
             />
             <span
               style={{
@@ -799,8 +810,8 @@ export const BovinoculturaSettingsTab: React.FC<{
           >
             <div className="tauze-input-group">
               <label className="tauze-label">Janela do GMD (dias)</label>
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
                 value={formData.gmdJanelaDias}
                 onChange={(e) =>
@@ -812,8 +823,8 @@ export const BovinoculturaSettingsTab: React.FC<{
             </div>
             <div className="tauze-input-group">
               <label className="tauze-label">Intervalo mínimo entre pesagens (dias)</label>
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
                 value={formData.gmdIntervaloMinimoDias}
                 onChange={(e) =>
@@ -827,10 +838,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-quebra-jejum">
                 Quebra de jejum (%)
               </label>
-              <input
+              <CampoNumero
                 id="cfg-quebra-jejum"
-                type="number"
-                step="0.5"
                 className="tauze-input"
                 value={formData.quebraJejumPct}
                 onChange={(e) =>
@@ -883,8 +892,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           >
             <div className="tauze-input-group">
               <label className="tauze-label">Peso Boi Gordo (Kg)</label>
-              <input
-                type="number"
+              <CampoNumero
                 className="tauze-input"
                 value={formData.pesoBoiGordo}
                 onChange={(e) => setFormData({ ...formData, pesoBoiGordo: Number(e.target.value) })}
@@ -929,8 +937,8 @@ export const BovinoculturaSettingsTab: React.FC<{
           >
             <div className="tauze-input-group">
               <label className="tauze-label">Idade (Meses)</label>
-              <input
-                type="number"
+              <CampoNumero
+                casas={0}
                 className="tauze-input"
                 value={formData.idadeVaca}
                 onChange={(e) => setFormData({ ...formData, idadeVaca: Number(e.target.value) })}
@@ -981,9 +989,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-pos-parto">
                 Dias mínimos pós-parto
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-pos-parto"
-                type="number"
                 min={0}
                 max={120}
                 className="tauze-input"
@@ -997,9 +1005,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-idade-cobertura">
                 Idade mínima da novilha (meses)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-idade-cobertura"
-                type="number"
                 min={0}
                 max={48}
                 className="tauze-input"
@@ -1013,9 +1021,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-peso-cobertura">
                 Peso mínimo (kg)
               </label>
-              <input
+              <CampoNumero
                 id="cfg-peso-cobertura"
-                type="number"
                 min={0}
                 max={700}
                 className="tauze-input"
@@ -1029,12 +1036,10 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-ecc-protocolo">
                 ECC mínimo para protocolo (0 = desligado)
               </label>
-              <input
+              <CampoNumero
                 id="cfg-ecc-protocolo"
-                type="number"
                 min={0}
                 max={5}
-                step={0.25}
                 className="tauze-input"
                 value={formData.eccMinimoProtocolo}
                 onChange={(e) =>
@@ -1052,16 +1057,14 @@ export const BovinoculturaSettingsTab: React.FC<{
                 ['diasAlertaDiagnosticoPendente', 'Avisar diagnóstico pendente (dias após cobrir)'],
                 ['diasAlertaVaziaSemCobertura', 'Avisar vazia sem cobertura (dias)'],
                 ['diasAlertaPosPartoSemCobertura', 'Avisar pós-parto sem cobertura (dias)'],
-                ['toleranciaLimiteAnimais', 'Tolerância acima do limite do plano (animais)'],
               ] as const
             ).map(([chave, rotulo]) => (
               <div className="tauze-input-group" key={chave}>
                 <label className="tauze-label" htmlFor={`cfg-${chave}`}>
                   {rotulo}
                 </label>
-                <input
+                <CampoNumero
                   id={`cfg-${chave}`}
-                  type="number"
                   min={LIMITES[chave].min}
                   max={LIMITES[chave].max}
                   className="tauze-input"
@@ -1074,9 +1077,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-touro-vaca">
                 Fêmeas por touro (máximo)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-touro-vaca"
-                type="number"
                 min={5}
                 max={100}
                 className="tauze-input"
@@ -1133,9 +1136,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-seca-inicio">
                 Mês de início da seca (1–12)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-seca-inicio"
-                type="number"
                 min={1}
                 max={12}
                 className="tauze-input"
@@ -1149,9 +1152,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-seca-fim">
                 Mês de fim da seca (1–12)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-seca-fim"
-                type="number"
                 min={1}
                 max={12}
                 className="tauze-input"
@@ -1163,9 +1166,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-seca-pct">
                 Capacidade na seca (% das águas)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-seca-pct"
-                type="number"
                 min={20}
                 max={100}
                 className="tauze-input"
@@ -1179,9 +1182,9 @@ export const BovinoculturaSettingsTab: React.FC<{
               <label className="tauze-label" htmlFor="cfg-carencia-adubo">
                 Carência após adubar (dias)
               </label>
-              <input
+              <CampoNumero
+                casas={0}
                 id="cfg-carencia-adubo"
-                type="number"
                 min={0}
                 max={180}
                 className="tauze-input"

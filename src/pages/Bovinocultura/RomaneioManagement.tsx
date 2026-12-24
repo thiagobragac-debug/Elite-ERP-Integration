@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
@@ -327,7 +329,7 @@ export default function RomaneioManagement() {
           item.categoria,
           item.raca,
           `${item.qtd} cbç`,
-          `${item.peso_medio.toFixed(1)} kg`,
+          `${decimal(item.peso_medio, 1)} kg`,
           '—',
           '—',
         ]);
@@ -413,12 +415,12 @@ export default function RomaneioManagement() {
             a.animais?.sexo || '-',
             a.animais?.categoria || '-',
             a.animais?.raca || '-',
-            a.peso_embarque != null ? Number(a.peso_embarque).toFixed(1) : '-',
+            a.peso_embarque != null ? decimal(a.peso_embarque, 1) : '-',
           ]),
           foot: [
             [
               '',
-              `${animaisPdf.length} cabeças`,
+              quantos(animaisPdf.length, 'cabeça', 'cabeças'),
               '',
               '',
               '',
@@ -558,7 +560,7 @@ export default function RomaneioManagement() {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
-      toast.success('Romaneio confirmado como Em Trânsito. Animais marcados como EM_TRANSITO.');
+      toast.success('Romaneio confirmado: os animais estão em trânsito.');
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });
@@ -658,7 +660,7 @@ export default function RomaneioManagement() {
   const handleConfirmTransit = async (row: any) => {
     const ok = await confirm({
       title: 'Confirmar Em Trânsito',
-      description: `Confirma que o Romaneio ${row.codigo || row.id} saiu da fazenda? Os animais serão marcados como EM_TRANSITO.`,
+      description: `Confirma que o Romaneio ${row.codigo || row.id} saiu da fazenda? Os animais passam para “em trânsito”.`,
       confirmText: 'Confirmar Saída',
       cancelText: 'Cancelar',
       variant: 'primary',
@@ -709,7 +711,7 @@ export default function RomaneioManagement() {
           throw new Error(`Acerto gravado, mas a comissão não: ${errCom.message}`);
         }
       }
-      return data as { valor_liquido?: number } | null;
+      return data as { valor_liquido?: number; nota_diferenca?: number | null } | null;
     },
     onSuccess: (data) => {
       setAcertoTarget(null);
@@ -725,6 +727,17 @@ export default function RomaneioManagement() {
             : ''
         }. Conta a receber e valor de venda dos animais atualizados.`
       );
+      // ROM-05: a nota saiu no embarque pelo valor estimado
+      const dif = Number(data?.nota_diferenca || 0);
+      if (dif !== 0) {
+        const valor = Math.abs(dif).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        toast(
+          dif < 0
+            ? `A nota emitida no embarque ficou ${valor} abaixo do acerto. Emita o complemento em Vendas, Notas Fiscais de Saída.`
+            : `A nota emitida no embarque ficou ${valor} acima do acerto. Combine com o contador o ajuste do documento.`,
+          { icon: '⚠️', duration: 10000 }
+        );
+      }
     },
     onError: (err: any) => toast.error(err.message || 'Não foi possível gravar o acerto.'),
   });
@@ -796,7 +809,9 @@ export default function RomaneioManagement() {
       const avisos = [
         'Os animais voltaram para "Em trânsito"; realoque os pastos ao concluir de novo ou ao cancelar.',
         res?.sem_lote
-          ? `${res.sem_lote} animal(is) ficaram sem lote (o lote de origem não existe mais).`
+          ? concordar(
+              `${res.sem_lote} animal(is) ficaram sem lote (o lote de origem não existe mais).`
+            )
           : '',
         res?.frete_vinculado
           ? `Há frete ligado a este romaneio (${res.frete_vinculado}): confira na Frota, ele não foi alterado.`
@@ -1152,7 +1167,7 @@ export default function RomaneioManagement() {
 
         <div className="page-actions">
           <button className="secondary-btn" onClick={() => setRendimentoAberto(true)}>
-            RENDIMENTO DE ABATE
+            Rendimento de abate
           </button>
           {can('bovinocultura_romaneios', 'write') && (
             <button
@@ -1169,7 +1184,7 @@ export default function RomaneioManagement() {
               }}
             >
               <Plus size={18} />
-              NOVO EMBARQUE
+              Novo embarque
             </button>
           )}
         </div>

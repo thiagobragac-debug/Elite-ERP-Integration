@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import './DietForm.css';
@@ -48,6 +50,7 @@ import {
   paraForm,
   type NutricaoForm,
 } from './DietaNutricaoCampos';
+import { CampoNumero } from '../Form/CampoNumero';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -515,7 +518,7 @@ export const DietForm: React.FC<DietFormProps> = ({
     const incompleta = form.tipo !== 'Sal Mineral' && Math.abs(somaPct - 100) > 0.5;
     if (incompleta && form.status === 'active') {
       toast(
-        `A formulação soma ${somaPct.toFixed(1)}%: a dieta foi salva como Bloqueada até fechar 100%.`,
+        `A formulação soma ${decimal(somaPct, 1)}%: a dieta foi salva como Bloqueada até fechar 100%.`,
         { icon: '⚠️', duration: 8000 }
       );
     }
@@ -918,10 +921,11 @@ export const DietForm: React.FC<DietFormProps> = ({
                       </span>
                     )}
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={4}
+                    casasMinimas={2}
+                    milharComPonto
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     placeholder="0.00"
                     value={form.custo_por_kg}
                     onChange={(e) => setForm((p) => ({ ...p, custo_por_kg: e.target.value }))}
@@ -943,7 +947,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                         gap: '4px',
                       }}
                     >
-                      <DollarSign size={12} /> Custo MS: R$ {dietStats.custoMS.toFixed(2)} / kg
+                      <DollarSign size={12} /> Custo MS: R$ {decimal(dietStats.custoMS, 2)} / kg
                     </div>
                   )}
                 </div>
@@ -969,10 +973,9 @@ export const DietForm: React.FC<DietFormProps> = ({
                       <Lock size={13} /> 99% MS — padrão Sal Mineral
                     </div>
                   ) : (
-                    <input
+                    <CampoNumero
+                      casas={0}
                       className="tauze-input"
-                      type="number"
-                      step="1"
                       min="1"
                       max="100"
                       value={form.percentual_ms}
@@ -990,8 +993,9 @@ export const DietForm: React.FC<DietFormProps> = ({
                   )}
                   {!msAuto && form.tipo !== 'Sal Mineral' && ingredients.length > 0 && (
                     <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                      {composicao.semMs} insumo(s) sem MS no cadastro: digite a MS ou cadastre o
-                      teor no insumo para calcular sozinha.
+                      {concordar(
+                        `${composicao.semMs} insumo(s) sem MS no cadastro: digite a MS ou cadastre o teor no insumo para calcular sozinha.`
+                      )}
                     </span>
                   )}
                 </div>
@@ -1004,7 +1008,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                     .map((i, idx) =>
                       composicao.inclusaoMsPct[idx] == null
                         ? null
-                        : `${i.nome} ${composicao.inclusaoMsPct[idx]!.toFixed(1)}%`
+                        : `${i.nome} ${decimal(composicao.inclusaoMsPct[idx], 1)}%`
                     )
                     .filter(Boolean)
                     .join(' · ')}
@@ -1059,10 +1063,8 @@ export const DietForm: React.FC<DietFormProps> = ({
                   <label className="tauze-label">
                     <Flame size={14} /> Proteína Bruta (PB %)
                   </label>
-                  <input
+                  <CampoNumero
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder="Ex: 18"
                     value={form.pb}
                     readOnly={pbAuto}
@@ -1074,10 +1076,8 @@ export const DietForm: React.FC<DietFormProps> = ({
                     <label className="tauze-label">
                       <Zap size={14} /> NDT (Energia %)
                     </label>
-                    <input
+                    <CampoNumero
                       className="tauze-input"
-                      type="number"
-                      step="0.1"
                       placeholder="Ex: 78"
                       value={form.ndt}
                       readOnly={ndtAuto}
@@ -1089,10 +1089,10 @@ export const DietForm: React.FC<DietFormProps> = ({
                   <label className="tauze-label">
                     <Scale size={14} /> Consumo Esperado
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={4}
+                    milharComPonto
                     className="tauze-input"
-                    type="number"
-                    step="0.1"
                     placeholder={
                       form.consumo_unidade === 'G_CAB_DIA'
                         ? 'Ex: 120'
@@ -1183,7 +1183,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                 gap: '8px',
               }}
             >
-              <ArrowLeft size={16} /> ANTERIOR
+              <ArrowLeft size={16} /> Anterior
             </button>
 
             {etapaAtual < 2 ? (

@@ -81,8 +81,8 @@ describe('Nutrição com perfil só de leitura', { timeout: 20000 }, () => {
     abrir(aba);
     await waitFor(() => expect(screen.getByText('Lote A')).toBeInTheDocument());
     expect(botoesDeEscrita()).toHaveLength(0);
-    expect(screen.queryByText('LANÇAR TRATO')).not.toBeInTheDocument();
-    expect(screen.queryByText('NOVA DIETA')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lançar trato')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nova dieta')).not.toBeInTheDocument();
   });
 
   it('com escrita e exclusão os botões aparecem (o teste acima não passa à toa)', async () => {

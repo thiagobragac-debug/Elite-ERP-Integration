@@ -1,3 +1,4 @@
+import { concordar } from '../../../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -5,6 +6,7 @@ import {
   Calendar,
   Scale,
   AlertTriangle,
+  FileText,
   FlaskConical,
   MapPin,
   Skull,
@@ -22,6 +24,7 @@ import {
   BASE_PESO_LABEL,
   type BasePeso,
 } from '../utils/purchaseRules';
+import { CampoNumero } from '../../../../components/Form/CampoNumero';
 
 export interface DadosChegadaCompra {
   dataChegada: string;
@@ -35,6 +38,10 @@ export interface DadosChegadaCompra {
   valorFinal: number | null;
   /** Peso fora da faixa (VIVO-02) confirmado pelo usuário. */
   pesoConfirmado: boolean;
+  /** CPG-02: GTA digitada na chegada, quando a compra ainda não tinha. */
+  gtaNumero: string | null;
+  /** Por que os animais chegaram sem GTA. */
+  semGtaMotivo: string | null;
 }
 
 interface ChegadaModalProps {
@@ -63,6 +70,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
   const [pastoId, setPastoId] = useState('');
   const [mortos, setMortos] = useState<Set<string>>(new Set());
   const [confirmaPeso, setConfirmaPeso] = useState(false);
+  const [gta, setGta] = useState('');
+  const [semGta, setSemGta] = useState(false);
+  const [motivoSemGta, setMotivoSemGta] = useState('');
 
   // Reabre limpo a cada compra (ajuste de estado durante a renderização, sem efeito)
   const chave = isOpen && compra ? compra.id : null;
@@ -79,6 +89,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       setPastoId('');
       setMortos(new Set());
       setConfirmaPeso(false);
+      setGta('');
+      setSemGta(false);
+      setMotivoSemGta('');
     }
   }
 
@@ -116,7 +129,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
         .eq('tenant_id', compra.tenant_id)
         .eq('lote_compra_id', compra.id)
         .is('deleted_at', null)
-        .in('status', ['QUARENTENA', 'ATIVO'])
+        .in('status', ['A_CHEGAR', 'QUARENTENA', 'ATIVO'])
         .order('brinco')
         .limit(1000);
       if (error) {
@@ -178,9 +191,19 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
     ? quarentenaAte(dataChegada, compra.dias_quarentena)
     : null;
 
+  const gtaDaCompra = String(compra.gta_numero || compra.gta || '').trim();
+  const faltaGta =
+    !gtaDaCompra && (semGta ? motivoSemGta.trim().length < 10 : gta.trim().length === 0);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (dataInvalida || mediaForaFaixa || faltaPesoDestino || (pesoSuspeito && !confirmaPeso)) {
+    if (
+      dataInvalida ||
+      mediaForaFaixa ||
+      faltaPesoDestino ||
+      faltaGta ||
+      (pesoSuspeito && !confirmaPeso)
+    ) {
       return;
     }
     onConfirm({
@@ -190,6 +213,8 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       mortos: [...mortos],
       valorFinal: valorMuda ? valorFinal : null,
       pesoConfirmado: pesoSuspeito && confirmaPeso,
+      gtaNumero: !gtaDaCompra && !semGta ? gta.trim() || null : null,
+      semGtaMotivo: !gtaDaCompra && semGta ? motivoSemGta.trim() || null : null,
     });
   };
 
@@ -201,13 +226,24 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title="Registrar chegada"
-      subtitle={`Compra #${String(compra.id).slice(0, 8).toUpperCase()} · ${qtd} cabeça(s)`}
+      subtitle={concordar(
+        `Compra #${String(compra.id).slice(0, 8).toUpperCase()} · ${qtd} cabeça(s)`
+      )}
       icon={CheckCircle}
       iconSubmit={CheckCircle}
       submitLabel="Confirmar chegada"
       loading={loading}
       submitDisabled={
-        dataInvalida || mediaForaFaixa || faltaPesoDestino || (pesoSuspeito && !confirmaPeso)
+        dataInvalida ||
+        mediaForaFaixa ||
+        faltaPesoDestino ||
+        faltaGta ||
+        (pesoSuspeito && !confirmaPeso)
+      }
+      submitDisabledHint={
+        faltaGta
+          ? 'Informe a GTA ou justifique a chegada sem ela'
+          : 'Confira a data e o peso da chegada'
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -233,6 +269,52 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
                   ? 'A chegada não pode ser no futuro.'
                   : `A chegada não pode ser anterior à compra (${fmtBR(dataCompra)}).`}
             </span>
+          )}
+        </div>
+
+        <div className="tauze-field-group">
+          <label className="tauze-label" htmlFor="chegada-gta">
+            <FileText size={14} /> GTA dos animais
+          </label>
+          {gtaDaCompra ? (
+            <div style={{ fontSize: '13px' }}>GTA {gtaDaCompra}, informada na compra.</div>
+          ) : (
+            <>
+              {semGta ? (
+                <textarea
+                  id="chegada-gta"
+                  className="tauze-input"
+                  rows={2}
+                  placeholder="Por que chegaram sem GTA? (mínimo 10 letras)"
+                  value={motivoSemGta}
+                  onChange={(e) => setMotivoSemGta(e.target.value)}
+                />
+              ) : (
+                <input
+                  id="chegada-gta"
+                  className="tauze-input"
+                  placeholder="Número da GTA que acompanhou a carga"
+                  value={gta}
+                  onChange={(e) => setGta(e.target.value)}
+                />
+              )}
+              <label
+                style={{
+                  display: 'flex',
+                  gap: '8px',
+                  alignItems: 'center',
+                  fontSize: '12px',
+                  marginTop: '6px',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={semGta}
+                  onChange={(e) => setSemGta(e.target.checked)}
+                />
+                Os animais chegaram sem GTA (a justificativa fica gravada na compra)
+              </label>
+            </>
           )}
         </div>
 
@@ -272,11 +354,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
               </button>
             ))}
           </div>
-          <input
-            type="number"
+          <CampoNumero
             className="tauze-input"
             min="0"
-            step="0.1"
             placeholder={modo === 'total' ? 'Ex: 53200' : 'Ex: 443'}
             value={peso}
             onChange={(e) => setPeso(e.target.value)}
@@ -539,7 +619,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
           </div>
         ) : (
           <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
-            Ao confirmar, os animais saem da quarentena de trânsito e passam a ATIVO.
+            Ao confirmar, os animais deixam de estar “A chegar” e entram no rebanho.
           </div>
         )}
       </div>

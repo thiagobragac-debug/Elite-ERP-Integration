@@ -187,7 +187,7 @@ export const UserManagement: React.FC = () => {
               style={isUserLimitReached ? { opacity: 0.5, cursor: 'not-allowed' } : {}}
             >
               {activeTab === 'users' ? <UserPlus size={18} /> : <Shield size={18} />}
-              <span>{activeTab === 'users' ? 'ADICIONAR USUÁRIO' : 'CRIAR PERFIL'}</span>
+              <span>{activeTab === 'users' ? 'Adicionar usuário' : 'Criar perfil'}</span>
             </button>
           )}
 

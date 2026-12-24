@@ -5,6 +5,7 @@ import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { traduzirErroFinanceiro, type TipoTitulo } from '../titulos';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface Lote {
   id: string;
@@ -226,7 +227,7 @@ export const RatearLotesPanel: React.FC<{
           )}
           {criterio !== 'MANUAL' && (
             <button type="button" className="glass-btn secondary" onClick={sugerir}>
-              SUGERIR DIVISÃO
+              Sugerir divisão
             </button>
           )}
         </div>
@@ -251,12 +252,11 @@ export const RatearLotesPanel: React.FC<{
                   base {baseSug[l.id].toLocaleString('pt-BR')}
                 </span>
               )}
-              <input
+              <CampoNumero
+                casas={3}
                 className="tauze-input"
-                type="number"
                 min="0"
                 max="100"
-                step="0.001"
                 style={{ width: 100, textAlign: 'right' }}
                 value={pct[l.id] ?? ''}
                 placeholder="0"
@@ -273,7 +273,7 @@ export const RatearLotesPanel: React.FC<{
           style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 12 }}
         >
           <button type="button" className="glass-btn secondary" onClick={igual}>
-            DIVIDIR IGUALMENTE
+            Dividir igualmente
           </button>
           <span
             style={{
@@ -291,7 +291,7 @@ export const RatearLotesPanel: React.FC<{
           style={{ marginTop: 10 }}
           onClick={() => salvar(undefined, true)}
         >
-          REMOVER RATEIO
+          Remover rateio
         </button>
       </section>
     </SidePanel>

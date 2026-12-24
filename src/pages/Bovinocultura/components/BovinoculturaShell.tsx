@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -26,7 +27,7 @@ export const BovinoculturaShell: React.FC = () => {
       if (cancelado || n <= 0) {
         return;
       }
-      toast.success(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`);
+      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
       queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });

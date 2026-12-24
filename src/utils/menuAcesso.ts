@@ -14,6 +14,11 @@ interface SubItemMenu {
   permission?: string;
   /** Basta uma destas permissões de leitura. */
   anyOf?: string[];
+  /** Só para quem pode lançar. */
+  escrita?: boolean;
+  tambem?: string;
+  /** "Módulo:Tela" no plano, quando difere de grupo + título. */
+  plano?: string;
 }
 
 interface ItemMenu {
@@ -21,6 +26,7 @@ interface ItemMenu {
   href?: string;
   permission?: string;
   soAprovador?: boolean;
+  plano?: string;
   subItems?: SubItemMenu[];
 }
 
@@ -45,8 +51,7 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
   const restrito = !!tenant && !planoSemRestricao(tenant) && Array.isArray(planModules);
   const checkPermission = (p?: string, anyOf?: string[]) =>
     anyOf ? anyOf.some((x) => can(x, 'read')) : !p || can(p, 'read');
-  const checkPlan = (modulo: string, sub?: string) =>
-    !restrito || planoTemModulo(planModules as string[], sub ? `${modulo}:${sub}` : modulo);
+  const checkPlan = (nome: string) => !restrito || planoTemModulo(planModules as string[], nome);
 
   // A Central aparece dentro da Administração para quem configura a empresa (admin_config).
   const veCentralNaAdmin = checkPermission('admin_config');
@@ -56,7 +61,9 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
         // Quem entra na Administração já vê a Central lá dentro; aqui só o aprovador sem esse acesso.
         return !veCentralNaAdmin && podeAprovarAlgo(can);
       }
-      return checkPermission(item.permission) && checkPlan(item.title);
+      // grupo de atalhos: cada linha confere o plano da própria tela
+      const soAtalhos = !!item.subItems?.length && item.subItems.every((sub) => sub.plano);
+      return checkPermission(item.permission) && (soAtalhos || checkPlan(item.plano ?? item.title));
     })
     .map((item) => {
       if (!item.subItems) {
@@ -65,11 +72,27 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
       return {
         ...item,
         subItems: item.subItems.filter(
-          (sub) => checkPermission(sub.permission, sub.anyOf) && checkPlan(item.title, sub.title)
+          (sub) =>
+            checkPermission(sub.permission, sub.anyOf) &&
+            checkPermission(sub.tambem) &&
+            (!sub.escrita || can(sub.permission ?? '', 'write')) &&
+            checkPlan(sub.plano ?? `${item.title}:${sub.title}`)
         ),
       };
     })
     .filter((item) => !item.subItems || item.subItems.length > 0 || item.href);
+}
+
+/**
+ * Peão, vaqueiro, capataz: lança no curral e no estoque e não vê dinheiro nem cadastro da empresa.
+ * Para essa pessoa o sistema abre direto no Modo Campo (UX-04).
+ */
+export function ehPerfilDeCampo(can: PodeFn): boolean {
+  return (
+    can('bovinocultura_animais', 'write') &&
+    can('logistica', 'write') &&
+    !['financeiro', 'compras', 'comercial', 'admin'].some((m) => can(m, 'read'))
+  );
 }
 
 /** Todos os destinos (href) de uma lista de itens, incluindo subitens. */

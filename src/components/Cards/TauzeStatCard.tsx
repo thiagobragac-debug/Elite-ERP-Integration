@@ -1,3 +1,4 @@
+import { decimal } from '../../utils/format';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowUpRight, ArrowDownRight, type LucideIcon } from 'lucide-react';
@@ -195,7 +196,7 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
                     item.value >= 1000
                       ? item.value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })
                       : item.value % 1 !== 0
-                        ? item.value.toFixed(2)
+                        ? decimal(item.value, 2)
                         : item.value.toFixed(0);
                   const hasLabel = item.label && item.label !== String(hoveredBar + 1);
 
@@ -316,7 +317,7 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
                     style={{
                       fontSize: '9px',
                       fontWeight: 600,
-                      color: hoveredBar === 0 ? color : '#475569',
+                      color: hoveredBar === 0 ? color : 'hsl(var(--text-muted))',
                       letterSpacing: '0.03em',
                       lineHeight: 1,
                       transition: 'color 0.15s',
@@ -329,7 +330,10 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
                     style={{
                       fontSize: '9px',
                       fontWeight: 600,
-                      color: hoveredBar === normalizedSparkline.length - 1 ? color : '#475569',
+                      color:
+                        hoveredBar === normalizedSparkline.length - 1
+                          ? color
+                          : 'hsl(var(--text-muted))',
                       letterSpacing: '0.03em',
                       lineHeight: 1,
                       transition: 'color 0.15s',

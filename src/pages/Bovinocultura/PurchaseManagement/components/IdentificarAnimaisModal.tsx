@@ -1,9 +1,11 @@
+import { concordar } from '../../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Tag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { supabase } from '../../../../lib/supabase';
 import { casarComProvisorios, lerPlanilhaIdentificacao } from './planilhaIdentificacao';
+import { numeroBr } from '../../../../utils/numeroDigitado';
 
 interface AnimalProvisorio {
   id: string;
@@ -85,7 +87,7 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
                 brinco: '',
                 rfid: '',
                 sexo: a.sexo ?? '',
-                peso: a.peso_atual ? String(a.peso_atual) : '',
+                peso: a.peso_atual ? String(a.peso_atual).replace('.', ',') : '',
               },
             ])
           )
@@ -123,7 +125,9 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       return novo;
     });
     toast.success(
-      `${casados.length} linha(s) aplicada(s)${sobras ? `; ${sobras} sem animal provisório para receber` : ''}. Confira e grave.`
+      concordar(
+        `${casados.length} linha(s) aplicada(s)${sobras ? `; ${sobras} sem animal provisório para receber` : ''}. Confira e grave.`
+      )
     );
   };
 
@@ -157,7 +161,7 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
           .eq('tenant_id', tenantId)
           .in('brinco', brincos)
           .is('deleted_at', null)
-          .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'])
+          .in('status', ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO', 'A_CHEGAR'])
           .limit(20);
         const fazendaDaCompra = compra.fazenda_destino_id || compra.fazenda_id;
         const emOutra = ((outros as any[]) || []).filter(
@@ -177,9 +181,17 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       } catch {
         // o aviso é opcional: falha de consulta não impede a gravação
       }
+      const ruim = preenchidas.find(
+        (a) => linhas[a.id].peso.trim() && !(numeroBr(linhas[a.id].peso) > 0)
+      );
+      if (ruim) {
+        throw new Error(
+          `Confira o peso do brinco ${linhas[ruim.id].brinco.trim()}: use só números.`
+        );
+      }
       const itens = preenchidas.map((a) => {
         const l = linhas[a.id];
-        const peso = parseFloat(l.peso.replace(',', '.'));
+        const peso = numeroBr(l.peso);
         return {
           animal_id: a.id,
           brinco: l.brinco.trim(),
@@ -198,7 +210,9 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       }
       const r = data as { identificados?: number; provisorios?: number } | null;
       toast.success(
-        `${r?.identificados ?? itens.length} animal(is) identificado(s). Restam ${r?.provisorios ?? 0} com brinco provisório.`
+        concordar(
+          `${r?.identificados ?? itens.length} animal(is) identificado(s). Restam ${r?.provisorios ?? 0} com brinco provisório.`
+        )
       );
       onDone();
       onClose();
@@ -231,7 +245,7 @@ export const IdentificarAnimaisModal: React.FC<Props> = ({
       subtitle={`${identificados} de ${total} identificados · ${animais.length} com brinco provisório`}
       icon={Tag}
       iconSubmit={Tag}
-      submitLabel={`Gravar ${preenchidas.length} identificação(ões)`}
+      submitLabel={concordar(`Gravar ${preenchidas.length} identificação(ões)`)}
       loading={salvando}
       submitDisabled={preenchidas.length === 0 || salvando}
     >

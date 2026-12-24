@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -32,7 +33,7 @@ import {
 import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
 import { SeloLcdpr } from './SeloLcdpr';
 import { LCDPRTerceiros } from './LCDPRTerceiros';
-import { colunasTituloDaBaixa, combinarTitulosEBaixas } from './utils/lcdprBaixas';
+import { carregarCaixaDoPeriodo, STATUS_PAGOS } from './utils/caixaDoPeriodo';
 import {
   ORIGENS_SINCRONIZAVEIS,
   planejarSincronizacao,
@@ -55,6 +56,8 @@ import { Breadcrumb } from '../../../components/Navigation/Breadcrumb';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { hojeBrasilia } from '../../../utils/date';
+import { lerPorIds, lerTudo } from '../../../utils/supabasePaging';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const ANO_ATUAL = new Date().getFullYear();
@@ -122,12 +125,17 @@ export const LCDPRPage: React.FC = () => {
       if (!tenant?.id) {
         return [];
       }
-      const { data, error } = await supabase
-        .from('lcdpr_lancamentos')
-        .select('*')
-        .eq('tenant_id', tenant.id)
-        .eq('ano_calendario', anoCalendario)
-        .order('data_lancamento', { ascending: true });
+      // o arquivo da Receita sai desta lista: tem de vir inteira
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('lcdpr_lancamentos')
+          .select('*')
+          .eq('tenant_id', tenant.id)
+          .eq('ano_calendario', anoCalendario)
+          .order('data_lancamento', { ascending: true })
+          .order('id'),
+        { completo: true }
+      );
       if (error) {
         throw error;
       }
@@ -220,14 +228,16 @@ export const LCDPRPage: React.FC = () => {
     queryFn: async () => {
       const nomes = new Set<string>();
       for (const tabela of ['contas_pagar', 'contas_receber'] as const) {
-        const { data, error } = await (supabase.from(tabela) as any)
-          .select('categoria_id, categorias_sistema!inner(nome, natureza_lcdpr)')
-          .eq('tenant_id', tenant?.id)
-          .is('categorias_sistema.natureza_lcdpr', null)
-          .gte('data_vencimento', `${anoCalendario}-01-01`)
-          .lte('data_vencimento', `${anoCalendario}-12-31`)
-          .neq('status', 'CANCELADO')
-          .limit(5000);
+        const { data, error } = await lerTudo<any>(
+          (supabase.from(tabela) as any)
+            .select('categoria_id, categorias_sistema!inner(nome, natureza_lcdpr)')
+            .eq('tenant_id', tenant?.id)
+            .is('categorias_sistema.natureza_lcdpr', null)
+            .gte('data_vencimento', `${anoCalendario}-01-01`)
+            .lte('data_vencimento', `${anoCalendario}-12-31`)
+            .neq('status', 'CANCELADO')
+            .order('id')
+        );
         if (error) {
           return [] as string[];
         }
@@ -262,11 +272,15 @@ export const LCDPRPage: React.FC = () => {
   const avisoSemCategoria =
     titulosSemCategoria === 0
       ? ''
-      : `${titulosSemCategoria} conta(s) de ${anoCalendario} sem categoria: saem no livro sem natureza. Classifique em Financeiro > Resultado (DRE) > Classificar antes de importar.`;
+      : concordar(
+          `${titulosSemCategoria} conta(s) de ${anoCalendario} sem categoria: saem no livro sem natureza. Classifique em Financeiro > Resultado (DRE) > Classificar antes de importar.`
+        );
   const avisoSemNatureza =
     categoriasSemNatureza.length === 0
       ? ''
-      : `${categoriasSemNatureza.length} categoria(s) em uso em ${anoCalendario} sem natureza do LCDPR (${categoriasSemNatureza.slice(0, 4).join(', ')}${categoriasSemNatureza.length > 4 ? '…' : ''}): os lançamentos delas saem com a natureza padrão. Defina a natureza em Plano de contas antes de importar.`;
+      : concordar(
+          `${categoriasSemNatureza.length} categoria(s) em uso em ${anoCalendario} sem natureza do LCDPR (${categoriasSemNatureza.slice(0, 4).join(', ')}${categoriasSemNatureza.length > 4 ? '…' : ''}): os lançamentos delas saem com a natureza padrão. Defina a natureza em Plano de contas antes de importar.`
+        );
 
   const loading = loadingLancamentos || loadingFazendas || loadingUnidade || loadingContas;
 
@@ -469,37 +483,30 @@ export const LCDPRPage: React.FC = () => {
         return null;
       }
       const tenantId = tenant.id;
-      // Regime de caixa: vale a data do recebimento/pagamento, nunca o vencimento. A consulta usa
-      // uma janela larga (as colunas são timestamptz) e o dia exato é decidido em America/Sao_Paulo.
-      const de = `${anoCalendario - 1}-12-30T00:00:00Z`;
-      const ate = `${anoCalendario + 1}-01-02T23:59:59Z`;
-      // contas_pagar quita como PAGO; contas_receber como RECEBIDO (valores reais do banco).
-      const STATUS_PAGOS = ['PAGO', 'RECEBIDO'];
+      const completo = { completo: true };
       // Adiantamentos em dinheiro (a empresa pode optar, em Configuração fiscal, por não lançá-los).
       const lancarAdiantamentos = cfgFiscal?.adiantamento_lcdpr !== 'NAO_LANCAR';
-      const [recRes, pagRes, impRes, semDataRec, semDataPag, adiRes] = await Promise.all([
-        supabase
-          .from('contas_receber')
-          .select('*')
-          .eq('tenant_id', tenantId)
-          .in('status', STATUS_PAGOS)
-          .gte('data_recebimento', de)
-          .lte('data_recebimento', ate),
-        supabase
-          .from('contas_pagar')
-          .select('*')
-          .eq('tenant_id', tenantId)
-          .in('status', STATUS_PAGOS)
-          .gte('data_pagamento', de)
-          .lte('data_pagamento', ate),
-        supabase
-          .from('lcdpr_lancamentos')
-          .select(
-            'id, origem, origem_id, ano_calendario, data_lancamento, valor, num_documento, tipo_documento, descricao'
-          )
-          .eq('tenant_id', tenantId)
-          .in('origem', ORIGENS_SINCRONIZAVEIS)
-          .not('origem_id', 'is', null),
+      // Todas as leituras vão até a última linha: com o livro ou as baixas pela metade, "Sincronizar" apagaria
+      // lançamentos certos. Qualquer falha interrompe antes de gravar.
+      // Regime de caixa: vale a data do recebimento/pagamento, nunca o vencimento.
+      const [combinados, impRes, semDataRec, semDataPag, adiRes] = await Promise.all([
+        carregarCaixaDoPeriodo({
+          tenantId,
+          de: `${anoCalendario}-01-01`,
+          ate: `${anoCalendario}-12-31`,
+        }),
+        lerTudo<any>(
+          supabase
+            .from('lcdpr_lancamentos')
+            .select(
+              'id, origem, origem_id, ano_calendario, data_lancamento, valor, num_documento, tipo_documento, descricao'
+            )
+            .eq('tenant_id', tenantId)
+            .in('origem', ORIGENS_SINCRONIZAVEIS)
+            .not('origem_id', 'is', null)
+            .order('id'),
+          completo
+        ),
         supabase
           .from('contas_receber')
           .select('id', { count: 'exact', head: true })
@@ -513,91 +520,30 @@ export const LCDPRPage: React.FC = () => {
           .in('status', STATUS_PAGOS)
           .is('data_pagamento', null),
         lancarAdiantamentos
-          ? supabase
-              .from('adiantamentos')
-              .select('*')
-              .eq('tenant_id', tenantId)
-              .in(
-                'origem',
-                cfgFiscal?.barter_lcdpr === 'NA_RECEBIMENTO' ? ['DINHEIRO', 'BARTER'] : ['DINHEIRO']
-              )
-              .neq('status', 'CANCELADO')
-              .gte('data', `${anoCalendario}-01-01`)
-              .lte('data', `${anoCalendario}-12-31`)
+          ? lerTudo<any>(
+              supabase
+                .from('adiantamentos')
+                .select('*')
+                .eq('tenant_id', tenantId)
+                .in(
+                  'origem',
+                  cfgFiscal?.barter_lcdpr === 'NA_RECEBIMENTO'
+                    ? ['DINHEIRO', 'BARTER']
+                    : ['DINHEIRO']
+                )
+                .neq('status', 'CANCELADO')
+                .gte('data', `${anoCalendario}-01-01`)
+                .lte('data', `${anoCalendario}-12-31`)
+                .order('id'),
+              completo
+            )
           : Promise.resolve({ data: [] as any[], error: null }),
       ]);
-      for (const r of [recRes, pagRes, impRes, adiRes]) {
+      for (const r of [impRes, adiRes]) {
         if (r.error) {
           throw r.error;
         }
       }
-
-      // Baixa parcial (FIN-04): cada baixa em dinheiro é uma linha, na data em que o dinheiro se moveu.
-      // Título legado, sem nenhuma baixa registrada, segue inteiro pelo caminho antigo.
-      const porLotes = async <T,>(
-        ids: string[],
-        busca: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>
-      ) => {
-        const out: T[] = [];
-        for (let i = 0; i < ids.length; i += 200) {
-          const { data, error } = await busca(ids.slice(i, i + 200));
-          if (error) {
-            throw error;
-          }
-          out.push(...(data || []));
-        }
-        return out;
-      };
-      const { data: baixasAno, error: baixasErr } = await supabase
-        .from('titulos_baixas')
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .eq('tipo', 'DINHEIRO')
-        .eq('estornada', false)
-        .gte('data', `${anoCalendario}-01-01`)
-        .lte('data', `${anoCalendario}-12-31`);
-      if (baixasErr) {
-        throw baixasErr;
-      }
-      const idsPagarBaixa = [
-        ...new Set(
-          (baixasAno || []).filter((b) => b.titulo_tipo === 'PAGAR').map((b) => String(b.titulo_id))
-        ),
-      ];
-      const idsReceberBaixa = [
-        ...new Set(
-          (baixasAno || [])
-            .filter((b) => b.titulo_tipo === 'RECEBER')
-            .map((b) => String(b.titulo_id))
-        ),
-      ];
-      const titulosDasBaixas = new Map<string, any>();
-      for (const [tabela, ids] of [
-        ['contas_pagar', idsPagarBaixa],
-        ['contas_receber', idsReceberBaixa],
-      ] as const) {
-        const linhas = await porLotes<any>(ids, (lote) =>
-          supabase.from(tabela).select(colunasTituloDaBaixa(tabela)).in('id', lote)
-        );
-        linhas.forEach((t) => titulosDasBaixas.set(String(t.id), t));
-      }
-      const idsLegado = [...(recRes.data || []), ...(pagRes.data || [])].map((t) => String(t.id));
-      const comBaixa = await porLotes<any>(idsLegado, (lote) =>
-        supabase
-          .from('titulos_baixas')
-          .select('titulo_id')
-          .eq('tenant_id', tenantId)
-          .in('titulo_id', lote)
-      );
-      const combinados = combinarTitulosEBaixas({
-        receber: recRes.data || [],
-        pagar: pagRes.data || [],
-        baixas: baixasAno || [],
-        titulosDasBaixas,
-        titulosComBaixa: new Set(comBaixa.map((b) => String(b.titulo_id))),
-        // a comparação com o livro é feita adiante (planejarSincronizacao): aqui entra tudo o que o Financeiro tem
-        jaImportados: new Set<string>(),
-      });
 
       // Participante: o título só guarda o id do parceiro (cliente_id / fornecedor_id).
       const idsParceiro = Array.from(
@@ -609,27 +555,30 @@ export const LCDPRPage: React.FC = () => {
           ].filter(Boolean) as string[]
         )
       );
-      const parceiros = new Map<string, any>();
-      if (idsParceiro.length > 0) {
-        const { data: parc, error: parcErr } = await supabase
-          .from('parceiros')
-          .select('id, nome, cnpj_cpf')
-          .eq('tenant_id', tenantId)
-          .in('id', idsParceiro);
-        if (parcErr) {
-          throw parcErr;
-        }
-        (parc || []).forEach((p) => parceiros.set(String(p.id), p));
-      }
+      const parceiros = new Map<string, any>(
+        (
+          await lerPorIds<any>(idsParceiro, (bloco) =>
+            supabase
+              .from('parceiros')
+              .select('id, nome, cnpj_cpf')
+              .eq('tenant_id', tenantId)
+              .in('id', bloco)
+              .order('id')
+          )
+        ).map((p) => [String(p.id), p])
+      );
 
       const { codPorFazenda } = mapearImoveis(fazendas, []);
       // natureza do LCDPR de cada categoria (plano de contas): o lançamento importado já nasce classificado
-      const { data: cats } = await supabase
+      const { data: cats, error: catsErr } = await supabase
         .from('categorias_sistema')
         .select('id, natureza_lcdpr')
         .eq('tenant_id', tenantId)
         .eq('modulo', 'financeiro')
         .not('natureza_lcdpr', 'is', null);
+      if (catsErr) {
+        throw catsErr; // sem a classificação, tudo sairia com a natureza padrão
+      }
       const naturezaPorCategoria = new Map<string, string>(
         (cats || []).map((c: any) => [String(c.id), String(c.natureza_lcdpr)])
       );
@@ -640,23 +589,33 @@ export const LCDPRPage: React.FC = () => {
         const unicos = (v: any[]) => [...new Set(v.filter(Boolean).map(String))];
         const idsNota = unicos(combinados.receber.map((t) => t.nota_saida_id));
         const idsRom = unicos(combinados.receber.map((t) => t.romaneio_id));
-        const notas = await porLotes<any>(idsNota, (lote) =>
-          supabase.from('notas_saida').select('id, numero_nota, funrural_retido').in('id', lote)
+        const notas = await lerPorIds<any>(idsNota, (bloco) =>
+          supabase
+            .from('notas_saida')
+            .select('id, numero_nota, funrural_retido')
+            .in('id', bloco)
+            .order('id')
         );
-        const roms = await porLotes<any>(idsRom, (lote) =>
-          supabase.from('romaneios').select('id, codigo, valor_funrural').in('id', lote)
+        const roms = await lerPorIds<any>(idsRom, (bloco) =>
+          supabase
+            .from('romaneios')
+            .select('id, codigo, valor_funrural')
+            .in('id', bloco)
+            .order('id')
         );
-        const irmaosNota = await porLotes<any>(idsNota, (lote) =>
+        const irmaosNota = await lerPorIds<any>(idsNota, (bloco) =>
           supabase
             .from('contas_receber')
-            .select('id, nota_saida_id, romaneio_id, valor_total, status')
-            .in('nota_saida_id', lote)
+            .select('id, nota_saida_id, romaneio_id, valor_total, valor_original, status')
+            .in('nota_saida_id', bloco)
+            .order('id')
         );
-        const irmaosRom = await porLotes<any>(idsRom, (lote) =>
+        const irmaosRom = await lerPorIds<any>(idsRom, (bloco) =>
           supabase
             .from('contas_receber')
-            .select('id, nota_saida_id, romaneio_id, valor_total, status')
-            .in('romaneio_id', lote)
+            .select('id, nota_saida_id, romaneio_id, valor_total, valor_original, status')
+            .in('romaneio_id', bloco)
+            .order('id')
         );
         const somaPor = (rows: any[], campo: 'nota_saida_id' | 'romaneio_id') => {
           const m = new Map<string, number>();
@@ -664,7 +623,8 @@ export const LCDPRPage: React.FC = () => {
             .filter((t) => !/cancel/i.test(String(t.status)))
             .forEach((t) => {
               const k = String(t[campo]);
-              m.set(k, (m.get(k) || 0) + (Number(t.valor_total) || 0));
+              // valor_total vira saldo a cada baixa parcial: o rateio da retenção é sobre o valor do título
+              m.set(k, (m.get(k) || 0) + (Number(t.valor_original ?? t.valor_total) || 0));
             });
           return m;
         };
@@ -767,36 +727,50 @@ export const LCDPRPage: React.FC = () => {
       }
       toast.success(
         res.modo === 'sincronizar'
-          ? `Livro sincronizado: ${res.plano.novos.length} novo(s), ${res.plano.divergentes.length} regravado(s), ${res.plano.orfaos.length} removido(s).`
-          : `${res.plano.novos.length} lançamento(s) importado(s) do Financeiro.`
+          ? concordar(
+              `Livro sincronizado: ${res.plano.novos.length} novo(s), ${res.plano.divergentes.length} regravado(s), ${res.plano.orfaos.length} removido(s).`
+            )
+          : concordar(`${res.plano.novos.length} lançamento(s) importado(s) do Financeiro.`)
       );
       const notas: string[] = [];
       if (res.modo === 'importar' && res.plano.orfaos.length + res.plano.divergentes.length > 0) {
         notas.push(
-          `${res.plano.orfaos.length} lançamento(s) sem baixa correspondente e ${res.plano.divergentes.length} diferente(s) do Financeiro: use Sincronizar`
+          concordar(
+            `${res.plano.orfaos.length} lançamento(s) sem baixa correspondente e ${res.plano.divergentes.length} diferente(s) do Financeiro: use Sincronizar`
+          )
         );
       }
       if (res.semNatureza > 0) {
         notas.push(
-          `${res.semNatureza} lançamento(s) com categoria sem natureza do LCDPR (saem com a natureza padrão): classifique em Plano de contas`
+          concordar(
+            `${res.semNatureza} lançamento(s) com categoria sem natureza do LCDPR (saem com a natureza padrão): classifique em Plano de contas`
+          )
         );
       }
       if (res.financiamentoSoJuros > 0) {
         notas.push(
-          `${res.financiamentoSoJuros} parcela(s) de financiamento entraram só pelo juro; o tratamento da amortização está pendente do contador`
+          concordar(
+            `${res.financiamentoSoJuros} parcela(s) de financiamento entraram só pelo juro; o tratamento da amortização está pendente do contador`
+          )
         );
       }
       if (res.financiamentoOmitido > 0) {
-        notas.push(`${res.financiamentoOmitido} parcela(s) de financiamento ficaram fora do livro`);
+        notas.push(
+          concordar(`${res.financiamentoOmitido} parcela(s) de financiamento ficaram fora do livro`)
+        );
       }
       if (res.pagasSemData > 0) {
         notas.push(
-          `${res.pagasSemData} título(s) pagos estão sem data de pagamento no Financeiro e não foram importados (regime de caixa)`
+          concordar(
+            `${res.pagasSemData} título(s) pagos estão sem data de pagamento no Financeiro e não foram importados (regime de caixa)`
+          )
         );
       }
       if (res.semParticipante > 0) {
         notas.push(
-          `${res.semParticipante} importado(s) sem CPF/CNPJ do participante: preencha antes de gerar o arquivo`
+          concordar(
+            `${res.semParticipante} importado(s) sem CPF/CNPJ do participante: preencha antes de gerar o arquivo`
+          )
         );
       }
       if (res.linhas.length > 0) {
@@ -849,7 +823,9 @@ export const LCDPRPage: React.FC = () => {
     const { plano } = conferencia;
     const ok = await confirm({
       title: 'Sincronizar com o Financeiro',
-      description: `Serão removidos ${plano.orfaos.length} lançamento(s) sem baixa correspondente, regravados ${plano.divergentes.length} com dados diferentes e incluídos ${plano.novos.length} novo(s). Lançamentos manuais não são tocados. Participante, natureza e conta ajustados à mão são mantidos.`,
+      description: concordar(
+        `Serão removidos ${plano.orfaos.length} lançamento(s) sem baixa correspondente, regravados ${plano.divergentes.length} com dados diferentes e incluídos ${plano.novos.length} novo(s). Lançamentos manuais não são tocados. Participante, natureza e conta ajustados à mão são mantidos.`
+      ),
       confirmText: 'Sincronizar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -898,6 +874,12 @@ export const LCDPRPage: React.FC = () => {
       toast.error('Configure uma empresa Matriz com CPF/Sócio antes de gerar o arquivo.');
       return;
     }
+    if (errorLancamentos) {
+      toast.error(
+        'O livro não foi carregado por inteiro. Atualize a página antes de gerar o arquivo.'
+      );
+      return;
+    }
     if (lancamentos.length === 0) {
       toast.error('Não há lançamentos para o ano selecionado.');
       return;
@@ -905,7 +887,9 @@ export const LCDPRPage: React.FC = () => {
     if (erros.length > 0) {
       const baixar = await confirm({
         title: 'Arquivo com pendências',
-        description: `Foram encontradas ${erros.length} pendência(s) que o validador da Receita deve rejeitar. Baixar mesmo assim, apenas para conferência?`,
+        description: concordar(
+          `Foram encontradas ${erros.length} pendência(s) que o validador da Receita deve rejeitar. Baixar mesmo assim, apenas para conferência?`
+        ),
         confirmText: 'Baixar para conferência',
         cancelText: 'Voltar',
         variant: 'danger',
@@ -924,7 +908,7 @@ export const LCDPRPage: React.FC = () => {
         erros.length > 0 ? '_INCOMPLETO' : ''
       );
       toast.success(
-        `Arquivo gerado (${resultado.totalLinhas} registros). Valide no validador da Receita antes de entregar.`
+        `Arquivo gerado (${quantos(resultado.totalLinhas, 'registro', 'registros')}). Valide no validador da Receita antes de entregar.`
       );
     } catch (err) {
       console.error(err);
@@ -1174,7 +1158,11 @@ export const LCDPRPage: React.FC = () => {
             value: fmtBRL(kpis.receitas),
             color: '#10b981',
             Icon: ArrowUpRight,
-            sub: `${lancamentos.filter((l) => l.tipo === 'R').length} lançamentos`,
+            sub: quantos(
+              lancamentos.filter((l) => l.tipo === 'R').length,
+              'lançamento',
+              'lançamentos'
+            ),
             sparkline: resumoMensal.map((m) => ({ value: m.rec, label: m.mes })),
           },
           {
@@ -1182,7 +1170,11 @@ export const LCDPRPage: React.FC = () => {
             value: fmtBRL(kpis.despesas),
             color: '#ef4444',
             Icon: ArrowDownRight,
-            sub: `${lancamentos.filter((l) => l.tipo === 'D').length} lançamentos`,
+            sub: quantos(
+              lancamentos.filter((l) => l.tipo === 'D').length,
+              'lançamento',
+              'lançamentos'
+            ),
             sparkline: resumoMensal.map((m) => ({ value: m.desp, label: m.mes })),
           },
           {
@@ -1247,7 +1239,6 @@ export const LCDPRPage: React.FC = () => {
               fontWeight: 700,
               color: 'hsl(var(--text-muted))',
               marginRight: 8,
-              textTransform: 'uppercase',
             }}
           >
             Ano Base:
@@ -1421,8 +1412,6 @@ export const LCDPRPage: React.FC = () => {
                       fontSize: 11,
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
                     }}
                   >
                     {h}
@@ -1672,12 +1661,12 @@ export const LCDPRPage: React.FC = () => {
                     fontSize: 11,
                     fontWeight: 800,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
                     marginBottom: 10,
                   }}
                 >
-                  Pendências de validação ({erros.length} erro(s), {avisos.length} aviso(s))
+                  {concordar(
+                    `Pendências de validação (${erros.length} erro(s), ${avisos.length} aviso(s))`
+                  )}
                 </h3>
                 <ul
                   style={{
@@ -1709,7 +1698,7 @@ export const LCDPRPage: React.FC = () => {
                 </ul>
                 {pendencias.length > 60 && (
                   <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 6 }}>
-                    ... e mais {pendencias.length - 60} pendência(s).
+                    {concordar(`... e mais ${pendencias.length - 60} pendência(s).`)}
                   </p>
                 )}
                 <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 10 }}>
@@ -1781,8 +1770,6 @@ export const LCDPRPage: React.FC = () => {
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
                 marginBottom: 12,
                 borderBottom: '1px solid hsl(var(--border))',
                 paddingBottom: 8,
@@ -1842,8 +1829,6 @@ export const LCDPRPage: React.FC = () => {
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
                 marginBottom: 12,
                 borderBottom: '1px solid hsl(var(--border))',
                 paddingBottom: 8,
@@ -1896,9 +1881,8 @@ export const LCDPRPage: React.FC = () => {
               </div>
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
                 <label>Valor Bruto (R$)</label>
-                <input
-                  type="number"
-                  step="0.01"
+                <CampoMoeda
+                  className=""
                   min="0"
                   required
                   placeholder="0,00"
@@ -1916,8 +1900,6 @@ export const LCDPRPage: React.FC = () => {
                 fontSize: 11,
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
                 marginBottom: 12,
                 borderBottom: '1px solid hsl(var(--border))',
                 paddingBottom: 8,

@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -8,10 +9,11 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
-import { chunk } from '../../../utils/supabasePaging';
+import { lerTudo, chunk } from '../../../utils/supabasePaging';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { formatDateBR } from '../../../utils/date';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import {
   erroDepositoIA,
   montarIA,
@@ -19,6 +21,7 @@ import {
   type DadosIA,
 } from '../../../utils/estoqueRepro';
 import { exigirBaixaDeEstoqueNoServidor, useEstoqueRepro } from './useEstoqueRepro';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface ProtocolStepExecutorProps {
   isOpen: boolean;
@@ -172,13 +175,15 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     queryKey: ['protocolo_exec_produtos', activeTenantId],
     enabled: !!activeTenantId && isOpen && isFarmaco,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('produtos')
-        .select('id, nome, is_storable')
-        .eq('tenant_id', activeTenantId!)
-        .is('deleted_at', null)
-        .order('nome')
-        .limit(1000);
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('produtos')
+          .select('id, nome, is_storable')
+          .eq('tenant_id', activeTenantId!)
+          .is('deleted_at', null)
+          .order('nome')
+          .order('id')
+      );
       if (error) {
         throw error;
       }
@@ -224,6 +229,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
         .eq('tenant_id', activeTenantId!)
         .eq('sexo', 'M')
         .or(FILTRO_CATEGORIA_TOURO)
+        .in('status', [...STATUS_REBANHO_VIVO])
         .is('deleted_at', null)
         .order('brinco')
         .limit(100);
@@ -381,7 +387,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     }
     const semResultado = aplicados.filter((pa) => !diagDe(pa.animal_id).resultado).length;
     if (semResultado > 0) {
-      return `Falta o resultado de ${semResultado} matriz(es).`;
+      return concordar(`Falta o resultado de ${semResultado} matriz(es).`);
     }
     for (const pa of aplicados) {
       const d = diagDe(pa.animal_id);
@@ -476,7 +482,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     },
     onSuccess: (r) => {
       if (r?.prenhas_encerradas) {
-        toast.success(`${r.prenhas_encerradas} prenha(s) encerrada(s) no protocolo.`);
+        toast.success(concordar(`${r.prenhas_encerradas} prenha(s) encerrada(s) no protocolo.`));
       }
       if (r?.protocolo_concluido) {
         toast.success('Última etapa concluída: protocolo encerrado.');
@@ -595,9 +601,9 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     style={{ marginTop: 2 }}
                   />
                   <span>
-                    Esta etapa estava prevista para {prevista.split('-').reverse().join('/')}.
-                    Reagendar as {etapasSeguintes.length} etapa(s) seguinte(s) mantendo os
-                    intervalos do protocolo.
+                    {concordar(
+                      `Esta etapa estava prevista para ${prevista.split('-').reverse().join('/')}. Reagendar as ${etapasSeguintes.length} etapa(s) seguinte(s) mantendo os intervalos do protocolo.`
+                    )}
                   </span>
                 </label>
               )}
@@ -771,8 +777,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                   >
                     Restantes vazias
                   </button>
-                  <input
-                    type="number"
+                  <CampoNumero
+                    casas={0}
                     min={25}
                     max={300}
                     className="tauze-input"
@@ -819,7 +825,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                       fontSize: '12px',
                     }}
                   >
-                    <Syringe size={14} /> FÁRMACOS APLICADOS
+                    <Syringe size={14} /> Fármacos aplicados
                   </div>
                   <button
                     type="button"
@@ -955,8 +961,12 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                 fontWeight: 700,
               }}
             >
-              <span style={{ color: 'hsl(142 71% 45%)' }}>✓ {aplicados.length} aplicados</span>
-              <span style={{ color: 'hsl(38 92% 45%)' }}>↷ {pulados.length} pulados</span>
+              <span style={{ color: 'hsl(142 71% 45%)' }}>
+                ✓ {quantos(aplicados.length, 'aplicado', 'aplicados')}
+              </span>
+              <span style={{ color: 'hsl(38 92% 45%)' }}>
+                ↷ {quantos(pulados.length, 'pulado', 'pulados')}
+              </span>
               <div style={{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
                 <button
                   onClick={marcarTodos}
@@ -996,7 +1006,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             {publico !== 'TODAS' && (
               <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', margin: '0 0 12px' }}>
                 Etapa só para {publico === 'VAZIAS' ? 'vazias' : 'prenhas'}.
-                {encerradas > 0 && ` ${encerradas} prenha(s) encerrada(s) no diagnóstico.`}
+                {encerradas > 0 &&
+                  concordar(` ${encerradas} prenha(s) encerrada(s) no diagnóstico.`)}
                 {animaisAtivos.length === 0 &&
                   ' Nenhuma matriz se encaixa; confirme para seguir com o protocolo.'}
               </p>
@@ -1066,8 +1077,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     {isDiag && !isPulado && (
                       <>
                         {diagDe(pa.animal_id).resultado === 'Prenha' && (
-                          <input
-                            type="number"
+                          <CampoNumero
+                            casas={0}
                             min={25}
                             max={300}
                             className="form-input"
@@ -1211,7 +1222,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
           {/* Footer */}
           <div className="tauze-sidebar-footer">
             <button className="glass-btn secondary" style={{ flex: 1 }} onClick={onClose}>
-              CANCELAR
+              Cancelar
             </button>
             <button
               className="primary-btn"
@@ -1221,7 +1232,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             >
               {executeMutation.isPending
                 ? 'Salvando...'
-                : `CONFIRMAR (${aplicados.length} animais)`}
+                : `CONFIRMAR (${quantos(aplicados.length, 'animal', 'animais')})`}
             </button>
           </div>
         </motion.div>

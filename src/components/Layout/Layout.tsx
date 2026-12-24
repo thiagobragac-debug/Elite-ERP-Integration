@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
-import { useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';
-import { GlobalCopilot } from '../Copilot/GlobalCopilot';
 import { ImpersonationBar } from './ImpersonationBar';
-import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
-import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
+import { PendenciasDeEnvio, PendenciasDeEnvioProvider } from '../OfflineSync/PendenciasDeEnvio';
+import { EnvioDeFotos } from '../OfflineSync/EnvioDeFotos';
+import { BarraInferior } from './BarraInferior';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/TenantContext';
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
@@ -20,6 +20,17 @@ import './Layout.css';
 import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
 import { useMediaQuery, MOBILE_SHELL_QUERY } from '../../hooks/useMediaQuery';
+
+const estiloAviso: React.CSSProperties = {
+  margin: '0 0 16px 0',
+  padding: '8px 14px',
+  borderRadius: 10,
+  fontSize: 13,
+  fontWeight: 600,
+  background: 'hsl(var(--bg-card, 0 0% 100%))',
+  border: '1px solid hsl(var(--border, 0 0% 85%))',
+  color: 'hsl(var(--text-muted, 0 0% 40%))',
+};
 
 export const Layout: React.FC = () => {
   useLiveSync();
@@ -35,7 +46,7 @@ export const Layout: React.FC = () => {
   const [mobileNavOpenAt, setMobileNavOpenAt] = useState<string | null>(null);
   const isMobileNavOpen = isMobile && mobileNavOpenAt === location.pathname;
   const closeMobileNav = () => setMobileNavOpenAt(null);
-  const { tenant, isTrialExpired, trialDaysLeft } = useTenantCore();
+  const { tenant, activeTenantId, loading, isTrialExpired, trialDaysLeft } = useTenantCore();
   const { settings } = useSystemSettings();
 
   // Situação da assinatura (SAAS-06): o servidor já recusa escrita em somente_leitura/suspenso; aqui a tela avisa.
@@ -85,143 +96,147 @@ export const Layout: React.FC = () => {
   }, [isMobileNavOpen]);
 
   return (
-    <div
-      className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
-    >
-      <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
-      <OfflineSyncBanner />
-      <OfflineJobsIndicator />
+    <PendenciasDeEnvioProvider>
+      <div
+        className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      >
+        <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
+        <PendenciasDeEnvio />
+        <EnvioDeFotos />
 
-      {isMobileNavOpen && (
-        <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />
-      )}
-      <Sidebar
-        isCollapsed={isSidebarCollapsed && !isMobile}
-        onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-        isMobile={isMobile}
-        isMobileOpen={isMobileNavOpen}
-        onCloseMobile={closeMobileNav}
-      />
-      <main className="main-content">
-        <ImpersonationBar />
-        {settings.broadcast_active && settings.broadcast_message && (
-          <div
-            className="global-broadcast-banner"
-            style={{ borderRadius: '12px', margin: '16px 24px 0 24px' }}
-          >
-            <div className="broadcast-content">
-              <AlertTriangle size={16} className="animate-pulse" style={{ flexShrink: 0 }} />
-              <span>{settings.broadcast_message}</span>
-            </div>
-          </div>
+        {isMobileNavOpen && (
+          <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />
         )}
-        <Header
-          onOpenMobileMenu={() => setMobileNavOpenAt(location.pathname)}
-          isMobileMenuOpen={isMobileNavOpen}
-          onOpenProfile={() => setIsProfileOpen(true)}
-          onToggleKiosk={() => setIsKioskMode(true)}
-          onOpenCommandPalette={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}
+        <Sidebar
+          isCollapsed={isSidebarCollapsed && !isMobile}
+          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+          isMobile={isMobile}
+          isMobileOpen={isMobileNavOpen}
+          onCloseMobile={closeMobileNav}
         />
-
-        <ProfileSidebar isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
-
-        <div className="page-container">
-          <ConvitesPendentes ativo={!!userProfile?.id && !isSuporte} />
-          {isGlobalMode && (
+        <main className="main-content">
+          <ImpersonationBar />
+          {settings.broadcast_active && settings.broadcast_message && (
             <div
-              role="note"
-              style={{
-                margin: '0 0 16px 0',
-                padding: '8px 14px',
-                borderRadius: 10,
-                fontSize: 13,
-                fontWeight: 600,
-                background: 'hsl(var(--bg-card, 0 0% 100%))',
-                border: '1px solid hsl(var(--border, 0 0% 85%))',
-                color: 'hsl(var(--text-muted, 0 0% 40%))',
-              }}
+              className="global-broadcast-banner"
+              style={{ borderRadius: '12px', margin: '16px 24px 0 24px' }}
             >
-              Visão Global: para lançar um registro novo, escolha uma fazenda em “Fazenda ativa”, no
-              menu.
+              <div className="broadcast-content">
+                <AlertTriangle size={16} className="animate-pulse" style={{ flexShrink: 0 }} />
+                <span>{settings.broadcast_message}</span>
+              </div>
             </div>
           )}
-          {isOverdue && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
-          {isReadOnly && <BillingBanner status="readonly" daysOverdue={daysOverdue} />}
-          {isCancelled && <BillingBanner status="cancelled" />}
-          {isLocked && (
-            <BillingBanner
-              status="lock"
-              motivo={tenant?.status_motivo as string | null | undefined}
-            />
-          )}
-          {!isSuporte &&
-            emTeste &&
-            trialDaysLeft !== null &&
-            (trialDaysLeft <= 5 || isTrialExpired) && (
-              <div
-                className="global-broadcast-banner"
-                style={{
-                  borderRadius: '12px',
-                  margin: '0 0 24px 0',
-                  background:
-                    'linear-gradient(45deg, rgba(234, 179, 8, 0.1), rgba(234, 179, 8, 0.05))',
-                  border: '1px solid rgba(234, 179, 8, 0.2)',
-                  color: '#facc15',
-                }}
-              >
-                <div
-                  className="broadcast-content"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '12px 16px',
-                  }}
-                >
-                  <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                  <span style={{ flex: 1 }}>
-                    {isTrialExpired ? (
-                      <>
-                        <strong>Seu teste grátis terminou.</strong> Você consulta tudo, mas não
-                        consegue lançar nada até escolher um plano.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Seu teste grátis</strong> termina em{' '}
-                        <strong>
-                          {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
-                        </strong>
-                        . Escolha um plano para não parar de lançar.
-                      </>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/admin/assinatura')}
-                    style={{
-                      background: '#facc15',
-                      color: '#1c1917',
-                      border: 'none',
-                      borderRadius: '8px',
-                      padding: '6px 14px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Ver planos
-                  </button>
-                </div>
+          <Header
+            onOpenMobileMenu={() => setMobileNavOpenAt(location.pathname)}
+            isMobileMenuOpen={isMobileNavOpen}
+            onOpenProfile={() => setIsProfileOpen(true)}
+            onToggleKiosk={() => setIsKioskMode(true)}
+            onOpenCommandPalette={() =>
+              window.dispatchEvent(new CustomEvent('open-command-palette'))
+            }
+          />
+
+          <ProfileSidebar isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
+
+          <div className="page-container">
+            <ConvitesPendentes ativo={!!userProfile?.id && !isSuporte} />
+            {isSuporte && !loading && !activeTenantId && (
+              <div role="note" style={estiloAviso}>
+                Nenhum cliente aberto: esta conta administra o sistema e não tem fazenda própria. As
+                telas ficam sem dados até você acessar um cliente.{' '}
+                <Link to="/saas/tenants" style={{ color: 'hsl(var(--brand))', fontWeight: 800 }}>
+                  Ver clientes
+                </Link>
               </div>
             )}
+            {isGlobalMode && activeTenantId && (
+              <div role="note" style={estiloAviso}>
+                Você está vendo todas as fazendas: para lançar um registro novo, escolha uma fazenda
+                em “Fazenda ativa”, no menu.
+              </div>
+            )}
+            {isOverdue && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
+            {isReadOnly && <BillingBanner status="readonly" daysOverdue={daysOverdue} />}
+            {isCancelled && <BillingBanner status="cancelled" />}
+            {isLocked && (
+              <BillingBanner
+                status="lock"
+                motivo={tenant?.status_motivo as string | null | undefined}
+              />
+            )}
+            {!isSuporte &&
+              emTeste &&
+              trialDaysLeft !== null &&
+              (trialDaysLeft <= 5 || isTrialExpired) && (
+                <div
+                  className="global-broadcast-banner"
+                  style={{
+                    borderRadius: '12px',
+                    margin: '0 0 24px 0',
+                    background:
+                      'linear-gradient(45deg, rgba(234, 179, 8, 0.1), rgba(234, 179, 8, 0.05))',
+                    border: '1px solid rgba(234, 179, 8, 0.2)',
+                    color: '#facc15',
+                  }}
+                >
+                  <div
+                    className="broadcast-content"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px',
+                      padding: '12px 16px',
+                    }}
+                  >
+                    <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                    <span style={{ flex: 1 }}>
+                      {isTrialExpired ? (
+                        <>
+                          <strong>Seu teste grátis terminou.</strong> Você consulta tudo, mas não
+                          consegue lançar nada até escolher um plano.
+                        </>
+                      ) : (
+                        <>
+                          <strong>Seu teste grátis</strong> termina em{' '}
+                          <strong>
+                            {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
+                          </strong>
+                          . Escolha um plano para não parar de lançar.
+                        </>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin/assinatura')}
+                      style={{
+                        background: '#facc15',
+                        color: '#1c1917',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '6px 14px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Ver planos
+                    </button>
+                  </div>
+                </div>
+              )}
 
-          <div className="page-transition-wrapper">
-            <Outlet />
+            <div className="page-transition-wrapper">
+              <Outlet />
+            </div>
           </div>
-        </div>
-      </main>
-
-      {/* O Copilot ainda não tem backend (responde texto fixo): só aparece com a flag ligada. */}
-      {import.meta.env.VITE_COPILOT_ENABLED === 'true' && <GlobalCopilot />}
-    </div>
+        </main>
+        {isMobile && (
+          <BarraInferior
+            onAbrirMenu={() => setMobileNavOpenAt(location.pathname)}
+            menuAberto={isMobileNavOpen}
+          />
+        )}
+      </div>
+    </PendenciasDeEnvioProvider>
   );
 };

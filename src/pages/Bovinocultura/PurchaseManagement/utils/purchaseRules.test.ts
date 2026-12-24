@@ -179,9 +179,9 @@ describe('quarentena e lote destino', () => {
     expect(quarentenaAte(null, 14)).toBeNull();
   });
 
-  it('o resumo mostra o status real (QUARENTENA) e explica', () => {
+  it('o resumo mostra que o gado está a chegar (não em quarentena) e explica', () => {
     const sem = descricaoStatusInicial(false, 14);
-    expect(sem.valor).toBe('QUARENTENA');
+    expect(sem.valor).toBe('A CHEGAR');
     expect(sem.explicacao).toContain('chegada');
     const com = descricaoStatusInicial(true, 21);
     expect(com.explicacao).toContain('21 dia');

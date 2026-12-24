@@ -350,7 +350,9 @@ describe('AnimalManagement', () => {
     // categoria_manual vence o recálculo (sem idade, o cálculo daria N/I ou outra categoria)
     expect(screen.getByText(/Brangus • Matriz Especial/)).toBeInTheDocument();
     // só o animal 003 (ATIVO, 520 kg) está pronto; o 001 ("Ativo", 250 kg) e o abatido não
-    expect(screen.getAllByText('PRONTO')).toHaveLength(1);
+    // (selo na linha e a coluna da projeção do mesmo animal)
+    const linhas = new Set(screen.getAllByText('Pronto').map((el) => el.closest('tr')));
+    expect(linhas.size).toBe(1);
     // pílula de status: ATIVO e ABATIDO, ambos em caixa alta
     expect(screen.getAllByText('ATIVO').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('ABATIDO')).toBeInTheDocument();
@@ -474,7 +476,7 @@ describe('AnimalManagement', () => {
       });
       expect(exportados[1000]).toMatchObject({
         Lote: 'Recria 01',
-        GMD_kg_dia: '0.800',
+        GMD_kg_dia: 0.8,
         Carencia_Sanitaria: 'Liberado',
       });
     });
@@ -516,7 +518,7 @@ describe('AnimalManagement', () => {
       // marca uma linha (o 1º checkbox é o do cabeçalho)
       fireEvent.click(screen.getAllByRole('checkbox')[1]);
       const barra = await screen.findByTestId('barra-selecao');
-      expect(barra).toHaveTextContent('1 animal(is) selecionado(s).');
+      expect(barra).toHaveTextContent('1 animal selecionado.');
 
       fireEvent.click(within(barra).getByRole('button', { name: /Selecionar todos do filtro/ }));
       await waitFor(() =>

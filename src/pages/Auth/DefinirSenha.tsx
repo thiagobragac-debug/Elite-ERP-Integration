@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import {
   POLITICA_SENHA_PADRAO,
@@ -8,6 +8,7 @@ import {
   validarSenha,
   type PoliticaSenha,
 } from '../../utils/senha';
+import { CampoSenha, Recado, TelaAcesso } from './TelaAcesso';
 
 // Destino do link do e-mail de convite e de "esqueci minha senha". O Supabase abre uma sessão
 // temporária a partir do link; aqui a pessoa escolhe a própria senha (nunca passa por nós).
@@ -77,95 +78,48 @@ export const DefinirSenha: React.FC = () => {
     setTimeout(() => navigate('/', { replace: true }), 1200);
   };
 
-  const campo: React.CSSProperties = {
-    width: '100%',
-    padding: '12px 14px',
-    borderRadius: 10,
-    border: '1px solid #cbd5e1',
-    fontSize: 14,
-    boxSizing: 'border-box',
-  };
-
   return (
-    <div
-      className="definir-senha"
-      style={{
-        minHeight: '100vh',
-        display: 'grid',
-        placeItems: 'center',
-        background: '#f1f5f9',
-        padding: 16,
-      }}
-    >
-      {/* o cartão é sempre claro: sem isto o tema escuro do app pinta os campos de cinza */}
-      <style>{`.definir-senha input { background: #fff !important; color: #0f172a !important; }
-.definir-senha input::placeholder { color: #64748b !important; }`}</style>
-      <form
-        onSubmit={salvar}
-        style={{
-          width: '100%',
-          maxWidth: 380,
-          background: '#fff',
-          borderRadius: 16,
-          padding: 28,
-          boxShadow: '0 10px 30px rgba(15,23,42,.08)',
-          display: 'grid',
-          gap: 14,
-        }}
-      >
-        <h1 style={{ margin: 0, fontSize: 20, color: '#0f172a' }}>Definir sua senha</h1>
-        {pronto === null && <p style={{ margin: 0, color: '#64748b' }}>Validando o link…</p>}
-        {pronto === false && (
-          <p style={{ margin: 0, color: '#b91c1c', fontSize: 14 }}>
-            Este link venceu ou já foi usado. Peça um novo convite ao administrador ou use “Esqueci
-            minha senha” na tela de login.
+    <TelaAcesso titulo="Definir a senha">
+      {pronto === null && <p className="ini-acesso-apoio">Conferindo o link</p>}
+      {pronto === false && (
+        <>
+          <p className="ini-acesso-apoio">
+            Este link venceu ou já foi usado. Se você recebeu um convite, peça outro ao
+            administrador. Se esqueceu a senha, peça um link novo na tela de entrada.
           </p>
-        )}
-        {pronto === true && !ok && (
-          <>
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Nova senha"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              style={campo}
-              aria-label="Nova senha"
-            />
-            <div style={{ color: '#64748b', fontSize: 12 }}>
-              A senha precisa ter {descreverPolitica(politica)}.
-            </div>
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Repita a senha"
-              value={confirma}
-              onChange={(e) => setConfirma(e.target.value)}
-              style={campo}
-              aria-label="Repita a senha"
-            />
-            {erro && <div style={{ color: '#b91c1c', fontSize: 13, fontWeight: 600 }}>{erro}</div>}
-            <button
-              type="submit"
-              disabled={salvando}
-              style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                border: 'none',
-                background: '#00b865',
-                color: '#fff',
-                fontWeight: 700,
-                cursor: salvando ? 'wait' : 'pointer',
-              }}
-            >
-              {salvando ? 'Salvando…' : 'Salvar senha e entrar'}
-            </button>
-          </>
-        )}
-        {ok && (
-          <p style={{ margin: 0, color: '#15803d', fontWeight: 600 }}>Senha salva. Entrando…</p>
-        )}
-      </form>
-    </div>
+          <p className="ini-acesso-fim">
+            <Link to="/login">Ir para a tela de entrada</Link>
+          </p>
+        </>
+      )}
+      {pronto === true && !ok && (
+        <form onSubmit={salvar}>
+          <CampoSenha
+            id="nova-senha"
+            rotulo="Nova senha"
+            autoComplete="new-password"
+            value={senha}
+            onChange={(e) => setSenha(e.target.value)}
+            ajuda={`Regra: ${descreverPolitica(politica)}.`}
+          />
+          <CampoSenha
+            id="repete-senha"
+            rotulo="Repita a senha"
+            autoComplete="new-password"
+            value={confirma}
+            onChange={(e) => setConfirma(e.target.value)}
+          />
+          {erro && <Recado tipo="erro">{erro}</Recado>}
+          <button type="submit" className="ini-botao" disabled={salvando}>
+            {salvando ? 'Salvando' : 'Salvar e entrar'}
+          </button>
+        </form>
+      )}
+      {ok && (
+        <p className="ini-acesso-apoio" role="status">
+          Senha salva. Entrando no sistema.
+        </p>
+      )}
+    </TelaAcesso>
   );
 };

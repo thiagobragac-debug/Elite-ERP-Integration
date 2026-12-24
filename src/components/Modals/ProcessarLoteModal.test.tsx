@@ -125,7 +125,7 @@ describe('ProcessarLoteModal', () => {
     render(<ProcessarLoteModal {...defaultProps} />);
 
     const qtd = screen.getByPlaceholderText('Ex: 60');
-    expect(qtd).toHaveValue(2); // pré-preenchida com a quantidade da NF
+    expect(qtd).toHaveValue('2'); // pré-preenchida com a quantidade da NF
     expect(screen.queryByText(/Divergência: NF prevê/i)).not.toBeInTheDocument();
 
     fireEvent.change(qtd, { target: { value: '5' } });
@@ -222,9 +222,7 @@ describe('ProcessarLoteModal', () => {
         p_user_id: 'user-1',
       })
     );
-    expect(mockToastSuccess).toHaveBeenCalledWith(
-      expect.stringContaining('2 animal(is) vinculado(s)')
-    );
+    expect(mockToastSuccess).toHaveBeenCalledWith(expect.stringContaining('2 animais vinculados'));
   });
 
   it('envia o peso médio informado quando a pesagem não é pulada', async () => {

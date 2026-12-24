@@ -1,3 +1,7 @@
+import { decimal, quantia } from '../../utils/format';
+import { semSinalAgora } from '../../lib/conexao';
+import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
+import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -41,6 +45,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useCepea } from '../../contexts/CepeaContext';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
+import { salvarPesagens } from '../../lib/offlineJobHandlers';
 import { pesagens as pesagensHandler } from '../../hooks/report-handlers/bovinocultura';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { TIPOS_PESAGEM, gmdDoPar } from '../../utils/curral';
@@ -58,6 +63,7 @@ import {
 } from '../../utils/zootecnia';
 import { hojeBrasilia } from '../../utils/date';
 import { avisoGmd } from './utils/avisoGmd';
+import { CampoNumero } from '../../components/Form/CampoNumero';
 
 interface WeightRecord {
   id: string;
@@ -291,8 +297,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Ganho Médio Diário (Lote)
@@ -315,7 +319,7 @@ const LotPerformanceView: React.FC<{
                 gap: '4px',
               }}
             >
-              {avgGmd > 0 ? avgGmd.toFixed(2) : '—'}
+              {avgGmd > 0 ? decimal(avgGmd, 2) : '—'}
               {avgGmd > 0 && (
                 <span
                   style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
@@ -397,8 +401,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Arrobas de Carcaça por Cabeça (@)
@@ -414,7 +416,7 @@ const LotPerformanceView: React.FC<{
                 gap: '4px',
               }}
             >
-              {avgArroba.toFixed(1)}
+              {decimal(avgArroba, 1)}
               <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--brand))' }}>
                 @
               </span>
@@ -445,8 +447,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Valor Comercial do Lote
@@ -469,9 +469,8 @@ const LotPerformanceView: React.FC<{
             {editingPrice ? (
               <>
                 <span>R$/@ =</span>
-                <input
+                <CampoNumero
                   className="arroba-price-input"
-                  type="number"
                   value={priceInput}
                   onChange={(e) => setPriceInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -566,8 +565,6 @@ const LotPerformanceView: React.FC<{
                 fontSize: '11px',
                 fontWeight: 800,
                 color: 'hsl(var(--text-muted))',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px',
               }}
             >
               Target Terminação
@@ -595,10 +592,10 @@ const LotPerformanceView: React.FC<{
           </div>
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#0284c7' }}>
             {estimatedDays === null
-              ? `Sem GMD positivo para projetar · meta ${targetWeight} kg`
+              ? `Sem GMD positivo para projetar · meta ${quantia(targetWeight)} kg`
               : estimatedDays === 0
-                ? `Peso médio já ≥ meta de ${targetWeight} kg`
-                : `Previsão: ${estimatedDate.toLocaleDateString('pt-BR')} · meta ${targetWeight} kg (${breedLabel})`}
+                ? `Peso médio já ≥ meta de ${quantia(targetWeight)} kg`
+                : `Previsão: ${estimatedDate.toLocaleDateString('pt-BR')} · meta ${quantia(targetWeight)} kg (${breedLabel})`}
           </div>
         </div>
       </div>
@@ -799,13 +796,13 @@ const LotPerformanceView: React.FC<{
                     <div
                       style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
                     >
-                      {item.raca || 'Mestiço'} • Último Peso: {Number(item.peso).toFixed(1)} kg
+                      {item.raca || 'Mestiço'} • Último Peso: {decimal(item.peso, 1)} kg
                     </div>
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ fontWeight: 800, color: '#10b981' }}>
-                    {item.gmd && item.gmd > 0 ? `+${item.gmd.toFixed(2)} kg/d` : '—'}
+                    {item.gmd && item.gmd > 0 ? `+${decimal(item.gmd, 2)} kg/d` : '—'}
                   </span>
                 </div>
               </div>
@@ -990,7 +987,7 @@ export const WeightManagement: React.FC = () => {
         );
         const gmdVal = par.gmd;
         if (gmdVal !== null) {
-          gmdText = ` | GMD: ${gmdVal.toFixed(2)} kg/dia${par.ajustado ? ' (ajustado: jejum)' : ''}`;
+          gmdText = ` | GMD: ${decimal(gmdVal, 2)} kg/dia${par.ajustado ? ' (ajustado: jejum)' : ''}`;
           const level = gmdLevel(gmdVal);
           status = level === 'high' ? 'success' : level === 'medium' ? 'info' : 'warning';
         }
@@ -999,13 +996,13 @@ export const WeightManagement: React.FC = () => {
       return {
         id: p.id,
         date: p.data_pesagem,
-        title: `Pesagem: ${Number(p.peso).toFixed(1)} kg`,
+        title: `Pesagem: ${decimal(p.peso, 1)} kg`,
         subtitle: `${p.observacao || 'Pesagem de rotina'}${
           p.tipo && p.tipo !== 'ROTINA'
             ? ` | ${TIPOS_PESAGEM.find((t) => t.value === p.tipo)?.label ?? p.tipo}`
             : ''
         }${p.em_jejum ? ' | em jejum' : ''}${gmdText}`,
-        value: `${Number(p.peso).toFixed(1)} kg`,
+        value: `${decimal(p.peso, 1)} kg`,
         status,
       };
     });
@@ -1182,11 +1179,9 @@ export const WeightManagement: React.FC = () => {
         }
         return { data: data[0], isEdit: true, id };
       }
-      const { data, error: insErr } = await supabase.from('pesagens').insert([payload]).select();
-      if (insErr) {
-        throw insErr;
-      }
-      return { data: data?.[0], isEdit: false };
+      // Mesmo caminho do curral: sem sinal fica guardada no aparelho e sobe sozinha.
+      const destino = await salvarPesagens([payload as never]);
+      return { data: undefined, isEdit: false, naFila: destino === 'queued' };
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao salvar pesagem: ${friendlyWeightError(err)}`);
@@ -1244,7 +1239,7 @@ export const WeightManagement: React.FC = () => {
       toast.error('❌ Data da pesagem no futuro. Informe hoje ou uma data passada.');
       throw new Error('Data da pesagem no futuro.');
     }
-    if (dia && formData.animal_id) {
+    if (dia && formData.animal_id && !semSinalAgora()) {
       const entrada = await buscarEntradaAnimal(formData.animal_id, editId);
       if (entrada && dia < entrada) {
         const msgData = `Data da pesagem (${parseLocalDate(dia)?.toLocaleDateString('pt-BR') ?? dia}) é anterior à entrada do animal na fazenda (${parseLocalDate(entrada)?.toLocaleDateString('pt-BR') ?? entrada}).`;
@@ -1253,12 +1248,17 @@ export const WeightManagement: React.FC = () => {
       }
     }
 
-    if (editId) {
-      await saveWeightMutation.mutateAsync({ payload, id: editId });
-    } else {
-      await saveWeightMutation.mutateAsync({
-        payload: { ...payload, origem: 'MANUAL', ...insertPayload },
+    const r = await saveWeightMutation.mutateAsync(
+      editId
+        ? { payload, id: editId }
+        : { payload: { ...payload, origem: 'MANUAL', ...insertPayload } }
+    );
+    if ('naFila' in r && r.naFila) {
+      toast('Sem sinal: pesagem guardada neste aparelho. Ela sobe sozinha quando o sinal voltar.', {
+        icon: '📵',
+        duration: 7000,
       });
+      return;
     }
     toast.success(editId ? 'Pesagem atualizada.' : 'Pesagem registrada.');
   };
@@ -1268,7 +1268,7 @@ export const WeightManagement: React.FC = () => {
     const dataTxt = parseLocalDate(item.data_pesagem)?.toLocaleDateString('pt-BR') ?? '—';
     const isConfirmed = await confirm({
       title: 'Excluir pesagem',
-      description: `Excluir a pesagem de ${brinco} em ${dataTxt} (${Number(item.peso).toFixed(1)} kg)? O GMD e o peso atual do animal serão recalculados.`,
+      description: `Excluir a pesagem de ${brinco} em ${dataTxt} (${decimal(item.peso, 1)} kg)? O GMD e o peso atual do animal serão recalculados.`,
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -1354,7 +1354,10 @@ export const WeightManagement: React.FC = () => {
       } else {
         exportToPDF(exportData, 'log_pesagens', 'Relatório de Pesagens');
       }
-      toast.success(`${exportData.length} registros exportados.`, { id: toastId });
+      toast.success(
+        `${quantos(exportData.length, 'registro exportado', 'registros exportados')}.`,
+        { id: toastId }
+      );
     } catch (err: any) {
       toast.error(`Erro ao exportar: ${err?.message || 'falha desconhecida'}`, { id: toastId });
     } finally {
@@ -1446,7 +1449,7 @@ export const WeightManagement: React.FC = () => {
                 }}
               >
                 <Scale size={14} color="hsl(var(--brand))" />
-                <span>{Number(item.peso).toFixed(1)} kg</span>
+                <span>{decimal(item.peso, 1)} kg</span>
               </div>
               {delta !== null && (
                 <span
@@ -1455,10 +1458,10 @@ export const WeightManagement: React.FC = () => {
                     fontWeight: 700,
                     color: delta >= 0 ? 'hsl(142 71% 45%)' : 'hsl(0 84% 60%)',
                   }}
-                  title={`Pesagem anterior: ${Number(item.peso_anterior).toFixed(1)} kg em ${formatDate(item.data_anterior)}`}
+                  title={`Pesagem anterior: ${decimal(item.peso_anterior, 1)} kg em ${formatDate(item.data_anterior)}`}
                 >
                   {delta >= 0 ? '+' : ''}
-                  {delta.toFixed(1)} kg
+                  {decimal(delta, 1)} kg
                 </span>
               )}
             </div>
@@ -1489,13 +1492,13 @@ export const WeightManagement: React.FC = () => {
               }}
               title={
                 hasGmd
-                  ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${Number(item.peso_anterior).toFixed(1)} kg)`
+                  ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${decimal(item.peso_anterior, 1)} kg)`
                   : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens. Registre a pesagem de entrada do animal.'
               }
             >
               <TrendingUp size={14} color={color} />
               <span style={{ fontWeight: 800, color }}>
-                {hasGmd ? `${gmd.toFixed(2)} kg/dia` : '—'}
+                {hasGmd ? `${decimal(gmd, 2)} kg/dia` : '—'}
               </span>
             </div>
           );
@@ -1512,7 +1515,7 @@ export const WeightManagement: React.FC = () => {
             return <div style={{ textAlign: 'center' }}>—</div>;
           }
           const days = projectDaysToTarget(peso, targetWeight, item.gmd);
-          const title = `Meta de abate: ${targetWeight} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
+          const title = `Meta de abate: ${quantia(targetWeight)} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
 
           if (days === 0) {
             return (
@@ -1538,7 +1541,7 @@ export const WeightManagement: React.FC = () => {
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <span className={`status-pill ${days <= 30 ? 'warning' : 'active'}`} title={title}>
-                ~{days} dias
+                ~{quantos(days, 'dia', 'dias')}
               </span>
             </div>
           );
@@ -1613,16 +1616,21 @@ export const WeightManagement: React.FC = () => {
                 onClick={() => setIsBatchModalOpen(true)}
               >
                 <Layers size={18} />
-                PESAGEM EM MASSA
+                Pesagem em massa
               </button>
               <button className="primary-btn" onClick={handleOpenCreate}>
                 <Plus size={18} />
-                NOVO REGISTRO
+                Novo registro
               </button>
             </>
           )}
         </div>
       </header>
+
+      <DicaDePrimeiraVisita tela="pesagem">
+        Para um lote inteiro use “Pesagem em massa”. O ganho por dia aparece a partir da segunda
+        pesagem do animal.
+      </DicaDePrimeiraVisita>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1715,7 +1723,7 @@ export const WeightManagement: React.FC = () => {
               className={`icon-btn-secondary ${showAdvancedFilters || activeFilterCount > 0 ? 'active' : ''}`}
               title={
                 activeFilterCount > 0
-                  ? `Filtros avançados (${activeFilterCount} ativos)`
+                  ? `Filtros avançados (${quantos(activeFilterCount, 'ativo', 'ativos')})`
                   : 'Filtros Avançados'
               }
               aria-label="Filtros avançados"
@@ -1810,8 +1818,8 @@ export const WeightManagement: React.FC = () => {
               }}
             >
               Filtro de GMD aplicado só nesta página: {filteredWeighings.length} de{' '}
-              {weighings.length} pesagens exibidas (página {page}). O total e a paginação contam
-              todas; a exportação respeita o filtro em todas as páginas.
+              {quantos(weighings.length, 'pesagem exibida', 'pesagens exibidas')} (página {page}). O
+              total e a paginação contam todas; a exportação respeita o filtro em todas as páginas.
             </span>
           )}
           <button

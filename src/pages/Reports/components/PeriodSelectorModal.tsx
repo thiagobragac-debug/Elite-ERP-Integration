@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Calendar, ChevronRight, Check, ArrowLeft, Send } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DateInput } from '../../../components/Form/DateInput';
+import { opcoesDePeriodo } from '../periodo';
 
 interface PeriodSelectorModalProps {
   isOpen: boolean;
@@ -22,41 +23,11 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
   const [endDate, setEndDate] = useState('');
 
   const periods = [
-    {
-      id: 'todos',
-      label: 'Posição de hoje',
-      desc: 'Sem filtro de período: o que existe hoje.',
-      type: 'period',
-    },
-    {
-      id: 'mes_atual',
-      label: 'Mês atual',
-      desc: 'Do dia 1º ao último dia deste mês.',
-      type: 'period',
-    },
-    {
-      id: 'mes_passado',
-      label: 'Mês passado',
-      desc: 'O mês anterior inteiro, para o fechamento.',
-      type: 'period',
-    },
-    {
-      id: 'trimestre',
-      label: 'Últimos 90 dias',
-      desc: 'Visão tática de médio prazo.',
-      type: 'period',
-    },
-    {
-      id: 'ano_civil',
-      label: `Ano ${new Date().getFullYear()}`,
-      desc: 'De 1º de janeiro a 31 de dezembro.',
-      type: 'period',
-    },
+    ...opcoesDePeriodo().map((o) => ({ id: o.id, label: o.rotulo, desc: o.descricao })),
     {
       id: 'custom',
       label: 'Intervalo personalizado',
       desc: 'Defina datas específicas de início e fim.',
-      type: 'custom',
     },
   ];
 
@@ -65,7 +36,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
   }
 
   const handleApplyCustom = () => {
-    if (startDate && endDate) {
+    if (startDate && endDate && startDate <= endDate) {
       onSelect(`custom:${startDate}:${endDate}`);
       onClose();
     }
@@ -98,7 +69,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
               <p>
                 {view === 'custom'
                   ? 'Defina as datas limites para filtragem.'
-                  : 'Selecione o horizonte temporal para os relatórios.'}
+                  : 'Vale para os relatórios que têm período.'}
               </p>
             </div>
           </div>
@@ -156,7 +127,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
               >
                 <div className="date-inputs-grid">
                   <div className="input-group">
-                    <label>DATA INICIAL</label>
+                    <label>Data inicial</label>
                     <div className="date-input-wrapper">
                       <Calendar size={14} className="input-icon" />
                       <DateInput
@@ -167,7 +138,7 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
                     </div>
                   </div>
                   <div className="input-group">
-                    <label>DATA FINAL</label>
+                    <label>Data final</label>
                     <div className="date-input-wrapper">
                       <Calendar size={14} className="input-icon" />
                       <DateInput
@@ -181,11 +152,11 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
 
                 <button
                   className="apply-range-btn"
-                  disabled={!startDate || !endDate}
+                  disabled={!startDate || !endDate || startDate > endDate}
                   onClick={handleApplyCustom}
                 >
                   <Send size={18} />
-                  APLICAR INTERVALO
+                  Aplicar intervalo
                 </button>
               </motion.div>
             )}
@@ -194,7 +165,8 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
 
         <div className="tauze-modal-footer">
           <p className="footer-hint">
-            A alteração do período recalcula todos os indicadores do Dashboard em tempo real.
+            Relatórios de posição mostram a data de hoje. Dentro de cada um dá para trocar o
+            período.
           </p>
         </div>
       </motion.div>
@@ -207,8 +179,6 @@ export const PeriodSelectorModal: React.FC<PeriodSelectorModalProps> = ({
           width: 100vw;
           height: 100vh;
           background: rgba(15, 23, 42, 0.6);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
           display: flex;
           align-items: center;
           justify-content: center;

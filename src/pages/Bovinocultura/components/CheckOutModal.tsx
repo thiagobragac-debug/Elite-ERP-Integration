@@ -1,3 +1,5 @@
+import { quantia } from '../../../utils/format';
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Beef,
@@ -22,9 +24,12 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { useCepea } from '../../../contexts/CepeaContext';
+import { useFonteMercado } from '../../../hooks/useMercado';
 import { arrobasProduzidasPorAnimal, daysBetween, parseLocalDate } from '../../../utils/zootecnia';
 import { getTodayStr } from '../../../utils/date';
 import toast from 'react-hot-toast';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 // Limites biológicos de saída do confinamento (bloqueantes).
 const PESO_MAX_KG = 1500;
@@ -64,6 +69,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const [finalWeight, setFinalWeight] = useState('');
   const [destination, setDestination] = useState('ABATE');
   const [gta, setGta] = useState('');
+  // CONF-04: o lote volta para um pasto de verdade
+  const [pastoId, setPastoId] = useState('');
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
   // Lote do curral encerrado (o curral sai da lista ativa após o check-out).
@@ -83,11 +90,31 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
       }
       setFinalWeight('');
       setGta('');
+      setPastoId('');
       setBloqueioCarencia(null);
     }
   }, [isOpen, activePens]);
 
   const selectedPen = activePens.find((p) => p.id === selectedPenId);
+  const fazendaDoCurral = selectedPen?.fazenda_id || activeFarm?.id || null;
+  const { data: pastos = [] } = useQuery({
+    queryKey: ['checkout_pastos', activeTenantId, fazendaDoCurral],
+    enabled: isOpen && !!activeTenantId && !!fazendaDoCurral && destination === 'PASTO',
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('pastos')
+        .select('id, nome, area')
+        .eq('tenant_id', activeTenantId)
+        .eq('fazenda_id', fazendaDoCurral)
+        .is('deleted_at', null)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string; area: number | null }[];
+    },
+  });
   const cabecasEstimadas = !!selectedPen?.animais_estimados;
   // Dia local (new Date('YYYY-MM-DD') é UTC e deslocava o DOF em 1 dia).
   const getDOF = (pen: any) => Math.max(0, daysBetween(pen.data_inicio, getTodayStr()) ?? 0);
@@ -98,6 +125,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     // Trava síncrona: o estado `loading` só atualiza no próximo render e um duplo
     // clique disparava duas gravações.
     if (!selectedPenId || submittingRef.current) {
+      return;
+    }
+    if (destination === 'PASTO' && selectedPen?.lote_id && !pastoId) {
+      toast.error('Escolha o pasto que vai receber os animais.');
       return;
     }
     submittingRef.current = true;
@@ -116,9 +147,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         }
         if (c.bloqueados > 0) {
           setBloqueioCarencia(
-            `${c.bloqueados} animal(is) do lote estão em carência de abate${
-              c.liberacao ? ` (liberação em ${c.liberacao.split('-').reverse().join('/')})` : ''
-            }. Aguarde a liberação ou escolha outro destino.`
+            concordar(
+              `${c.bloqueados} animal(is) do lote estão em carência de abate${
+                c.liberacao ? ` (liberação em ${c.liberacao.split('-').reverse().join('/')})` : ''
+              }. Aguarde a liberação ou escolha outro destino.`
+            )
           );
           return;
         }
@@ -134,7 +167,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           .or('status.ilike.ativo,status.ilike.quarentena');
         if (count) {
           toast(
-            `O lote ainda tem ${count} animal(is): monte o romaneio antes de encerrar o curral.`,
+            concordar(
+              `O lote ainda tem ${count} animal(is): monte o romaneio antes de encerrar o curral.`
+            ),
             { icon: '🚚', duration: 8000 }
           );
           onClose();
@@ -148,6 +183,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         data_fim: checkOutDate,
         peso_final: parseFloat(finalWeight),
         destino: destination,
+        pasto_id: destination === 'PASTO' ? pastoId || null : null,
         status: 'archived',
         // PCT-15 (CONF-01): GMD, dias de cocho, @ produzidas, cabeças, mortes e custo do ciclo NÃO são enviados:
         // o servidor calcula tudo (previa_encerramento_confinamento mostra a mesma conta antes de gravar).
@@ -254,6 +290,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   });
   const gmdServidor = numeroOuNulo(previa?.gmd_realizado);
   const arrobasServidor = numeroOuNulo(previa?.arrobas_produzidas);
+  // CONF-03: custo da @ produzida ao lado do preço da @ hoje
+  const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
+  const custoArroba = numeroOuNulo(previa?.custo_arroba);
+  const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
 
   const canSubmitStep2 = fechamentoStats
     ? fechamentoStats.isDateValid &&
@@ -272,16 +313,16 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           label: 'Cabeças',
           value: `${cabecasDe(selectedPen) || '—'}${cabecasEstimadas ? ' (estimado)' : ''}`,
         },
-        { Icon: Clock, label: 'DOF', value: `${getDOF(selectedPen)} dias` },
+        { Icon: Clock, label: 'DOF', value: quantos(getDOF(selectedPen), 'dia', 'dias') },
         {
           Icon: Scale,
           label: 'Peso Ent.',
-          value: selectedPen.peso_entrada ? `${selectedPen.peso_entrada} kg` : '—',
+          value: selectedPen.peso_entrada ? `${quantia(selectedPen.peso_entrada)} kg` : '—',
         },
         {
           Icon: TrendingUp,
           label: 'GMD',
-          value: selectedPen.gmd_atual ? `${selectedPen.gmd_atual} kg/d` : '—',
+          value: selectedPen.gmd_atual ? `${quantia(selectedPen.gmd_atual)} kg/d` : '—',
         },
         {
           Icon: Calendar,
@@ -292,7 +333,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           Icon: DollarSign,
           label: 'CPD',
           value: selectedPen.cpd
-            ? `R$ ${Number(selectedPen.cpd).toFixed(2)}${selectedPen.cpdOrigem === 'unidade' ? ' (média da unidade)' : ''}`
+            ? `R$ ${Number(selectedPen.cpd).toFixed(2).replace('.', ',')}${selectedPen.cpdOrigem === 'unidade' ? ' (média da unidade)' : ''}`
             : '—',
         },
       ]
@@ -341,8 +382,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     fontSize: 11,
                     fontWeight: 700,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.06em',
                     marginBottom: 10,
                   }}
                 >
@@ -470,8 +509,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     fontSize: 11,
                     fontWeight: 700,
                     color: 'hsl(var(--text-muted))',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.06em',
                     marginBottom: 10,
                   }}
                 >
@@ -531,8 +568,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                           fontSize: 9,
                           fontWeight: 800,
                           opacity: 0.75,
-                          letterSpacing: '0.1em',
-                          textTransform: 'uppercase',
                         }}
                       >
                         Curral Selecionado
@@ -570,8 +605,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               fontSize: 10,
                               fontWeight: 700,
                               color: 'hsl(var(--text-muted))',
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.04em',
                               marginBottom: 3,
                             }}
                           >
@@ -609,7 +642,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   padding: '12px 16px',
                   background: 'hsl(var(--text-main))',
                   borderRadius: 14,
-                  color: 'white',
+                  color: 'hsl(var(--bg-main))',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
@@ -619,7 +652,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 <Target size={18} />
                 <div>
                   <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.65 }}>
-                    FINALIZANDO CICLO
+                    Finalizando ciclo
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 800 }}>
                     {[selectedPen?.nome_curral, selectedPen?.lotes?.nome || 'Sem lote'].join(' • ')}
@@ -641,8 +674,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Peso Médio Final (kg)</label>
-                  <input
-                    type="number"
+                  <CampoNumero
                     className="tauze-input"
                     placeholder="0.0"
                     value={finalWeight}
@@ -667,11 +699,34 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 </div>
                 <div style={{ gridColumn: 'span 2', fontSize: 12, color: 'var(--text-secondary)' }}>
                   {destination === 'PASTO'
-                    ? 'Os animais saem do lote e voltam ao rebanho ativo (sem lote).'
+                    ? 'O lote inteiro vai para o pasto escolhido e continua sendo o mesmo lote.'
                     : destination === 'ABATE'
                       ? 'Primeiro monte o romaneio de embarque; o curral só encerra depois que os animais saírem. O abate é bloqueado se houver animal em carência.'
                       : 'Os animais não são alterados; atualize o status deles no módulo de animais.'}
                 </div>
+                {destination === 'PASTO' && (
+                  <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label" htmlFor="checkout-pasto">
+                      Pasto que recebe o lote *
+                    </label>
+                    <select
+                      id="checkout-pasto"
+                      className="tauze-input"
+                      value={pastoId}
+                      onChange={(e) => setPastoId(e.target.value)}
+                    >
+                      <option value="">
+                        {pastos.length === 0 ? 'Nenhum pasto nesta fazenda' : 'Escolha o pasto'}
+                      </option>
+                      {pastos.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome}
+                          {p.area ? ` · ${Number(p.area).toLocaleString('pt-BR')} ha` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {bloqueioCarencia && (
                   <div
                     role="alert"
@@ -747,9 +802,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                       fontSize: 11,
                       fontWeight: 800,
                       color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
                       marginBottom: 12,
-                      letterSpacing: '0.05em',
                     }}
                   >
                     Resumo do Fechamento
@@ -798,9 +851,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                             fontWeight: 700,
                           }}
                         >
-                          <XCircle size={16} /> GMD de {fechamentoStats.gmdRealizado.toFixed(1)}{' '}
-                          kg/dia é biologicamente inviável (limite {GMD_MAX_KG_DIA} kg/dia). Confira
-                          a data e o peso.
+                          <XCircle size={16} /> GMD de{' '}
+                          {fechamentoStats.gmdRealizado.toFixed(1).replace('.', ',')} kg/dia é
+                          biologicamente inviável (limite {GMD_MAX_KG_DIA} kg/dia). Confira a data e
+                          o peso.
                         </div>
                       )}
                       {!fechamentoStats.isDateValid && (
@@ -829,7 +883,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                           }}
                         >
                           <XCircle size={16} /> Peso Final não pode ser menor que o Peso de Entrada
-                          ({fechamentoStats.pesoEntrada} kg).
+                          ({quantia(fechamentoStats.pesoEntrada)} kg).
                         </div>
                       )}
                       {!hasValidGta && (
@@ -887,8 +941,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               }}
                             >
                               <AlertTriangle size={14} style={{ marginTop: 1 }} />
-                              Atenção: GMD de {fechamentoStats.gmdRealizado.toFixed(2)} kg/dia fora
-                              da faixa usual (0,3 a 2,5). Confira peso e data.
+                              Atenção: GMD de{' '}
+                              {fechamentoStats.gmdRealizado.toFixed(2).replace('.', ',')} kg/dia
+                              fora da faixa usual (0,3 a 2,5). Confira peso e data.
                             </div>
                           )}
                           {fechamentoStats.dofReal < 30 && (
@@ -929,7 +984,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               marginBottom: 4,
                             }}
                           >
-                            GMD REALIZADO
+                            GMD realizado
                           </div>
                           <div
                             style={{
@@ -943,7 +998,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                                     : '#f59e0b',
                             }}
                           >
-                            {(gmdServidor ?? fechamentoStats.gmdRealizado).toFixed(3)}{' '}
+                            {(gmdServidor ?? fechamentoStats.gmdRealizado)
+                              .toFixed(3)
+                              .replace('.', ',')}{' '}
                             <span style={{ fontSize: 12, fontWeight: 700 }}>kg/d</span>
                           </div>
                         </div>
@@ -964,7 +1021,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               marginBottom: 4,
                             }}
                           >
-                            ARROBAS PRODUZIDAS
+                            Arrobas produzidas
                           </div>
                           <div
                             style={{
@@ -973,7 +1030,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               color: 'hsl(var(--text-main))',
                             }}
                           >
-                            +{(arrobasServidor ?? fechamentoStats.arrobasProduzidas).toFixed(1)}{' '}
+                            +
+                            {(arrobasServidor ?? fechamentoStats.arrobasProduzidas)
+                              .toFixed(1)
+                              .replace('.', ',')}{' '}
                             <span style={{ fontSize: 12, fontWeight: 700 }}>@</span>
                           </div>
                         </div>
@@ -1022,6 +1082,34 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               </div>
                             </div>
                           )}
+                          {custoArroba !== null && (
+                            <div>
+                              <div
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color: 'hsl(var(--text-muted))',
+                                }}
+                              >
+                                CUSTO DA @ PRODUZIDA
+                              </div>
+                              <strong
+                                style={{
+                                  color:
+                                    precoArroba !== null && custoArroba > precoArroba
+                                      ? 'hsl(var(--danger))'
+                                      : undefined,
+                                }}
+                              >
+                                {formatarReais(custoArroba)}
+                              </strong>
+                              <div style={{ color: 'hsl(var(--text-muted))' }}>
+                                {precoArroba !== null
+                                  ? `venda hoje: ${formatarReais(precoArroba)} (${fonteMercado.rotuloCurto})`
+                                  : 'sem cotação da @ para comparar'}
+                              </div>
+                            </div>
+                          )}
                           {previa.margem !== undefined && previa.margem !== null && (
                             <div>
                               <div
@@ -1031,7 +1119,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                                   color: 'hsl(var(--text-muted))',
                                 }}
                               >
-                                MARGEM DO LOTE
+                                Margem do lote
                               </div>
                               <strong>
                                 {previa.resultado_pendente_acerto

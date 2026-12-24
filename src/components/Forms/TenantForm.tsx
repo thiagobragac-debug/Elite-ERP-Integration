@@ -238,7 +238,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                   gap: '6px',
                 }}
               >
-                <Phone size={12} /> TELEFONE PRINCIPAL
+                <Phone size={12} /> Telefone principal
               </label>
               <input
                 className="tauze-input"
@@ -283,7 +283,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                   gap: '6px',
                 }}
               >
-                <CreditCard size={12} /> PLANO VINCULADO
+                <CreditCard size={12} /> Plano vinculado
               </label>
               <SearchableSelect
                 value={formData.plan}
@@ -308,7 +308,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                   gap: '6px',
                 }}
               >
-                <Zap size={12} /> STATUS DO TENANT
+                <Zap size={12} /> Status do tenant
               </label>
               <SearchableSelect
                 value={formData.status}
@@ -495,7 +495,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
         {/* IDs DE GATEWAY (Integrações Financeiras) */}
         <section className="tauze-form-section">
           <div className="tauze-section-header">
-            <div className="tauze-section-badge">GATEWAYS</div>
+            <div className="tauze-section-badge">Gateways</div>
             <h4 className="tauze-section-title">IDs de Integração Financeira</h4>
           </div>
           <p style={{ margin: '0 0 16px', fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
@@ -514,7 +514,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                   marginBottom: '8px',
                 }}
               >
-                STRIPE CUSTOMER ID
+                Stripe customer ID
               </label>
               <input
                 className="tauze-input"
@@ -535,7 +535,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                   marginBottom: '8px',
                 }}
               >
-                ASAAS CUSTOMER ID
+                Asaas customer ID
               </label>
               <input
                 className="tauze-input"
@@ -556,7 +556,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                   marginBottom: '8px',
                 }}
               >
-                PAGAR.ME CUSTOMER ID
+                Pagar.me customer ID
               </label>
               <input
                 className="tauze-input"
@@ -621,7 +621,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                 <label
                   style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}
                 >
-                  NOME DO GESTOR
+                  Nome do gestor
                 </label>
                 <input
                   className="tauze-input"

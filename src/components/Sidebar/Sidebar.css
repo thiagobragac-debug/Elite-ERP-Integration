@@ -140,8 +140,6 @@
   color: var(--sidebar-font-custom, hsl(215 20% 70%));
   font-weight: 700;
   font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
   transition: all 0.2s ease;
   position: relative;
 }
@@ -238,10 +236,29 @@
   font-weight: 700;
 }
 
-.sidebar-footer {
-  padding: 16px;
+.sidebar-fazenda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 16px 12px;
+  border-bottom: 1px solid hsl(var(--border) / 0.1);
+}
+
+/* faixa estreita: só cabe o ponto da fazenda */
+.sidebar.collapsed .preparar-campo {
+  display: none;
+}
+
+.sidebar-ajuda {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 24px;
   border-top: 1px solid hsl(var(--border) / 0.1);
-  background: hsl(var(--bg-sidebar) / 0.5);
+  color: var(--sidebar-font-custom, hsl(215 20% 70%));
+  font-weight: 700;
+  text-align: left;
 }
 
 .farm-selector-wrapper {
@@ -324,7 +341,7 @@
 
 .farm-dropdown {
   position: absolute;
-  bottom: calc(100% + 12px);
+  top: calc(100% + 6px);
   left: 0;
   right: 0;
   background: #1e293b;
@@ -338,9 +355,7 @@
 .dropdown-header {
   font-size: 0.65rem;
   font-weight: 900;
-  text-transform: uppercase;
   color: #64748b;
-  letter-spacing: 0.05em;
   margin-bottom: 12px;
   padding-left: 8px;
 }

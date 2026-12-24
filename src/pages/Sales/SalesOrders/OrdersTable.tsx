@@ -38,7 +38,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
           className="table-cell-title text-left"
           style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
         >
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.numero_pedido || `#${item.id?.slice(0, 8).toUpperCase()}`}
           </span>
           <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 700 }}>
@@ -51,7 +51,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
     {
       header: 'Cliente',
       accessor: (item: SalesOrder) => (
-        <span className="main-text" style={{ fontWeight: 700, color: '#334155' }}>
+        <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
           {item.parceiros?.nome || 'Não informado'}
         </span>
       ),
@@ -67,7 +67,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
             justifyContent: 'center',
             gap: '4px',
             fontSize: '12px',
-            color: '#475569',
+            color: 'hsl(var(--text-muted))',
             fontWeight: 600,
           }}
         >
@@ -81,7 +81,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
       header: 'Produto / Quantidade',
       accessor: (item: SalesOrder) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontWeight: 600, color: '#334155', fontSize: '12px' }}>
+          <span style={{ fontWeight: 600, color: 'hsl(var(--text-main))', fontSize: '12px' }}>
             {item.produto_nome || '—'}
           </span>
           <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 700 }}>
@@ -99,7 +99,10 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
     {
       header: 'Valor',
       accessor: (item: SalesOrder) => (
-        <span className="main-text" style={{ fontWeight: 800, color: '#0f172a', fontSize: '13px' }}>
+        <span
+          className="main-text"
+          style={{ fontWeight: 800, color: 'hsl(var(--text-main))', fontSize: '13px' }}
+        >
           {Number(item.valor_total).toLocaleString('pt-BR', {
             style: 'currency',
             currency: 'BRL',

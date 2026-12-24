@@ -1,3 +1,4 @@
+import { decimal } from '../../../utils/format';
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { Undo2 } from 'lucide-react';
@@ -40,7 +41,6 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
         position: 'fixed',
         inset: 0,
         background: 'rgba(5, 8, 15, 0.75)',
-        backdropFilter: 'blur(4px)',
         zIndex: 999999,
         display: 'flex',
         alignItems: 'center',
@@ -91,7 +91,8 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
             lineHeight: 1.5,
           }}
         >
-          <strong>{trato.dieta}</strong> · {trato.destino} · {trato.data} · {trato.kg.toFixed(2)} kg
+          <strong>{trato.dieta}</strong> · {trato.destino} · {trato.data} · {decimal(trato.kg, 2)}{' '}
+          kg
         </p>
         <p
           style={{

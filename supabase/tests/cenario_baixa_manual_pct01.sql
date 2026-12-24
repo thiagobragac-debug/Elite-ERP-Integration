@@ -19,7 +19,7 @@ BEGIN
   BEGIN PERFORM fn_saas_baixar_fatura_manual(i1); v_res := v_res || E'\nbaixa manual por não-admin recusada: FALHA';
   EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\nbaixa manual por não-admin recusada: ' || CASE WHEN SQLSTATE = '42501' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
 
-  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated')::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_adm, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   r := fn_saas_baixar_fatura_manual(i1);
   SELECT plano, valid_until INTO v_plano, v_valid FROM tenants WHERE id = v_t;
   SELECT status INTO v_status FROM saas_invoices WHERE id = i1;

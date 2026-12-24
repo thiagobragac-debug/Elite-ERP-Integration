@@ -133,8 +133,6 @@
   font-size: 0.7rem;
   font-weight: 900;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .kpi-value-tauze {
@@ -289,7 +287,6 @@
   font-size: 0.65rem;
   font-weight: 700;
   color: #94a3b8;
-  text-transform: uppercase;
   margin-top: 4px;
   display: block;
 }
@@ -474,7 +471,6 @@
   font-size: 10px;
   font-weight: 800;
   color: hsl(var(--text-muted));
-  text-transform: uppercase;
   margin-bottom: 8px;
 }
 
@@ -810,6 +806,42 @@ body.tv-mode-active .page-container {
 }
 .today-row .today-go {
   color: hsl(var(--text-muted));
+}
+.today-row.falha {
+  border-style: dashed;
+}
+
+.categorias-rolagem {
+  overflow-x: auto;
+}
+.categorias-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.categorias-tabela th,
+.categorias-tabela td {
+  padding: 8px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.categorias-tabela th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.categorias-tabela thead th {
+  color: hsl(var(--text-muted));
+  font-weight: 600;
+}
+.categorias-tabela tbody th {
+  font-weight: 600;
+}
+.categorias-tabela tfoot th,
+.categorias-tabela tfoot td {
+  font-weight: 800;
+  border-bottom: 0;
 }
 
 .activity-item.clickable {

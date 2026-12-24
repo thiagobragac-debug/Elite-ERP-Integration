@@ -1,4 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
+import { quantia } from '../../../utils/format';
+import { lerTudo } from '../../../utils/supabasePaging';
 import {
   BarChart2,
   TrendingDown,
@@ -39,10 +41,13 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
     try {
       const tenantId = quotation.tenant_id;
       if (tenantId) {
-        const { data } = await supabase
-          .from('parceiros')
-          .select('id, nome, status')
-          .eq('tenant_id', tenantId);
+        const { data } = await lerTudo<any>(
+          supabase
+            .from('parceiros')
+            .select('id, nome, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        );
 
         if (data) {
           const map: Record<string, string> = {};
@@ -180,8 +185,6 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: '#10b981',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                     }}
                   >
                     Foco em Economia
@@ -229,8 +232,6 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                       fontSize: '10px',
                       fontWeight: 800,
                       color: '#3b82f6',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
                     }}
                   >
                     Foco em Agilidade
@@ -271,8 +272,6 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                   fontSize: '11px',
                   fontWeight: 800,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
                 }}
               >
                 <div>Fornecedor</div>
@@ -343,7 +342,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                                   border: '1px solid #a7f3d0',
                                 }}
                               >
-                                CONTRATADO
+                                Contratado
                               </span>
                             )}
                             {isLowest && (
@@ -358,7 +357,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                                   border: '1px solid rgba(16, 185, 129, 0.2)',
                                 }}
                               >
-                                MENOR CUSTO TOTAL
+                                Menor custo total
                               </span>
                             )}
                             {motivoBloqueio && (
@@ -375,10 +374,10 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                                 }}
                               >
                                 {bid.statusFornecedor === 'BLOQUEADO'
-                                  ? 'FORNECEDOR BLOQUEADO'
+                                  ? 'Fornecedor bloqueado'
                                   : bid.statusFornecedor === 'INATIVO'
-                                    ? 'FORNECEDOR INATIVO'
-                                    : 'PROPOSTA INVÁLIDA'}
+                                    ? 'Fornecedor inativo'
+                                    : 'Proposta inválida'}
                               </span>
                             )}
                             {isFastest && (
@@ -393,7 +392,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                                   border: '1px solid rgba(59, 130, 246, 0.2)',
                                 }}
                               >
-                                MAIS RÁPIDO
+                                Mais rápido
                               </span>
                             )}
                           </div>
@@ -417,7 +416,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                               color: 'hsl(var(--text-muted))',
                               marginTop: '2px',
                             }}
-                            title={`${quotation.quantidade} ${quotation.unidade} × ${brl(bid.preco)}${bid.frete > 0 ? ` + frete ${brl(bid.frete)}` : ''}`}
+                            title={`${quantia(quotation.quantidade)} ${quotation.unidade} × ${brl(bid.preco)}${bid.frete > 0 ? ` + frete ${brl(bid.frete)}` : ''}`}
                           >
                             Total {brl(bid.custoTotal)}
                             {bid.frete > 0 ? ` (frete ${brl(bid.frete)})` : ''}
@@ -464,7 +463,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                               }}
                             >
                               <CheckCircle2 size={16} />
-                              VENCEDOR APROVADO
+                              Vencedor aprovado
                             </div>
                           ) : quotation.status === 'closed' ? (
                             <span

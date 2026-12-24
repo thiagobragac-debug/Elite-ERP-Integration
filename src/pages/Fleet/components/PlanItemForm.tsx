@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 import toast from 'react-hot-toast';
 import { CalendarClock, Check, Gauge, Truck, Wrench, Calendar } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -93,7 +94,8 @@ export const PlanItemForm: React.FC<PlanItemFormProps> = ({
       return;
     }
     const um = ultimoMedidor === '' ? 0 : Number(ultimoMedidor);
-    if (!Number.isFinite(um) || um < 0) {
+    // negativa só a que o sistema calculou: serviço feito antes da troca do medidor
+    if (!Number.isFinite(um) || (um < 0 && um !== Number(item?.ultimo_medidor))) {
       toast.error('A leitura da última realização é inválida.');
       return;
     }
@@ -175,12 +177,11 @@ export const PlanItemForm: React.FC<PlanItemFormProps> = ({
             <label className="tauze-label">
               <Gauge size={14} /> A cada ({un})
             </label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
+              casas={0}
               min="0"
-              step="1"
-              placeholder={emKm ? 'Ex.: 10000' : 'Ex.: 250'}
+              placeholder={emKm ? 'Ex.: 10.000' : 'Ex.: 250'}
               value={intervaloMedidor}
               onChange={(e) => setIntervaloMedidor(e.target.value)}
             />
@@ -191,11 +192,10 @@ export const PlanItemForm: React.FC<PlanItemFormProps> = ({
               <Calendar size={14} /> Ou a cada (tempo)
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <input
+              <CampoNumero
                 className="tauze-input"
-                type="number"
+                casas={0}
                 min="0"
-                step="1"
                 placeholder="Ex.: 6"
                 value={tempo}
                 onChange={(e) => setTempo(e.target.value)}
@@ -223,11 +223,10 @@ export const PlanItemForm: React.FC<PlanItemFormProps> = ({
             <label className="tauze-label">
               <Gauge size={14} /> Última realização ({un})
             </label>
-            <input
+            <CampoNumero
               className="tauze-input"
-              type="number"
-              min="0"
-              step="0.1"
+              casas={1}
+              min={Number(item?.ultimo_medidor) < 0 ? undefined : 0}
               value={ultimoMedidor}
               onChange={(e) => setUltimoMedidor(e.target.value)}
             />
@@ -236,6 +235,8 @@ export const PlanItemForm: React.FC<PlanItemFormProps> = ({
               style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}
             >
               Leitura atual da máquina: {leituraAtual.toLocaleString('pt-BR')} {un}.
+              {Number(item?.ultimo_medidor) < 0 &&
+                ' O número negativo indica serviço feito antes da troca do medidor.'}
             </div>
           </div>
 

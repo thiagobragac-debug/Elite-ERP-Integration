@@ -1,3 +1,4 @@
+import { GrupoRecolhido, contarPreenchidos, useGruposRecolhidos } from './GrupoRecolhido';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import {
@@ -21,6 +22,7 @@ import './ProductForm.css';
 
 import { useTenant } from '../../contexts/TenantContext';
 import { supabase } from '../../lib/supabase';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 const unidadesList = [
   { value: 'un', label: 'un (Unidade)' },
@@ -53,6 +55,59 @@ interface ProductFormProps {
 const CATEGORIAS_COM_LOTE = /medicament|vacina|s[eê]men(?!t)|defensiv|horm[oô]n/i;
 /** Categorias que abrem a seção de farmácia veterinária (EST-14). */
 const CATEGORIAS_FARMACIA = /medicament|vacina|s[eê]men(?!t)|horm[oô]n|antibi|verm[ií]fug/i;
+
+const CAMPOS_FARMACIA = [
+  'carencia_abate_dias',
+  'carencia_leite_dias',
+  'carencias_via',
+  'principio_ativo',
+  'classe_terapeutica',
+  'via_aplicacao',
+  'dose_padrao',
+  'dose_unidade',
+  'registro_mapa',
+  'fabricante',
+  'armazenagem',
+  'exige_receita',
+  'proibido_lactacao',
+  'exige_veterinario',
+  'exige_receituario',
+  'faixa_sexo',
+  'faixa_idade_min_meses',
+  'faixa_idade_max_meses',
+  'nao_aplicar_prenhe',
+  'conteudo_embalagem',
+  'concentracao',
+];
+const CAMPOS_NUTRICAO = [
+  'ms_pct',
+  'pb_pct_ms',
+  'ndt_pct_ms',
+  'fdn_pct_ms',
+  'volumoso',
+  'peso_unitario_kg',
+];
+const CAMPOS_ESTOQUE = [
+  'controla_lote',
+  'ponto_pedido',
+  'estoque_maximo',
+  'lote_compra',
+  'prazo_reposicao_dias',
+  'localizacao',
+  'pf_minimo',
+  'pf_ponto_pedido',
+  'pf_maximo',
+];
+const CAMPOS_FISCAL = [
+  'ncm',
+  'cest',
+  'origem_mercadoria',
+  'cst_icms',
+  'cst_ibs_cbs',
+  'c_class_trib',
+  'reforma_enquadramento',
+];
+const CAMPOS_MAIS = ['subcategoria_id', 'marca', 'codigo', 'ean', 'descricao'];
 
 export const ProductForm: React.FC<ProductFormProps> = ({
   isOpen,
@@ -151,6 +206,17 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+
+  // Só o essencial fica à vista; vacina e remédio já abrem a carência e a dose (V-09)
+  const ehFarmacia = CATEGORIAS_FARMACIA.test(formData.categoria || '');
+  const grupos = useGruposRecolhidos([
+    // na edição, remédio já cadastrado (mesmo fora da categoria) abre com os dados à vista
+    ...(ehFarmacia || (initialData && contarPreenchidos(formData, CAMPOS_FARMACIA) > 0)
+      ? ['farmacia']
+      : []),
+    'semen',
+    ...(formData.controla_lote && !ehFarmacia ? ['estoque'] : []),
+  ]);
 
   // Sêmen informa a raça do touro doador, tirada da mesma lista do cadastro de animais.
   const [racas, setRacas] = useState<string[]>([]);
@@ -449,29 +515,35 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       const pp = formData.ponto_pedido === '' ? null : numero(formData.ponto_pedido);
       const max = formData.estoque_maximo === '' ? null : numero(formData.estoque_maximo);
       if ((pp !== null && pp < min) || (max !== null && max < (pp ?? min))) {
+        grupos.abrir('estoque');
         toast.error('Os limites precisam seguir a ordem: mínimo ≤ ponto de pedido ≤ máximo.');
         return;
       }
       if (formData.lote_compra !== '' && numero(formData.lote_compra) <= 0) {
+        grupos.abrir('estoque');
         toast.error('O múltiplo de compra deve ser maior que zero (ou deixe em branco).');
         return;
       }
     }
     if (numero(formData.carencia_abate_dias) < 0 || numero(formData.carencia_leite_dias) < 0) {
+      grupos.abrir('farmacia');
       toast.error('A carência não pode ser negativa.');
       return;
     }
     if (formData.tipo !== 'servico') {
       const confere = (v: string, re: RegExp) => !v || re.test(v);
       if (!confere(String(formData.cst_icms || ''), /^\d{2,3}$/)) {
+        grupos.abrir('fiscal');
         toast.error('CST/CSOSN do ICMS deve ter 2 ou 3 dígitos.');
         return;
       }
       if (!confere(String(formData.cst_ibs_cbs || ''), /^\d{3}$/)) {
+        grupos.abrir('fiscal');
         toast.error('CST de IBS/CBS deve ter 3 dígitos.');
         return;
       }
       if (!confere(String(formData.c_class_trib || ''), /^\d{6}$/)) {
+        grupos.abrir('fiscal');
         toast.error('cClassTrib deve ter 6 dígitos.');
         return;
       }
@@ -485,10 +557,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           .trim()
           .toLowerCase();
         if (!desc || !(Number(emb.fator) > 0)) {
+          grupos.abrir('embalagens');
           toast.error('Toda embalagem precisa de uma unidade e de um fator maior que zero.');
           return;
         }
         if (vistas.has(desc)) {
+          grupos.abrir('embalagens');
           toast.error(`A embalagem "${emb.descricao}" está repetida.`);
           return;
         }
@@ -500,6 +574,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               .toLowerCase() &&
           Number(emb.fator) !== 1
         ) {
+          grupos.abrir('embalagens');
           toast.error('A embalagem igual à unidade-base só pode ter fator 1.');
           return;
         }
@@ -563,16 +638,16 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     >
       <section className="tauze-form-section">
         <div className="tauze-section-header">
-          <div className="tauze-section-badge">PASSO 01</div>
-          <h4 className="tauze-section-title">Identificação Básica</h4>
+          <h4 className="tauze-section-title">O essencial</h4>
         </div>
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label className="tauze-label" htmlFor="produto-nome">
               <Package size={14} />{' '}
               {formData.tipo === 'servico' ? 'Nome do Serviço' : 'Nome do Item'}
             </label>
             <input
+              id="produto-nome"
               className="tauze-input"
               type="text"
               placeholder={
@@ -619,239 +694,1057 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             </div>
           </div>
 
-          <div
-            style={{
-              gridColumn: 'span 2',
-              display: 'grid',
-              gridTemplateColumns:
-                formData.tipo === 'produto' ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
-              gap: '16px',
-            }}
-          >
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Tag size={14} /> Categoria
+            </label>
+            <SearchableSelect
+              value={formData.categoria_id || formData.categoria}
+              onChange={handleCategoriaChange}
+              creatable={true}
+              placeholder="Selecione ou digite nova..."
+              options={filteredCategories}
+            />
+          </div>
+
+          {formData.tipo === 'produto' && (
             <div className="tauze-field-group">
               <label className="tauze-label">
-                <Tag size={14} /> Categoria
+                <Layers size={14} /> Unidade
               </label>
               <SearchableSelect
-                value={formData.categoria_id || formData.categoria}
-                onChange={handleCategoriaChange}
-                creatable={true}
-                placeholder="Selecione ou digite nova..."
-                options={filteredCategories}
+                value={formData.unidade}
+                onChange={(val: any) => setFormData({ ...formData, unidade: val })}
+                options={unidadesList}
+                disabled={hasHistory}
               />
+              {hasHistory && (
+                <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
+                  <Lock size={10} /> Unidade bloqueada: o produto já tem movimentações.
+                </span>
+              )}
+              {!hasHistory &&
+                String(formData.unidade || '').toLowerCase() === 'un' &&
+                !formData.peso_unitario_kg &&
+                /ra[cç][aã]o|suplement|sal mineral|silagem|farelo|milho|n[uú]cleo|nutri/i.test(
+                  String(formData.categoria || '')
+                ) && (
+                  <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
+                    Insumo de nutrição em "un" sem peso por unidade: escolha kg ou informe o peso de
+                    cada unidade, senão a dieta e o trato não calculam.
+                  </span>
+                )}
             </div>
+          )}
 
-            <div className="tauze-field-group animate-slide-up">
-              <label className="tauze-label">
-                <Tag size={14} /> Subcategoria (Opcional)
+          {formData.tipo === 'produto' && (
+            <>
+              <div className="tauze-field-group">
+                <div
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <label className="tauze-label">
+                    <Hash size={14} /> {initialData ? 'Estoque atual' : 'Estoque inicial'}
+                  </label>
+                  {!!initialData && (
+                    <span
+                      style={{
+                        fontSize: '9px',
+                        color: '#f59e0b',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '2px',
+                        fontWeight: 800,
+                      }}
+                    >
+                      <Lock size={10} /> Só por movimentação
+                    </span>
+                  )}
+                </div>
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
+                  className="tauze-input"
+                  placeholder="0.00"
+                  value={formData.estoque_atual}
+                  onChange={(e) => setFormData({ ...formData, estoque_atual: e.target.value })}
+                  required
+                  min="0"
+                  disabled={!!initialData}
+                  style={{
+                    cursor: initialData ? 'not-allowed' : 'text',
+                    opacity: initialData ? 0.7 : 1,
+                    background: initialData ? 'hsl(var(--bg-main))' : undefined,
+                  }}
+                />
+                {!!initialData && (
+                  <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                    O saldo muda por Movimentações ou Inventário.
+                  </span>
+                )}
+              </div>
+              {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <Layers size={14} /> Depósito do estoque inicial
+                  </label>
+                  <SearchableSelect
+                    value={formData.deposito_inicial_id || ''}
+                    onChange={(val: any) => setFormData({ ...formData, deposito_inicial_id: val })}
+                    options={depositos.map((d) => ({ value: d.id, label: d.nome }))}
+                    placeholder="Selecione o depósito..."
+                  />
+                </div>
+              )}
+              {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
+                <>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <Hash size={14} /> Lote do estoque inicial
+                      {formData.controla_lote ? '' : ' (opcional)'}
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Ex: L123"
+                      value={formData.lote_inicial}
+                      onChange={(e) => setFormData({ ...formData, lote_inicial: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <AlertTriangle size={14} /> Validade do lote
+                      {formData.controla_lote ? '' : ' (opcional)'}
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="date"
+                      min={getTodayStr()}
+                      value={formData.validade_inicial}
+                      onChange={(e) =>
+                        setFormData({ ...formData, validade_inicial: e.target.value })
+                      }
+                    />
+                  </div>
+                </>
+              )}
+              <div className="tauze-field-group">
+                <label className="tauze-label" htmlFor="produto-minimo">
+                  <AlertTriangle size={14} /> Estoque mínimo
+                </label>
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
+                  id="produto-minimo"
+                  className="tauze-input"
+                  placeholder="0.00"
+                  value={formData.estoque_minimo}
+                  onChange={(e) => setFormData({ ...formData, estoque_minimo: e.target.value })}
+                  required
+                  min="0"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="produto-custo">
+              <DollarSign size={14} />{' '}
+              {formData.tipo === 'servico' ? 'Custo Padrão do Serviço (R$)' : 'Custo Padrão (R$)'}
+            </label>
+            <CampoMoeda
+              id="produto-custo"
+              className="tauze-input"
+              placeholder="0.00"
+              value={formData.custo_padrao}
+              onChange={(e) => setFormData({ ...formData, custo_padrao: e.target.value })}
+              min="0"
+            />
+            <span
+              style={{
+                fontSize: '11px',
+                color: 'hsl(var(--text-muted))',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              {!initialData && parseFloat(formData.estoque_atual || '0') > 0
+                ? 'Obrigatório: o estoque inicial entra no estoque por este valor unitário'
+                : 'Referência de custo quando não há compra via NF registrada'}
+            </span>
+          </div>
+        </div>
+      </section>
+      {isDefensive && (
+        <div className="defensive-alert">
+          <AlertCircle size={20} style={{ marginTop: '2px', flexShrink: 0 }} />
+          <div>
+            <h4>Alerta de Defensivo Agrícola</h4>
+            <p>
+              Este item é classificado como defensivo. O consumo deste produto na lavoura exigirá o
+              registro do Receituário Agronômico, e seu descarte obedecerá as regras da logística
+              reversa.
+            </p>
+          </div>
+        </div>
+      )}
+      {ehSemen && (
+        <GrupoRecolhido
+          titulo="Raça do touro"
+          ajuda="Passa para a cria nascida deste sêmen"
+          preenchidos={contarPreenchidos(formData, ['raca_semen'])}
+          {...grupos.grupo('semen')}
+        >
+          <div className="tauze-input-grid grid-col-2">
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="produto-raca-semen">
+                Raça do touro doador
               </label>
               <SearchableSelect
-                value={formData.subcategoria_id}
-                onChange={(val) => setFormData({ ...formData, subcategoria_id: val })}
-                creatable={false}
-                placeholder={
-                  formData.categoria_id
-                    ? 'Selecione a subcategoria...'
-                    : 'Selecione uma Categoria primeiro...'
-                }
-                options={filteredSubcategories}
-                disabled={!formData.categoria_id}
+                value={formData.raca_semen || ''}
+                onChange={(v) => setFormData({ ...formData, raca_semen: v })}
+                options={[
+                  { value: '', label: 'Não informada' },
+                  ...Array.from(new Set([formData.raca_semen, ...racas].filter(Boolean))).map(
+                    (r) => ({ value: String(r), label: String(r) })
+                  ),
+                ]}
               />
+              <small style={{ color: 'hsl(var(--text-muted))' }}>
+                A cria nascida deste sêmen recebe a raça cruzada (ou a do pai) sem precisar
+                confirmar. Sem a raça, o cadastro da cria fica marcado "raça a confirmar".
+              </small>
             </div>
+          </div>
+        </GrupoRecolhido>
+      )}
+      {formData.tipo === 'produto' && (
+        <>
+          <GrupoRecolhido
+            titulo="Farmácia e carência"
+            ajuda="Carência, dose, via, receita e faixa de aplicação"
+            preenchidos={contarPreenchidos(formData, CAMPOS_FARMACIA)}
+            {...grupos.grupo('farmacia')}
+          >
+            <div data-testid="produto-farmacia-sanidade">
+              <div className="tauze-input-grid grid-col-2">
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <AlertCircle size={14} /> Carência de abate
+                  </label>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <CampoNumero
+                      casas={0}
+                      className="tauze-input input-with-suffix"
+                      placeholder="Ex: 0"
+                      value={formData.carencia_abate_dias}
+                      onChange={(e) =>
+                        setFormData({ ...formData, carencia_abate_dias: e.target.value })
+                      }
+                    />
+                    <span className="input-suffix">dias</span>
+                  </div>
+                </div>
 
-            {formData.tipo === 'produto' && (
-              <div className="tauze-field-group animate-slide-up">
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <AlertCircle size={14} /> Carência do leite
+                  </label>
+                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <CampoNumero
+                      casas={0}
+                      className="tauze-input input-with-suffix"
+                      placeholder="Ex: 0"
+                      value={formData.carencia_leite_dias}
+                      onChange={(e) =>
+                        setFormData({ ...formData, carencia_leite_dias: e.target.value })
+                      }
+                    />
+                    <span className="input-suffix">dias</span>
+                  </div>
+                </div>
+              </div>
+              {ehFarmacia && (
+                <div className="tauze-input-grid grid-col-3">
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Princípio ativo</label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Ex: ivermectina"
+                      value={formData.principio_ativo}
+                      onChange={(e) =>
+                        setFormData({ ...formData, principio_ativo: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Classe terapêutica</label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Ex: antiparasitário"
+                      value={formData.classe_terapeutica}
+                      onChange={(e) =>
+                        setFormData({ ...formData, classe_terapeutica: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Via de aplicação</label>
+                    <select
+                      className="tauze-input"
+                      value={formData.via_aplicacao}
+                      onChange={(e) => setFormData({ ...formData, via_aplicacao: e.target.value })}
+                    >
+                      <option value="">—</option>
+                      <option value="SC">Subcutânea (SC)</option>
+                      <option value="IM">Intramuscular (IM)</option>
+                      <option value="IV">Intravenosa (IV)</option>
+                      <option value="VO">Oral (VO)</option>
+                      <option value="TOP">Tópica / pour-on</option>
+                      <option value="INT">Intramamária / intrauterina</option>
+                    </select>
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Dose padrão</label>
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
+                      className="tauze-input"
+                      min="0"
+                      placeholder="Ex: 1"
+                      value={formData.dose_padrao}
+                      onChange={(e) => setFormData({ ...formData, dose_padrao: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Unidade da dose</label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Ex: ml/50 kg, ml/animal"
+                      value={formData.dose_unidade}
+                      onChange={(e) => setFormData({ ...formData, dose_unidade: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Registro no MAPA</label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      value={formData.registro_mapa}
+                      onChange={(e) => setFormData({ ...formData, registro_mapa: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Fabricante</label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      value={formData.fabricante}
+                      onChange={(e) => setFormData({ ...formData, fabricante: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Armazenagem</label>
+                    <select
+                      className="tauze-input"
+                      value={formData.armazenagem}
+                      onChange={(e) => setFormData({ ...formData, armazenagem: e.target.value })}
+                    >
+                      <option value="">—</option>
+                      <option value="ambiente">Ambiente</option>
+                      <option value="refrigerado">Refrigerado (2–8 °C)</option>
+                      <option value="congelado">Congelado</option>
+                    </select>
+                  </div>
+                  <label
+                    className="tauze-label"
+                    style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={!!formData.exige_receita}
+                      onChange={(e) =>
+                        setFormData({ ...formData, exige_receita: e.target.checked })
+                      }
+                    />
+                    Exige receita veterinária
+                  </label>
+                </div>
+              )}
+              <div className="tauze-input-grid ">
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    Carência de abate por via (se maior que a geral)
+                  </label>
+                  <div
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}
+                  >
+                    {['IM', 'SC', 'IV', 'ORAL', 'TOPICO'].map((via) => (
+                      <CampoNumero
+                        key={via}
+                        className="tauze-input"
+                        min={0}
+                        aria-label={`Carência de abate pela via ${via}`}
+                        placeholder={via}
+                        value={formData.carencias_via?.[via]?.abate ?? ''}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            carencias_via: {
+                              ...formData.carencias_via,
+                              [via]: { abate: e.target.value },
+                            },
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                  <label className="tauze-label">
+                    <input
+                      type="checkbox"
+                      checked={!!formData.proibido_lactacao}
+                      onChange={(e) =>
+                        setFormData({ ...formData, proibido_lactacao: e.target.checked })
+                      }
+                    />{' '}
+                    Não usar em vaca em lactação
+                  </label>
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <input
+                      type="checkbox"
+                      checked={!!formData.exige_veterinario}
+                      onChange={(e) =>
+                        setFormData({ ...formData, exige_veterinario: e.target.checked })
+                      }
+                    />{' '}
+                    Exige veterinário responsável
+                  </label>
+                  <label className="tauze-label">
+                    <input
+                      type="checkbox"
+                      checked={!!formData.exige_receituario}
+                      onChange={(e) =>
+                        setFormData({ ...formData, exige_receituario: e.target.checked })
+                      }
+                    />{' '}
+                    Exige receituário veterinário
+                  </label>
+                  <span className="tauze-field-hint">
+                    O manejo sanitário só é gravado com o veterinário/receituário informados.
+                  </span>
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Faixa de aplicação (opcional)</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+                    <select
+                      className="tauze-input"
+                      aria-label="Sexo permitido"
+                      value={formData.faixa_sexo}
+                      onChange={(e) => setFormData({ ...formData, faixa_sexo: e.target.value })}
+                    >
+                      <option value="">Qualquer sexo</option>
+                      <option value="F">Só fêmeas</option>
+                      <option value="M">Só machos</option>
+                    </select>
+                    <CampoNumero
+                      casas={0}
+                      className="tauze-input"
+                      min="0"
+                      placeholder="Idade mín. (meses)"
+                      aria-label="Idade mínima em meses"
+                      value={formData.faixa_idade_min_meses}
+                      onChange={(e) =>
+                        setFormData({ ...formData, faixa_idade_min_meses: e.target.value })
+                      }
+                    />
+                    <CampoNumero
+                      casas={0}
+                      className="tauze-input"
+                      min="0"
+                      placeholder="Idade máx. (meses)"
+                      aria-label="Idade máxima em meses"
+                      value={formData.faixa_idade_max_meses}
+                      onChange={(e) =>
+                        setFormData({ ...formData, faixa_idade_max_meses: e.target.value })
+                      }
+                    />
+                  </div>
+                  <label className="tauze-label">
+                    <input
+                      type="checkbox"
+                      checked={!!formData.nao_aplicar_prenhe}
+                      onChange={(e) =>
+                        setFormData({ ...formData, nao_aplicar_prenhe: e.target.checked })
+                      }
+                    />{' '}
+                    Não aplicar em fêmea prenha
+                  </label>
+                  <span className="tauze-field-hint">
+                    Ex.: brucelose B19 só em fêmeas de 3 a 8 meses. O manejo avisa os animais fora
+                    da faixa e só grava com confirmação.
+                  </span>
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Conteúdo da embalagem</label>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
+                      className="tauze-input"
+                      min="0"
+                      placeholder="Ex: 50"
+                      value={formData.conteudo_embalagem}
+                      onChange={(e) =>
+                        setFormData({ ...formData, conteudo_embalagem: e.target.value })
+                      }
+                    />
+                    <input
+                      className="tauze-input"
+                      placeholder="ml ou dose"
+                      value={formData.unidade_conteudo}
+                      onChange={(e) =>
+                        setFormData({ ...formData, unidade_conteudo: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Concentração</label>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
+                      className="tauze-input"
+                      min="0"
+                      placeholder="Ex: 200"
+                      value={formData.concentracao}
+                      onChange={(e) => setFormData({ ...formData, concentracao: e.target.value })}
+                    />
+                    <input
+                      className="tauze-input"
+                      placeholder="UI/ml, mg/ml"
+                      value={formData.unidade_concentracao}
+                      onChange={(e) =>
+                        setFormData({ ...formData, unidade_concentracao: e.target.value })
+                      }
+                    />
+                  </div>
+                  <span className="tauze-field-hint">
+                    Permite lançar a dose em UI/mg e baixar o estoque em ml (ex.: 300 UI ÷ 200
+                    UI/ml).
+                  </span>
+                </div>
+              </div>
+            </div>
+          </GrupoRecolhido>
+
+          <GrupoRecolhido
+            titulo="Nutrição"
+            ajuda="Composição e peso por unidade, para dieta e trato"
+            preenchidos={contarPreenchidos(formData, CAMPOS_NUTRICAO)}
+            {...grupos.grupo('nutricao')}
+          >
+            <div className="tauze-input-grid grid-col-2">
+              {(formData.tipo as string) !== 'servico' && (
+                <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="tauze-label">
+                    <Layers size={14} /> Composição nutricional (opcional, para dietas)
+                  </label>
+                  <div
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
+                  >
+                    {(
+                      [
+                        ['ms_pct', 'MS (% da matéria natural)', 'Ex: 88'],
+                        ['pb_pct_ms', 'PB (% da MS)', 'Ex: 9'],
+                        ['ndt_pct_ms', 'NDT (% da MS)', 'Ex: 85'],
+                        ['fdn_pct_ms', 'FDN (% da MS)', 'Ex: 12'],
+                      ] as const
+                    ).map(([campo, rotulo, exemplo]) => (
+                      <label key={campo} style={{ fontSize: '11px' }}>
+                        {rotulo}
+                        <CampoNumero
+                          className="tauze-input"
+                          placeholder={exemplo}
+                          aria-label={rotulo}
+                          min="0"
+                          max="100"
+                          value={(formData as any)[campo]}
+                          onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label style={{ fontSize: '12px', display: 'flex', gap: 6, marginTop: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={!!(formData as any).volumoso}
+                      onChange={(e) => setFormData({ ...formData, volumoso: e.target.checked })}
+                    />
+                    É volumoso (silagem, feno, capim)
+                  </label>
+                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                    Com a MS de todos os ingredientes, a dieta calcula sozinha a MS, a PB e o NDT.
+                  </span>
+                </div>
+              )}
+              {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
+                (formData.tipo as string) !== 'servico' && (
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <Layers size={14} /> Peso por {formData.unidade} (kg)
+                    </label>
+                    <CampoNumero
+                      casas={4}
+                      milharComPonto
+                      className="tauze-input"
+                      placeholder="Ex: 25"
+                      value={formData.peso_unitario_kg}
+                      onChange={(e) =>
+                        setFormData({ ...formData, peso_unitario_kg: e.target.value })
+                      }
+                      min="0"
+                    />
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                      Opcional. Necessário para usar este insumo em dieta e trato: o sistema
+                      converte os kg do trato em {formData.unidade} do estoque.
+                    </span>
+                  </div>
+                )}
+            </div>
+          </GrupoRecolhido>
+
+          <GrupoRecolhido
+            titulo="Estoque avançado"
+            ajuda="Lote e validade, ponto de pedido, máximo, local"
+            preenchidos={contarPreenchidos(formData, CAMPOS_ESTOQUE)}
+            {...grupos.grupo('estoque')}
+          >
+            <div className="tauze-input-grid grid-col-3">
+              <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                <label
+                  className="erp-rule-item"
+                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={!!formData.controla_lote}
+                    disabled={hasHistory && !!formData.controla_lote}
+                    onChange={(e) => setFormData({ ...formData, controla_lote: e.target.checked })}
+                  />
+                  <span style={{ fontWeight: 700 }}>Controla lote e validade</span>
+                  {hasHistory && formData.controla_lote && (
+                    <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
+                      <Lock size={10} /> Já tem movimentações: não pode ser desligado.
+                    </span>
+                  )}
+                </label>
+                <span style={{ fontSize: 11, color: '#64748b' }}>
+                  Marque para vacina, medicamento, sêmen e defensivo: toda entrada passa a exigir
+                  lote e validade.
+                </span>
+              </div>
+
+              <div className="tauze-field-group">
                 <label className="tauze-label">
-                  <Tag size={14} /> Marca / Fabricante
+                  <AlertTriangle size={14} /> Ponto de pedido
+                </label>
+                <CampoNumero
+                  className="tauze-input"
+                  min="0"
+                  placeholder="Igual ao mínimo"
+                  value={formData.ponto_pedido}
+                  onChange={(e) => setFormData({ ...formData, ponto_pedido: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Package size={14} /> Estoque máximo
+                </label>
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
+                  className="tauze-input"
+                  min="0"
+                  placeholder="Repor até aqui"
+                  value={formData.estoque_maximo}
+                  onChange={(e) => setFormData({ ...formData, estoque_maximo: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Layers size={14} /> Comprar em múltiplos de
+                </label>
+                <CampoNumero
+                  className="tauze-input"
+                  min="0"
+                  placeholder="Ex: caixa com 50"
+                  value={formData.lote_compra}
+                  onChange={(e) => setFormData({ ...formData, lote_compra: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Prazo de entrega (dias)
+                </label>
+                <CampoNumero
+                  casas={0}
+                  className="tauze-input"
+                  min="0"
+                  placeholder="Opcional"
+                  value={formData.prazo_reposicao_dias}
+                  onChange={(e) =>
+                    setFormData({ ...formData, prazo_reposicao_dias: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Layers size={14} /> Localização (Almoxarifado)
                 </label>
                 <input
                   className="tauze-input"
                   type="text"
-                  placeholder="Ex: Bunge, Syngenta..."
-                  value={formData.marca}
-                  onChange={(e) => setFormData({ ...formData, marca: e.target.value })}
+                  placeholder="Prateleira A, Galpão 01..."
+                  value={formData.localizacao}
+                  onChange={(e) => setFormData({ ...formData, localizacao: e.target.value })}
                 />
               </div>
-            )}
-          </div>
-        </div>
-      </section>
 
-      {formData.tipo === 'produto' && (
-        <section className="tauze-form-section animate-slide-up" style={{ margin: 0 }}>
-          <div className="tauze-section-header">
-            <div className="tauze-section-badge">PASSO 02</div>
-            <h4 className="tauze-section-title">Logística e Fiscal</h4>
-          </div>
-          <div className="tauze-input-grid grid-col-3">
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Layers size={14} /> Localização (Almoxarifado)
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="Prateleira A, Galpão 01..."
-                value={formData.localizacao}
-                onChange={(e) => setFormData({ ...formData, localizacao: e.target.value })}
-              />
-            </div>
+              {formData.tipo === 'produto' && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <DollarSign size={14} /> Capital Imobilizado (R$)
+                  </label>
+                  <div className="tauze-input capital-box">
+                    {totalValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  </div>
+                </div>
+              )}
 
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> Código interno
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="Ex: MED-001"
-                value={formData.codigo}
-                onChange={(e) => setFormData({ ...formData, codigo: e.target.value })}
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> Código de Barras
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="789..."
-                value={formData.ean}
-                onChange={(e) => setFormData({ ...formData, ean: e.target.value })}
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> NCM
-              </label>
-              <SearchableSelect
-                options={ncms}
-                value={formData.ncm}
-                onChange={(val: any) => setFormData({ ...formData, ncm: val })}
-                placeholder="Selecione um NCM..."
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> CEST
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="Ex: 01.001.00"
-                value={formData.cest}
-                onChange={(e) => setFormData({ ...formData, cest: e.target.value })}
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Package size={14} /> Origem da Mercadoria
-              </label>
-              <select
-                className="tauze-input"
-                value={formData.origem_mercadoria}
-                onChange={(e) => setFormData({ ...formData, origem_mercadoria: e.target.value })}
-              >
-                <option value="0">0 - Nacional</option>
-                <option value="1">1 - Estrangeira (Import. Direta)</option>
-                <option value="2">2 - Estrangeira (Mercado Interno)</option>
-                <option value="3">3 - Nacional (Conteúdo &gt; 40%)</option>
-                <option value="4">4 - Nacional (Processo Básico)</option>
-                <option value="5">5 - Nacional (Conteúdo &lt;= 40%)</option>
-                <option value="6">6 - Estrangeira (CAMEX Direta)</option>
-                <option value="7">7 - Estrangeira (CAMEX Interno)</option>
-                <option value="8">8 - Nacional (Conteúdo &gt; 70%)</option>
-              </select>
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> CST / CSOSN (ICMS)
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                placeholder="Ex: 00, 40 ou 102"
-                value={formData.cst_icms}
-                onChange={(e) =>
-                  setFormData({ ...formData, cst_icms: e.target.value.replace(/\D/g, '') })
-                }
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> CST IBS/CBS (reforma)
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                inputMode="numeric"
-                maxLength={3}
-                placeholder="3 dígitos, ex: 000"
-                value={formData.cst_ibs_cbs}
-                onChange={(e) =>
-                  setFormData({ ...formData, cst_ibs_cbs: e.target.value.replace(/\D/g, '') })
-                }
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> cClassTrib (reforma)
-              </label>
-              <input
-                className="tauze-input"
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="6 dígitos, ex: 000001"
-                value={formData.c_class_trib}
-                onChange={(e) =>
-                  setFormData({ ...formData, c_class_trib: e.target.value.replace(/\D/g, '') })
-                }
-              />
-              <label className="tauze-label" style={{ marginTop: 10 }}>
-                <Hash size={14} /> Enquadramento na reforma (LC 214/2025)
-              </label>
-              <select
-                className="tauze-input"
-                value={formData.reforma_enquadramento}
-                onChange={(e) =>
-                  setFormData({ ...formData, reforma_enquadramento: e.target.value })
-                }
-              >
-                <option value="">Não definido (confirmar com o contador)</option>
-                <option value="padrao">Alíquota padrão</option>
-                <option value="insumo_agropecuario">Insumo agropecuário (redução de 60%)</option>
-                <option value="reducao_60">Outra redução de 60%</option>
-                <option value="cesta_basica">Cesta básica nacional (alíquota zero)</option>
-                <option value="isento">Isento / imune</option>
-              </select>
-              {!formData.c_class_trib && !formData.cst_ibs_cbs && (
-                <small style={{ color: 'hsl(var(--text-muted))', fontSize: 11 }}>
-                  Sem classificação IBS/CBS: confirme com o contador (tabela oficial de cClassTrib
-                  por NCM).
-                </small>
+              {initialData && activeFarm && (
+                <div
+                  className="tauze-field-group"
+                  style={{
+                    gridColumn: '1 / -1',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: 8,
+                    padding: 12,
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 12 }}>
+                    Limites só da fazenda {activeFarm.name} (opcional)
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                    {(
+                      [
+                        ['pf_minimo', 'Mínimo'],
+                        ['pf_ponto_pedido', 'Ponto de pedido'],
+                        ['pf_maximo', 'Máximo'],
+                      ] as const
+                    ).map(([campo, rotulo]) => (
+                      <CampoNumero
+                        key={campo}
+                        className="tauze-input"
+                        style={{ flex: '1 1 140px' }}
+                        min="0"
+                        placeholder={rotulo}
+                        title={rotulo}
+                        value={(formData as any)[campo]}
+                        onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
+                      />
+                    ))}
+                  </div>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>
+                    Em branco vale o limite do item. Cada fazenda pode ter o seu.
+                  </span>
+                </div>
               )}
             </div>
-          </div>
-        </section>
-      )}
+          </GrupoRecolhido>
 
+          <GrupoRecolhido
+            titulo="Embalagens de compra"
+            ajuda="Ex.: saco de 25 kg, caixa com 50"
+            preenchidos={contarPreenchidos(formData, ['embalagens'])}
+            {...grupos.grupo('embalagens')}
+          >
+            <div className="tauze-field-group">
+              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>
+                Cadastre embalagens maiores para facilitar a entrada na Nota Fiscal. O estoque será
+                sempre controlado em <b>{formData.unidade}</b>.
+              </p>
+              <div className="tauze-input-grid grid-col-2 packaging-list">
+                {(formData.embalagens || []).map((emb, index) => (
+                  <div key={index} className="packaging-item">
+                    <div className="packaging-box">
+                      <span className="qty">1</span>
+                      <select
+                        className="packaging-select"
+                        value={emb.descricao}
+                        onChange={(e) => {
+                          const newEmb = [...(formData.embalagens || [])];
+                          newEmb[index].descricao = e.target.value;
+                          setFormData({ ...formData, embalagens: newEmb });
+                        }}
+                      >
+                        <option value="" disabled>
+                          Selecione...
+                        </option>
+                        {unidadesList.map((u) => (
+                          <option key={u.value} value={u.value}>
+                            {u.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <span className="packaging-equals">=</span>
+
+                    <div className="packaging-box">
+                      <CampoNumero
+                        casas={4}
+                        milharComPonto
+                        placeholder="Ex: 1000"
+                        className="packaging-input"
+                        value={emb.fator}
+                        onChange={(e) => {
+                          const newEmb = [...(formData.embalagens || [])];
+                          newEmb[index].fator = Number(e.target.value);
+                          setFormData({ ...formData, embalagens: newEmb });
+                        }}
+                      />
+                      <span className="packaging-unit">{formData.unidade}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="glass-btn danger"
+                      style={{ padding: '6px', flexShrink: 0 }}
+                      onClick={() => {
+                        const newEmb = (formData.embalagens || []).filter((_, i) => i !== index);
+                        setFormData({ ...formData, embalagens: newEmb });
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                style={{ width: 'fit-content', marginTop: '8px' }}
+                onClick={() =>
+                  setFormData({
+                    ...formData,
+                    embalagens: [...(formData.embalagens || []), { descricao: '', fator: 1 }],
+                  })
+                }
+              >
+                + Adicionar Embalagem
+              </button>
+            </div>
+          </GrupoRecolhido>
+
+          <GrupoRecolhido
+            titulo="Combustível e mercado"
+            ajuda="Diesel, Arla, óleo; milho e ração nos indicadores"
+            preenchidos={contarPreenchidos(formData, ['tipo_combustivel', 'categoria_mercado'])}
+            {...grupos.grupo('frota')}
+          >
+            <div className="tauze-input-grid grid-col-2">
+              <div className="tauze-field-group">
+                <label className="tauze-label">Combustível ou fluido da Frota</label>
+                <select
+                  className="tauze-input"
+                  value={formData.tipo_combustivel}
+                  onChange={(e) => setFormData({ ...formData, tipo_combustivel: e.target.value })}
+                >
+                  <option value="">
+                    Não é combustível (ou deixar o sistema deduzir pelo nome)
+                  </option>
+                  <option value="DIESEL">Diesel</option>
+                  <option value="DIESEL_S10">Diesel S10</option>
+                  <option value="DIESEL_S500">Diesel S500</option>
+                  <option value="GASOLINA">Gasolina</option>
+                  <option value="ETANOL">Etanol</option>
+                  <option value="ARLA">Arla 32</option>
+                  <option value="LUBRIFICANTE">Óleo lubrificante</option>
+                </select>
+                <span className="tauze-field-hint">
+                  No abastecimento, Arla e lubrificante não entram na média de consumo, e o
+                  combustível é conferido com o cadastro da máquina.
+                </span>
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label" htmlFor="categoria-mercado">
+                  Categoria para o Mercado
+                </label>
+                <select
+                  id="categoria-mercado"
+                  className="tauze-input"
+                  value={formData.categoria_mercado}
+                  onChange={(e) => setFormData({ ...formData, categoria_mercado: e.target.value })}
+                >
+                  <option value="">Deduzir pelo nome</option>
+                  <option value="MILHO_GRAO">Milho em grão</option>
+                  <option value="RACAO">Ração</option>
+                  <option value="OUTRO">Não entra nos indicadores</option>
+                </select>
+              </div>
+            </div>
+          </GrupoRecolhido>
+
+          <GrupoRecolhido
+            titulo="Fiscal"
+            ajuda="NCM, CEST, origem e tributação"
+            preenchidos={contarPreenchidos(formData, CAMPOS_FISCAL)}
+            {...grupos.grupo('fiscal')}
+          >
+            <div className="tauze-input-grid grid-col-3">
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> NCM
+                </label>
+                <SearchableSelect
+                  options={ncms}
+                  value={formData.ncm}
+                  onChange={(val: any) => setFormData({ ...formData, ncm: val })}
+                  placeholder="Selecione um NCM..."
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> CEST
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  placeholder="Ex: 01.001.00"
+                  value={formData.cest}
+                  onChange={(e) => setFormData({ ...formData, cest: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Package size={14} /> Origem da Mercadoria
+                </label>
+                <select
+                  className="tauze-input"
+                  value={formData.origem_mercadoria}
+                  onChange={(e) => setFormData({ ...formData, origem_mercadoria: e.target.value })}
+                >
+                  <option value="0">0 - Nacional</option>
+                  <option value="1">1 - Estrangeira (Import. Direta)</option>
+                  <option value="2">2 - Estrangeira (Mercado Interno)</option>
+                  <option value="3">3 - Nacional (Conteúdo &gt; 40%)</option>
+                  <option value="4">4 - Nacional (Processo Básico)</option>
+                  <option value="5">5 - Nacional (Conteúdo &lt;= 40%)</option>
+                  <option value="6">6 - Estrangeira (CAMEX Direta)</option>
+                  <option value="7">7 - Estrangeira (CAMEX Interno)</option>
+                  <option value="8">8 - Nacional (Conteúdo &gt; 70%)</option>
+                </select>
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> CST / CSOSN (ICMS)
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  placeholder="Ex: 00, 40 ou 102"
+                  value={formData.cst_icms}
+                  onChange={(e) =>
+                    setFormData({ ...formData, cst_icms: e.target.value.replace(/\D/g, '') })
+                  }
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> CST IBS/CBS (reforma)
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={3}
+                  placeholder="3 dígitos, ex: 000"
+                  value={formData.cst_ibs_cbs}
+                  onChange={(e) =>
+                    setFormData({ ...formData, cst_ibs_cbs: e.target.value.replace(/\D/g, '') })
+                  }
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> cClassTrib (reforma)
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="6 dígitos, ex: 000001"
+                  value={formData.c_class_trib}
+                  onChange={(e) =>
+                    setFormData({ ...formData, c_class_trib: e.target.value.replace(/\D/g, '') })
+                  }
+                />
+                <label className="tauze-label" style={{ marginTop: 10 }}>
+                  <Hash size={14} /> Enquadramento na reforma (LC 214/2025)
+                </label>
+                <select
+                  className="tauze-input"
+                  value={formData.reforma_enquadramento}
+                  onChange={(e) =>
+                    setFormData({ ...formData, reforma_enquadramento: e.target.value })
+                  }
+                >
+                  <option value="">Não definido (confirmar com o contador)</option>
+                  <option value="padrao">Alíquota padrão</option>
+                  <option value="insumo_agropecuario">Insumo agropecuário (redução de 60%)</option>
+                  <option value="reducao_60">Outra redução de 60%</option>
+                  <option value="cesta_basica">Cesta básica nacional (alíquota zero)</option>
+                  <option value="isento">Isento / imune</option>
+                </select>
+                {!formData.c_class_trib && !formData.cst_ibs_cbs && (
+                  <small style={{ color: 'hsl(var(--text-muted))', fontSize: 11 }}>
+                    Sem classificação IBS/CBS: confirme com o contador (tabela oficial de cClassTrib
+                    por NCM).
+                  </small>
+                )}
+              </div>
+            </div>
+          </GrupoRecolhido>
+        </>
+      )}
       {formData.tipo === 'servico' && (
-        <section className="tauze-form-section animate-slide-up" style={{ margin: 0 }}>
-          <div className="tauze-section-header">
-            <div className="tauze-section-badge">PASSO 02</div>
-            <h4 className="tauze-section-title">Informações Fiscais</h4>
-          </div>
+        <GrupoRecolhido
+          titulo="Fiscal"
+          ajuda="Código do serviço, tributação e CNAE"
+          preenchidos={contarPreenchidos(formData, [
+            'codigo_servico_lc116',
+            'codigo_tributacao_nacional',
+            'cnae_associado',
+          ])}
+          {...grupos.grupo('fiscal')}
+        >
           <div className="tauze-input-grid grid-col-3">
             <div className="tauze-field-group">
               <label className="tauze-label">
@@ -894,867 +1787,76 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               />
             </div>
           </div>
-        </section>
+        </GrupoRecolhido>
       )}
-
-      {ehSemen && (
-        <section className="tauze-form-section animate-slide-up" style={{ margin: 0 }}>
-          <div className="tauze-section-header">
-            <div className="tauze-section-badge">SÊMEN</div>
-            <h4 className="tauze-section-title">Raça do touro</h4>
-          </div>
-          <div className="tauze-input-grid grid-col-3">
-            <div className="tauze-field-group">
-              <label className="tauze-label" htmlFor="produto-raca-semen">
-                Raça do touro doador
-              </label>
-              <SearchableSelect
-                value={formData.raca_semen || ''}
-                onChange={(v) => setFormData({ ...formData, raca_semen: v })}
-                options={[
-                  { value: '', label: 'Não informada' },
-                  ...Array.from(new Set([formData.raca_semen, ...racas].filter(Boolean))).map(
-                    (r) => ({ value: String(r), label: String(r) })
-                  ),
-                ]}
-              />
-              <small style={{ color: 'hsl(var(--text-muted))' }}>
-                A cria nascida deste sêmen recebe a raça cruzada (ou a do pai) sem precisar
-                confirmar. Sem a raça, o cadastro da cria fica marcado "raça a confirmar".
-              </small>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {formData.tipo === 'produto' && CATEGORIAS_FARMACIA.test(formData.categoria || '') && (
-        <section className="tauze-form-section animate-slide-up" style={{ margin: 0 }}>
-          <div className="tauze-section-header">
-            <div className="tauze-section-badge">FARMÁCIA</div>
-            <h4 className="tauze-section-title">Farmácia veterinária</h4>
-          </div>
-          <div className="tauze-input-grid grid-col-3">
-            <div className="tauze-field-group">
-              <label className="tauze-label">Princípio ativo</label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="Ex: ivermectina"
-                value={formData.principio_ativo}
-                onChange={(e) => setFormData({ ...formData, principio_ativo: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Classe terapêutica</label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="Ex: antiparasitário"
-                value={formData.classe_terapeutica}
-                onChange={(e) => setFormData({ ...formData, classe_terapeutica: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Via de aplicação</label>
-              <select
-                className="tauze-input"
-                value={formData.via_aplicacao}
-                onChange={(e) => setFormData({ ...formData, via_aplicacao: e.target.value })}
-              >
-                <option value="">—</option>
-                <option value="SC">Subcutânea (SC)</option>
-                <option value="IM">Intramuscular (IM)</option>
-                <option value="IV">Intravenosa (IV)</option>
-                <option value="VO">Oral (VO)</option>
-                <option value="TOP">Tópica / pour-on</option>
-                <option value="INT">Intramamária / intrauterina</option>
-              </select>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Dose padrão</label>
-              <input
-                className="tauze-input"
-                type="number"
-                min="0"
-                step="any"
-                placeholder="Ex: 1"
-                value={formData.dose_padrao}
-                onChange={(e) => setFormData({ ...formData, dose_padrao: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Unidade da dose</label>
-              <input
-                className="tauze-input"
-                type="text"
-                placeholder="Ex: ml/50 kg, ml/animal"
-                value={formData.dose_unidade}
-                onChange={(e) => setFormData({ ...formData, dose_unidade: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Registro no MAPA</label>
-              <input
-                className="tauze-input"
-                type="text"
-                value={formData.registro_mapa}
-                onChange={(e) => setFormData({ ...formData, registro_mapa: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Fabricante</label>
-              <input
-                className="tauze-input"
-                type="text"
-                value={formData.fabricante}
-                onChange={(e) => setFormData({ ...formData, fabricante: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Armazenagem</label>
-              <select
-                className="tauze-input"
-                value={formData.armazenagem}
-                onChange={(e) => setFormData({ ...formData, armazenagem: e.target.value })}
-              >
-                <option value="">—</option>
-                <option value="ambiente">Ambiente</option>
-                <option value="refrigerado">Refrigerado (2–8 °C)</option>
-                <option value="congelado">Congelado</option>
-              </select>
-            </div>
-            <label
-              className="tauze-label"
-              style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-            >
-              <input
-                type="checkbox"
-                checked={!!formData.exige_receita}
-                onChange={(e) => setFormData({ ...formData, exige_receita: e.target.checked })}
-              />
-              Exige receita veterinária
-            </label>
-          </div>
-        </section>
-      )}
-
-      {formData.tipo === 'produto' && (
-        <section className="tauze-form-section" data-testid="produto-farmacia-sanidade">
-          <div className="tauze-input-grid">
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                Carência de abate por via (se maior que a geral)
-              </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
-                {['IM', 'SC', 'IV', 'ORAL', 'TOPICO'].map((via) => (
-                  <input
-                    key={via}
-                    className="tauze-input"
-                    type="number"
-                    min={0}
-                    aria-label={`Carência de abate pela via ${via}`}
-                    placeholder={via}
-                    value={formData.carencias_via?.[via]?.abate ?? ''}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        carencias_via: {
-                          ...formData.carencias_via,
-                          [via]: { abate: e.target.value },
-                        },
-                      })
-                    }
-                  />
-                ))}
-              </div>
-              <label className="tauze-label">
-                <input
-                  type="checkbox"
-                  checked={!!formData.proibido_lactacao}
-                  onChange={(e) =>
-                    setFormData({ ...formData, proibido_lactacao: e.target.checked })
-                  }
-                />{' '}
-                Não usar em vaca em lactação
-              </label>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <input
-                  type="checkbox"
-                  checked={!!formData.exige_veterinario}
-                  onChange={(e) =>
-                    setFormData({ ...formData, exige_veterinario: e.target.checked })
-                  }
-                />{' '}
-                Exige veterinário responsável
-              </label>
-              <label className="tauze-label">
-                <input
-                  type="checkbox"
-                  checked={!!formData.exige_receituario}
-                  onChange={(e) =>
-                    setFormData({ ...formData, exige_receituario: e.target.checked })
-                  }
-                />{' '}
-                Exige receituário veterinário
-              </label>
-              <span className="tauze-field-hint">
-                O manejo sanitário só é gravado com o veterinário/receituário informados.
-              </span>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Faixa de aplicação (opcional)</label>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
-                <select
-                  className="tauze-input"
-                  aria-label="Sexo permitido"
-                  value={formData.faixa_sexo}
-                  onChange={(e) => setFormData({ ...formData, faixa_sexo: e.target.value })}
-                >
-                  <option value="">Qualquer sexo</option>
-                  <option value="F">Só fêmeas</option>
-                  <option value="M">Só machos</option>
-                </select>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  min="0"
-                  placeholder="Idade mín. (meses)"
-                  aria-label="Idade mínima em meses"
-                  value={formData.faixa_idade_min_meses}
-                  onChange={(e) =>
-                    setFormData({ ...formData, faixa_idade_min_meses: e.target.value })
-                  }
-                />
-                <input
-                  className="tauze-input"
-                  type="number"
-                  min="0"
-                  placeholder="Idade máx. (meses)"
-                  aria-label="Idade máxima em meses"
-                  value={formData.faixa_idade_max_meses}
-                  onChange={(e) =>
-                    setFormData({ ...formData, faixa_idade_max_meses: e.target.value })
-                  }
-                />
-              </div>
-              <label className="tauze-label">
-                <input
-                  type="checkbox"
-                  checked={!!formData.nao_aplicar_prenhe}
-                  onChange={(e) =>
-                    setFormData({ ...formData, nao_aplicar_prenhe: e.target.checked })
-                  }
-                />{' '}
-                Não aplicar em fêmea prenha
-              </label>
-              <span className="tauze-field-hint">
-                Ex.: brucelose B19 só em fêmeas de 3 a 8 meses. O manejo avisa os animais fora da
-                faixa e só grava com confirmação.
-              </span>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Conteúdo da embalagem</label>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  min="0"
-                  placeholder="Ex: 50"
-                  value={formData.conteudo_embalagem}
-                  onChange={(e) => setFormData({ ...formData, conteudo_embalagem: e.target.value })}
-                />
-                <input
-                  className="tauze-input"
-                  placeholder="ml ou dose"
-                  value={formData.unidade_conteudo}
-                  onChange={(e) => setFormData({ ...formData, unidade_conteudo: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Concentração</label>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  min="0"
-                  placeholder="Ex: 200"
-                  value={formData.concentracao}
-                  onChange={(e) => setFormData({ ...formData, concentracao: e.target.value })}
-                />
-                <input
-                  className="tauze-input"
-                  placeholder="UI/ml, mg/ml"
-                  value={formData.unidade_concentracao}
-                  onChange={(e) =>
-                    setFormData({ ...formData, unidade_concentracao: e.target.value })
-                  }
-                />
-              </div>
-              <span className="tauze-field-hint">
-                Permite lançar a dose em UI/mg e baixar o estoque em ml (ex.: 300 UI ÷ 200 UI/ml).
-              </span>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {formData.tipo === 'produto' && (
-        <section className="tauze-form-section">
-          <div className="tauze-input-grid">
-            <div className="tauze-field-group">
-              <label className="tauze-label">Combustível ou fluido da Frota</label>
-              <select
-                className="tauze-input"
-                value={formData.tipo_combustivel}
-                onChange={(e) => setFormData({ ...formData, tipo_combustivel: e.target.value })}
-              >
-                <option value="">Não é combustível (ou deixar o sistema deduzir pelo nome)</option>
-                <option value="DIESEL">Diesel</option>
-                <option value="DIESEL_S10">Diesel S10</option>
-                <option value="DIESEL_S500">Diesel S500</option>
-                <option value="GASOLINA">Gasolina</option>
-                <option value="ETANOL">Etanol</option>
-                <option value="ARLA">Arla 32</option>
-                <option value="LUBRIFICANTE">Óleo lubrificante</option>
-              </select>
-              <span className="tauze-field-hint">
-                No abastecimento, Arla e lubrificante não entram na média de consumo, e o
-                combustível é conferido com o cadastro da máquina.
-              </span>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label" htmlFor="categoria-mercado">
-                Categoria para o Mercado
-              </label>
-              <select
-                id="categoria-mercado"
-                className="tauze-input"
-                value={formData.categoria_mercado}
-                onChange={(e) => setFormData({ ...formData, categoria_mercado: e.target.value })}
-              >
-                <option value="">Deduzir pelo nome</option>
-                <option value="MILHO_GRAO">Milho em grão</option>
-                <option value="RACAO">Ração</option>
-                <option value="OUTRO">Não entra nos indicadores</option>
-              </select>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {formData.tipo === 'produto' && (
-        <>
-          <section className="tauze-form-section">
-            <div className="tauze-section-header">
-              <div className="tauze-section-badge">PASSO 03</div>
-              <h4 className="tauze-section-title">Controle de Estoque</h4>
-            </div>
-            <div className="tauze-input-grid grid-col-5">
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <AlertCircle size={14} /> Carência Abate
-                </label>
-                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <input
-                    className="tauze-input input-with-suffix"
-                    type="number"
-                    placeholder="Ex: 0"
-                    value={formData.carencia_abate_dias}
-                    onChange={(e) =>
-                      setFormData({ ...formData, carencia_abate_dias: e.target.value })
-                    }
-                  />
-                  <span className="input-suffix">dias</span>
-                </div>
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <AlertCircle size={14} /> Carência Leite
-                </label>
-                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                  <input
-                    className="tauze-input input-with-suffix"
-                    type="number"
-                    placeholder="Ex: 0"
-                    value={formData.carencia_leite_dias}
-                    onChange={(e) =>
-                      setFormData({ ...formData, carencia_leite_dias: e.target.value })
-                    }
-                  />
-                  <span className="input-suffix">dias</span>
-                </div>
-              </div>
-
-              <div className="tauze-field-group">
-                <div
-                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <label className="tauze-label">
-                    <Hash size={14} /> Est. Atual
-                  </label>
-                  {!!initialData && (
-                    <span
-                      style={{
-                        fontSize: '9px',
-                        color: '#f59e0b',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '2px',
-                        fontWeight: 800,
-                      }}
-                    >
-                      <Lock size={10} /> SÓ POR MOVIMENTAÇÃO
-                    </span>
-                  )}
-                </div>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={formData.estoque_atual}
-                  onChange={(e) => setFormData({ ...formData, estoque_atual: e.target.value })}
-                  required
-                  min="0"
-                  disabled={!!initialData}
-                  style={{
-                    cursor: initialData ? 'not-allowed' : 'text',
-                    opacity: initialData ? 0.7 : 1,
-                    background: initialData ? 'hsl(var(--bg-main))' : 'white',
-                  }}
-                />
-                {!!initialData && (
-                  <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                    O saldo muda por Movimentações ou Inventário.
-                  </span>
-                )}
-              </div>
-
-              {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
-                <div className="tauze-field-group">
-                  <label className="tauze-label">
-                    <Layers size={14} /> Depósito do estoque inicial
-                  </label>
-                  <SearchableSelect
-                    value={formData.deposito_inicial_id || ''}
-                    onChange={(val: any) => setFormData({ ...formData, deposito_inicial_id: val })}
-                    options={depositos.map((d) => ({ value: d.id, label: d.nome }))}
-                    placeholder="Selecione o depósito..."
-                  />
-                </div>
-              )}
-
-              {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
-                <>
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <Hash size={14} /> Lote do estoque inicial
-                      {formData.controla_lote ? '' : ' (opcional)'}
-                    </label>
-                    <input
-                      className="tauze-input"
-                      type="text"
-                      placeholder="Ex: L123"
-                      value={formData.lote_inicial}
-                      onChange={(e) => setFormData({ ...formData, lote_inicial: e.target.value })}
-                    />
-                  </div>
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <AlertTriangle size={14} /> Validade do lote
-                      {formData.controla_lote ? '' : ' (opcional)'}
-                    </label>
-                    <input
-                      className="tauze-input"
-                      type="date"
-                      min={getTodayStr()}
-                      value={formData.validade_inicial}
-                      onChange={(e) =>
-                        setFormData({ ...formData, validade_inicial: e.target.value })
-                      }
-                    />
-                  </div>
-                </>
-              )}
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <AlertTriangle size={14} /> Est. Mínimo
-                </label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={formData.estoque_minimo}
-                  onChange={(e) => setFormData({ ...formData, estoque_minimo: e.target.value })}
-                  required
-                  min="0"
-                />
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <AlertTriangle size={14} /> Ponto de pedido
-                </label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Igual ao mínimo"
-                  value={formData.ponto_pedido}
-                  onChange={(e) => setFormData({ ...formData, ponto_pedido: e.target.value })}
-                />
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <Package size={14} /> Est. Máximo
-                </label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Repor até aqui"
-                  value={formData.estoque_maximo}
-                  onChange={(e) => setFormData({ ...formData, estoque_maximo: e.target.value })}
-                />
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <Layers size={14} /> Comprar em múltiplos de
-                </label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Ex: caixa com 50"
-                  value={formData.lote_compra}
-                  onChange={(e) => setFormData({ ...formData, lote_compra: e.target.value })}
-                />
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <Hash size={14} /> Prazo de entrega (dias)
-                </label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="1"
-                  min="0"
-                  placeholder="Opcional"
-                  value={formData.prazo_reposicao_dias}
-                  onChange={(e) =>
-                    setFormData({ ...formData, prazo_reposicao_dias: e.target.value })
-                  }
-                />
-              </div>
-
-              {initialData && activeFarm && (
-                <div
-                  className="tauze-field-group"
-                  style={{
-                    gridColumn: '1 / -1',
-                    border: '1px dashed #cbd5e1',
-                    borderRadius: 8,
-                    padding: 12,
-                  }}
-                >
-                  <span style={{ fontWeight: 700, fontSize: 12 }}>
-                    Limites só da fazenda {activeFarm.name} (opcional)
-                  </span>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                    {(
-                      [
-                        ['pf_minimo', 'Mínimo'],
-                        ['pf_ponto_pedido', 'Ponto de pedido'],
-                        ['pf_maximo', 'Máximo'],
-                      ] as const
-                    ).map(([campo, rotulo]) => (
-                      <input
-                        key={campo}
-                        className="tauze-input"
-                        style={{ flex: '1 1 140px' }}
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder={rotulo}
-                        title={rotulo}
-                        value={(formData as any)[campo]}
-                        onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
-                      />
-                    ))}
-                  </div>
-                  <span style={{ fontSize: 11, color: '#64748b' }}>
-                    Em branco vale o limite do item. Cada fazenda pode ter o seu.
-                  </span>
-                </div>
-              )}
-
-              <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-                <label
-                  className="erp-rule-item"
-                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={!!formData.controla_lote}
-                    disabled={hasHistory && !!formData.controla_lote}
-                    onChange={(e) => setFormData({ ...formData, controla_lote: e.target.checked })}
-                  />
-                  <span style={{ fontWeight: 700 }}>Controla lote e validade</span>
-                  {hasHistory && formData.controla_lote && (
-                    <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
-                      <Lock size={10} /> Já tem movimentações: não pode ser desligado.
-                    </span>
-                  )}
-                </label>
-                <span style={{ fontSize: 11, color: '#64748b' }}>
-                  Marque para vacina, medicamento, sêmen e defensivo: toda entrada passa a exigir
-                  lote e validade.
-                </span>
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <Layers size={14} /> Unidade
-                </label>
-                <SearchableSelect
-                  value={formData.unidade}
-                  onChange={(val: any) => setFormData({ ...formData, unidade: val })}
-                  options={unidadesList}
-                  disabled={hasHistory}
-                />
-                {hasHistory && (
-                  <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
-                    <Lock size={10} /> Unidade bloqueada: o produto já tem movimentações.
-                  </span>
-                )}
-                {!hasHistory &&
-                  String(formData.unidade || '').toLowerCase() === 'un' &&
-                  !formData.peso_unitario_kg &&
-                  /ra[cç][aã]o|suplement|sal mineral|silagem|farelo|milho|n[uú]cleo|nutri/i.test(
-                    String(formData.categoria || '')
-                  ) && (
-                    <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
-                      Insumo de nutrição em "un" sem peso por unidade: escolha kg ou informe o peso
-                      de cada unidade, senão a dieta e o trato não calculam.
-                    </span>
-                  )}
-              </div>
-
-              {(formData.tipo as string) !== 'servico' && (
-                <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-                  <label className="tauze-label">
-                    <Layers size={14} /> Composição nutricional (opcional, para dietas)
-                  </label>
-                  <div
-                    style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}
-                  >
-                    {(
-                      [
-                        ['ms_pct', 'MS (% da matéria natural)', 'Ex: 88'],
-                        ['pb_pct_ms', 'PB (% da MS)', 'Ex: 9'],
-                        ['ndt_pct_ms', 'NDT (% da MS)', 'Ex: 85'],
-                        ['fdn_pct_ms', 'FDN (% da MS)', 'Ex: 12'],
-                      ] as const
-                    ).map(([campo, rotulo, exemplo]) => (
-                      <label key={campo} style={{ fontSize: '11px' }}>
-                        {rotulo}
-                        <input
-                          type="number"
-                          className="tauze-input"
-                          placeholder={exemplo}
-                          aria-label={rotulo}
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          value={(formData as any)[campo]}
-                          onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <label style={{ fontSize: '12px', display: 'flex', gap: 6, marginTop: 6 }}>
-                    <input
-                      type="checkbox"
-                      checked={!!(formData as any).volumoso}
-                      onChange={(e) => setFormData({ ...formData, volumoso: e.target.checked })}
-                    />
-                    É volumoso (silagem, feno, capim)
-                  </label>
-                  <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                    Com a MS de todos os ingredientes, a dieta calcula sozinha a MS, a PB e o NDT.
-                  </span>
-                </div>
-              )}
-
-              {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
-                (formData.tipo as string) !== 'servico' && (
-                  <div className="tauze-field-group">
-                    <label className="tauze-label">
-                      <Layers size={14} /> Peso por {formData.unidade} (kg)
-                    </label>
-                    <input
-                      type="number"
-                      className="tauze-input"
-                      placeholder="Ex: 25"
-                      value={formData.peso_unitario_kg}
-                      onChange={(e) =>
-                        setFormData({ ...formData, peso_unitario_kg: e.target.value })
-                      }
-                      min="0"
-                      step="0.001"
-                    />
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                      Opcional. Necessário para usar este insumo em dieta e trato: o sistema
-                      converte os kg do trato em {formData.unidade} do estoque.
-                    </span>
-                  </div>
-                )}
-            </div>
-          </section>
-
-          <section className="tauze-form-section" style={{ margin: 0, marginTop: '24px' }}>
-            <div className="tauze-section-header">
-              <div className="tauze-section-badge">OPCIONAL</div>
-              <h4 className="tauze-section-title">Embalagens de Compra</h4>
-            </div>
-            <div className="tauze-field-group">
-              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                Cadastre embalagens maiores para facilitar a entrada na Nota Fiscal. O estoque será
-                sempre controlado em <b>{formData.unidade}</b>.
-              </p>
-              <div className="tauze-input-grid grid-col-2 packaging-list">
-                {(formData.embalagens || []).map((emb, index) => (
-                  <div key={index} className="packaging-item">
-                    <div className="packaging-box">
-                      <span className="qty">1</span>
-                      <select
-                        className="packaging-select"
-                        value={emb.descricao}
-                        onChange={(e) => {
-                          const newEmb = [...(formData.embalagens || [])];
-                          newEmb[index].descricao = e.target.value;
-                          setFormData({ ...formData, embalagens: newEmb });
-                        }}
-                      >
-                        <option value="" disabled>
-                          Selecione...
-                        </option>
-                        {unidadesList.map((u) => (
-                          <option key={u.value} value={u.value}>
-                            {u.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <span className="packaging-equals">=</span>
-
-                    <div className="packaging-box">
-                      <input
-                        type="number"
-                        placeholder="Ex: 1000"
-                        className="packaging-input"
-                        value={emb.fator}
-                        onChange={(e) => {
-                          const newEmb = [...(formData.embalagens || [])];
-                          newEmb[index].fator = Number(e.target.value);
-                          setFormData({ ...formData, embalagens: newEmb });
-                        }}
-                      />
-                      <span className="packaging-unit">{formData.unidade}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="glass-btn danger"
-                      style={{ padding: '6px', flexShrink: 0 }}
-                      onClick={() => {
-                        const newEmb = (formData.embalagens || []).filter((_, i) => i !== index);
-                        setFormData({ ...formData, embalagens: newEmb });
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="glass-btn secondary"
-                style={{ width: 'fit-content', marginTop: '8px' }}
-                onClick={() =>
-                  setFormData({
-                    ...formData,
-                    embalagens: [...(formData.embalagens || []), { descricao: '', fator: 1 }],
-                  })
-                }
-              >
-                + Adicionar Embalagem
-              </button>
-            </div>
-          </section>
-        </>
-      )}
-
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <div className="tauze-section-badge">
-            PASSO {formData.tipo === 'produto' ? '04' : '03'}
-          </div>
-          <h4 className="tauze-section-title">Valores e Custos</h4>
-        </div>
-
-        <div
-          className={`tauze-input-grid ${formData.tipo === 'produto' ? 'grid-col-3' : 'grid-col-2'}`}
-        >
-          <div className="tauze-field-group">
+      <GrupoRecolhido
+        titulo="Uso e observações"
+        ajuda="Subcategoria, marca, códigos, compra e venda, situação"
+        preenchidos={contarPreenchidos(formData, CAMPOS_MAIS)}
+        {...grupos.grupo('mais')}
+      >
+        <div className="tauze-input-grid grid-col-3">
+          <div className="tauze-field-group animate-slide-up">
             <label className="tauze-label">
-              <DollarSign size={14} />{' '}
-              {formData.tipo === 'servico' ? 'Custo Padrão do Serviço (R$)' : 'Custo Padrão (R$)'}
+              <Tag size={14} /> Subcategoria (Opcional)
             </label>
-            <input
-              className="tauze-input"
-              type="number"
-              step="0.01"
-              placeholder="0.00"
-              value={formData.custo_padrao}
-              onChange={(e) => setFormData({ ...formData, custo_padrao: e.target.value })}
-              min="0"
+            <SearchableSelect
+              value={formData.subcategoria_id}
+              onChange={(val) => setFormData({ ...formData, subcategoria_id: val })}
+              creatable={false}
+              placeholder={
+                formData.categoria_id
+                  ? 'Selecione a subcategoria...'
+                  : 'Selecione uma Categoria primeiro...'
+              }
+              options={filteredSubcategories}
+              disabled={!formData.categoria_id}
             />
-            <span
-              style={{
-                fontSize: '11px',
-                color: 'hsl(var(--text-muted))',
-                marginTop: '4px',
-                display: 'block',
-              }}
-            >
-              {!initialData && parseFloat(formData.estoque_atual || '0') > 0
-                ? 'Obrigatório: o estoque inicial entra no estoque por este valor unitário'
-                : 'Referência de custo quando não há compra via NF registrada'}
-            </span>
           </div>
 
           {formData.tipo === 'produto' && (
-            <div className="tauze-field-group">
+            <div className="tauze-field-group animate-slide-up">
               <label className="tauze-label">
-                <DollarSign size={14} /> Capital Imobilizado (R$)
+                <Tag size={14} /> Marca / Fabricante
               </label>
-              <div className="tauze-input capital-box">
-                {totalValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-              </div>
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Ex: Bunge, Syngenta..."
+                value={formData.marca}
+                onChange={(e) => setFormData({ ...formData, marca: e.target.value })}
+              />
             </div>
+          )}
+
+          {formData.tipo === 'produto' && (
+            <>
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Código interno
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  placeholder="Ex: MED-001"
+                  value={formData.codigo}
+                  onChange={(e) => setFormData({ ...formData, codigo: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Código de Barras
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  placeholder="789..."
+                  value={formData.ean}
+                  onChange={(e) => setFormData({ ...formData, ean: e.target.value })}
+                />
+              </div>
+            </>
           )}
 
           <div className="tauze-field-group">
@@ -1772,29 +1874,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             />
           </div>
         </div>
-      </section>
-
-      {isDefensive && (
-        <div className="defensive-alert">
-          <AlertCircle size={20} style={{ marginTop: '2px', flexShrink: 0 }} />
-          <div>
-            <h4>Alerta de Defensivo Agrícola</h4>
-            <p>
-              Este item é classificado como defensivo. O consumo deste produto na lavoura exigirá o
-              registro do Receituário Agronômico, e seu descarte obedecerá as regras da logística
-              reversa.
-            </p>
-          </div>
-        </div>
-      )}
-
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <div className="tauze-section-badge">
-            PASSO {formData.tipo === 'produto' ? '05' : '04'}
-          </div>
-          <h4 className="tauze-section-title">Regras de ERP (Comportamento do Item)</h4>
-        </div>
         <div className="tauze-input-grid grid-col-3">
           <label className="erp-rule-item">
             <input
@@ -1804,8 +1883,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               onChange={(e) => setFormData({ ...formData, is_purchasable: e.target.checked })}
             />
             <div className="erp-rule-text">
-              <span className="erp-rule-title">Item de Compra</span>
-              <span className="erp-rule-subtitle">Mód. Compras</span>
+              <span className="erp-rule-title">Pode ser comprado</span>
+              <span className="erp-rule-subtitle">Aparece em Compras</span>
             </div>
           </label>
 
@@ -1817,8 +1896,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               onChange={(e) => setFormData({ ...formData, is_sellable: e.target.checked })}
             />
             <div className="erp-rule-text">
-              <span className="erp-rule-title">Item de Venda</span>
-              <span className="erp-rule-subtitle">Mód. Vendas</span>
+              <span className="erp-rule-title">Pode ser vendido</span>
+              <span className="erp-rule-subtitle">Aparece em Vendas</span>
             </div>
           </label>
 
@@ -1833,10 +1912,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               />
               <div className="erp-rule-text">
                 <span className="erp-rule-title">
-                  Estoque Físico
+                  Controla saldo em estoque
                   {hasHistory && <Lock size={12} style={{ color: '#f59e0b' }} />}
                 </span>
-                <span className="erp-rule-subtitle">Gera Kardex</span>
+                <span className="erp-rule-subtitle">Entradas e saídas ficam registradas</span>
                 {hasHistory && (
                   <span className="erp-rule-lock-msg">
                     <Lock size={10} style={{ marginTop: '2px' }} /> Bloqueado. Item já possui
@@ -1857,15 +1936,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             </div>
           )}
         </div>
-      </section>
-
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <div className="tauze-section-badge">
-            PASSO {formData.tipo === 'produto' ? '06' : '05'}
-          </div>
-          <h4 className="tauze-section-title">Informações Adicionais</h4>
-        </div>
         <div className="tauze-input-grid grid-col-1">
           <div className="tauze-field-group">
             <label className="tauze-label">
@@ -1885,7 +1955,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             />
           </div>
         </div>
-      </section>
+      </GrupoRecolhido>
     </SidePanel>
   );
 };

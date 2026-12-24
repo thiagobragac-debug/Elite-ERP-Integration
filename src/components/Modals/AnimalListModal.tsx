@@ -1,3 +1,5 @@
+import { decimal } from '../../utils/format';
+import { quantos } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Beef, Scale } from 'lucide-react';
@@ -5,6 +7,7 @@ import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { EmptyState } from '../Feedback/EmptyState';
+import { numeroDoTexto } from '../../utils/numeroDoTexto';
 
 interface AnimalListModalProps {
   isOpen: boolean;
@@ -41,7 +44,7 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
         query = query.not(
           'status',
           'in',
-          '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")'
+          '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO","A_CHEGAR")'
         );
       }
       const { data } = await query;
@@ -164,7 +167,6 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
@@ -186,13 +188,12 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: 'hsl(var(--text-muted))',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
                 Peso Médio
               </div>
-              <div style={{ fontSize: '20px', fontWeight: 900 }}>{avgWeight.toFixed(1)} kg</div>
+              <div style={{ fontSize: '20px', fontWeight: 900 }}>{decimal(avgWeight, 1)} kg</div>
             </div>
             <div
               style={{
@@ -208,14 +209,13 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: 'hsl(var(--brand))',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
                 Desvio Padrão
               </div>
               <div style={{ fontSize: '20px', fontWeight: 900, color: 'hsl(var(--brand))' }}>
-                ± {stdDev.toFixed(1)} kg
+                ± {decimal(stdDev, 1)} kg
               </div>
             </div>
             <div
@@ -232,14 +232,13 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                   fontSize: '10px',
                   fontWeight: 900,
                   color: '#ef4444',
-                  textTransform: 'uppercase',
                   marginBottom: '8px',
                 }}
               >
                 Outliers
               </div>
               <div style={{ fontSize: '20px', fontWeight: 900, color: '#ef4444' }}>
-                {outliersCount} animais
+                {quantos(outliersCount, 'animal', 'animais')}
               </div>
             </div>
           </div>
@@ -338,12 +337,8 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
                     >
                       <Scale size={12} />
                       {typeof animal.currentWeight === 'number'
-                        ? animal.currentWeight.toFixed(1)
-                        : (
-                            parseFloat(
-                              (animal.currentWeight || '0').toString().replace(/[^\d.-]/g, '')
-                            ) || 0
-                          ).toFixed(1)}{' '}
+                        ? decimal(animal.currentWeight, 1)
+                        : decimal(numeroDoTexto(animal.currentWeight) || 0, 1)}{' '}
                       kg
                     </span>
                   </div>

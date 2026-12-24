@@ -12,8 +12,6 @@
   font-weight: 800;
   color: hsl(var(--brand));
   cursor: pointer;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -178,7 +176,6 @@
   border-bottom: 1px solid hsl(var(--brand) / 0.2);
   border-radius: 8px 8px 0 0;
   margin-bottom: -1px;
-  backdrop-filter: blur(4px);
 }
 .relocate-sticky-summary span {
   font-size: 12px;

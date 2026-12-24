@@ -1,3 +1,4 @@
+import { decimal } from '../../../../utils/format';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -21,6 +22,8 @@ import {
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
+import { AvisosNoAparelho } from '../../../../components/Notifications/AvisosNoAparelho';
+import { useTenant } from '../../../../contexts/TenantContext';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 
 const WhatsAppIcon: React.FC<{ size?: number; style?: React.CSSProperties }> = ({
@@ -88,6 +91,7 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
   setViewMode,
 }) => {
   const { confirm } = useConfirm();
+  const { userProfile } = useTenant();
   const [localSearch, setLocalSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'Pendente' | 'Contatado' | 'Convertido' | 'Arquivado'
@@ -99,7 +103,7 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
     const pending = leadsList.filter((l) => l.status === 'Pendente').length;
     const contacted = leadsList.filter((l) => l.status === 'Contatado').length;
     const converted = leadsList.filter((l) => l.status === 'Convertido').length;
-    const conversionRate = total > 0 ? ((converted / total) * 100).toFixed(1) : '0.0';
+    const conversionRate = total > 0 ? decimal((converted / total) * 100, 1) : '0.0';
     return { total, pending, contacted, converted, conversionRate };
   }, [leadsList]);
 
@@ -294,6 +298,10 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
       exit={{ opacity: 0, y: -10 }}
       style={{ flex: 1, width: '100%' }}
     >
+      <AvisosNoAparelho
+        tenantId={userProfile?.tenant_id}
+        texto="Receba neste aparelho um aviso a cada novo contato pelo site."
+      />
       {/* Cards de Métricas de Leads */}
       <div className="next-gen-kpi-grid">
         <TauzeStatCard
@@ -438,8 +446,6 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
                           fontWeight: 800,
                           fontSize: '13px',
                           color: 'hsl(var(--text-main))',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
                         }}
                       >
                         {status}

@@ -1,3 +1,5 @@
+import { decimal } from '../../../utils/format';
+import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
 import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
@@ -13,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -41,6 +44,7 @@ import {
   type SanitarioSessao,
   type TipoPesagem,
 } from '../../../utils/curral';
+import { erroDaDose, resumoDaDose } from '../../../utils/dose';
 import { hojeBrasilia } from '../../../utils/date';
 
 /** Marcas por animal da "Sessão de curral" (REB-35). */
@@ -410,10 +414,18 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       const soPesagens = r.operacoes.length === 1 && r.operacoes[0].chave === 'PESAGENS';
       if (soPesagens && r.operacoes[0].status === 'fila') {
         toast(
-          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
+          concordar(
+            `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`
+          ),
           { duration: 9000 }
         );
-      } else if (!soPesagens) {
+      } else if (soPesagens) {
+        toast.success(
+          payloads.length === 1
+            ? `Pesagem registrada: ${Number(payloads[0].peso).toLocaleString('pt-BR')} kg.`
+            : `${quantos(payloads.length, 'pesagem registrada', 'pesagens registradas')}.`
+        );
+      } else {
         toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
       }
       onClose();
@@ -467,7 +479,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     if (Object.keys(erros).length > 0) {
       const primeiro = animals.find((a) => erros[a.id]);
       setErrorMsg(
-        `Corrija os pesos destacados (${Object.keys(erros).length} animal(is)). O peso deve estar entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg.`
+        concordar(
+          `Corrija os pesos destacados (${Object.keys(erros).length} animal(is)). O peso deve estar entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg.`
+        )
       );
       if (primeiro) {
         document.getElementById(`qm-peso-${animals.indexOf(primeiro)}`)?.focus();
@@ -533,6 +547,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
   };
 
+  const resumoDose = resumoDaDose(
+    healthData.dose,
+    animals.map((a) => (a as { peso_atual?: number | null }).peso_atual),
+    availableProducts.find((p) => p.id === healthData.produto_id)?.unidade
+  );
+
   const handleHealthSubmit = async () => {
     if (!healthData.titulo) {
       setErrorMsg('Por favor, informe o título/descrição do manejo.');
@@ -552,8 +572,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
     // Sem dose o estoque baixava 1 unidade POR ANIMAL (300 cabeças = 300 frascos).
     // Vale também para o agendado: a confirmação depois usa esta mesma dose (SAN-02).
-    if (!/\d/.test(healthData.dose || '')) {
-      setErrorMsg('Informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).');
+    const erroDose = erroDaDose(
+      healthData.dose,
+      availableProducts.find((p) => p.id === healthData.produto_id)?.unidade
+    );
+    if (erroDose) {
+      setErrorMsg(erroDose);
       return;
     }
 
@@ -617,8 +641,16 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       }
       if (guardados > 0) {
         toast(
-          `📵 Sem conexão: manejo de ${guardados} animal(is) guardado neste aparelho. Será enviado automaticamente quando o sinal voltar (o estoque só baixa no envio).`,
+          concordar(
+            `📵 Sem conexão: manejo de ${guardados} animal(is) guardado neste aparelho. Será enviado automaticamente quando o sinal voltar (o estoque só baixa no envio).`
+          ),
           { duration: 9000 }
+        );
+      } else {
+        toast.success(
+          healthData.status === 'PENDENTE'
+            ? concordar(`Manejo agendado para ${animals.length} animal(is).`)
+            : concordar(`Manejo registrado em ${animals.length} animal(is).`)
         );
       }
 
@@ -637,11 +669,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={handleSubmit}
+      erro={errorMsg}
       title="Manejo Rápido"
       subtitle={
         animals.length === 1
           ? `Registrar evento zootécnico para o animal #${animals[0].brinco}`
-          : `Registrar evento em lote para ${animals.length} animais selecionados`
+          : `Registrar evento em lote para ${quantos(animals.length, 'animal selecionado', 'animais selecionados')}`
       }
       icon={Activity}
       loading={isSubmitting}
@@ -680,6 +713,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
 
       {errorMsg && (
         <div
+          data-erro-do-painel
+          role="alert"
           style={{
             gridColumn: 'span 2',
             display: 'flex',
@@ -765,17 +800,15 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                       <div style={{ fontWeight: 800, fontSize: '13px' }}>#{anim.brinco}</div>
                       {anim.peso_atual ? (
                         <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                          último peso: {Number(anim.peso_atual).toFixed(1)} kg
+                          último peso: {decimal(anim.peso_atual, 1)} kg
                         </div>
                       ) : null}
                     </div>
                     <div>
-                      <input
+                      <CampoNumero
+                        casas={1}
                         id={`qm-peso-${i}`}
                         className="tauze-input"
-                        type="number"
-                        step="0.1"
-                        inputMode="decimal"
                         placeholder="kg"
                         value={pesosPorAnimal[anim.id] ?? ''}
                         disabled={isSubmitting}
@@ -852,11 +885,10 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                 <Scale size={14} /> Peso Atual (kg)
               </label>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <input
+                <CampoNumero
+                  casas={1}
                   className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
+                  placeholder="0,0"
                   value={weightData.peso}
                   onChange={(e) => setWeightData({ ...weightData, peso: e.target.value })}
                   required={animals.length === 1}
@@ -1017,6 +1049,13 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                     produto_id: prod.id,
                     produto: prod.nome,
                     produto_custo_medio: Number(prod.custo_medio || 0),
+                    // o servidor aplica a carência do cadastro; mostrar 0 fazia parecer que não havia (V-15)
+                    carencia_dias: String(
+                      Math.max(
+                        Number(prod.carencia_abate_dias) || 0,
+                        Number(prod.carencia_dias) || 0
+                      )
+                    ),
                   });
                   // SAN-13: sugere o depósito com maior saldo do produto (o usuário pode trocar)
                   if (depositos.length > 1) {
@@ -1042,7 +1081,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               }}
               options={availableProducts.map((p) => ({
                 value: p.id,
-                label: `${p.nome} (${p.unidade || 'UN'}) — R$ ${Number(p.custo_medio || 0).toFixed(2)}/un`,
+                label: `${p.nome} (${p.unidade || 'UN'}) — R$ ${decimal(p.custo_medio || 0, 2)}/un`,
               }))}
               placeholder="Selecione o produto do estoque..."
               disabled={isSubmitting}
@@ -1066,7 +1105,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               <div
                 style={{ fontSize: '10px', color: '#10b981', fontWeight: 700, marginTop: '4px' }}
               >
-                ✅ Custo unitário: R$ {Number(healthData.produto_custo_medio).toFixed(2)}
+                ✅ Custo unitário: R$ {decimal(healthData.produto_custo_medio, 2)}
               </div>
             )}
           </div>
@@ -1078,12 +1117,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             <input
               className="tauze-input"
               type="text"
-              placeholder="Ex: 2 ml"
+              placeholder="Ex.: 5 ml ou 1 ml/50 kg"
               value={healthData.dose}
               onChange={(e) => setHealthData({ ...healthData, dose: e.target.value })}
               disabled={isSubmitting}
             />
-            {animals.length > 1 && healthData.dose && /\d/.test(healthData.dose) && (
+            {resumoDose && (
               <div
                 style={{
                   fontSize: '10px',
@@ -1092,11 +1131,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                   marginTop: '4px',
                 }}
               >
-                {`× ${animals.length} animais: o estoque baixa a dose de cada animal (total ≈ ${(
-                  (parseFloat(
-                    healthData.dose.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0] || '0'
-                  ) || 0) * animals.length
-                ).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} na unidade da dose).`}
+                {resumoDose}
               </div>
             )}
           </div>
@@ -1151,9 +1186,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             <label className="tauze-label">
               <AlertCircle size={14} /> Carência (Dias)
             </label>
-            <input
+            <CampoNumero
+              casas={0}
               className="tauze-input"
-              type="number"
               min="0"
               placeholder="0"
               value={healthData.carencia_dias}

@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import type { ReportHandler } from '../../types/reports';
+import { custoDoApontamento, folhaRateadaNoCusteio } from '../../utils/custoApontamento';
 import { formatDateBR, hojeMaisDiasBrasilia } from '../../utils/date';
 import { rotuloStatusOS, rotuloTipoOS } from '../../utils/manutencaoFrota';
 
@@ -77,6 +78,10 @@ export const rateioFrota: ReportHandler = (tenantId, fazendaId, page = 1, pageSi
           .order('id')
           .range(de, ate)
       );
+      const folhaRateada = await folhaRateadaNoCusteio(tenantId);
+      for (const r of rows) {
+        r.custo = custoDoApontamento(r, folhaRateada);
+      }
       const semDestino = rows.filter((r) => !r.lote_id && !r.pasto_id);
       return {
         linhas: rows.map((r) => ({
@@ -86,11 +91,11 @@ export const rateioFrota: ReportHandler = (tenantId, fazendaId, page = 1, pageSi
           atividade: r.atividade || '---',
           destino: r.lotes?.nome || r.pastos?.nome || 'Sem destino',
           uso: numero(r.uso, 1),
-          custo: moeda(r.custo_total),
+          custo: r.custo === null ? 'sem custo' : moeda(r.custo),
         })),
         stats: [
-          indicador('Custo apontado', moeda(soma(rows, 'custo_total')), 'no período'),
-          indicador('Sem lote nem pasto', moeda(soma(semDestino, 'custo_total')), 'não rateado'),
+          indicador('Custo apontado', moeda(soma(rows, 'custo')), 'máquina e operador'),
+          indicador('Sem lote nem pasto', moeda(soma(semDestino, 'custo')), 'não rateado'),
         ],
       };
     }

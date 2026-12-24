@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -5,6 +6,7 @@ import { BarChart3, Check, Edit3, Plus, Trash2, Truck } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { CampoNumero, CampoMoeda } from '../../../components/Form/CampoNumero';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import {
   ContaPagarCampos,
@@ -156,11 +158,13 @@ export const Freights: React.FC = () => {
         >
           Fretes de animais (compra e venda), do caminhão próprio e de serviço a terceiros.
           <strong style={{ color: 'hsl(var(--text-main))' }}>
-            {' '}
-            Este mês: {resumo.qtd} frete(s) · custo {brl(resumo.custo)}
-            {resumo.receita > 0
-              ? ` · cobrado ${brl(resumo.receita)} · margem ${brl(resumo.margem)}`
-              : ''}
+            {concordar(
+              ` Este mês: ${resumo.qtd} frete(s) · custo ${brl(resumo.custo)}${
+                resumo.receita > 0
+                  ? ` · cobrado ${brl(resumo.receita)} · margem ${brl(resumo.margem)}`
+                  : ''
+              }`
+            )}
           </strong>
         </div>
         <button type="button" className="secondary-btn" onClick={() => setRelatorio(true)}>
@@ -440,6 +444,9 @@ export const FreightForm: React.FC<FormProps> = ({
   const [maquinaId, setMaquinaId] = useState(item?.maquina_id || '');
   const [uso, setUso] = useState(item?.uso ? String(item.uso) : '');
   const [operador, setOperador] = useState(item?.operador || '');
+  const [horasMotorista, setHorasMotorista] = useState(
+    item?.horas_operador ? String(item.horas_operador) : ''
+  );
   const [transpId, setTranspId] = useState(item?.transportadora_id || '');
   const [valorTerc, setValorTerc] = useState(
     item && Number(item.valor_terceiro) > 0 ? String(item.valor_terceiro) : ''
@@ -556,6 +563,8 @@ export const FreightForm: React.FC<FormProps> = ({
       maquina_id: maquinaId || null,
       uso: maquinaId ? u : null,
       operador: operador || null,
+      horas_operador:
+        maquinaId && emKm && operador && horasMotorista ? Number(horasMotorista) : null,
       transportadora_id: transpId || null,
       valor_terceiro: terc,
       vencimento_pagar: geraTitulo && !contaPagar.aVista ? contaPagar.vencimento : null,
@@ -698,9 +707,9 @@ export const FreightForm: React.FC<FormProps> = ({
             <>
               <div className="tauze-field-group">
                 <label className="tauze-label">Cabeças (opcional)</label>
-                <input
+                <CampoNumero
+                  casas={0}
                   className="tauze-input"
-                  type="number"
                   min="1"
                   value={cabecas}
                   onChange={(e) => setCabecas(e.target.value)}
@@ -708,9 +717,8 @@ export const FreightForm: React.FC<FormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label">Peso da carga, kg (opcional)</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
                   value={peso}
                   onChange={(e) => setPeso(e.target.value)}
@@ -750,11 +758,9 @@ export const FreightForm: React.FC<FormProps> = ({
             <>
               <div className="tauze-field-group">
                 <label className="tauze-label">Uso ({emKm ? 'km' : 'h'})</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.5"
                   value={uso}
                   onChange={(e) => setUso(e.target.value)}
                   placeholder={emKm ? 'Ex.: 180' : 'Ex.: 6'}
@@ -773,6 +779,21 @@ export const FreightForm: React.FC<FormProps> = ({
                   placeholder="Selecione ou digite..."
                 />
               </div>
+              {emKm && operador && (
+                <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                  <label className="tauze-label" htmlFor="frete-horas-motorista">
+                    Horas do motorista na viagem (opcional)
+                  </label>
+                  <CampoNumero
+                    id="frete-horas-motorista"
+                    casas={1}
+                    min="0"
+                    placeholder="Em branco, entra só o custo do caminhão"
+                    value={horasMotorista}
+                    onChange={(e) => setHorasMotorista(e.target.value)}
+                  />
+                </div>
+              )}
               <div
                 className="tauze-field-hint"
                 style={{ gridColumn: '1 / -1', fontSize: '12px', color: 'hsl(var(--text-muted))' }}
@@ -814,11 +835,9 @@ export const FreightForm: React.FC<FormProps> = ({
             {base === 'VIAGEM' ? (
               <div className="tauze-field-group">
                 <label className="tauze-label">Valor do frete (R$)</label>
-                <input
+                <CampoMoeda
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.01"
                   value={valorTerc}
                   onChange={(e) => setValorTerc(e.target.value)}
                 />
@@ -828,11 +847,12 @@ export const FreightForm: React.FC<FormProps> = ({
                 <label className="tauze-label">
                   Valor por {base === 'KM' ? 'km' : base === 'CABECA' ? 'cabeça' : 'arroba'} (R$)
                 </label>
-                <input
+                <CampoNumero
+                  casas={4}
+                  casasMinimas={2}
+                  milharComPonto
                   className="tauze-input"
-                  type="number"
                   min="0"
-                  step="0.01"
                   value={unitario}
                   onChange={(e) => setUnitario(e.target.value)}
                 />
@@ -841,9 +861,8 @@ export const FreightForm: React.FC<FormProps> = ({
             {base === 'KM' && (
               <div className="tauze-field-group">
                 <label className="tauze-label">Km rodados</label>
-                <input
+                <CampoNumero
                   className="tauze-input"
-                  type="number"
                   min="0"
                   value={km}
                   onChange={(e) => setKm(e.target.value)}
@@ -923,11 +942,9 @@ export const FreightForm: React.FC<FormProps> = ({
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">Valor cobrado (R$)</label>
-              <input
+              <CampoMoeda
                 className="tauze-input"
-                type="number"
                 min="0"
-                step="0.01"
                 value={valorCobr}
                 onChange={(e) => setValorCobr(e.target.value)}
               />

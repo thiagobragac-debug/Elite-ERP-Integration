@@ -1,3 +1,5 @@
+import { decimal } from '../../../utils/format';
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo } from 'react';
 import { Fuel, TrendingDown, TrendingUp } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -44,7 +46,7 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
       header: 'Ativo / Equipamento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
           </span>
           <span
@@ -61,7 +63,7 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
       header: 'Consumo Total',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center', fontWeight: 600 }}>
-          {item.litrosTotais.toFixed(1)} L
+          {decimal(item.litrosTotais, 1)} L
         </div>
       ),
       align: 'center' as const,
@@ -129,7 +131,9 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
         const status: StatusConsumo = an?.status ?? 'SEM_BASE';
         const dica =
           an && an.media !== null
-            ? `${descreverConsumo(an.media, an.referencia, an.desvio, an.unidade)} · ${an.trechos.length} trecho(s) de tanque cheio a tanque cheio`
+            ? concordar(
+                `${descreverConsumo(an.media, an.referencia, an.desvio, an.unidade)} · ${an.trechos.length} trecho(s) de tanque cheio a tanque cheio`
+              )
             : 'Sem trecho de tanque cheio a tanque cheio com leitura do medidor.';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>

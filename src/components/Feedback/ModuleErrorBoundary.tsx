@@ -5,6 +5,7 @@
 
 import { Component, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
+import { ehErroDeCarregamento } from '../../lib/erroDeCarregamento';
 
 interface Props {
   children: ReactNode;
@@ -50,6 +51,10 @@ export class ModuleErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = () => {
+    if (ehErroDeCarregamento(this.state.error)) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
 
@@ -63,6 +68,8 @@ export class ModuleErrorBoundary extends Component<Props, State> {
       if (this.props.fallback) {
         return this.props.fallback;
       }
+
+      const naoBaixou = ehErroDeCarregamento(this.state.error);
 
       // Default error UI
       return (
@@ -106,7 +113,9 @@ export class ModuleErrorBoundary extends Component<Props, State> {
               fontWeight: 700,
             }}
           >
-            Erro no módulo {this.props.moduleName}
+            {naoBaixou
+              ? `Não foi possível abrir ${this.props.moduleName}`
+              : `Erro no módulo ${this.props.moduleName}`}
           </h2>
 
           {/* Description */}
@@ -118,8 +127,9 @@ export class ModuleErrorBoundary extends Component<Props, State> {
               maxWidth: '500px',
             }}
           >
-            Algo deu errado ao carregar este módulo. Você pode tentar recarregar ou voltar para o
-            painel principal.
+            {naoBaixou
+              ? 'A tela não foi baixada. A internet pode ter caído ou saiu uma versão nova do sistema. Recarregue a página para continuar.'
+              : 'Algo deu errado ao carregar este módulo. Você pode tentar recarregar ou voltar para o painel principal.'}
           </p>
 
           {/* Error details (development only) */}
@@ -217,7 +227,7 @@ export class ModuleErrorBoundary extends Component<Props, State> {
               }}
             >
               <RefreshCw size={16} />
-              Tentar Novamente
+              {naoBaixou ? 'Recarregar página' : 'Tentar Novamente'}
             </button>
 
             <button

@@ -1,3 +1,6 @@
+import { decimal, quantia } from '../../utils/format';
+import { lerComSinal } from '../../lib/conexao';
+import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
@@ -260,7 +263,7 @@ function PastureSearch({
                     </div>
                     {item.area && (
                       <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                        {item.area} ha
+                        {quantia(item.area)} ha
                       </div>
                     )}
                   </div>
@@ -275,7 +278,7 @@ function PastureSearch({
                       marginLeft: '8px',
                     }}
                   >
-                    cap. {capacidadeTotalUA(item.area, item.capacidade_ua).toFixed(1)} UA
+                    cap. {decimal(capacidadeTotalUA(item.area, item.capacidade_ua), 1)} UA
                   </span>
                 )}
               </div>
@@ -293,7 +296,7 @@ const hojeIso = () => hojeBrasilia();
 // ─── PressureMeter ────────────────────────────────────────────────────────────
 function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }) {
   const total = cap.current + adding;
-  const uaHa = cap.area > 0 ? (total / cap.area).toFixed(2) : '—';
+  const uaHa = cap.area > 0 ? decimal(total / cap.area, 2) : '—';
   // pct NÃO é limitado a 100: é ele que decide "Superlotação" e o alerta vermelho.
   // Só a largura das barras é limitada.
   const pct = cap.max > 0 ? (total / cap.max) * 100 : 0;
@@ -343,8 +346,6 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
             fontSize: '11px',
             fontWeight: 700,
             color: 'hsl(var(--text-muted))',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
@@ -393,10 +394,10 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
         <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-          {total.toFixed(1)} UA total / {cap.area} ha
+          {decimal(total, 1)} UA total / {quantia(cap.area)} ha
         </span>
         <span style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
-          Capacidade: {cap.max.toFixed(1)} UA
+          Capacidade: {decimal(cap.max, 1)} UA
         </span>
       </div>
       {pct > 100 && (
@@ -537,22 +538,21 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     setSelectedAnimals([]);
     try {
       // ATIVO + QUARENTENA, sem excluídos, paginado (o PostgREST corta em 1.000 linhas).
-      // sem rede, vai direto à cópia do aparelho (o cliente repetiria a chamada por ~15 s)
-      if (navigator.onLine === false) {
-        throw new Error('sem rede');
-      }
-      const data = await fetchAllRows<any>(
-        (from, to) =>
-          supabase
-            .from('animais')
-            .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
-            .eq('tenant_id', activeTenantId)
-            .eq('pasto_id', pastureId)
-            .in('status', STATUS_OCUPA_PASTO as unknown as string[])
-            .is('deleted_at', null)
-            .order('brinco', { ascending: true })
-            .order('id', { ascending: true })
-            .range(from, to) as any
+      // sem sinal, vai direto à cópia do aparelho
+      const data = await lerComSinal(() =>
+        fetchAllRows<any>(
+          (from, to) =>
+            supabase
+              .from('animais')
+              .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
+              .eq('tenant_id', activeTenantId)
+              .eq('pasto_id', pastureId)
+              .in('status', STATUS_OCUPA_PASTO as unknown as string[])
+              .is('deleted_at', null)
+              .order('brinco', { ascending: true })
+              .order('id', { ascending: true })
+              .range(from, to) as any
+        )
       );
       void cacheSet(chaveListaCampo('animais_do_pasto', activeTenantId, pastureId), data);
       setAnimals(data);
@@ -642,7 +642,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       if (carencia.ativa) {
         setDestBloqueio('carencia');
         setDestBloqueioMsg(
-          `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`
+          concordar(
+            `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`
+          )
         );
         return;
       }
@@ -820,7 +822,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
     // Exibe modal de revisão via useConfirm
     const afterUa = (destCap?.current || 0) + selectedUaTotal;
-    const afterUaHa = destCap && destCap.area > 0 ? (afterUa / destCap.area).toFixed(2) : null;
+    const afterUaHa = destCap && destCap.area > 0 ? decimal(afterUa / destCap.area, 2) : null;
     const afterPct = destCap?.max ? Math.round((afterUa / destCap.max) * 100) : null;
 
     const pressaoStr = afterUaHa
@@ -829,7 +831,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
     const ok = await confirm({
       title: 'Confirmar Remanejamento',
-      description: `${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'} (${selectedUaTotal.toFixed(1)} UA) ${selectedAnimals.length === 1 ? 'será transferido' : 'serão transferidos'} de "${sourceName}" para "${targetName}".\nMotivo: ${motivo}\nData: ${new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')}${pressaoStr}`,
+      description: `${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'} (${decimal(selectedUaTotal, 1)} UA) ${selectedAnimals.length === 1 ? 'será transferido' : 'serão transferidos'} de "${sourceName}" para "${targetName}".\nMotivo: ${motivo}\nData: ${new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')}${pressaoStr}`,
       confirmText: `Transferir ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'}`,
       cancelText: 'Voltar e revisar',
       variant: afterPct && afterPct > 100 ? 'warning' : 'primary',
@@ -861,7 +863,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       await guardarNoAparelho('mover_pasto_animais', {
         tenantId: activeTenantId,
         chave: payload.chave,
-        label: `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`,
+        label: concordar(
+          `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`
+        ),
         payload,
         sentOnce: true,
         motivo: motivoErro,
@@ -1246,7 +1250,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                   }}
                 >
                   {selectedAnimals.length}/{filteredAnimals.length} cab. (
-                  {selectedUaTotal.toFixed(1)} UA)
+                  {decimal(selectedUaTotal, 1)} UA)
                 </span>
               )}
             </label>
@@ -1269,8 +1273,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 style={{ opacity: filteredAnimals.length === 0 ? 0.35 : 1 }}
               >
                 {selectedAnimals.length === filteredAnimals.length && filteredAnimals.length > 0
-                  ? 'DESMARCAR TODOS'
-                  : 'MARCAR TODOS'}
+                  ? 'Desmarcar todos'
+                  : 'Marcar todos'}
               </button>
             </div>
           </div>
@@ -1498,7 +1502,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                     <div className="p-stats-row">
                       {animal.peso_atual && (
                         <span>
-                          <Weight size={12} /> {animal.peso_atual}kg
+                          <Weight size={12} /> {quantia(animal.peso_atual)}kg
                         </span>
                       )}
                       {animal.data_nascimento && (
@@ -1518,7 +1522,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       <style>{`
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
         .tauze-selection-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-        .text-btn-sm { background: none; border: none; font-size: 10px; font-weight: 800; color: hsl(var(--brand)); cursor: pointer; letter-spacing: 0.05em; text-transform: uppercase; display: inline-flex; align-items: center; }
+        .text-btn-sm { background: none; border: none; font-size: 10px; font-weight: 800; color: hsl(var(--brand)); cursor: pointer;display: inline-flex; align-items: center; }
         .tauze-animal-picker { max-height: 400px; overflow-y: auto; background: hsl(var(--bg-main)); border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; }
         .picker-list-adv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
         .picker-list-item { display: flex; align-items: center; padding: 10px 14px; background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 12px; cursor: pointer; transition: all 0.15s; }

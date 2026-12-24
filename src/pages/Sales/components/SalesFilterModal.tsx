@@ -144,14 +144,14 @@ export const SalesFilterModal: React.FC<SalesFilterModalProps> = ({
 
         <div className="tauze-sidebar-footer">
           <button className="glass-btn secondary" style={{ flex: 1 }} onClick={handleClear}>
-            LIMPAR
+            Limpar
           </button>
           <button
             className="primary-btn"
             style={{ flex: 1, background: '#10a34a' }}
             onClick={onClose}
           >
-            FECHAR
+            Fechar
           </button>
         </div>
       </motion.div>

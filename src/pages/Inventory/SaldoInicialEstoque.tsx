@@ -1,3 +1,4 @@
+import { concordar } from '../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -22,6 +23,7 @@ import {
   type ProdutoConhecido,
 } from '../../lib/saldoInicialEstoque';
 import { confirmar as perguntarSimNao } from '../../lib/dialogos';
+import { lerTudo } from '../../utils/supabasePaging';
 
 const celula: React.CSSProperties = { padding: '4px 6px', verticalAlign: 'top' };
 
@@ -47,13 +49,15 @@ export const SaldoInicialEstoque: React.FC = () => {
     enabled: !!activeTenantId && !!activeFarmId && canCreate,
     queryFn: async () => {
       const [prod, dep, ini] = await Promise.all([
-        supabase
-          .from('produtos')
-          .select('id, nome, unidade, controla_lote, is_storable, tipo')
-          .eq('tenant_id', activeTenantId as string)
-          .is('deleted_at', null)
-          .order('nome')
-          .limit(5000),
+        lerTudo<any>(
+          supabase
+            .from('produtos')
+            .select('id, nome, unidade, controla_lote, is_storable, tipo')
+            .eq('tenant_id', activeTenantId as string)
+            .is('deleted_at', null)
+            .order('nome')
+            .order('id')
+        ),
         supabase
           .from('depositos')
           .select('id, nome')
@@ -62,13 +66,15 @@ export const SaldoInicialEstoque: React.FC = () => {
           .is('deleted_at', null)
           .eq('status', 'ativo')
           .order('nome'),
-        supabase
-          .from('movimentacoes_estoque')
-          .select('produto_id, deposito_id, lote')
-          .eq('tenant_id', activeTenantId as string)
-          .eq('tipo', 'ENTRADA')
-          .eq('motivo', 'ESTOQUE_INICIAL')
-          .limit(5000),
+        lerTudo<any>(
+          supabase
+            .from('movimentacoes_estoque')
+            .select('produto_id, deposito_id, lote')
+            .eq('tenant_id', activeTenantId as string)
+            .eq('tipo', 'ENTRADA')
+            .eq('motivo', 'ESTOQUE_INICIAL')
+            .order('id')
+        ),
       ]);
       for (const r of [prod, dep, ini]) {
         if (r.error) {
@@ -115,11 +121,11 @@ export const SaldoInicialEstoque: React.FC = () => {
   } else if (!canCreate) {
     recado = 'Escolha uma fazenda no topo da tela para lançar o saldo inicial.';
   }
-  let resumo = `${preenchidas} linha(s) prontas para lançar.`;
+  let resumo = concordar(`${preenchidas} linha(s) pronta(s) para lançar.`);
   if (preenchidas === 0) {
     resumo = 'Nenhuma linha preenchida.';
   } else if (comErro > 0) {
-    resumo = `${comErro} de ${preenchidas} linha(s) precisam de ajuste.`;
+    resumo = concordar(`${comErro} de ${preenchidas} linha(s) precisam de ajuste.`);
   }
   const gravar = useMutation({
     mutationFn: () =>
@@ -131,8 +137,10 @@ export const SaldoInicialEstoque: React.FC = () => {
     onSuccess: (r) => {
       toast.success(
         r.criados > 0
-          ? `Saldo lançado em ${r.lancadas} linha(s); ${r.criados} produto(s) novo(s) cadastrado(s).`
-          : `Saldo lançado em ${r.lancadas} linha(s).`
+          ? concordar(
+              `Saldo lançado em ${r.lancadas} linha(s); ${r.criados} produto(s) novo(s) cadastrado(s).`
+            )
+          : concordar(`Saldo lançado em ${r.lancadas} linha(s).`)
       );
       setLinhas([linhaVazia(), linhaVazia()]);
       qc.invalidateQueries({ queryKey: ['saldo_inicial_base'] });
@@ -167,7 +175,7 @@ export const SaldoInicialEstoque: React.FC = () => {
     }
     setColado('');
     setMostrarColar(false);
-    toast.success(`${lidas.length} linha(s) trazida(s). Confira antes de lançar.`);
+    toast.success(concordar(`${lidas.length} linha(s) trazida(s). Confira antes de lançar.`));
   };
 
   const lerArquivo = async (f?: File | null) => {
@@ -224,7 +232,7 @@ export const SaldoInicialEstoque: React.FC = () => {
           Esta fazenda ainda não tem depósito.{' '}
           <button
             type="button"
-            className="tauze-btn tauze-btn-secondary"
+            className="glass-btn secondary"
             onClick={() => navigate('/estoque/deposito')}
           >
             Cadastrar depósito
@@ -246,19 +254,19 @@ export const SaldoInicialEstoque: React.FC = () => {
             </label>
             <button
               type="button"
-              className="tauze-btn tauze-btn-secondary"
+              className="glass-btn secondary"
               onClick={() => setMostrarColar((v) => !v)}
             >
               <ClipboardPaste size={14} /> Colar da planilha
             </button>
             <button
               type="button"
-              className="tauze-btn tauze-btn-secondary"
+              className="glass-btn secondary"
               onClick={() => arquivoRef.current?.click()}
             >
               <Upload size={14} /> Importar arquivo CSV
             </button>
-            <button type="button" className="tauze-btn tauze-btn-secondary" onClick={baixarModelo}>
+            <button type="button" className="glass-btn secondary" onClick={baixarModelo}>
               <Download size={14} /> Baixar modelo
             </button>
             <input
@@ -285,7 +293,7 @@ export const SaldoInicialEstoque: React.FC = () => {
               />
               <button
                 type="button"
-                className="tauze-btn tauze-btn-primary"
+                className="primary-btn"
                 disabled={!colado.trim()}
                 onClick={() => importarTexto(colado)}
               >
@@ -430,7 +438,7 @@ export const SaldoInicialEstoque: React.FC = () => {
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
             <button
               type="button"
-              className="tauze-btn tauze-btn-secondary"
+              className="glass-btn secondary"
               onClick={() => setLinhas((ls) => [...ls, linhaVazia()])}
             >
               <Plus size={14} /> Adicionar linha
@@ -438,7 +446,7 @@ export const SaldoInicialEstoque: React.FC = () => {
             <span style={{ flex: 1, fontSize: 12, color: 'hsl(var(--text-muted))' }}>{resumo}</span>
             <button
               type="button"
-              className="tauze-btn tauze-btn-primary"
+              className="primary-btn"
               disabled={gravar.isPending || preenchidas === 0 || comErro > 0}
               onClick={confirmar}
             >

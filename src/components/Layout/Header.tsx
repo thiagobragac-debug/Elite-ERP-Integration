@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, HelpCircle, LogOut, Sun, Moon, User, Maximize2, Menu } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { confirmarSaida } from '../../lib/sairDaConta';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useTenantProfile } from '../../contexts/TenantContext';
 import { getRoleLabel } from '../../types/tenant';
@@ -39,6 +40,13 @@ export const Header: React.FC<HeaderProps> = ({
 
   const [ajudaAberta, setAjudaAberta] = React.useState(false);
   const handleOpenSupport = () => setAjudaAberta(true);
+
+  // no celular a Ajuda abre pela gaveta do menu
+  React.useEffect(() => {
+    const abrir = () => setAjudaAberta(true);
+    window.addEventListener('abrir-ajuda', abrir);
+    return () => window.removeEventListener('abrir-ajuda', abrir);
+  }, []);
 
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -110,7 +118,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         <NotificationCenter />
 
-        <button className="action-btn" onClick={handleOpenSupport} title="Ajuda & Suporte">
+        <button className="action-btn" onClick={handleOpenSupport} title="Ajuda e suporte">
           <HelpCircle size={20} />
         </button>
 
@@ -164,7 +172,11 @@ export const Header: React.FC<HeaderProps> = ({
               className="dropdown-item logout"
               onClick={() => {
                 setIsDropdownOpen(false);
-                logout();
+                void confirmarSaida().then((sair) => {
+                  if (sair) {
+                    void logout();
+                  }
+                });
               }}
             >
               <LogOut size={16} />

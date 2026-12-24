@@ -1,3 +1,4 @@
+import { concordar } from '../../../../lib/concordar';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, Monitor, ShieldAlert, Terminal, Pause, Play, ShieldCheck } from 'lucide-react';
@@ -139,9 +140,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
                 className={securitySettings.maintenance_mode ? 'animate-pulse text-white' : ''}
               />
               <span>
-                {securitySettings.maintenance_mode
-                  ? 'DESATIVAR MANUTENÇÃO (ATIVO)'
-                  : 'MODO DE MANUTENÇÃO'}
+                {securitySettings.maintenance_mode ? 'Desativar manutenção' : 'Modo de manutenção'}
               </span>
             </button>
             {anomalies.length > 0 ? (
@@ -150,7 +149,9 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
                 style={{ background: '#fef2f2', color: '#ef4444' }}
               >
                 <div className="pulsing-dot red" />
-                <span>{anomalies.length} Ameaça(s) detectada(s) nas últimas 24h</span>
+                <span>
+                  {concordar(`${anomalies.length} Ameaça(s) detectada(s) nas últimas 24h`)}
+                </span>
               </div>
             ) : (
               <div
@@ -232,7 +233,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
                 className="terminal-ctrl-btn clear-btn"
                 title="Limpar Console"
               >
-                LIMPAR
+                Limpar
               </button>
             </div>
           </div>

@@ -1,3 +1,5 @@
+import { decimal, quantia } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
 /**
  * AssignToPastoForm.tsx
@@ -348,7 +350,7 @@ function DestSearchPasto({
                           gap: '8px',
                         }}
                       >
-                        {item.area && <span>{item.area} ha</span>}
+                        {item.area && <span>{quantia(item.area)} ha</span>}
                         {item._cabecas > 0 && <span>{item._cabecas} cab.</span>}
                       </div>
                     </div>
@@ -367,7 +369,7 @@ function DestSearchPasto({
                           fontWeight: 600,
                         }}
                       >
-                        {item._currentUa.toFixed(1)}/{item._maxUa.toFixed(1)} UA
+                        {decimal(item._currentUa, 1)}/{decimal(item._maxUa, 1)} UA
                       </span>
                     )}
                   </div>
@@ -444,8 +446,6 @@ function CapacityBarUa({
             fontSize: '11px',
             fontWeight: 700,
             color: 'hsl(var(--text-muted))',
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
             display: 'flex',
             alignItems: 'center',
             gap: '4px',
@@ -454,7 +454,7 @@ function CapacityBarUa({
           <Activity size={11} /> Pressão pós-associação
         </span>
         <span style={{ fontSize: '11px', fontWeight: 800, color }}>
-          {(current + adding).toFixed(1)} / {max.toFixed(1)} UA &mdash; {label}
+          {decimal(current + adding, 1)} / {decimal(max, 1)} UA &mdash; {label}
         </span>
       </div>
       <div
@@ -688,7 +688,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
     if (carencia.ativa) {
       setDestBloqueio('carencia');
       setDestBloqueioMsg(
-        `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação.`
+        concordar(
+          `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação.`
+        )
       );
       return;
     }
@@ -833,7 +835,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       await guardarNoAparelho('mover_pasto_animais', {
         tenantId: activeTenantId,
         chave: payload.chave,
-        label: `Animais para o pasto ${selectedPasto?.nome ?? ''} · ${selectedIds.length} animal(is)`,
+        label: concordar(
+          `Animais para o pasto ${selectedPasto?.nome ?? ''} · ${selectedIds.length} animal(is)`
+        ),
         payload,
         sentOnce: true,
         motivo: motivoErro,
@@ -1184,7 +1188,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                     }}
                   >
                     {selectedIds.length}/{filteredAnimals.length} cab.
-                    {selectedIds.length > 0 ? ` (${selectedAddingUa.toFixed(1)} UA)` : ''}
+                    {selectedIds.length > 0 ? ` (${decimal(selectedAddingUa, 1)} UA)` : ''}
                   </span>
                 )}
               </label>
@@ -1195,7 +1199,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   onClick={() => setShowFilters((s) => !s)}
                   disabled={animals.length === 0}
                 >
-                  <Filter size={11} /> FILTROS
+                  <Filter size={11} /> Filtros
                   {filterSexo || filterCategoria || searchTerm ? ' \u25cf' : ''}
                 </button>
                 <button
@@ -1205,8 +1209,8 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   disabled={filteredAnimals.length === 0}
                 >
                   {selectedIds.length === filteredAnimals.length && filteredAnimals.length > 0
-                    ? 'DESMARCAR TODOS'
-                    : 'MARCAR TODOS'}
+                    ? 'Desmarcar todos'
+                    : 'Marcar todos'}
                 </button>
               </div>
             </div>
@@ -1287,7 +1291,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   <span>
                     {selectedIds.length}{' '}
                     {selectedIds.length === 1 ? 'animal selecionado' : 'animais selecionados'} ·{' '}
-                    {selectedAddingUa.toFixed(1)} UA
+                    {decimal(selectedAddingUa, 1)} UA
                   </span>
                   <button type="button" onClick={() => setSelectedIds([])}>
                     Limpar seleção
@@ -1368,7 +1372,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                         <div className="p-stats-row">
                           {animal.peso_atual && (
                             <span>
-                              <Weight size={11} /> {animal.peso_atual}kg
+                              <Weight size={11} /> {quantia(animal.peso_atual)}kg
                             </span>
                           )}
                           {animal.data_nascimento && (
@@ -1377,7 +1381,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                             </span>
                           )}
                           <span style={{ color: 'hsl(var(--brand))', fontWeight: 800 }}>
-                            {ua.toFixed(2)} UA
+                            {decimal(ua, 2)} UA
                           </span>
                         </div>
                       </div>

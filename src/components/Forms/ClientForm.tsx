@@ -27,6 +27,7 @@ import { supabase } from '../../lib/supabase';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { FormSection } from './UI/FormSection';
+import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface ClientFormProps {
   isOpen: boolean;
@@ -833,10 +834,9 @@ export const ClientForm: React.FC<ClientFormProps> = ({
             <label>
               <CreditCard size={14} /> Limite de crédito (R$)
             </label>
-            <input
-              type="number"
+            <CampoMoeda
+              className=""
               min="0"
-              step="0.01"
               placeholder="Vazio = sem limite"
               value={formData.limite_credito}
               onChange={(e) => setFormData({ ...formData, limite_credito: e.target.value })}
@@ -870,11 +870,11 @@ export const ClientForm: React.FC<ClientFormProps> = ({
 
           <div className="form-group full-width" style={{ marginBottom: 0 }}>
             <label>Prazo padrão de pagamento (dias)</label>
-            <input
-              type="number"
+            <CampoNumero
+              casas={0}
+              className=""
               min="0"
               max="365"
-              step="1"
               placeholder="Vazio = sem prazo padrão"
               value={formData.prazo_pagamento_dias}
               onChange={(e) => setFormData({ ...formData, prazo_pagamento_dias: e.target.value })}

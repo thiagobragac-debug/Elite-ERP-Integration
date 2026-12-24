@@ -1,7 +1,7 @@
 /** Traduz as mensagens técnicas do razão de estoque para algo que o usuário entenda. */
 export function traduzErroEstoque(mensagem?: string): string {
   const m = mensagem || 'Erro desconhecido';
-  const regraNova = /(?:AUTORECEBIMENTO|ENTRADA_ACIMA_DO_LIMITE): (.*)$/s.exec(m);
+  const regraNova = /(?:AUTORECEBIMENTO|ENTRADA_ACIMA_DO_LIMITE|ENTRADA_PAGA): (.*)$/s.exec(m);
   if (regraNova) {
     return regraNova[1].trim();
   }
@@ -10,7 +10,13 @@ export function traduzErroEstoque(mensagem?: string): string {
       m
     );
   if (saldo) {
-    const limpa = (v: string) => v.replace(/[.,]+$/, '');
+    // O banco devolve numeric cru ("2198.0000000000000000"); a tela mostra 2.198.
+    const limpa = (v: string) => {
+      const n = Number(v.replace(/[.,]+$/, ''));
+      return Number.isFinite(n)
+        ? n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+        : v.replace(/[.,]+$/, '');
+    };
     return `estoque insuficiente neste depósito (saldo ${limpa(saldo[1])}, solicitado ${limpa(saldo[2])}).`;
   }
   if (m.includes('NEGATIVE_STOCK_PREVENTION')) {
@@ -87,7 +93,7 @@ export function traduzErroEstoque(mensagem?: string): string {
   }
   const periodo = /(?:PERIOD_CLOSED|AUTO_LOCKED): (.*?\.)(?: Reabra|$)/s.exec(m);
   if (periodo) {
-    return `${periodo[1].trim()} Reabra o período em Administração para lançar ou alterar.`;
+    return `${periodo[1].trim()} Para lançar ou alterar, é preciso reabrir o período em Administração (no campo, peça ao escritório).`;
   }
   if (m.includes('ux_produtos_nome_tenant')) {
     return 'já existe um item com esse nome.';
@@ -107,8 +113,14 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (m.includes('TRANSFERENCIA_COM_RECEBIMENTO')) {
     return 'transferência entre fazendas segue em trânsito: o destino precisa conferir e receber.';
   }
+  if (m.includes('TRANSFERENCIA_EM_TRANSITO')) {
+    return 'a carga ainda está em trânsito. Abra a aba Transferências e use Cancelar: o estoque volta à origem.';
+  }
+  if (m.includes('TRANSFERENCIA_JA_DEVOLVIDA')) {
+    return 'esta transferência já foi desfeita e o estoque já voltou à origem.';
+  }
   if (m.includes('TRANSFERENCIA_JA_FECHADA')) {
-    return 'esta transferência já foi recebida ou cancelada.';
+    return 'esta transferência já foi recebida, cancelada ou estornada.';
   }
   if (m.includes('QUANTIDADE_RECEBIDA_INVALIDA')) {
     return 'a quantidade recebida não pode ser maior que a enviada.';

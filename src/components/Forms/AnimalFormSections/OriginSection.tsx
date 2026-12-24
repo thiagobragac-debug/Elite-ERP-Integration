@@ -1,6 +1,10 @@
 import React from 'react';
 import { Users, Home, ShoppingCart, Gift, FileText, DollarSign } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
+import { CampoValorImplantacao } from '../CampoValorImplantacao';
+import { numeroBr } from '../../../utils/numeroDigitado';
+import { valorPorCabeca, type UnidadeValor } from '../../../utils/valorImplantacao';
+import { CampoMoeda } from '../../Form/CampoNumero';
 
 interface OriginSectionProps {
   formData: any;
@@ -11,7 +15,7 @@ interface OriginSectionProps {
   buscarGenitor?: (
     brinco: string,
     sexo: 'M' | 'F'
-  ) => Promise<{ id: string; brinco: string } | null>;
+  ) => Promise<{ id: string; brinco: string } | { ambiguo: number } | null>;
 }
 
 export const OriginSection: React.FC<OriginSectionProps> = ({
@@ -23,6 +27,16 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
 }) => {
   const [avisoMae, setAvisoMae] = React.useState('');
   const [avisoPai, setAvisoPai] = React.useState('');
+  // V-11: animal nascido aqui antes do sistema também precisa de valor de origem
+  const [unidade, setUnidade] = React.useState<UnidadeValor>('CAB');
+  const [precoArroba, setPrecoArroba] = React.useState<number | null>(null);
+  const pesoInicial = numeroBr(formData.peso_inicial) || 0;
+  const mudarValor = (preco: number | null, u: UnidadeValor) => {
+    setUnidade(u);
+    setPrecoArroba(u === 'ARROBA' ? preco : null);
+    const valor = valorPorCabeca(preco, u, pesoInicial);
+    setFormData({ ...formData, valor_compra: valor === null ? '' : String(valor) });
+  };
   const vincular = async (campo: 'mae' | 'pai') => {
     const brinco = String(formData[`${campo}_brinco`] || '').trim();
     const setAviso = campo === 'mae' ? setAvisoMae : setAvisoPai;
@@ -31,14 +45,28 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       setAviso('');
       return;
     }
-    const achado = await buscarGenitor(brinco, campo === 'mae' ? 'F' : 'M');
+    const resposta = await buscarGenitor(brinco, campo === 'mae' ? 'F' : 'M');
+    const repetido = resposta && 'ambiguo' in resposta ? resposta.ambiguo : 0;
+    const achado = resposta && 'id' in resposta ? resposta : null;
     setFormData((f: any) => ({ ...f, [`${campo}_id`]: achado?.id ?? '' }));
     setAviso(
       achado
         ? `Vinculado ao cadastro (#${achado.brinco}).`
-        : `Nenhum ${campo === 'mae' ? 'fêmea' : 'macho'} com este brinco no cadastro: fica só como texto.`
+        : repetido
+          ? `Há ${repetido} animais com este brinco: fica só como texto. Corrija o brinco repetido para vincular.`
+          : `${campo === 'mae' ? 'Nenhuma fêmea' : 'Nenhum macho'} com este brinco no cadastro: fica só como texto.`
     );
   };
+  // Preço por @ digitado antes do peso (ou peso corrigido depois): refaz a conta, senão o valor se perdia
+  React.useEffect(() => {
+    if (unidade !== 'ARROBA' || precoArroba === null) {
+      return;
+    }
+    const valor = valorPorCabeca(precoArroba, 'ARROBA', pesoInicial);
+    setFormData((f: any) => ({ ...f, valor_compra: valor === null ? '' : String(valor) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pesoInicial]);
+
   return (
     <>
       <div className="tauze-field-group">
@@ -71,6 +99,14 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       </div>
 
       {/* Genealogia vale para qualquer origem: comprado também tem mãe/pai conhecidos */}
+      {formData.origem === 'Nascido' && formData.mae_brinco && (
+        <p style={{ margin: '0 0 8px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+          Este cadastro não registra o parto da matriz. Para ela deixar de constar prenha, lance o
+          parto em Modo Campo &gt; Nasceu ou em Reprodução: a cria é cadastrada junto, com mãe, pai
+          e raça.
+        </p>
+      )}
+
       {formData.origem === 'Nascido' && (
         <div className="tauze-input-grid grid-col-4">
           <div className="tauze-field-group">
@@ -134,6 +170,21 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
         </div>
       )}
 
+      {formData.origem === 'Nascido' && (
+        <CampoValorImplantacao
+          id="valor-implantacao"
+          rotulo="Valor do animal na implantação (opcional)"
+          preco={unidade === 'ARROBA' ? precoArroba : Number(formData.valor_compra) || null}
+          unidade={unidade}
+          onChange={mudarValor}
+          ajuda={
+            unidade === 'ARROBA' && !pesoInicial
+              ? 'Informe o peso de entrada para calcular o valor pela arroba.'
+              : 'Só para gado que já estava na fazenda quando você começou a usar o sistema. Sem valor, a margem na venda aparece maior do que a real.'
+          }
+        />
+      )}
+
       {formData.origem === 'Comprado' && (
         <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group">
@@ -188,10 +239,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
                 </span>
               )}
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               placeholder="0.00"
               value={formData.valor_compra}
@@ -236,10 +285,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
             <label className="tauze-label">
               <DollarSign size={14} /> Valor Estimado (R$)
             </label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
-              step="0.01"
               min="0"
               placeholder="0.00"
               value={formData.valor_compra}

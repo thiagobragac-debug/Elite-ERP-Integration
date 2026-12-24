@@ -17,11 +17,11 @@ BEGIN
       VALUES (T, F, 'ZZ36C Ind ' || v_i, 'Trator', 'horimetro', 'Diesel', 100, 'active');
   END LOOP;
   SELECT id INTO v_m FROM maquinas WHERE nome = 'ZZ36C Ind 1';
-  INSERT INTO manutencao_frota (tenant_id, fazenda_id, maquina_id, tipo, descricao, data_inicio, data_fim, status, custo, responsavel)
-    VALUES (T, F, v_m, 'corretiva', 'ZZ36C quebra', v_hoje - 4, v_hoje - 3, 'completed', 500, 'ZZ36C mecanico');
+  INSERT INTO manutencao_frota (tenant_id, fazenda_id, maquina_id, tipo, descricao, data_inicio, data_fim, parada_inicio, parada_fim, status, custo, responsavel)
+    VALUES (T, F, v_m, 'corretiva', 'ZZ36C quebra', v_hoje - 4, v_hoje - 3, (v_hoje - 4)::timestamp AT TIME ZONE 'America/Sao_Paulo', (v_hoje - 2)::timestamp AT TIME ZONE 'America/Sao_Paulo', 'completed', 500, 'ZZ36C mecanico');
   v_r := frota_indicadores(T, F, v_hoje - 9, v_hoje);
   INSERT INTO _r(ok,teste,detalhe) VALUES ((v_r->>'total_maquinas')::int = v_total + 25 AND (v_r->>'total_maquinas')::int > 20, 'I1 total da frota inteira (nao so a pagina de 20)', v_r->>'total_maquinas');
-  INSERT INTO _r(ok,teste,detalhe) VALUES ((v_r->>'horas_paradas')::numeric = 48 AND (v_r->>'mttr_horas')::numeric = 48, 'I2 OS de 2 dias = 48 h paradas e MTTR 48 h', v_r->>'horas_paradas' || '/' || (v_r->>'mttr_horas'));
+  INSERT INTO _r(ok,teste,detalhe) VALUES ((v_r->>'horas_paradas')::numeric = 48 AND (v_r->>'mttr_horas')::numeric = 48, 'I2 parada de 2 dias = 48 h paradas e MTTR 48 h', v_r->>'horas_paradas' || '/' || (v_r->>'mttr_horas'));
   INSERT INTO _r(ok,teste,detalhe) VALUES ((v_r->>'corretivas_periodo')::int >= 1 AND (v_r->>'oficina_periodo')::numeric >= 500, 'I3 corretiva e custo da oficina no periodo', v_r::text);
   v_r := frota_indicadores(T, F, v_hoje - 1, v_hoje);
   INSERT INTO _r(ok,teste,detalhe) VALUES ((v_r->>'horas_paradas')::numeric = 0 AND (v_r->>'oficina_periodo')::numeric < 500, 'I4 periodo sem a OS nao a conta', v_r->>'horas_paradas');

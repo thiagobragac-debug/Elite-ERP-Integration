@@ -1,3 +1,4 @@
+import { concordar, quantos } from '../../../lib/concordar';
 import React from 'react';
 import {
   SITUACAO_LABEL,
@@ -93,7 +94,7 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
           Piquete {calendario.piqueteAtual}/{calendario.totalPiquetes} ·{' '}
           {calendario.diasParaTroca === 1
             ? 'troca amanhã'
-            : `troca em ${calendario.diasParaTroca} dias`}{' '}
+            : `troca em ${quantos(calendario.diasParaTroca, 'dia', 'dias')}`}{' '}
           ({dataCurta(calendario.proximaTroca)})
         </>
       ),
@@ -128,7 +129,10 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
       node: (
         <span style={acimaDaEstacao ? { color: '#dc2626', fontWeight: 700 } : undefined}>
           Capacidade na {estacao === 'seca' ? 'seca' : 'época das águas'}:{' '}
-          {(estacao === 'seca' ? capacidadeSeca : capacidadeAguas).toFixed(1)} UA
+          {(estacao === 'seca' ? capacidadeSeca : capacidadeAguas).toLocaleString('pt-BR', {
+            maximumFractionDigits: 1,
+          })}{' '}
+          UA
           {acimaDaEstacao ? ' — acima do que o pasto sustenta na seca' : ''}
         </span>
       ),
@@ -174,7 +178,7 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
       node: (
         <>
           Maquinário (12 meses): {brl(maq.custo)} · {uso}
-          {maq.semCusto > 0 ? ` · ${maq.semCusto} apontamento(s) sem custo` : ''}
+          {maq.semCusto > 0 ? concordar(` · ${maq.semCusto} apontamento(s) sem custo`) : ''}
         </>
       ),
     });

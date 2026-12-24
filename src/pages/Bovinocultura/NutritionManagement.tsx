@@ -1,3 +1,6 @@
+import { decimal, quantia } from '../../utils/format';
+import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
+import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -153,7 +156,16 @@ export const NutritionManagement: React.FC = () => {
   };
   const [isModalOpen, setIsModalOpen] = useState(false);
   // ?lancar=1: quem vem do Cocho do Modo Campo já chega com o lançamento aberto
-  const [isFeedModalOpen, setIsFeedModalOpen] = useState(() => searchParams.get('lancar') === '1');
+  const pediuTrato = searchParams.get('lancar') === '1';
+  const [isFeedModalOpen, setIsFeedModalOpen] = useState(pediuTrato);
+  // o atalho do menu também vale com esta tela já aberta
+  const [pedidoVisto, setPedidoVisto] = useState(pediuTrato);
+  if (pediuTrato !== pedidoVisto) {
+    setPedidoVisto(pediuTrato);
+    if (pediuTrato) {
+      setIsFeedModalOpen(true);
+    }
+  }
   // usado uma vez: fica fora do endereço para recarregar ou voltar não reabrirem o formulário
   useEffect(() => {
     if (searchParams.has('lancar')) {
@@ -375,7 +387,9 @@ export const NutritionManagement: React.FC = () => {
       );
       if (!result?.duplicado && result?.aviso_duplicado?.length) {
         toast(
-          `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`,
+          concordar(
+            `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`
+          ),
           { duration: 9000 }
         );
       }
@@ -500,7 +514,9 @@ export const NutritionManagement: React.FC = () => {
       // Dieta em uso — oferecer Arquivar como alternativa segura
       const shouldArchive = await confirm({
         title: 'Dieta em uso',
-        description: `Esta dieta possui lançamentos de trato vinculados (${tratoCount} registro(s)). Excluí-la quebraria o histórico nutricional. Deseja arquivá-la (fica inativa mas preserva o histórico)?`,
+        description: concordar(
+          `Esta dieta possui lançamentos de trato vinculados (${tratoCount} registro(s)). Excluí-la quebraria o histórico nutricional. Deseja arquivá-la (fica inativa mas preserva o histórico)?`
+        ),
         confirmText: 'Arquivar dieta',
         cancelText: 'Cancelar',
         variant: 'danger',
@@ -674,6 +690,7 @@ export const NutritionManagement: React.FC = () => {
         .eq('is_nutrition_feed', true)
         .is('deleted_at', null)
         .order('nome')
+        .order('id')
         .range(from, to);
 
       // A busca vale também nesta aba (antes ela ignorava o que o usuário digitava).
@@ -742,8 +759,8 @@ export const NutritionManagement: React.FC = () => {
         id: g.id,
         date: g.date,
         title: g.title,
-        subtitle: `Consumo Total: ${g.totalKg.toFixed(1)} kg`,
-        value: `R$ ${g.totalValue.toFixed(2)}`,
+        subtitle: `Consumo Total: ${decimal(g.totalKg, 1)} kg`,
+        value: `R$ ${decimal(g.totalValue, 2)}`,
         status: g.status,
       }));
 
@@ -786,9 +803,9 @@ export const NutritionManagement: React.FC = () => {
     const exportData = ((diets || []) as unknown as Diet[]).map((item) => ({
       Nome: item.nome,
       Tipo: item.tipo,
-      Custo_kg_Natural: `R$ ${Number(item.custo_por_kg).toFixed(2)}`,
+      Custo_kg_Natural: `R$ ${decimal(item.custo_por_kg, 2)}`,
       Percentual_MS: `${item.percMS}%`,
-      Custo_kg_MS: `R$ ${(item.custoMS || 0).toFixed(2)}`,
+      Custo_kg_MS: `R$ ${decimal(item.custoMS || 0, 2)}`,
       Ingredientes: item.ingredientes
         ? item.ingredientes.map((ing: any) => (typeof ing === 'string' ? ing : ing.nome)).join(', ')
         : 'N/A',
@@ -927,9 +944,7 @@ export const NutritionManagement: React.FC = () => {
               gap: '4px',
               fontWeight: 700,
               fontSize: '9px',
-              letterSpacing: '0.05em',
               color: '#64748b',
-              textTransform: 'uppercase',
             }}
           >
             <Wheat size={12} color="#10b981" />
@@ -950,17 +965,17 @@ export const NutritionManagement: React.FC = () => {
               fontSize: '11px',
               fontWeight: 800,
               background: 'hsl(var(--bg-main))',
-              color: '#475569',
+              color: 'hsl(var(--text-main))',
               border: '1px solid #e2e8f0',
             }}
           >
             {item.percMS || item.percentual_ms || 0}% MS
           </span>
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
-            R$ {(item.custoMS || 0).toFixed(2)}/kg MS
+            R$ {decimal(item.custoMS || 0, 2)}/kg MS
           </span>
           <span style={{ fontSize: '10px', fontWeight: 600, color: '#94a3b8' }}>
-            R$ {Number(item.custo_por_kg || 0).toFixed(2)}/kg MN
+            R$ {decimal(item.custo_por_kg || 0, 2)}/kg MN
           </span>
           {item.custo_cadastro_kg != null &&
             Math.abs(Number(item.custo_cadastro_kg) - Number(item.custo_por_kg || 0)) >= 0.005 && (
@@ -968,7 +983,7 @@ export const NutritionManagement: React.FC = () => {
                 style={{ fontSize: '10px', color: '#94a3b8' }}
                 title="Custo médio de hoje dos insumos; o do cadastro da dieta fica como referência"
               >
-                no cadastro: R$ {Number(item.custo_cadastro_kg).toFixed(2)}/kg
+                no cadastro: R$ {decimal(item.custo_cadastro_kg, 2)}/kg
               </span>
             )}
           {Number(item.versao) > 1 && (
@@ -998,7 +1013,7 @@ export const NutritionManagement: React.FC = () => {
                   border: '1px solid hsl(217 91% 50% / 0.2)',
                 }}
               >
-                {ce} {rotuloConsumo(item)}
+                {quantia(ce)} {rotuloConsumo(item)}
               </span>
             ) : (
               <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
@@ -1099,7 +1114,7 @@ export const NutritionManagement: React.FC = () => {
           </span>
           <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
             {item.lotes
-              ? `Lote${item.animais_count > 1 ? ` · ${item.animais_count} animais` : ''}`
+              ? `Lote${item.animais_count > 1 ? ` · ${quantos(item.animais_count, 'animal', 'animais')}` : ''}`
               : item.animais
                 ? `${item.animais.raca || 'Animal'}`
                 : ''}
@@ -1121,7 +1136,7 @@ export const NutritionManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <span style={{ fontWeight: 800, color: '#059669' }}>
-            {Number(item.quantidade_kg).toFixed(2)} kg
+            {decimal(item.quantidade_kg, 2)} kg
           </span>
           {item.sobra_kg != null && (
             <span
@@ -1146,7 +1161,7 @@ export const NutritionManagement: React.FC = () => {
               {ef.toFixed(0)}%
             </span>
             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-              de {Number(item.previsto_kg).toFixed(1)} kg
+              de {decimal(item.previsto_kg, 1)} kg
             </span>
           </div>
         );
@@ -1186,7 +1201,7 @@ export const NutritionManagement: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontWeight: 600, color: 'hsl(var(--text-main))' }}>{item.nome}</span>
             <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-              Estoque: {item.estoque_atual || 0} {item.unidade_medida || 'kg'}
+              Estoque: {quantia(item.estoque_atual)} {item.unidade_medida || 'kg'}
             </span>
           </div>
         </div>
@@ -1226,28 +1241,33 @@ export const NutritionManagement: React.FC = () => {
         <div className="page-actions">
           {podeEscrever && (
             <button className="glass-btn secondary" onClick={() => setLimitesAbertos(true)}>
-              LIMITES
+              Limites
             </button>
           )}
           <button className="glass-btn secondary" onClick={() => setIsSimulatorOpen(true)}>
             <Scale size={18} />
-            SIMULADOR
+            Simulador
           </button>
 
           {podeEscrever && (
             <button className="glass-btn secondary" onClick={() => setIsFeedModalOpen(true)}>
               <Wheat size={18} />
-              LANÇAR TRATO
+              Lançar trato
             </button>
           )}
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVA DIETA
+              Nova dieta
             </button>
           )}
         </div>
       </header>
+
+      <DicaDePrimeiraVisita tela="trato">
+        Lance os quilos fornecidos por lote: o estoque dos ingredientes baixa junto e o custo vai
+        para os animais.
+      </DicaDePrimeiraVisita>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1547,7 +1567,7 @@ export const NutritionManagement: React.FC = () => {
               <span
                 style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', paddingBottom: '10px' }}
               >
-                {tratosTotal.toLocaleString('pt-BR')} trato(s) no período
+                {concordar(`${tratosTotal.toLocaleString('pt-BR')} trato(s) no período`)}
               </span>
             </div>
             <ModernTable

@@ -42,6 +42,29 @@ export function converterParaContrato(
   return a && b ? (qtd * a) / b : null;
 }
 
+/** Itens entregues que não entram no saldo do contrato (unidade sem conversão), somados por unidade. */
+export function itensNaoConvertidos(
+  itens: { quantidade?: unknown; unidade?: string | null; base_peso?: string | null }[],
+  para: string
+): { unidade: string; vivo: boolean; quantidade: number }[] {
+  const soma = new Map<string, { unidade: string; vivo: boolean; quantidade: number }>();
+  for (const i of itens) {
+    const quantidade = Number(i.quantidade || 0);
+    const unidade = String(i.unidade || '');
+    if (
+      !(quantidade > 0) ||
+      converterParaContrato(quantidade, unidade, i.base_peso, para) !== null
+    ) {
+      continue;
+    }
+    const vivo = i.base_peso === 'VIVO';
+    const chave = `${unidade.toLowerCase()}|${vivo}`;
+    const atual = soma.get(chave) || { unidade: unidade || 'sem unidade', vivo, quantidade: 0 };
+    soma.set(chave, { ...atual, quantidade: atual.quantidade + quantidade });
+  }
+  return [...soma.values()];
+}
+
 interface TermosEntrega {
   contratado: number;
   entregue: number;

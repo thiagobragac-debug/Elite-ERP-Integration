@@ -1,5 +1,5 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
-import { usePersistentState } from '../../../hooks/usePersistentState';
 
 import {
   Shield,
@@ -16,6 +16,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface RuleCondition {
   id: string;
@@ -43,7 +44,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
   initialData,
 }) => {
   const { activeTenantId } = useTenant();
-  const [formData, setFormData] = usePersistentState('RuleFormModal_formData', {
+  const [formData, setFormData] = useState({
     module: '',
     stages: 1,
     active: true,
@@ -233,7 +234,9 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
       maxSLA += a.slaHours || 0;
     });
 
-    return `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo esperado para a aprovação final é de ${maxSLA}h. Quem lançou o documento não aprova, e cada etapa precisa de uma pessoa diferente.`;
+    return concordar(
+      `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo esperado para a aprovação final é de ${maxSLA}h. Quem lançou o documento não aprova, e cada etapa precisa de uma pessoa diferente.`
+    );
   }, [formData.module, formData.stages, conditions, approvers]);
 
   return (
@@ -299,8 +302,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                     <div className="cond-inputs">
                       <div className="input-with-prefix">
                         <span className="prefix">De</span>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input small"
                           placeholder="0,00"
                           value={cond.min}
@@ -310,8 +312,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                       <ArrowRight size={14} style={{ color: '#94a3b8' }} />
                       <div className="input-with-prefix">
                         <span className="prefix">Até</span>
-                        <input
-                          type="number"
+                        <CampoNumero
                           className="tauze-input small"
                           placeholder="Ilimitado"
                           value={cond.max}
@@ -488,8 +489,8 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                           >
                             SLA (Horas)
                           </span>
-                          <input
-                            type="number"
+                          <CampoNumero
+                            casas={0}
                             className="tauze-input small"
                             style={{
                               width: '60px',
@@ -594,7 +595,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                 fontSize: '11px',
                 fontWeight: 900,
                 color: 'hsl(var(--brand))',
-                textTransform: 'uppercase',
                 marginBottom: '4px',
               }}
             >
@@ -618,8 +618,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
           font-size: 13px;
           font-weight: 800;
           color: hsl(var(--brand));
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
           margin-bottom: 4px;
         }
 

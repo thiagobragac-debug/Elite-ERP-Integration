@@ -1,3 +1,4 @@
+import { decimal, quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -239,7 +240,7 @@ export const AuditManagement: React.FC = () => {
     },
     {
       label: 'Acuracidade Geral',
-      value: avgAccuracy > 0 ? `${avgAccuracy.toFixed(1)}%` : '---',
+      value: avgAccuracy > 0 ? `${decimal(avgAccuracy, 1)}%` : '---',
       icon: PieChart,
       color: '#3b82f6',
       progress: avgAccuracy > 0 ? avgAccuracy : 0,
@@ -338,7 +339,7 @@ export const AuditManagement: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!activeFarm) {
       toast.error(
-        'Selecione uma fazenda para abrir o inventário (não é possível na Visão Global).'
+        'Selecione uma fazenda para abrir o inventário (não é possível em “Todas as fazendas”).'
       );
       return;
     }
@@ -477,7 +478,7 @@ export const AuditManagement: React.FC = () => {
         id: item.id,
         date: item.created_at,
         title: `Item: ${item.produtos?.nome || 'Desconhecido'} (${item.produtos?.unidade || 'UN'})`,
-        subtitle: `Esperado: ${item.quantidade_sistema} | Encontrado: ${item.quantidade_encontrada}`,
+        subtitle: `Esperado: ${quantia(item.quantidade_sistema)} | Encontrado: ${item.quantidade_encontrada == null ? 'não contado' : quantia(item.quantidade_encontrada)}`,
         value:
           item.divergencia === 0 ? 'OK' : `${item.divergencia > 0 ? '+' : ''}${item.divergencia}`,
         status: item.divergencia === 0 ? 'success' : 'error',
@@ -513,10 +514,7 @@ export const AuditManagement: React.FC = () => {
           <span className="main-text" style={{ fontSize: '12px', fontWeight: 600 }}>
             {item.categoria || 'Geral'}
           </span>
-          <span
-            className="sub-meta"
-            style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
-          >
+          <span className="sub-meta" style={{ fontSize: '9px', fontWeight: 700 }}>
             Estoque
           </span>
         </div>
@@ -550,10 +548,7 @@ export const AuditManagement: React.FC = () => {
           <span className="main-text" style={{ fontSize: '12px', fontWeight: 600 }}>
             {item.responsavel || 'N/A'}
           </span>
-          <span
-            className="sub-meta"
-            style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
-          >
+          <span className="sub-meta" style={{ fontSize: '9px', fontWeight: 700 }}>
             Verificado
           </span>
         </div>
@@ -582,7 +577,7 @@ export const AuditManagement: React.FC = () => {
               fontWeight: 900,
             }}
           >
-            <span>PERCENTUAL</span>
+            <span>Percentual</span>
             <span
               style={{
                 color:
@@ -657,7 +652,7 @@ export const AuditManagement: React.FC = () => {
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
-              NOVO INVENTÁRIO
+              Novo inventário
             </button>
           )}
         </div>
@@ -978,7 +973,7 @@ export const AuditManagement: React.FC = () => {
         >
           <div
             style={{
-              background: 'white',
+              background: 'hsl(var(--bg-card))',
               borderRadius: 12,
               padding: 24,
               width: 'min(480px, 92vw)',
@@ -990,7 +985,7 @@ export const AuditManagement: React.FC = () => {
             <h3 style={{ margin: 0 }}>
               {decisao.tipo === 'aprovar' ? 'Aprovar inventário' : 'Devolver para nova contagem'}
             </h3>
-            <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+            <p style={{ margin: 0, color: 'hsl(var(--text-muted))', fontSize: 13 }}>
               {decisao.tipo === 'aprovar'
                 ? `"${decisao.audit.titulo}": ao aprovar, as sobras e faltas viram ajustes no estoque.`
                 : `"${decisao.audit.titulo}" volta para contagem; o estoque não muda.`}
@@ -1007,10 +1002,10 @@ export const AuditManagement: React.FC = () => {
               onChange={(e) => setTextoDecisao(e.target.value)}
             />
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-              <button className="btn-secondary" onClick={() => setDecisao(null)}>
+              <button className="glass-btn secondary" onClick={() => setDecisao(null)}>
                 Cancelar
               </button>
-              <button className="btn-primary" disabled={decidindo} onClick={confirmarDecisao}>
+              <button className="primary-btn" disabled={decidindo} onClick={confirmarDecisao}>
                 {decidindo ? 'Salvando...' : decisao.tipo === 'aprovar' ? 'Aprovar' : 'Devolver'}
               </button>
             </div>

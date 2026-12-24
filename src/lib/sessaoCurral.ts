@@ -9,6 +9,7 @@
  * diz e o usuário refaz). A chave dos remanejamentos é a mesma em toda tentativa da MESMA sessão
  * (`sessaoId`): salvar de novo depois de a rede cair não repete a movimentação.
  */
+import { concordar } from './concordar';
 import { supabase } from './supabase';
 import { classifyError, JobRejectedError } from './offlineJobs';
 import {
@@ -290,7 +291,9 @@ async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperaca
               chave,
             },
             {
-              label: `Apartação · ${g.animalIds.length} animal(is) → ${nome(g.destinoLoteId)}`,
+              label: concordar(
+                `Apartação · ${g.animalIds.length} animal(is) → ${nome(g.destinoLoteId)}`
+              ),
               sentOnce: cls === 'network',
               motivo: 'Sem conexão',
             }

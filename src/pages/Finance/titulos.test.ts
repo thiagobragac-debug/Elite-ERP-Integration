@@ -102,6 +102,12 @@ describe('traduzirErroFinanceiro', () => {
       })
     ).toMatch(/aguarda aprovação para registrar o pagamento/);
     expect(
+      traduzirErroFinanceiro({
+        code: '42501',
+        message: 'TITULO_RECUSADO: este título foi recusado na aprovação e não pode ser pago.',
+      })
+    ).toMatch(/foi recusado na aprovação/);
+    expect(
       traduzirErroFinanceiro({ message: 'O título "X" está pago e não pode ser baixado.' })
     ).toMatch(/está pago/);
   });

@@ -1,3 +1,4 @@
+import { lerTudo } from '../../../utils/supabasePaging';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -6,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR, hojeBrasilia } from '../../../utils/date';
+import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface Opcao {
   id: string;
@@ -86,14 +88,16 @@ export const ReservasReceitasModal: React.FC<{ isOpen: boolean; onClose: () => v
     }
     const db = supabase as any;
     const [p, d, r, c] = await Promise.all([
-      db
-        .from('produtos')
-        .select('id, nome, unidade')
-        .eq('tenant_id', activeTenantId)
-        .eq('is_storable', true)
-        .eq('is_active', true)
-        .order('nome')
-        .limit(500),
+      lerTudo<any>(
+        db
+          .from('produtos')
+          .select('id, nome, unidade')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_storable', true)
+          .eq('is_active', true)
+          .order('nome')
+          .order('id')
+      ),
       db
         .from('depositos')
         .select('id, nome')
@@ -250,10 +254,11 @@ export const ReservasReceitasModal: React.FC<{ isOpen: boolean; onClose: () => v
                     </option>
                   ))}
                 </select>
-                <input
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   className="tauze-input"
                   aria-label="Quantidade a reservar"
-                  type="number"
                   min="0"
                   placeholder="Quantidade"
                   value={rQtd}
@@ -406,10 +411,11 @@ export const ReservasReceitasModal: React.FC<{ isOpen: boolean; onClose: () => v
                   value={cVal}
                   onChange={(e) => setCVal(e.target.value)}
                 />
-                <input
+                <CampoNumero
+                  casas={4}
+                  milharComPonto
                   className="tauze-input"
                   aria-label="Quantidade autorizada"
-                  type="number"
                   min="0"
                   placeholder="Qtd. autorizada (opcional)"
                   value={cQtd}

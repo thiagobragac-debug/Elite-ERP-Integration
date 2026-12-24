@@ -1,3 +1,6 @@
+import { lerTudo } from '../../utils/supabasePaging';
+import { decimal } from '../../utils/format';
+import { concordar } from '../../lib/concordar';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -22,6 +25,7 @@ import {
   Settings,
   Beef,
 } from 'lucide-react';
+import { CampoMoeda, CampoNumero } from '../../components/Form/CampoNumero';
 import { SidePanel } from '../Layout/SidePanel';
 import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
 import { supabase } from '../../lib/supabase';
@@ -122,6 +126,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     },
     isOpen,
     isEditMode: !!initialData,
+    itensForaDoRascunho: true,
   });
 
   // Categoria financeira dos títulos da nota (PCT-16): vazia = o servidor deriva do item de maior valor.
@@ -430,13 +435,16 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   };
 
   const fetchSuppliers = async () => {
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome, produtor_rural, tipo_pessoa')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true)
-      .eq('status', 'ATIVO')
-      .order('nome');
+    const { data } = await lerTudo<any>(
+      supabase
+        .from('parceiros')
+        .select('id, nome, produtor_rural, tipo_pessoa')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true)
+        .eq('status', 'ATIVO')
+        .order('nome')
+        .order('id')
+    );
     if (data) {
       setSuppliers(data);
     }
@@ -902,10 +910,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         }));
 
         setItems(xmlItems);
-        toast.success(`NF-e importada com sucesso! ${nfe.itens.length} item(s) carregados.`, {
-          id: loadingToast,
-          duration: 3000,
-        });
+        toast.success(
+          concordar(`NF-e importada com sucesso! ${nfe.itens.length} item(s) carregados.`),
+          {
+            id: loadingToast,
+            duration: 3000,
+          }
+        );
         // Nota emitida pelo próprio comprador em nome do produtor rural: o emitente
         // é a empresa do tenant e o fornecedor real é o destinatário (CPF/CNPJ do produtor).
         const onlyDigits = (v?: string) => (v || '').replace(/\D/g, '');
@@ -1040,7 +1051,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         Math.abs(totalNota - esperado) > 0.05 &&
         !(await confirm({
           title: 'Total não confere',
-          description: `O total da nota (R$ ${totalNota.toFixed(2)}) não fecha com os itens (R$ ${esperado.toFixed(2)}). Lançar assim mesmo?`,
+          description: `O total da nota (R$ ${decimal(totalNota, 2)}) não fecha com os itens (R$ ${decimal(esperado, 2)}). Lançar assim mesmo?`,
           confirmText: 'Lançar',
           cancelText: 'Revisar',
         }))
@@ -1112,7 +1123,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(5, 8, 15, 0.75)',
-            backdropFilter: 'blur(4px)',
             zIndex: 999999,
             display: 'flex',
             alignItems: 'center',
@@ -1224,7 +1234,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             position: 'fixed',
             inset: 0,
             background: 'rgba(5, 8, 15, 0.75)',
-            backdropFilter: 'blur(4px)',
             zIndex: 999999,
             display: 'flex',
             alignItems: 'center',
@@ -1358,6 +1367,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         loading={loading}
         submitLabel={initialData ? 'Salvar Alterações' : 'Processar Entrada'}
         submitDisabled={pendingMatches > 0}
+        submitDisabledHint="Resolva os itens sem vínculo antes de salvar"
         size="xxlarge"
       >
         {isEdit && (
@@ -1405,7 +1415,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   borderRadius: '4px',
                 }}
               >
-                <Lock size={12} /> DADOS BLINDADOS
+                <Lock size={12} /> Dados blindados
               </div>
             ) : (
               <div
@@ -1421,7 +1431,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   borderRadius: '4px',
                 }}
               >
-                <AlertTriangle size={12} /> DIGITAÇÃO MANUAL
+                <AlertTriangle size={12} /> Digitação manual
               </div>
             )}
           </div>
@@ -1819,12 +1829,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
               >
                 <div className="tauze-field-group">
                   <label className="tauze-label">Frete da nota (R$)</label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     min="0"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.freight}
                     onChange={(e) => setFormData({ ...formData, freight: e.target.value })}
                     readOnly={formData.is_xml_imported}
@@ -1833,12 +1841,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 </div>
                 <div className="tauze-field-group">
                   <label className="tauze-label">Outras despesas (R$)</label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     min="0"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.other_expenses}
                     onChange={(e) => setFormData({ ...formData, other_expenses: e.target.value })}
                     readOnly={formData.is_xml_imported}
@@ -1849,12 +1855,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   <>
                     <div className="tauze-field-group">
                       <label className="tauze-label">IPI (R$)</label>
-                      <input
+                      <CampoMoeda
                         className="tauze-input"
-                        type="number"
-                        step="0.01"
                         min="0"
-                        placeholder="0.00"
+                        placeholder="0,00"
                         value={formData.ipi_valor}
                         onChange={(e) => setFormData({ ...formData, ipi_valor: e.target.value })}
                         title="Entra no custo dos itens (empresa que não aproveita crédito de IPI)"
@@ -1862,12 +1866,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     </div>
                     <div className="tauze-field-group">
                       <label className="tauze-label">ICMS-ST (R$)</label>
-                      <input
+                      <CampoMoeda
                         className="tauze-input"
-                        type="number"
-                        step="0.01"
                         min="0"
-                        placeholder="0.00"
+                        placeholder="0,00"
                         value={formData.icms_st_valor}
                         onChange={(e) =>
                           setFormData({ ...formData, icms_st_valor: e.target.value })
@@ -1879,12 +1881,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 )}
                 <div className="tauze-field-group">
                   <label className="tauze-label">Desconto da nota (R$)</label>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
                     min="0"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.discount}
                     onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
                     readOnly={formData.is_xml_imported}
@@ -1971,10 +1971,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                         <span style={{ fontSize: '11px', fontWeight: 700 }}>
                           Alíquota total (%)
                         </span>
-                        <input
+                        <CampoNumero
+                          casas={2}
                           className="tauze-input"
-                          type="number"
-                          step="0.1"
                           min="0"
                           max="5"
                           value={funruralAliquota}
@@ -2033,7 +2032,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 className="tauze-section-badge"
                 style={{ background: 'rgba(99,102,241,0.1)', color: 'rgb(99,102,241)' }}
               >
-                IMPOSTOS
+                Impostos
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
@@ -2099,11 +2098,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.iss_retido}
                     onChange={(e) => setFormData({ ...formData, iss_retido: e.target.value })}
                     style={{ paddingLeft: '28px' }}
@@ -2131,11 +2128,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.irrf_retido}
                     disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, irrf_retido: e.target.value })}
@@ -2164,11 +2159,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.csll_retido}
                     disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, csll_retido: e.target.value })}
@@ -2197,11 +2190,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.pis_retido}
                     disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, pis_retido: e.target.value })}
@@ -2230,11 +2221,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.cofins_retido}
                     disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, cofins_retido: e.target.value })}
@@ -2263,11 +2252,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={formData.inss_retido}
                     disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, inss_retido: e.target.value })}
@@ -2281,7 +2268,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   style={{
                     fontWeight: '800',
                     color: 'hsl(var(--danger))',
-                    textTransform: 'uppercase',
                   }}
                 >
                   Total Retido
@@ -2305,7 +2291,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     type="text"
                     readOnly
                     disabled
-                    value={totalWithholdings.toFixed(2)}
+                    value={decimal(totalWithholdings, 2)}
                     style={{
                       paddingLeft: '32px',
                       color: '#ef4444',
@@ -2358,11 +2344,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   >
                     R$
                   </span>
-                  <input
+                  <CampoMoeda
                     className="tauze-input"
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00"
                     value={isServiceInvoice ? valorLiquido : formData.total_value}
                     onChange={(e) => setFormData({ ...formData, total_value: e.target.value })}
                     readOnly={formData.is_xml_imported || isServiceInvoice}
@@ -2431,9 +2415,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   <label className="tauze-label">
                     <Hash size={14} /> Parcelas
                   </label>
-                  <input
+                  <CampoNumero
+                    casas={0}
                     className="tauze-input"
-                    type="number"
                     min="1"
                     max="48"
                     value={formData.installments}
@@ -2518,7 +2502,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                       fontWeight: '800',
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '12px',
-                      textTransform: 'uppercase',
                     }}
                   >
                     Faturas (Espelho do XML)
@@ -2568,8 +2551,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                           >
                             R$
                           </span>
-                          <input
-                            type="number"
+                          <CampoMoeda
                             className="tauze-input"
                             style={{
                               height: '32px',

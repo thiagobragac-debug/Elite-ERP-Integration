@@ -1,3 +1,4 @@
+import { concordar } from '../../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -36,6 +37,7 @@ import {
   type DocumentoFrota,
   type TipoDocumento,
 } from '../hooks/useFleetControls';
+import { CampoMoeda } from '../../../components/Form/CampoNumero';
 
 const diasTexto = (d: number) =>
   d < 0
@@ -132,7 +134,7 @@ export const Documents: React.FC = () => {
           Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso antes de vencer.
           {(vencidos > 0 || aVencer > 0) && (
             <strong style={{ color: vencidos > 0 ? '#dc2626' : '#b45309', marginLeft: '6px' }}>
-              {vencidos > 0 ? `${vencidos} vencido(s)` : ''}
+              {vencidos > 0 ? concordar(`${vencidos} vencido(s)`) : ''}
               {vencidos > 0 && aVencer > 0 ? ' · ' : ''}
               {aVencer > 0 ? `${aVencer} vencendo em 30 dias` : ''}
             </strong>
@@ -468,11 +470,9 @@ const DocumentForm: React.FC<{
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Valor pago (prêmio ou taxa), R$</label>
-            <input
+            <CampoMoeda
               className="tauze-input"
-              type="number"
               min="0"
-              step="0.01"
               value={valor}
               onChange={(e) => setValor(e.target.value)}
             />
