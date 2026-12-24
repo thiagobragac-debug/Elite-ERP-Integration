@@ -61,8 +61,10 @@ import { EscolherOrganizacao } from './pages/Auth/EscolherOrganizacao';
 import { NaoEncontrada } from './pages/NaoEncontrada/NaoEncontrada';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
-const LandingPage = React.lazy(() =>
-  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+const Inicio = React.lazy(() =>
+  Promise.all([import('./pages/Inicio/Inicio'), import('./pages/Inicio/dados')]).then(([m, d]) => ({
+    default: () => <m.Inicio inicial={d.dadosDoBuild()} />,
+  }))
 );
 const TermosDeUso = React.lazy(() =>
   import('./pages/Legal/TermosDeUso').then((m) => ({ default: m.TermosDeUso }))
@@ -121,7 +123,7 @@ function RootIndex() {
   if (!isAuthenticated) {
     return (
       <React.Suspense fallback={<TelaDeEspera />}>
-        <LandingPage />
+        <Inicio />
       </React.Suspense>
     );
   }

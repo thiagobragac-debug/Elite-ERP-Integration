@@ -2,7 +2,7 @@
  * Dados da página inicial, lidos direto da API pública: a visita não carrega o cliente do sistema inteiro.
  * No build, os mesmos dados são gravados na página (scripts/prerender-landing.mjs) para ela abrir pronta.
  */
-import type { Pergunta } from '../LandingPage/faq';
+import type { Pergunta } from './faq';
 
 export interface Plano {
   id: string;
@@ -27,6 +27,7 @@ export interface Campanha {
 export interface Site {
   landing_hero_title?: string | null;
   landing_hero_subtitle?: string | null;
+  landing_seo_description?: string | null;
   landing_whatsapp?: string | null;
   landing_contact_email?: string | null;
   landing_show_faq?: boolean | null;
@@ -51,7 +52,7 @@ export interface DadosDoSite {
 const CAMPOS_DO_SITE =
   'landing_hero_title,landing_hero_subtitle,landing_whatsapp,landing_contact_email,landing_show_faq,' +
   'landing_faq_items,landing_testimonials,landing_analytics_id,landing_pixel_id,landing_chat_script,' +
-  'landing_social_instagram,landing_social_linkedin,landing_social_youtube';
+  'landing_social_instagram,landing_social_linkedin,landing_social_youtube,landing_seo_description';
 
 const chamar = async (caminho: string, opcoes: RequestInit = {}) => {
   const chave = import.meta.env.VITE_SUPABASE_ANON_KEY as string;

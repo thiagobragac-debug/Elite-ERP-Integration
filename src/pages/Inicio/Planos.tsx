@@ -1,6 +1,6 @@
 import React from 'react';
 import { campanhaValeParaPlano, precoComDesconto, seloDaCampanha } from '../../utils/campanha';
-import { CTA_TESTE } from '../LandingPage/cta';
+import { CTA_TESTE } from './cta';
 import { PRIMEIROS_DIAS } from './conteudo';
 import type { Campanha, Plano } from './dados';
 

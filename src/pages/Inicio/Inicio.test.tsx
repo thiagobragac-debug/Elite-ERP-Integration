@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { abrePaginaNova, PAGINA_NOVA_NO_AR, ROTA_PAGINA_NOVA } from '../../lib/visitante';
+import { abreInicio } from '../../lib/visitante';
 import { montarContato } from './Contato';
 import { montarPlanos, type DadosDoSite } from './dados';
 import { textoDoAdmin, TITULO } from './conteudo';
@@ -205,13 +205,11 @@ describe('carregamento da visita', () => {
     }
   });
 
-  it('enquanto não é aprovada, a página nova só abre no endereço dela', () => {
-    expect(abrePaginaNova(ROTA_PAGINA_NOVA)).toBe(true);
-    expect(abrePaginaNova(`${ROTA_PAGINA_NOVA}/`)).toBe(true);
-    expect(abrePaginaNova('/')).toBe(PAGINA_NOVA_NO_AR);
+  it('a página do site é só de quem visita "/" sem sessão guardada', () => {
+    expect(abreInicio('/')).toBe(true);
+    expect(abreInicio('/login')).toBe(false);
     localStorage.setItem('sb-abc-auth-token', '{}');
-    expect(abrePaginaNova('/')).toBe(false);
-    expect(abrePaginaNova('/login')).toBe(false);
+    expect(abreInicio('/')).toBe(false);
   });
 
   it('nenhum estilo busca fonte em outro site', () => {

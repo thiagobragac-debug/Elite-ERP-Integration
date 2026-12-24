@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 const fontes = import.meta.glob(
   [
-    '../LandingPage.tsx',
     './**/*.{ts,tsx}',
-    '../Inicio/**/*.{ts,tsx}',
     '../Auth/*.tsx',
     '../Legal/*.tsx',
     '../../contexts/SystemSettingsContext.tsx',

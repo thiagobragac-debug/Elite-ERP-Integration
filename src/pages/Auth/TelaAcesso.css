@@ -1,0 +1,154 @@
+/* Login, cadastro e senha. As cores, os botões e os campos vêm de Inicio.css. */
+.ini-acesso-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 48px clamp(48px, 8vw, 112px);
+  align-items: start;
+  padding: clamp(32px, 6vw, 80px) 0 64px;
+}
+.ini-acesso-so {
+  grid-template-columns: minmax(0, 420px);
+}
+.ini-acesso h1 {
+  font-size: clamp(32px, 4vw, 44px);
+  line-height: 1.1;
+}
+.ini-acesso-apoio {
+  margin-top: 12px;
+  color: var(--suave);
+}
+.ini-acesso form {
+  display: grid;
+  gap: 20px;
+  margin-top: 28px;
+}
+.ini-acesso form > .ini-botao,
+.ini-google {
+  width: 100%;
+  gap: 12px;
+}
+.ini-acesso-par {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 16px;
+}
+/* o sistema tem uma regra geral de campos; aqui valem os da página inicial */
+.ini-acesso .ini-campo input,
+.ini-acesso .ini-campo select {
+  height: 50px;
+  margin: 0;
+  box-shadow: none;
+}
+.ini-senha {
+  position: relative;
+}
+.ini-acesso .ini-senha input {
+  padding-right: 104px;
+}
+.ini-senha button {
+  position: absolute;
+  right: 4px;
+  top: 3px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  color: var(--suave);
+  cursor: pointer;
+}
+.ini-senha button:hover {
+  color: var(--texto);
+}
+.ini-senha-rotulo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.ini-como-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 15px !important;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ini-como-link:disabled {
+  color: var(--suave);
+  cursor: default;
+}
+.ini-ajuda {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--suave);
+}
+.ini-recado {
+  padding: 12px 14px;
+  border: 1px solid var(--linha-forte);
+  border-radius: 8px;
+  background: var(--superficie);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ini-recado-erro {
+  border-color: var(--erro);
+  color: var(--erro);
+}
+.ini-recado-certo {
+  border-color: var(--verde);
+}
+.ini-ou {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 0;
+  font-size: 15px;
+  color: var(--suave);
+}
+.ini-ou::before,
+.ini-ou::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--linha);
+}
+.ini-acesso-fim {
+  margin-top: 28px;
+  color: var(--suave);
+}
+.ini-acesso-lado h2 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+.ini-acesso-passos {
+  margin: 20px 0 36px;
+}
+.ini-acesso-passos li {
+  padding: 16px 0;
+  border-top: 1px solid var(--linha);
+}
+.ini-acesso-passos strong {
+  display: block;
+}
+.ini-acesso-passos span {
+  color: var(--suave);
+}
+@media (max-width: 960px) {
+  .ini-acesso-grade {
+    grid-template-columns: minmax(0, 460px);
+    justify-content: center;
+  }
+  /* no celular o formulário basta: a foto só pesaria na conexão da fazenda */
+  .ini-acesso-lado .ini-tela {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .ini-acesso .ini-topo .ini-marca-svg {
+    display: block;
+  }
+}

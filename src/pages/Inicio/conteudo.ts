@@ -1,18 +1,11 @@
 /** Textos da página inicial. Os números são os que aparecem nas telas ao lado (fazenda de exemplo). */
-
+import { textoConfigurado } from '../../lib/textosDoSite';
 export const TITULO = 'Gestão de gado de corte, do curral ao caixa';
 export const SUBTITULO =
   'Pesagem, sanidade, custo por arroba, compra, venda e LCDPR num sistema só. Funciona sem sinal no curral.';
 
-/** Textos antigos ainda gravados na configuração: valem como "não configurado". */
-const TEXTOS_ANTIGOS = [
-  'Tecnologia de Precisão que Transforma sua Produção',
-  'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
-];
-export const textoDoAdmin = (configurado: string | null | undefined, padrao: string): string => {
-  const t = configurado?.trim();
-  return !t || TEXTOS_ANTIGOS.includes(t) ? padrao : t;
-};
+export const textoDoAdmin = (configurado: string | null | undefined, padrao: string): string =>
+  textoConfigurado(configurado) || padrao;
 
 export const NOTAS_DA_ABERTURA: [string, string][] = [
   [

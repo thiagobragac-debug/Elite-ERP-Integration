@@ -236,11 +236,13 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 12 — Landing que vende (P1/P2)
 
-> **Situação em 24/12/2026: página nova pronta em `/inicio-nova`, à espera de aprovação do dono; a de `/` continua a mesma.** Para trocar: `PAGINA_NOVA_NO_AR = true` em `src/lib/visitante.ts` e montar de novo. Sem migration. Código em `src/pages/Inicio/`; fotos do sistema em `public/telas/`.
+> **Situação em 24/12/2026: aprovada pelo dono e já é a página de `/` no código; falta publicar.** Login, cadastro e definição de senha usam a mesma moldura (`src/pages/Auth/TelaAcesso.tsx`). A página antiga e as opções do painel que só ela usava foram retiradas. Sem migration: as colunas antigas de `system_settings` ficam no banco, sem uso. Código em `src/pages/Inicio/`; fotos do sistema em `public/telas/`.
 >
-> Medido em celular com 3G lento: primeira tela em 3 a 4 s, 242 KB, sem sumir e sem pular (a atual baixa 594 KB). Zero falha de acessibilidade na página nova, no login e no cadastro, nos dois temas.
+> Medido em celular com 3G lento: primeira tela em 3 a 4 s, 243 KB, sem sumir e sem pular (a antiga baixava 594 KB). Zero falha de acessibilidade na página inicial, no login, no cadastro e na definição de senha, nos dois temas.
 >
-> **Antes de publicar:** cadastrar a variável `VITE_SITE_URL` no GitHub (sem ela não há imagem ao compartilhar nem mapa do site) e o número de WhatsApp no painel. **Ao trocar a página:** retirar do painel as opções que só a antiga usa (letreiro, simulador, destaques, texto de busca) e apagar `src/pages/LandingPage/` no que sobrar sem uso.
+> **Antes de publicar:** cadastrar a variável `VITE_SITE_URL` no GitHub (sem ela não há imagem ao compartilhar nem mapa do site) e o número de WhatsApp no painel.
+>
+> **Achados ao trocar a página, já corrigidos:** falha no Google deixava o botão travado; a regra da senha era citada no erro mas não aparecia no cadastro; "link enviado" do esqueci a senha saía com cara de erro; no painel, editar pergunta ou depoimento não contava como alteração.
 
 **IDs:** LAND-03, LAND-04, LAND-08, LAND-09, LAND-10 a LAND-20
 

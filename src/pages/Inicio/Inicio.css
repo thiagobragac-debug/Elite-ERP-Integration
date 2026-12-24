@@ -67,6 +67,10 @@
   color: inherit;
   text-underline-offset: 3px;
 }
+/* o sistema tira o sublinhado de todo link; aqui ele volta, e as classes abaixo ainda podem tirar */
+.ini :where(a) {
+  text-decoration: underline;
+}
 .ini ul,
 .ini ol {
   list-style: none;

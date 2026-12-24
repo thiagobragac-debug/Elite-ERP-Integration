@@ -6,7 +6,6 @@ import { createRoot, hydrateRoot } from 'react-dom/client';
 import './fontes.css';
 import { Inicio } from './pages/Inicio/Inicio';
 import { dadosDoBuild } from './pages/Inicio/dados';
-import { PAGINA_NOVA_NO_AR, ROTA_PAGINA_NOVA } from './lib/visitante';
 
 const raiz = document.getElementById('root')!;
 const pagina = <Inicio inicial={dadosDoBuild()} />;
@@ -15,11 +14,6 @@ if (raiz.querySelector('.ini')) {
 } else {
   raiz.textContent = '';
   createRoot(raiz).render(pagina);
-}
-
-// enquanto espera aprovação, a página nova não aparece em busca
-if (!PAGINA_NOVA_NO_AR && window.location.pathname.startsWith(ROTA_PAGINA_NOVA)) {
-  document.querySelector('meta[name="robots"]')?.setAttribute('content', 'noindex');
 }
 
 // medição de erro e de velocidade só depois de a página estar pronta para uso

@@ -8,11 +8,12 @@ import {
 } from '../../lib/consent';
 import { eventoDoLink, trackLanding } from '../../lib/landingTrack';
 import { TEMA_LANDING_KEY, temaInicial } from '../../lib/temaLanding';
+import { textoConfigurado } from '../../lib/textosDoSite';
 import { useNoNavegador } from '../../lib/visitante';
 import { soDigitos } from '../../utils/contato';
-import { CTA_TESTE } from '../LandingPage/cta';
-import { PERGUNTAS } from '../LandingPage/faq';
-import { ligarRastreadores, rastreadoresLigados } from '../LandingPage/rastreadores';
+import { CTA_TESTE } from './cta';
+import { PERGUNTAS } from './faq';
+import { ligarRastreadores, rastreadoresLigados } from './rastreadores';
 import { Contato } from './Contato';
 import {
   COMPARACAO,
@@ -98,6 +99,13 @@ export const Inicio: React.FC<{ inicial?: DadosDoSite | null }> = ({ inicial = n
   const perguntas = site.landing_faq_items?.length ? site.landing_faq_items : PERGUNTAS;
   const depoimentos = site.landing_testimonials ?? [];
   const links = LINKS.filter(([, href]) => mostrarFaq || href !== '#faq');
+
+  const descricao = textoConfigurado(site.landing_seo_description);
+  useEffect(() => {
+    if (descricao) {
+      document.querySelector('meta[name="description"]')?.setAttribute('content', descricao);
+    }
+  }, [descricao]);
 
   // Medição e chat só depois do aceite explícito (LGPD).
   const rastreio = temRastreador(site);

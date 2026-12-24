@@ -23,9 +23,6 @@
 /
   Cache-Control: no-cache
 
-/inicio-nova
-  Cache-Control: no-cache
-
 # Fontes: o nome não muda, o conteúdo também não.
 /fontes/*
   Cache-Control: public, max-age=31536000, immutable

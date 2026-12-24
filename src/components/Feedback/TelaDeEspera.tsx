@@ -1,15 +1,7 @@
 import React from 'react';
-import { paginaGravada } from '../../lib/visitante';
 
-/**
- * Espera da abertura. Para o visitante em "/", mantém a página que o build gravou no HTML:
- * em celular lento ela não some nem pisca enquanto o sistema carrega. Nos outros casos, um aviso simples.
- */
+/** Espera da abertura do sistema. */
 export const TelaDeEspera: React.FC = () => {
-  const html = paginaGravada();
-  if (html) {
-    return <div dangerouslySetInnerHTML={{ __html: html }} />;
-  }
   return (
     <div
       role="status"
