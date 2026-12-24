@@ -123,12 +123,12 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 ## LOTE 7 — Custo e resultado do gado (P1)
 
-> **Situação (23/12/2026): implementado e testado; 8 das 9 migrations aplicadas no banco (cenários com 0 falhas antes e depois). FALTA a 20270429100000 (compra a chegar), que entra junto com a publicação do site. Telas ainda não publicadas.** Cenários: `supabase/tests/cenario_lote7_compra_a_chegar.sql`, `cenario_lote7_rebanho.sql`, `cenario_lote7_custos.sql` e `cenario_lote6_metas_do_lote.sql` (atualizado).
+> **Situação (23/12/2026): implementado e testado; as 9 migrations estão aplicadas no banco; a última, 20270429100000 (compra a chegar), em 24/12/2026. Telas ainda não publicadas.** Cenários: `supabase/tests/cenario_lote7_compra_a_chegar.sql`, `cenario_lote7_rebanho.sql`, `cenario_lote7_custos.sql` e `cenario_lote6_metas_do_lote.sql` (atualizado).
 >
 > Migrations, na ordem:
 >
 > 1. `20270429050000_lotes_metas_por_gatilho`: conserta a trava de metas do Lote 6, que barrava o próprio sistema.
-> 2. `20270429100000_compra_animais_a_chegar` (V-12): gado comprado fica "A chegar" até a chegada e não entra em rebanho, plano, custo nem lote. **Aplicar junto com a publicação do site.**
+> 2. `20270429100000_compra_animais_a_chegar` (V-12): gado comprado fica "A chegar" até a chegada e não entra em rebanho, plano, custo nem lote. Aplicada em 24/12/2026.
 > 3. `20270429200000_rebanho_evolucao_e_arrobas` (REB-01, REB-02): mudança de faixa de idade separada, perda em arrobas à parte, arrobas por fazenda.
 > 4. `20270429300000_importar_animais_categoria` (REB-03, V-18): categoria da planilha não congela, salvo a escolhida.
 > 5. `20270429400000_confinamento_custo_do_ciclo` (CONF-01, 02, 03): só o ciclo atual, e custo da arroba produzida.
@@ -276,11 +276,11 @@ Achados P2/P3 e V- ocupam uma linha: `grep -hE "(^- |\| )FIN-08" docs/analise-20
 
 Um módulo por sessão, só depois dos lotes 1 a 13. Listar com `grep -n "P2" docs/analise-2026-12-23/levantamento/<arquivo>.md`. Prioridade: REB-06, REB-10, CONF-04, CPG-02, ROM-03, ROM-05, FIN-08, EST-04, EST-05, VEN-02 e MER-02.
 
-> **Situação em 24/12/2026: feito no código; 14 das 16 mudanças de banco aplicadas no banco real em 24/12/2026.** São as `20270504100000` a `20270504240000`, menos a `130000`. **Três mudanças esperam a publicação das telas novas**: `20270429100000` (compra a chegar), `20270504130000` (chegada com GTA) e `20270504250000` (contas do ano). `130000` exige `20270429100000` e `220000` exige `20270502300000`.
+> **Situação em 24/12/2026: feito no código e no banco real.** Todas as mudanças `20270504100000` a `20270504250000` estão aplicadas, e também a `20270429100000` (Lote 7).
 >
 > Feito: os 11 prioritários, UX-21, os números com ponto no lugar da vírgula, os P2 e P3 listados nos cabeçalhos das migrations, e os achados da conferência geral (abaixo).
 >
-> **Publicar junto:** as funções `tenant-export` e `admin-invite-user` vão depois das migrations. Exportar todos os dados passa a ser só de administrador (antes o perfil Financeiro conseguia).
+> **Publicadas em 24/12/2026:** as funções `tenant-export` e `admin-invite-user`. Exportar todos os dados passa a ser só de administrador (antes o perfil Financeiro conseguia).
 >
 > **Decisão do dono, sem mudança:** a chave `restringir_telas_no_servidor` continua desligada.
 >
@@ -538,8 +538,10 @@ Leves, corrigidos (18): setas enganosas na assinatura, vencimento "15/01/27" em 
 - Aplicadas uma a uma, sem cliente ativo. Dados alterados: 17 animais de clientes (data de pesagem sem pesagem) e 5 máquinas (vida útil "5" de fábrica virou "padrão do tipo"; 3 são de clientes). Os valores anteriores e as regras antigas estão nos arquivos `volta-*-2026-12-24.json.local`, na raiz do projeto, só neste computador.
 - Os 21 cenários passaram sobre o banco atualizado.
 - Rotina feita pelas telas novas: entrada de estoque com conta a pagar, nota de compra, despesa, pagamento parcial, transferência, pesagem, vermífugo, dieta, trato, toque, morte, embarque, chegada, acerto e recebimento. Conferidos: custo médio, estoque, saldos, DRE, fluxo e evolução do rebanho.
-- **Não testado:** compra nova e chegada de compra. Dependem das 3 mudanças que esperam a publicação. Até lá, compra que ainda não chegou conta na vacinação do lote (o vermífugo baixou dose para 5 cabeças; só 1 estava na fazenda).
+- As três mudanças que esperavam a publicação (`20270429100000`, `20270504130000` e `20270504250000`) foram aplicadas no mesmo dia, com autorização do dono. Depois delas: compra nova fica "A chegar"; a chegada sem GTA pede justificativa; com GTA ou justificativa os animais entram no rebanho. As funções de exportação dos dados e de convite também foram publicadas.
 - Seis achados leves, corrigidos: quantidade com ponto em cerca de 60 lugares (trava `quantidadeNaTela`; no Lote 14 só parte tinha sido corrigida), saldo com 16 zeros na recusa de estoque (trava `estoqueErros`), total "R$ 0,00" na saída de estoque, preço da arroba com um decimal, "pesagems" e o aviso "não pode ser desfeita" na chegada, que pode.
+
+- Mais 30 números sem vírgula achados e corrigidos na mesma noite; a trava `quantidadeNaTela` passou a olhar a unidade, não o nome do campo. O histórico por tipo de defeito está em `docs/manual/19-registro-de-testes.md`.
 
 **Regra nova para ensaiar no banco:** um ensaio por vez, nunca junto com a abertura das telas, sempre com `BEGIN` e `ROLLBACK` e conferindo antes se há cliente ativo. Quem explora em paralelo usa pasta própria: nesta rodada um ensaio rodou uma vez sem essa conferência, porque dois scripts dividiam a mesma pasta. Conferido depois: nada ficou gravado.
 
