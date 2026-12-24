@@ -773,8 +773,10 @@ export const LCDPRPage: React.FC = () => {
           )
         );
       }
-      if (res.linhas.length > 0) {
-        notas.push('a conta bancária ficou como 999 (numerário em trânsito): ajuste se necessário');
+      if (res.linhas.some((l: any) => l.cod_conta_bancaria === '999')) {
+        notas.push(
+          'sem conta de baixa, a conta bancária ficou como 999 (numerário em trânsito): ajuste se necessário'
+        );
       }
       if (notas.length > 0) {
         toast(`${notas.join('. ')}.`, { duration: 9000 });
@@ -1009,7 +1011,7 @@ export const LCDPRPage: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Valor Líquido',
+      header: 'Valor',
       accessor: (l: any) => (
         <div
           style={{

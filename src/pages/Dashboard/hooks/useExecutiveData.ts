@@ -759,13 +759,13 @@ export function useExecutiveData() {
     ...basePecuaria,
     queryKey: key('atividades'),
     queryFn: async (): Promise<Atividade[]> => {
+      // Falha de leitura sobe: o painel avisa que não carregou, em vez de dizer "Sem atividades recentes".
       const seguro = async <T>(p: PromiseLike<{ data: T[] | null; error: unknown }>) => {
-        try {
-          const r = await p;
-          return r.error ? [] : (r.data ?? []);
-        } catch {
-          return [];
+        const r = await p;
+        if (r.error) {
+          throw r.error;
         }
+        return r.data ?? [];
       };
       const [pes, san, rep] = await Promise.all([
         seguro<any>(

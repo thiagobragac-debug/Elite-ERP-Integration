@@ -763,10 +763,10 @@ export const fechamentoConfinamento: ReportHandler = async (
     }
     return q.order('data_fim').order('id').range(de, ate) as any;
   });
+  // custo_total_ciclo já vem sem a compra do boi magro (mesma conta da ficha e do fechamento)
   const custoPorArroba = (c: Linha) =>
     Number(c.custo_total_ciclo) > 0 && Number(c.arrobas_produzidas) > 0
-      ? (Number(c.custo_total_ciclo) - Number(c.custo_aquisicao || 0)) /
-        Number(c.arrobas_produzidas)
+      ? Number(c.custo_total_ciclo) / Number(c.arrobas_produzidas)
       : null;
   const busca = semAcento(filters.searchTerm);
   const vistos = ciclos.filter(

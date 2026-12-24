@@ -68,6 +68,19 @@ describe('mapearContas (0050)', () => {
     expect(codPorId.get('c')).toBe('000');
   });
 
+  it('lançamento e lista de contas usam o mesmo código, mesmo com caixa e conta excluída no meio', () => {
+    // o caixa gastou o código 1 e a conta 2 foi excluída: sobram 3 e uma sem código
+    const { contas, codPorId } = mapearContas([
+      { ...contasDb[2], created_at: '2025-12-01', lcdpr_cod_conta: 1 },
+      { ...contasDb[1], lcdpr_cod_conta: 3 },
+      contasDb[0],
+    ]);
+    expect(contas.map((c) => c.codConta)).toEqual([3, 2]);
+    expect(codPorId.get('a')).toBe('003');
+    expect(codPorId.get('b')).toBe('002');
+    expect(codPorId.get('c')).toBe('000');
+  });
+
   it('agência sem dígito verificador, conta com DV (só dígitos) e nome sem prefixo', () => {
     const { contas } = mapearContas(contasDb);
     expect(contas[0]).toMatchObject({

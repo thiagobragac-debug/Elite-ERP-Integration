@@ -338,7 +338,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     // Etapa com produto e sem dose: ao confirmar o manejo agendado o estoque baixaria 1 unidade por animal.
     const semDose = newProtocol.steps.find(
       (st: any) =>
-        (String(st.product || '').trim() || st.produto_id) && !/d/.test(String(st.dose || ''))
+        (String(st.product || '').trim() || st.produto_id) && !/\d/.test(String(st.dose || ''))
     );
     if (semDose) {
       return toast.error(

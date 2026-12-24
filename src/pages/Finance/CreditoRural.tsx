@@ -156,6 +156,7 @@ export const CreditoRural: React.FC = () => {
         .from('contas_bancarias')
         .select('id, banco, descricao')
         .eq('tenant_id', activeTenantId)
+        .neq('ativa', false)
         .order('banco'),
       supabase.from('fazendas').select('id, nome').eq('tenant_id', activeTenantId).order('nome'),
     ]);
@@ -783,7 +784,7 @@ export const CreditoRural: React.FC = () => {
             </div>
             {form.sistema !== 'BULLET' && (
               <div className="tauze-field-group">
-                <label className="tauze-label">Nº de parcelas mensais *</label>
+                <label className="tauze-label">Nº de parcelas *</label>
                 <CampoNumero
                   casas={0}
                   className="tauze-input"

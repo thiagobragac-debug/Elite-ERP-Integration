@@ -48,6 +48,8 @@ interface CommandItem {
   title: string;
   icon: React.ComponentType<{ size?: number }>;
   path?: string;
+  /** Tela fora do menu: aparece para quem vê esta outra. */
+  acessoDe?: string;
   action?: CommandAction;
   category: string;
   keywords?: string[];
@@ -78,7 +80,7 @@ const COMANDOS_DO_CAMPO: CommandItem[] = (
     keywords: PALAVRAS_DO_CAMPO[s.title],
   }));
 
-const COMMANDS: CommandItem[] = [
+const COMANDOS_FIXOS: CommandItem[] = [
   ...COMANDOS_DO_CAMPO,
   // Quick Navigation - Major Modules
   {
@@ -315,7 +317,8 @@ const COMMANDS: CommandItem[] = [
   },
   {
     id: 'mercado-b3',
-    title: 'Calculadora B3',
+    title: 'Calculadora de Base',
+    keywords: ['b3', 'hedge'],
     icon: Globe,
     path: '/mercado/b3',
     category: 'Mercado',
@@ -649,6 +652,15 @@ const COMMANDS: CommandItem[] = [
     category: 'Financeiro',
   },
   {
+    id: 'fin-credito-rural',
+    title: 'Crédito Rural e financiamentos',
+    icon: Wallet,
+    path: '/financeiro/credito-rural',
+    acessoDe: '/financeiro/contas',
+    category: 'Financeiro',
+    keywords: ['custeio', 'pronaf', 'empréstimo'],
+  },
+  {
     id: 'fin-conciliacao',
     title: 'Conciliação Bancária',
     icon: FileText,
@@ -671,6 +683,24 @@ const COMMANDS: CommandItem[] = [
     path: '/relatorios',
     category: 'Navegação Principal',
   },
+];
+
+/** Toda tela do menu entra na busca, também com o nome que tem no menu. */
+const TELAS_DO_MENU = menuItems.flatMap((m) =>
+  (m.subItems ?? [])
+    .filter((s) => !s.href.includes('?'))
+    .map((s) => ({ title: s.title, path: s.href, category: m.title }))
+);
+export const COMMANDS: CommandItem[] = [
+  ...COMANDOS_FIXOS.map((c) => {
+    const noMenu = TELAS_DO_MENU.find((t) => t.path === c.path)?.title;
+    return noMenu && noMenu !== c.title ? { ...c, keywords: [...(c.keywords ?? []), noMenu] } : c;
+  }),
+  ...TELAS_DO_MENU.filter((t) => !COMANDOS_FIXOS.some((c) => c.path === t.path)).map((t) => ({
+    ...t,
+    id: `menu-${t.path}`,
+    icon: FileText,
+  })),
 ];
 
 const ICONE_DO_GRUPO: Record<string, React.ComponentType<{ size?: number }>> = {
@@ -702,7 +732,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
   const hrefsDoMenuTodo = useMemo(() => hrefsDoMenu(menuItems), []);
   const comandosPermitidos = useMemo(
     () =>
-      COMMANDS.filter((c) => !c.path || !hrefsDoMenuTodo.has(c.path) || hrefsVisiveis.has(c.path)),
+      COMMANDS.filter((c) => {
+        const tela = c.acessoDe ?? c.path;
+        return !tela || !hrefsDoMenuTodo.has(tela) || hrefsVisiveis.has(tela);
+      }),
     [hrefsDoMenuTodo, hrefsVisiveis]
   );
 

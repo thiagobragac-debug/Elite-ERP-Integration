@@ -194,6 +194,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
       return;
     }
     setEnviando(true);
+    let manejoGravado = false;
     try {
       const fazendaId = (activeFarmId || lidos[0].fazenda_id) as string;
       const itens = montaItensDaSessao(manejos, lidos, data, responsavel, () =>
@@ -207,6 +208,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
           label: concordar(`Sessão de curral · ${lidos.length} animal(is)`),
         });
         fila += r === 'queued' ? 1 : 0;
+        manejoGravado = true;
       }
       const pesagens = montaPesagensDaSessao(lidos, activeTenantId, fazendaId, data);
       if (pesagens.length > 0) {
@@ -223,7 +225,17 @@ export const CurralSessaoModal: React.FC<Props> = ({
       onSuccess();
       onClose();
     } catch (e) {
-      setAviso({ texto: (e as Error).message || 'Erro ao encerrar a sessão.', erro: true });
+      const motivo = (e as Error).message || 'Erro ao encerrar a sessão.';
+      if (manejoGravado) {
+        // Encerrar de novo não pode aplicar o produto outra vez: só as pesagens voltam a ser enviadas.
+        setManejos([novoManejo()]);
+      }
+      setAviso({
+        texto: manejoGravado
+          ? `O manejo já foi gravado. Faltam só as pesagens: ${motivo} Corrija e encerre de novo.`
+          : motivo,
+        erro: true,
+      });
     } finally {
       setEnviando(false);
     }

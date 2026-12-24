@@ -21,6 +21,11 @@ describe('montarItensRecebimento', () => {
     expect(r.itens[0]).toMatchObject({ quantidade: 2450, avaria: 50 });
   });
 
+  it('"1.500" digitado são mil e quinhentos, não um e meio', () => {
+    const r = montarItensRecebimento([linha({ fator: 1, recebido: '1.500', avaria: '2,5' })]);
+    expect(r.itens[0]).toMatchObject({ quantidade: 1500, avaria: 2.5 });
+  });
+
   it('exige depósito e lote quando há quantidade', () => {
     expect(montarItensRecebimento([linha({ deposito_id: '' })]).erro).toContain('depósito');
     expect(montarItensRecebimento([linha({ controla_lote: true })]).erro).toContain('lote');

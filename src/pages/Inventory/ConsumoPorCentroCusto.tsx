@@ -93,9 +93,11 @@ export const ConsumoPorCentroCusto: React.FC = () => {
           .is('deleted_at', null)
           .gte('data_movimentacao', de)
           .lte('data_movimentacao', ate)
-          .neq('origem', 'INVENTARIO')
-          .not('observacao', 'like', 'transfer_id:%')
-          .not('observacao', 'like', 'estorno_de:%')
+          // "diferente de" sozinho descartaria a saída manual, que não tem origem nem observação
+          .or('origem.is.null,origem.neq.INVENTARIO')
+          .or(
+            'observacao.is.null,and(observacao.not.like.transfer_id:*,observacao.not.like.estorno_de:*)'
+          )
           .order('id')
           .range(from, from + 999);
         q = applyFarmFilter(q);

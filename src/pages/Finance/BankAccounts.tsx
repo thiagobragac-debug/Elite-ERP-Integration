@@ -437,6 +437,9 @@ export const BankAccounts: React.FC = () => {
     const filteredData = accounts.filter((acc) => {
       const matchesSearch =
         (acc.banco || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        String(acc.agencia || '')
+          .toLowerCase()
+          .includes(searchTerm.toLowerCase()) ||
         (acc.conta || '').toLowerCase().includes(searchTerm.toLowerCase());
       const matchesTab = activeTab === 'BALANCES' ? true : acc.saldo_atual > 0;
       const matchesType = filterValues.type === 'all' || acc.tipo === filterValues.type;
@@ -940,6 +943,9 @@ export const BankAccounts: React.FC = () => {
             data={accounts.filter((acc) => {
               const matchesSearch =
                 (acc.banco || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                String(acc.agencia || '')
+                  .toLowerCase()
+                  .includes(searchTerm.toLowerCase()) ||
                 (acc.conta || '').toLowerCase().includes(searchTerm.toLowerCase());
               const matchesTab = activeTab === 'BALANCES' ? true : acc.saldo_atual > 0;
 
@@ -1003,6 +1009,9 @@ export const BankAccounts: React.FC = () => {
               const filteredAccounts = accounts.filter((acc) => {
                 const matchesSearch =
                   (acc.banco || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+                  String(acc.agencia || '')
+                    .toLowerCase()
+                    .includes(searchTerm.toLowerCase()) ||
                   (acc.conta || '').toLowerCase().includes(searchTerm.toLowerCase());
                 const matchesTab = activeTab === 'BALANCES' ? true : acc.saldo_atual > 0;
 

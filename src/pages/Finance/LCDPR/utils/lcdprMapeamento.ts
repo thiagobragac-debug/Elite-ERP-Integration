@@ -181,15 +181,23 @@ export const mapearContas = (
   const codPorId = new Map<string, string>();
   const avisos: string[] = [];
   const contas: LCDPRConta[] = [];
-  let seq = 0;
+  // Código fixo do cadastro (G-05): não muda quando outra conta é criada ou excluída. Sem ele, a primeira posição livre.
+  const usados = new Set(contasBancarias.map((c) => Number(c.lcdpr_cod_conta) || 0));
+  let livre = 0;
   ordenar(contasBancarias).forEach((c) => {
     if (ehCaixa(c)) {
       codPorId.set(String(c.id), '000'); // pagamento em espécie
       return;
     }
-    seq += 1;
-    const cod = String(seq).padStart(3, '0');
-    codPorId.set(String(c.id), cod);
+    let cod = Number(c.lcdpr_cod_conta) || 0;
+    if (!cod) {
+      do {
+        livre++;
+      } while (usados.has(livre));
+      cod = livre;
+    }
+    // O mesmo código vai na lista de contas (0050) e em cada lançamento (Q100).
+    codPorId.set(String(c.id), String(cod).padStart(3, '0'));
     const banco = resolverCodigoBanco(c);
     if (banco.inferido) {
       avisos.push(
@@ -197,8 +205,7 @@ export const mapearContas = (
       );
     }
     contas.push({
-      // código fixo do cadastro (G-05): não muda quando outra conta é criada ou excluída
-      codConta: Number(c.lcdpr_cod_conta) || seq,
+      codConta: cod,
       banco: banco.codigo,
       nomeBanco: txt(c.banco).replace(/^\s*\d{3}\s*[-–.]?\s*/, ''),
       agencia: semDvAgencia(c.agencia),
@@ -268,7 +275,7 @@ export const montarLCDPRInput = (p: MapeamentoParams): MapeamentoResultado => {
       }
     }
 
-    // Conta: id da conta bancária -> código sequencial; 000/999 literais; código já numérico.
+    // Conta: id da conta bancária -> código da conta no 0050; 000/999 literais; código já numérico.
     const bruto = String(l.cod_conta_bancaria ?? '999');
     let codConta = '999';
     if (codPorId.has(bruto)) {

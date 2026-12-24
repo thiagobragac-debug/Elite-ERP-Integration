@@ -1,3 +1,5 @@
+import { numeroBr } from '../../utils/numeroDigitado';
+
 /** EST-06: conferência física. A tela digita na unidade do pedido; o servidor recebe na unidade base. */
 export interface LinhaConferencia {
   produto_id: string;
@@ -11,7 +13,7 @@ export interface LinhaConferencia {
   deposito_id: string;
 }
 
-const numero = (t: string) => (t.trim() === '' ? 0 : Number(t.replace(',', '.')));
+const numero = (t: string) => (t.trim() === '' ? 0 : numeroBr(t));
 const arred = (n: number) => Math.round(n * 1e6) / 1e6;
 
 export function montarItensRecebimento(linhas: LinhaConferencia[]) {

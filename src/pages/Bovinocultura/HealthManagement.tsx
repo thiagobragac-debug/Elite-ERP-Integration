@@ -1211,7 +1211,7 @@ export const HealthManagement: React.FC = () => {
                     navigate(
                       id
                         ? `/bovinocultura/reproducao/protocolos/${id}`
-                        : '/bovinocultura/reproducao/protocolos'
+                        : '/bovinocultura/reproducao?tab=PROTOCOLOS'
                     );
                   }}
                   title="Abrir protocolo (a baixa é feita pela etapa do protocolo)"

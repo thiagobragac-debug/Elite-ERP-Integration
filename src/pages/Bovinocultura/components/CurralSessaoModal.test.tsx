@@ -121,6 +121,28 @@ describe('CurralSessaoModal (SAN-21)', () => {
     expect(onSuccess).toHaveBeenCalled();
   });
 
+  it('pesagem recusada depois do manejo gravado: encerrar de novo não aplica o produto outra vez', async () => {
+    salvarPesagens.mockRejectedValueOnce(new Error('Peso fora da faixa.'));
+    render(
+      <CurralSessaoModal
+        isOpen
+        onClose={() => undefined}
+        activeTenantId="t1"
+        activeFarmId="f1"
+        onSuccess={() => undefined}
+      />
+    );
+    fireEvent.change(screen.getByPlaceholderText(/Manejo \(ex/), { target: { value: 'Vacina' } });
+    await ler('B1');
+    await waitFor(() => expect(screen.getByText('Lidos nesta sessão: 1')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(/^Peso/), { target: { value: '320' } });
+    fireEvent.click(screen.getByText('Encerrar sessão (1)'));
+    await waitFor(() => expect(screen.getByText(/manejo já foi gravado/)).toBeTruthy());
+    fireEvent.click(screen.getByText('Encerrar sessão (1)'));
+    await waitFor(() => expect(salvarPesagens).toHaveBeenCalledTimes(2));
+    expect(salvarManejoSanitario).toHaveBeenCalledTimes(1);
+  });
+
   it('brinco reaproveitado pega o vivo, repetido pede escolha e o peso pode ser digitado', async () => {
     render(
       <CurralSessaoModal
