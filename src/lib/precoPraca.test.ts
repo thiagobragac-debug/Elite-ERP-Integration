@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { descreverPrecoPraca, referenciaDaPraca, valorAVista, type PrecoPraca } from './precoPraca';
+import {
+  descreverPrecoPraca,
+  referenciaDaPraca,
+  resumirPrecoPraca,
+  valorAVista,
+  type PrecoPraca,
+} from './precoPraca';
 
 const base: PrecoPraca = {
   valor: 376.55,
@@ -33,6 +39,18 @@ describe('preço da praça', () => {
       'sem ajuste'
     );
     expect(descreverPrecoPraca({ ...base, valor: null, origem: null })).toContain('Sem preço');
+  });
+
+  it('resume a origem em até 50 letras e ainda diz quando não há ajuste', () => {
+    const casos: PrecoPraca[] = [
+      base,
+      { ...base, origem: 'OFERTAS', ofertas: 128 },
+      { ...base, origem: 'COTACAO_CLIENTE' },
+      { ...base, origem: 'INDICADOR_SP_SEM_BASE' },
+      { ...base, valor: null, origem: null },
+    ];
+    casos.forEach((c) => expect(resumirPrecoPraca(c).length).toBeLessThanOrEqual(50));
+    expect(resumirPrecoPraca(casos[3])).toContain('sem ajuste');
   });
   it('referência das ofertas = indicador + base', () => {
     expect(referenciaDaPraca(base)).toBeCloseTo(376.55, 6);

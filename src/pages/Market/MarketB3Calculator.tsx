@@ -20,7 +20,7 @@ import { useBoiGordoCepea } from '../../hooks/useMarketData';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import { dataBR, formatarCotacao, lerNumeroBR } from '../../lib/marketIndicators';
 import { faixasSemColeta, quebrarNasLacunas, rotuloDoTs } from '../../lib/serieCotacoes';
-import { AVISO_SEM_BASE, descreverPrecoPraca } from '../../lib/precoPraca';
+import { AVISO_SEM_BASE, descreverPrecoPraca, resumirPrecoPraca } from '../../lib/precoPraca';
 import { useFonteMercado, usePrecoPraca } from '../../hooks/useMercado';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
@@ -157,6 +157,7 @@ export const MarketB3Calculator: React.FC = () => {
         <TauzeStatCard
           label="Preço da sua praça"
           value={formatarCotacao(precoPraca)}
+          change={resumirPrecoPraca(praca)}
           subtitle={descreverPrecoPraca(praca)}
           icon={Activity}
           color="#3b82f6"

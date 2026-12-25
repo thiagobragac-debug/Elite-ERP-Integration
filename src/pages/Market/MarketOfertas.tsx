@@ -27,6 +27,7 @@ import { FonteRodape } from './components/FonteRodape';
 import {
   AVISO_SEM_BASE,
   descreverPrecoPraca,
+  resumirPrecoPraca,
   referenciaDaPraca,
   valorAVista,
 } from '../../lib/precoPraca';
@@ -459,6 +460,7 @@ export const MarketOfertas: React.FC = () => {
         <TauzeStatCard
           label="Preço da sua praça (boi gordo)"
           value={formatarCotacao(precoPraca?.valor)}
+          change={resumirPrecoPraca(precoPraca)}
           subtitle={descreverPrecoPraca(precoPraca)}
           icon={Activity}
           color="#3b82f6"

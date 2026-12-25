@@ -207,4 +207,36 @@ describe('padrão dos cartões de indicador', () => {
     expect(css).toMatch(/\.next-gen-kpi-grid \{[^}]*grid-auto-rows: var\(--kpi-altura\)/);
     expect(css).toMatch(/\.tauze-kpi-card \{[^}]*\n {2}height: var\(--kpi-altura\)/);
   });
+
+  it('nome, número, duas linhas de apoio e barras cabem na altura do cartão', () => {
+    const css = ler(UNICO_CSS);
+    const regra = (seletor: string) =>
+      css.match(new RegExp(`\\n\\${seletor} \\{([^}]*)\\}`))?.[1] ?? '';
+    const medida = (seletor: string, nome: string) =>
+      Number(regra(seletor).match(new RegExp(`(?:^|\\n) *${nome}: ([\\d.]+)`))?.[1]);
+
+    const cartao =
+      2 + 2 * medida('.tauze-kpi-card', 'padding') + 2 * medida('.tauze-kpi-card', 'gap');
+    const apoio = 2 * medida('.kpi-apoio', 'font-size') * medida('.kpi-apoio', 'line-height');
+    const conteudo = (letraDoValor: number) =>
+      cartao +
+      medida('.kpi-icone', 'height') +
+      letraDoValor * 16 * medida('.kpi-value-tauze', 'line-height') +
+      medida('.kpi-text-info', 'gap') +
+      apoio +
+      medida('.kpi-footer-tauze', 'height');
+
+    const alturas = [...css.matchAll(/--kpi-altura: (\d+)px/g)].map((m) => Number(m[1]));
+    const letras = [...css.matchAll(/--kpi-fonte-valor: ([\d.]+)rem/g)].map((m) => Number(m[1]));
+    expect(alturas).toHaveLength(2);
+    alturas.forEach((altura, i) => expect(conteudo(letras[i])).toBeLessThanOrEqual(altura + 0.5));
+
+    const barras = Number(
+      ler('src/components/Cards/TauzeStatCard.tsx').match(/SPARKLINE_H = (\d+)/)?.[1]
+    );
+    const datas = medida('.kpi-datas', 'font-size') * medida('.kpi-datas', 'line-height');
+    expect(barras + medida('.kpi-footer-tauze', 'gap') + datas).toBeLessThanOrEqual(
+      medida('.kpi-footer-tauze', 'height')
+    );
+  });
 });

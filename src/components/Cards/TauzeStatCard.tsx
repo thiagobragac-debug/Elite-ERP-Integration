@@ -27,7 +27,7 @@ interface TauzeStatCardProps {
   clickHint?: string;
 }
 
-const SPARKLINE_H = 42; // px: com a linha de datas cabe no rodapé fixo (indicadores.css)
+const SPARKLINE_H = 30; // px: com a linha de datas cabe no rodapé fixo (indicadores.css)
 
 const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
   label,

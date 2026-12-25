@@ -45,7 +45,7 @@ export const TableSkeleton: React.FC = () => (
 export const KPISkeleton: React.FC = () => (
   <div className="tauze-kpi-card">
     <div className="kpi-topo">
-      <Skeleton width={40} height={40} style={{ borderRadius: '12px' }} />
+      <Skeleton width={36} height={36} style={{ borderRadius: '12px' }} />
       <Skeleton width="50%" height={12} />
     </div>
     <div className="kpi-text-info">
@@ -53,7 +53,7 @@ export const KPISkeleton: React.FC = () => (
       <Skeleton width="85%" height={12} />
     </div>
     <div className="kpi-footer-tauze">
-      <Skeleton width="100%" height={42} />
+      <Skeleton width="100%" height={30} />
       <div className="kpi-datas">
         <Skeleton width="30%" height={10} />
       </div>
