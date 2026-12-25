@@ -1212,6 +1212,7 @@ export const SupplierManagement: React.FC = () => {
                           flex: '1 1 auto',
                           minWidth: 0,
                         }}
+                        title={sup.nome}
                       >
                         {sup.nome}
                       </h3>

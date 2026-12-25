@@ -5,19 +5,13 @@ import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 import { S } from './carregando';
 
-const LivestockDashboard = React.lazy(() =>
-  import('../pages/Bovinocultura/LivestockDashboard').then((m) => ({
-    default: m.LivestockDashboard,
-  }))
-);
+const PainelRebanho = React.lazy(() => import('../pages/Bovinocultura/PainelRebanho'));
 const AnimalManagement = React.lazy(() => import('../pages/Bovinocultura/AnimalManagement'));
 const RomaneioManagement = React.lazy(() => import('../pages/Bovinocultura/RomaneioManagement'));
 const AnimalDetail = React.lazy(() =>
   import('../pages/Bovinocultura/AnimalDetail').then((m) => ({ default: m.AnimalDetail }))
 );
-const RebanhoEvolucao = React.lazy(() => import('../pages/Bovinocultura/RebanhoEvolucao'));
 const ModoCampo = React.lazy(() => import('../pages/Bovinocultura/ModoCampo'));
-const RebanhoIndicadores = React.lazy(() => import('../pages/Bovinocultura/RebanhoIndicadores'));
 const LotManagement = React.lazy(() => import('../pages/Bovinocultura/LotManagement'));
 const PastureManagement = React.lazy(() => import('../pages/Bovinocultura/PastureManagement'));
 const WeightManagement = React.lazy(() =>
@@ -71,15 +65,20 @@ export const bovinoculturaRoutes = (
     }
   >
     <Route index element={<Navigate to="/rebanho/dashboard" replace />} />
+    {/* cada aba do painel confere a própria permissão */}
     <Route
       path="dashboard"
       element={
-        <PermissionGuard permission="bovinocultura_dashboard">
-          <React.Suspense fallback={S('Carregando dashboard...', 'card')}>
-            <LivestockDashboard />
-          </React.Suspense>
-        </PermissionGuard>
+        <React.Suspense fallback={S('Carregando painel do rebanho...')}>
+          <PainelRebanho />
+        </React.Suspense>
       }
+    />
+    {/* eram telas separadas: favoritos antigos abrem a aba certa */}
+    <Route path="evolucao" element={<Navigate to="/rebanho/dashboard?aba=evolucao" replace />} />
+    <Route
+      path="indicadores"
+      element={<Navigate to="/rebanho/dashboard?aba=indicadores" replace />}
     />
     {/* LIVE-44: endereços plurais comuns levam à tela certa em vez de cair no painel em silêncio */}
     <Route path="animais" element={<Navigate to="/rebanho/animal" replace />} />
@@ -94,31 +93,11 @@ export const bovinoculturaRoutes = (
       }
     />
     <Route
-      path="evolucao"
-      element={
-        <PermissionGuard permission="bovinocultura_animais">
-          <React.Suspense fallback={S('Carregando evolução do rebanho...')}>
-            <RebanhoEvolucao />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
-    <Route
       path="campo"
       element={
         <PermissionGuard permission="bovinocultura_animais">
           <React.Suspense fallback={S('Carregando o Campo...')}>
             <ModoCampo />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
-    <Route
-      path="indicadores"
-      element={
-        <PermissionGuard permission="bovinocultura_dashboard">
-          <React.Suspense fallback={S('Carregando indicadores do rebanho...')}>
-            <RebanhoIndicadores />
           </React.Suspense>
         </PermissionGuard>
       }

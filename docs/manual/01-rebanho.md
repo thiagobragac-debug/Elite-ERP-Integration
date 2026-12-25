@@ -6,16 +6,14 @@ O módulo Rebanho guarda cada animal, onde ele está, quanto pesa e o que aconte
 
 Telas:
 
-| Menu                                   | Endereço               | Para que serve                                                   |
-| -------------------------------------- | ---------------------- | ---------------------------------------------------------------- |
-| **Rebanho > "Painel do rebanho"**      | `/rebanho/dashboard`   | Resumo do dia: cabeças, ganho, lotação, carência, fila de manejo |
-| **Rebanho > "Animais"**                | `/rebanho/animal`      | Lista, cadastro, importação, baixa                               |
-| Ficha do animal ("Dossiê")             | `/rebanho/animal/...`  | Tudo sobre um animal                                             |
-| **Rebanho > "Evolução do rebanho"**    | `/rebanho/evolucao`    | Quantas cabeças havia, entraram, saíram e ficaram                |
-| **Rebanho > "Indicadores do rebanho"** | `/rebanho/indicadores` | Mortalidade, desfrute, arrobas, declaração de rebanho            |
-| **Rebanho > "Lotes"**                  | `/rebanho/lote`        | Grupos de animais, metas e resultado                             |
-| **Rebanho > "Pesagens & GMD"**         | `/rebanho/pesagem`     | Pesagens e ganho de peso                                         |
-| **Rebanho > "Pastos"**                 | `/rebanho/pasto`       | Áreas, lotação, adubação, reforma                                |
+| Menu                           | Endereço              | Para que serve                                                                                                                                                             |
+| ------------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rebanho > "Painel"**         | `/rebanho/dashboard`  | Três abas: Visão geral (resumo do dia), Evolução (quantas cabeças havia, entraram, saíram e ficaram) e Indicadores (mortalidade, desfrute, arrobas, declaração de rebanho) |
+| **Rebanho > "Animais"**        | `/rebanho/animal`     | Lista, cadastro, importação, baixa                                                                                                                                         |
+| Ficha do animal ("Dossiê")     | `/rebanho/animal/...` | Tudo sobre um animal                                                                                                                                                       |
+| **Rebanho > "Lotes"**          | `/rebanho/lote`       | Grupos de animais, metas e resultado                                                                                                                                       |
+| **Rebanho > "Pesagens & GMD"** | `/rebanho/pesagem`    | Pesagens e ganho de peso                                                                                                                                                   |
+| **Rebanho > "Pastos"**         | `/rebanho/pasto`      | Áreas, lotação, adubação, reforma                                                                                                                                          |
 
 GMD quer dizer ganho médio diário, em quilos por dia. UA quer dizer unidade animal, igual a 450 kg de peso vivo.
 
@@ -29,9 +27,9 @@ Quem tem acesso, nos perfis padrão:
 | Veterinário                     | sim | sim             | não     |
 | Comprador, Financeiro, Contador | não | não             | não     |
 
-Cada tela tem a própria permissão, então o administrador pode liberar só Pesagens, por exemplo. "Evolução do rebanho" segue a permissão de Animais. "Indicadores do rebanho" segue a do Painel. Valores em reais só aparecem para quem pode ver o Financeiro.
+Cada tela tem a própria permissão, então o administrador pode liberar só Pesagens, por exemplo. No Painel, a aba "Evolução" segue a permissão de Animais; "Visão geral" e "Indicadores" seguem a do Painel. Quem não pode ver uma aba não a encontra na tela. Valores em reais só aparecem para quem pode ver o Financeiro.
 
-Plano: as telas aparecem quando o plano inclui a parte correspondente do Rebanho. "Evolução do rebanho" e "Indicadores do rebanho" vêm junto com o módulo.
+Plano: as telas aparecem quando o plano inclui a parte correspondente do Rebanho. No Painel, "Visão geral" e "Indicadores" dependem do Painel no plano, e "Evolução", de Animais.
 
 ## Antes de começar
 
@@ -46,7 +44,7 @@ Plano: as telas aparecem quando o plano inclui a parte correspondente do Rebanho
 
 ### Ler o Painel do rebanho
 
-Onde: **Rebanho > "Painel do rebanho"**. O botão "Sincronizar" recarrega os números. "Gerenciar rebanho" abre a lista de animais.
+Onde: **Rebanho > "Painel"**, aba "Visão geral". O botão "Sincronizar" recarrega os números. "Gerenciar rebanho" abre a lista de animais.
 
 Cartões:
 
@@ -60,9 +58,9 @@ Outros blocos:
 
 - **"Previsão de abate"** em 30, 60 e 90 dias. Só entra gado de engorda de lote com GMD medido.
 - **"Lotes sem pesagem recente"**: alerta após 35 dias no confinamento e 60 dias a pasto.
-- **"Performance do Rebanho (GMD)"**: gráfico de 30 ou 90 dias.
-- **"Fila de Manejo"**: até 15 manejos sanitários pendentes. "Ver agenda completa" abre a Sanidade.
-- **"Taxa de Prenhez"** e **"Autonomia Silo"**, que mostra a ração que acaba primeiro.
+- **"Ganho de peso por semana (GMD)"**: gráfico de 30 ou 90 dias.
+- **"Fila de manejo"**: até 15 manejos sanitários pendentes. "Ver agenda completa" abre a Sanidade.
+- **"Taxa de prenhez"** e **"Autonomia do silo"**, que mostra a ração que acaba primeiro.
 
 ### Cadastrar um animal
 
@@ -301,9 +299,9 @@ No alto da tela aparecem: "Superlotação", "Acima da capacidade da seca", "Em r
 
 ### Conferir a evolução do rebanho
 
-Onde: **Rebanho > "Evolução do rebanho"**.
+Onde: **Rebanho > "Painel"**, aba "Evolução".
 
-1. Escolha "De" e "Até". O padrão é do dia 1º do mês até hoje.
+1. Escolha "De" e "Até". O padrão é de 1º de janeiro até hoje, e o período escolhido vale também para a aba "Indicadores".
 2. Leia da esquerda para a direita: saldo inicial, entradas, saídas e saldo final, por sexo e idade.
 3. A coluna **"Diferença"** precisa ser zero.
 
@@ -315,7 +313,7 @@ Transferências entre fazendas só aparecem com uma fazenda escolhida. Com todas
 
 ### Ver indicadores e tirar a declaração
 
-Onde: **Rebanho > "Indicadores do rebanho"**. O padrão é de 1º de janeiro até hoje.
+Onde: **Rebanho > "Painel"**, aba "Indicadores". O padrão é de 1º de janeiro até hoje.
 
 Os 4 cartões mostram "Mortalidade", "Desfrute", "Lotação média" e "Arrobas produzidas". Em "Outros números do período" ficam "Arrobas por hectare por ano", "Arrobas perdidas" e "Idade e peso de venda e abate". Abaixo vêm o estoque por idade e as mortes por causa.
 
@@ -489,7 +487,7 @@ Outros limites:
 Faltam duas pesagens com pelo menos 21 dias entre elas, dentro de 120 dias.
 
 **Cadastrei 200 animais e a evolução mostra 200 nascimentos.**
-São animais que a fazenda já tinha. Em "Evolução do rebanho", use "Marcar como saldo de implantação".
+São animais que a fazenda já tinha. Em **Rebanho > "Painel"**, aba "Evolução", use "Marcar como saldo de implantação".
 
 **Comprei gado e ele não aparece na lista.**
 Enquanto não chegar, ele fica na aba "A chegar". Confirme a chegada em "Compras & Entrada".

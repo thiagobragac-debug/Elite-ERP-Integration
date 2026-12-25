@@ -1333,7 +1333,10 @@ export const FleetManagement: React.FC = () => {
                               gap: '8px',
                             }}
                           >
-                            <h3 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <h3
+                              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                              title={m.nome}
+                            >
                               <span
                                 style={{
                                   width: '8px',
@@ -1348,7 +1351,9 @@ export const FleetManagement: React.FC = () => {
                                 }}
                                 title={infoStatusMaquina(m.status).rotulo}
                               />
-                              {m.nome}
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {m.nome}
+                              </span>
                             </h3>
                           </div>
                           <span className="card-role-badge">{m.categoria || 'Geral'}</span>

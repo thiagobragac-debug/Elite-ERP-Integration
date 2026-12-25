@@ -238,7 +238,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 </div>
                 <div className="card-main-content">
                   <div className="card-header-info">
-                    <h3>{user.name}</h3>
+                    <h3 title={user.name}>{user.name}</h3>
                     <span className="card-role-badge">{user.profile || 'Usuário'}</span>
                   </div>
 

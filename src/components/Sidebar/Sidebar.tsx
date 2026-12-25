@@ -96,21 +96,13 @@ export const menuItems: NavItem[] = [
     permission: 'bovinocultura',
     subItems: [
       {
-        title: 'Painel do rebanho',
+        // visão geral, evolução e indicadores: basta poder ver uma das abas
+        title: 'Painel',
         href: '/rebanho/dashboard',
-        permission: 'bovinocultura_dashboard',
+        anyOf: ['bovinocultura_dashboard', 'bovinocultura_animais'],
+        plano: 'Bovinocultura:Painel do rebanho',
       },
       { title: 'Animais', href: '/rebanho/animal', permission: 'bovinocultura_animais' },
-      {
-        title: 'Evolução do rebanho',
-        href: '/rebanho/evolucao',
-        permission: 'bovinocultura_animais',
-      },
-      {
-        title: 'Indicadores do rebanho',
-        href: '/rebanho/indicadores',
-        permission: 'bovinocultura_dashboard',
-      },
       { title: 'Lotes', href: '/rebanho/lote', permission: 'bovinocultura_lotes' },
       { title: 'Pastos', href: '/rebanho/pasto', permission: 'bovinocultura_pastos' },
       {

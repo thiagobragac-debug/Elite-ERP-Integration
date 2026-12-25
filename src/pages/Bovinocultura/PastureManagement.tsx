@@ -1407,6 +1407,7 @@ const PastureManagement: React.FC = () => {
                               fontWeight: 800,
                               color: 'hsl(var(--text-main))',
                             }}
+                            title={p.nome}
                           >
                             {p.nome}
                           </h3>

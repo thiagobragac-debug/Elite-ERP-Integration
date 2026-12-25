@@ -1060,6 +1060,7 @@ export const WarehouseManagement: React.FC = () => {
                             color: '#3b82f6',
                             width: '100%',
                           }}
+                          title={w.name || w.nome}
                         >
                           {w.name || w.nome}
                         </h3>

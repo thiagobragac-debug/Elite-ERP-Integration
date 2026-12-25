@@ -1373,6 +1373,7 @@ export const ClientManagement: React.FC = () => {
                               flex: '1 1 auto',
                               minWidth: 0,
                             }}
+                            title={client.nome}
                           >
                             {client.nome}
                           </h3>

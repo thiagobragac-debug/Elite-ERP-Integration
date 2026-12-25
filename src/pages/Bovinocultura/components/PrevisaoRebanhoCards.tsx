@@ -2,6 +2,8 @@ import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { CalendarClock, Scale } from 'lucide-react';
+import { QuadroDoPainel } from './partesDoPainel';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
@@ -13,22 +15,13 @@ import {
   type LotePrevisao,
 } from '../../../utils/previsaoRebanho';
 
-const caixa: React.CSSProperties = {
-  flex: '1 1 320px',
-  padding: '14px 18px',
-  borderRadius: 16,
-  border: '1px solid var(--border)',
-  background: 'hsl(var(--bg-card))',
-  fontSize: 13,
-};
-
-/** BOV-A-17: o que fica pronto para abate em 30/60/90 dias e quais lotes estão sem pesar. */
+/** Dois quadros da Visão geral (BOV-A-17): o que fica pronto para abate em 30/60/90 dias e quais lotes estão sem pesar. */
 export const PrevisaoRebanhoCards: React.FC = () => {
   const navigate = useNavigate();
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const { pesoBoiGordo, rendimentoCarcacaPct } = useParametrosPecuaria();
 
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ['report', 'previsao_rebanho', activeTenantId, activeFarmId, isGlobalMode],
     enabled: !!activeTenantId,
     staleTime: 10 * 60 * 1000,
@@ -74,62 +67,72 @@ export const PrevisaoRebanhoCards: React.FC = () => {
     },
   });
 
-  if (!data || data.animais.length === 0) {
-    return null;
-  }
-  const { faixas, semPesagem } = preverRebanho({
-    animais: data.animais,
-    lotes: data.lotes,
-    gmdPorLote: new Map(
-      data.gmd.filter((g) => g.gmd != null).map((g) => [g.lote_id, Number(g.gmd)])
-    ),
-    lotesConfinados: new Set(data.confinados.map((c) => c.lote_id)),
-    pesoBoiGordo,
-    rendimentoPct: rendimentoCarcacaPct,
-  });
+  const previsao = data
+    ? preverRebanho({
+        animais: data.animais,
+        lotes: data.lotes,
+        gmdPorLote: new Map(
+          data.gmd.filter((g) => g.gmd != null).map((g) => [g.lote_id, Number(g.gmd)])
+        ),
+        lotesConfinados: new Set(data.confinados.map((c) => c.lote_id)),
+        pesoBoiGordo,
+        rendimentoPct: rendimentoCarcacaPct,
+      })
+    : null;
+  const espera = isError ? 'Não foi possível carregar agora.' : 'Carregando...';
+  const semPesagem = previsao?.semPesagem ?? [];
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, margin: '0 0 16px' }}>
-      <section style={caixa} aria-label="Previsão de abate">
-        <strong>Previsão de abate (cabeças e @ de carcaça, acumulado)</strong>
-        <div style={{ display: 'flex', gap: 24, marginTop: 8 }}>
-          {faixas.map((f) => (
-            <div key={f.dias}>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                em {quantos(f.dias, 'dia', 'dias')}
-              </div>
-              <div style={{ fontWeight: 800 }}>{f.cabecas} cab.</div>
-              <div>{f.arrobas.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} @</div>
-            </div>
-          ))}
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-          Gado de engorda, pelo GMD do lote (sem GMD medido não entra).
-        </div>
-      </section>
-      <section style={caixa} aria-label="Lotes sem pesagem">
-        <strong>Lotes sem pesagem recente</strong>
-        {semPesagem.length === 0 ? (
-          <div style={{ marginTop: 8 }}>Todos os lotes estão em dia.</div>
+    <>
+      <QuadroDoPainel
+        titulo="Previsão de abate"
+        icone={CalendarClock}
+        nota="Acumulado do gado de engorda, em @ de carcaça, pelo GMD do lote. Sem GMD medido não entra."
+      >
+        {!previsao ? (
+          <p className="pr-vazio">{espera}</p>
         ) : (
-          <ul style={{ margin: '8px 0 0', padding: 0, listStyle: 'none' }}>
-            {semPesagem.slice(0, 5).map((l) => (
-              <li key={l.loteId}>
-                {l.nome}:{' '}
-                {l.dias === null ? 'nunca pesado' : `há ${quantos(l.dias, 'dia', 'dias')}`}
+          <dl className="pr-faixas">
+            {previsao.faixas.map((f) => (
+              <div key={f.dias}>
+                <dt>Em {quantos(f.dias, 'dia', 'dias')}</dt>
+                <dd>
+                  <strong>{quantos(f.cabecas, 'cabeça', 'cabeças')}</strong>
+                  {f.arrobas.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} @
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </QuadroDoPainel>
+      <QuadroDoPainel
+        titulo="Lotes sem pesagem recente"
+        icone={Scale}
+        nota={`Avisa após ${DIAS_SEM_PESAGEM.confinamento} dias no confinamento e ${DIAS_SEM_PESAGEM.pasto} a pasto.`}
+        abrir={{ rotulo: 'Abrir pesagens', aoClicar: () => navigate('/rebanho/pesagem') }}
+      >
+        {!previsao ? (
+          <p className="pr-vazio">{espera}</p>
+        ) : semPesagem.length === 0 ? (
+          <p className="pr-vazio">Todos os lotes estão em dia.</p>
+        ) : (
+          <ul className="pr-linhas">
+            {semPesagem.slice(0, 4).map((l) => (
+              <li key={l.loteId} className="pr-linha">
+                <span>{l.nome}</span>
+                <span className="pr-valor">
+                  {l.dias === null ? 'Nunca pesado' : `Há ${quantos(l.dias, 'dia', 'dias')}`}
+                </span>
               </li>
             ))}
-            {semPesagem.length > 5 && <li>e mais {semPesagem.length - 5}</li>}
+            {semPesagem.length > 4 && (
+              <li className="pr-linha">
+                <span className="pr-vazio">e mais {semPesagem.length - 4}</span>
+              </li>
+            )}
           </ul>
         )}
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-          Alerta após {DIAS_SEM_PESAGEM.confinamento} dias no confinamento e{' '}
-          {DIAS_SEM_PESAGEM.pasto} a pasto.{' '}
-          <button className="view-all-btn" onClick={() => navigate('/rebanho/pesagem')}>
-            Abrir pesagens
-          </button>
-        </div>
-      </section>
-    </div>
+      </QuadroDoPainel>
+    </>
   );
 };

@@ -19,8 +19,6 @@ const ACOMPANHAM_O_MODULO = new Set([
   'Mercado:Ofertas por praça',
   'Mercado:Calculadora de Base',
   'Bovinocultura:Modo Campo',
-  'Bovinocultura:Evolução do rebanho',
-  'Bovinocultura:Indicadores do rebanho',
   'Máquina & Frota:Máquinas no campo',
   'Estoque:Lotes e validades',
   'Estoque:Requisições de materiais',

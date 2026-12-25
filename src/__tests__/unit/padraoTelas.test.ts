@@ -136,6 +136,27 @@ describe('padrão das telas', () => {
     expect(fixas).toEqual([]);
   });
 
+  it('o nome do cartão fica em uma linha: quebrar deixava um cartão mais alto que os outros', () => {
+    const css = ler(UNICO_CSS);
+    expect(css).toMatch(
+      /\.cartao-lista h3 \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/
+    );
+    expect(css).not.toMatch(/\.card-header-info \{[^}]*flex-wrap/);
+    // nome cortado precisa aparecer inteiro ao passar o mouse
+    const semTitulo = telas.filter((a) => {
+      const t = ler(a);
+      return (
+        /cartao-lista/.test(t) &&
+        [
+          ...t.matchAll(
+            /<h3((?:[^>{]|\{(?:[^{}]|\{[^{}]*\})*\})*)>\s*\{[\w.]+(?: \|\| [\w.]+)*\}\s*<\/h3>/g
+          ),
+        ].some(([tag, atributos]) => !/title=/.test(atributos) && !/\{vazio/.test(tag))
+      );
+    });
+    expect(semTitulo).toEqual([]);
+  });
+
   it('a paginação é sempre o componente Paginacao', () => {
     const proprias = telas.filter(
       (a) => !/Paginacao\.tsx$/.test(a) && /className="(table-pagination|page-btn)/.test(ler(a))

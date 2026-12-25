@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
-import { LivestockDashboard } from './LivestockDashboard';
+import { PainelRebanho } from './PainelRebanho';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 
@@ -127,7 +127,7 @@ vi.mock('../../components/Charts/TauzeMainChart', () => ({
   TauzeMainChart: () => <div data-testid="tauze-main-chart" />,
 }));
 
-describe('LivestockDashboard', () => {
+describe('Painel do rebanho, aba Visão geral', () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -138,7 +138,7 @@ describe('LivestockDashboard', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>
-          <LivestockDashboard />
+          <PainelRebanho />
         </MemoryRouter>
       </QueryClientProvider>
     );
@@ -152,7 +152,7 @@ describe('LivestockDashboard', () => {
     renderComponent();
     expect(screen.getAllByText('Painel do rebanho').length).toBeGreaterThan(0);
     expect(
-      screen.getByText('Como está o rebanho: animais, sanidade, alimentação e custos.')
+      screen.getByText('Como está o rebanho hoje: animais, ganho de peso, manejos e custos.')
     ).toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe('LivestockDashboard', () => {
 
   it('renders operational queue', () => {
     renderComponent();
-    expect(screen.getByText('Fila de Manejo')).toBeInTheDocument();
+    expect(screen.getByText('Fila de manejo')).toBeInTheDocument();
     expect(screen.getByText('Vacinação Gado')).toBeInTheDocument();
     expect(screen.getByText('Lote 01')).toBeInTheDocument();
   });
@@ -174,7 +174,7 @@ describe('LivestockDashboard', () => {
     renderComponent();
     await waitFor(() => {
       expect(screen.getByText('85.5%')).toBeInTheDocument();
-      expect(screen.getByText('Taxa de Prenhez')).toBeInTheDocument();
+      expect(screen.getByText('Taxa de prenhez')).toBeInTheDocument();
     });
   });
 
@@ -187,8 +187,8 @@ describe('LivestockDashboard', () => {
     // Let's re-mock supabase specific for this test if needed, or let it fail gracefully.
     renderComponent();
 
-    // We expect "Autonomia Silo"
-    expect(screen.getByText('Autonomia Silo')).toBeInTheDocument();
+    // We expect "Autonomia do silo"
+    expect(screen.getByText('Autonomia do silo')).toBeInTheDocument();
   });
 
   it('can trigger synchronization', () => {

@@ -11,7 +11,7 @@ Decidido em 24/12/2026. Vale para todos os módulos, inclusive telas novas. Os 4
    4. barra de filtros, com o botão de exportar no fim;
    5. conteúdo: lista, cartões ou quadro;
    6. paginação.
-2. **Todo cartão de lista tem a mesma medida**, a do cartão de Pastos: no mínimo 226 px de altura e um terço da largura da tela, com 24 px entre um e outro. Quando um cadastro tem mais texto, **todos os cartões da tela crescem juntos** até caber; nada é cortado. Altura fixa é proibida: em 24/12/2026 ela cortou situação, avisos e rodapé em várias telas.
+2. **Todo cartão de lista tem a mesma medida em todas as telas:** 226 px de altura e um terço da largura da tela, com 24 px entre um e outro. O conteúdo é que se ajusta: nome em uma linha com a situação ao lado, um aviso (o mais grave, com "+1" para os outros) e o resto na ficha. Em 25/12/2026 o cartão de Lotes tinha 310 px e o de Animais 226 px, porque cada tela crescia até caber. No código a medida é altura mínima, e não fixa: em 24/12/2026 a altura fixa cortou situação, avisos e rodapé. Cartão que passa de 226 px na largura de 1410 px está com conteúdo demais e deve ser enxugado.
 3. **O conteúdo não muda o cartão.** Nome grande é cortado com "..." e aparece inteiro ao passar o mouse; detalhe em excesso é cortado e fica na ficha.
 4. **Enquanto carrega, o lugar do cartão tem o desenho e a medida do cartão.** A tela não muda de formato quando os dados chegam.
 5. **Nenhum filtro fica fora da barra de filtros.** Período, depósito, ano, "mostrar só...", busca e abas ficam dentro dela, em todas as telas. No cabeçalho só ficam ações: novo, importar e documentos com nome próprio (declaração de rebanho, arquivo do contador). Exportar o que está na tela fica na barra.
@@ -120,7 +120,7 @@ Campo de filtro dentro da barra:
 </div>
 ```
 
-A tela pronta para copiar é `src/pages/Bovinocultura/RebanhoEvolucao.tsx`.
+A tela pronta para copiar é `src/pages/Bovinocultura/LotManagement.tsx`. Tela com abas que mudam os indicadores: `PainelRebanho.tsx`, na mesma pasta.
 
 ## Fora da regra
 

@@ -30,7 +30,6 @@ import {
   Tag,
   Archive,
   RefreshCw,
-  Activity,
   AlertCircle,
   AlertTriangle,
   Clock,
@@ -75,15 +74,8 @@ const EMPTY_TAB_TEXT: Record<string, string> = {
 export const LotManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const {
-    activeFarm,
-    isGlobalMode,
-    activeFarmId,
-    activeTenantId,
-    applyFarmFilter,
-    canCreate,
-    insertPayload,
-  } = useFarmFilter();
+  const { activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
+    useFarmFilter();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -1366,6 +1358,7 @@ export const LotManagement: React.FC = () => {
                                 color: 'hsl(var(--text-main))',
                                 margin: 0,
                               }}
+                              title={l.nome}
                             >
                               {l.nome}
                             </h3>
@@ -1695,38 +1688,26 @@ export const LotManagement: React.FC = () => {
                     </div>
 
                     <div className="card-main-content">
+                      <div className="card-header-info">
+                        <h3 title={l.nome}>{l.nome}</h3>
+                        <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
+                      </div>
                       <div
-                        className="card-header-info"
-                        style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}
+                        className="lot-linha card-type-meta"
+                        title={l.finalidade || l.descricao || undefined}
                       >
-                        <div className="title-row" style={{ width: '100%' }}>
-                          <h3
-                            style={{
-                              fontSize: '16px',
-                              fontWeight: 800,
-                              color: 'hsl(var(--text-main))',
-                              width: '100%',
-                            }}
-                          >
-                            {l.nome}
-                          </h3>
-                        </div>
-                        <div
-                          className="meta-row"
-                          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                        >
-                          <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
-                          <div className="card-type-meta">
-                            {l.finalidade || l.descricao || 'Finalidade não definida'}
-                          </div>
-                        </div>
+                        {l.finalidade || l.descricao || 'Finalidade não definida'}
                       </div>
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>Ocupação atual</span>
+                          <span>
+                            {capacity > 0
+                              ? `${totalAnimals} de ${quantos(capacity, 'cabeça', 'cabeças')}`
+                              : quantos(totalAnimals, 'cabeça', 'cabeças')}
+                          </span>
                           <span className={occupancyPercent > 100 ? 'critical' : ''}>
-                            {Math.round(occupancyPercent)}%
+                            {capacity > 0 ? `${Math.round(occupancyPercent)}%` : 'sem capacidade'}
                           </span>
                         </div>
                         <div className="occ-bar-container">
@@ -1734,9 +1715,6 @@ export const LotManagement: React.FC = () => {
                             className={`occ-bar-fill ${occupancyPercent > 100 ? 'critical' : occupancyPercent > 80 ? 'warning' : ''}`}
                             style={{ width: `${Math.min(occupancyPercent, 100)}%` }}
                           />
-                        </div>
-                        <div className="occ-footer">
-                          {totalAnimals} / {capacity > 0 ? `${capacity} Cabeças` : '--- Cabeças'}
                         </div>
                       </div>
 
@@ -1769,8 +1747,8 @@ export const LotManagement: React.FC = () => {
                               {diasRestantes == null
                                 ? 'sem prazo'
                                 : diasRestantes >= 0
-                                  ? `${diasRestantes}d restantes`
-                                  : `${Math.abs(diasRestantes)}d de atraso`}
+                                  ? `faltam ${diasRestantes}d`
+                                  : `${Math.abs(diasRestantes)}d atraso`}
                             </span>
                           </div>
                           <div title="Peso-alvo de saída; a data é a projeção mantido o GMD real">
@@ -1779,7 +1757,7 @@ export const LotManagement: React.FC = () => {
                             <span className="perf-sub">
                               {projecao
                                 ? `proj. ${projecao.split('-').reverse().slice(0, 2).join('/')}`
-                                : 'sem projeção'}
+                                : 'sem data'}
                             </span>
                           </div>
                         </div>
@@ -1790,18 +1768,18 @@ export const LotManagement: React.FC = () => {
                           className="card-alerts"
                           title={alertas.map((a) => `• ${a.texto}`).join('\n')}
                         >
-                          {alertas.slice(0, 2).map((a, i) => (
-                            <span key={i} className={`lot-alert ${a.nivel}`}>
+                          {alertas.slice(0, 1).map((a) => (
+                            <span key={a.texto} className={`lot-alert ${a.nivel}`}>
                               {a.nivel === 'info' ? (
                                 <AlertCircle size={11} />
                               ) : (
                                 <AlertTriangle size={11} />
                               )}
-                              <span>{a.texto}</span>
+                              <span>{a.texto.replace(/ \(.*\)$/, '')}</span>
                             </span>
                           ))}
-                          {alertas.length > 2 && (
-                            <span className="lot-alert more">+{alertas.length - 2}</span>
+                          {alertas.length > 1 && (
+                            <span className="lot-alert more">+{alertas.length - 1}</span>
                           )}
                         </div>
                       )}
@@ -1820,12 +1798,6 @@ export const LotManagement: React.FC = () => {
                             {pesoMedio ? `${Math.round(pesoMedio)} kg` : '--- kg'}
                             {' · CV '}
                             {cvPeso != null ? `${cvPeso.toFixed(1).replace('.', ',')}%` : '---'}
-                          </span>
-                        </div>
-                        <div className="meta-item">
-                          <Activity size={12} />
-                          <span className="card-farm-meta">
-                            {isGlobalMode ? 'Multi-Fazenda' : activeFarm?.name || 'Fazenda 01'}
                           </span>
                         </div>
                       </div>
@@ -1920,9 +1892,9 @@ export const LotManagement: React.FC = () => {
         .card-perf-grid {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
-          gap: 6px;
+          gap: 4px;
           margin: 0;
-          padding: 4px 10px;
+          padding: 4px 8px;
           line-height: 1.25;
           border-radius: 12px;
           background: hsl(var(--bg-main) / 0.5);
@@ -1932,11 +1904,13 @@ export const LotManagement: React.FC = () => {
         .perf-label { font-size: 9px; font-weight: 800;color: #94a3b8; }
         .card-perf-grid strong { font-size: 14px; font-weight: 900; color: hsl(var(--text-main)); }
         .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; }
+        .card-perf-grid span, .lot-linha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-        .card-alerts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+        .card-alerts { display: flex; gap: 4px; min-width: 0; }
+        .card-alerts:not(td *) .lot-alert > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .lot-alert {
           display: inline-flex; align-items: center; gap: 4px;
-          font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+          font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
           min-width: 0; max-width: 100%;
         }
         .lot-alert > span { min-width: 0; line-height: 1.3; }

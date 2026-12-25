@@ -1205,7 +1205,7 @@ export const BankAccounts: React.FC = () => {
 
                   <div className="card-main-content">
                     <div className="card-header-info">
-                      <h3>{acc.banco}</h3>
+                      <h3 title={acc.banco}>{acc.banco}</h3>
                       <div
                         style={{
                           display: 'flex',

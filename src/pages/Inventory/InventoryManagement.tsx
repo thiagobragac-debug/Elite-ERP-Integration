@@ -1809,7 +1809,7 @@ export const InventoryManagement: React.FC = () => {
 
                     <div className="card-main-content">
                       <div className="card-header-info">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           <h3
                             style={{
                               fontSize: '16px',
@@ -1817,10 +1817,11 @@ export const InventoryManagement: React.FC = () => {
                               color: 'hsl(var(--text-main))',
                               margin: 0,
                             }}
+                            title={p.nome}
                           >
                             {p.nome}
                           </h3>
-                          <span className="card-role-badge" style={{ marginTop: '4px' }}>
+                          <span className="card-role-badge" style={{ alignSelf: 'flex-start' }}>
                             {isService ? 'SERVIÇO' : p.categoria || 'INSUMO'}
                           </span>
                         </div>
@@ -1832,7 +1833,7 @@ export const InventoryManagement: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="card-meta-grid" style={{ gap: '6px', marginTop: '8px' }}>
+                      <div className="card-meta-grid" style={{ gap: '6px' }}>
                         {isService ? (
                           <div className="meta-item">
                             <Zap
@@ -1859,7 +1860,7 @@ export const InventoryManagement: React.FC = () => {
                               </span>
                             </div>
 
-                            <div style={{ marginTop: '4px', marginBottom: '4px' }}>
+                            <div>
                               <div
                                 style={{
                                   height: '6px',
@@ -1895,7 +1896,7 @@ export const InventoryManagement: React.FC = () => {
                         </div>
 
                         {!isService && (
-                          <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+                          <div style={{ display: 'flex', gap: '4px' }}>
                             <span
                               style={{
                                 fontSize: '9px',

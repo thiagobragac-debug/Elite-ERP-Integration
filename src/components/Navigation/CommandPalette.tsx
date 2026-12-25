@@ -353,14 +353,16 @@ const COMANDOS_FIXOS: CommandItem[] = [
     id: 'pec-evolucao',
     title: 'Evolução do Rebanho',
     icon: Activity,
-    path: '/rebanho/evolucao',
+    path: '/rebanho/dashboard?aba=evolucao',
+    acessoDe: '/rebanho/dashboard',
     category: 'Rebanho',
   },
   {
     id: 'pec-indicadores',
     title: 'Indicadores do Rebanho',
     icon: Activity,
-    path: '/rebanho/indicadores',
+    path: '/rebanho/dashboard?aba=indicadores',
+    acessoDe: '/rebanho/dashboard',
     category: 'Rebanho',
   },
   {

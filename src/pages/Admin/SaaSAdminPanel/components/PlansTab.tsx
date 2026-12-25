@@ -482,7 +482,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
 
                   <div className="card-main-content">
                     <div className="card-header-info">
-                      <h3>{plan.name}</h3>
+                      <h3 title={plan.name}>{plan.name}</h3>
                       <span
                         className="tenant-plan-badge"
                         style={{

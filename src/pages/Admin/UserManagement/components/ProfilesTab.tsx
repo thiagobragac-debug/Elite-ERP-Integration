@@ -165,7 +165,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                 </div>
                 <div className="card-main-content">
                   <div className="card-header-info">
-                    <h3>{profile.nome}</h3>
+                    <h3 title={profile.nome}>{profile.nome}</h3>
                     <span className="card-role-badge">Perfil de Acesso</span>
                   </div>
 

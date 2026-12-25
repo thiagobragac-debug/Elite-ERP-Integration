@@ -367,7 +367,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
 
                   <div className="card-main-content">
                     <div className="card-header-info">
-                      <h3>{camp.name}</h3>
+                      <h3 title={camp.name}>{camp.name}</h3>
                       <span
                         className={`status-pill ${isActive ? 'active' : 'neutral'}`}
                         style={{

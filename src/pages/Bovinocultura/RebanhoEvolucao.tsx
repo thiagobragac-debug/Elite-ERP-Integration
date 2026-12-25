@@ -1,11 +1,10 @@
 import { concordar, quantos } from '../../lib/concordar';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Beef, LogIn, LogOut, Scale } from 'lucide-react';
-import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 import { BotaoExportar, type FormatoExportacao } from '../../components/DataTable/BotaoExportar';
@@ -18,6 +17,7 @@ import { filtroDeEspecie } from '../../constants/especies';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
+import { AcoesDaAba, PeriodoDaBarra, type AbaComPeriodoProps } from './components/partesDoPainel';
 
 interface LinhaEvolucao {
   sexo: string;
@@ -66,17 +66,20 @@ const COLUNAS: { chave: keyof Omit<LinhaEvolucao, 'sexo' | 'era'>; rotulo: strin
   { chave: 'saldo_final', rotulo: '= Saldo final' },
 ];
 
-const primeiroDiaDoMes = () => `${getTodayStr().slice(0, 8)}01`;
 const rotuloSexo = (s: string) => (s === 'M' ? 'Machos' : s === 'F' ? 'Fêmeas' : 'N/I');
 
 /**
- * Evolução do rebanho (REB-15): saldo inicial + nascimentos + compras − mortes − vendas = saldo final,
+ * Aba Evolução do Painel do rebanho (REB-15): saldo inicial + nascimentos + compras − mortes − vendas = saldo final,
  * por sexo e era. É o mesmo cálculo que o fechamento do mês usa (rebanho_fechar_periodo).
  */
-export const RebanhoEvolucao: React.FC = () => {
+export const RebanhoEvolucao: React.FC<AbaComPeriodoProps> = ({
+  abas,
+  lugarDasAcoes,
+  periodo,
+  aoMudarPeriodo,
+}) => {
   const { activeFarmId, activeTenantId, especieId } = useFarmFilter();
-  const [ini, setIni] = useState(primeiroDiaDoMes());
-  const [fim, setFim] = useState(getTodayStr());
+  const { ini, fim } = periodo;
 
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -194,39 +197,27 @@ export const RebanhoEvolucao: React.FC = () => {
   const numeroDaLinha = (n: number) => n.toLocaleString('pt-BR');
 
   return (
-    <div className="animate-slide-up">
-      <header className="page-header">
-        <Breadcrumb
-          paths={[
-            { label: 'Rebanho', href: '/rebanho/dashboard' },
-            { label: 'Evolução do rebanho' },
-          ]}
-        />
-        <h1 className="page-title">Evolução do rebanho</h1>
-        <p className="page-subtitle">
-          Quantas cabeças havia, quantas entraram, saíram e ficaram, por sexo e idade.
-        </p>
-        {can('bovinocultura_animais', 'write') && (
-          <div className="page-actions">
-            <button
-              type="button"
-              className="glass-btn secondary"
-              title={`Animais cadastrados até ${formatDateBR(fim)} deixam de contar como saldo de implantação`}
-              onClick={() => void marcarImplantacao(false)}
-            >
-              Desfazer implantação
-            </button>
-            <button
-              type="button"
-              className="glass-btn secondary"
-              title="Use quando o rebanho que a fazenda já tinha aparece como nascimento ou outra entrada"
-              onClick={() => void marcarImplantacao(true)}
-            >
-              Marcar saldo de implantação
-            </button>
-          </div>
-        )}
-      </header>
+    <>
+      {can('bovinocultura_animais', 'write') && (
+        <AcoesDaAba lugar={lugarDasAcoes}>
+          <button
+            type="button"
+            className="glass-btn secondary"
+            title={`Animais cadastrados até ${formatDateBR(fim)} deixam de contar como saldo de implantação`}
+            onClick={() => void marcarImplantacao(false)}
+          >
+            Desfazer implantação
+          </button>
+          <button
+            type="button"
+            className="glass-btn secondary"
+            title="Use quando o rebanho que a fazenda já tinha aparece como nascimento ou outra entrada"
+            onClick={() => void marcarImplantacao(true)}
+          >
+            Marcar saldo de implantação
+          </button>
+        </AcoesDaAba>
+      )}
 
       {tot ? (
         <div className="next-gen-kpi-grid">
@@ -243,7 +234,9 @@ export const RebanhoEvolucao: React.FC = () => {
             subtitle={
               tot.implantacao
                 ? `${numeroDaLinha(tot.implantacao)} do saldo de implantação`
-                : `${quantos(tot.nascimentos, 'nascimento', 'nascimentos')} · ${quantos(tot.compras, 'compra', 'compras')}`
+                : tot.outras_entradas > tot.nascimentos + tot.compras
+                  ? `${numeroDaLinha(tot.outras_entradas)} de outras entradas`
+                  : `${quantos(tot.nascimentos, 'nascimento', 'nascimentos')} · ${quantos(tot.compras, 'compra', 'compras')}`
             }
             icon={LogIn}
             color="#10b981"
@@ -272,29 +265,8 @@ export const RebanhoEvolucao: React.FC = () => {
       )}
 
       <div className="tauze-controls-row">
-        <div className="barra-campo">
-          <label htmlFor="evo-ini">De</label>
-          <input
-            id="evo-ini"
-            type="date"
-            className="tauze-input"
-            value={ini}
-            max={fim || undefined}
-            onChange={(e) => setIni(e.target.value)}
-          />
-        </div>
-        <div className="barra-campo">
-          <label htmlFor="evo-fim">Até</label>
-          <input
-            id="evo-fim"
-            type="date"
-            className="tauze-input"
-            value={fim}
-            min={ini || undefined}
-            max={getTodayStr()}
-            onChange={(e) => setFim(e.target.value)}
-          />
-        </div>
+        {abas}
+        <PeriodoDaBarra periodo={periodo} hoje={getTodayStr()} aoMudar={aoMudarPeriodo} />
         <div className="barra-folga" />
         <BotaoExportar aoExportar={exportar} desabilitado={linhasExport.length === 0} />
       </div>
@@ -359,8 +331,6 @@ export const RebanhoEvolucao: React.FC = () => {
           </p>
         </>
       )}
-    </div>
+    </>
   );
 };
-
-export default RebanhoEvolucao;

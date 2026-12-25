@@ -484,9 +484,9 @@
   margin-top: 0;
 }
 
-/* ── Cartões de lista: 3 por linha, todos do mesmo tamanho ──
-   A altura é a do cartão com mais conteúdo da tela (1fr em todas as linhas) e nunca menor que a de Pastos.
-   Altura fixa não: cortava situação, avisos e rodapé quando o cadastro tinha mais texto. */
+/* ── Cartões de lista: 3 por linha, 226 px em todas as telas ──
+   O conteúdo de cada tela é que se ajusta à medida: nome em uma linha, um aviso, detalhe na ficha.
+   Continua sendo altura mínima, e não fixa, para nunca cortar situação, avisos ou rodapé. */
 .cartoes-lista {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -648,10 +648,9 @@
   flex-shrink: 0;
 }
 
-/* Nome longo ocupa a linha e a situação desce, em vez de um espremer o outro */
+/* Nome e situação na mesma linha: o nome longo termina em "..." e aparece inteiro ao passar o mouse */
 .card-header-info {
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
@@ -661,6 +660,10 @@
 .card-header-info > * {
   min-width: 0;
   max-width: 100%;
+}
+
+.card-header-info > .status-pill {
+  flex-shrink: 0;
 }
 
 .card-header-info .title-row {
@@ -676,17 +679,18 @@
   min-width: 0;
   max-width: 100%;
   margin: 0;
-  display: -webkit-box;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
   font-size: 16px;
   font-weight: 800;
   line-height: 1.25;
   color: hsl(var(--text-main));
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cartao-lista.vazio h3 {
+  white-space: normal;
 }
 
 .cartao-lista .meta-row {
@@ -721,19 +725,19 @@
   min-width: 0;
 }
 
-/* Observações do cadastro: até 4 linhas; o texto inteiro aparece ao passar o mouse. */
+/* Observações do cadastro: até 3 linhas; o texto inteiro aparece ao passar o mouse. */
 .card-detalhes {
   display: -webkit-box;
   width: 100%;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .card-type-meta + .card-detalhes {
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .card-role-badge {

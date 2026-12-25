@@ -1173,6 +1173,7 @@ export const ConfinementManagement: React.FC = () => {
                               color: 'hsl(var(--text-main))',
                               width: '100%',
                             }}
+                            title={p.nome_curral}
                           >
                             {p.nome_curral}
                           </h3>

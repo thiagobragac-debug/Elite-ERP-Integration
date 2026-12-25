@@ -1023,9 +1023,6 @@ export const CompanyManagement: React.FC = () => {
                               <span className={`status-pill ${c.ativo ? 'active' : 'inactive'}`}>
                                 {c.ativo ? 'ATIVO' : 'INATIVO'}
                               </span>
-                              <span className={`type-pill ${isMatriz ? 'matriz' : 'filial'}`}>
-                                {c.tipo?.toUpperCase() || 'FILIAL'}
-                              </span>
                             </div>
                           </div>
 
@@ -1033,6 +1030,9 @@ export const CompanyManagement: React.FC = () => {
                             {c.cnpj || c.documento
                               ? `CNPJ: ${c.cnpj || c.documento}`
                               : 'Sem CNPJ registrado'}
+                            <span className={`type-pill ${isMatriz ? 'matriz' : 'filial'}`}>
+                              {c.tipo?.toUpperCase() || 'FILIAL'}
+                            </span>
                           </div>
 
                           {/* Featured Metric Panel (Highlighting value/importance) */}
@@ -1328,19 +1328,21 @@ export const CompanyManagement: React.FC = () => {
         }
 
         .entity-sub-info {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          margin-bottom: 12px;
         }
 
         /* FEATURED METRIC HIGHLIGHTS */
         .featured-metric-panel {
           background: hsl(var(--bg-main) / 0.7);
           border: 1px solid hsl(var(--border) / 0.7);
-          border-radius: 16px;
-          padding: 12px 14px;
-          margin-bottom: 16px;
+          border-radius: 12px;
+          padding: 8px 14px;
         }
 
         .featured-metric-panel.area-highlight {
@@ -1362,10 +1364,6 @@ export const CompanyManagement: React.FC = () => {
         }
 
         /* Progress bars & linkages */
-        .progress-section {
-          margin-bottom: 16px;
-        }
-
         .progress-label-row {
           display: flex;
           justify-content: space-between;

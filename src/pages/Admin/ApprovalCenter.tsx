@@ -1309,6 +1309,7 @@ export const ApprovalCenter: React.FC = () => {
                                     color: 'hsl(var(--text-main))',
                                     width: '100%',
                                   }}
+                                  title={rule.module}
                                 >
                                   {rule.module}
                                 </h3>
