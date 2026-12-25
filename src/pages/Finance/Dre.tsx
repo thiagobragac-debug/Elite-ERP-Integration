@@ -186,7 +186,7 @@ export const Dre: React.FC = () => {
   });
 
   return (
-    <div className="payable-page animate-slide-up">
+    <div className="tela-em-coluna animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
@@ -221,7 +221,8 @@ export const Dre: React.FC = () => {
               icon={TrendingUp}
               color="#10b981"
               progress={100}
-              change={caixa ? 'Recebimentos' : `Bruta ${brl(dre.receitaBruta)}`}
+              change={caixa ? 'Recebimentos' : 'Depois das deduções'}
+              subtitle={caixa ? undefined : `Bruta ${brl(dre.receitaBruta)}`}
               periodLabel="No período"
             />
             <TauzeStatCard

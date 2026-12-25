@@ -737,10 +737,7 @@ export const FuelManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Máquina & Frota', href: '/frota/dashboard' },
-              { label: 'Abastecimentos' },
-            ]}
+            paths={[{ label: 'Máquinas', href: '/frota/dashboard' }, { label: 'Abastecimentos' }]}
           />
           <h1 className="page-title">Abastecimentos</h1>
           <p className="page-subtitle">

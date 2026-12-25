@@ -304,7 +304,7 @@ export const Invoices: React.FC = () => {
         icon: Activity,
         color: '#f59e0b',
         progress: 0,
-        change: doMes.length > 0 ? 'Maior nota do mês' : 'Sem dados',
+        change: doMes.length > 0 ? 'Neste mês' : 'Sem dados',
         sparkline: porMes((notas) => Math.max(0, ...notas.map((d) => Number(d.valor_total || 0)))),
         periodLabel: 'Mês a mês',
       },

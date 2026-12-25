@@ -151,7 +151,11 @@ export const ExecutiveDashboard: React.FC = () => {
     : (activeFarm as { name?: string } | null)?.name;
 
   return (
-    <div className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}>
+    <div
+      className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}
+      // a TV é sempre escura: sem isto, no tema claro o gráfico ficava branco no meio do painel
+      data-theme={isTVMode ? 'dark' : undefined}
+    >
       {/* REP-09: faixa de aviso quando o rebanho passou do limite do plano (nascimentos seguem gravados). */}
       <header className="page-header">
         <div className="header-brand-group">

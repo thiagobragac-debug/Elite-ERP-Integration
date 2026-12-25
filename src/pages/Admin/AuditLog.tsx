@@ -22,7 +22,17 @@ import {
   Shield,
   AlertCircle,
   Database,
+  FilePlus,
+  FilePen,
+  FileX,
 } from 'lucide-react';
+
+const ICONES: Record<string, typeof Database> = {
+  Registros: Database,
+  Inclusões: FilePlus,
+  Alterações: FilePen,
+  Exclusões: FileX,
+};
 
 import { supabase } from '../../lib/supabase';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -188,7 +198,7 @@ export const AuditLog: React.FC = () => {
               key={i}
               label={s.label}
               value={s.value}
-              icon={s.icon}
+              icon={s.icon ?? ICONES[s.label] ?? Database}
               color={s.color}
               progress={s.progress}
               change={s.change}

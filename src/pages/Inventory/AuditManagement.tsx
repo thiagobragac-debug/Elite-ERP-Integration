@@ -244,7 +244,7 @@ export const AuditManagement: React.FC = () => {
       icon: ClipboardCheck,
       color: '#10b981',
       progress: recentAudits.length > 0 ? (concluidas / recentAudits.length) * 100 : 0,
-      change: concluidas > 0 ? 'Concluídas' : 'Nenhuma concluída',
+      change: concluidas > 0 ? 'Já encerradas' : 'Nenhuma concluída',
       sparkline: concluidosPorMes((doMes) => doMes.length),
       periodLabel: 'Mês a mês',
     },
@@ -288,7 +288,7 @@ export const AuditManagement: React.FC = () => {
       color: '#8b5cf6',
       progress: recentAudits.length > 0 ? (emAndamento / recentAudits.length) * 100 : 0,
       trend: 'neutral' as any,
-      change: emAndamento > 0 ? 'Abertas, aguardando contagem' : 'Nenhuma aberta',
+      change: emAndamento > 0 ? 'Ainda abertas' : 'Nenhuma aberta',
       sparkline: historicoNoFimDoMes(
         audits,
         diaDoInventario,
@@ -662,7 +662,7 @@ export const AuditManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
+              { label: 'Estoque', href: '/estoque/dashboard' },
               { label: 'Inventário & Auditoria' },
             ]}
           />

@@ -88,7 +88,7 @@ describe('InventoryDashboard', () => {
 
   it('renders page headers', () => {
     renderComponent();
-    expect(screen.getAllByText('Painel').length).toBeGreaterThan(0);
+    expect(screen.getByText('Painel do estoque')).toBeInTheDocument();
     expect(screen.getByText('Valoração total')).toBeInTheDocument();
   });
 
@@ -97,7 +97,11 @@ describe('InventoryDashboard', () => {
     expect(screen.getByText('Patrimônio em Insumos')).toBeInTheDocument();
     // Regressão: os valores saíam como texto literal "${totalValue...}" (template escapado).
     expect(screen.getByText('R$ 26.000,00')).toBeInTheDocument();
-    expect(screen.getByText('3 itens')).toBeInTheDocument();
+    expect(
+      screen.getAllByText(
+        (_, el) => el?.className === 'kpi-value-tauze' && el.textContent === '3 itens'
+      )
+    ).toHaveLength(1);
     expect(screen.getByText('Ruptura de Estoque')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('${');

@@ -888,7 +888,7 @@ export const FleetManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Máquina & Frota', href: '/frota/dashboard' },
+              { label: 'Máquinas', href: '/frota/dashboard' },
               { label: 'Máquinas & Equipamentos' },
             ]}
           />

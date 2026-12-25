@@ -1,3 +1,9 @@
+import {
+  DICA_SEM_FAZENDA,
+  SEM_FAZENDA,
+  clienteNaFazenda,
+  semFazenda,
+} from '../../lib/vinculoDaFazenda';
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { concordar } from '../../lib/concordar';
 import { traduzErroVendas } from '../../lib/vendasErros';
@@ -115,6 +121,11 @@ export const historicoDosClientes = (clientes: any[], titulos: any[]) => {
     ),
   };
 };
+
+/** Quem deve aparece em vermelho; o verde é só de quem está em dia. */
+const corDoPagamento = (rating?: string): string =>
+  ({ INADIMPLENTE: 'danger', 'EM ATRASO': 'warning', ADIMPLENTE: 'active' })[rating ?? ''] ??
+  'info';
 
 export const ClientManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -699,10 +710,7 @@ export const ClientManagement: React.FC = () => {
       activeTab === 'ATIVO'
         ? client.status?.toUpperCase() === 'ATIVO'
         : client.status?.toUpperCase() !== 'ATIVO';
-    const matchesFarm =
-      isGlobalMode ||
-      client.is_global ||
-      (activeFarm && client.fazendas_vinculadas?.includes(activeFarm.id));
+    const matchesFarm = isGlobalMode || clienteNaFazenda(client, activeFarm?.id);
     const matchesSegmentTab =
       selectedSegment === 'TODOS' ? true : client.segmento === selectedSegment;
     const matchesStatus = filterValues.status === 'all' || client.status === filterValues.status;
@@ -844,6 +852,15 @@ export const ClientManagement: React.FC = () => {
         >
           <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
             {item.nome}
+            {semFazenda(item) && (
+              <span
+                className="status-pill warning mini"
+                style={{ marginLeft: 8 }}
+                title={DICA_SEM_FAZENDA}
+              >
+                {SEM_FAZENDA}
+              </span>
+            )}
           </span>
           <span className="sub-meta" style={{ color: '#64748b', fontSize: '10px' }}>
             {item.cnpj_cpf || 'Sem documento'}
@@ -931,7 +948,7 @@ export const ClientManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
           <span
-            className="status-pill info"
+            className={`status-pill ${corDoPagamento(item.rating)}`}
             style={{ fontSize: '9px', padding: '2px 8px', fontWeight: 900, borderRadius: '99px' }}
           >
             {item.rating || 'NOVO'}
@@ -1386,6 +1403,11 @@ export const ClientManagement: React.FC = () => {
                               flexShrink: 0,
                             }}
                           >
+                            {semFazenda(client) && (
+                              <span className="status-pill warning mini" title={DICA_SEM_FAZENDA}>
+                                {SEM_FAZENDA}
+                              </span>
+                            )}
                             <span
                               style={{
                                 fontSize: '9px',
@@ -1405,16 +1427,7 @@ export const ClientManagement: React.FC = () => {
                               {client.status || 'ATIVO'}
                             </span>
                             {client.rating && (
-                              <span
-                                style={{
-                                  fontSize: '9px',
-                                  fontWeight: 900,
-                                  padding: '2px 7px',
-                                  borderRadius: '20px',
-                                  background: 'hsl(var(--brand)/0.1)',
-                                  color: 'hsl(var(--brand))',
-                                }}
-                              >
+                              <span className={`status-pill mini ${corDoPagamento(client.rating)}`}>
                                 {client.rating}
                               </span>
                             )}

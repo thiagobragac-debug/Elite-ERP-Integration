@@ -1,3 +1,9 @@
+import {
+  DICA_SEM_FAZENDA,
+  SEM_FAZENDA,
+  filtroDeContas,
+  semFazenda,
+} from '../../lib/vinculoDaFazenda';
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
@@ -14,6 +20,7 @@ import {
   Filter,
   Wallet,
   CreditCard,
+  MapPin,
   TrendingUp,
   Trash2,
   Power,
@@ -129,7 +136,7 @@ export const BankAccounts: React.FC = () => {
     isLoading: loading,
     error: queryError,
   } = useQuery({
-    queryKey: ['contas-bancarias', activeTenantId, activeCompany?.id, isGlobalMode],
+    queryKey: ['contas-bancarias', activeTenantId, activeCompany?.id, activeFarm?.id, isGlobalMode],
     queryFn: async () => {
       if (!isReady || !activeTenantId) {
         return [];
@@ -142,8 +149,8 @@ export const BankAccounts: React.FC = () => {
         .order('banco', { ascending: true })
         .eq('tenant_id', activeTenantId);
 
-      if (!isGlobalMode && activeCompany?.id) {
-        query = query.or(`unidade_id.eq.${activeCompany.id},is_global.eq.true`);
+      if (!isGlobalMode && activeFarm?.id) {
+        query = query.or(filtroDeContas(activeFarm.id, activeCompany?.id));
       }
 
       const { data, error } = await query;
@@ -154,6 +161,24 @@ export const BankAccounts: React.FC = () => {
     },
     enabled: isReady && !!activeTenantId,
   });
+
+  const nomeDoVinculo = (conta: any): string => {
+    if (conta.is_global) {
+      return 'Uso global';
+    }
+    if (semFazenda(conta)) {
+      return SEM_FAZENDA;
+    }
+    const empresa = companies.find((c: any) => c.id === conta.unidade_id)?.name;
+    const fazenda = conta.fazenda_id === activeFarm?.id ? activeFarm?.name : undefined;
+    return empresa || fazenda || 'De outra fazenda';
+  };
+  const corDoVinculo = (conta: any): React.CSSProperties =>
+    semFazenda(conta)
+      ? { background: 'hsl(38 92% 50% / 0.14)', color: '#b45309' }
+      : conta.is_global
+        ? { background: 'hsl(var(--brand) / 0.1)', color: 'hsl(var(--brand))' }
+        : { background: 'hsl(var(--text-muted) / 0.1)', color: 'hsl(var(--text-muted))' };
 
   // Só para as barras dos cartões: o que se moveu nos últimos meses. Os números não esperam por isto.
   const idsDasContas = accounts.map((a: any) => a.id as string).sort();
@@ -221,7 +246,7 @@ export const BankAccounts: React.FC = () => {
           color: '#f59e0b',
           progress: 0,
           trend: 'neutral' as const,
-          change: 'Sem rendimento cadastrado',
+          change: 'Sem taxa cadastrada',
           periodLabel: 'Agora',
           sparkline: [],
         },
@@ -274,7 +299,7 @@ export const BankAccounts: React.FC = () => {
         icon: Wallet,
         color: '#10b981',
         progress: 100,
-        change: 'Saldos mais limites',
+        change: 'Somando todas as contas',
         periodLabel: 'Mês a mês',
         sparkline: noFimDoMes((saldo, limite) => saldo + limite),
       },
@@ -313,7 +338,7 @@ export const BankAccounts: React.FC = () => {
         color: '#f59e0b',
         progress: Math.min(100, avgBenchmark * 10),
         trend: 'neutral' as const,
-        change: withBenchmark.length > 0 ? 'Rendimento cadastrado' : 'Sem rendimento cadastrado',
+        change: withBenchmark.length > 0 ? 'Média das taxas' : 'Sem taxa cadastrada',
         periodLabel: 'Mês a mês',
         sparkline: dasContas((contas) =>
           media(
@@ -691,15 +716,11 @@ export const BankAccounts: React.FC = () => {
               fontWeight: 800,
               padding: '2px 6px',
               borderRadius: '4px',
-              background: item.is_global
-                ? 'hsl(var(--brand) / 0.1)'
-                : 'hsl(var(--text-muted) / 0.1)',
-              color: item.is_global ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
+              ...corDoVinculo(item),
             }}
+            title={semFazenda(item) ? DICA_SEM_FAZENDA : undefined}
           >
-            {item.is_global
-              ? 'Uso global'
-              : companies.find((c: any) => c.id === item.unidade_id)?.name || 'Não vinculado'}
+            {nomeDoVinculo(item)}
           </span>
         </div>
       ),
@@ -1216,20 +1237,6 @@ export const BankAccounts: React.FC = () => {
                       >
                         <span className="card-role-badge">{acc.tipo || 'CONTA CORRENTE'}</span>
                         {acc.ativa === false && <span className="card-role-badge">Inativa</span>}
-                        <span
-                          className="card-role-badge"
-                          style={{
-                            background: acc.is_global
-                              ? 'hsl(var(--brand) / 0.1)'
-                              : 'hsl(var(--text-muted) / 0.1)',
-                            color: acc.is_global ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
-                          }}
-                        >
-                          {acc.is_global
-                            ? 'Uso global'
-                            : companies.find((c: any) => c.id === acc.unidade_id)?.name ||
-                              'Não vinculado'}
-                        </span>
                       </div>
                     </div>
 
@@ -1279,6 +1286,17 @@ export const BankAccounts: React.FC = () => {
                         <CreditCard size={14} className="meta-icon" />
                         <span>
                           Ag: {acc.agencia} | Cc: {acc.conta}
+                        </span>
+                      </div>
+
+                      <div className="meta-item">
+                        <MapPin size={14} className="meta-icon" />
+                        <span
+                          className="card-role-badge"
+                          style={corDoVinculo(acc)}
+                          title={semFazenda(acc) ? DICA_SEM_FAZENDA : undefined}
+                        >
+                          {nomeDoVinculo(acc)}
                         </span>
                       </div>
                     </div>

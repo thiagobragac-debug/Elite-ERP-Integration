@@ -54,7 +54,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           icon={DollarSign}
           color="#10b981"
           trend="neutral"
-          change="Receita recorrente do mês"
+          change="Recorrente"
           periodLabel="Mês Atual"
         />
         <TauzeStatCard

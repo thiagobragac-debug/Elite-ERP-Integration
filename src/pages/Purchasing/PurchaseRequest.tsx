@@ -184,7 +184,7 @@ export const PurchaseRequest: React.FC = () => {
       icon: Zap,
       color: '#3b82f6',
       progress: avgValue > 0 ? 100 : 0,
-      change: avgValue > 0 ? 'Valor médio por requisição' : 'Sem valores',
+      change: avgValue > 0 ? 'Por requisição' : 'Sem valores',
       sparkline: historicoPorMes(requests, criada, (doMes) =>
         media(doMes, (r: any) => r.valor_estimado)
       ),

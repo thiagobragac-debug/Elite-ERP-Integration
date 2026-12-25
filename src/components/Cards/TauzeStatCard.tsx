@@ -2,6 +2,13 @@ import { decimal } from '../../utils/format';
 import React from 'react';
 import { motion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
+import {
+  SELO_MAX,
+  larguraDoApoio,
+  legendaDasBarras,
+  partesDoIndicador,
+  tomDoApoio,
+} from './partesDoIndicador';
 import { normalizeSparkline } from './sparklineUtils';
 
 interface TauzeStatCardProps {
@@ -12,6 +19,7 @@ interface TauzeStatCardProps {
   color: string;
   change?: string;
   trend?: 'up' | 'down' | 'none' | 'neutral';
+  /** Sem efeito no desenho: o ícone é igual em todas as telas (docs/padrao-indicadores.md). */
   progress?: number;
   /** Histórico do próprio número; null é mês sem base de cálculo (barra apagada). */
   sparkline?: { value: number | null; label?: string }[];
@@ -27,7 +35,7 @@ interface TauzeStatCardProps {
   clickHint?: string;
 }
 
-const SPARKLINE_H = 30; // px: com a linha de datas cabe no rodapé fixo (indicadores.css)
+const BARRA_MINIMA = '4px'; // mês sem base ou no menor valor: um traço, nunca some // px: com a linha de datas cabe no rodapé fixo (indicadores.css)
 
 const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
   label,
@@ -37,7 +45,6 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
   color,
   change,
   trend,
-  progress,
   sparkline = [],
   loading = false,
   periodLabel = 'Histórico',
@@ -68,15 +75,24 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
   }
 
   // As barras ficam sempre no cartão; sem nenhum ponto, o lugar delas aparece apagado.
-  const primeira = normalizedSparkline[0]?.label ?? '';
-  const ultima = normalizedSparkline[normalizedSparkline.length - 1]?.label ?? '';
+  // Só a data: "25/12: R$ 499.100" quebrava a linha, e o valor já aparece ao passar o mouse.
+  const soData = (rotulo?: string) => (rotulo ?? '').split(':')[0].trim();
+  const primeira = soData(normalizedSparkline[0]?.label);
+  const ultima = soData(normalizedSparkline[normalizedSparkline.length - 1]?.label);
   const temBarras = normalizedSparkline.length > 0;
 
   // Uma linha de apoio só: o resto do texto aparece ao parar o mouse sobre o número.
   const apoio = [change, subtitle].find((t) => t && !/^[-—.\s]+$/.test(t));
   const detalhe = [...new Set([subtitle, change].filter(Boolean))].join(' · ');
-  const tom =
+  const tomInformado =
     !change || isEmpty ? 'neutral' : trend === 'up' || trend === 'down' ? trend : 'neutral';
+
+  const partes = partesDoIndicador(String(value), apoio);
+  const { numero, unidade, fatos, frase } = partes;
+  const tom = tomDoApoio(tomInformado, partes);
+  const selo = tom !== 'neutral' && frase.length <= SELO_MAX;
+  // A unidade é menor que o número: conta como pouco mais da metade das letras.
+  const letras = Math.max(numero.length + Math.ceil(unidade.length * 0.6) + (unidade ? 1 : 0), 1);
 
   const valores = normalizedSparkline.flatMap((s) => (s.value === null ? [] : [s.value]));
   const maxVal = Math.max(...valores);
@@ -110,21 +126,6 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
     >
       <div className="kpi-topo">
         <span className="kpi-icone" style={{ color: effectiveColor }}>
-          {progress !== undefined && (
-            <svg className="viz-svg-ring" viewBox="0 0 80 80" aria-hidden="true">
-              <circle className="ring-bg" cx="40" cy="40" r="36" />
-              <motion.circle
-                className="ring-fill"
-                cx="40"
-                cy="40"
-                r="36"
-                stroke={effectiveColor}
-                initial={{ strokeDasharray: '0 226' }}
-                animate={{ strokeDasharray: `${((isEmpty ? 0 : progress) / 100) * 226} 226` }}
-                transition={{ duration: 1.5, ease: 'easeOut' }}
-              />
-            </svg>
-          )}
           {Icon && <Icon size={20} />}
         </span>
         <span className="kpi-label-tauze" title={label}>
@@ -132,37 +133,45 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
         </span>
       </div>
 
-      <div className="kpi-text-info" title={detalhe || undefined}>
-        <span
-          className="kpi-value-tauze"
-          style={{ '--kpi-letras': Math.max(String(value).length, 1) } as React.CSSProperties}
-        >
-          {value}
+      <div
+        className="kpi-text-info"
+        title={detalhe || undefined}
+        style={
+          {
+            '--kpi-letras': letras,
+            '--kpi-apoio': `${larguraDoApoio(partes, selo)}px`,
+          } as React.CSSProperties
+        }
+      >
+        <span className="kpi-value-tauze">
+          {numero}
+          {unidade && <small className="kpi-unidade"> {unidade}</small>}
         </span>
-        {apoio && <span className={`kpi-apoio ${tom}`}>{apoio}</span>}
+        {fatos.length > 0 && (
+          <span className={`kpi-fatos ${tom}`}>
+            {fatos.map((fato) => (
+              <span key={`${fato.valor} ${fato.descricao}`}>
+                <b>{fato.valor}</b>
+                <small>{fato.descricao}</small>
+              </span>
+            ))}
+          </span>
+        )}
+        {frase && <span className={`kpi-apoio ${tom}${selo ? ' selo' : ''}`}>{frase}</span>}
       </div>
 
       {children && <div className="kpi-custom-content">{children}</div>}
 
       <div className="kpi-footer-tauze">
         {!temBarras && (
-          <div className="kpi-sem-barras" style={{ height: SPARKLINE_H }} aria-hidden="true">
+          <div className="kpi-sem-barras" aria-hidden="true">
             {Array.from({ length: 7 }, (_, i) => (
               <span key={i} />
             ))}
           </div>
         )}
         {temBarras && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'flex-end',
-              gap: '3px',
-              height: `${SPARKLINE_H}px`,
-              overflow: 'visible',
-              position: 'relative',
-            }}
-          >
+          <div className="kpi-barras">
             {/* Tooltip flutuante — data + valor empilhados */}
             {hoveredBar !== null &&
               normalizedSparkline[hoveredBar] &&
@@ -185,7 +194,7 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
                   <div
                     style={{
                       position: 'absolute',
-                      bottom: `${SPARKLINE_H + 8}px`,
+                      bottom: 'calc(100% + 8px)',
                       left: `${leftPct}%`,
                       transform: 'translateX(-50%)',
                       background: 'rgba(10,16,35,0.96)',
@@ -249,9 +258,9 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
             {normalizedSparkline.map((item, i) => {
               const semBase = item.value === null;
               const normalized = item.value === null ? 0 : alturaDe(item.value);
-              const targetH = semBase
-                ? 4
-                : Math.max(4, Math.round((0.18 + normalized * 0.82) * SPARKLINE_H));
+              const altura = semBase
+                ? BARRA_MINIMA
+                : `max(${BARRA_MINIMA}, ${Math.round((0.18 + normalized * 0.82) * 100)}%)`;
               const opacityVal = semBase
                 ? 0.15
                 : hoveredBar === i
@@ -268,7 +277,7 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    height: mounted ? `${targetH}px` : '2px',
+                    height: mounted ? altura : '2px',
                     backgroundColor: effectiveColor,
                     opacity: mounted ? (isEmpty ? 0.2 : opacityVal) : 0,
                     borderRadius: '3px 3px 0 0',
@@ -287,7 +296,7 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
         <div className="kpi-datas">
           {primeira && <span>{primeira}</span>}
           <span className="period-badge-tauze" title={periodLabel}>
-            {temBarras ? periodLabel : 'Sem histórico'}
+            {temBarras ? legendaDasBarras(primeira, ultima, periodLabel) : 'Sem histórico'}
           </span>
           {/* tudo no mesmo dia: a data aparece uma vez só */}
           {ultima && ultima !== primeira && <span>{ultima}</span>}

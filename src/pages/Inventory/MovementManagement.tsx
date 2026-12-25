@@ -364,7 +364,7 @@ export const MovementManagement: React.FC = () => {
             icon: ArrowRightLeft,
             color: '#f59e0b',
             progress: total > 0 ? (transferencias / total) * 100 : 0,
-            change: 'Documentos de transferência',
+            change: 'Documentos',
             trend: 'neutral',
             sparkline: [],
           },
@@ -745,10 +745,7 @@ export const MovementManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Movimentações' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Movimentações' }]}
           />
           <h1 className="page-title">Movimentações</h1>
           <p className="page-subtitle">

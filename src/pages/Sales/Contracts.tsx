@@ -249,7 +249,7 @@ export const Contracts: React.FC = () => {
         icon: TrendingUp,
         color: '#10b981',
         progress: contracts.length > 0 ? (vigentes.length / contracts.length) * 100 : 0,
-        change: `${vigentes.length} de ${contracts.length} no total`,
+        change: `De ${contracts.length} no total`,
         sparkline: vigentesNoFimDoMes((lista) => lista.length),
         periodLabel: 'Mês a mês',
       },
@@ -281,9 +281,7 @@ export const Contracts: React.FC = () => {
         color: '#f59e0b',
         progress: vigentes.length > 0 ? (fixados / vigentes.length) * 100 : 0,
         change:
-          vigentes.length - fixados > 0
-            ? `${vigentes.length - fixados} a fixar`
-            : 'Todos com preço fixado',
+          vigentes.length - fixados > 0 ? `${vigentes.length - fixados} a fixar` : 'Todos fixados',
         sparkline: vigentesNoFimDoMes((lista) => percentual(lista, (c) => c.isFixed)),
         periodLabel: 'Mês a mês',
       },

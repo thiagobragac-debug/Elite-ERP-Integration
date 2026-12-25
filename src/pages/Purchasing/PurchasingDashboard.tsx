@@ -133,7 +133,7 @@ export const PurchasingDashboard: React.FC = () => {
           icon: TrendingDown,
           color: '#10b981',
           progress: totalSaving > 0 ? 100 : 0,
-          change: 'Média das propostas × contratada',
+          change: 'Sobre a média proposta',
           trend: 'neutral' as const,
           sparkline: serieMensal(quotations, (q: any) => q.created_at, economiaContratada),
         },
@@ -254,7 +254,7 @@ export const PurchasingDashboard: React.FC = () => {
           <Breadcrumb
             paths={[{ label: 'Compras', href: '/compras/dashboard' }, { label: 'Painel' }]}
           />
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel de compras</h1>
           <p className="page-subtitle">
             Centro de comando estratégico para gestão de suprimentos e eficiência logística.
           </p>

@@ -1,3 +1,4 @@
+import { filtroDeContas } from '../../lib/vinculoDaFazenda';
 import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
@@ -192,7 +193,7 @@ export const fluxoCaixa: ReportHandler = async (
           change:
             runway !== null
               ? comprometido30 > 0
-                ? `Já desconta ${fmt(comprometido30)} a pagar em 30 dias`
+                ? 'Já desconta as contas do mês'
                 : 'Sem contas a pagar em 30 dias'
               : 'Sem pagamentos no mês',
           trend: runway !== null && runway > 6 ? ('up' as const) : ('neutral' as const),
@@ -274,14 +275,7 @@ export const extratoBancario: ReportHandler = async (
         .select('unidade_id')
         .eq('id', fazendaId)
         .maybeSingle();
-      contasQuery = contasQuery.or(
-        [
-          `fazenda_id.eq.${fazendaId}`,
-          'is_global.is.true',
-          'and(fazenda_id.is.null,unidade_id.is.null)',
-          ...(faz?.unidade_id ? [`unidade_id.eq.${faz.unidade_id}`] : []),
-        ].join(',')
-      );
+      contasQuery = contasQuery.or(filtroDeContas(fazendaId, faz?.unidade_id));
     }
 
     const [contasRes, summaryRes] = await Promise.all([
@@ -345,7 +339,7 @@ export const extratoBancario: ReportHandler = async (
           subtitle: _lastBankDate ? `Cadastro em ${_lastBankDate}` : `Inventário em ${todayBR()}`,
           sparkline: [],
           value: contasAtivas > 0 ? String(contasAtivas) : '---',
-          change: contasAtivas > 0 ? 'Contas cadastradas' : 'Sem contas',
+          change: contasAtivas > 0 ? 'Cadastradas' : 'Sem contas',
           trend: 'neutral' as const,
         },
         {
@@ -362,7 +356,7 @@ export const extratoBancario: ReportHandler = async (
           subtitle: `Posição em ${todayBR()}`,
           sparkline: [],
           value: contasRes.count !== null && contasRes.count > 0 ? String(contasRes.count) : '---',
-          change: contasRes.count > 0 ? 'Contas bancárias' : 'Nenhuma conta',
+          change: contasRes.count > 0 ? 'Bancárias' : 'Nenhuma conta',
           trend: 'neutral' as const,
         },
       ],

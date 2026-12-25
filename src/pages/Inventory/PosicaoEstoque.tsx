@@ -77,10 +77,7 @@ export const PosicaoEstoque: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Posição em data' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Posição em data' }]}
           />
           <h1 className="page-title">Posição de estoque em data</h1>
           <p className="page-subtitle">
@@ -101,7 +98,7 @@ export const PosicaoEstoque: React.FC = () => {
           <TauzeStatCard
             label="Itens com saldo"
             value={tot.itens}
-            subtitle="Itens diferentes"
+            subtitle="Produtos diferentes"
             icon={Boxes}
             color="#3b82f6"
           />

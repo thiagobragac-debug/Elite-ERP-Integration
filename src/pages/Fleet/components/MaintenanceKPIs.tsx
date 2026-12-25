@@ -31,7 +31,7 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
           sparkline: [],
         },
         {
-          label: 'Custo Manutencao',
+          label: 'Custo Manutenção',
           value: 'R$ 0,00',
           icon: DollarSign,
           color: '#ef4444',

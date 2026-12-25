@@ -181,9 +181,7 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         icon: DollarSign,
         color: '#10b981',
         progress: vazio ? 0 : 100,
-        change: vazio
-          ? 'Sem pedidos'
-          : `${quantos(validos.length, 'pedido', 'pedidos')} (sem cancelados)`,
+        change: vazio ? 'Sem pedidos' : `${quantos(validos.length, 'pedido', 'pedidos')}`,
         periodLabel: 'Mês a mês',
         sparkline: porMes(validos),
       },
@@ -203,7 +201,7 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         icon: CheckCircle2,
         color: '#3b82f6',
         progress: total > 0 ? (soma(entregues) / total) * 100 : 0,
-        change: quantos(entregues.length, 'pedido entregue', 'pedidos entregues'),
+        change: quantos(entregues.length, 'pedido', 'pedidos'),
         periodLabel: 'Mês a mês',
         sparkline: porMes(entregues),
         trend: 'neutral' as const,
@@ -214,7 +212,7 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         icon: Target,
         color: '#8b5cf6',
         progress: 0,
-        change: 'Valor médio por pedido',
+        change: 'Por pedido',
         periodLabel: 'Mês a mês',
         sparkline: porMes(validos, (doMes) => media(doMes, (o) => o.valor_total)),
       },

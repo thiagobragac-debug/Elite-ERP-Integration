@@ -1208,8 +1208,9 @@ export default function RomaneioManagement() {
             />
             <TauzeStatCard
               label="Animais Despachados"
-              value={`${stats.totalAnimals} cbç`}
-              subtitle="Já saíram da fazenda (em trânsito + concluídos)"
+              value={`${stats.totalAnimals} cab.`}
+              change="Já saíram da fazenda"
+              subtitle="Em trânsito e concluídos"
               icon={Activity}
               color="hsl(var(--brand))"
             />
@@ -1220,7 +1221,8 @@ export default function RomaneioManagement() {
                 currency: 'BRL',
                 maximumFractionDigits: 0,
               }).format(stats.totalValue)}
-              subtitle="Abate e venda, sem cancelados nem transferências"
+              change="Só abate e venda"
+              subtitle="Sem cancelados nem transferências"
               icon={TrendingUp}
               color="#10b981"
             />

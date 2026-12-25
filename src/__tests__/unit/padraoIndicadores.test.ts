@@ -201,6 +201,92 @@ describe('padrão dos cartões de indicador', () => {
     );
   }, 20_000);
 
+  it('todo painel diz de que módulo é, e o caminho usa o nome do menu', () => {
+    const errados = telas.filter((a) => {
+      const texto = ler(a);
+      return (
+        /className="page-title">\s*Painel\s*</.test(texto) ||
+        (a.startsWith('src/pages/') &&
+          /label: '(Estoque & Insumos|Financeiro & Banco|Venda & CRM|Frota & Máquinas|Máquina & Frota)', href/.test(
+            texto
+          ))
+      );
+    });
+    expect(errados).toEqual([]);
+  });
+
+  it('nenhum quadro de números fica acima dos 4 cartões', () => {
+    const errados = telas.filter((a) => {
+      const texto = ler(a);
+      const cartoes = texto.indexOf('className="next-gen-kpi-grid"');
+      const apoio = texto.search(/<(NumerosDeApoio|\w+PainelResumo)\b/);
+      return cartoes > 0 && apoio > 0 && apoio < cartoes;
+    });
+    expect(errados).toEqual([]);
+  });
+
+  it('o ícone do cartão tem um desenho só, sem anel de progresso', () => {
+    expect(ler('src/components/Cards/TauzeStatCard.tsx')).not.toMatch(/ring-fill|<svg/);
+  });
+
+  it('o apoio não repete o nome do cartão', () => {
+    const raizes = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .split(/[^a-z]+/)
+        .filter((w) => w.length > 3)
+        .map((w) => w.slice(0, Math.max(4, w.length - 2)));
+    const textos = (n: ts.Node): string[] => {
+      if (ts.isStringLiteralLike(n)) {
+        return [n.text];
+      }
+      if (ts.isConditionalExpression(n)) {
+        return [...textos(n.whenTrue), ...textos(n.whenFalse)];
+      }
+      return (ts.isParenthesizedExpression(n) || ts.isJsxExpression(n)) && n.expression
+        ? textos(n.expression)
+        : [];
+    };
+    // "Sem pesagens" num cartão vazio diz o que falta: não é repetição.
+    const DIZ_O_QUE_FALTA = /^(sem|nenhum|nada|ainda|não)/i;
+    const errados = telas.flatMap((a) => {
+      const texto = ler(a);
+      if (!/\bchange[:=]/.test(texto)) {
+        return [];
+      }
+      const achados: string[] = [];
+      visitar(abrir(a, texto), (n) => {
+        if (!ts.isObjectLiteralExpression(n) && !ts.isJsxAttributes(n)) {
+          return;
+        }
+        const campo = (nome: string) => {
+          const p = [...n.properties].find((x) => x.name?.getText() === nome);
+          return p && (ts.isPropertyAssignment(p) || ts.isJsxAttribute(p)) ? p.initializer : null;
+        };
+        const [nome, apoio] = [campo('label'), campo('change')];
+        if (!nome || !apoio) {
+          return;
+        }
+        for (const rotulo of textos(nome)) {
+          for (const frase of textos(apoio)) {
+            const doNome = raizes(rotulo);
+            const daFrase = raizes(frase);
+            const repete = daFrase.every((x) =>
+              doNome.some((y) => x.startsWith(y) || y.startsWith(x))
+            );
+            if (daFrase.length > 0 && repete && !DIZ_O_QUE_FALTA.test(frase)) {
+              achados.push(`${a}:${linha(apoio)} ${rotulo} | ${frase}`);
+            }
+          }
+        }
+      });
+      return achados;
+    });
+    expect(errados, 'diga algo que o nome do cartão não diz').toEqual([]);
+  }, 20_000);
+
   it('a medida única é 4 colunas iguais e altura fixa', () => {
     const css = ler(UNICO_CSS);
     expect(css).toMatch(/\.next-gen-kpi-grid \{[^}]*repeat\(4, minmax\(0, 1fr\)\)/);
@@ -208,7 +294,20 @@ describe('padrão dos cartões de indicador', () => {
     expect(css).toMatch(/\.tauze-kpi-card \{[^}]*\n {2}height: var\(--kpi-altura\)/);
   });
 
-  it('nome, número, duas linhas de apoio e barras cabem na altura do cartão', () => {
+  it('o apoio fica à frente do número, e o número cede letra para ele caber', () => {
+    expect(ler(UNICO_CSS)).toMatch(/\.kpi-value-tauze \{[^}]*var\(--kpi-apoio, 0px\)/);
+    expect(ler(UNICO_CSS)).toMatch(
+      /\.kpi-text-info \{[^}]*flex-wrap: wrap;[^}]*align-items: center;/
+    );
+    const cartao = ler('src/components/Cards/TauzeStatCard.tsx');
+    const meio = cartao.slice(
+      cartao.indexOf('"kpi-text-info"'),
+      cartao.indexOf('kpi-custom-content')
+    );
+    expect(meio).toMatch(/kpi-value-tauze[\s\S]*kpi-unidade[\s\S]*kpi-fatos[\s\S]*kpi-apoio/);
+  });
+
+  it('ícone, número, apoio na linha de baixo e barras cabem na altura do cartão', () => {
     const css = ler(UNICO_CSS);
     const regra = (seletor: string) =>
       css.match(new RegExp(`\\n\\${seletor} \\{([^}]*)\\}`))?.[1] ?? '';
@@ -217,26 +316,30 @@ describe('padrão dos cartões de indicador', () => {
 
     const cartao =
       2 + 2 * medida('.tauze-kpi-card', 'padding') + 2 * medida('.tauze-kpi-card', 'gap');
-    const apoio = 2 * medida('.kpi-apoio', 'font-size') * medida('.kpi-apoio', 'line-height');
+    // Pior caso no cartão estreito: o apoio não cabe à frente e desce, em até 2 linhas.
+    const frase = 2 * medida('.kpi-apoio', 'font-size') * medida('.kpi-apoio', 'line-height');
+    const colunas =
+      medida('.kpi-fatos b', 'font-size') * medida('.kpi-fatos b', 'line-height') +
+      medida('.kpi-fatos small', 'font-size') * medida('.kpi-fatos small', 'line-height');
+    // 1rem do sistema: a porcentagem do html sobre 16 px
+    const rem =
+      (Number(/html \{\s*font-size: ([\d.]+)%/.exec(ler('src/index.css'))?.[1]) * 16) / 100;
+    expect(rem).toBeGreaterThan(10);
     const conteudo = (letraDoValor: number) =>
       cartao +
       medida('.kpi-icone', 'height') +
-      letraDoValor * 16 * medida('.kpi-value-tauze', 'line-height') +
+      letraDoValor * rem * medida('.kpi-value-tauze', 'line-height') +
       medida('.kpi-text-info', 'gap') +
-      apoio +
-      medida('.kpi-footer-tauze', 'height');
+      Math.max(frase, colunas) +
+      medida('.kpi-footer-tauze', 'min-height');
 
     const alturas = [...css.matchAll(/--kpi-altura: (\d+)px/g)].map((m) => Number(m[1]));
     const letras = [...css.matchAll(/--kpi-fonte-valor: ([\d.]+)rem/g)].map((m) => Number(m[1]));
     expect(alturas).toHaveLength(2);
     alturas.forEach((altura, i) => expect(conteudo(letras[i])).toBeLessThanOrEqual(altura + 0.5));
 
-    const barras = Number(
-      ler('src/components/Cards/TauzeStatCard.tsx').match(/SPARKLINE_H = (\d+)/)?.[1]
-    );
-    const datas = medida('.kpi-datas', 'font-size') * medida('.kpi-datas', 'line-height');
-    expect(barras + medida('.kpi-footer-tauze', 'gap') + datas).toBeLessThanOrEqual(
-      medida('.kpi-footer-tauze', 'height')
-    );
+    // As barras crescem com a sobra: altura fixa traria de volta o vão embaixo do número.
+    expect(regra('.kpi-footer-tauze')).toMatch(/flex: 1 0 auto/);
+    expect(ler('src/components/Cards/TauzeStatCard.tsx')).toContain('className="kpi-barras"');
   });
 });

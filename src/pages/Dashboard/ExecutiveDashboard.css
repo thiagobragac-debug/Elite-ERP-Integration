@@ -1,7 +1,7 @@
 .executive-page {
   display: flex;
   flex-direction: column;
-  gap: 40px;
+  gap: 24px;
   padding-bottom: 40px;
 }
 
@@ -512,9 +512,6 @@ body.tv-mode-active .page-container {
 .tv-mode .kpi-label-tauze {
   color: #94a3b8 !important;
   font-size: 0.9rem !important;
-}
-.tv-mode .ring-bg {
-  stroke: #1e293b !important;
 }
 .tv-mode .period-badge-tauze {
   color: #64748b !important;

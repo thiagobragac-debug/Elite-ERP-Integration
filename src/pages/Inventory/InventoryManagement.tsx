@@ -1032,7 +1032,7 @@ export const InventoryManagement: React.FC = () => {
           ? Math.min(100, Math.log10(Number(dashboardData.capital_imobilizado)) * 15)
           : 0,
       trend: 'neutral' as const,
-      change: 'Valor dos insumos em estoque',
+      change: 'Valor em estoque',
       periodLabel: 'Atual',
     },
     {
@@ -1366,7 +1366,7 @@ export const InventoryManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
+              { label: 'Estoque', href: '/estoque/dashboard' },
               { label: 'Insumos & Serviços' },
             ]}
           />

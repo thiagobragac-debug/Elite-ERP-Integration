@@ -410,7 +410,11 @@ export const livestockOverview: ReportHandler = async (
               ? concordar(
                   `Amostra pequena: só ${gmdCard.animais} ${gmdCard.animais > 1 ? 'animais' : 'animal'} pesado(s)`
                 )
-              : 'Performance global',
+              : Number(gmdCard.gmd) > 0
+                ? 'Ganhando peso'
+                : Number(gmdCard.gmd) < 0
+                  ? 'Perdendo peso'
+                  : 'Sem ganho',
           trend:
             Number(gmdCard.animais) < 5
               ? ('neutral' as const)

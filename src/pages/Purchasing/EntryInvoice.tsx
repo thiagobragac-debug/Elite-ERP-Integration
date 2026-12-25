@@ -321,7 +321,7 @@ export const EntryInvoice: React.FC = () => {
       icon: Barcode,
       color: '#f59e0b',
       progress: 0,
-      change: todas.length > 0 ? 'Valor médio por nota' : 'Sem notas',
+      change: todas.length > 0 ? 'Por nota' : 'Sem notas',
       sparkline: porMes((doMes) => media(doMes, (n) => n.valor_total)),
       periodLabel: 'Mês a mês',
     },

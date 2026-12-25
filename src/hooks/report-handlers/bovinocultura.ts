@@ -334,7 +334,7 @@ export const sanidadeAnimal: ReportHandler = async (
           subtitle: `Refer\u00eancia: ${monthYearBR()}`,
           sparkline: [],
           value: String(aplicacoesMes),
-          change: aplicacoesMes > 0 ? 'Manejos realizados no mês' : 'Nenhum manejo no mês',
+          change: aplicacoesMes > 0 ? 'Manejos realizados' : 'Nenhum manejo no mês',
           trend: 'neutral' as const,
           icon: Scale,
           color: 'hsl(var(--brand))',
@@ -594,7 +594,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
         {
           label: 'Média Lotação',
           subtitle: _lastPastoDate
-            ? `Calculado em ${_lastPastoDate}`
+            ? `${num(uaTotal, 1, 1)} UA nos pastos · calculado em ${_lastPastoDate}`
             : `Verificado em ${todayBR()}`,
           sparkline: [],
           value: pastosTotal > 0 ? `${num(mediaLotacao, 2, 2)} UA/ha` : '---',
@@ -602,7 +602,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
             pastosTotal === 0
               ? 'Sem pastos'
               : uaTotal > 0
-                ? `${Math.round(pctCapacidade)}% da capacidade${naSeca ? ' na seca' : ''} · ${num(uaTotal, 1, 1)} UA`
+                ? `${Math.round(pctCapacidade)}% da capacidade${naSeca ? ' na seca' : ''}`
                 : 'Sem animais alocados',
           trend: 'neutral' as const,
           icon: Activity,
@@ -638,7 +638,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
               ? 'Sem capacidade definida'
               : naSeca
                 ? `Seca (${num(capacidadeTotal)} UA nas águas)`
-                : 'Soma da capacidade dos pastos',
+                : 'Soma dos pastos',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--brand))',
@@ -1128,7 +1128,7 @@ export const confinamento: ReportHandler = async (
             gmdConfinados === null
               ? 'Sem pesagens nos currais'
               : gmdConfinados < 0
-                ? 'Confinados perdendo peso'
+                ? 'Perdendo peso'
                 : 'Média dos animais pesados',
           trend:
             gmdConfinados === null || gmdConfinados === 0
@@ -1249,12 +1249,7 @@ export function cartoesDoPainelRebanho(d: DadosDoPainelRebanho) {
           ? 'Média do histórico'
           : 'Sem pesagens registradas',
       value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
-      change:
-        gmdGlobal < 0
-          ? 'Rebanho perdendo peso'
-          : gmdGlobal > 0
-            ? 'Média do rebanho'
-            : 'Sem pesagens',
+      change: gmdGlobal < 0 ? 'Perdendo peso' : gmdGlobal > 0 ? 'Ganhando peso' : 'Sem pesagens',
       trend:
         gmdGlobal > 0 ? ('up' as const) : gmdGlobal < 0 ? ('down' as const) : ('neutral' as const),
       icon: TrendingUp,
@@ -1960,7 +1955,7 @@ export const animais: ReportHandler = async (
           value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
           change:
             gmdGlobal < 0
-              ? 'Rebanho perdendo peso'
+              ? 'Perdendo peso'
               : gmdGlobal > 0
                 ? 'Média das pesagens do rebanho'
                 : 'Sem pesagens registradas',
@@ -3172,7 +3167,7 @@ export const pesagens: ReportHandler = async (
           value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
           change:
             gmdGlobal < 0
-              ? 'Rebanho perdendo peso'
+              ? 'Perdendo peso'
               : gmdGlobal > 0
                 ? 'Média dos intervalos no rebanho'
                 : 'Sem base de cálculo',

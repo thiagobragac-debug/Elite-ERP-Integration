@@ -671,10 +671,7 @@ export const WarehouseManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Depósitos' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Depósitos' }]}
           />
           <h1 className="page-title">Depósitos</h1>
           <p className="page-subtitle">

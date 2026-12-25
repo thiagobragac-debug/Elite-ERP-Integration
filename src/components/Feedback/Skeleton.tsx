@@ -49,11 +49,11 @@ export const KPISkeleton: React.FC = () => (
       <Skeleton width="50%" height={12} />
     </div>
     <div className="kpi-text-info">
-      <Skeleton width="60%" height={30} />
-      <Skeleton width="85%" height={12} />
+      <Skeleton width="45%" height={28} />
+      <Skeleton width="30%" height={12} />
     </div>
     <div className="kpi-footer-tauze">
-      <Skeleton width="100%" height={30} />
+      <Skeleton width="100%" height="auto" style={{ flex: 1 }} />
       <div className="kpi-datas">
         <Skeleton width="30%" height={10} />
       </div>

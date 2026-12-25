@@ -1034,9 +1034,7 @@ export const LCDPRPage: React.FC = () => {
       {/* Header */}
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Financeiro & Banco', href: '/financeiro' }, { label: 'LCDPR' }]}
-          />
+          <Breadcrumb paths={[{ label: 'Financeiro', href: '/financeiro' }, { label: 'LCDPR' }]} />
 
           <h1 className="page-title">Livro Caixa Digital do Produtor Rural</h1>
           <p className="page-subtitle">

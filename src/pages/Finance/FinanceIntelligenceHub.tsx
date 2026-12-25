@@ -190,13 +190,10 @@ export const FinanceIntelligenceHub: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Financeiro & Banco', href: '/financeiro/intelligence' },
-              { label: 'Painel' },
-            ]}
+            paths={[{ label: 'Financeiro', href: '/financeiro/intelligence' }, { label: 'Painel' }]}
           />
 
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel financeiro</h1>
           <p className="page-subtitle">
             Central de comando estratégico com visão preditiva e indicadores de alta fidelidade.
           </p>

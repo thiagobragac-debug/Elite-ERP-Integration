@@ -123,7 +123,7 @@ export const AdminIntelligenceHub: React.FC = () => {
           <Breadcrumb
             paths={[{ label: 'Administração', href: '/admin/intelligence' }, { label: 'Painel' }]}
           />
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel da administração</h1>
           <p className="page-subtitle">
             Visão estratégica de governança, conformidade de segurança e saúde operacional do
             tenant.

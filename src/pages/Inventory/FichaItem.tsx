@@ -177,10 +177,7 @@ export const FichaItem: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Ficha do item' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Ficha do item' }]}
           />
           <h1 className="page-title">Ficha do item</h1>
           <p className="page-subtitle">

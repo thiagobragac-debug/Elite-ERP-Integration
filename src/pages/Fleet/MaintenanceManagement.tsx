@@ -238,10 +238,7 @@ export const MaintenanceManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Máquina & Frota', href: '/frota/dashboard' },
-              { label: 'Manutenções' },
-            ]}
+            paths={[{ label: 'Máquinas', href: '/frota/dashboard' }, { label: 'Manutenções' }]}
           />
           <h1 className="page-title">Manutenções</h1>
           <p className="page-subtitle">

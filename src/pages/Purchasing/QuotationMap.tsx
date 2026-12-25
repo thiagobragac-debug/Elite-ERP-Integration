@@ -201,7 +201,7 @@ export const QuotationMap: React.FC = () => {
       color: '#3b82f6',
       progress: totalSaving > 0 ? Math.min(100, Math.log10(totalSaving + 1) * 20) : 0,
       trend: totalSaving > 0 ? ('up' as const) : undefined,
-      change: totalSaving !== 0 ? 'Média das propostas x contratada' : 'Nada contratado ainda',
+      change: totalSaving !== 0 ? 'Sobre a média proposta' : 'Nada contratado ainda',
       sparkline: historicoPorMes(quotations, criado, (doMes) => somar(doMes, economiaContratada)),
       periodLabel: 'Mês a mês',
     },

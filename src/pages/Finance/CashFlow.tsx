@@ -627,10 +627,7 @@ export const CashFlow: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Financeiro & Banco', href: '/financeiro' },
-              { label: 'Fluxo de Caixa' },
-            ]}
+            paths={[{ label: 'Financeiro', href: '/financeiro' }, { label: 'Fluxo de Caixa' }]}
           />
 
           <h1 className="page-title">Fluxo de Caixa</h1>

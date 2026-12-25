@@ -255,7 +255,7 @@ export const SupplierManagement: React.FC = () => {
       icon: TrendingUp,
       color: '#3b82f6',
       progress: totalSpend > 0 ? 100 : 0,
-      change: 'Soma das compras',
+      change: 'Fornecedores da lista',
       sparkline: comprasPorMes((doMes) => somar(doMes, (n) => n.valor_total)),
       periodLabel: 'Mês a mês',
     },
@@ -283,7 +283,7 @@ export const SupplierManagement: React.FC = () => {
       icon: Star,
       color: '#166534',
       progress: 0,
-      change: 'Ainda não há avaliações',
+      change: 'Nenhuma nota dada',
       sparkline: [],
     },
   ];

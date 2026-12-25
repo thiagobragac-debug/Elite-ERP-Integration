@@ -385,7 +385,7 @@ export const SalesDashboard: React.FC = () => {
                 allOrders.length) *
               100
             : 0,
-        change: `de ${allOrders.length} pedidos no ano`,
+        change: `de ${allOrders.length} no ano`,
         periodLabel: 'Mês a mês',
         sparkline: historicoPorMes(
           allOrders.filter((o: SalesOrder) => o.status === 'delivered'),
@@ -413,7 +413,12 @@ export const SalesDashboard: React.FC = () => {
                   `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
                 )
               : 'Sem posição aberta',
-          trend: caixa >= 0 ? ('up' as const) : ('down' as const),
+          trend:
+            abertas.length === 0
+              ? ('neutral' as const)
+              : caixa >= 0
+                ? ('up' as const)
+                : ('down' as const),
           periodLabel: 'Ajustes lançados',
           sparkline: [],
         };
@@ -456,10 +461,10 @@ export const SalesDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Venda & CRM', href: '/vendas/dashboard' }, { label: 'Painel' }]}
+            paths={[{ label: 'Vendas', href: '/vendas/dashboard' }, { label: 'Painel' }]}
           />
 
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel de vendas</h1>
           <p className="page-subtitle">
             Visão executiva da performance de vendas, saúde da carteira e auditoria de margens.
           </p>

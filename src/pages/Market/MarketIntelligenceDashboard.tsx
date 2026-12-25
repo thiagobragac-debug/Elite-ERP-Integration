@@ -243,7 +243,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
           <Breadcrumb
             paths={[{ label: 'Mercado', href: '/mercado/indicadores' }, { label: 'Painel' }]}
           />
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel do mercado</h1>
           <p className="page-subtitle">Análise avançada de indicadores e histórico de preços</p>
         </div>
 

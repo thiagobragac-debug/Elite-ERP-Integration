@@ -1090,8 +1090,6 @@ export const HealthManagement: React.FC = () => {
         </div>
       </header>
 
-      <SanidadePainelResumo fazendaId={activeFarmId || null} especieId={especieId} />
-
       <DicaDePrimeiraVisita tela="sanidade">
         Ao lançar um remédio, a carência vem do cadastro do insumo e o animal fica bloqueado para
         abate até a data certa.
@@ -1104,6 +1102,8 @@ export const HealthManagement: React.FC = () => {
               .map((_, i) => <KPISkeleton key={i} />)
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
+
+      <SanidadePainelResumo fazendaId={activeFarmId || null} especieId={especieId} />
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">

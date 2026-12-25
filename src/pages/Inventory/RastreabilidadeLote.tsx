@@ -75,10 +75,7 @@ export const RastreabilidadeLote: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Rastreabilidade' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Rastreabilidade' }]}
           />
           <h1 className="page-title">Rastreabilidade de lote</h1>
           <p className="page-subtitle">

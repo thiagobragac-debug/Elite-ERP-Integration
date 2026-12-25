@@ -469,7 +469,7 @@ export const ProtocolManagement: React.FC<{
         icon: FlaskConical,
         color: 'hsl(217 91% 55%)',
         subtitle: 'Programas em andamento',
-        change: ativos > 0 ? `${ativos} ativo${ativos > 1 ? 's' : ''}` : 'Nenhum ativo',
+        change: ativos > 0 ? 'Em andamento' : 'Nenhum ativo',
         trend: 'neutral' as const,
       },
       {
@@ -491,7 +491,7 @@ export const ProtocolManagement: React.FC<{
           atrasadas > 0
             ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}`
             : proximasEtapas > 0
-              ? 'Nos próximos 7 dias'
+              ? 'Nenhuma atrasada'
               : 'Nada pendente',
         trend: atrasadas > 0 ? ('down' as const) : ('neutral' as const),
       },

@@ -261,7 +261,7 @@ export const InventoryDashboard: React.FC = () => {
         color: '#10b981',
         progress: totalValue > 0 ? 100 : 0,
         trend: 'none' as const,
-        change: 'Valor dos insumos em estoque',
+        change: 'Valor em estoque',
         sparkline: [],
       },
       {
@@ -349,12 +349,9 @@ export const InventoryDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Painel' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Painel' }]}
           />
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel do estoque</h1>
           <p className="page-subtitle">
             Visão executiva de patrimônio, ruptura de estoque e rastreabilidade de insumos.
           </p>
@@ -369,6 +366,29 @@ export const InventoryDashboard: React.FC = () => {
           </button>
         </div>
       </header>
+
+      <div className="next-gen-kpi-grid">
+        {loading
+          ? Array(4)
+              .fill(0)
+              .map((_, i) => <KPISkeleton key={i} />)
+          : stats.map((stat, idx) => (
+              <TauzeStatCard
+                key={idx}
+                label={stat.label}
+                value={stat.value}
+                icon={stat.icon}
+                color={stat.color}
+                progress={stat.progress}
+                change={stat.change}
+                trend={stat.trend === 'down' ? 'down' : undefined}
+                sparkline={stat.sparkline}
+                onClick={
+                  (stat as any).rota ? () => navigate((stat as any).rota as string) : undefined
+                }
+              />
+            ))}
+      </div>
 
       {!loading && alertas.length > 0 && (
         <div
@@ -404,29 +424,6 @@ export const InventoryDashboard: React.FC = () => {
           })}
         </div>
       )}
-
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats.map((stat, idx) => (
-              <TauzeStatCard
-                key={idx}
-                label={stat.label}
-                value={stat.value}
-                icon={stat.icon}
-                color={stat.color}
-                progress={stat.progress}
-                change={stat.change}
-                trend={stat.trend === 'down' ? 'down' : undefined}
-                sparkline={stat.sparkline}
-                onClick={
-                  (stat as any).rota ? () => navigate((stat as any).rota as string) : undefined
-                }
-              />
-            ))}
-      </div>
 
       {warehouses.length > 0 && (
         <div className="tauze-controls-row">

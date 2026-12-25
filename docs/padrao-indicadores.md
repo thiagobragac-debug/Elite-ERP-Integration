@@ -8,21 +8,50 @@ Decidido em 24/12/2026. Vale para todos os módulos, inclusive telas novas. Cabe
 2. **Os 4 têm a mesma largura e a mesma altura**, e são iguais em todas as telas: 200 px de altura (240 px até 25/12/2026), uma linha com 4 colunas iguais.
 3. **Nenhuma tela muda esse tamanho.** A medida existe em um lugar só: `src/styles/indicadores.css`.
 4. **O que não está entre os 4 não vira cartão.** Se o número ainda é útil, vai para a lista de apoio (`NumerosDeApoio`), logo abaixo.
-5. **Um número e uma linha de apoio.** O número fica sempre na mesma altura e diminui a letra para caber em uma linha. Embaixo vai uma frase curta (até 50 letras), sem etiqueta, seta ou símbolo. O detalhe fica no `subtitle` e aparece ao passar o mouse.
-
+5. **Um número e, à frente dele, o apoio.** Tudo na mesma linha, à esquerda. O detalhe fica no `subtitle` e aparece ao passar o mouse.
 6. **Os 4 cartões ficam sempre no lugar.** Sem dados, o cartão mostra `---` e "Sem dados". Se a consulta falhar, mostra `---` e "Não foi possível carregar". Cartão nunca some e falha nunca vira zero.
 7. **Consulta que falhou não é cadastro vazio.** A lista abaixo dos cartões diz que não carregou e oferece "Tentar de novo", em vez de "Nenhum animal cadastrado".
 
 ## O desenho
 
-| Parte        | O que tem                                                                                    |
-| ------------ | -------------------------------------------------------------------------------------------- |
-| Alto         | ícone de 36 px e nome do indicador                                                           |
-| Meio         | o número e a linha de apoio (`change`; sem ele, o `subtitle`)                                |
-| Rodapé       | barras na largura toda, 30 px, com a data embaixo; sem histórico, o lugar das barras apagado |
-| Cor da frase | verde só para resultado bom, vermelho só para problema; contagem e explicação em cinza       |
+Aprovado em 25/12/2026, depois de comparar com número à direita, ícone à direita e número na linha do nome (recusados).
 
-A frase de apoio diz algo que o nome e o número não dizem: "500 ativos · 7 em quarentena", nunca "Cadastrado" ou "Real-Time".
+```
+[ícone] Peso Médio
+322,6 kg   11,2 @     | 5.669 @
+           por cabeça | no total
+▁ ▁ ▁ ▅ ▆ █ ▂
+jun/26   Mês a mês   dez/26
+```
+
+| Parte  | O que tem                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------- |
+| Alto   | ícone de 36 px em quadrado colorido, igual em todas as telas (sem anel), e nome do indicador               |
+| Meio   | número grande, unidade pequena ao lado e, à frente, o apoio (`change`; sem ele, o `subtitle`)              |
+| Rodapé | barras na largura toda e na altura que sobra, sem vão até o número; datas embaixo; sem histórico, apagadas |
+
+### O texto à frente do número
+
+A tela só informa `value`, `change` e `trend`; o cartão monta o resto (`src/components/Cards/partesDoIndicador.ts`):
+
+| A tela informa                                   | O cartão mostra                                    |
+| ------------------------------------------------ | -------------------------------------------------- |
+| `322,6 kg`                                       | **322,6** e "kg" pequeno                           |
+| `507` com `507 ativos`                           | **507** e "ativos" pequeno, sem repetir o número   |
+| `11,2 @ por cabeça · 5.669 @ no total`           | duas colunas, valor em cima e descrição embaixo    |
+| `Perdendo peso` com `trend` ruim (até 18 letras) | selo vermelho; verde quando o resultado é bom      |
+| `3 pastos cadastrados`                           | frase em cinza, em até 3 linhas à frente do número |
+
+- **O texto não desce.** Se faltar largura, o número diminui a letra até o texto caber à frente. Só em cartão muito estreito (menos de uns 260 px) ele vai para a linha de baixo.
+- **O texto não repete o nome nem o número.** "Perdendo peso", nunca "Rebanho perdendo peso"; "2.149 títulos" no cartão "Em atraso", nunca "2.149 títulos vencidos".
+- **Curto:** até 50 letras, de preferência até 22. Sem seta, etiqueta ou símbolo.
+- **Cartão vazio mostra `---` e diz o que falta:** "Sem pesagens", "Cadastrar custo nas dietas". Texto como "Sem custo" nunca vai no lugar do número; o cartão troca sozinho.
+- **Barras por mês dizem "Mês a mês"** em qualquer tela; embaixo delas vai só a data, sem o valor.
+- **Cor:** verde só para resultado bom, vermelho só para problema; contagem, explicação, variação zero e cartão vazio em cinza.
+- **Nada de números acima dos 4 cartões.** Outros números e avisos da tela ficam abaixo (`NumerosDeApoio`), com 24 px de distância.
+- **Título do painel diz o módulo:** "Painel do estoque", "Painel de compras", nunca só "Painel". O caminho usa o nome do menu: "Estoque", "Financeiro", "Vendas", "Máquinas".
+
+As travas ficam em `src/__tests__/unit/padraoIndicadores.test.ts` e `src/components/Cards/partesDoIndicador.test.ts`.
 
 Em tela estreita os 4 continuam iguais entre si: 2 + 2 até 1024 px e um embaixo do outro até 640 px. No Modo TV todos crescem juntos.
 

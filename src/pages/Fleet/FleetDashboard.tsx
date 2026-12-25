@@ -305,7 +305,7 @@ export const FleetDashboard: React.FC = () => {
         color: 'hsl(var(--brand))',
         progress: availability,
         trend: 'none' as const,
-        change: total > 0 ? 'Máquinas aptas a trabalhar agora' : 'Sem máquinas',
+        change: total > 0 ? 'Máquinas aptas a trabalhar' : 'Sem máquinas',
         periodLabel: 'Situação atual',
         sparkline: [],
         isEmpty: total === 0,
@@ -328,7 +328,7 @@ export const FleetDashboard: React.FC = () => {
           totalTCO === 0
             ? 'Sem custos registrados'
             : doze
-              ? 'Combustível, oficina, peças, notas e depreciação'
+              ? 'Com a depreciação'
               : 'Combustível + Oficina',
         periodLabel: doze ? 'Últimos 12 meses' : 'Custo Acumulado',
         sparkline: [],
@@ -341,8 +341,7 @@ export const FleetDashboard: React.FC = () => {
         color: '#10b981',
         progress: 0,
         trend: 'none' as const,
-        change:
-          mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva em máquina de horímetro',
+        change: mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva',
         periodLabel: 'Intervalo entre falhas',
         sparkline: [],
         isEmpty: mtbf === 0,
@@ -373,10 +372,7 @@ export const FleetDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Frota & Máquinas', href: '/frota/dashboard' },
-              { label: 'Painel da frota' },
-            ]}
+            paths={[{ label: 'Máquinas', href: '/frota/dashboard' }, { label: 'Painel da frota' }]}
           />
           <h1 className="page-title">Painel da frota</h1>
           <p className="page-subtitle">
