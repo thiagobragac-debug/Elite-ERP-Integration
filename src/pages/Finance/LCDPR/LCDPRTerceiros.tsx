@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle, Edit3, AlertCircle, Plus, Trash2, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
+import { cliqueNaLinha } from '../../../lib/cliqueNaLinha';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -297,7 +298,7 @@ export const LCDPRTerceiros: React.FC<Props> = ({
             icon={Users}
           />
         ) : (
-          <table className="tabela-quadro">
+          <table className="tabela-quadro" {...cliqueNaLinha}>
             <thead>
               <tr
                 style={{

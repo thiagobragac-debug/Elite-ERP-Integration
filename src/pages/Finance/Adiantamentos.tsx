@@ -1,4 +1,5 @@
 import { lerTudo } from '../../utils/supabasePaging';
+import { cliqueNaLinha } from '../../lib/cliqueNaLinha';
 import { quantos } from '../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -358,7 +359,7 @@ export const Adiantamentos: React.FC = () => {
       )}
 
       <div className="glass-card" style={{ padding: 0, overflowX: 'auto' }}>
-        <table className="tabela-quadro">
+        <table className="tabela-quadro" {...cliqueNaLinha}>
           <thead>
             <tr style={{ textAlign: 'left', opacity: 0.7, fontSize: 12 }}>
               <th style={{ padding: 12 }}>{ehCliente ? 'Cliente' : 'Fornecedor'}</th>

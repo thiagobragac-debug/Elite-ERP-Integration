@@ -232,6 +232,7 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
           actions={(cargo: Cargo) => (
             <>
               <button
+                title="Editar"
                 className="icon-btn-secondary"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -241,6 +242,7 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
                 <Edit2 size={16} />
               </button>
               <button
+                title="Excluir"
                 className="icon-btn-secondary"
                 onClick={(e) => {
                   e.stopPropagation();

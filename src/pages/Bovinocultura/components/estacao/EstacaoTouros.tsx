@@ -1,4 +1,5 @@
 import { concordar } from '../../../../lib/concordar';
+import { cliqueNaLinha } from '../../../../lib/cliqueNaLinha';
 import React, { useMemo, useState } from 'react';
 import { Dna, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -170,7 +171,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
         <p className="estacao-aviso">Nenhum {macho} na estação.</p>
       ) : (
         <div className="estacao-rolagem">
-          <table className="tabela-quadro estacao-tabela">
+          <table className="tabela-quadro estacao-tabela" {...cliqueNaLinha}>
             <thead>
               <tr>
                 <th>{Macho}</th>

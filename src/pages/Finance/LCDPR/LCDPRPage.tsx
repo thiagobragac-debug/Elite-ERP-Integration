@@ -1336,6 +1336,7 @@ export const LCDPRPage: React.FC = () => {
                 !podeEscrever ? null : (
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                     <button
+                      title="Editar"
                       onClick={() => openEdit(l)}
                       style={{
                         width: 30,
@@ -1353,6 +1354,7 @@ export const LCDPRPage: React.FC = () => {
                       <Edit3 size={14} />
                     </button>
                     <button
+                      title="Excluir"
                       onClick={() => handleDelete(l.id)}
                       style={{
                         width: 30,

@@ -1,4 +1,5 @@
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
+import { cliqueNaLinha } from '../../lib/cliqueNaLinha';
 import { SugestoesDeMunicipio } from '../../components/Forms/SugestoesDeMunicipio';
 import { confirmar } from '../../lib/dialogos';
 import { quantos } from '../../lib/concordar';
@@ -529,7 +530,7 @@ export const MarketOfertas: React.FC = () => {
           </p>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table className="tabela-quadro">
+            <table className="tabela-quadro" {...cliqueNaLinha}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                   <th>Data</th>

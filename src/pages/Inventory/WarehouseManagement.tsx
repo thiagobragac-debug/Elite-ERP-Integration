@@ -899,6 +899,7 @@ export const WarehouseManagement: React.FC = () => {
               <div className="modern-actions">
                 {podeEscrever && (
                   <button
+                    title="Editar"
                     className="action-dot edit"
                     onClick={() => {
                       setSelectedWarehouse(item);
@@ -920,7 +921,11 @@ export const WarehouseManagement: React.FC = () => {
                   </button>
                 )}
                 {podeExcluir && (
-                  <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
+                  <button
+                    title="Excluir"
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                  >
                     <Trash2 size={18} />
                   </button>
                 )}

@@ -915,6 +915,7 @@ export const CategorySettingsTab: React.FC<{
                   </button>
                 )}
                 <button
+                  title="Editar"
                   className="icon-btn-secondary"
                   onClick={(e) => {
                     e.stopPropagation();
@@ -925,6 +926,7 @@ export const CategorySettingsTab: React.FC<{
                 </button>
                 {!cat.is_system && (
                   <button
+                    title="Excluir"
                     className="icon-btn-secondary danger"
                     onClick={(e) => {
                       e.stopPropagation();

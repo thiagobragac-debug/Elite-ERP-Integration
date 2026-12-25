@@ -97,6 +97,11 @@ html {
   font-size: 81.25%; /* 13px base for professional high-density desktop ERP */
 }
 
+/* Linha que abre o registro ao clicar (src/lib/cliqueNaLinha.ts) */
+tr[data-abre] {
+  cursor: pointer;
+}
+
 body {
   font-family: var(--font-main);
   background-color: hsl(var(--bg-main));

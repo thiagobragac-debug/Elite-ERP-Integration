@@ -65,6 +65,10 @@ Quando a barra tem menos de 1000 px, as abas passam para a linha de cima. Se as 
 - Título de coluna curto: "Status", não "Status Operacional".
 - Número com unidade ("0,9 kg/d", "146 dias") não quebra. Frase longa em etiqueta quebra dentro dela, sem vazar.
 
+- **Clicar na linha abre o registro**, em toda tabela. A linha aciona um botão que ela já mostra, nesta ordem: Dossiê ou Detalhes; se não houver, Editar; por último, Histórico. Quem não pode editar não passa a editar pelo clique. Linha só com ações que gravam algo (aprovar, dar baixa, excluir) não responde. Botões, caixa de seleção e links da linha continuam fazendo só o que dizem, e arrastar para copiar um texto não abre nada.
+- A regra fica em `src/lib/cliqueNaLinha.ts` e já vem no `ModernTable`. Tabela escrita à mão com registros: `<table className="tabela-quadro" {...cliqueNaLinha}>`. O botão precisa ter nome (`title` ou `aria-label`), porque é por ele que a linha sabe o que abrir. `onRowClick` só para abrir algo que não está nos botões.
+- A coluna Ações tem a mesma cor do resto da linha, no título e no corpo. Em 25/12/2026 ela tinha fundo branco fixo e parecia destacada de propósito.
+
 ## Como fazer
 
 ```tsx

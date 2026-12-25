@@ -16,6 +16,7 @@ interface ModernTableProps<T> {
   title?: string;
   data: T[];
   columns: Column<T>[];
+  /** Só para abrir algo que não está nos botões da linha; sem ele, a linha aciona Dossiê/Detalhes ou Editar. */
   onRowClick?: (item: T) => void;
   onExport?: () => void;
   actions?: (item: T) => React.ReactNode;
@@ -43,6 +44,7 @@ interface ModernTableProps<T> {
 
 import { EmptyState } from '../Feedback/EmptyState';
 import { formatNumber } from '../../utils/format';
+import { cliqueNaLinha } from '../../lib/cliqueNaLinha';
 
 function ModernTableComponent<T extends { id: string | number }>({
   title: _title,
@@ -188,6 +190,7 @@ function ModernTableComponent<T extends { id: string | number }>({
         <table
           className={`modern-table${mobileCards ? ' mobile-cards' : ''}${loading ? ' carregando' : ''}`}
           aria-busy={loading}
+          {...(onRowClick ? {} : cliqueNaLinha)}
         >
           <thead>
             <tr>

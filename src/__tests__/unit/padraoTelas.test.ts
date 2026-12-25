@@ -333,6 +333,39 @@ describe('padrão das telas', () => {
     expect(ler('src/components/DataTable/ModernTable.tsx')).toContain('mobileCards = true');
   });
 
+  it('a coluna Ações tem a mesma cor do resto da linha, no título e no corpo', () => {
+    const tabela = ler('src/components/DataTable/ModernTable.css');
+    const fundo = (seletor: string) =>
+      tabela.split(`\n${seletor} {`)[1]?.match(/background: ([^;]+);/)?.[1];
+    expect(fundo('.modern-table th')).toBeTruthy();
+    expect(fundo('.modern-table th.actions-th')).toBe(fundo('.modern-table th'));
+    expect(fundo('.modern-table tbody tr:hover td.actions-cell')).toBe('hsl(var(--bg-main))');
+  });
+
+  it('clicar na linha abre o registro: a tabela tem a regra e o botão de editar tem nome', () => {
+    expect(ler('src/components/DataTable/ModernTable.tsx')).toContain(': cliqueNaLinha)');
+    const semNome = telas
+      .filter((a) => /<ModernTable|tabela-quadro/.test(ler(a)))
+      .flatMap((a) =>
+        [...ler(a).matchAll(/<button\b((?:(?!<button)[\s\S])*?)<\/button>/g)]
+          .map((m) => m[1])
+          .filter((b) => /<(Edit\d?|Pencil|Eye|SquarePen|PenLine)\b[^>]*\/>\s*$/.test(b))
+          .filter((b) => !/title=|aria-label=/.test(b))
+          .map(() => a)
+      );
+    expect(semNome, 'sem title ou aria-label o clique na linha não acha o que abrir').toEqual([]);
+    // tabela escrita à mão com botão de editar na linha
+    const semRegra = telas.filter((a) =>
+      [...ler(a).matchAll(/<table\b([^>]*)>([\s\S]*?)<\/table>/g)].some(
+        ([, tag, corpo]) =>
+          /tabela-quadro/.test(tag) &&
+          /(title|aria-label)=("|\{`)(Editar|Detalhes|Dossiê|Ver )/.test(corpo) &&
+          !tag.includes('cliqueNaLinha')
+      )
+    );
+    expect(semRegra, 'espalhe {...cliqueNaLinha} na <table>').toEqual([]);
+  });
+
   it('painel em etapas usa 220 px na coluna dos passos: é a largura que o celular sabe empilhar', () => {
     const erradas = arquivosDoCodigo('src/components/Forms').filter((a) =>
       [

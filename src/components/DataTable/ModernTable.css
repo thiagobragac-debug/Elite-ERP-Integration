@@ -203,8 +203,19 @@
   white-space: nowrap;
 }
 
+/* Mesma cor do resto da linha: com o fundo branco fixo a coluna parecia destacada de propósito */
 .modern-table th.actions-th {
   z-index: 11;
+  background: hsl(var(--bg-main));
+}
+
+.modern-table tbody tr:nth-child(even) td.actions-cell {
+  background:
+    linear-gradient(hsl(var(--bg-main) / 0.2), hsl(var(--bg-main) / 0.2)), hsl(var(--bg-card));
+}
+
+.modern-table tbody tr:hover td.actions-cell {
+  background: hsl(var(--bg-main));
 }
 
 .modern-table td.actions-cell {
