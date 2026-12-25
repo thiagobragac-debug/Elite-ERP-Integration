@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModoCampo } from './ModoCampo';
+import { chaveListaCampo } from '../../lib/listaComCache';
 import { CHAVES_CAMPO } from '../../lib/modoCampo';
 
 const aviso = vi.hoisted(() => ({ erro: vi.fn() }));
@@ -67,11 +68,23 @@ vi.mock('../../components/Campo/EsteAparelho', () => ({ EsteAparelho: () => null
 vi.mock('../../components/OfflineSync/SituacaoDoPreparo', () => ({
   SituacaoDoPreparo: () => null,
 }));
+const manejo = vi.hoisted(() => ({ feitos: [] as any[][] }));
 const envio = vi.hoisted(() => ({ feitos: [] as any[] }));
 vi.mock('../../lib/offlineJobHandlers', async (orig) => ({
   ...(await orig<object>()),
   enfileirarOuExecutar: async (kind: string, ctx: any) => {
     envio.feitos.push({ kind, ...ctx });
+    return 'saved';
+  },
+  salvarManejoSanitario: async (itens: any[]) => {
+    manejo.feitos.push(itens);
+    return 'saved';
+  },
+}));
+const parto = vi.hoisted(() => ({ feitos: [] as any[] }));
+vi.mock('../../lib/partoCampo', () => ({
+  registrarPartoCampo: async (p: unknown) => {
+    parto.feitos.push(p);
     return 'saved';
   },
 }));
@@ -94,6 +107,9 @@ describe('Modo Campo', () => {
     listas.dados = {};
     listas.buscas = [];
     envio.feitos = [];
+    manejo.feitos = [];
+    parto.feitos = [];
+    localStorage.clear();
     aviso.erro.mockClear();
   });
 
@@ -201,6 +217,97 @@ describe('Modo Campo', () => {
       payload: { animalIds: ['v1'], tipo: 'MORTE', causa: 'Raio', valor: null, pesoKg: null },
     });
     expect(envio.feitos[0].payload.chave).toBe(envio.feitos[0].chave);
+  });
+
+  describe('Vacinar', () => {
+    const chaveProdutos = chaveListaCampo(
+      'carrinho_produtos',
+      't1',
+      'bovinocultura_sanidade',
+      'consumption'
+    );
+    const tratarUm = async (brinco: RegExp) => {
+      fireEvent.click(await screen.findByRole('button', { name: brinco }));
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+      await screen.findByRole('option', { name: 'Vacina Aftosa' });
+    };
+
+    it('o produto traz o resto, e no próximo animal já vem tudo preenchido', async () => {
+      listas.dados[chaveProdutos] = [
+        { id: 'p1', nome: 'Vacina Aftosa', unidade: 'ml', carencia_abate_dias: 21 },
+        { id: 'p2', nome: 'Terramicina', unidade: 'ml', carencia_abate_dias: null },
+      ];
+      await abrirTarefa('tratar');
+      await tratarUm(/Brinco 20/);
+      fireEvent.change(screen.getByLabelText('Produto do estoque'), { target: { value: 'p1' } });
+      expect(screen.getByText('Vacina, carência de 21 dias')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/^Dose/), { target: { value: '5 ml' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar em 1 animal' }));
+      await waitFor(() => expect(manejo.feitos).toHaveLength(1));
+      // continua na tarefa, sem ninguém marcado
+      expect(await screen.findByText('Nenhum escolhido')).toBeInTheDocument();
+      await tratarUm(/Brinco 30/);
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar em 1 animal' }));
+      await waitFor(() => expect(manejo.feitos).toHaveLength(2));
+      expect(manejo.feitos.map((x) => x[0])).toMatchObject([
+        {
+          animal_id: 'v1',
+          produto_id: 'p1',
+          dose: '5 ml',
+          tipo: 'vacina',
+          carencia_abate_dias: 21,
+        },
+        {
+          animal_id: 'v2',
+          produto_id: 'p1',
+          dose: '5 ml',
+          tipo: 'vacina',
+          carencia_abate_dias: 21,
+        },
+      ]);
+    });
+
+    it('trocar o produto apaga a dose do anterior, e sem carência no cadastro avisa', async () => {
+      listas.dados[chaveProdutos] = [
+        { id: 'p1', nome: 'Vacina Aftosa', unidade: 'ml', carencia_abate_dias: 21 },
+        { id: 'p2', nome: 'Terramicina', unidade: 'ml', carencia_abate_dias: null },
+      ];
+      await abrirTarefa('tratar');
+      await tratarUm(/Brinco 20/);
+      fireEvent.change(screen.getByLabelText('Produto do estoque'), { target: { value: 'p1' } });
+      fireEvent.change(screen.getByLabelText(/^Dose/), { target: { value: '5 ml' } });
+      fireEvent.change(screen.getByLabelText('Produto do estoque'), { target: { value: 'p2' } });
+      expect(screen.getByLabelText(/^Dose/)).toHaveValue('');
+      expect(screen.getByText(/sem carência no cadastro/)).toBeVisible();
+      expect(screen.getByLabelText('Carência de abate (dias)')).toBeVisible();
+      expect(screen.getByLabelText('O que é')).toHaveValue('tratamento');
+    });
+  });
+
+  it('"Mudar de lote": toca no lote e confirma; o lote onde já estão não é oferecido', async () => {
+    await abrirTarefa('apartar');
+    fireEvent.click(screen.getByRole('button', { name: /Brinco 20/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('button', { name: /Matrizes.*já está aqui/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Outro' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mudar 1 animal para Outro' }));
+    await waitFor(() => expect(envio.feitos).toHaveLength(1));
+  });
+
+  it('"Nasceu": um toque diz o sexo e que nasceu viva', async () => {
+    await abrirTarefa('nasceu');
+    fireEvent.click(screen.getByRole('button', { name: /Brinco 20/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar nascimento' }));
+    expect(aviso.erro).toHaveBeenLastCalledWith('Toque em Macho, Fêmea ou Morta.');
+    fireEvent.click(screen.getByRole('button', { name: 'Fêmea' }));
+    expect(screen.getByText('Hoje, sem ajuda no parto, uma cria')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar nascimento' }));
+    await waitFor(() => expect(parto.feitos).toHaveLength(1));
+    expect(parto.feitos[0]).toMatchObject({
+      mae: { id: 'v1' },
+      crias: [{ vivo: true, sexo: 'Fêmea' }],
+      comAjuda: false,
+    });
   });
 
   describe('Mudar de pasto', () => {

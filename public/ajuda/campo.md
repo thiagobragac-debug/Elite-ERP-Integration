@@ -15,6 +15,8 @@ No celular e no tablet, o sistema já abre no Campo. Para o resto, toque em **Si
 2. Digite o brinco ou leia o chip. Em **Vacinar ou tratar** e **Mudar de lote**, marque os animais e toque em **Continuar**.
 3. Preencha o que a tela pedir e use o botão do pé.
 
+O que já vem preenchido (dia, motivo, depósito) fica numa linha só. Para trocar, toque em **Mudar**. Em **Vacinar ou tratar**, o produto e a dose continuam valendo para os próximos animais do dia: confira antes de registrar.
+
 ## Pesar no curral
 
 1. Leia o chip ou digite o brinco e toque em **Continuar**.
@@ -27,8 +29,13 @@ Para lançar muitos pesos de uma vez, use **Rebanho > Pesagens & GMD**.
 ## Trato
 
 1. Toque no lote.
-2. Digite os quilos ou toque em **Usar o previsto**.
-3. Confira a dieta e o depósito e toque em **Lançar trato**.
+2. Digite os quilos. Se foi o previsto, não digite nada.
+3. Confira a dieta e o depósito na linha embaixo e toque no botão do pé.
+
+## Cocho
+
+1. Toque no lote.
+2. Toque na nota: ela já é gravada. Errou? Toque de novo no lote e na nota certa.
 
 ## Mudar de pasto
 

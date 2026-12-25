@@ -19,8 +19,9 @@ export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeit
   const [destinoId, setDestinoId] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  const destino = lotes.find((l) => l.id === destinoId);
+
   const salvar = async () => {
-    const destino = lotes.find((l) => l.id === destinoId);
     if (!destino) {
       toast.error('Escolha o lote.');
       return;
@@ -61,25 +62,34 @@ export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeit
     >
       {children}
       <div className="campo-acao">
-        <label>
-          Para qual lote?
-          <select
-            className="tauze-input"
-            value={destinoId}
-            onChange={(e) => setDestinoId(e.target.value)}
-          >
-            <option value="">Escolha o lote</option>
-            {lotes.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.nome}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div role="group" aria-label="Para qual lote?">
+          <div className="tauze-label">Para qual lote?</div>
+          <div className="campo-opcoes">
+            {lotes.map((l) => {
+              const jaEstao = animais.every((a) => a.lote_id === l.id);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={destinoId === l.id}
+                  disabled={jaEstao}
+                  onClick={() => setDestinoId(l.id)}
+                >
+                  {l.nome}
+                  {jaEstao && <small>já {animais.length === 1 ? 'está' : 'estão'} aqui</small>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
       <PeDoCampo>
         <button type="submit" className="primary-btn" disabled={salvando}>
-          {salvando ? 'Salvando…' : concordar(`Mudar ${animais.length} animal(is)`)}
+          {salvando
+            ? 'Salvando…'
+            : concordar(
+                `Mudar ${animais.length} animal(is)${destino ? ` para ${destino.nome}` : ''}`
+              )}
         </button>
       </PeDoCampo>
     </form>

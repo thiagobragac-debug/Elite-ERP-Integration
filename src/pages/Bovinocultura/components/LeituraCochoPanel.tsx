@@ -28,6 +28,8 @@ interface LeituraCochoPanelProps {
   onLancarTrato?: () => void;
   /** No Campo: lista de lotes para tocar, sem os números e a tabela da tela de Nutrição. */
   emCampo?: boolean;
+  /** No Campo a nota tem tela própria, em vez da janela. */
+  onNota?: (lote: CochoLote, data: string) => void;
 }
 
 const kg = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
@@ -116,6 +118,7 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
   onSobra,
   onLancarTrato,
   emCampo = false,
+  onNota,
 }) => {
   const hoje = toLocalISODate(new Date());
   const [data, setData] = useState(hoje);
@@ -300,7 +303,7 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
           lidos={lidos}
           carregando={isLoading}
           erro={!!error}
-          onNota={setAlvo}
+          onNota={(l) => onNota?.(l, data)}
           onSobra={abrirSobra}
         />
       ) : (

@@ -381,12 +381,6 @@
   cursor: pointer;
 }
 
-.campo-form details[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
 .campo-dois {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -529,6 +523,94 @@ a.campo-link {
   color: #fff;
 }
 
+/* nome em cima, explicação embaixo */
+.campo-opcoes button small {
+  display: block;
+  color: hsl(var(--text-muted));
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.campo-opcoes button[aria-pressed='true'] small {
+  color: inherit;
+}
+
+.campo-opcoes button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* nota do cocho: uma por linha, com o que ela muda no próximo trato */
+.campo-opcoes.campo-notas {
+  grid-template-columns: 1fr;
+}
+
+.campo-notas button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+}
+
+.campo-notas button > strong {
+  flex-shrink: 0;
+  width: 28px;
+  font-size: 22px;
+  text-align: center;
+}
+
+.campo-notas button > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.campo-notas button > small {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+/* o que já vem preenchido, numa linha */
+.campo .campo-mais-dados {
+  border-top: 1px solid hsl(var(--border));
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.campo .campo-mais-dados > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 50px;
+  padding: 8px 0;
+  color: hsl(var(--text-main));
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.campo .campo-mais-dados > summary::-webkit-details-marker {
+  display: none;
+}
+
+.campo .campo-mais-dados > summary > strong {
+  flex-shrink: 0;
+  color: hsl(var(--brand));
+  font-weight: 600;
+}
+
+.campo-mais-campos {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 16px;
+}
+
+/* as telas de máquina trazem a própria margem embaixo de cada campo */
+.campo-mais-campos > * {
+  margin-bottom: 0 !important;
+}
+
 /* ── Pesar ── */
 .campo-animal {
   display: flex;
@@ -668,8 +750,7 @@ a.campo-link {
   }
 
   .campo-form > *,
-  .campo-acao > *,
-  .campo-form details[open] > summary {
+  .campo-acao > * {
     grid-column: 1 / -1;
   }
 
@@ -678,13 +759,20 @@ a.campo-link {
     grid-column: auto;
   }
 
-  .campo-form details[open] {
+  .campo-mais-campos {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    align-items: start;
     gap: 14px 24px;
   }
 
-  .campo-form details .campo-dois {
+  .campo-mais-campos > .campo-dois,
+  .campo-mais-campos > .campo-aviso,
+  .campo-mais-campos > .campo-link {
+    grid-column: 1 / -1;
+  }
+
+  .campo-mais-campos > .campo-dois {
     grid-column: 1 / -1;
     gap: 24px;
   }

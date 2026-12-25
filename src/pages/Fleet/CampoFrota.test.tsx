@@ -39,7 +39,10 @@ vi.mock('../../lib/listaComCache', () => ({
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({ activeTenantId: 't', activeFarmId: 'f', applyFarmFilter: (q: any) => q }),
 }));
-vi.mock('../../contexts/TenantContext', () => ({ useTenantCore: () => ({ tenant: null }) }));
+vi.mock('../../contexts/TenantContext', () => ({
+  useTenantCore: () => ({ tenant: null }),
+  useTenantProfile: () => ({ userProfile: { full_name: 'João da Silva' } }),
+}));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }));
 vi.mock('./hooks/useFleetControls', () => ({
   useMaquinasOpcoes: () => ({ motorizadas: maquinas }),
@@ -155,6 +158,23 @@ describe('Frota no campo (FRO-01)', () => {
     const { payload } = enviarAbastecimento.mock.calls[0][0] as any;
     expect(payload.itens).toMatchObject([{ produto_id: 'd', deposito_id: 'tq', quantidade: 1250 }]);
     expect(payload.data < getTodayStr()).toBe(true);
+  });
+
+  it('o único tanque e o nome da conta já vêm preenchidos: bastam litros e leitura', async () => {
+    abrir('t1');
+    fireEvent.click(screen.getByRole('button', { name: /Abastecer/ }));
+    expect(await screen.findByText('Hoje, Tanque, João da Silva')).toBeInTheDocument();
+    await screen.findByText(/tanque está zerado/);
+    fireEvent.change(screen.getByLabelText('Litros'), { target: { value: '80' } });
+    fireEvent.change(screen.getByLabelText(/Horímetro \(h\)/), { target: { value: '4660' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(enviarAbastecimento).toHaveBeenCalled());
+    expect(enviarAbastecimento.mock.calls[0][0]).toMatchObject({
+      payload: { responsavel: 'João da Silva', itens: [{ deposito_id: 'tq', quantidade: 80 }] },
+    });
+    // a próxima vez oferece a máquina a um toque
+    fireEvent.click(await screen.findByRole('button', { name: /Abastecer/ }));
+    expect(screen.getByRole('group', { name: 'Últimas usadas' })).toBeInTheDocument();
   });
 
   it('corrigir um apontamento recusado reabre o formulário e mantém o id e os campos do escritório', async () => {

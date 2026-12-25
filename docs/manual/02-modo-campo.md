@@ -89,6 +89,15 @@ O sistema não confia no ícone do celular. Ele tenta falar com o servidor de ve
 
 O número de lançamentos esperando envio aparece também em **Pendências**, na barra de baixo.
 
+### O que já vem preenchido
+
+Cada tarefa mostra só o que muda de um lançamento para o outro. O resto fica resumido numa linha, como "Hoje, Rotação de Pastejo", com **"Mudar"** ao lado. Toque ali para trocar a data, o motivo, o depósito e os outros dados. Se faltar algo que só você sabe, os campos já aparecem abertos.
+
+O aparelho lembra:
+
+- **até o fim do dia:** o lote de "Pesar" e o produto de "Vacinar ou tratar", com dose, carência e frasco;
+- **sempre:** o depósito do trato e, nas máquinas, o tanque, o combustível, a atividade, o lugar, o nome de quem lança e as últimas quatro máquinas usadas.
+
 ### Escolher os animais
 
 Vale para "Vacinar ou tratar", "Mudar de lote", "Morreu" e "Nasceu".
@@ -184,13 +193,13 @@ Como corrigir: em **Rebanho > Pesagens & GMD**, use "Editar" ou "Excluir" na lin
 Onde: **Campo > "Vacinar ou tratar"**.
 
 1. Escolha os animais e toque em "Continuar".
-2. "O que vai fazer": Vacina, Vermífugo ou Tratamento.
-3. "Produto do estoque" (obrigatório).
-4. "Descrição (ex.: Aftosa)": já vem com o nome do produto.
-5. "Dose (ex.: 5 ml ou 1 ml/50 kg)" (obrigatória). A tela mostra quanto vai gastar no total.
-6. "Carência de abate (dias)": vem do cadastro do produto. Confira.
-7. Opcional, em "Lote e validade do frasco": o número do lote e a validade. Frasco vencido é recusado.
-8. Toque em "Registrar em N animais".
+2. "Produto do estoque" (obrigatório). O sistema tira do cadastro a descrição, o tipo (vacina, vermífugo ou tratamento) e a carência, e mostra tudo numa linha. O tipo é deduzido pelo nome e pela categoria do produto: confira, e toque em "Mudar" se não for aquele.
+3. "Dose (ex.: 5 ml ou 1 ml/50 kg)" (obrigatória). A tela mostra quanto vai gastar no total.
+4. Se o produto não tem carência no cadastro, o campo "Carência de abate (dias)" aparece na tela. Confira na bula.
+5. Em "Mudar" ficam também o lote e a validade do frasco. Frasco vencido é recusado.
+6. Toque em "Registrar em N animais". A tela volta para a escolha dos animais, no mesmo lote.
+
+No animal seguinte, o produto, a dose e o frasco já vêm preenchidos até o fim do dia. Trocar o produto apaga a dose e o frasco do anterior.
 
 O que grava: manejo realizado hoje, por via intramuscular, saída do estoque, custo em cada animal e prazo de carência.
 
@@ -203,12 +212,10 @@ Como desfazer: na tela Sanidade, exclua o manejo. O produto volta ao estoque.
 Onde: **Campo > "Nasceu"**.
 
 1. Em "Qual matriz pariu?", escolha a mãe. Aparecem fêmeas com 18 meses ou mais, as prenhas (que vêm primeiro) e as sem data de nascimento.
-2. "Data do nascimento": hoje, ou um dia anterior.
-3. Para a cria, toque em "Macho" ou "Fêmea" e em "Viva" ou "Morta". O sexo é obrigatório para cria viva.
-4. Opcional: "Peso em kg (se pesou)", de 1 a 90 kg, e "Brinco (se já tem)".
-5. "Precisou de ajuda para nascer?": Não ou Sim.
-6. Se nasceram dois, toque em "Nasceram gêmeos".
-7. Toque em "Registrar nascimento".
+2. "O que nasceu?": toque em "Macho", "Fêmea" ou "Morta". Na cria morta, o sexo é opcional.
+3. Opcional: "Peso em kg (se pesou)", de 1 a 90 kg, e "Brinco (se já tem)".
+4. A linha "Hoje, sem ajuda no parto, uma cria" já vem pronta. Toque em "Mudar" se foi outro dia, se precisou de ajuda ou se nasceram gêmeos.
+5. Toque em "Registrar nascimento".
 
 O que grava:
 
@@ -232,11 +239,10 @@ Onde: **Campo > "Morreu"**.
 
 1. Toque no animal.
 2. "Causa": toque em uma das nove. É obrigatória.
-3. "Dia": "Hoje", "Ontem" ou "Outra data".
-4. Se quiser, abra "Outros dados (opcional)": "Peso estimado (kg)", "Indenização (R$)", "Nº do laudo ou B.O." e "Observação". O laudo é obrigatório se houver indenização.
-5. Toque em "Registrar morte".
+3. O dia já vem "Hoje". Em "Mudar" ficam o dia, "Peso estimado (kg)", "Indenização (R$)", "Nº do laudo ou B.O." e "Observação". O laudo é obrigatório se houver indenização.
+4. Toque em "Registrar morte".
 
-Roubo, abate interno e doação são registrados na tela **Rebanho > Animais**, em "Registrar baixa". Há um atalho no pé desta tela.
+Roubo, abate interno e doação são registrados na tela **Rebanho > Animais**, em "Registrar baixa". Há um atalho em "Mudar".
 
 O animal sai do rebanho, do lote e do pasto. O custo dele vira perda do lote.
 
@@ -249,8 +255,8 @@ Como desfazer: abra a ficha do animal e use "Desfazer baixa", com o motivo. O an
 Onde: **Campo > "Mudar de lote"**.
 
 1. Escolha os animais e toque em "Continuar".
-2. "Para qual lote?".
-3. Toque em "Mudar N animais".
+2. "Para qual lote?": toque no lote. O lote onde todos já estão aparece apagado.
+3. Toque em "Mudar N animais para ...". A tela volta para a escolha dos animais.
 
 Grava hoje, com o motivo "Apartação no Modo Campo". Os animais vão também para o pasto do lote de destino.
 
@@ -265,10 +271,8 @@ Onde: **Campo > "Mudar de pasto"**.
 1. "De qual pasto eles saem?": toque no pasto. Só aparecem os que têm animais, com o número de cabeças.
 2. "Para qual pasto vão?": toque no destino. Pasto em reforma ou em carência aparece apagado, com o motivo ao lado.
 3. "Quem vai?": já vem "Todos". Dá para escolher um lote ou "Escolher animais".
-4. "Motivo" e "Dia" já vêm preenchidos com "Rotação de Pastejo" e hoje. Mude se precisar.
-5. Se o pasto de origem for ficar vazio, "Deixar … em descanso" já vem marcado. Desmarque se não quiser.
-6. Opcional: "Altura do capim", na saída e na entrada, em centímetros.
-7. Toque em "Mudar N animais".
+4. A linha embaixo já traz hoje, "Rotação de Pastejo" e, se o pasto de origem for ficar vazio, que ele fica em descanso. Em "Mudar" dá para trocar o dia, o motivo e o descanso, e anotar a altura do capim em centímetros.
+5. Toque em "Mudar N animais".
 
 Regras:
 
@@ -284,11 +288,9 @@ Regras:
 Onde: **Campo > "Trato"**.
 
 1. "Qual lote?": toque no lote. Ao lado do nome aparece qual trato é o próximo e os quilos previstos.
-2. "Quilos no cocho": digite o que foi para o cocho, ou toque em "Usar o previsto".
-3. "Dieta": já vem a do lote, pelo plano do confinamento ou, sem plano, pelo último trato. Se trocar, a tela lembra qual é a de hoje.
-4. "Sai do depósito": o aparelho lembra o último usado.
-5. Se precisar, abra "Tratos no dia e observação".
-6. Toque em "Lançar trato". A tela volta para os lotes, para o próximo.
+2. "Quilos no cocho": digite o que foi para o cocho. Se foi o previsto, não digite nada: o botão já diz "Lançar 210 kg (previsto)".
+3. A dieta e o depósito ficam na linha embaixo. A dieta é a do lote, pelo plano do confinamento ou, sem plano, pelo último trato. O depósito é o último usado no aparelho. Em "Mudar" ficam também os tratos por dia e a observação.
+4. Toque no botão do pé. A tela volta para os lotes, para o próximo.
 
 O trato é sempre o de hoje, na hora em que a tela foi aberta. Para outro dia, vários lotes numa planilha, trato por animal ou insumos em depósitos diferentes, use **Rebanho > Nutrição**. A fórmula e o rateio do custo estão no manual de Nutrição.
 
@@ -304,7 +306,7 @@ Onde: **Campo > "Cocho"**.
 
 1. Confira o "Dia". Marque "Só lotes confinados" se quiser.
 2. Toque no lote. Ao lado do nome aparece a nota do dia ou "sem nota".
-3. Escolha a nota:
+3. Toque na nota. Ela é gravada na hora, com o ajuste do próximo trato que aparece ao lado, e a tela volta para os lotes:
 
 | Nota | Nome           | Ajuste padrão no próximo trato |
 | ---- | -------------- | ------------------------------ |
@@ -315,8 +317,7 @@ Onde: **Campo > "Cocho"**.
 | 3    | Muita sobra    | menos 10%                      |
 | 4    | Quase intacto  | menos 10%                      |
 
-4. Se quiser, mude o ajuste (de menos 50% a mais 50%).
-5. Toque em "Salvar nota".
+Para usar outro ajuste (de menos 50% a mais 50%) ou anotar uma observação, toque em "Mudar" **antes** de tocar na nota.
 
 Vale uma nota por lote por dia. Se duas pessoas derem nota, fica a mais recente pela hora do aparelho. Para corrigir, toque de novo no lote.
 
@@ -424,37 +425,38 @@ O Campo **recebe**: animais, lotes e pastos do Rebanho; produtos, carência e sa
 
 ## O que foi testado
 
-| Assunto                                                                                       | Como foi conferido             | Onde está a prova                                                                               | Situação                    |
-| --------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------- |
-| Pesagem sem sinal sobe sozinha; a recusada explica o motivo                                   | Uso pelas telas                | `docs/analise-2026-12-23/02-PLANO-IMPLEMENTACAO.md` (Lote 13)                                   | testado                     |
-| Pesagem, vermífugo, trato e morte no banco real                                               | Uso pelas telas                | Mesmo arquivo, rotina de 24/12/2026 (não diz se foi pela tela do Modo Campo)                    | testado                     |
-| Modo Campo abre sem internet depois do login                                                  | Uso pelas telas                | Mesmo arquivo (Lote 12)                                                                         | testado                     |
-| Dados guardados no aparelho: o que guarda e quando renova sozinho                             | Teste automático               | `src/lib/modoCampo.test.ts` e `src/lib/preparoDoCampo.test.ts`                                  | testado                     |
-| Saber se há sinal de verdade e voltar sozinho                                                 | Teste automático               | `src/lib/conexao.test.ts`, `src/lib/listaComCache.test.ts`                                      | testado                     |
-| Fila: ordem, sem descarte, sem duplicar, só do usuário                                        | Teste automático               | `src/lib/__tests__/offlineJobs.test.ts` e `offlineJobsCampo.test.ts`                            | testado                     |
-| Envio de cada tipo de lançamento guardado                                                     | Teste automático               | `src/lib/__tests__/offlineJobHandlers.test.ts`                                                  | testado                     |
-| Sair da conta com lançamentos guardados                                                       | Teste automático               | `src/lib/sairDaConta.test.ts`                                                                   | testado                     |
-| Pesos digitados voltam depois de recarregar                                                   | Teste automático               | `src/lib/rascunhoPesagem.test.ts`                                                               | testado                     |
-| Pesar um a um: ganho, recusa, correção, apartação, balança e sem sinal                        | Teste automático               | `src/pages/Bovinocultura/components/CampoPesar.test.tsx`                                        | testado                     |
-| Escolha e registro em telas separadas; início só com o que a pessoa lança                     | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                    | testado                     |
-| Aviso "Nenhuma fazenda aberta"                                                                | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                    | testado                     |
-| Jejum, faixas de peso, regras da passada e do resumo                                          | Teste automático               | `src/utils/curral.test.ts`                                                                      | testado                     |
-| Leitura do bastão e do brinco                                                                 | Teste automático               | `src/utils/leituraBastao.test.ts`, `src/pages/Bovinocultura/buscaAnimal.test.ts`                | testado                     |
-| Leitura de marcas de balança com amostras feitas para o teste                                 | Teste automático               | `src/utils/scaleParsers.test.ts`                                                                | testado (sem aparelho real) |
-| Nasceu: resultado do parto, fila e recusa                                                     | Teste automático               | `src/lib/partoCampo.test.ts`                                                                    | testado                     |
-| Nasceu: matriz deixa de ser prenha, cria entra, sem duplicar                                  | Cenário de banco               | `supabase/tests/cenario_lote3_sanidade_reproducao.sql` (REP-01)                                 | testado                     |
-| Quais fêmeas podem parir; baixa guardada some da lista                                        | Teste automático               | `src/lib/modoCampoLista.test.ts`                                                                | testado                     |
-| Apartar agrupa por lote de origem                                                             | Teste automático               | `src/lib/apartarCampo.test.ts`                                                                  | testado                     |
-| Vacina reenviada não baixa o estoque duas vezes                                               | Cenário de banco               | `supabase/tests/cenario_manejo_client_uuid_pct30.sql`                                           | testado (\*)                |
-| Baixa, associação a lote e pasto reenviados não duplicam                                      | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia.sql`                                                 | testado (\*)                |
-| Castração e desmama reenviadas não duplicam                                                   | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia_castracao_desmama.sql`                               | testado (\*)                |
-| Nota de cocho, previsto e sobra                                                               | Teste automático               | `src/utils/cocho.test.ts`, `src/lib/cochoOffline.test.ts`                                       | testado                     |
-| Sessão de curral: repetido, não encontrado, um manejo só                                      | Teste automático               | `CurralSessaoModal.test.tsx` e `curralSessao.test.ts` (em `src/pages/Bovinocultura/components`) | testado                     |
-| Quem vê cada tarefa e quem abre direto no Campo                                               | Teste automático               | `src/utils/menuAcesso.campo.test.ts`                                                            | testado                     |
-| Pesar um a um, Nasceu, Mudar de lote, Mudar de pasto e Cocho gravados pela tela no banco real | Nunca testado                  | Não há registro                                                                                 | não testado                 |
-| Passada completa (peso, vacina, castração, desmama e lote)                                    | Nunca testado de ponta a ponta | Só as partes têm teste                                                                          | não testado                 |
-| Celular Android ou iPhone de verdade                                                          | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                          | não testado                 |
-| Balança e leitor de brinco reais                                                              | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                          | não testado                 |
+| Assunto                                                                                       | Como foi conferido             | Onde está a prova                                                                                  | Situação                    |
+| --------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- | --------------------------- |
+| Pesagem sem sinal sobe sozinha; a recusada explica o motivo                                   | Uso pelas telas                | `docs/analise-2026-12-23/02-PLANO-IMPLEMENTACAO.md` (Lote 13)                                      | testado                     |
+| Pesagem, vermífugo, trato e morte no banco real                                               | Uso pelas telas                | Mesmo arquivo, rotina de 24/12/2026 (não diz se foi pela tela do Modo Campo)                       | testado                     |
+| Modo Campo abre sem internet depois do login                                                  | Uso pelas telas                | Mesmo arquivo (Lote 12)                                                                            | testado                     |
+| Dados guardados no aparelho: o que guarda e quando renova sozinho                             | Teste automático               | `src/lib/modoCampo.test.ts` e `src/lib/preparoDoCampo.test.ts`                                     | testado                     |
+| Saber se há sinal de verdade e voltar sozinho                                                 | Teste automático               | `src/lib/conexao.test.ts`, `src/lib/listaComCache.test.ts`                                         | testado                     |
+| Fila: ordem, sem descarte, sem duplicar, só do usuário                                        | Teste automático               | `src/lib/__tests__/offlineJobs.test.ts` e `offlineJobsCampo.test.ts`                               | testado                     |
+| Envio de cada tipo de lançamento guardado                                                     | Teste automático               | `src/lib/__tests__/offlineJobHandlers.test.ts`                                                     | testado                     |
+| Sair da conta com lançamentos guardados                                                       | Teste automático               | `src/lib/sairDaConta.test.ts`                                                                      | testado                     |
+| Pesos digitados voltam depois de recarregar                                                   | Teste automático               | `src/lib/rascunhoPesagem.test.ts`                                                                  | testado                     |
+| Pesar um a um: ganho, recusa, correção, apartação, balança e sem sinal                        | Teste automático               | `src/pages/Bovinocultura/components/CampoPesar.test.tsx`                                           | testado                     |
+| Escolha e registro em telas separadas; início só com o que a pessoa lança                     | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                       | testado                     |
+| Aviso "Nenhuma fazenda aberta"                                                                | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                       | testado                     |
+| Jejum, faixas de peso, regras da passada e do resumo                                          | Teste automático               | `src/utils/curral.test.ts`                                                                         | testado                     |
+| Leitura do bastão e do brinco                                                                 | Teste automático               | `src/utils/leituraBastao.test.ts`, `src/pages/Bovinocultura/buscaAnimal.test.ts`                   | testado                     |
+| Leitura de marcas de balança com amostras feitas para o teste                                 | Teste automático               | `src/utils/scaleParsers.test.ts`                                                                   | testado (sem aparelho real) |
+| Nasceu: resultado do parto, fila e recusa                                                     | Teste automático               | `src/lib/partoCampo.test.ts`                                                                       | testado                     |
+| Nasceu: matriz deixa de ser prenha, cria entra, sem duplicar                                  | Cenário de banco               | `supabase/tests/cenario_lote3_sanidade_reproducao.sql` (REP-01)                                    | testado                     |
+| Quais fêmeas podem parir; baixa guardada some da lista                                        | Teste automático               | `src/lib/modoCampoLista.test.ts`                                                                   | testado                     |
+| Apartar agrupa por lote de origem                                                             | Teste automático               | `src/lib/apartarCampo.test.ts`                                                                     | testado                     |
+| Vacina reenviada não baixa o estoque duas vezes                                               | Cenário de banco               | `supabase/tests/cenario_manejo_client_uuid_pct30.sql`                                              | testado (\*)                |
+| Baixa, associação a lote e pasto reenviados não duplicam                                      | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia.sql`                                                    | testado (\*)                |
+| Castração e desmama reenviadas não duplicam                                                   | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia_castracao_desmama.sql`                                  | testado (\*)                |
+| O que o aparelho lembra; vacina, lote, nascimento, trato e cocho com menos toques             | Teste automático               | `src/lib/campoMemoria.test.ts`, `ModoCampo.test.tsx`, `CampoTrato.test.tsx`, `CampoCocho.test.tsx` | testado                     |
+| Nota de cocho, previsto e sobra                                                               | Teste automático               | `src/utils/cocho.test.ts`, `src/lib/cochoOffline.test.ts`                                          | testado                     |
+| Sessão de curral: repetido, não encontrado, um manejo só                                      | Teste automático               | `CurralSessaoModal.test.tsx` e `curralSessao.test.ts` (em `src/pages/Bovinocultura/components`)    | testado                     |
+| Quem vê cada tarefa e quem abre direto no Campo                                               | Teste automático               | `src/utils/menuAcesso.campo.test.ts`                                                               | testado                     |
+| Pesar um a um, Nasceu, Mudar de lote, Mudar de pasto e Cocho gravados pela tela no banco real | Nunca testado                  | Não há registro                                                                                    | não testado                 |
+| Passada completa (peso, vacina, castração, desmama e lote)                                    | Nunca testado de ponta a ponta | Só as partes têm teste                                                                             | não testado                 |
+| Celular Android ou iPhone de verdade                                                          | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                             | não testado                 |
+| Balança e leitor de brinco reais                                                              | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                             | não testado                 |
 
 (\*) O cenário existe e cobre o assunto, mas é anterior aos 14 lotes e não foi repetido em 24/12/2026.
 

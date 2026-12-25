@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
 import { CabecalhoDaTarefa, PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
+import { guardarNoCampo, lerDeHoje } from '../../../lib/campoMemoria';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useOfflineJobs } from '../../../contexts/OfflineJobsContext';
@@ -87,7 +88,12 @@ export const CampoPesar: React.FC<Props> = ({
   const [ajustes, setAjustes] = useState(() => lerAjustes(tenantId));
   const [ajustando, setAjustando] = useState(false);
   const [configurandoBalanca, setConfigurandoBalanca] = useState(false);
-  const [loteId, setLoteId] = useState('');
+  // o lote do dia já vem escolhido quando a pessoa sai e volta
+  const memoria = `pesar-lote:${tenantId}:${isGlobalMode ? 'todas' : farmId}`;
+  const [loteId, setLoteId] = useState(() => lerDeHoje<string>(memoria) ?? '');
+  if (loteId && lotes.length > 0 && !lotes.some((l) => l.id === loteId)) {
+    setLoteId('');
+  }
   const [linhas, setLinhas] = useState<WeightRow[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -480,7 +486,10 @@ export const CampoPesar: React.FC<Props> = ({
                 <select
                   className="tauze-input"
                   value={loteId}
-                  onChange={(e) => setLoteId(e.target.value)}
+                  onChange={(e) => {
+                    setLoteId(e.target.value);
+                    guardarNoCampo(memoria, e.target.value);
+                  }}
                 >
                   <option value="">Todos os lotes</option>
                   {lotes.map((l) => (

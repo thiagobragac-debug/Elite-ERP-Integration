@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { MaisDados } from '../../../components/Campo/MaisDados';
+import { nomeDoDia } from '../../../lib/campoMemoria';
+import { quantia } from '../../../utils/format';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import toast from 'react-hot-toast';
 import { useTenant } from '../../../contexts/TenantContext';
@@ -9,6 +12,17 @@ import { DiaDoServico } from './DiaDoServico';
 import { novoId } from '../utils/filaOffline';
 import type { DefeitoGuardado } from '../utils/filasFrota';
 import { motivoDaLeitura } from '../utils/leituraMedidor';
+
+const DEFEITOS = [
+  'Não liga',
+  'Vazamento',
+  'Pneu',
+  'Freio',
+  'Elétrica',
+  'Esquentando',
+  'Hidráulico',
+  'Barulho',
+];
 
 interface Props {
   maquinaId: string;
@@ -45,6 +59,15 @@ export const DefeitoCampo: React.FC<Props> = ({
       setLeitura('');
     }
   }
+
+  const partes = descricao
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const temDefeito = (d: string) => partes.includes(d);
+  /** Tocar põe ou tira o defeito do texto; o que a pessoa escreveu continua. */
+  const alternar = (d: string) =>
+    setDescricao((temDefeito(d) ? partes.filter((x) => x !== d) : [...partes, d]).join(', '));
 
   const enviar = async () => {
     if (!maquinaId) {
@@ -108,32 +131,47 @@ export const DefeitoCampo: React.FC<Props> = ({
 
   return (
     <div>
-      <label style={{ display: 'block', marginBottom: 12 }}>
+      <div className="campo-opcoes" role="group" aria-label="Defeitos comuns">
+        {DEFEITOS.map((d) => (
+          <button key={d} type="button" aria-pressed={temDefeito(d)} onClick={() => alternar(d)}>
+            {d}
+          </button>
+        ))}
+      </div>
+      <label style={{ display: 'block', margin: '12px 0' }}>
         <span className="tauze-label">O que aconteceu</span>
         <textarea
           className="tauze-input tauze-textarea"
-          rows={4}
+          rows={2}
+          placeholder="Toque acima ou escreva"
           style={{ fontSize: 18 }}
           value={descricao}
           onChange={(e) => setDescricao(e.target.value)}
-        />
-      </label>
-      <DiaDoServico valor={dia} onChange={setDia} />
-      <label style={{ display: 'block', marginBottom: 12 }}>
-        <span className="tauze-label">Leitura do horímetro ou odômetro (opcional)</span>
-        <CampoNumero
-          casas={1}
-          className="tauze-input"
-          min="0"
-          style={{ minHeight: 52, fontSize: 18 }}
-          value={leitura}
-          onChange={(e) => setLeitura(e.target.value)}
         />
       </label>
       <label className="campo-marcar">
         <input type="checkbox" checked={parada} onChange={(e) => setParada(e.target.checked)} />A
         máquina está parada
       </label>
+      <MaisDados
+        resumo={[
+          nomeDoDia(dia),
+          leitura ? `medidor em ${quantia(Number(leitura), 1)}` : 'sem leitura do medidor',
+        ].join(', ')}
+      >
+        <DiaDoServico valor={dia} onChange={setDia} />
+        <label style={{ display: 'block', marginBottom: 12 }}>
+          <span className="tauze-label">Leitura do horímetro ou odômetro (opcional)</span>
+          <CampoNumero
+            casas={1}
+            className="tauze-input"
+            min="0"
+            style={{ minHeight: 52, fontSize: 18 }}
+            value={leitura}
+            onChange={(e) => setLeitura(e.target.value)}
+          />
+        </label>
+      </MaisDados>
       <PeDoCampo>
         <button className="primary-btn" onClick={enviar} disabled={enviando}>
           {enviando ? 'Salvando...' : 'Avisar defeito'}

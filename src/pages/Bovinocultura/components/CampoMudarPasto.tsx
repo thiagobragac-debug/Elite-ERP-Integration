@@ -3,6 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
+import { MaisDados } from '../../../components/Campo/MaisDados';
+import { nomeDoDia } from '../../../lib/campoMemoria';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { uaFromPeso } from '../../../constants/especies';
 import {
@@ -375,18 +377,6 @@ export function CampoMudarPasto<A extends AnimalNoPasto>({
             <option value={ESCOLHER}>Escolher animais</option>
           </select>
         </label>
-        <label>
-          Motivo
-          <select
-            className="tauze-input"
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-          >
-            {MOTIVOS_REMANEJAMENTO.filter((m) => m !== 'Transferência entre Fazendas').map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
         {quem === ESCOLHER && (
           <button type="button" className="campo-link" onClick={() => onEtapa(4)}>
             {concordar(`${marcados.length} animal(is) escolhido(s)`)}: mudar a escolha
@@ -403,22 +393,43 @@ export function CampoMudarPasto<A extends AnimalNoPasto>({
             {ua(capacidade)}.
           </p>
         )}
-        <DiaDoServico valor={data} onChange={setData} />
-        {origemEsvazia && (
-          <label className="campo-marcar">
-            <input
-              type="checkbox"
-              checked={descansar}
-              onChange={(e) => setDescansar(e.target.checked)}
-            />
-            Deixar {origem!.nome} em descanso
+        <MaisDados
+          resumo={[
+            nomeDoDia(data),
+            motivo,
+            origemEsvazia && `${origem!.nome} ${descansar ? 'fica em descanso' : 'sem descanso'}`,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        >
+          <DiaDoServico valor={data} onChange={setData} />
+          <label>
+            Motivo
+            <select
+              className="tauze-input"
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+            >
+              {MOTIVOS_REMANEJAMENTO.filter((m) => m !== 'Transferência entre Fazendas').map(
+                (m) => (
+                  <option key={m}>{m}</option>
+                )
+              )}
+            </select>
           </label>
-        )}
-        <details>
-          <summary>Altura do capim (opcional)</summary>
+          {origemEsvazia && (
+            <label className="campo-marcar">
+              <input
+                type="checkbox"
+                checked={descansar}
+                onChange={(e) => setDescansar(e.target.checked)}
+              />
+              Deixar {origem!.nome} em descanso
+            </label>
+          )}
           <div className="campo-dois">
             <label>
-              Na saída (cm)
+              Capim na saída (cm)
               <CampoNumero
                 casas={1}
                 className="tauze-input"
@@ -427,7 +438,7 @@ export function CampoMudarPasto<A extends AnimalNoPasto>({
               />
             </label>
             <label>
-              Na entrada (cm)
+              Capim na entrada (cm)
               <CampoNumero
                 casas={1}
                 className="tauze-input"
@@ -436,7 +447,7 @@ export function CampoMudarPasto<A extends AnimalNoPasto>({
               />
             </label>
           </div>
-        </details>
+        </MaisDados>
       </div>
       <PeDoCampo>
         <button type="submit" className="primary-btn" disabled={salvando || vao.length === 0}>

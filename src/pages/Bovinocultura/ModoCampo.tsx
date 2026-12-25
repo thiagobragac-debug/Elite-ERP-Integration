@@ -298,6 +298,13 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
     setBusca('');
   };
 
+  /** Vacinar e mudar de lote costumam vir em sequência: fica na tarefa, no mesmo lote, sem ninguém marcado. */
+  const outrosAnimais = () => {
+    setEscolhidos([]);
+    setBusca('');
+    setParams({ tarefa: String(tarefa) }, { replace: true, state: { visita } });
+  };
+
   const invalidar = () => {
     ['report', 'pesagens', 'animais'].forEach((k) =>
       queryClient.invalidateQueries({ queryKey: [k] })
@@ -434,14 +441,20 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
           />
         )}
         {tarefa === 'cocho' && (
-          <CampoCocho tenantId={activeTenantId} fazendaId={isGlobalMode ? null : activeFarmId} />
+          <CampoCocho
+            tenantId={activeTenantId}
+            fazendaId={isGlobalMode ? null : activeFarmId}
+            etapa={etapa}
+            onEtapa={irPara}
+            onVoltar={() => navigate(-1)}
+          />
         )}
         {naSegunda && tarefa === 'tratar' && (
           <CampoTratar
             tenantId={activeTenantId}
             fazendaPadrao={activeFarmId ?? ''}
             animais={escolhidos}
-            onFeito={voltar}
+            onFeito={outrosAnimais}
           >
             <FichaDosEscolhidos animais={escolhidos} lotes={lotes} />
           </CampoTratar>
@@ -452,7 +465,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             animais={escolhidos}
             lotes={lotes}
             onFeito={() => {
-              voltar();
+              outrosAnimais();
               invalidar();
             }}
           >

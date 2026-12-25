@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
+import { MaisDados } from '../../../components/Campo/MaisDados';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useOfflineJobs } from '../../../contexts/OfflineJobsContext';
@@ -245,15 +246,20 @@ const TratoDoLote: React.FC<{
   const [salvando, setSalvando] = useState(false);
 
   const dieta = dados.dietas.find((d) => d.id === dietaId) ?? null;
+  const deposito = dados.depositos.find((d) => d.id === depositoId);
   const livre = ehConsumoLivre(dieta);
   const { numero, noDia, previstoKg } = tratoDaVez(lote, dieta, tratosPorDia);
+
+  // sem digitar, vale o previsto: o botão do pé diz quantos quilos vão ser lançados
+  const doPrevisto = kg === '' && !!previstoKg;
+  const quantos = doPrevisto ? Number(previstoKg) : Number(kg);
 
   const conferir = async (): Promise<boolean> => {
     const ids = [
       ...new Set((dieta!.ingredientes ?? []).flatMap((c) => (c.produto_id ? [c.produto_id] : []))),
     ];
     const { saldos, salvoEm } = await saldosDoDeposito(tenantId, depositoId, ids);
-    const falta = insumosEmFalta(dieta!, Number(kg), saldos, dados.fatores);
+    const falta = insumosEmFalta(dieta!, quantos, saldos, dados.fatores);
     if (falta.length > 0) {
       const lista = falta
         .map((f) => `${f.nome}: precisa de ${quilos(f.precisaKg)}, tem ${quilos(f.saldoKg)}`)
@@ -277,7 +283,7 @@ const TratoDoLote: React.FC<{
   };
 
   const salvar = async () => {
-    const erro = erroDoTrato({ lote, dieta, depositoId, kg: Number(kg), data: hojeBrasilia() });
+    const erro = erroDoTrato({ lote, dieta, depositoId, kg: quantos, data: hojeBrasilia() });
     if (erro) {
       toast.error(erro);
       return;
@@ -291,7 +297,7 @@ const TratoDoLote: React.FC<{
         lote,
         dieta: dieta!,
         depositoId,
-        kg: Number(kg),
+        kg: quantos,
         data: hojeBrasilia(),
         horario,
         observacao,
@@ -299,7 +305,7 @@ const TratoDoLote: React.FC<{
       });
       const desvio = desvioDoPrevisto(trato);
       const ms = materiaSecaExcessiva({
-        kg: Number(kg),
+        kg: quantos,
         percentualMs: dieta!.percentual_ms,
         cabecas: lote.cabecas,
         pesoMedio: lote.peso_medio,
@@ -307,7 +313,7 @@ const TratoDoLote: React.FC<{
       if (desvio !== null || ms !== null) {
         const motivos = [
           desvio !== null &&
-            `${quilos(Number(kg))} é ${Math.round(Math.abs(desvio) * 100)}% ${desvio > 0 ? 'a mais' : 'a menos'} que o previsto (${quilos(trato.previsto_kg!)}).`,
+            `${quilos(quantos)} é ${Math.round(Math.abs(desvio) * 100)}% ${desvio > 0 ? 'a mais' : 'a menos'} que o previsto (${quilos(trato.previsto_kg!)}).`,
           ms !== null &&
             `Dá ${ms.toLocaleString('pt-BR')}% do peso vivo em matéria seca, mais do que o animal costuma comer.`,
         ].filter(Boolean);
@@ -341,7 +347,7 @@ const TratoDoLote: React.FC<{
             }),
         }
       );
-      let texto = `Trato lançado: ${lote.nome}, ${quilos(Number(kg))}.`;
+      let texto = `Trato lançado: ${lote.nome}, ${quilos(quantos)}.`;
       if (r?.queued) {
         texto = 'Guardado neste aparelho: será enviado quando houver sinal.';
       } else if (r?.duplicado) {
@@ -376,9 +382,9 @@ const TratoDoLote: React.FC<{
             { nome: 'Cabeças', valor: lote.cabecas.toLocaleString('pt-BR') },
             !livre && { nome: 'Trato', valor: `${numero} de ${noDia}` },
             !!previstoKg && { nome: 'Previsto', valor: quilos(previstoKg) },
-            Number(kg) > 0 && {
+            quantos > 0 && {
               nome: 'Por cabeça',
-              valor: `${(Number(kg) / lote.cabecas).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`,
+              valor: `${(quantos / lote.cabecas).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`,
             },
           ]}
         />
@@ -389,54 +395,58 @@ const TratoDoLote: React.FC<{
           <CampoNumero
             casas={1}
             className="tauze-input campo-peso"
+            placeholder={previstoKg ? previstoKg.toLocaleString('pt-BR') : undefined}
             value={kg}
             onChange={(e) => setKg(e.target.value)}
           />
         </label>
-        {previstoKg !== null && previstoKg > 0 && (
-          <button type="button" className="campo-link" onClick={() => setKg(String(previstoKg))}>
-            Usar o previsto: {quilos(previstoKg)}
-          </button>
-        )}
       </div>
       <div className="campo-ficha campo-mais">
-        <label>
-          Dieta
-          <select
-            className="tauze-input"
-            value={dietaId}
-            onChange={(e) => setDietaId(e.target.value)}
-          >
-            <option value="">Escolha a dieta</option>
-            {dados.dietas.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        {dietaInicial && dieta && dieta.id !== dietaInicial.id && (
-          <p className="campo-aviso" data-atencao>
-            Hoje este lote come {dietaInicial.nome}.
-          </p>
-        )}
-        <label>
-          Sai do depósito
-          <select
-            className="tauze-input"
-            value={depositoId}
-            onChange={(e) => onDeposito(e.target.value)}
-          >
-            <option value="">Escolha o depósito</option>
-            {dados.depositos.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.nome}
-              </option>
-            ))}
-          </select>
-        </label>
-        <details>
-          <summary>Tratos no dia e observação</summary>
+        <MaisDados
+          resumo={[
+            dieta?.nome ?? 'Sem dieta',
+            deposito ? `sai de ${deposito.nome}` : 'sem depósito',
+            observacao.trim() && 'com observação',
+          ]
+            .filter(Boolean)
+            .join(', ')}
+          abrir={!dieta || !deposito}
+        >
+          <label>
+            Dieta
+            <select
+              className="tauze-input"
+              value={dietaId}
+              onChange={(e) => setDietaId(e.target.value)}
+            >
+              <option value="">Escolha a dieta</option>
+              {dados.dietas.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          {dietaInicial && dieta && dieta.id !== dietaInicial.id && (
+            <p className="campo-aviso" data-atencao>
+              Hoje este lote come {dietaInicial.nome}.
+            </p>
+          )}
+          <label>
+            Sai do depósito
+            <select
+              className="tauze-input"
+              value={depositoId}
+              onChange={(e) => onDeposito(e.target.value)}
+            >
+              <option value="">Escolha o depósito</option>
+              {dados.depositos.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
+          </label>
           {!livre && (
             <label>
               Quantos tratos por dia?
@@ -461,11 +471,15 @@ const TratoDoLote: React.FC<{
               onChange={(e) => setObservacao(e.target.value)}
             />
           </label>
-        </details>
+        </MaisDados>
       </div>
       <PeDoCampo>
         <button type="submit" className="primary-btn" disabled={salvando}>
-          {salvando ? 'Salvando…' : 'Lançar trato'}
+          {salvando
+            ? 'Salvando…'
+            : doPrevisto
+              ? `Lançar ${quilos(quantos)} (previsto)`
+              : 'Lançar trato'}
         </button>
       </PeDoCampo>
     </form>

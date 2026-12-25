@@ -10,6 +10,8 @@ import {
   erroSanitario,
   montarItensSanitarios,
 } from '../../../utils/curral';
+import { MaisDados } from '../../../components/Campo/MaisDados';
+import { guardarNoCampo, lerDeHoje, tipoPeloProduto } from '../../../lib/campoMemoria';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { hojeBrasilia } from '../../../utils/date';
 import { resumoDaDose } from '../../../utils/dose';
@@ -23,6 +25,12 @@ interface Props {
   children?: React.ReactNode;
 }
 
+const TIPOS: Record<string, string> = {
+  vacina: 'Vacina',
+  vermifugo: 'Vermífugo',
+  tratamento: 'Tratamento',
+};
+
 /** Vacinar/tratar os animais escolhidos; sem sinal fica na fila como o manejo de sempre. */
 export const CampoTratar: React.FC<Props> = ({
   tenantId,
@@ -31,7 +39,13 @@ export const CampoTratar: React.FC<Props> = ({
   onFeito,
   children,
 }) => {
-  const [s, setS] = useState({ ...SANITARIO_VAZIO, ativo: true });
+  // o produto do dia já vem escolhido no próximo animal, com a dose e o frasco
+  const memoria = `manejo:${tenantId}`;
+  const [s, setS] = useState<typeof SANITARIO_VAZIO>(() => ({
+    ...SANITARIO_VAZIO,
+    ...lerDeHoje<typeof SANITARIO_VAZIO>(memoria),
+    ativo: true,
+  }));
   const [produtos, setProdutos] = useState<any[]>([]);
   const [salvando, setSalvando] = useState(false);
   const uuidsRef = useRef(new Map<string, string>());
@@ -40,10 +54,48 @@ export const CampoTratar: React.FC<Props> = ({
     void listaComCache<any>(
       chaveListaCampo('carrinho_produtos', tenantId, 'bovinocultura_sanidade', 'consumption'),
       () => buscarProdutosDoCarrinho(tenantId, 'bovinocultura_sanidade', 'consumption')
-    ).then((r) => setProdutos(r.data ?? []));
+    ).then((r) => {
+      const lista = r.data ?? [];
+      setProdutos(lista);
+      // o lembrado saiu do estoque ou do cadastro: escolhe de novo
+      setS((p) =>
+        p.produto_id && !lista.some((x) => x.id === p.produto_id)
+          ? { ...SANITARIO_VAZIO, ativo: true }
+          : p
+      );
+    });
   }, [tenantId]);
 
-  const unidade = produtos.find((p) => p.id === s.produto_id)?.unidade as string | undefined;
+  const produto = produtos.find((p) => p.id === s.produto_id);
+  const unidade = produto?.unidade as string | undefined;
+  // o cadastro não diz a carência: pergunta uma vez, e o que a pessoa informou vale para o dia
+  const [lembrado, setLembrado] = useState(!!s.produto_id);
+  const pedeCarencia = !lembrado && !!produto && produto.carencia_abate_dias == null;
+  const carencia = parseInt(s.carencia_dias, 10) || 0;
+  const resumoDoManejo = [
+    TIPOS[s.tipo] ?? s.tipo,
+    s.titulo !== s.produto && s.titulo,
+    carencia > 0 ? `carência de ${carencia} ${carencia === 1 ? 'dia' : 'dias'}` : 'sem carência',
+    s.lote_produto && `frasco ${s.lote_produto}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  /** Outro produto: dose e frasco eram do anterior; o resto vem do cadastro. */
+  const escolherProduto = (id: string) => {
+    const prod = produtos.find((x) => x.id === id);
+    const nome = prod?.nome ?? '';
+    setLembrado(false);
+    setS({
+      ...SANITARIO_VAZIO,
+      ativo: true,
+      produto_id: id,
+      produto: nome,
+      titulo: nome,
+      tipo: tipoPeloProduto(`${nome} ${prod?.categorias_sistema?.nome ?? ''}`),
+      carencia_dias: String(prod?.carencia_abate_dias ?? 0),
+    });
+  };
   const resumo = s.produto_id
     ? resumoDaDose(
         s.dose,
@@ -80,6 +132,7 @@ export const CampoTratar: React.FC<Props> = ({
         naFila = naFila || r === 'queued';
       }
       uuidsRef.current.clear();
+      guardarNoCampo(memoria, s);
       toast.success(
         naFila ? 'Guardado neste aparelho: será enviado quando houver sinal.' : 'Manejo registrado.'
       );
@@ -118,32 +171,11 @@ export const CampoTratar: React.FC<Props> = ({
       {children}
       <div className="campo-acao">
         <label>
-          O que vai fazer
-          <select
-            className="tauze-input"
-            value={s.tipo}
-            onChange={(e) => setS((p) => ({ ...p, tipo: e.target.value }))}
-          >
-            <option value="vacina">Vacina</option>
-            <option value="vermifugo">Vermífugo</option>
-            <option value="tratamento">Tratamento</option>
-          </select>
-        </label>
-        <label>
           Produto do estoque
           <select
             className="tauze-input"
             value={s.produto_id}
-            onChange={(e) => {
-              const prod = produtos.find((x) => x.id === e.target.value);
-              setS((p) => ({
-                ...p,
-                produto_id: e.target.value,
-                produto: prod?.nome ?? '',
-                titulo: p.titulo || (prod?.nome ?? ''),
-                carencia_dias: String(prod?.carencia_abate_dias ?? 0),
-              }));
-            }}
+            onChange={(e) => escolherProduto(e.target.value)}
           >
             <option value="">Escolha o produto</option>
             {produtos.map((p) => (
@@ -153,19 +185,42 @@ export const CampoTratar: React.FC<Props> = ({
             ))}
           </select>
         </label>
-        {texto('titulo', 'Descrição (ex.: Aftosa)')}
         {texto('dose', 'Dose (ex.: 5 ml ou 1 ml/50 kg)')}
         {resumo && (
           <p role="status" className="campo-ganho">
             {resumo}
           </p>
         )}
-        {texto('carencia_dias', 'Carência de abate (dias)', 'number')}
-        <details>
-          <summary>Lote e validade do frasco (opcional)</summary>
-          {texto('lote_produto', 'Lote do frasco')}
-          {texto('validade_produto', 'Validade do frasco', 'date')}
-        </details>
+        {pedeCarencia && (
+          <>
+            {texto('carencia_dias', 'Carência de abate (dias)', 'number')}
+            <p className="campo-aviso" data-atencao>
+              Este produto está sem carência no cadastro. Confira na bula.
+            </p>
+          </>
+        )}
+        {s.produto_id && (
+          <MaisDados resumo={resumoDoManejo}>
+            <label>
+              O que é
+              <select
+                className="tauze-input"
+                value={s.tipo}
+                onChange={(e) => setS((p) => ({ ...p, tipo: e.target.value }))}
+              >
+                {Object.entries(TIPOS).map(([v, nome]) => (
+                  <option key={v} value={v}>
+                    {nome}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!pedeCarencia && texto('carencia_dias', 'Carência de abate (dias)', 'number')}
+            {texto('titulo', 'Descrição')}
+            {texto('lote_produto', 'Lote do frasco')}
+            {texto('validade_produto', 'Validade do frasco', 'date')}
+          </MaisDados>
+        )}
       </div>
       <PeDoCampo>
         <button type="submit" className="primary-btn" disabled={salvando || animais.length === 0}>

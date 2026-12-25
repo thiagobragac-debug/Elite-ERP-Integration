@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { MaisDados } from '../../../components/Campo/MaisDados';
+import { nomeDoDia } from '../../../lib/campoMemoria';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import {
   enfileirarOuExecutar,
@@ -10,6 +12,7 @@ import {
 } from '../../../lib/offlineJobHandlers';
 import { CAUSAS_MORTE } from '../../../utils/animalUtils';
 import { hojeBrasilia } from '../../../utils/date';
+import { quantia } from '../../../utils/format';
 import { DiaDoServico } from '../../Fleet/components/DiaDoServico';
 
 interface Props {
@@ -22,7 +25,7 @@ interface Props {
 
 const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 
-/** Morreu: a causa num toque e a data. Peso, indenização e observação ficam guardados em "Outros dados". */
+/** Morreu: a causa num toque. Data, peso, indenização e observação ficam na linha que resume o resto. */
 export const CampoMorreu: React.FC<Props> = ({ tenantId, animal, onFeito, children }) => {
   const [chave] = useState(novaChave);
   const [causa, setCausa] = useState('');
@@ -108,9 +111,17 @@ export const CampoMorreu: React.FC<Props> = ({ tenantId, animal, onFeito, childr
             ))}
           </div>
         </div>
-        <DiaDoServico valor={data} onChange={setData} />
-        <details>
-          <summary>Outros dados (opcional)</summary>
+        <MaisDados
+          resumo={[
+            nomeDoDia(data),
+            Number(peso) > 0 && `${quantia(Number(peso))} kg`,
+            Number(valor) > 0 && 'com indenização',
+            observacao.trim() && 'com observação',
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        >
+          <DiaDoServico valor={data} onChange={setData} />
           <label>
             Peso estimado (kg)
             <CampoNumero
@@ -147,10 +158,10 @@ export const CampoMorreu: React.FC<Props> = ({ tenantId, animal, onFeito, childr
               onChange={(e) => setObservacao(e.target.value)}
             />
           </label>
-        </details>
-        <Link className="campo-link" to="/rebanho/animal">
-          Foi roubo, abate ou doação? Registre na tela Animais
-        </Link>
+          <Link className="campo-link" to="/rebanho/animal">
+            Foi roubo, abate ou doação? Registre na tela Animais
+          </Link>
+        </MaisDados>
       </div>
       <PeDoCampo>
         <button type="submit" className="primary-btn" disabled={salvando}>

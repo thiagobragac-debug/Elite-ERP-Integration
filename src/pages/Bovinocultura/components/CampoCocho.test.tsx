@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,12 +38,29 @@ const lote = (id: string, nome: string, extra = {}) => ({
   ...extra,
 });
 
+const voltou = vi.fn();
+const Tela = () => {
+  const [etapa, setEtapa] = useState(1);
+  return (
+    <CampoCocho
+      tenantId="t1"
+      fazendaId="f1"
+      etapa={etapa}
+      onEtapa={setEtapa}
+      onVoltar={() => {
+        voltou();
+        setEtapa(1);
+      }}
+    />
+  );
+};
+
 const abrir = () =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <CampoCocho tenantId="t1" fazendaId="f1" />
+      <Tela />
     </QueryClientProvider>
   );
 
@@ -71,12 +89,11 @@ describe('Cocho no Campo', () => {
     });
   });
 
-  it('tocar no lote dá a nota, com o ajuste do próximo trato', async () => {
+  it('tocar no lote e na nota já grava, com o ajuste do próximo trato, e volta para os lotes', async () => {
     abrir();
     expect(await screen.findByText(/1 de 2 com nota/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Recria.*sem nota/ }));
-    fireEvent.click(await screen.findByRole('radio', { name: /Sobra moderada/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar nota' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Sobra moderada/ }));
     await waitFor(() =>
       expect(m.enviar).toHaveBeenCalledWith(
         'leitura_cocho',
@@ -85,6 +102,9 @@ describe('Cocho no Campo', () => {
         })
       )
     );
+    await waitFor(() => expect(voltou).toHaveBeenCalledTimes(1));
+    expect(m.enviar).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Sobra moderada/ })).toBeNull();
   });
 
   it('mostra a nota já dada e só oferece a sobra a quem teve trato', async () => {
