@@ -2,6 +2,7 @@ import React from 'react';
 import { Beef } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
 import { getTodayStr } from '../../../utils/date';
+import { nomeDoPapel, papeisPossiveis } from '../../../utils/haras';
 
 interface ZootecnicaSectionProps {
   formData: any;
@@ -40,6 +41,7 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   camposDaTropa = false,
   comHaras = false,
 }) => {
+  const papeis = papeisPossiveis(formData);
   return (
     <div className="tauze-input-grid grid-col-2">
       <div className="tauze-field-group">
@@ -163,6 +165,43 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
                 <option value="criacao">Criação (conta no Haras)</option>
               </select>
             </div>
+          )}
+          {comHaras && formData.haras_uso === 'criacao' && (
+            <>
+              {papeis.length > 0 && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="animal-haras-papel">
+                    Papel no plantel
+                  </label>
+                  <select
+                    id="animal-haras-papel"
+                    className="tauze-input"
+                    value={papeis.includes(formData.haras_papel) ? formData.haras_papel : ''}
+                    onChange={(e) => setFormData({ ...formData, haras_papel: e.target.value })}
+                  >
+                    <option value="">Automático, pela idade e pelo sexo</option>
+                    {papeis.map((p) => (
+                      <option key={p} value={p}>
+                        {nomeDoPapel(p)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="tauze-field-group">
+                <label className="tauze-label" htmlFor="animal-haras-dono">
+                  Dono (vazio = a própria fazenda)
+                </label>
+                <input
+                  id="animal-haras-dono"
+                  className="tauze-input"
+                  type="text"
+                  maxLength={120}
+                  value={formData.haras_dono}
+                  onChange={(e) => setFormData({ ...formData, haras_dono: e.target.value })}
+                />
+              </div>
+            </>
           )}
           <div className="tauze-field-group">
             <label className="tauze-label" htmlFor="animal-responsavel">

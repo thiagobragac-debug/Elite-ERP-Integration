@@ -460,3 +460,6 @@ export function calcAge(birthDate: string | null): string {
   const rem = months % 12;
   return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
 }
+
+export const statusRotulo = (status: unknown): string =>
+  statusDoAnimal(status).replace(/_/g, ' ') || 'N/I';

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { menuItems } from '../components/Sidebar/Sidebar';
 import { camposDaTropa } from '../constants/especies';
-import { harasContratado, usoDoCavalo, usoSugerido } from './haras';
+import { harasContratado, idadeEmTexto, papelDoCavalo, usoDoCavalo, usoSugerido } from './haras';
 import { metadadosDoAdicional } from './limitesPorCriacao';
 import { filtrarMenuPorAcesso } from './menuAcesso';
 
@@ -88,5 +88,53 @@ describe('módulo Haras', () => {
       'revoke all on function public.fn_haras_ativo(uuid) from public, anon, authenticated'
     );
     expect(sql).toContain('revoke all on function public.haras_separar(jsonb) from public, anon');
+  });
+});
+
+describe('Papel no plantel (igual a fn_haras_papel)', () => {
+  it('a parte 2 do banco guarda os arquivos em pasta fechada e tranca visitante', () => {
+    const sql = readFileSync(
+      'supabase/migrations/20270516100000_haras_ficha_e_genealogia.sql',
+      'utf8'
+    );
+    expect(sql).toMatch(/'animais-arquivos', 'animais-arquivos', false/);
+    expect(sql).toContain(
+      'revoke all on table public.animais_ancestrais, public.animais_arquivos from public, anon, authenticated'
+    );
+    // toda função nova fecha para visitante
+    const novas = [...sql.matchAll(/create function (public\.\w+)/g)].map((m) => m[1]);
+    expect(novas.length).toBeGreaterThan(5);
+    const fechadas = sql.match(/revoke all on function[^;]+;/g)?.join(' ') ?? '';
+    expect(novas.filter((f) => !fechadas.includes(f))).toEqual([]);
+    expect(sql).toContain("interval '36 months'");
+  });
+  const c = { haras_uso: 'criacao', sexo: 'F', data_nascimento: '2015-01-01' };
+  it('sai sozinho: lida, potro até 3 anos, matriz, garanhão', () => {
+    expect(papelDoCavalo({ ...c, haras_uso: null }, 120)).toBe('lida');
+    expect(papelDoCavalo(c, 35)).toBe('potro');
+    expect(papelDoCavalo(c, 36)).toBe('matriz');
+    expect(papelDoCavalo({ ...c, sexo: 'M' }, 60)).toBe('garanhao');
+    expect(papelDoCavalo({ ...c, sexo: 'M', castrado: true }, 60)).toBe('outro');
+    expect(papelDoCavalo({ ...c, tipo_id: 'muar' }, 60)).toBe('outro');
+    expect(papelDoCavalo({ ...c, data_nascimento: null, categoria: 'Potra' }, 0)).toBe('potro');
+    expect(papelDoCavalo({ ...c, data_nascimento: null, categoria: 'Égua' }, 0)).toBe('matriz');
+  });
+  it('o escolhido vale mais, e o que não cabe não é enviado', () => {
+    expect(papelDoCavalo({ ...c, haras_papel: 'receptora' }, 20)).toBe('receptora');
+    const envio = (sexo: string, haras_papel: string, castrado = false) =>
+      camposDaTropa({ tipo_id: 'cavalo', haras_uso: 'criacao', sexo, haras_papel, castrado })
+        .haras_papel;
+    expect(envio('F', 'doadora')).toBe('doadora');
+    expect(envio('M', 'doadora')).toBeNull();
+    expect(envio('M', 'garanhao', true)).toBeNull();
+    expect(envio('F', '')).toBeNull();
+  });
+  it('idade em palavras', () => {
+    expect([idadeEmTexto(1), idadeEmTexto(5), idadeEmTexto(12), idadeEmTexto(150)]).toEqual([
+      '1 mês',
+      '5 meses',
+      '1 ano',
+      '12 anos',
+    ]);
   });
 });

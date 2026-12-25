@@ -1653,11 +1653,9 @@ export const animais: ReportHandler = async (
           r = r.eq('status', statusVal);
         }
       }
-      // Haras: sem marca vale como Lida, igual à conta do limite
-      if (filters.harasUso === 'criacao') {
-        r = r.eq('haras_uso', 'criacao');
-      } else if (filters.harasUso === 'lida') {
-        r = r.or('haras_uso.is.null,haras_uso.eq.lida');
+      // Haras: garanhão, doadora, matriz, receptora, potro ou lida; o banco decide (fn_haras_papel)
+      if (filters.harasPapel) {
+        r = r.eq('haras_papel_atual', String(filters.harasPapel));
       }
       if (filters.sexo && filters.sexo !== 'all') {
         r = r.eq('sexo', String(filters.sexo));

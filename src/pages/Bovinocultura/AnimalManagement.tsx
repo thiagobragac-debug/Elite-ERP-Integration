@@ -17,8 +17,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { fichaDoAnimal, useAreaDosAnimais } from '../../lib/criacaoDaRota';
-import { NOME_DO_USO, usoDoCavalo, type UsoDoCavalo } from '../../utils/haras';
-import { AbasLidaCriacao, type FiltroDeUso } from '../Haras/AbasLidaCriacao';
+import { NOME_DO_USO, nomeDoPapel, type UsoDoCavalo } from '../../utils/haras';
+import { AbasDoPlantel, IndicadoresDoPlantel, type AbaDoPlantel } from '../Haras/PecasDoPlantel';
+import { colunasDoPlantel, linhaDoPlantel, papelDaLinha } from '../Haras/colunasDoPlantel';
+import { buscarPaisDosCavalos, usePaisDosCavalos, useResumoDoPlantel } from '../Haras/usePlantel';
 import { CHAVE_DO_LIMITE } from '../../hooks/useLimiteAnimais';
 import { separarCavalos } from '../Haras/gravarUsoDosCavalos';
 import { useReportData } from '../../hooks/useReportData';
@@ -76,6 +78,7 @@ import {
 } from 'lucide-react';
 import {
   calculateIdadeMeses,
+  statusRotulo,
   categoriaExibidaDaLinha,
   eraDoAnimal,
   rotuloEra,
@@ -173,11 +176,6 @@ interface Animal {
 const PAGE_SIZES = [25, 50, 100] as const;
 
 /** No Haras os cartões falam do plantel; os números são os mesmos. */
-const NOME_NO_PLANTEL: Record<string, string> = {
-  'Total Rebanho': 'Total do plantel',
-  'Saídas do Rebanho': 'Saídas do plantel',
-};
-
 // REB-20: grupos de status por aba. "Todos" não filtra por grupo.
 const GRUPOS_STATUS: Record<string, string[] | undefined> = {
   NO_REBANHO: ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'],
@@ -219,9 +217,6 @@ const carregarHandlersBovino = () => {
   handlersBovinoPromise ??= import('../../hooks/report-handlers/bovinocultura');
   return handlersBovinoPromise;
 };
-
-const statusRotulo = (status: unknown): string =>
-  statusDoAnimal(status).replace(/_/g, ' ') || 'N/I';
 
 const fmtDM = (iso?: string | null) => {
   const [, m, d] = String(iso ?? '')
@@ -297,10 +292,20 @@ export const AnimalManagement: React.FC = () => {
   const [activeTab, setActiveTab] = usePersistentState<
     'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'A_CHEGAR' | 'SAIDAS' | 'TODOS'
   >('AnimalManagement_activeTab_v2', 'NO_REBANHO');
+  // Haras: a mesma lista, só com os cavalos, em abas pelo papel de cada um
+  const area = useAreaDosAnimais();
+  const [abaDoPlantel, setAbaDoPlantel] = useState<AbaDoPlantel>('todos');
+  const grupoAberto = !area.haras ? activeTab : abaDoPlantel === 'saidas' ? 'SAIDAS' : 'NO_REBANHO';
+  const usoAberto =
+    abaDoPlantel === 'todos' || abaDoPlantel === 'saidas'
+      ? null
+      : abaDoPlantel === 'lida'
+        ? 'lida'
+        : 'criacao';
   // Aba ou busca sem resultado não é fazenda sem animais
   const vazioDaTela =
     vazio.titulo === 'Nenhum animal cadastrado' &&
-    (activeTab !== 'NO_REBANHO' || !!searchTerm.trim())
+    (grupoAberto !== 'NO_REBANHO' || !!usoAberto || !!searchTerm.trim())
       ? {
           titulo: 'Nenhum animal aqui',
           texto: searchTerm.trim()
@@ -308,9 +313,6 @@ export const AnimalManagement: React.FC = () => {
             : 'Não há animais nesta situação agora. Veja as outras abas.',
         }
       : vazio;
-  // Haras: a mesma lista, só com os cavalos, separados em Criação e Lida
-  const area = useAreaDosAnimais();
-  const [harasUso, setHarasUso] = useState<FiltroDeUso>('todos');
   const [separando, setSeparando] = useState(false);
   const podeSeparar = area.haras && podeEscrever && can('haras', 'write');
   const [showRomaneio, setShowRomaneio] = useState(false);
@@ -339,7 +341,9 @@ export const AnimalManagement: React.FC = () => {
   const [page, setPage] = useState(1);
   const [pageSizeSalvo, setPageSize] = usePersistentState<number>('AnimalManagement_pageSize', 50);
   const pageSize = (PAGE_SIZES as readonly number[]).includes(pageSizeSalvo) ? pageSizeSalvo : 50;
-  const [viewMode, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
+  const [modoEscolhido, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
+  // o Plantel é sempre lista: as abas por papel ocupam a barra
+  const viewMode = area.haras ? 'list' : modoEscolhido;
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -369,16 +373,18 @@ export const AnimalManagement: React.FC = () => {
       // Normalize tab selection into status filter
       status: filterValues.status,
       // Situação escolhida nos filtros avançados substitui o grupo da aba
-      statusList: filterValues.status !== 'all' ? undefined : GRUPOS_STATUS[activeTab],
+      statusList: filterValues.status !== 'all' ? undefined : GRUPOS_STATUS[grupoAberto],
       orderBy: ordenacao,
-      ...(area.haras && harasUso !== 'todos' ? { harasUso } : {}),
+      ...(area.haras && abaDoPlantel !== 'todos' && abaDoPlantel !== 'saidas'
+        ? { harasPapel: abaDoPlantel }
+        : {}),
     }),
-    [filterValues, debouncedSearchTerm, activeTab, ordenacao, area.haras, harasUso]
+    [filterValues, debouncedSearchTerm, grupoAberto, ordenacao, area.haras, abaDoPlantel]
   );
 
   // Reset page when any filter changes (prevents stale pagination).
   // Ajuste de estado durante a renderização (padrão do React): evita buscar com a página antiga.
-  const filterKey = `${debouncedSearchTerm}|${harasUso}|${activeTab}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
+  const filterKey = `${debouncedSearchTerm}|${abaDoPlantel}|${grupoAberto}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
@@ -412,6 +418,13 @@ export const AnimalManagement: React.FC = () => {
 
   const animals = _rawAnimals as unknown[] as Animal[];
   const stats = _rawStats as unknown[];
+
+  const resumoDoPlantel = useResumoDoPlantel(area.haras);
+  const idsDaPagina = useMemo(
+    () => (area.haras ? animals.map((a) => a.id) : []),
+    [area.haras, animals]
+  );
+  const { data: pais } = usePaisDosCavalos(idsDaPagina);
 
   // Página vazia depois da primeira (o filtro encolheu ou o último item saiu): volta uma página.
   if (!loading && animals.length === 0 && page > 1) {
@@ -856,7 +869,11 @@ export const AnimalManagement: React.FC = () => {
         toast.loading('Gerando o PDF...', { id: 'export-toast' });
       }
 
-      const exportData = todos.map((item: any) => {
+      const paisDeTodos = area.haras ? await buscarPaisDosCavalos(todos.map((a) => a.id)) : null;
+      const exportData: Record<string, unknown>[] = todos.map((item: any) => {
+        if (paisDeTodos) {
+          return linhaDoPlantel(item, paisDeTodos.get(item.id));
+        }
         const pesoAtual = Number(
           item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
         );
@@ -896,12 +913,13 @@ export const AnimalManagement: React.FC = () => {
         };
       });
 
+      const nomeDoArquivo = area.haras ? 'plantel' : 'inventario_animais';
       if (format === 'csv') {
-        exportToCSV(exportData, 'inventario_animais');
+        exportToCSV(exportData, nomeDoArquivo);
       } else if (format === 'excel') {
-        exportToExcel(exportData, 'inventario_animais');
+        exportToExcel(exportData, nomeDoArquivo);
       } else if (format === 'pdf') {
-        exportToPDF(exportData, 'inventario_animais', 'Inventário de Animais');
+        exportToPDF(exportData, nomeDoArquivo, area.haras ? 'Plantel' : 'Inventário de Animais');
       }
       const ocultos =
         serverFilters.sanidadeOk === true && carenciaCount > 0
@@ -1178,6 +1196,7 @@ export const AnimalManagement: React.FC = () => {
     );
   }, []);
 
+  const colunasHaras = useMemo(() => colunasDoPlantel(pais), [pais]);
   const tableColumns = useMemo(
     () =>
       [
@@ -1222,7 +1241,6 @@ export const AnimalManagement: React.FC = () => {
                 </div>
                 <span className="sub-meta">
                   {item.raca} • {item.computedCategory} • {item.computedEra}
-                  {area.haras && ` • ${NOME_DO_USO[usoDoCavalo(item.haras_uso)]}`}
                   {item.emDescarte && ' • DESCARTE'}
                   {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
                 </span>
@@ -1474,48 +1492,51 @@ export const AnimalManagement: React.FC = () => {
         </div>
       </header>
       <SeletorDeCriacao />
-      {area.haras && <AbasLidaCriacao valor={harasUso} aoMudar={setHarasUso} />}
 
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats?.map((stat: any, idx: number) => (
-              <TauzeStatCard
-                key={idx}
-                {...stat}
-                {...(area.haras && NOME_NO_PLANTEL[stat.label]
-                  ? { label: NOME_NO_PLANTEL[stat.label] }
-                  : {})}
-              />
-            ))}
-      </div>
+      {area.haras ? (
+        <IndicadoresDoPlantel resumo={resumoDoPlantel.data} falhou={resumoDoPlantel.isError} />
+      ) : (
+        <div className="next-gen-kpi-grid">
+          {loading
+            ? Array(4)
+                .fill(0)
+                .map((_, i) => <KPISkeleton key={i} />)
+            : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
+        </div>
+      )}
 
       <div className="tauze-controls-row">
-        <div className="tauze-tab-group">
-          {(
-            [
-              { key: 'NO_REBANHO', label: area.haras ? 'No plantel' : 'No rebanho' },
-              { key: 'QUARENTENA', label: 'Quarentena' },
-              { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
-              { key: 'A_CHEGAR', label: 'A chegar' },
-              { key: 'SAIDAS', label: 'Saídas' },
-              { key: 'TODOS', label: 'Todos' },
-            ] as const
-          ).map(({ key, label }) => (
-            <button
-              key={key}
-              className={`tauze-tab-item ${activeTab === key ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(key);
-                setPage(1);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {area.haras ? (
+          <AbasDoPlantel
+            valor={abaDoPlantel}
+            resumo={resumoDoPlantel.data}
+            aoMudar={setAbaDoPlantel}
+          />
+        ) : (
+          <div className="tauze-tab-group">
+            {(
+              [
+                { key: 'NO_REBANHO', label: 'No rebanho' },
+                { key: 'QUARENTENA', label: 'Quarentena' },
+                { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
+                { key: 'A_CHEGAR', label: 'A chegar' },
+                { key: 'SAIDAS', label: 'Saídas' },
+                { key: 'TODOS', label: 'Todos' },
+              ] as const
+            ).map(({ key, label }) => (
+              <button
+                key={key}
+                className={`tauze-tab-item ${activeTab === key ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab(key);
+                  setPage(1);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
@@ -1528,22 +1549,24 @@ export const AnimalManagement: React.FC = () => {
           />
         </div>
 
-        <div className="view-mode-toggle">
-          <button
-            className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
-            onClick={() => setViewMode('list')}
-            title="Visualização em Lista"
-          >
-            <ListIcon size={18} />
-          </button>
-          <button
-            className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
-            onClick={() => setViewMode('grid')}
-            title="Visualização em Cards"
-          >
-            <LayoutGrid size={18} />
-          </button>
-        </div>
+        {!area.haras && (
+          <div className="view-mode-toggle">
+            <button
+              className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
+              onClick={() => setViewMode('list')}
+              title="Visualização em Lista"
+            >
+              <ListIcon size={18} />
+            </button>
+            <button
+              className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+              onClick={() => setViewMode('grid')}
+              title="Visualização em Cards"
+            >
+              <LayoutGrid size={18} />
+            </button>
+          </div>
+        )}
 
         <div className="tauze-filter-group">
           {carenciaCount > 0 && (
@@ -1650,7 +1673,7 @@ export const AnimalManagement: React.FC = () => {
               )
             }
             data={filteredAnimals}
-            columns={tableColumns}
+            columns={area.haras ? colunasHaras : tableColumns}
             loading={loading}
             hideHeader={true}
             sort={ordenacao}
@@ -1847,7 +1870,7 @@ export const AnimalManagement: React.FC = () => {
                     a.computedCategory,
                     a.raca,
                     ageText,
-                    area.haras && `fica em ${NOME_DO_USO[usoDoCavalo(a.haras_uso)]}`,
+                    area.haras && nomeDoPapel(papelDaLinha(a), a.sexo),
                     peloNome && a.nome && a.brinco,
                     complementoDoBrinco(a),
                   ]
@@ -2082,7 +2105,7 @@ export const AnimalManagement: React.FC = () => {
           <div className="barra-selecao-grupo">
             {podeSeparar &&
               (['criacao', 'lida'] as const)
-                .filter((u) => u !== harasUso)
+                .filter((u) => u !== usoAberto)
                 .map((u) => (
                   <button
                     key={u}

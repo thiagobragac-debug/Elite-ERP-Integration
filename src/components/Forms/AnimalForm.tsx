@@ -149,6 +149,8 @@ const getInitialForm = (tenantSettings?: any, especieId?: string | null) => ({
   registro_associacao: '',
   responsavel: '',
   haras_uso: '',
+  haras_papel: '',
+  haras_dono: '',
   ...cadastroDaEspecie(especieId),
 });
 
@@ -323,6 +325,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           (initialData.id && initialData.especie_id === 'equino' && harasContratado(tenant)
             ? 'lida'
             : ''),
+        haras_papel: initialData.haras_papel || '',
+        haras_dono: initialData.haras_dono || '',
         ...cadastroDaEspecie(initialData.especie_id || criacaoAberta),
         ...(initialData.aptidao_id ? { aptidao_id: initialData.aptidao_id } : {}),
         tipo_parto: initialData.tipo_parto || '',

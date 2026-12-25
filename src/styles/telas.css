@@ -1412,3 +1412,231 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* Haras: ficha, genealogia, fotos */
+.status-pill.selo-do-haras {
+  font-weight: 700;
+  text-transform: none;
+}
+
+.haras-celula {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.haras-ficha,
+.haras-pilha {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.haras-ficha > .tauze-controls-row {
+  margin: 0;
+}
+
+.haras-ficha-topo {
+  display: grid;
+  grid-template-columns: minmax(0, 336px) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.haras-foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 220px;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-main));
+  color: hsl(var(--text-muted));
+  font-size: 14px;
+}
+
+.haras-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.haras-dados {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: center;
+  gap: 32px 20px;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+}
+
+.haras-dados dt {
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-dados dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.haras-duas-colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.haras-quadro-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.haras-quadro-topo > div {
+  flex: 1 1 260px;
+}
+
+/* sem o botão de lista ou cartões, sobra lugar para as oito abas */
+@container barra (min-width: 1000px) {
+  .tauze-controls-row > .tauze-tab-group.abas-do-plantel {
+    max-width: calc(100cqi - 340px);
+  }
+}
+
+.haras-quadro-topo h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.haras-quadro-topo p,
+.haras-vazio {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.arvore,
+.arvore-ramo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.arvore > *,
+.arvore-ramo > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.arvore > .arvore-ramos {
+  flex-grow: 2;
+}
+
+.arvore-ramos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 14px;
+  border-left: 2px solid hsl(var(--border));
+}
+
+.arvore-no {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.arvore-no span {
+  font-size: 12px;
+  color: hsl(var(--text-muted));
+}
+
+.arvore-no a,
+.haras-celula a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.arvore-no.proprio {
+  border-color: hsl(var(--brand));
+  background: hsl(var(--brand) / 0.1);
+}
+
+.arvore-no.vazio {
+  border-style: dashed;
+}
+
+.arvore-no.vazio strong {
+  font-weight: 500;
+  color: hsl(var(--text-muted));
+}
+
+.haras-fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.haras-fotos li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-foto-abrir {
+  width: 100%;
+  height: 140px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-main));
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+}
+
+.haras-foto-abrir img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 1100px) {
+  .haras-duas-colunas,
+  .haras-ficha-topo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .haras-dados {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .arvore,
+  .arvore-ramo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

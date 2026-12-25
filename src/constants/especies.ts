@@ -1,3 +1,4 @@
+import { papeisPossiveis } from '../utils/haras';
 import {
   GESTACAO_DIAS_PADRAO,
   KG_POR_ARROBA,
@@ -438,6 +439,10 @@ export const camposDaTropa = (d: {
   registro_associacao?: string | null;
   responsavel?: string | null;
   haras_uso?: string | null;
+  haras_papel?: string | null;
+  haras_dono?: string | null;
+  sexo?: string | null;
+  castrado?: boolean | null;
 }): Record<string, string | null> =>
   d.tipo_id
     ? {
@@ -446,7 +451,14 @@ export const camposDaTropa = (d: {
         registro_associacao: d.registro_associacao?.trim() || null,
         responsavel: d.responsavel?.trim() || null,
         // só vem preenchido com o Haras contratado
-        ...(d.haras_uso ? { haras_uso: d.haras_uso } : {}),
+        ...(d.haras_uso
+          ? {
+              haras_uso: d.haras_uso,
+              // trocou o sexo ou castrou no mesmo formulário: o papel antigo não vai junto
+              haras_papel: papeisPossiveis(d).find((p) => p === d.haras_papel) ?? null,
+              haras_dono: d.haras_dono?.trim() || null,
+            }
+          : {}),
       }
     : {};
 
