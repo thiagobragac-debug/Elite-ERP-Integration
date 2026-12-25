@@ -106,9 +106,9 @@ describe('VermesPainel', () => {
         ],
       })
     );
-    expect(barra).toHaveTextContent('1 animal marcado');
+    expect(barra).toHaveTextContent('1Animal selecionado');
     expect(barra).toHaveTextContent('1 ovelha prenhe');
-    fireEvent.click(within(barra).getByText(/Vermifugar \(1\)/));
+    fireEvent.click(within(barra).getByRole('button', { name: 'Vermifugar' }));
     await waitFor(() => expect(banco.manejo).toHaveBeenCalled());
     const p = banco.manejo.mock.calls.at(-1)![0];
     expect(p.animals.map((a: any) => a.id)).toEqual(['a1']);

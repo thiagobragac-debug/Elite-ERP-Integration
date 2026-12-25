@@ -1,0 +1,212 @@
+/* Itens marcados na lista: um desenho só, o de Contas a Pagar (docs/padrao-telas.md) */
+.barra-selecao {
+  position: sticky;
+  bottom: 24px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 16px auto 24px;
+  padding: 12px 24px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 24px;
+  background: hsl(var(--bg-card));
+  box-shadow: 0 20px 50px -12px rgb(0 0 0 / 0.25);
+  color: hsl(var(--text-main));
+  animation: barra-selecao-entra 0.25s ease-out;
+}
+
+@keyframes barra-selecao-entra {
+  from {
+    opacity: 0;
+    transform: translateY(60px);
+  }
+}
+
+.barra-selecao-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.barra-selecao-info > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+
+.barra-selecao-info small {
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: hsl(var(--text-muted));
+}
+
+.barra-selecao-total {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 16px;
+  background: hsl(var(--brand));
+  color: white;
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.barra-selecao-link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: hsl(var(--brand));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.barra-selecao-acoes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.barra-selecao-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 24px;
+  border: 1px solid hsl(var(--border-strong));
+  border-radius: 14px;
+  background: hsl(var(--bg-main));
+  color: hsl(var(--text-main));
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    color 0.2s,
+    background 0.2s;
+}
+
+.barra-selecao-btn:hover {
+  border-color: hsl(var(--brand));
+  color: hsl(var(--brand));
+}
+
+.barra-selecao-btn.principal {
+  border-color: transparent;
+  background: hsl(var(--success));
+  box-shadow: 0 10px 20px -5px hsl(var(--success) / 0.4);
+  color: white;
+}
+
+.barra-selecao-btn.principal:hover {
+  background: hsl(var(--success) / 0.9);
+}
+
+.barra-selecao button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.barra-selecao-mais {
+  position: relative;
+}
+
+.barra-selecao-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  min-width: 230px;
+  padding: 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+  box-shadow: 0 20px 50px -12px rgb(0 0 0 / 0.35);
+}
+
+.barra-selecao-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: hsl(var(--text-main));
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.barra-selecao-menu button:hover,
+.barra-selecao-menu button:focus-visible {
+  background: hsl(var(--bg-main));
+  color: hsl(var(--brand));
+}
+
+/* No celular fica acima do menu de baixo, com os botões na largura toda */
+@media (max-width: 767px) {
+  .barra-selecao {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    padding: 12px;
+  }
+
+  .barra-selecao-acoes {
+    gap: 6px;
+  }
+
+  .barra-selecao-acoes > * {
+    flex: 1 0 auto;
+  }
+
+  .barra-selecao-mais > .barra-selecao-btn {
+    width: 100%;
+  }
+
+  .barra-selecao-btn {
+    min-height: 40px;
+    gap: 4px;
+    padding: 8px 6px;
+    letter-spacing: 0;
+  }
+
+  .barra-selecao-btn.principal svg {
+    display: none;
+  }
+
+  .barra-selecao-menu {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-selecao {
+    animation: none;
+  }
+}

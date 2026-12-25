@@ -57,6 +57,14 @@ Decidido em 24/12/2026. Vale para todos os módulos, inclusive telas novas. Os 4
 
 Quando a barra tem menos de 1000 px, as abas passam para a linha de cima. Se as abas não cabem, elas rolam de lado; a barra não quebra.
 
+## Ordem dos módulos
+
+Início, Campo, Administração, Mercado, Rebanho, Máquinas, Estoque, Compras, Vendas, Financeiro e Relatórios. Definida pelo usuário em 25/12/2026.
+
+- Vale para o menu, a busca (Ctrl + K), a escolha de módulos no cadastro de planos e módulos extras, as permissões do perfil e as categorias da Central de Relatórios.
+- Haras, que só aparece para quem contratou, fica logo depois de Rebanho. A linha Aprovações, de quem aprova sem ver a Administração, fica no lugar dela.
+- Módulo novo entra ao lado do assunto mais próximo; mudar a ordem só a pedido. O teste `src/__tests__/unit/ordemDosModulos.test.ts` reprova qualquer lista fora dela.
+
 ## Lista (ModernTable)
 
 - Nada corta: a coluna Ações fica presa à direita e não pode cobrir a coluna do lado. Os botões têm 30 px, com 2 px entre eles; até seis cabem em uma linha.
@@ -67,6 +75,7 @@ Quando a barra tem menos de 1000 px, as abas passam para a linha de cima. Se as 
 
 - **Clicar na linha abre o registro**, em toda tabela. A linha aciona um botão que ela já mostra, nesta ordem: Dossiê ou Detalhes; se não houver, Editar; por último, Histórico. Quem não pode editar não passa a editar pelo clique. Linha só com ações que gravam algo (aprovar, dar baixa, excluir) não responde. Botões, caixa de seleção e links da linha continuam fazendo só o que dizem, e arrastar para copiar um texto não abre nada.
 - A regra fica em `src/lib/cliqueNaLinha.ts` e já vem no `ModernTable`. Tabela escrita à mão com registros: `<table className="tabela-quadro" {...cliqueNaLinha}>`. O botão precisa ter nome (`title` ou `aria-label`), porque é por ele que a linha sabe o que abrir. `onRowClick` só para abrir algo que não está nos botões.
+- **Marcar linhas abre a barra de seleção**, a mesma em toda lista: flutua no pé da página, e o cabeçalho não muda. O modelo é o de Contas a Pagar, escolhido pelo usuário em 25/12/2026: círculo verde com o total, nome do que foi marcado, "Cancelar" e a ação principal em verde, à direita. Quando a tela tem outras ações, elas ficam no menu "Mais ações"; nunca uma fileira de botões. "Selecionar todos do filtro" é um link ao lado do nome. No código: `BarraDeSelecao` (`src/components/DataTable/BarraDeSelecao.tsx`), depois da lista.
 - A coluna Ações tem a mesma cor do resto da linha, no título e no corpo. Em 25/12/2026 ela tinha fundo branco fixo e parecia destacada de propósito.
 
 ## Como fazer

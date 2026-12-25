@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ClipboardCheck, Eye, HeartPulse, Search, Syringe, X } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, Eye, HeartPulse, Search, Syringe } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
+import { BarraDeSelecao } from '../../../components/DataTable/BarraDeSelecao';
 import { BotaoExportar, type FormatoExportacao } from '../../../components/DataTable/BotaoExportar';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -363,43 +364,27 @@ export const VermesPainel: React.FC<Props> = ({
         </p>
       </div>
 
-      {podeEscrever && escolhidos.length > 0 && (
-        <div className="barra-selecao" data-testid="barra-selecao">
-          <div className="barra-selecao-grupo">
-            <span>{quantos(escolhidos.length, 'animal marcado', 'animais marcados')}.</span>
-            {vistas.some((l) => !marcados.includes(l.animal_id)) && (
-              <button
-                type="button"
-                className="barra-selecao-link"
-                onClick={() => setMarcados(vistas.map((l) => l.animal_id))}
-              >
-                Marcar todos do filtro ({vistas.length})
-              </button>
-            )}
-            <button type="button" className="barra-selecao-link" onClick={() => setMarcados([])}>
-              Limpar
-            </button>
-          </div>
-          {prenhes > 0 && (
-            <div className="barra-selecao-grupo">
-              {quantos(prenhes, `${matriz} prenhe`, `${matrizes} prenhes`)}: confira na bula se o
-              produto serve.
-            </div>
-          )}
-          <div className="barra-selecao-grupo">
-            <button type="button" className="primary-btn" onClick={abrirVermifugo}>
-              <Syringe size={14} /> Vermifugar ({escolhidos.length})
-            </button>
-            <button
-              type="button"
-              className="glass-btn secondary"
-              aria-label="Desmarcar os animais"
-              onClick={() => setMarcados([])}
-            >
-              <X size={14} /> Fechar
-            </button>
-          </div>
-        </div>
+      {podeEscrever && (
+        <BarraDeSelecao
+          total={escolhidos.length}
+          nome={['Animal selecionado', 'Animais selecionados']}
+          todos={
+            vistas.some((l) => !marcados.includes(l.animal_id)) && {
+              rotulo: `Selecionar todos do filtro (${vistas.length})`,
+              aoClicar: () => setMarcados(vistas.map((l) => l.animal_id)),
+            }
+          }
+          aviso={
+            prenhes > 0 &&
+            `${quantos(prenhes, `${matriz} prenhe`, `${matrizes} prenhes`)}: confira na bula se o produto serve.`
+          }
+          aoCancelar={() => setMarcados([])}
+          principal={{
+            rotulo: 'Vermifugar',
+            icone: <Syringe size={18} />,
+            aoClicar: abrirVermifugo,
+          }}
+        />
       )}
 
       {avaliando && fazendaId && (

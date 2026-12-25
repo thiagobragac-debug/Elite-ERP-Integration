@@ -25,12 +25,12 @@ import {
   Filter,
   Zap as ZapIcon,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { TransactionForm } from '../../components/Forms/TransactionForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
+import { BarraDeSelecao } from '../../components/DataTable/BarraDeSelecao';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { BatchLiquidationModal } from '../../components/Modals/BatchLiquidationModal';
@@ -839,36 +839,19 @@ export const AccountsReceivable: React.FC = () => {
         />
       </div>
 
-      <AnimatePresence>
-        {selectedItems.length > 0 && (
-          <motion.div
-            initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
-            className="tauze-batch-actions-bar"
-          >
-            <div className="batch-info">
-              <div className="batch-count">{selectedItems.length}</div>
-              <div className="batch-text">Títulos Selecionados</div>
-            </div>
-            <div className="batch-actions">
-              <button className="batch-btn secondary" onClick={() => setSelectedItems([])}>
-                Cancelar
-              </button>
-              <button
-                className="batch-btn success"
-                onClick={() => {
-                  setBaixaIds(selectedItems.map(String));
-                  setIsBatchModalOpen(true);
-                }}
-              >
-                <Check size={18} />
-                Liquidar em lote
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <BarraDeSelecao
+        total={selectedItems.length}
+        nome={['Título selecionado', 'Títulos selecionados']}
+        aoCancelar={() => setSelectedItems([])}
+        principal={{
+          rotulo: 'Liquidar em lote',
+          icone: <Check size={18} />,
+          aoClicar: () => {
+            setBaixaIds(selectedItems.map(String));
+            setIsBatchModalOpen(true);
+          },
+        }}
+      />
 
       <TransactionForm
         isOpen={isModalOpen}

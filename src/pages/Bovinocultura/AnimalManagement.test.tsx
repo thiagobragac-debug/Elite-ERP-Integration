@@ -530,11 +530,13 @@ describe('AnimalManagement', () => {
       expect(
         screen.getByRole('table').compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      for (const acao of [/Manejo em Massa/, /Castrar/, /descarte/, /Registrar baixa/]) {
-        expect(within(barra).getAllByRole('button', { name: acao })).toHaveLength(1);
+      expect(within(barra).getByRole('button', { name: 'Manejo em massa' })).toBeInTheDocument();
+      fireEvent.click(within(barra).getByRole('button', { name: 'Mais ações' }));
+      for (const acao of [/Castrar/, /descarte/, /Registrar baixa/]) {
+        expect(within(barra).getAllByRole('menuitem', { name: acao })).toHaveLength(1);
       }
 
-      fireEvent.click(within(barra).getByRole('button', { name: 'Limpar seleção' }));
+      fireEvent.click(within(barra).getByRole('button', { name: 'Cancelar' }));
       expect(screen.queryByTestId('barra-selecao')).not.toBeInTheDocument();
     });
 
@@ -551,12 +553,12 @@ describe('AnimalManagement', () => {
       // marca uma linha (o 1º checkbox é o do cabeçalho)
       fireEvent.click(screen.getAllByRole('checkbox')[1]);
       const barra = await screen.findByTestId('barra-selecao');
-      expect(barra).toHaveTextContent('1 animal selecionado.');
+      expect(barra).toHaveTextContent('1Animal selecionado');
 
       fireEvent.click(within(barra).getByRole('button', { name: /Selecionar todos do filtro/ }));
       await waitFor(() =>
         expect(screen.getByTestId('barra-selecao')).toHaveTextContent(
-          'Todos os 3 animais do filtro estão selecionados.'
+          '3Animais selecionados (todo o filtro)'
         )
       );
       expect(vi.mocked(animaisHandler).mock.calls[0][4]).toEqual(
@@ -564,7 +566,8 @@ describe('AnimalManagement', () => {
       );
 
       // baixa em massa recebe os 3 (o modal filtra os elegíveis)
-      fireEvent.click(screen.getByRole('button', { name: /Registrar baixa \(3\)/ }));
+      fireEvent.click(within(barra).getByRole('button', { name: 'Mais ações' }));
+      fireEvent.click(within(barra).getByRole('menuitem', { name: 'Registrar baixa' }));
       expect(screen.getByTestId('baixa-mock')).toHaveTextContent('001,002,003');
     });
   });

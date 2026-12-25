@@ -86,13 +86,55 @@ interface NavItem {
 
 export const menuItems: NavItem[] = [
   { title: 'Dashboard', rotulo: 'Início', icon: Home, href: '/painel' },
-  { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
   {
     // a rotina de quem está no curral: as tarefas ficam na tela do Campo, cada uma com o plano dela
     title: 'Campo',
     icon: Beef,
     linhaUnica: true,
     subItems: LINHAS_DO_CAMPO,
+  },
+  { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
+  {
+    title: 'Administração',
+    icon: Settings,
+    permission: 'admin',
+    subItems: [
+      {
+        title: 'Painel',
+        href: '/admin/intelligence',
+        permission: 'admin_users',
+        anyOf: ['admin_users', 'admin_config'],
+      },
+      { title: 'Aprovações', href: '/aprovacoes', permission: 'admin_config' },
+      { title: 'Usuários', href: '/admin/usuarios', permission: 'admin_users' },
+      { title: 'Empresas & Fazendas', href: '/admin/config', permission: 'admin_config' },
+      { title: 'Configurações', href: '/admin/configuracoes', permission: 'admin_config' },
+      {
+        title: 'Configuração fiscal',
+        href: '/admin/configuracao-fiscal',
+        permission: 'admin_config',
+      },
+      { title: 'Assinatura & Planos', href: '/admin/assinatura', permission: 'admin_billing' },
+      { title: 'Integrações', href: '/admin/integracoes', permission: 'admin_config' },
+      {
+        title: 'Contabilidade',
+        href: '/admin/contabilidade',
+        permission: 'financeiro',
+      },
+      { title: 'Logs de Auditoria', href: '/admin/auditoria', permission: 'admin_audit' },
+    ],
+  },
+  {
+    title: 'Mercado',
+    icon: Globe,
+    permission: 'mercado',
+    subItems: [
+      { title: 'Cotações', href: '/mercado/indicadores' },
+      { title: 'Gráficos e médias', href: '/mercado/analise' },
+      { title: 'Sazonalidade', href: '/mercado/sazonalidade' },
+      { title: 'Ofertas por praça', href: '/mercado/ofertas' },
+      { title: 'Calculadora de Base', href: '/mercado/b3' },
+    ],
   },
   {
     title: 'Bovinocultura',
@@ -148,6 +190,19 @@ export const menuItems: NavItem[] = [
       { title: 'Plantel', href: '/haras/plantel', permission: 'bovinocultura_animais' },
       { title: 'Reprodução', href: '/haras/reproducao', permission: 'bovinocultura_reproducao' },
       { title: 'Saúde', href: '/haras/saude', permission: 'bovinocultura_sanidade' },
+    ],
+  },
+  {
+    title: 'Máquina & Frota',
+    rotulo: 'Máquinas',
+    icon: Truck,
+    permission: 'frota',
+    subItems: [
+      { title: 'Painel', href: '/frota/dashboard' },
+      { title: 'Máquinas no campo', href: '/frota/campo' },
+      { title: 'Máquinas & Equipamentos', href: '/frota/maquina' },
+      { title: 'Abastecimentos', href: '/frota/abastecimento', permission: 'frota_abastecimento' },
+      { title: 'Manutenções', href: '/frota/manutencao', permission: 'frota_manutencao' },
     ],
   },
   {
@@ -232,62 +287,7 @@ export const menuItems: NavItem[] = [
       { title: 'LCDPR', href: '/financeiro/lcdpr' },
     ],
   },
-  {
-    title: 'Máquina & Frota',
-    rotulo: 'Máquinas',
-    icon: Truck,
-    permission: 'frota',
-    subItems: [
-      { title: 'Painel', href: '/frota/dashboard' },
-      { title: 'Máquinas no campo', href: '/frota/campo' },
-      { title: 'Máquinas & Equipamentos', href: '/frota/maquina' },
-      { title: 'Abastecimentos', href: '/frota/abastecimento', permission: 'frota_abastecimento' },
-      { title: 'Manutenções', href: '/frota/manutencao', permission: 'frota_manutencao' },
-    ],
-  },
-  {
-    title: 'Mercado',
-    icon: Globe,
-    permission: 'mercado',
-    subItems: [
-      { title: 'Cotações', href: '/mercado/indicadores' },
-      { title: 'Gráficos e médias', href: '/mercado/analise' },
-      { title: 'Sazonalidade', href: '/mercado/sazonalidade' },
-      { title: 'Ofertas por praça', href: '/mercado/ofertas' },
-      { title: 'Calculadora de Base', href: '/mercado/b3' },
-    ],
-  },
   { title: 'Relatórios', icon: FileText, href: '/relatorios' },
-  {
-    title: 'Administração',
-    icon: Settings,
-    permission: 'admin',
-    subItems: [
-      {
-        title: 'Painel',
-        href: '/admin/intelligence',
-        permission: 'admin_users',
-        anyOf: ['admin_users', 'admin_config'],
-      },
-      { title: 'Aprovações', href: '/aprovacoes', permission: 'admin_config' },
-      { title: 'Usuários', href: '/admin/usuarios', permission: 'admin_users' },
-      { title: 'Empresas & Fazendas', href: '/admin/config', permission: 'admin_config' },
-      { title: 'Configurações', href: '/admin/configuracoes', permission: 'admin_config' },
-      {
-        title: 'Configuração fiscal',
-        href: '/admin/configuracao-fiscal',
-        permission: 'admin_config',
-      },
-      { title: 'Assinatura & Planos', href: '/admin/assinatura', permission: 'admin_billing' },
-      { title: 'Integrações', href: '/admin/integracoes', permission: 'admin_config' },
-      {
-        title: 'Contabilidade',
-        href: '/admin/contabilidade',
-        permission: 'financeiro',
-      },
-      { title: 'Logs de Auditoria', href: '/admin/auditoria', permission: 'admin_audit' },
-    ],
-  },
 ];
 
 /** Maps URL prefix → sidebar module title */

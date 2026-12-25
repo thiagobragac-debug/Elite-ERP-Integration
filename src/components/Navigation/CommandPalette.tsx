@@ -461,6 +461,71 @@ const COMANDOS_FIXOS: CommandItem[] = [
     category: 'Máquinas',
   },
 
+  // Estoque
+  {
+    id: 'estoque-dashboard',
+    title: 'Painel do estoque',
+    icon: Package,
+    path: '/estoque/dashboard',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-insumo',
+    title: 'Insumos e Serviços',
+    icon: Package,
+    path: '/estoque/insumo',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-deposito',
+    title: 'Depósitos',
+    icon: Building2,
+    path: '/estoque/deposito',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-movimentacao',
+    title: 'Movimentações',
+    icon: Package,
+    path: '/estoque/movimentacao',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-inventario',
+    title: 'Inventário',
+    icon: FileText,
+    path: '/estoque/inventario',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-lotes',
+    title: 'Lotes e validades',
+    icon: FileText,
+    path: '/estoque/lotes',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-ficha',
+    title: 'Ficha do item (kardex)',
+    icon: FileText,
+    path: '/estoque/ficha',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-posicao',
+    title: 'Posição de estoque em data',
+    icon: FileText,
+    path: '/estoque/posicao',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-rastreabilidade',
+    title: 'Rastreabilidade de lote',
+    icon: FileText,
+    path: '/estoque/rastreabilidade',
+    category: 'Estoque',
+  },
+
   // Compra & Cotação
   {
     id: 'compras-dashboard',
@@ -540,71 +605,6 @@ const COMANDOS_FIXOS: CommandItem[] = [
     icon: FileText,
     path: '/vendas/notas',
     category: 'Vendas & CRM',
-  },
-
-  // Estoque
-  {
-    id: 'estoque-dashboard',
-    title: 'Painel do estoque',
-    icon: Package,
-    path: '/estoque/dashboard',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-insumo',
-    title: 'Insumos e Serviços',
-    icon: Package,
-    path: '/estoque/insumo',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-deposito',
-    title: 'Depósitos',
-    icon: Building2,
-    path: '/estoque/deposito',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-movimentacao',
-    title: 'Movimentações',
-    icon: Package,
-    path: '/estoque/movimentacao',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-inventario',
-    title: 'Inventário',
-    icon: FileText,
-    path: '/estoque/inventario',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-lotes',
-    title: 'Lotes e validades',
-    icon: FileText,
-    path: '/estoque/lotes',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-ficha',
-    title: 'Ficha do item (kardex)',
-    icon: FileText,
-    path: '/estoque/ficha',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-posicao',
-    title: 'Posição de estoque em data',
-    icon: FileText,
-    path: '/estoque/posicao',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-rastreabilidade',
-    title: 'Rastreabilidade de lote',
-    icon: FileText,
-    path: '/estoque/rastreabilidade',
-    category: 'Estoque',
   },
 
   // Financeiro

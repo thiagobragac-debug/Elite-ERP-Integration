@@ -366,6 +366,25 @@ describe('padrão das telas', () => {
     expect(semRegra, 'espalhe {...cliqueNaLinha} na <table>').toEqual([]);
   });
 
+  it('itens marcados: a barra é sempre a BarraDeSelecao, e só ela tem o desenho', () => {
+    const UNICO = 'src/components/DataTable/BarraDeSelecao.';
+    const norm = (a: string) => a.replace(/\\/g, '/');
+    const outros = arquivosDoCodigo('src', /\.(css|tsx)$/)
+      .map(norm)
+      .filter((a) => !a.startsWith(UNICO) && !/\.test\.tsx$/.test(a))
+      .filter((a) => /barra-selecao|batch-actions-bar/.test(ler(a)));
+    expect(outros, 'use <BarraDeSelecao>').toEqual([]);
+    // lista que deixa marcar linhas tem de oferecer o que fazer com elas
+    const semBarra = telas
+      .map(norm)
+      .filter((a) => /<ModernTable[\s\S]*?\bselectable\b/.test(ler(a)))
+      // a tabela de Contas a Pagar fica em arquivo separado da barra
+      .filter((a) => !a.endsWith('AccountsPayable/AccountsTable.tsx'))
+      .filter((a) => !ler(a).includes('<BarraDeSelecao'));
+    expect(semBarra).toEqual([]);
+    expect(ler('src/pages/Finance/AccountsPayable/PaymentModal.tsx')).toContain('<BarraDeSelecao');
+  });
+
   it('painel em etapas usa 220 px na coluna dos passos: é a largura que o celular sabe empilhar', () => {
     const erradas = arquivosDoCodigo('src/components/Forms').filter((a) =>
       [

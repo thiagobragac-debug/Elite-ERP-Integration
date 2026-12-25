@@ -290,18 +290,6 @@ export const Reports: React.FC = () => {
                     </span>
                   </button>
                 )}
-                {accessibleReports.some((r) => r.category === 'finance') && (
-                  <button
-                    className={`nav-item-btn ${activeCategory === 'finance' ? 'active' : ''}`}
-                    onClick={() => setActiveCategory('finance')}
-                  >
-                    <DollarSign size={16} />
-                    <span>Financeiro & DRE</span>
-                    <span className="count">
-                      {accessibleReports.filter((r) => r.category === 'finance').length}
-                    </span>
-                  </button>
-                )}
                 {accessibleReports.some((r) => r.category === 'fleet') && (
                   <button
                     className={`nav-item-btn ${activeCategory === 'fleet' ? 'active' : ''}`}
@@ -335,6 +323,18 @@ export const Reports: React.FC = () => {
                     <span>Vendas & CRM</span>
                     <span className="count">
                       {accessibleReports.filter((r) => r.category === 'sales').length}
+                    </span>
+                  </button>
+                )}
+                {accessibleReports.some((r) => r.category === 'finance') && (
+                  <button
+                    className={`nav-item-btn ${activeCategory === 'finance' ? 'active' : ''}`}
+                    onClick={() => setActiveCategory('finance')}
+                  >
+                    <DollarSign size={16} />
+                    <span>Financeiro & DRE</span>
+                    <span className="count">
+                      {accessibleReports.filter((r) => r.category === 'finance').length}
                     </span>
                   </button>
                 )}

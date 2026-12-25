@@ -493,6 +493,7 @@
 }
 
 .pagination-size {
+  width: auto;
   height: 36px;
   margin-left: auto;
   padding: 0 10px;
@@ -506,4 +507,36 @@
 
 .pagination-size + .pagination-controls {
   margin-left: 16px;
+}
+
+/* No celular a paginação quebra em linhas em vez de alargar a página */
+@media (max-width: 767px) {
+  .table-pagination,
+  .table-pagination.solta {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px 0;
+  }
+
+  .pagination-size,
+  .pagination-size + .pagination-controls {
+    margin-left: 0;
+  }
+
+  .pagination-controls {
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  .pages {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .page-btn {
+    min-width: 32px;
+    padding: 0 8px;
+  }
 }

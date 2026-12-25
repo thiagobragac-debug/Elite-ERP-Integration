@@ -26,43 +26,6 @@ interface ProfileFormProps {
 }
 
 const MODULES = [
-  { id: 'bovinocultura', label: 'Rebanho & Lotes', actions: ['read', 'write', 'delete'] },
-  // só aparece para quem contratou; o cadastro dos animais segue a permissão do Rebanho
-  { id: 'haras', label: 'Haras', actions: ['read', 'write'] },
-  { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
-  // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
-  { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
-  {
-    id: 'financeiro_estorno',
-    label: 'Financeiro: estornar e ajustar saldo',
-    actions: ['read', 'write'],
-  },
-  {
-    id: 'comercial',
-    label: 'Comercial & Contratos',
-    actions: ['read', 'write', 'approve', 'delete'],
-  },
-  {
-    id: 'compras',
-    label: 'Suprimentos & Compras',
-    actions: ['read', 'write', 'approve', 'delete'],
-  },
-  {
-    id: 'logistica',
-    label: 'Estoque & Armazéns',
-    actions: ['read', 'write', 'approve', 'delete'],
-  },
-  // EST-25: quem só requisita materiais (celular do campo). O servidor pede a ação `create`.
-  {
-    id: 'logistica_requisicao',
-    label: 'Estoque: só requisitar materiais',
-    actions: ['read', 'write'],
-  },
-  { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
-  // FRO-24: quem não marcar estas duas segue a permissão geral da Frota; marcar restringe só a tela.
-  { id: 'frota_fretes', label: 'Frota: fretes', actions: ['read', 'write', 'delete'] },
-  { id: 'frota_bomba', label: 'Frota: bomba interna', actions: ['read', 'write', 'delete'] },
-  { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
   // ADM-11: a Administração se divide como o servidor já divide (fn_pode_modulo).
   {
     id: 'admin_users',
@@ -76,6 +39,43 @@ const MODULES = [
   },
   { id: 'admin_billing', label: 'Administração: assinatura e faturas', actions: ['read', 'write'] },
   { id: 'admin_audit', label: 'Administração: auditoria', actions: ['read'] },
+  { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
+  { id: 'bovinocultura', label: 'Rebanho & Lotes', actions: ['read', 'write', 'delete'] },
+  // só aparece para quem contratou; o cadastro dos animais segue a permissão do Rebanho
+  { id: 'haras', label: 'Haras', actions: ['read', 'write'] },
+  { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
+  // FRO-24: quem não marcar estas duas segue a permissão geral da Frota; marcar restringe só a tela.
+  { id: 'frota_fretes', label: 'Frota: fretes', actions: ['read', 'write', 'delete'] },
+  { id: 'frota_bomba', label: 'Frota: bomba interna', actions: ['read', 'write', 'delete'] },
+  {
+    id: 'logistica',
+    label: 'Estoque & Armazéns',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  // EST-25: quem só requisita materiais (celular do campo). O servidor pede a ação `create`.
+  {
+    id: 'logistica_requisicao',
+    label: 'Estoque: só requisitar materiais',
+    actions: ['read', 'write'],
+  },
+  {
+    id: 'compras',
+    label: 'Suprimentos & Compras',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  {
+    id: 'comercial',
+    label: 'Comercial & Contratos',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
+  // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
+  { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
+  {
+    id: 'financeiro_estorno',
+    label: 'Financeiro: estornar e ajustar saldo',
+    actions: ['read', 'write'],
+  },
 ];
 
 const ADMIN_IDS = MODULES.filter((m) => m.id.startsWith('admin_')).map((m) => m.id);

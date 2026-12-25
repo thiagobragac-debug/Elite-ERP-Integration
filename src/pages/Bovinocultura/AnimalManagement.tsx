@@ -73,6 +73,10 @@ import {
   Calendar,
   Upload,
   Skull,
+  ArrowRightLeft,
+  Flag,
+  FlagOff,
+  Scissors,
   ShieldCheck,
   ShieldAlert,
 } from 'lucide-react';
@@ -106,6 +110,7 @@ import { CastracaoDescarteModal, type AcaoCurral } from './components/CastracaoD
 import { QuarentenaModal, type AcaoQuarentena } from './components/QuarentenaModal';
 import { esquecer } from '../../lib/umaVezPorDia';
 import { supabase } from '../../lib/supabase';
+import { BarraDeSelecao } from '../../components/DataTable/BarraDeSelecao';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { Paginacao } from '../../components/DataTable/Paginacao';
 import { SeloDoLimite } from './components/SeloDoLimite';
@@ -2076,112 +2081,76 @@ export const AnimalManagement: React.FC = () => {
         )}
       </div>
 
-      {podeEscrever && selectedAnimalIds.length > 0 && (
-        <div className="barra-selecao" data-testid="barra-selecao">
-          <div className="barra-selecao-grupo">
-            <span>
-              {allFilterSelected
-                ? `Todos os ${selectedAnimalIds.length.toLocaleString('pt-BR')} animais do filtro estão selecionados.`
-                : concordar(
-                    `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`
-                  )}
-            </span>
-            {!allFilterSelected && (
-              <button
-                type="button"
-                className="barra-selecao-link"
-                disabled={selectingAll}
-                onClick={selecionarTodosDoFiltro}
-              >
-                {totalPaginas > 1 || filteredAnimals.length >= pageSize
+      {podeEscrever && (
+        <BarraDeSelecao
+          total={selectedAnimalIds.length}
+          nome={
+            allFilterSelected
+              ? ['Animal selecionado (todo o filtro)', 'Animais selecionados (todo o filtro)']
+              : ['Animal selecionado', 'Animais selecionados']
+          }
+          todos={
+            !allFilterSelected && {
+              rotulo:
+                totalPaginas > 1 || filteredAnimals.length >= pageSize
                   ? 'Selecionar todos do filtro'
-                  : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`}
-              </button>
-            )}
-            <button type="button" className="barra-selecao-link" onClick={limparSelecao}>
-              Limpar seleção
-            </button>
-          </div>
-          <div className="barra-selecao-grupo">
-            {podeSeparar &&
-              (['criacao', 'lida'] as const)
-                .filter((u) => u !== usoAberto)
-                .map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    className="glass-btn secondary"
-                    disabled={separando}
-                    onClick={() => passarPara(u)}
-                  >
-                    Passar para {NOME_DO_USO[u]}
-                  </button>
-                ))}
-            <button type="button" className="primary-btn" onClick={abrirManejoEmMassa}>
-              <Activity size={14} /> Manejo em Massa (
-              {selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-            <button
-              type="button"
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) })
-              }
-            >
-              Castrar ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-            {selecaoEmDescarte < selectedAnimalIds.length && (
-              <button
-                type="button"
-                className="glass-btn secondary"
-                onClick={() =>
-                  setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) })
-                }
-              >
-                Marcar descarte
-              </button>
-            )}
-            {selecaoEmDescarte > 0 && (
-              <button
-                type="button"
-                className="glass-btn secondary"
-                onClick={() =>
-                  setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) })
-                }
-              >
-                Desmarcar descarte
-              </button>
-            )}
-            {podeQuarentena && selecaoAtivos.length > 0 && (
-              <button
-                type="button"
-                className="glass-btn secondary"
-                onClick={() => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos })}
-              >
-                <ShieldAlert size={14} /> Colocar em quarentena (
-                {selecaoAtivos.length.toLocaleString('pt-BR')})
-              </button>
-            )}
-            {podeQuarentena && selecaoQuarentena.length > 0 && (
-              <button
-                type="button"
-                className="glass-btn secondary"
-                onClick={() => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena })}
-              >
-                <ShieldCheck size={14} /> Liberar da quarentena (
-                {selecaoQuarentena.length.toLocaleString('pt-BR')})
-              </button>
-            )}
-            <button
-              type="button"
-              className="glass-btn secondary"
-              onClick={() => abrirBaixa(Object.values(selectedMap))}
-            >
-              <Skull size={14} /> Registrar baixa (
-              {selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          </div>
-        </div>
+                  : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`,
+              aoClicar: selecionarTodosDoFiltro,
+              desabilitado: selectingAll,
+            }
+          }
+          aoCancelar={limparSelecao}
+          principal={{
+            rotulo: 'Manejo em massa',
+            icone: <Activity size={18} />,
+            aoClicar: abrirManejoEmMassa,
+          }}
+          outras={[
+            ...(podeSeparar ? (['criacao', 'lida'] as const) : [])
+              .filter((u) => u !== usoAberto)
+              .map((u) => ({
+                rotulo: `Passar para ${NOME_DO_USO[u]}`,
+                icone: <ArrowRightLeft size={16} />,
+                aoClicar: () => passarPara(u),
+                desabilitado: separando,
+              })),
+            {
+              rotulo: 'Castrar',
+              icone: <Scissors size={16} />,
+              aoClicar: () =>
+                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) }),
+            },
+            selecaoEmDescarte < selectedAnimalIds.length && {
+              rotulo: 'Marcar descarte',
+              icone: <Flag size={16} />,
+              aoClicar: () =>
+                setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) }),
+            },
+            selecaoEmDescarte > 0 && {
+              rotulo: 'Desmarcar descarte',
+              icone: <FlagOff size={16} />,
+              aoClicar: () =>
+                setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) }),
+            },
+            podeQuarentena &&
+              selecaoAtivos.length > 0 && {
+                rotulo: `Colocar em quarentena (${selecaoAtivos.length.toLocaleString('pt-BR')})`,
+                icone: <ShieldAlert size={16} />,
+                aoClicar: () => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos }),
+              },
+            podeQuarentena &&
+              selecaoQuarentena.length > 0 && {
+                rotulo: `Liberar da quarentena (${selecaoQuarentena.length.toLocaleString('pt-BR')})`,
+                icone: <ShieldCheck size={16} />,
+                aoClicar: () => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena }),
+              },
+            {
+              rotulo: 'Registrar baixa',
+              icone: <Skull size={16} />,
+              aoClicar: () => abrirBaixa(Object.values(selectedMap)),
+            },
+          ]}
+        />
       )}
 
       <AnimalForm

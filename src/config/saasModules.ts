@@ -68,6 +68,17 @@ export const SAAS_MODULES: SaasModule[] = [
     ],
   },
   {
+    id: 'Estoque',
+    label: 'Estoque',
+    submodules: [
+      { id: 'Estoque:Intelligence Hub', label: 'Painel' },
+      { id: 'Estoque:Insumos e Serviços', label: 'Insumos e Serviços' },
+      { id: 'Estoque:Depósitos', label: 'Depósitos' },
+      { id: 'Estoque:Movimentações', label: 'Movimentações' },
+      { id: 'Estoque:Inventário', label: 'Inventário' },
+    ],
+  },
+  {
     id: 'Compra & Cotação',
     label: 'Compra & Cotação',
     submodules: [
@@ -88,17 +99,6 @@ export const SAAS_MODULES: SaasModule[] = [
       { id: 'Venda & CRM:Pedidos de Venda', label: 'Pedidos de Venda' },
       { id: 'Venda & CRM:Contratos & Hedge', label: 'Contratos & Hedge' },
       { id: 'Venda & CRM:Notas Fiscais de Saída', label: 'Notas Fiscais de Saída' },
-    ],
-  },
-  {
-    id: 'Estoque',
-    label: 'Estoque',
-    submodules: [
-      { id: 'Estoque:Intelligence Hub', label: 'Painel' },
-      { id: 'Estoque:Insumos e Serviços', label: 'Insumos e Serviços' },
-      { id: 'Estoque:Depósitos', label: 'Depósitos' },
-      { id: 'Estoque:Movimentações', label: 'Movimentações' },
-      { id: 'Estoque:Inventário', label: 'Inventário' },
     ],
   },
   {
