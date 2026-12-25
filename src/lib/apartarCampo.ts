@@ -27,15 +27,13 @@ interface MudancaDeLote {
 
 /** Animais de vários lotes vão em mais de um envio: parte foi, e o servidor recusou o resto. */
 export class MudancaParcial extends Error {
-  constructor(
-    readonly movidos: string[],
-    total: number,
-    lote: string,
-    motivo: string
-  ) {
+  readonly movidos: string[];
+
+  constructor(movidos: string[], total: number, lote: string, motivo: string) {
     super(
       `${movidos.length} de ${total} animais foram para ${lote}. Os outros continuam onde estavam: ${motivo}`
     );
+    this.movidos = movidos;
   }
 }
 
