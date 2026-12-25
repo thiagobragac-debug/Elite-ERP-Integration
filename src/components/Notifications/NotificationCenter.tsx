@@ -19,6 +19,7 @@ import { AvisosNoAparelho } from './AvisosNoAparelho';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useTenant } from '../../contexts/TenantContext';
 import { planoInclui } from '../../utils/menuAcesso';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -48,9 +49,11 @@ export const NotificationCenter: React.FC = () => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
 
+  // As notificações não são o conteúdo da tela: esperam a página terminar e ficam em cache por 2 min.
+  const ready = useDepoisDaTela();
   const { data: salvas = [] } = useQuery({
     queryKey: ['notificacoes_usuario', userProfile?.id],
-    enabled: !!userProfile?.id,
+    enabled: !!userProfile?.id && ready,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from('notificacoes_usuario')
@@ -86,15 +89,6 @@ export const NotificationCenter: React.FC = () => {
     setRecuo(Math.min(0, direita - Math.min(380, window.innerWidth - 16) - 8));
     setOpen((v) => !v);
   };
-
-  // As notificações não são o conteúdo da tela: esperam a página carregar a sua
-  // própria consulta (2s) e ficam em cache por 2 min, em vez de disparar 3 queries
-  // em TODA montagem do cabeçalho competindo com a tela.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setReady(true), 2000);
-    return () => clearTimeout(t);
-  }, []);
 
   const validTenant = !!activeTenantId && isValidUUID(activeTenantId);
   const { data: fetched, isLoading } = useQuery({

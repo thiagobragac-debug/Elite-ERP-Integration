@@ -20,7 +20,7 @@ import { AvisoDeLeitura } from '../Feedback/AvisoDeLeitura';
 import { ConvitesPendentes } from './ConvitesPendentes';
 import './Layout.css';
 import '../../styles/mobile.css';
-import { useLiveSync } from '../../contexts/useLiveSync';
+import { segurarAvisos, soltarQuandoATelaTerminar } from '../../lib/depoisDaTela';
 import { useMediaQuery, MOBILE_SHELL_QUERY } from '../../hooks/useMediaQuery';
 
 const estiloAviso: React.CSSProperties = {
@@ -35,7 +35,9 @@ const estiloAviso: React.CSSProperties = {
 };
 
 export const Layout: React.FC = () => {
-  useLiveSync();
+  // avisos e contadores da moldura só consultam o banco depois do conteúdo da tela
+  useState(segurarAvisos);
+  useEffect(() => soltarQuandoATelaTerminar(), []);
   usePageLoadTracking(); // Track page load performance for all routes
   const location = useLocation();
   const navigate = useNavigate();

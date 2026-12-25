@@ -75,7 +75,7 @@ describe('indicadores do painel', () => {
         const v = montarKpi(
           def,
           { d: vazio, gmdMeta: null },
-          { falhou: new Set([fonte]), carregandoFonte: nenhuma, dreFalhou: false }
+          { falhou: new Set([fonte]), carregandoFonte: nenhuma }
         );
         expect(v?.value, def.id).toBe('---');
         expect(v?.subtitle, def.id).toBe('Não foi possível carregar');
@@ -83,7 +83,7 @@ describe('indicadores do painel', () => {
           montarKpi(
             def,
             { d: vazio, gmdMeta: null },
-            { falhou: nenhuma, carregandoFonte: new Set([fonte]), dreFalhou: false }
+            { falhou: nenhuma, carregandoFonte: new Set([fonte]) }
           )
         ).toBeNull();
       }
@@ -101,9 +101,8 @@ describe('indicadores do painel', () => {
       resultadoMes: null,
     } as unknown as HomeData;
     const estado = {
-      falhou: new Set<FonteHome>(),
+      falhou: new Set<FonteHome>(['dre']),
       carregandoFonte: new Set<FonteHome>(),
-      dreFalhou: true,
     };
     const v = (id: string) => montarKpi(kpi(id)!, { d, gmdMeta: null }, estado);
     expect(v('caixa')?.subtitle).toMatch(/pagar.*300.*receber.*900/);

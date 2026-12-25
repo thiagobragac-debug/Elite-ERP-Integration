@@ -22,6 +22,8 @@ const CepeaContext = createContext<CepeaContextType>({ live: null, loading: true
 export const useCepea = () => useContext(CepeaContext);
 
 const INDICATOR = 'boi_gordo_cepea';
+/** A cotação muda uma vez por dia: basta reler ao voltar para o sistema depois deste tempo. */
+export const RELER_COTACAO_MS = 30 * 60 * 1000;
 
 export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [live, setLive] = useState<CepeaLiveData | null>(null);
@@ -67,28 +69,25 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     // adiado p/ microtask: evita setState síncrono no effect
+    let lidaEm = Date.now();
     queueMicrotask(() => {
       fetchLatestQuote();
     });
 
-    // 2. Subscribe to realtime updates for market_quotes
-    const channel = supabase
-      .channel('market-quotes-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'market_quotes',
-          filter: `indicator=eq.${INDICATOR}`,
-        },
-        // relê a mais recente: o evento pode ser de uma carga de dias antigos
-        () => fetchLatestQuote()
-      )
-      .subscribe();
+    // Sem atualização ao vivo de propósito: ela faz o banco se consultar várias vezes por segundo
+    // enquanto houver uma tela aberta (era o maior gasto do banco em dezembro de 2026).
+    const reler = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lidaEm >= RELER_COTACAO_MS) {
+        lidaEm = Date.now();
+        fetchLatestQuote();
+      }
+    };
+    document.addEventListener('visibilitychange', reler);
+    const relogio = setInterval(reler, RELER_COTACAO_MS);
 
     return () => {
-      supabase.removeChannel(channel);
+      document.removeEventListener('visibilitychange', reler);
+      clearInterval(relogio);
     };
   }, [isAuthenticated]);
 

@@ -37,24 +37,6 @@ export const ExecutiveDashboard: React.FC = () => {
   const { can } = usePermissions();
   const { tenant, userProfile, refreshProfile } = useTenant();
   const { activeFarm, isGlobalMode, canCreate } = useFarmFilter();
-  const {
-    data: d,
-    falhou,
-    carregandoFonte,
-    dreFalhou,
-    comErro,
-    atualizadoEm,
-    atualizando,
-    recarregar,
-    podeFinanceiro,
-    podeEstoque,
-    podePecuaria,
-    escopoVazio,
-  } = useExecutiveData();
-
-  const [isTVMode, setIsTVMode] = usePersistentState('ExecutiveDashboard_isTVMode', false);
-  const [metrica, setMetrica] = useState<MetricaGrafico>('gmd');
-
   // ── Preferência de indicadores: a da pessoa → o padrão da empresa → o do sistema
   const userId = (userProfile as { id?: string } | null)?.id ?? null;
   const idsEscolhidos = useMemo(() => {
@@ -62,18 +44,7 @@ export const ExecutiveDashboard: React.FC = () => {
     return salvos.find((l): l is string[] => Array.isArray(l) && l.length > 0) ?? KPI_PADRAO;
   }, [userProfile, tenant]);
 
-  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A das Configurações vale primeiro; senão, a dos
-  // lotes; sem nenhuma, a tela pede para definir (antes supunha 0,80 kg/dia para qualquer fazenda).
-  const gmdMeta = useMemo(() => {
-    const alvos = tenant?.settings?.metric_targets as
-      | Record<string, { mode?: string; manualValue?: number }>
-      | undefined;
-    const cfg = alvos?.gmd;
-    return cfg?.mode === 'manual' && Number(cfg.manualValue) > 0
-      ? Number(cfg.manualValue)
-      : d.gmdMetaLotes;
-  }, [tenant, d.gmdMetaLotes]);
-
+  const podeFinanceiro = can('financeiro', 'read');
   // Indicadores liberados para este usuário/plano
   const visiveis = useMemo(() => {
     const modulosDoPlano = (tenant?.plan_details?.modules || []) as string[];
@@ -91,12 +62,42 @@ export const ExecutiveDashboard: React.FC = () => {
   }, [tenant, podeFinanceiro, can]);
 
   const emUso = quatroIndicadores(idsEscolhidos, visiveis);
+
+  // só os dados dos indicadores que estão na tela são consultados
+  const {
+    data: d,
+    falhou,
+    carregandoFonte,
+    comErro,
+    atualizadoEm,
+    atualizando,
+    recarregar,
+    podeEstoque,
+    podePecuaria,
+    escopoVazio,
+  } = useExecutiveData(new Set(emUso.flatMap((k) => k.fontes)));
+
+  const [isTVMode, setIsTVMode] = usePersistentState('ExecutiveDashboard_isTVMode', false);
+  const [metrica, setMetrica] = useState<MetricaGrafico>('gmd');
+
+  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A das Configurações vale primeiro; senão, a dos
+  // lotes; sem nenhuma, a tela pede para definir (antes supunha 0,80 kg/dia para qualquer fazenda).
+  const gmdMeta = useMemo(() => {
+    const alvos = tenant?.settings?.metric_targets as
+      | Record<string, { mode?: string; manualValue?: number }>
+      | undefined;
+    const cfg = alvos?.gmd;
+    return cfg?.mode === 'manual' && Number(cfg.manualValue) > 0
+      ? Number(cfg.manualValue)
+      : d.gmdMetaLotes;
+  }, [tenant, d.gmdMetaLotes]);
+
   const kpis = emUso.map((def) => ({
     def,
     view: montarKpi(
       def,
       { d, gmdMeta, metaFalhou: falhou.has('metaGmd') },
-      { falhou, carregandoFonte, dreFalhou }
+      { falhou, carregandoFonte }
     ),
   }));
 
@@ -196,7 +197,7 @@ export const ExecutiveDashboard: React.FC = () => {
       )}
       {comErro && !atualizando && (
         <div className="erro-faixa" role="alert">
-          {falhou.size > 0 || dreFalhou
+          {falhou.size > 0
             ? 'Alguns números não carregaram. Use “Atualizar” para tentar de novo.'
             : 'A última atualização falhou. Os números na tela são os últimos que carregaram.'}
         </div>

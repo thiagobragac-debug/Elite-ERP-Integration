@@ -462,34 +462,6 @@ export const useSaaSAdminState = () => {
     }
   };
 
-  // ✅ Realtime via Supabase Channels para atualizações instantâneas
-  useEffect(() => {
-    const tenantsChannel = supabase
-      .channel('saas-realtime-tenants')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tenants' }, (payload) => {
-        console.log('Realtime update: tenants change detected', payload);
-        fetchTenants();
-      })
-      .subscribe();
-
-    const invoicesChannel = supabase
-      .channel('saas-realtime-invoices')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'saas_invoices' },
-        (payload) => {
-          console.log('Realtime update: invoices change detected', payload);
-          fetchInvoices();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(tenantsChannel);
-      supabase.removeChannel(invoicesChannel);
-    };
-  }, []);
-
   useEffect(() => {
     queueMicrotask(() => {
       fetchTenants();

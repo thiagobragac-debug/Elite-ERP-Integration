@@ -26,6 +26,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
 import { useTenantFarm, useTenantProfile, useTenantCore } from '../../contexts/TenantContext';
 import { supabase } from '../../lib/supabase';
+import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useSidebarAlerts } from '../../hooks/useSidebarAlerts';
 import { useFrotaAlerts } from '../../hooks/useFrotaAlerts';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -372,8 +373,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     const { userProfile } = useTenantProfile();
     const [pendingApprovals, setPendingApprovals] = useState(0);
 
+    const depoisDaTela = useDepoisDaTela();
     const { alerts } = useSidebarAlerts();
-    const { preventivasVencidas } = useFrotaAlerts(planoInclui(tenant, 'Frota'));
+    const { preventivasVencidas } = useFrotaAlerts(planoInclui(tenant, 'Frota') && depoisDaTela);
     const alertPrefs = useMemo<AlertPrefs>(() => {
       // Configurações › Sistema grava para a empresa toda; o do perfil é de antes
       const raw = (tenant?.settings?.sidebar_alerts ?? userProfile?.settings?.sidebar_alerts) as
@@ -386,7 +388,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     }, [tenant?.settings, userProfile?.settings]);
 
     useEffect(() => {
-      if (!activeTenantId) {
+      if (!activeTenantId || !depoisDaTela) {
         return;
       }
       const fetchPending = async () => {
@@ -399,25 +401,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         setPendingApprovals(count || 0);
       };
       fetchPending();
-
-      const subscription = supabase
-        .channel('approval-queue-sidebar')
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'approval_queue',
-            filter: `tenant_id=eq.${activeTenantId}`,
-          },
-          fetchPending
-        )
-        .subscribe();
-
-      return () => {
-        subscription.unsubscribe();
-      };
-    }, [activeTenantId]);
+    }, [activeTenantId, depoisDaTela]);
 
     // Helper para checar permissão (agora utiliza a Matriz de CRUD)
     const { can } = usePermissions();

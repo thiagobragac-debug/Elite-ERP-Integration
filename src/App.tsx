@@ -42,6 +42,7 @@ import { CommandPalette } from './components/Navigation/CommandPalette';
 
 // Hooks & Utils
 import { useSuperAdmin } from './hooks/useSuperAdmin';
+import { useAdiantarEntrada } from './hooks/useAdiantarEntrada';
 import { initPwaUpdate } from './lib/pwaUpdate';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
@@ -148,7 +149,8 @@ function RootIndex() {
 // ── AppContent ────────────────────────────────────────────────────────────────
 
 function AppContent() {
-  const { loading, isAuthenticated } = useAuth();
+  const { loading, isAuthenticated, user } = useAuth();
+  useAdiantarEntrada(user?.id);
   // o sistema só é guardado no aparelho (uso sem internet) de quem entra, não de quem visita o site
   React.useEffect(() => {
     if (isAuthenticated) {

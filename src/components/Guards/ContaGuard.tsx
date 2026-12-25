@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { useSecurityEnforcer } from '../../hooks/useSecurityEnforcer';
 import { useExigenciaMfa } from '../../hooks/useExigenciaMfa';
+import { useVariasOrganizacoes } from '../../hooks/useVariasOrganizacoes';
 import { semRede } from '../../lib/contaOffline';
 
 // Fica dentro do MFAGuard, em volta do app do cliente. Faz duas coisas:
@@ -157,32 +158,13 @@ export const ContaGuard: React.FC<{ children: React.ReactNode }> = ({ children }
   const { userProfile } = useTenant();
   const location = useLocation();
   const { segundosParaSair, continuarSessao } = useSecurityEnforcer();
-  // O resultado fica preso ao usuário que o gerou: ao trocar de conta sem recarregar, não vale o do anterior.
-  const [leitura, setLeitura] = useState<{ uid: string; varias: boolean } | null>(null);
-  const varias = leitura && leitura.uid === user?.id ? leitura.varias : null;
+  // a resposta é guardada por pessoa: ao trocar de conta sem recarregar, não vale a do anterior
+  const lidas = useVariasOrganizacoes(user?.id);
 
   const papel = String(userProfile?.role ?? '').toUpperCase();
   const eDonoSaas = papel === 'SAAS_ADMIN';
-
-  useEffect(() => {
-    if (!user || !userProfile) {
-      return;
-    }
-    if (eDonoSaas) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- dono do SaaS não escolhe organização
-      setLeitura({ uid: user.id, varias: false });
-      return;
-    }
-    let vivo = true;
-    void supabase.rpc('minhas_organizacoes').then(({ data }) => {
-      if (vivo) {
-        setLeitura({ uid: user.id, varias: Array.isArray(data) && data.length > 1 });
-      }
-    });
-    return () => {
-      vivo = false;
-    };
-  }, [user, userProfile, eDonoSaas]);
+  // dono do SaaS não escolhe organização
+  const varias = eDonoSaas ? false : lidas;
 
   // sem rede não há como perguntar quantas organizações a pessoa tem: segue na que já estava
   if (varias === null && user && userProfile && !eDonoSaas && !semRede()) {

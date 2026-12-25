@@ -9,6 +9,8 @@
     <meta name="description" content="Sistema para fazenda de gado de corte: pesagem e GMD, sanidade com carência, lotes e pastos, estoque, máquinas, financeiro e custo por arroba. Funciona no curral sem sinal. Teste 14 dias grátis." />
     <meta name="author" content="Tauze Intelligence" />
     
+    <!-- abre a conexão com o banco junto com a página, em vez de só na primeira consulta -->
+    <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
     <!-- fontes usadas na primeira tela -->
     <link rel="preload" href="/fontes/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fontes/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />

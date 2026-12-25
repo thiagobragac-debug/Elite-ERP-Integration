@@ -1,6 +1,6 @@
 import { descreverPrecoPraca, type PrecoPraca } from '../../../lib/precoPraca';
 import { useMemo } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useTenant } from '../../../contexts/TenantContext';
@@ -41,6 +41,7 @@ import {
 import { capacidadeEfetiva } from '../../../utils/pastagem';
 import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { lerPainelAgregado, type PainelAgregado } from './painelAgregado';
+import { filaDoPainel } from '../../../lib/filaDeConsultas';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -86,6 +87,7 @@ export type FonteHome =
   | 'prenhez'
   | 'pesagens'
   | 'financeiro'
+  | 'dre'
   | 'estoque'
   | 'diesel'
   | 'mortalidade'
@@ -200,9 +202,30 @@ const INTERVALO_ATUALIZACAO = 15 * 60_000;
 const economiaDeDados = () =>
   (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
+/** useQuery que passa pela fila do painel. Enquanto espera a vez, a consulta conta como carregando. */
+function useConsulta<T>(
+  prioridade: number,
+  opcoes: Omit<UseQueryOptions<T>, 'queryFn'> & { queryFn: () => Promise<T> }
+) {
+  return useQuery<T>({
+    ...opcoes,
+    queryFn: () => filaDoPainel(prioridade, opcoes.queryFn),
+  });
+}
+
+/** Ordem de chegada: indicadores do topo, "Hoje na fazenda", gráfico e próximos passos, atividades. */
+const TOPO = 0;
+const DIA = 1;
+const GRAFICO = 2;
+const FIM = 3;
+
 // ── Hook principal ───────────────────────────────────────────────────────────
 
-export function useExecutiveData() {
+/**
+ * `noTopo`: as fontes dos indicadores que a pessoa vê. O que só serve a um indicador fora da tela não é
+ * consultado; escolhido em "Personalizar", ele passa a carregar.
+ */
+export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
   const queryClient = useQueryClient();
   const sc = useHomeScope();
   const { can } = usePermissions();
@@ -212,6 +235,8 @@ export function useExecutiveData() {
   const podePecuaria = can('bovinocultura', 'read');
   const { tenantId, escopos, chaveEscopo, pronto, applyFarmFilter, applyTenantFilter } = sc;
   const hoje = getTodayStr();
+  const vez = (fonte: FonteHome, senao: number) => (noTopo.has(fonte) ? TOPO : senao);
+  const usaPreco = noTopo.has('custeio') || noTopo.has('valorRebanho');
 
   const base = {
     enabled: pronto && !!tenantId,
@@ -235,7 +260,7 @@ export function useExecutiveData() {
   };
 
   // Rebanho / carência
-  const resumo = useQuery({
+  const resumo = useConsulta(vez('resumo', DIA), {
     ...basePecuaria,
     queryKey: key('resumo'),
     queryFn: async (): Promise<Resumo | null> => {
@@ -258,7 +283,7 @@ export function useExecutiveData() {
   });
 
   // GMD do rebanho (mesma RPC do painel de Bovinocultura) + data da última pesagem
-  const gmd = useQuery({
+  const gmd = useConsulta(vez('gmd', GRAFICO), {
     ...basePecuaria,
     queryKey: key('gmd'),
     queryFn: async () => {
@@ -280,8 +305,9 @@ export function useExecutiveData() {
     },
   });
 
-  const lotacao = useQuery({
+  const lotacao = useConsulta(TOPO, {
     ...basePecuaria,
+    enabled: basePecuaria.enabled && noTopo.has('lotacao'),
     queryKey: key('lotacao'),
     queryFn: async (): Promise<Lotacao | null> => {
       const partes = await porEscopo((f) => buscarLotacao(tenantId!, f ?? undefined));
@@ -311,8 +337,9 @@ export function useExecutiveData() {
     },
   });
 
-  const prenhez = useQuery({
+  const prenhez = useConsulta(TOPO, {
     ...basePecuaria,
+    enabled: basePecuaria.enabled && noTopo.has('prenhez'),
     staleTime: 5 * 60_000,
     queryKey: key('prenhez'),
     queryFn: async () => {
@@ -328,7 +355,7 @@ export function useExecutiveData() {
 
   // PNL-05: série, lotes, rebanho por categoria e escore já somados no servidor, numa chamada.
   // null = a função ainda não existe neste banco: as consultas abaixo leem as linhas e somam aqui.
-  const agregado = useQuery({
+  const agregado = useConsulta(usaPreco || noTopo.has('ecc') ? TOPO : GRAFICO, {
     ...basePecuaria,
     enabled: basePecuaria.enabled && escopos.length > 0,
     staleTime: 5 * 60_000,
@@ -341,7 +368,7 @@ export function useExecutiveData() {
   });
   const somarAqui = basePecuaria.enabled && agregado.isSuccess && agregado.data === null;
 
-  const parametros = useQuery({
+  const parametros = useConsulta(usaPreco ? TOPO : GRAFICO, {
     ...basePecuaria,
     staleTime: 10 * 60_000,
     queryKey: key('parametros'),
@@ -350,7 +377,7 @@ export function useExecutiveData() {
   const rendimentoPct = parametros.data?.rendimentoCarcacaPct ?? RENDIMENTO_CARCACA_PADRAO;
 
   // Pesagens: série semanal real + o que se sabe de cada lote
-  const pesagens = useQuery({
+  const pesagens = useConsulta(GRAFICO, {
     ...basePecuaria,
     enabled: somarAqui,
     staleTime: 5 * 60_000,
@@ -417,12 +444,11 @@ export function useExecutiveData() {
   });
 
   // Financeiro (somente com leitura de Financeiro)
-  const financeiro = useQuery({
+  const financeiro = useConsulta(vez('financeiro', DIA), {
     ...base,
     enabled: base.enabled && podeFinanceiro,
     queryKey: key('financeiro', hoje),
     queryFn: async () => {
-      const mesIni = `${hoje.slice(0, 8)}01`;
       const em7 = isoDeDiaNum(diaNum(hoje) + 7);
       const desde30 = isoDeDiaNum(diaNum(hoje) - 30);
       const abertos = ['PENDENTE', 'ABERTO', 'PARCIAL', 'pendente', 'aberto', 'parcial'];
@@ -432,7 +458,7 @@ export function useExecutiveData() {
           ? q
           : q.or(`fazenda_id.is.null,fazenda_id.in.(${idsFazendas.join(',')})`);
 
-      const [contas, movs, dreMes, pagAb, recAb] = await Promise.all([
+      const [contas, movs, pagAb, recAb] = await Promise.all([
         // só contas ativas; conta sem fazenda é da empresa e vale em qualquer escopo
         contasDoEscopo(
           applyTenantFilter(supabase.from('contas_bancarias').select('id, saldo_atual')).eq(
@@ -449,12 +475,6 @@ export function useExecutiveData() {
               .order('id')
           )
         ).then(exigir),
-        // Resultado do mês: a mesma conta de Financeiro > Resultado (DRE), uma chamada por fazenda do escopo
-        Promise.all(
-          escopos.map((f) =>
-            supabase.rpc('financeiro_dre', { p_inicio: mesIni, p_fim: hoje, p_fazenda: f })
-          )
-        ),
         lerTudo<any>(
           applyFarmFilter(
             supabase
@@ -480,14 +500,6 @@ export function useExecutiveData() {
       const contasAtivas = (contas.data as any[]) || [];
       const idsContas = new Set(contasAtivas.map((c) => c.id));
       const saldo = contasAtivas.reduce((s, c) => soma(s, c.saldo_atual), 0);
-      // se a conta falhar, o card fica sem dado; o saldo e os títulos continuam aparecendo
-      const dre = dreMes.some((r) => r.error)
-        ? null
-        : montarDre(
-            dreMes.flatMap((r) => (r.data || []) as unknown as LinhaServidorDre[]),
-            mesIni,
-            hoje
-          );
       // em aberto, valor_total já é o saldo: a baixa parcial o reduz no banco
       const saldoAberto = (t: any) => Number(t.valor_total || 0);
       const agrega = (lista: any[]) => ({
@@ -497,8 +509,6 @@ export function useExecutiveData() {
       const pagar = pagAb.data as any[];
       const receber = recAb.data as any[];
       return {
-        // só o resultado do mês depende do DRE: se ele falhar, o cartão dele avisa e o resto continua
-        dreFalhou: dre === null,
         caixa: {
           saldo,
           spark: sparkSaldo(
@@ -506,12 +516,6 @@ export function useExecutiveData() {
             (movs.data as any[]).filter((m) => idsContas.has(m.conta_bancaria_id)),
             hoje
           ),
-        },
-        resultadoMes: dre && {
-          receita: dre.receitaLiquida,
-          despesas: Math.round((dre.receitaLiquida - dre.resultado) * 100) / 100,
-          resultado: dre.resultado,
-          margem: dre.margemPct,
         },
         titulos: {
           pagarVencidas: agrega(pagar.filter((t) => t.data_vencimento < hoje)),
@@ -523,8 +527,37 @@ export function useExecutiveData() {
     },
   });
 
+  // Resultado do mês: a mesma conta de Financeiro > Resultado (DRE), uma chamada por fazenda do escopo.
+  // À parte do caixa: se falhar, só o cartão dele avisa.
+  const resultadoMes = useConsulta(TOPO, {
+    ...base,
+    enabled: base.enabled && podeFinanceiro && noTopo.has('dre'),
+    queryKey: key('dre', hoje),
+    queryFn: async () => {
+      const mesIni = `${hoje.slice(0, 8)}01`;
+      const partes = await Promise.all(
+        escopos.map((f) =>
+          supabase
+            .rpc('financeiro_dre', { p_inicio: mesIni, p_fim: hoje, p_fazenda: f })
+            .then(exigir)
+        )
+      );
+      const dre = montarDre(
+        partes.flatMap((r) => (r.data || []) as unknown as LinhaServidorDre[]),
+        mesIni,
+        hoje
+      );
+      return {
+        receita: dre.receitaLiquida,
+        despesas: Math.round((dre.receitaLiquida - dre.resultado) * 100) / 100,
+        resultado: dre.resultado,
+        margem: dre.margemPct,
+      };
+    },
+  });
+
   // Estoque (valor em R$ só para quem lê Financeiro)
-  const estoque = useQuery({
+  const estoque = useConsulta(vez('estoque', DIA), {
     ...base,
     enabled: base.enabled && podeEstoque,
     queryKey: key('estoque', podeFinanceiro),
@@ -549,9 +582,9 @@ export function useExecutiveData() {
     },
   });
 
-  const diesel = useQuery({
+  const diesel = useConsulta(TOPO, {
     ...base,
-    enabled: base.enabled && can('frota', 'read'),
+    enabled: base.enabled && can('frota', 'read') && noTopo.has('diesel'),
     queryKey: key('diesel', hoje),
     queryFn: async () => {
       const desde = isoDeDiaNum(diaNum(hoje) - 30);
@@ -574,8 +607,9 @@ export function useExecutiveData() {
   });
 
   // Mortalidade 12 meses ÷ rebanho médio
-  const mortalidade = useQuery({
+  const mortalidade = useConsulta(TOPO, {
     ...basePecuaria,
+    enabled: basePecuaria.enabled && noTopo.has('mortalidade'),
     staleTime: 10 * 60_000,
     queryKey: key('mortalidade', hoje),
     queryFn: async () => {
@@ -617,10 +651,10 @@ export function useExecutiveData() {
   });
 
   // Cotação CEPEA (independe de fazenda)
-  const cotacao = useQuery({
+  const cotacao = useConsulta(TOPO, {
     queryKey: ['home', 'cotacao_arroba'],
     staleTime: 5 * 60_000,
-    enabled: !!tenantId,
+    enabled: !!tenantId && (usaPreco || noTopo.has('cotacao')),
     queryFn: async () => {
       const { data, error } = await supabase
         .from('vw_mercado_cotacoes')
@@ -646,10 +680,10 @@ export function useExecutiveData() {
   });
 
   // FRO-08: preço da @ na praça do cliente (base/ofertas); sem resposta, cai na CEPEA/SP.
-  const precoPraca = useQuery({
+  const precoPraca = useConsulta(TOPO, {
     queryKey: ['home', 'preco_praca', tenantId, sc.chaveEscopo],
     staleTime: 5 * 60_000,
-    enabled: !!tenantId && sc.pronto,
+    enabled: !!tenantId && sc.pronto && usaPreco,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('fn_preco_boi_praca', {
         p_tenant_id: tenantId,
@@ -660,12 +694,13 @@ export function useExecutiveData() {
   });
 
   const cotacaoValor = precoPraca.data?.valor ?? cotacao.data?.value ?? null;
-  const custeio = useQuery({
+  const custeio = useConsulta(TOPO, {
     ...base,
     // conta pesada: espera os parâmetros e o preço, para não rodar uma vez com valor provisório
     enabled:
       base.enabled &&
       podeFinanceiro &&
+      noTopo.has('custeio') &&
       !parametros.isLoading &&
       !precoPraca.isLoading &&
       !cotacao.isLoading,
@@ -690,7 +725,7 @@ export function useExecutiveData() {
   });
 
   // Rebanho por categoria: peso atual de cada animal (última pesagem; sem pesagem, o peso de entrada)
-  const gruposAqui = useQuery({
+  const gruposAqui = useConsulta(GRAFICO, {
     ...basePecuaria,
     enabled: somarAqui,
     staleTime: 10 * 60_000,
@@ -713,10 +748,10 @@ export function useExecutiveData() {
   const grupos = agregado.data?.rebanho ?? gruposAqui.data ?? null;
 
   // Sem a cotação do bezerro, ele entra pelo peso: o valor continua saindo
-  const bezerro = useQuery({
+  const bezerro = useConsulta(TOPO, {
     queryKey: ['home', 'cotacao_bezerro'],
     staleTime: 60 * 60_000,
-    enabled: base.enabled && podeFinanceiro,
+    enabled: base.enabled && podeFinanceiro && noTopo.has('valorRebanho'),
     queryFn: async () => {
       const { data } = exigir(
         await supabase
@@ -732,7 +767,7 @@ export function useExecutiveData() {
   });
 
   // Manejos sanitários (atrasados / hoje / próximos 7 dias)
-  const sanidade = useQuery({
+  const sanidade = useConsulta(DIA, {
     ...basePecuaria,
     queryKey: key('sanidade', hoje),
     queryFn: async () => {
@@ -761,7 +796,7 @@ export function useExecutiveData() {
   });
 
   // Feed real de atividades (pesagens, manejos sanitários e eventos reprodutivos)
-  const atividades = useQuery({
+  const atividades = useConsulta(FIM, {
     ...basePecuaria,
     queryKey: key('atividades'),
     queryFn: async (): Promise<Atividade[]> => {
@@ -844,7 +879,7 @@ export function useExecutiveData() {
   });
 
   // ECC (escala 1–5): último escore de cada animal que está no rebanho; "baixo" = abaixo de 3
-  const eccAqui = useQuery({
+  const eccAqui = useConsulta(GRAFICO, {
     ...basePecuaria,
     enabled: somarAqui,
     staleTime: 10 * 60_000,
@@ -876,7 +911,7 @@ export function useExecutiveData() {
   });
 
   // Meta de GMD: a que está no cadastro dos lotes com animais (REL-03)
-  const metaGmd = useQuery({
+  const metaGmd = useConsulta(vez('gmd', GRAFICO), {
     ...basePecuaria,
     staleTime: 10 * 60_000,
     queryKey: key('meta_gmd'),
@@ -909,11 +944,12 @@ export function useExecutiveData() {
   type Consulta = {
     isError: boolean;
     isLoading: boolean;
+    isEnabled: boolean;
     fetchStatus: 'fetching' | 'paused' | 'idle';
     data: unknown;
   };
   const semResposta = (c: Consulta) =>
-    c.data === undefined && (c.isError || c.fetchStatus === 'paused');
+    c.isEnabled && c.data === undefined && (c.isError || c.fetchStatus === 'paused');
   const fontes: Record<FonteHome, Consulta[]> = {
     resumo: [resumo],
     gmd: [gmd],
@@ -921,6 +957,7 @@ export function useExecutiveData() {
     prenhez: [prenhez],
     pesagens: [agregado, pesagens],
     financeiro: [financeiro],
+    dre: [resultadoMes],
     estoque: [estoque],
     diesel: [diesel],
     mortalidade: [mortalidade],
@@ -942,6 +979,7 @@ export function useExecutiveData() {
     parametros,
     pesagens,
     financeiro,
+    resultadoMes,
     estoque,
     diesel,
     mortalidade,
@@ -987,7 +1025,7 @@ export function useExecutiveData() {
     categorias: grupos ? rebanhoPorCategoria(grupos, rendimentoPct) : [],
     rendimentoPct,
     caixa: financeiro.data?.caixa ?? null,
-    resultadoMes: financeiro.data?.resultadoMes ?? null,
+    resultadoMes: resultadoMes.data ?? null,
     titulos: financeiro.data?.titulos ?? null,
     estoque: estoque.data ?? null,
     diesel: diesel.data ?? null,
@@ -1018,9 +1056,8 @@ export function useExecutiveData() {
     /** fontes que não carregaram: o cartão diz isso, nunca zero */
     falhou,
     carregandoFonte,
-    dreFalhou: !!financeiro.data?.dreFalhou,
     /** alguma leitura falhou, mesmo que ainda haja um número anterior na tela */
-    comErro: consultas.some((c) => c.isError || semResposta(c)) || !!financeiro.data?.dreFalhou,
+    comErro: consultas.some((c) => (c.isEnabled && c.isError) || semResposta(c)),
     atualizadoEm: Math.max(0, ...consultas.map((c) => c.dataUpdatedAt || 0)) || null,
     atualizando: consultas.some((c) => c.isFetching),
     // só as consultas ligadas: `refetch` em consulta desligada (sem permissão ou de reserva) a executaria

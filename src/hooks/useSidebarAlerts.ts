@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { hojeMaisDiasBrasilia } from '../utils/date';
+import { useDepoisDaTela } from '../lib/depoisDaTela';
 import { useFarmFilter } from './useFarmFilter';
 import { situacaoDoCertificado } from '../utils/certificadoPfx';
 import { lerTudo } from '../utils/supabasePaging';
@@ -22,6 +23,7 @@ interface UseSidebarAlertsReturn {
 
 export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
+  const depoisDaTela = useDepoisDaTela();
 
   const fetchAlerts = async (): Promise<SidebarAlertsData> => {
     if (!activeTenantId) {
@@ -144,7 +146,7 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
   const { data, isLoading, refetch } = useQuery<SidebarAlertsData>({
     queryKey: ['sidebar-alerts', activeTenantId, activeFarmId],
     queryFn: fetchAlerts,
-    enabled: !!activeTenantId,
+    enabled: !!activeTenantId && depoisDaTela,
     staleTime: 5 * 60 * 1000, // 5min — alinhado com padrão global do QueryProvider (evita 10x mais queries em sessões longas)
     refetchInterval: 5 * 60 * 1000, // Atualização em background a cada 5min
   });

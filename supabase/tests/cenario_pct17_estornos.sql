@@ -16,7 +16,7 @@ SELECT zz04_adm($q$INSERT INTO contas_bancarias (id, tenant_id, banco, descricao
 SELECT zz04_adm($q$INSERT INTO lotes (id, tenant_id, fazenda_id, nome, status) VALUES
   ('17000000-0000-0000-0000-0000000000a1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','c6fa2af6-8eaf-4c91-81e7-268e189b5d8b','ZZ17 Lote','ATIVO')$q$);
 SELECT zz04_adm($q$INSERT INTO romaneios (id, tenant_id, fazenda_id, codigo, comprador, destino, tipo_destino, status, data, animais_qtd, valor_estimado) VALUES
-  ('17000000-0000-0000-0000-0000000000d1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','c6fa2af6-8eaf-4c91-81e7-268e189b5d8b','ZZ17-R1','ZZ17 Cliente','Frigorífico ZZ17','VENDA','Em Trânsito', current_date - 2, 3, 30000)$q$);
+  ('17000000-0000-0000-0000-0000000000d1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','c6fa2af6-8eaf-4c91-81e7-268e189b5d8b','ZZ17-R1','ZZ17 Cliente','Frigorífico ZZ17','VENDA','Em Trânsito', public.fn_hoje() - 2, 3, 30000)$q$);
 SELECT zz04_adm($q$INSERT INTO animais (id, tenant_id, fazenda_id, brinco, lote_id, status, peso_atual, peso_inicial, valor_compra, romaneio_id) VALUES
   ('17000000-0000-0000-0000-000000000a01','95f3aceb-a6ea-4654-b2c4-95e219f048d3','c6fa2af6-8eaf-4c91-81e7-268e189b5d8b','ZZ17-A1','17000000-0000-0000-0000-0000000000a1','EM_TRANSITO',520,400,3000,'17000000-0000-0000-0000-0000000000d1'),
   ('17000000-0000-0000-0000-000000000a02','95f3aceb-a6ea-4654-b2c4-95e219f048d3','c6fa2af6-8eaf-4c91-81e7-268e189b5d8b','ZZ17-A2','17000000-0000-0000-0000-0000000000a1','EM_TRANSITO',520,400,3000,'17000000-0000-0000-0000-0000000000d1'),
@@ -53,12 +53,12 @@ SELECT zz04_espera('FIN-09: lote do título do romaneio não muda pelo navegador
 SELECT zz04_espera('FIN-09: título do romaneio não é cancelado pelo navegador',
   $q$UPDATE contas_receber SET status = 'CANCELADO' WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1'$q$, false, 'TITULO_DE_ORIGEM');
 SELECT zz04_espera('FIN-09: vencimento e centro de custo do título do romaneio continuam livres',
-  $q$UPDATE contas_receber SET data_vencimento = current_date + 45, centro_custo = 'bovinocultura' WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1'$q$, true);
+  $q$UPDATE contas_receber SET data_vencimento = public.fn_hoje() + 45, centro_custo = 'bovinocultura' WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1'$q$, true);
 SELECT zz04_espera_adm('FIN-09: o título do romaneio continua com R$ 30.000',
   $q$SELECT count(*) FROM contas_receber WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1' AND valor_total = 30000$q$, 1);
 SELECT zz04_espera('FIN-09: lançamento manual segue livre (insere, edita valor e exclui)',
   $q$WITH n AS (INSERT INTO contas_receber (tenant_id, cliente_id, descricao, valor_total, data_vencimento, status)
-       VALUES ('95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000c1','ZZ17 manual',100,current_date + 5,'PENDENTE') RETURNING id),
+       VALUES ('95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000c1','ZZ17 manual',100,public.fn_hoje() + 5,'PENDENTE') RETURNING id),
      u AS (UPDATE contas_receber SET valor_total = 150 WHERE id IN (SELECT id FROM n) RETURNING id)
      DELETE FROM contas_receber WHERE descricao = 'ZZ17 manual'$q$, true);
 SELECT zz04_espera_adm('FIN-09: retorno da baixa — o romaneio mostra EM_ABERTO com R$ 30.000',
@@ -67,7 +67,7 @@ SELECT zz04_espera_adm('FIN-09: retorno da baixa — o romaneio mostra EM_ABERTO
 -- ── FIN-04 + INT-11: título com baixa parcial impede o estorno; estornada a baixa, o estorno passa ──
 SELECT zz04_espera('INT-11: baixa parcial de R$ 10.000 no título do romaneio',
   $q$SELECT financeiro_baixar_parcial('RECEBER', (SELECT id FROM contas_receber WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1'),
-     '17000000-0000-0000-0000-0000000000b1', current_date, 10000, 0, 0)$q$, true);
+     '17000000-0000-0000-0000-0000000000b1', public.fn_hoje(), 10000, 0, 0)$q$, true);
 SELECT zz04_espera_adm('FIN-09: retorno da baixa — situação PARCIAL, pago 10.000, em aberto 20.000',
   $q$SELECT count(*) FROM vw_romaneio_recebimento WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1' AND situacao = 'PARCIAL' AND pago = 10000 AND em_aberto = 20000 AND total = 30000$q$, 1);
 SELECT zz04_espera('INT-11: título com recebimento parcial recusa o estorno',
@@ -109,10 +109,10 @@ SELECT zz04_espera_adm('INT-11: concluído de novo: 2 vendidos, 1 morto, 1 títu
        + 100 * (SELECT count(*) FROM contas_receber WHERE romaneio_id = '17000000-0000-0000-0000-0000000000d1')$q$, 112);
 -- período do rebanho fechado no mês da saída: o estorno apaga a linha do histórico e é barrado pelo gatilho
 SELECT zz04_adm($q$INSERT INTO periodos_rebanho (tenant_id, ano, mes, status, fechado_em)
-  VALUES ('95f3aceb-a6ea-4654-b2c4-95e219f048d3', extract(year FROM current_date)::int, extract(month FROM current_date)::int, 'FECHADO', now())$q$);
+  VALUES ('95f3aceb-a6ea-4654-b2c4-95e219f048d3', extract(year FROM public.fn_hoje())::int, extract(month FROM public.fn_hoje())::int, 'FECHADO', now())$q$);
 SELECT zz04_espera('INT-11: mês do rebanho fechado barra o estorno',
   $q$SELECT estornar_conclusao_romaneio('17000000-0000-0000-0000-0000000000d1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 mes fechado')$q$, false, 'REBANHO_PERIODO_FECHADO');
-SELECT zz04_adm($q$DELETE FROM periodos_rebanho WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3' AND ano = extract(year FROM current_date)::int AND mes = extract(month FROM current_date)::int$q$);
+SELECT zz04_adm($q$DELETE FROM periodos_rebanho WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3' AND ano = extract(year FROM public.fn_hoje())::int AND mes = extract(month FROM public.fn_hoje())::int$q$);
 SELECT zz04_espera('INT-11: estorna de novo',
   $q$SELECT estornar_conclusao_romaneio('17000000-0000-0000-0000-0000000000d1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','ZZ17 conferindo o morto')$q$, true);
 SELECT zz04_espera_adm('INT-11: o morto no caminhão também volta EM_TRANSITO (3 animais, todos no lote)',
@@ -158,14 +158,14 @@ END $fro$;
 
 -- ── FIN-06: o extrato casa com um movimento que já existe ──
 SELECT zz04_adm($q$INSERT INTO contas_pagar (id, tenant_id, fornecedor_id, descricao, valor_total, data_vencimento, data_emissao, status) VALUES
-  ('17000000-0000-0000-0000-0000000000e1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000f1','ZZ17 pago pelo Liquidar',500,current_date + 5,current_date,'PENDENTE')$q$);
+  ('17000000-0000-0000-0000-0000000000e1','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000f1','ZZ17 pago pelo Liquidar',500,public.fn_hoje() + 5,public.fn_hoje(),'PENDENTE')$q$);
 SELECT zz04_espera('FIN-06: paga R$ 500 pelo Liquidar',
-  $q$SELECT financeiro_baixar_titulos('PAGAR', ARRAY['17000000-0000-0000-0000-0000000000e1'::uuid], '17000000-0000-0000-0000-0000000000b1', current_date, 0, 0)$q$, true);
+  $q$SELECT financeiro_baixar_titulos('PAGAR', ARRAY['17000000-0000-0000-0000-0000000000e1'::uuid], '17000000-0000-0000-0000-0000000000b1', public.fn_hoje(), 0, 0)$q$, true);
 SELECT zz04_adm($q$INSERT INTO extrato_linhas (id, tenant_id, conta_bancaria_id, data, descricao, valor, chave, arquivo) VALUES
-  ('17000000-0000-0000-0000-000000000e01','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',current_date + 1,'ZZ17 TED fornecedor',-500,'ZZ17-1','zz17.ofx'),
-  ('17000000-0000-0000-0000-000000000e02','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',current_date + 1,'ZZ17 crédito',500,'ZZ17-2','zz17.ofx'),
-  ('17000000-0000-0000-0000-000000000e03','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',current_date + 1,'ZZ17 valor diferente',-499,'ZZ17-3','zz17.ofx'),
-  ('17000000-0000-0000-0000-000000000e04','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',current_date + 1,'ZZ17 duplicada',-500,'ZZ17-4','zz17.ofx')$q$);
+  ('17000000-0000-0000-0000-000000000e01','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',public.fn_hoje() + 1,'ZZ17 TED fornecedor',-500,'ZZ17-1','zz17.ofx'),
+  ('17000000-0000-0000-0000-000000000e02','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',public.fn_hoje() + 1,'ZZ17 crédito',500,'ZZ17-2','zz17.ofx'),
+  ('17000000-0000-0000-0000-000000000e03','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',public.fn_hoje() + 1,'ZZ17 valor diferente',-499,'ZZ17-3','zz17.ofx'),
+  ('17000000-0000-0000-0000-000000000e04','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',public.fn_hoje() + 1,'ZZ17 duplicada',-500,'ZZ17-4','zz17.ofx')$q$);
 SELECT zz04_espera('FIN-06: sentido contrário (crédito x débito) é recusado',
   $q$SELECT financeiro_conciliar_linha_movimento('17000000-0000-0000-0000-000000000e02',(SELECT id FROM movimentos_bancarios WHERE titulo_id = '17000000-0000-0000-0000-0000000000e1' AND origem = 'PAGAR'))$q$, false, 'sentido');
 SELECT zz04_espera('FIN-06: valor diferente é recusado',

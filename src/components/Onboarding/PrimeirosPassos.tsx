@@ -7,6 +7,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fazendaFoiConfigurada, montarPassos } from './passosDeImplantacao';
 import { SistemaProducao } from './SistemaProducao';
+import { filaDoPainel } from '../../lib/filaDeConsultas';
 
 type TabelaContada = 'pastos' | 'lotes' | 'animais' | 'contas_bancarias' | 'depositos' | 'profiles';
 
@@ -57,45 +58,51 @@ export const PrimeirosPassos: React.FC = () => {
     queryKey: ['primeiros_passos', activeTenantId],
     enabled: !!activeTenantId && podeAdministrar,
     staleTime: 60_000,
-    queryFn: async () => {
-      const t = activeTenantId as string;
-      const tenantRes = await supabase.from('tenants').select('settings').eq('id', t).maybeSingle();
-      if (tenantRes.error) {
-        throw tenantRes.error;
-      }
-      const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
-      if (settings.primeiros_passos_dispensado === true) {
-        return null; // dispensado: não conta nada
-      }
-      const [fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
-        await Promise.all([
-          supabase.from('fazendas').select('nome, area_total').eq('tenant_id', t),
-          contar('pastos', t, true),
-          contar('lotes', t, true),
-          contar('animais', t, true),
-          contar('contas_bancarias', t, false),
-          contar('depositos', t, false),
-          contarSaldosIniciais(t),
-          contar('profiles', t, false),
-        ]);
-      if (fazendasRes.error) {
-        throw fazendasRes.error;
-      }
-      return {
-        sistema: String(settings.sistema_producao ?? ''),
-        lotes,
-        passos: montarPassos({
-          fazendaConfigurada: fazendaFoiConfigurada(fazendasRes.data ?? []),
-          pastos,
+    // nove contagens: ficam por último, depois dos números do painel
+    queryFn: () =>
+      filaDoPainel(4, async () => {
+        const t = activeTenantId as string;
+        const tenantRes = await supabase
+          .from('tenants')
+          .select('settings')
+          .eq('id', t)
+          .maybeSingle();
+        if (tenantRes.error) {
+          throw tenantRes.error;
+        }
+        const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
+        if (settings.primeiros_passos_dispensado === true) {
+          return null; // dispensado: não conta nada
+        }
+        const [fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
+          await Promise.all([
+            supabase.from('fazendas').select('nome, area_total').eq('tenant_id', t),
+            contar('pastos', t, true),
+            contar('lotes', t, true),
+            contar('animais', t, true),
+            contar('contas_bancarias', t, false),
+            contar('depositos', t, false),
+            contarSaldosIniciais(t),
+            contar('profiles', t, false),
+          ]);
+        if (fazendasRes.error) {
+          throw fazendasRes.error;
+        }
+        return {
+          sistema: String(settings.sistema_producao ?? ''),
           lotes,
-          animais,
-          contas,
-          depositos,
-          saldosIniciais: estoque,
-          usuarios,
-        }),
-      };
-    },
+          passos: montarPassos({
+            fazendaConfigurada: fazendaFoiConfigurada(fazendasRes.data ?? []),
+            pastos,
+            lotes,
+            animais,
+            contas,
+            depositos,
+            saldosIniciais: estoque,
+            usuarios,
+          }),
+        };
+      }),
   });
 
   const dispensar = useMutation({

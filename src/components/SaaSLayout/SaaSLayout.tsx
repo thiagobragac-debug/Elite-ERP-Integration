@@ -5,7 +5,6 @@ import { Header } from '../Layout/Header';
 import { AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import '../Layout/Layout.css'; // Reuse layout styles for structure
-import { useLiveSync } from '../../contexts/useLiveSync';
 import { useSecurityEnforcer } from '../../hooks/useSecurityEnforcer';
 
 interface SaaSLayoutProps {
@@ -16,7 +15,6 @@ export const SaaSLayout: React.FC<SaaSLayoutProps> = ({ children }) => {
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const { settings } = useSystemSettings();
-  useLiveSync();
   useSecurityEnforcer();
 
   useEffect(() => {

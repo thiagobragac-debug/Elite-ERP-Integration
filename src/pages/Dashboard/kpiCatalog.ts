@@ -339,7 +339,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     href: '/financeiro/dre',
     hint: 'Abrir o resultado (DRE)',
     descricao: 'Receitas menos custos e despesas do mês.',
-    fontes: ['financeiro'],
+    fontes: ['dre'],
     build: ({ d }) => {
       const r = d.resultadoMes;
       if (!r || (r.receita === 0 && r.despesas === 0)) {
@@ -590,10 +590,9 @@ export function montarKpi(
   estado: {
     falhou: ReadonlySet<FonteHome>;
     carregandoFonte: ReadonlySet<FonteHome>;
-    dreFalhou: boolean;
   }
 ): KpiView | null {
-  if (def.fontes.some((f) => estado.falhou.has(f)) || (def.id === 'ebitda' && estado.dreFalhou)) {
+  if (def.fontes.some((f) => estado.falhou.has(f))) {
     return NAO_CARREGOU;
   }
   return def.fontes.some((f) => estado.carregandoFonte.has(f)) ? null : def.build(ctx);
