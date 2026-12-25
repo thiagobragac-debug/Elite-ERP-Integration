@@ -1,6 +1,6 @@
 import { lerComSinal } from '../../../lib/conexao';
 import React, { useState } from 'react';
-import { ClipboardCheck, Scale, Wheat } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, Scale, Wheat } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { NumerosDeApoio } from '../../../components/Cards/NumerosDeApoio';
@@ -25,7 +25,9 @@ interface LeituraCochoPanelProps {
   fazendaId: string | null;
   podeEscrever: boolean;
   onSobra: (alvo: SobraAlvo) => void;
-  onLancarTrato: () => void;
+  onLancarTrato?: () => void;
+  /** No Campo: lista de lotes para tocar, sem os números e a tabela da tela de Nutrição. */
+  emCampo?: boolean;
 }
 
 const kg = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
@@ -48,6 +50,59 @@ const buscarCochoDia = async (
   return res as CochoDia;
 };
 
+/** Os lotes do dia no Campo: tocar no lote dá a nota; a sobra do último trato fica logo abaixo. */
+const LotesDoCocho: React.FC<{
+  lotes: CochoLote[];
+  lidos: number;
+  carregando: boolean;
+  erro: boolean;
+  onNota: (l: CochoLote) => void;
+  onSobra: (l: CochoLote) => void;
+}> = ({ lotes, lidos, carregando, erro, onNota, onSobra }) => {
+  if (lotes.length === 0) {
+    let texto = 'Nenhum lote com animais.';
+    if (carregando) {
+      texto = 'Carregando os lotes…';
+    } else if (erro) {
+      texto =
+        'Os lotes deste dia não carregaram. Sem sinal, só abre o dia que já está guardado neste aparelho.';
+    }
+    return <p className="campo-aviso">{texto}</p>;
+  }
+  return (
+    <>
+      <p className="campo-aviso" role="status">
+        {lidos} de {lotes.length} com nota. Toque no lote para dar a nota.
+      </p>
+      <ul className="campo-animais">
+        {lotes.map((l) => (
+          <li key={l.lote_id}>
+            <button type="button" onClick={() => onNota(l)}>
+              {l.nome}
+              <small>
+                {l.leitura_do_dia
+                  ? `${l.leitura_do_dia.nota}, ${tituloNota(l.leitura_do_dia.nota)}`
+                  : 'sem nota'}
+              </small>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+            {l.ultimo_trato && (
+              <button type="button" className="campo-sobra" onClick={() => onSobra(l)}>
+                {l.ultimo_trato.sobra_kg == null ? 'Registrar sobra' : 'Corrigir sobra'}
+                <small>
+                  {l.ultimo_trato.sobra_kg == null
+                    ? `trato de ${dataBR(l.ultimo_trato.data)}`
+                    : kg(Number(l.ultimo_trato.sobra_kg))}
+                </small>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+};
+
 /** Quadro do dia: nota de cocho, trato previsto e fornecido e sobra de cada lote. */
 export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
   tenantId,
@@ -55,6 +110,7 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
   podeEscrever,
   onSobra,
   onLancarTrato,
+  emCampo = false,
 }) => {
   const hoje = toLocalISODate(new Date());
   const [data, setData] = useState(hoje);
@@ -174,6 +230,17 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
     },
   ];
 
+  const abrirSobra = (l: CochoLote) =>
+    l.ultimo_trato &&
+    onSobra({
+      trato_id: l.ultimo_trato.trato_id,
+      destino: l.nome,
+      data: dataBR(l.ultimo_trato.data),
+      numero: l.ultimo_trato.numero_trato,
+      fornecido_kg: Number(l.ultimo_trato.fornecido_kg),
+      sobra_kg: l.ultimo_trato.sobra_kg,
+    });
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div className="tauze-controls-row">
@@ -216,88 +283,91 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
         </div>
       )}
 
-      <NumerosDeApoio
-        titulo="Cocho"
-        itens={[
-          {
-            rotulo: 'Cochos lidos no dia',
-            valor: `${lidos} de ${lotes.length}`,
-            detalhe:
-              lotes.length === 0
-                ? 'Nenhum lote com animais'
-                : lidos === lotes.length
-                  ? 'Leitura completa'
-                  : `Falta ler ${lotes.length - lidos}`,
-          },
-          {
-            rotulo: 'Eficiência do trato (7 dias)',
-            valor: ef == null ? 'Sem base' : `${Number(ef).toLocaleString('pt-BR')}%`,
-            detalhe:
-              ef == null
-                ? 'Lance o trato com o previsto'
-                : `${kg(Number(quadro?.resumo.fornecido_kg))} de ${kg(Number(quadro?.resumo.previsto_kg))} previstos · ${eficienciaNoAlvo(Number(ef)) ? 'no alvo' : 'fora do alvo'}`,
-          },
-          {
-            rotulo: 'Sobra de cocho (7 dias)',
-            valor: sobra == null ? 'Sem base' : `${Number(sobra).toLocaleString('pt-BR')}%`,
-            detalhe: sobra == null ? 'Nenhuma sobra pesada' : 'Do que foi fornecido',
-          },
-        ]}
-      />
-
-      <ModernTable
-        emptyState={
-          <EmptyState
-            title={error ? 'Não foi possível carregar os cochos' : 'Nenhum lote com animais'}
-            description={
-              error
-                ? (error as any)?.message || 'Tente novamente.'
-                : 'Coloque animais em um lote ativo para fazer a leitura de cocho.'
-            }
-            icon={ClipboardCheck}
+      {emCampo ? (
+        <LotesDoCocho
+          lotes={lotes}
+          lidos={lidos}
+          carregando={isLoading}
+          erro={!!error}
+          onNota={setAlvo}
+          onSobra={abrirSobra}
+        />
+      ) : (
+        <>
+          <NumerosDeApoio
+            titulo="Cocho"
+            itens={[
+              {
+                rotulo: 'Cochos lidos no dia',
+                valor: `${lidos} de ${lotes.length}`,
+                detalhe:
+                  lotes.length === 0
+                    ? 'Nenhum lote com animais'
+                    : lidos === lotes.length
+                      ? 'Leitura completa'
+                      : `Falta ler ${lotes.length - lidos}`,
+              },
+              {
+                rotulo: 'Eficiência do trato (7 dias)',
+                valor: ef == null ? 'Sem base' : `${Number(ef).toLocaleString('pt-BR')}%`,
+                detalhe:
+                  ef == null
+                    ? 'Lance o trato com o previsto'
+                    : `${kg(Number(quadro?.resumo.fornecido_kg))} de ${kg(Number(quadro?.resumo.previsto_kg))} previstos · ${eficienciaNoAlvo(Number(ef)) ? 'no alvo' : 'fora do alvo'}`,
+              },
+              {
+                rotulo: 'Sobra de cocho (7 dias)',
+                valor: sobra == null ? 'Sem base' : `${Number(sobra).toLocaleString('pt-BR')}%`,
+                detalhe: sobra == null ? 'Nenhuma sobra pesada' : 'Do que foi fornecido',
+              },
+            ]}
           />
-        }
-        mobileCards
-        data={lotes.map((l) => ({ ...l, id: l.lote_id }))}
-        columns={colunas}
-        loading={isLoading}
-        hideHeader={true}
-        actions={(l: CochoLote) =>
-          podeEscrever ? (
-            <div className="modern-actions">
-              <button
-                className="action-dot edit"
-                title={l.leitura_do_dia ? 'Corrigir nota do cocho' : 'Dar nota do cocho'}
-                onClick={() => setAlvo(l)}
-              >
-                <ClipboardCheck size={18} />
-              </button>
-              {l.ultimo_trato && (
-                <button
-                  className="action-dot info"
-                  title="Registrar sobra do último trato"
-                  onClick={() =>
-                    l.ultimo_trato &&
-                    onSobra({
-                      trato_id: l.ultimo_trato.trato_id,
-                      destino: l.nome,
-                      data: dataBR(l.ultimo_trato.data),
-                      numero: l.ultimo_trato.numero_trato,
-                      fornecido_kg: Number(l.ultimo_trato.fornecido_kg),
-                      sobra_kg: l.ultimo_trato.sobra_kg,
-                    })
-                  }
-                >
-                  <Scale size={18} />
-                </button>
-              )}
-              <button className="action-dot info" title="Lançar trato" onClick={onLancarTrato}>
-                <Wheat size={18} />
-              </button>
-            </div>
-          ) : null
-        }
-      />
+
+          <ModernTable
+            emptyState={
+              <EmptyState
+                title={error ? 'Não foi possível carregar os cochos' : 'Nenhum lote com animais'}
+                description={
+                  error
+                    ? (error as any)?.message || 'Tente novamente.'
+                    : 'Coloque animais em um lote ativo para fazer a leitura de cocho.'
+                }
+                icon={ClipboardCheck}
+              />
+            }
+            mobileCards
+            data={lotes.map((l) => ({ ...l, id: l.lote_id }))}
+            columns={colunas}
+            loading={isLoading}
+            hideHeader={true}
+            actions={(l: CochoLote) =>
+              podeEscrever ? (
+                <div className="modern-actions">
+                  <button
+                    className="action-dot edit"
+                    title={l.leitura_do_dia ? 'Corrigir nota do cocho' : 'Dar nota do cocho'}
+                    onClick={() => setAlvo(l)}
+                  >
+                    <ClipboardCheck size={18} />
+                  </button>
+                  {l.ultimo_trato && (
+                    <button
+                      className="action-dot info"
+                      title="Registrar sobra do último trato"
+                      onClick={() => abrirSobra(l)}
+                    >
+                      <Scale size={18} />
+                    </button>
+                  )}
+                  <button className="action-dot info" title="Lançar trato" onClick={onLancarTrato}>
+                    <Wheat size={18} />
+                  </button>
+                </div>
+              ) : null
+            }
+          />
+        </>
+      )}
 
       <LeituraCochoModal
         lote={alvo}

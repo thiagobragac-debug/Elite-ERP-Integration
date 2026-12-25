@@ -155,15 +155,18 @@ export const NutritionManagement: React.FC = () => {
     );
   };
   const [isModalOpen, setIsModalOpen] = useState(false);
-  // ?lancar=1: quem vem do Cocho do Modo Campo já chega com o lançamento aberto
+  // ?lancar=1: quem vem do Campo já chega com o lançamento aberto e, ao terminar, volta para lá
   const pediuTrato = searchParams.get('lancar') === '1';
   const [isFeedModalOpen, setIsFeedModalOpen] = useState(pediuTrato);
+  const pediuDoCampo = pediuTrato && searchParams.get('de') === 'campo';
+  const [veioDoCampo, setVeioDoCampo] = useState(pediuDoCampo);
   // o atalho do menu também vale com esta tela já aberta
   const [pedidoVisto, setPedidoVisto] = useState(pediuTrato);
   if (pediuTrato !== pedidoVisto) {
     setPedidoVisto(pediuTrato);
     if (pediuTrato) {
       setIsFeedModalOpen(true);
+      setVeioDoCampo(pediuDoCampo);
     }
   }
   // usado uma vez: fica fora do endereço para recarregar ou voltar não reabrirem o formulário
@@ -171,6 +174,7 @@ export const NutritionManagement: React.FC = () => {
     if (searchParams.has('lancar')) {
       const resto = new URLSearchParams(searchParams);
       resto.delete('lancar');
+      resto.delete('de');
       setSearchParams(resto, { replace: true });
     }
   }, [searchParams, setSearchParams]);
@@ -301,6 +305,14 @@ export const NutritionManagement: React.FC = () => {
   // uma só vez (clique duplo, reenvio após queda de rede). Fica amarrada ao
   // CONTEÚDO do trato: se o usuário editar após uma falha, é outra chave.
   const feedAttemptRef = useRef<string | null>(null);
+  const fecharTrato = () => {
+    feedAttemptRef.current = null;
+    setIsFeedModalOpen(false);
+    if (veioDoCampo) {
+      setVeioDoCampo(false);
+      navigate('/rebanho/campo', { replace: true });
+    }
+  };
 
   const saveFeedMutation = useMutation({
     mutationFn: async (payloads: any[]) => {
@@ -369,8 +381,7 @@ export const NutritionManagement: React.FC = () => {
       } | null;
     },
     onSuccess: (result) => {
-      feedAttemptRef.current = null;
-      setIsFeedModalOpen(false);
+      fecharTrato();
       if (result?.queued) {
         toast('Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.', {
           duration: 8000,
@@ -1675,10 +1686,7 @@ export const NutritionManagement: React.FC = () => {
 
       <BatchFeedForm
         isOpen={isFeedModalOpen && podeEscrever}
-        onClose={() => {
-          feedAttemptRef.current = null;
-          setIsFeedModalOpen(false);
-        }}
+        onClose={fecharTrato}
         onSubmit={handleFeedSubmit}
       />
 

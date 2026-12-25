@@ -311,7 +311,7 @@ export const CampoPesar: React.FC<Props> = ({
         animais: [{ id: l.animal_id, lote_id: l.lote_id }],
         destino: { id: destinoId, nome },
         data,
-        motivo: 'Apartação por peso no Modo Campo',
+        motivo: 'Apartação por peso no Campo',
       });
       const mudar = (r: WeightRow) =>
         r.animal_id === l.animal_id ? { ...r, lote_id: destinoId } : r;

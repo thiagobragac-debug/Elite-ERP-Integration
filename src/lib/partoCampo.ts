@@ -29,7 +29,7 @@ export const montarParto = (p: PartoCampo) => {
       resultado,
       status: 'completed',
       dificuldade_parto: p.comAjuda ? 2 : 1,
-      observacoes: 'Lançado no Modo Campo',
+      observacoes: 'Lançado no Campo',
       crias: criasParaEnvio(p.crias),
       cadastrar_crias: true,
     },

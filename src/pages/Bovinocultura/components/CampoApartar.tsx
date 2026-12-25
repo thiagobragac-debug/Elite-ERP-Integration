@@ -30,7 +30,7 @@ export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeit
         animais,
         destino,
         data: hojeBrasilia(),
-        motivo: 'Apartação no Modo Campo',
+        motivo: 'Apartação no Campo',
       });
       if (r === 'nada') {
         toast.error('Os animais escolhidos já estão nesse lote.');

@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { enfileirarOuExecutar, type SobraTratoPayload } from '../../../lib/offlineJobHandlers';
@@ -11,9 +10,8 @@ interface Props {
   fazendaId: string | null;
 }
 
-/** Leitura de cocho e sobra, com o mesmo quadro da tela de Nutrição. */
+/** Nota e sobra do cocho, com os mesmos dados da tela de Nutrição em lista de tocar. */
 export const CampoCocho: React.FC<Props> = ({ tenantId, fazendaId }) => {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [alvo, setAlvo] = useState<SobraAlvo | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -49,7 +47,7 @@ export const CampoCocho: React.FC<Props> = ({ tenantId, fazendaId }) => {
         fazendaId={fazendaId}
         podeEscrever
         onSobra={setAlvo}
-        onLancarTrato={() => navigate('/rebanho/nutricao?tab=COCHO&lancar=1')}
+        emCampo
       />
       <SobraTratoModal
         alvo={alvo}

@@ -63,7 +63,7 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
         // eslint-disable-next-line no-await-in-loop
         const r = await salvarManejoSanitario(
           comUuidEstavel(
-            g.itens.map((i) => ({ ...i, observacao: 'Modo Campo' })),
+            g.itens.map((i) => ({ ...i, observacao: 'Lançado no Campo' })),
             g.fazendaId,
             uuidsRef.current
           ),

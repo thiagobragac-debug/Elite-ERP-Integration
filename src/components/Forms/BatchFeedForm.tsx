@@ -1187,7 +1187,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         {/* ── Stepper Lateral ─────────────────────────────────────────────── */}
         <div
           style={{
-            width: '210px',
+            width: '220px',
             flexShrink: 0,
             display: 'flex',
             flexDirection: 'column',

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { NutritionManagement } from './NutritionManagement';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
@@ -98,7 +98,8 @@ vi.mock('../../components/Forms/DietForm', () => ({
 
 // BatchFeedForm usa useTenant (exige TenantProvider): fora do escopo deste teste
 vi.mock('../../components/Forms/BatchFeedForm', () => ({
-  BatchFeedForm: ({ isOpen }: any) => (isOpen ? <div data-testid="mock-batch-feed-form" /> : null),
+  BatchFeedForm: ({ isOpen, onClose }: any) =>
+    isOpen ? <button onClick={onClose}>Fechar trato</button> : null,
 }));
 
 vi.mock('../../components/Modals/HistoryModal', () => ({
@@ -159,6 +160,27 @@ describe('NutritionManagement', { timeout: 20000 }, () => {
   it('mostra a lista de dietas na aba padrão', () => {
     renderComponent();
     expect(screen.getByText('Dieta Engorda')).toBeInTheDocument();
+  });
+
+  it('trato aberto pelo Campo volta para o Campo ao fechar; pela Nutrição, fica nela', async () => {
+    const abrir = (endereco: string) =>
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={[endereco]}>
+            <Routes>
+              <Route path="/rebanho/nutricao" element={<NutritionManagement />} />
+              <Route path="/rebanho/campo" element={<p>Início do Campo</p>} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+    const { unmount } = abrir('/rebanho/nutricao?lancar=1&de=campo');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar trato' }));
+    expect(await screen.findByText('Início do Campo')).toBeInTheDocument();
+    unmount();
+    abrir('/rebanho/nutricao?lancar=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Fechar trato' }));
+    expect(screen.queryByText('Início do Campo')).not.toBeInTheDocument();
   });
 
   it('searches by name', async () => {

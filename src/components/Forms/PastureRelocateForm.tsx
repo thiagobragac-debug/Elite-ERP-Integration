@@ -1013,7 +1013,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       subtitle="Leva os animais de um pasto para outro e guarda o histórico."
       icon={ArrowRightLeft}
       loading={submitting}
-      submitLabel={`Revisar Remanejamento (${selectedAnimals.length})`}
+      submitLabel={`Revisar (${selectedAnimals.length})`}
       submitDisabled={!canSubmit}
       customFooter={
         <div
@@ -1025,6 +1025,20 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             gap: '16px',
           }}
         >
+          {/* escrito, e não em dica de mouse: no celular a dica não aparece */}
+          {submitDisabledReason && (
+            <span
+              role="status"
+              style={{
+                flex: '1 1 100px',
+                minWidth: 0,
+                fontSize: '13px',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              {submitDisabledReason}
+            </span>
+          )}
           <button type="button" className="glass-btn secondary" onClick={onClose}>
             Cancelar
           </button>
@@ -1032,7 +1046,6 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             type="submit"
             className="primary-btn"
             disabled={!canSubmit || submitting}
-            title={submitDisabledReason || undefined}
             style={{
               boxShadow: canSubmit ? '0 8px 20px hsl(var(--brand) / 0.2)' : 'none',
               opacity: !canSubmit ? 0.5 : 1,
@@ -1040,7 +1053,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             }}
           >
             <Save size={18} />
-            {submitting ? 'Processando...' : `Revisar Remanejamento (${selectedAnimals.length})`}
+            {submitting ? 'Processando...' : `Revisar (${selectedAnimals.length})`}
           </button>
         </div>
       }
@@ -1492,7 +1505,10 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                       <span className="p-brinco-adv" style={{ minWidth: '70px', fontSize: '13px' }}>
                         #{animal.brinco}
                       </span>
-                      <span className="p-raca-adv" style={{ minWidth: '90px', fontSize: '11px' }}>
+                      <span
+                        className="p-raca-adv"
+                        style={{ flex: '1 1 60px', minWidth: 0, fontSize: '11px' }}
+                      >
                         {animal.raca || '\u2014'}
                       </span>
                       {animal.categoria && <span className="p-tag">{animal.categoria}</span>}
@@ -1533,11 +1549,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         .tauze-selection-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
         .text-btn-sm { background: none; border: none; font-size: 10px; font-weight: 800; color: hsl(var(--brand)); cursor: pointer;display: inline-flex; align-items: center; }
         .tauze-animal-picker { max-height: 400px; overflow-y: auto; background: hsl(var(--bg-main)); border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; }
-        .picker-list-adv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-        .picker-list-item { display: flex; align-items: center; padding: 10px 14px; background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 12px; cursor: pointer; transition: all 0.15s; }
+        .picker-list-adv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+        .picker-list-item { display: flex; flex-wrap: wrap; row-gap: 4px; min-width: 0; align-items: center; padding: 10px 14px; background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 12px; cursor: pointer; transition: all 0.15s; }
         .picker-list-item:hover { border-color: hsl(var(--brand)); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
         .picker-list-item.active { border-color: hsl(var(--brand)); background: hsl(var(--brand) / 0.05); }
-        .p-info-row { display: flex; align-items: center; gap: 12px; flex: 1; margin-left: 12px; }
+        .p-info-row { display: flex; align-items: center; gap: 12px; flex: 1 1 200px; min-width: 0; margin-left: 12px; }
         .p-stats-row { display: flex; align-items: center; gap: 16px; margin-left: auto; }
         .p-stats-row span { font-size: 11px; font-weight: 700; color: hsl(var(--text-muted)); display: flex; align-items: center; gap: 4px; }
         .p-check-adv { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex-shrink: 0; color: hsl(var(--brand)); }

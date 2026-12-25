@@ -6,18 +6,18 @@ O Campo é a parte do sistema feita para o celular, no curral e no pasto. Cada t
 
 No computador, **Campo** é uma linha do menu. No celular, é um botão da barra de baixo, ao lado de **Pendências** e **Menu** (quem também cuida do escritório vê ainda o **Início**). Os dois abrem a mesma tela, com todas as tarefas:
 
-| Grupo           | Tarefa              | Endereço                        | Para que serve                               |
-| --------------- | ------------------- | ------------------------------- | -------------------------------------------- |
-| No curral       | "Pesar"             | `/rebanho/campo?tarefa=pesar`   | Pesagem de um animal por vez                 |
-| No curral       | "Vacinar ou tratar" | `/rebanho/campo?tarefa=tratar`  | Vacina, vermífugo ou tratamento              |
-| No curral       | "Mudar de lote"     | `/rebanho/campo?tarefa=apartar` | Troca de lote                                |
-| No pasto        | "Mudar de pasto"    | `/rebanho/campo?tarefa=mover`   | Troca de pasto                               |
-| No pasto        | "Nasceu"            | `/rebanho/campo?tarefa=nasceu`  | Parto e cadastro da cria                     |
-| No pasto        | "Morreu"            | `/rebanho/campo?tarefa=morreu`  | Morte e outras baixas                        |
-| Trato e máquina | "Trato"             | `/rebanho/nutricao?lancar=1`    | Abre a tela Nutrição já no lançamento        |
-| Trato e máquina | "Cocho"             | `/rebanho/campo?tarefa=cocho`   | Nota e sobra do cocho                        |
-| Trato e máquina | "Abastecer"         | `/frota/campo?tarefa=abastecer` | Abastecimento (manual da Frota)              |
-| Trato e máquina | "Uso e defeito"     | `/frota/campo?tarefa=maquina`   | Uso da máquina, aviso de defeito e checklist |
+| Grupo           | Tarefa              | Endereço                              | Para que serve                               |
+| --------------- | ------------------- | ------------------------------------- | -------------------------------------------- |
+| No curral       | "Pesar"             | `/rebanho/campo?tarefa=pesar`         | Pesagem de um animal por vez                 |
+| No curral       | "Vacinar ou tratar" | `/rebanho/campo?tarefa=tratar`        | Vacina, vermífugo ou tratamento              |
+| No curral       | "Mudar de lote"     | `/rebanho/campo?tarefa=apartar`       | Troca de lote                                |
+| No pasto        | "Mudar de pasto"    | `/rebanho/campo?tarefa=mover`         | Troca de pasto                               |
+| No pasto        | "Nasceu"            | `/rebanho/campo?tarefa=nasceu`        | Parto e cadastro da cria                     |
+| No pasto        | "Morreu"            | `/rebanho/campo?tarefa=morreu`        | Morte e outras baixas                        |
+| Trato e máquina | "Trato"             | `/rebanho/nutricao?lancar=1&de=campo` | Abre a tela Nutrição já no lançamento        |
+| Trato e máquina | "Cocho"             | `/rebanho/campo?tarefa=cocho`         | Nota e sobra do cocho                        |
+| Trato e máquina | "Abastecer"         | `/frota/campo?tarefa=abastecer`       | Abastecimento (manual da Frota)              |
+| Trato e máquina | "Uso e defeito"     | `/frota/campo?tarefa=maquina`         | Uso da máquina, aviso de defeito e checklist |
 
 A tarefa tem o mesmo nome no menu, na busca e nesta tela.
 
@@ -249,7 +249,7 @@ Onde: **Campo > "Mudar de pasto"**. Abre o painel "Mudar de pasto".
 3. Opcional: altura do capim na saída e na entrada, em centímetros.
 4. Marque os animais, ou "Marcar todos".
 5. Confira o medidor "Pressão de Pastejo Pós-Transferência".
-6. Toque em "Revisar Remanejamento (N)" e confirme.
+6. Toque em "Revisar (N)" e confirme. Se o botão estiver apagado, o que falta aparece escrito ao lado dele.
 
 Regras:
 
@@ -263,7 +263,7 @@ Regras:
 
 ### Trato
 
-Onde: **Campo > "Trato"**, ou o ícone de trigo "Lançar trato" dentro de "Cocho". Abre a tela Nutrição.
+Onde: **Campo > "Trato"**. Abre a planilha de trato da Nutrição. Ao lançar ou cancelar, você volta para o Campo.
 
 O lançamento completo, com fórmula e rateio, está no manual de Nutrição. No campo, o que muda é:
 
@@ -278,7 +278,7 @@ Onde: **Campo > "Cocho"**.
 **Dar a nota**
 
 1. Confira o "Dia". Marque "Só lotes confinados" se quiser.
-2. No lote, toque em "Dar nota do cocho".
+2. Toque no lote. Ao lado do nome aparece a nota do dia ou "sem nota".
 3. Escolha a nota:
 
 | Nota | Nome           | Ajuste padrão no próximo trato |
@@ -293,16 +293,16 @@ Onde: **Campo > "Cocho"**.
 4. Se quiser, mude o ajuste (de menos 50% a mais 50%).
 5. Toque em "Salvar nota".
 
-Vale uma nota por lote por dia. Se duas pessoas derem nota, fica a mais recente pela hora do aparelho. Para corrigir, use "Corrigir nota do cocho".
+Vale uma nota por lote por dia. Se duas pessoas derem nota, fica a mais recente pela hora do aparelho. Para corrigir, toque de novo no lote.
 
 **Registrar a sobra**
 
-1. Toque em "Registrar sobra do último trato".
+1. Toque em "Registrar sobra", embaixo do lote. A linha só aparece se o lote já teve trato e mostra a data dele.
 2. Digite os quilos. Não pode passar do que foi fornecido. Deixar vazio limpa a sobra.
 
 A sobra é descartada: não volta ao estoque e continua no custo do lote.
 
-No alto da tela aparecem "Cochos lidos no dia", "Eficiência do trato (7 dias)" e "Sobra de cocho (7 dias)".
+No alto da tela aparece quantos lotes já têm nota. A eficiência do trato e a sobra dos últimos 7 dias ficam em **Rebanho > Nutrição**, na aba "Leitura de Cocho".
 
 ### Sessão de curral
 

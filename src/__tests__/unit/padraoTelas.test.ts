@@ -312,6 +312,18 @@ describe('padrão das telas', () => {
     expect(ler('src/components/DataTable/ModernTable.tsx')).toContain('mobileCards = true');
   });
 
+  it('painel em etapas usa 220 px na coluna dos passos: é a largura que o celular sabe empilhar', () => {
+    const erradas = arquivosDoCodigo('src/components/Forms').filter((a) =>
+      [
+        ...ler(a).matchAll(
+          /width: '(\d+)px',\s*flexShrink: 0,\s*display: 'flex',\s*flexDirection: 'column'/g
+        ),
+      ].some((m) => m[1] !== '220')
+    );
+    expect(erradas).toEqual([]);
+    expect(ler(CELULAR)).toContain("[style*='width: 220px'][style*='flex-shrink: 0']");
+  });
+
   it('enquanto o módulo abre, a rota mostra a moldura padrão, sem colunas inventadas', () => {
     const rotas = [
       ...arquivosDoCodigo('src/routes', /\.tsx$/),

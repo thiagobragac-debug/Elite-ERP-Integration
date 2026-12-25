@@ -83,7 +83,7 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
   {
     id: 'trato',
     title: 'Trato',
-    href: '/rebanho/nutricao?lancar=1',
+    href: '/rebanho/nutricao?lancar=1&de=campo',
     permission: 'bovinocultura_nutricao',
     plano: 'Bovinocultura:Nutrição',
     grupo: 'Trato e máquina',
