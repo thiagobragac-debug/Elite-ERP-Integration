@@ -58,7 +58,7 @@ export interface RegrasDaEspecie {
   matrizSoComParto: boolean;
 }
 
-export type EspecieId = 'bovino' | 'equino';
+export type EspecieId = 'bovino' | 'bubalino' | 'equino';
 
 export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
   bovino: {
@@ -89,6 +89,40 @@ export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
     pesoTerminadoFemeaKg: 440,
     pesoSemPesagemKg: 450,
     idadeMinCoberturaMeses: 14,
+    diasMinPosParto: 30,
+    identificaPeloNome: false,
+    matrizSoComParto: true,
+  },
+  // Búfalo de corte. Leite ainda não: as regras são as mesmas do gado, com gestação mais longa.
+  bubalino: {
+    nome: 'Búfalos',
+    vendePorArroba: true,
+    kgPorArroba: KG_POR_ARROBA,
+    rendimentoPadraoPct: 50,
+    rendimentoMinPct: 40,
+    rendimentoMaxPct: 60,
+    gestacaoPadraoDias: 310,
+    gestacaoMinDias: 290,
+    gestacaoMaxDias: 345,
+    coberturaAtePartoMaxDias: 355,
+    intervaloEntrePartosMinDias: 295,
+    partoMinDias: 265,
+    toqueMaxDias: 330,
+    pesoNascerMaxKg: 90,
+    desmamaMinDias: 90,
+    desmamaMaxDias: 365,
+    gmdMinKg: 0.05,
+    gmdMaxKg: 2.5,
+    pesoMinKg: 15,
+    pesoMaxKg: 1300,
+    criaMaxMeses: 12,
+    jovemMaxMeses: 24,
+    // a búfala pare pela primeira vez perto dos 40 meses
+    matrizIdadeMeses: 42,
+    pesoTerminadoKg: 480,
+    pesoTerminadoFemeaKg: 440,
+    pesoSemPesagemKg: 500,
+    idadeMinCoberturaMeses: 18,
     diasMinPosParto: 30,
     identificaPeloNome: false,
     matrizSoComParto: true,
@@ -139,6 +173,7 @@ export const ESPECIE_DO_CADASTRO: { especie_id: EspecieId; aptidao_id: string } 
 /** Finalidade de criação gravada no cadastro de cada espécie. */
 const APTIDAO_POR_ESPECIE: Record<EspecieId, string> = {
   bovino: ESPECIE_DO_CADASTRO.aptidao_id,
+  bubalino: 'corte',
   equino: 'lida',
 };
 
@@ -209,6 +244,12 @@ export const daMesmaEspecie =
 /** Gestação média por raça em cada espécie. */
 export const RACAS_POR_ESPECIE: Record<EspecieId, { raca: string; dias: number }[]> = {
   bovino: RACAS_GESTACAO,
+  bubalino: [
+    { raca: 'Murrah', dias: 308 },
+    { raca: 'Mediterrâneo', dias: 312 },
+    { raca: 'Jafarabadi', dias: 310 },
+    { raca: 'Carabao', dias: 325 },
+  ],
   equino: [
     { raca: 'Quarto de Milha', dias: 340 },
     { raca: 'Mangalarga Marchador', dias: 340 },
@@ -401,6 +442,71 @@ export const CATEGORIAS_POR_ESPECIE: Record<EspecieId, CategoriaDaEspecie[]> = {
       pesoKg: { min: 200, max: 900 },
     },
   ],
+  bubalino: [
+    {
+      papel: 'cria_macho',
+      nome: 'Bezerro',
+      reconhece: '^bezerr',
+      uaSemPesagem: 0.3,
+      pesoKg: { min: 20, max: 300 },
+    },
+    {
+      papel: 'cria_femea',
+      nome: 'Bezerra',
+      reconhece: '^bezerr',
+      uaSemPesagem: 0.3,
+      pesoKg: { min: 20, max: 280 },
+    },
+    {
+      papel: 'jovem_inteiro',
+      nome: 'Garrote',
+      reconhece: '^garrote',
+      uaSemPesagem: 0.6,
+      pesoKg: { min: 80, max: 500 },
+    },
+    {
+      papel: 'jovem_castrado',
+      nome: 'Novilho',
+      reconhece: '^novilh',
+      uaSemPesagem: 0.6,
+      pesoKg: { min: 80, max: 550 },
+    },
+    {
+      papel: 'jovem_femea',
+      nome: 'Novilha',
+      reconhece: '^novilh',
+      uaSemPesagem: 0.6,
+      pesoKg: { min: 80, max: 500 },
+    },
+    {
+      papel: 'matriz',
+      nome: 'Búfala',
+      reconhece: '^(b[uú]fala|matriz)',
+      uaSemPesagem: 1.1,
+      pesoKg: { min: 250, max: 900 },
+    },
+    {
+      papel: 'reprodutor',
+      nome: 'Touro',
+      reconhece: '^touro',
+      uaSemPesagem: 1.4,
+      pesoKg: { min: 250, max: 1100 },
+    },
+    {
+      papel: 'terminado',
+      nome: 'Búfalo Gordo',
+      reconhece: '^b[uú]falo gordo',
+      uaSemPesagem: 1.1,
+    },
+    { papel: 'magro', nome: 'Búfalo Magro', reconhece: '^b[uú]falo magro', uaSemPesagem: 1 },
+    {
+      papel: 'adulto',
+      nome: 'Búfalo',
+      reconhece: '^b[uú]falo$',
+      uaSemPesagem: 1.1,
+      pesoKg: { min: 200, max: 1000 },
+    },
+  ],
   equino: [
     { papel: 'cria_macho', nome: 'Potro', reconhece: '^potro', uaSemPesagem: 0.5 },
     { papel: 'cria_femea', nome: 'Potra', reconhece: '^potra', uaSemPesagem: 0.5 },
@@ -426,6 +532,12 @@ export const METAS_POR_RACA: Record<EspecieId, Record<string, { macho: number; f
     Gir: { macho: 470, femea: 400 },
     Guzerá: { macho: 480, femea: 410 },
     Girolando: { macho: 450, femea: 380 },
+  },
+  bubalino: {
+    Murrah: { macho: 490, femea: 450 },
+    Mediterrâneo: { macho: 480, femea: 440 },
+    Jafarabadi: { macho: 520, femea: 470 },
+    Carabao: { macho: 440, femea: 400 },
   },
   equino: {},
 };

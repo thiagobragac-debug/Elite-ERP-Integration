@@ -1,4 +1,4 @@
-import { rendimentoDaEspecie, vendePorArroba } from '../../../constants/especies';
+import { rendimentoDaEspecie, usaMetasDoGado, vendePorArroba } from '../../../constants/especies';
 import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -295,7 +295,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const { live: cepea } = useCepea();
   const fonteMercado = useFonteMercado();
   const custoArroba = numeroOuNulo(previa?.custo_arroba);
-  const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
+  const precoArroba =
+    usaMetasDoGado(selectedPen?.especie_id) && cepea?.valorNum && cepea.valorNum > 0
+      ? cepea.valorNum
+      : null;
 
   const canSubmitStep2 = fechamentoStats
     ? fechamentoStats.isDateValid &&

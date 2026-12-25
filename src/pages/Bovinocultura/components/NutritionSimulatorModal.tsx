@@ -30,6 +30,8 @@ import {
 } from '../../../constants/livestock';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { useCepea } from '../../../contexts/CepeaContext';
+import { rendimentoDaEspecie, usaMetasDoGado } from '../../../constants/especies';
+import { useCriacao } from '../../../hooks/useCriacao';
 import toast from 'react-hot-toast';
 import { unidadeConsumo } from '../../../utils/dietaComposicao';
 
@@ -306,20 +308,24 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
   const [percPV, setPercPV] = usePersistentState('sim_percPV', '2.5');
   const [gmd, setGmd] = usePersistentState('sim_gmd', '1.5');
   // NUT-13: sem valor salvo, o preço de venda abre na cotação do dia (e não num número fixo).
-  const [preco, setPreco] = usePersistentState('sim_preco', '');
+  // A cotação é do boi: em outra criação o campo abre vazio, para o usuário informar o preço dela.
+  const { especieId } = useCriacao();
+  const doGado = usaMetasDoGado(especieId);
+  const [preco, setPreco] = usePersistentState(doGado ? 'sim_preco' : `sim_preco_${especieId}`, '');
   const { live: cotacaoDia } = useCepea();
   useEffect(() => {
-    if (preco === '' && cotacaoDia?.valorNum && cotacaoDia.valorNum > 0) {
+    if (doGado && preco === '' && cotacaoDia?.valorNum && cotacaoDia.valorNum > 0) {
       setPreco(cotacaoDia.valorNum.toFixed(2));
     }
-  }, [preco, cotacaoDia?.valorNum, setPreco]);
+  }, [doGado, preco, cotacaoDia?.valorNum, setPreco]);
   const [custoAquis, setCustoAquis] = usePersistentState('sim_custoAq', '');
   const [outrosCustos, setOutrosCustos] = usePersistentState('sim_outros', '');
   const [arrobaBase, setArrobaBase] = usePersistentState<'viva' | 'carcaca'>(
     'sim_arroba',
     'carcaca'
   );
-  const { rendimentoCarcacaPct, caLimites } = useParametrosPecuaria();
+  const { rendimentoCarcacaPct: rendimentoDoGado, caLimites } = useParametrosPecuaria();
+  const rendimentoCarcacaPct = rendimentoDaEspecie(rendimentoDoGado, especieId);
   const [rendCarcaca, setRendCarcaca] = usePersistentState(
     'sim_rendCarcaca',
     String(RENDIMENTO_CARCACA_PADRAO)

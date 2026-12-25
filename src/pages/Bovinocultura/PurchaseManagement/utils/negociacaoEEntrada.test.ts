@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   categoriaDoAnimalComprado,
+  categoriasDaCompra,
   gerarContaComissao,
   gerarContaFrete,
   idadePadraoMeses,
@@ -155,5 +156,38 @@ describe('validação: forma de pagamento e preço por cabeça', () => {
         integracao_financeira: 'existing',
       })
     ).toBeNull();
+  });
+});
+
+describe('compra em outra criação', () => {
+  const nomes = (especie?: string) => categoriasDaCompra(especie).map((c) => c.valor);
+
+  it('o seletor do gado segue o mesmo e o do búfalo não oferece boi nem vaca', () => {
+    expect(categoriasDaCompra().map((c) => c.rotulo)).toEqual([
+      'Bezerro (0–12m)',
+      'Novilha (13–24m)',
+      'Garrote (13–24m)',
+      'Boi (25–36m)',
+      'Vaca (> 36m)',
+      'Touro (> 36m)',
+      'Misto',
+    ]);
+    expect(nomes('bubalino')).toEqual([
+      'Bezerro',
+      'Novilha',
+      'Garrote',
+      'Búfalo',
+      'Búfala',
+      'Touro',
+      'Misto',
+    ]);
+    expect(nomes('equino')).toEqual(['Potro', 'Potra', 'Égua', 'Garanhão', 'Cavalo', 'Misto']);
+  });
+
+  it('animal do outro sexo ganha a categoria equivalente da própria criação', () => {
+    expect(categoriaDoAnimalComprado('Touro', 'F', 'bubalino')).toBe('Búfala');
+    expect(categoriaDoAnimalComprado('Búfala', 'M', 'bubalino')).toBe('Búfalo');
+    expect(categoriaDoAnimalComprado('Touro', 'F')).toBe('Vaca');
+    expect(idadePadraoMeses('Búfala')).toBe(48);
   });
 });

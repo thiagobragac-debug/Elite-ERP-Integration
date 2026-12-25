@@ -1,5 +1,5 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { cadastroDaEspecie } from '../../constants/especies';
+import { cadastroDaEspecie, usaMetasDoGado } from '../../constants/especies';
 import { mensagemErro } from '../../lib/mensagemErro';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -522,7 +522,10 @@ export const ConfinementManagement: React.FC = () => {
       }
       setHistoryItems(
         fichaParaItens(data as FichaCiclo, pen, {
-          preco: cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null,
+          preco:
+            usaMetasDoGado(pen.especie_id) && cepea?.valorNum && cepea.valorNum > 0
+              ? cepea.valorNum
+              : null,
           fonte: fonteMercado.rotuloCurto,
         })
       );

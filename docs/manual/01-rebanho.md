@@ -49,7 +49,7 @@ Hoje só há bovinos, então este seletor não aparece para ninguém. Quando a f
 - A escolha vale para todas as telas do Rebanho e fica guardada no aparelho, para cada fazenda. Em "Todas as fazendas" aparecem as criações de todas.
 - O menu mostra só as telas que a criação usa. Animal, lote, confinamento e compra novos são gravados na criação aberta.
 - Listas, médias, exportações e a escolha de lote ou de animal nas janelas trazem só a criação aberta. Dietas e estações de monta aparecem em todas.
-- "Importar rebanho" só aparece com bovinos abertos.
+- "Importar rebanho" aparece com bovinos ou búfalos abertos, e a planilha grava só a criação aberta.
 - Pastos não tem o seletor, porque o pasto pode misturar criações. O Campo também não: procure pelo brinco ou pelo nome.
 
 ### Tropa: cavalos, muares e jumentos
@@ -65,6 +65,18 @@ Ainda não está aberta a clientes. Com a Tropa escolhida no seletor:
 - Em Sanidade há dois manejos a mais: "Casqueamento / ferrageamento" e "Dentes". O calendário sanitário é separado do gado e tem um modelo próprio, que entra desativado para o veterinário revisar.
 - Na cobertura, a idade mínima é de 24 meses e o descanso depois do parto é de 5 dias. Os mínimos das Configurações valem só para o gado.
 - O que cada fazenda cria é marcado em **Administração > "Empresas & Fazendas"**.
+
+### Búfalos
+
+Ainda não estão abertos a clientes. Só búfalo de corte; leite não. Com os Búfalos escolhidos no seletor, as telas são as mesmas do gado, com estas diferenças:
+
+- **Categorias**: Bezerro, Bezerra, Garrote, Novilho, Novilha, Búfala, Touro, Búfalo Magro e Búfalo Gordo. A fêmea passa a Búfala no primeiro parto ou com 42 meses.
+- **Raças**: Murrah, Mediterrâneo, Jafarabadi e Carabao. O parto previsto usa a gestação da raça, entre 308 e 325 dias.
+- **Arroba**: vale, com rendimento de carcaça de 50%. O rendimento e o peso do boi gordo das Configurações são só do gado.
+- **Preço**: o sistema só tem a cotação do boi. Por isso o búfalo não mostra margem estimada, comparação com a CEPEA nem ponto de equilíbrio. O custo da arroba aparece normalmente.
+- **Cobertura**: a partir de 18 meses e 30 dias depois do parto.
+- **Calendário sanitário**: os modelos de cria, recria e engorda são os do gado, mas os itens são separados. Entram desativados para o veterinário revisar.
+- A venda sai por **romaneio de embarque**, como a do gado.
 
 ### Ler o Painel do rebanho
 

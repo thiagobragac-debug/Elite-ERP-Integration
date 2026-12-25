@@ -7,8 +7,14 @@
  * As regras de validação espelham as da RPC (que continua sendo a palavra final).
  */
 import { RFID_DIGITOS, normalizarRfid } from './sisbov';
-import { categoriasDaEspecie, type PapelNoRebanho } from '../constants/especies';
-import { CATEGORIAS_CALCULADAS, normalizarTexto } from './animalUtils';
+import {
+  categoriasDaEspecie,
+  RACAS_POR_ESPECIE,
+  usaMetasDoGado,
+  type EspecieId,
+  type PapelNoRebanho,
+} from '../constants/especies';
+import { normalizarTexto } from './animalUtils';
 
 export const IMPORT_COLUMNS = [
   'brinco',
@@ -113,13 +119,10 @@ const ALIASES: Record<string, ImportColumn> = {
 };
 
 const PAPEIS_DE_FEMEA: PapelNoRebanho[] = ['cria_femea', 'jovem_femea', 'matriz'];
-/** A planilha ainda cadastra só a criação padrão. */
-const categoriasDoSexo = (femea: boolean) =>
-  categoriasDaEspecie()
+const categoriasDoSexo = (femea: boolean, especieId?: string | null) =>
+  categoriasDaEspecie(especieId)
     .filter((c) => PAPEIS_DE_FEMEA.includes(c.papel) === femea)
     .map((c) => normalizarTexto(c.nome));
-const CATEGORIAS_FEMININAS = categoriasDoSexo(true);
-const CATEGORIAS_MASCULINAS = categoriasDoSexo(false);
 
 export function normalizarCabecalho(h: unknown): string {
   return normalizarTexto(h)
@@ -261,14 +264,17 @@ export function gerarCsv(linhas: unknown[][], delim = ';'): string {
 }
 
 /** Modelo de importação: cabeçalho oficial + 2 linhas de exemplo (sem lote/pasto: servem em qualquer fazenda). */
-export function modeloCsv(): string {
+export function modeloCsv(especieId?: string | null): string {
+  const raca = usaMetasDoGado(especieId)
+    ? 'Nelore'
+    : (RACAS_POR_ESPECIE[especieId as EspecieId]?.[0]?.raca ?? 'Sem raça definida');
   return gerarCsv([
     [...IMPORT_COLUMNS],
     [
       '1001',
       '',
       'M',
-      'Nelore',
+      raca,
       '15/03/2024',
       '20/10/2026',
       'N',
@@ -292,7 +298,7 @@ export function modeloCsv(): string {
       '1002',
       '982000123456789',
       'F',
-      'Nelore',
+      raca,
       '02/08/2023',
       '',
       '',
@@ -468,6 +474,8 @@ export function normalizarSexo(v: unknown): 'M' | 'F' | null {
 // ─── Validação ────────────────────────────────────────────────────────────────
 
 export interface ImportContext {
+  /** Criação aberta; vazio = bovinos. */
+  especieId?: string | null;
   /** Hoje em AAAA-MM-DD (injetável para teste). */
   hoje: string;
   lotes: { id: string; nome: string }[];
@@ -560,9 +568,14 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
   const pastosPorNome = indexarPorNome(ctx.pastos);
   const racasPorNome = new Map((ctx.racas ?? []).map((r) => [normalizarTexto(r), r]));
   const categoriasPermitidas = new Map<string, string>();
-  [...CATEGORIAS_CALCULADAS, ...(ctx.categorias ?? [])].forEach((c) =>
+  const calculadas = categoriasDaEspecie(ctx.especieId)
+    .filter((c) => c.papel !== 'adulto')
+    .map((c) => c.nome);
+  [...calculadas, ...(ctx.categorias ?? [])].forEach((c) =>
     categoriasPermitidas.set(normalizarTexto(c), c)
   );
+  const femininas = categoriasDoSexo(true, ctx.especieId);
+  const masculinas = categoriasDoSexo(false, ctx.especieId);
   const anoAtual = Number(ctx.hoje.slice(0, 4));
 
   const celula = (linha: unknown[], col: ImportColumn): unknown =>
@@ -725,9 +738,9 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       } else {
         categoria = oficial;
         const n = normalizarTexto(oficial);
-        if (sexo === 'M' && CATEGORIAS_FEMININAS.includes(n)) {
+        if (sexo === 'M' && femininas.includes(n)) {
           erros.push(`Categoria "${oficial}" é de fêmea, mas o sexo é M.`);
-        } else if (sexo === 'F' && CATEGORIAS_MASCULINAS.includes(n)) {
+        } else if (sexo === 'F' && masculinas.includes(n)) {
           erros.push(`Categoria "${oficial}" é de macho, mas o sexo é F.`);
         }
       }

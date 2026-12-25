@@ -1,7 +1,9 @@
 import {
   arrobasDeCarcaca,
+  nomeDaCategoria,
   rendimentoDaEspecie,
   soDaEspecie,
+  usaMetasDoGado,
   vendePorArroba,
 } from '../../constants/especies';
 import { decimal } from '../../utils/format';
@@ -64,6 +66,19 @@ interface ConfinementFormProps {
 
 // Limites de entrada (espelhados em CHECKs no banco: migration 20260908110000).
 const LIM = { nomeMax: 60, capacidadeMax: 20000, dofMax: 730, gmdMax: 5, pesoMax: 1500 } as const;
+
+/** Valores gravados no curral e o nome que a criação do lote dá a cada um. */
+const categoriasDoConfinamento = (especieId?: string | null): Record<string, string> => ({
+  bezerro: 'Bezerro',
+  novilho: 'Novilho',
+  boi_gordo: nomeDaCategoria('terminado', especieId) ?? 'Terminado',
+  vaca_descarte: `${nomeDaCategoria('matriz', especieId) ?? 'Matriz'} de Descarte`,
+});
+const FAIXA_DO_CONFINAMENTO: Record<string, string> = {
+  bezerro: ' (até 12 meses)',
+  novilho: ' (18-24 meses)',
+  boi_gordo: ' (24+ meses)',
+};
 
 const todayLocalStr = () => hojeBrasilia();
 
@@ -315,6 +330,11 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     }
   };
 
+  const especieDoLote =
+    lots.find((l) => String(l.id) === String(formData.lote_id))?.especie_id ??
+    initialData?.especie_id ??
+    criacaoAberta;
+
   // --- ZOO PREDICTIONS ENGINE ---
   const predicao = useMemo(() => {
     const pesoEntrada = parseFloat(String(formData.peso_entrada).replace(',', '.')) || 0;
@@ -340,7 +360,8 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     // Lote x capacidade: o lote é a fonte da verdade do número de animais.
     const noLote = Number(loteSel?.animais?.[0]?.count ?? 0);
     const arrobasGanhosLote = ganhoArrobasPorAnimal * (noLote || capacidade);
-    const receitaBruta = arrobasGanhosLote * cotacaoArroba;
+    // a cotação é do boi: outra criação mostra só as arrobas
+    const receitaBruta = usaMetasDoGado(especieId) ? arrobasGanhosLote * cotacaoArroba : null;
 
     let dataSaidaStr = '--/--/----';
     if (formData.data_inicio && dof > 0) {
@@ -413,7 +434,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
         break;
     }
 
-    const catLabel = (formData.categoria || 'novilho').replace('_', ' ');
+    const catLabel = categoriasDoConfinamento(especieId)[formData.categoria || 'novilho'];
 
     if (pesoEntrada > 0 && pesoEntrada < minPeso) {
       alertas.push(`Peso de entrada baixo para ${catLabel}. Risco de estadia prolongada.`);
@@ -660,10 +681,14 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       onChange={(e) => setFormData({ ...formData, categoria: e.target.value })}
                       required
                     >
-                      <option value="bezerro">Bezerro (até 12 meses)</option>
-                      <option value="novilho">Novilho (18-24 meses)</option>
-                      <option value="boi_gordo">Boi Gordo (24+ meses)</option>
-                      <option value="vaca_descarte">Vaca de Descarte</option>
+                      {Object.entries(categoriasDoConfinamento(especieDoLote)).map(
+                        ([valor, rotulo]) => (
+                          <option key={valor} value={valor}>
+                            {rotulo}
+                            {FAIXA_DO_CONFINAMENTO[valor] ?? ''}
+                          </option>
+                        )
+                      )}
                     </select>
                   </div>
 
@@ -865,23 +890,27 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           <div>
                             Total Ganho Lote:{' '}
                             <strong>+{decimal(predicao.arrobasGanhosLote, 1)} @</strong>
-                            <br />
-                            Receita do ganho (R${' '}
-                            {predicao.cotacaoArroba.toLocaleString('pt-BR', {
-                              minimumFractionDigits: 2,
-                            })}
-                            /@
-                            {cotacaoCepea
-                              ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
-                              : ' fixa, sem cotação'}
-                            ):{' '}
-                            <strong style={{ color: '#10b981' }}>
-                              R${' '}
-                              {predicao.receitaBruta.toLocaleString('pt-BR', {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
-                            </strong>
+                            {predicao.receitaBruta !== null && (
+                              <>
+                                <br />
+                                Receita do ganho (R${' '}
+                                {predicao.cotacaoArroba.toLocaleString('pt-BR', {
+                                  minimumFractionDigits: 2,
+                                })}
+                                /@
+                                {cotacaoCepea
+                                  ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
+                                  : ' fixa, sem cotação'}
+                                ):{' '}
+                                <strong style={{ color: '#10b981' }}>
+                                  R${' '}
+                                  {predicao.receitaBruta.toLocaleString('pt-BR', {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </strong>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>

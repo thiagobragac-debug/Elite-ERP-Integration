@@ -104,7 +104,7 @@ export const PrevisaoRebanhoCards: React.FC = () => {
       <QuadroDoPainel
         titulo="Previsão de abate"
         icone={CalendarClock}
-        nota="Acumulado do gado de engorda, em @ de carcaça, pelo GMD do lote. Sem GMD medido não entra."
+        nota="Acumulado dos animais de engorda, em @ de carcaça, pelo GMD do lote. Sem GMD medido não entra."
       >
         {!previsao ? (
           <p className="pr-vazio">{espera}</p>

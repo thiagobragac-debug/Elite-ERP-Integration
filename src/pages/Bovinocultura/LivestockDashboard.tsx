@@ -34,7 +34,7 @@ import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PrevisaoRebanhoCards } from './components/PrevisaoRebanhoCards';
 import { AcoesDaAba, QuadroDoPainel, type AbaDoPainelProps } from './components/partesDoPainel';
-import { filtroDeEspecie, vendePorArroba } from '../../constants/especies';
+import { filtroDeEspecie, usaMetasDoGado, vendePorArroba } from '../../constants/especies';
 
 // Último dia bloqueado = `liberacao` (inclusive); devolve dd/mm/aaaa do dia seguinte, o 1º dia livre.
 const primeiroDiaLivre = (iso: string): string => {
@@ -190,7 +190,9 @@ export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasA
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
   const fonteMercado = useFonteMercado();
-  const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
+  // a cotação é do boi: outra criação fica sem preço, e a margem dela não aparece
+  const temCotacao = usaMetasDoGado(especieId);
+  const precoArroba = temCotacao && cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
 
   const {
     data: custeio,
@@ -204,6 +206,7 @@ export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasA
       isGlobalMode,
       rendimentoCarcacaPct,
       precoArroba,
+      ...(especieId ? [especieId] : []),
     ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_custeio', {
@@ -211,6 +214,7 @@ export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasA
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
         p_rendimento_pct: rendimentoCarcacaPct,
         p_preco_arroba: precoArroba,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -248,12 +252,19 @@ export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasA
 
   // PCT-15 (PNL-01): custo da @ produzida na janela de 90 dias (ganho de peso das pesagens do período).
   const { data: custoJanela } = useQuery({
-    queryKey: ['bi_custo_arroba_janela', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: [
+      'bi_custo_arroba_janela',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_custo_arroba_produzida', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
         p_dias: 90,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -394,20 +405,25 @@ export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasA
                   periodLabel: '90 dias',
                 },
               ]),
-          {
-            label: 'Margem Est. (Cab)',
-            value: valorOuEspera(margemCabeca),
-            icon: Activity,
-            color: margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981',
-            isEmpty: margemCabeca === null,
-            subtitle: custeioErro
-              ? 'Cálculo indisponível no momento'
-              : precoArroba === null
-                ? `Sem ${fonteMercado.rotuloCurto} para estimar`
-                : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`,
-            change: margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo',
-            periodLabel: 'Estimativa',
-          },
+          ...(temCotacao
+            ? [
+                {
+                  label: 'Margem Est. (Cab)',
+                  value: valorOuEspera(margemCabeca),
+                  icon: Activity,
+                  color: margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981',
+                  isEmpty: margemCabeca === null,
+                  subtitle: custeioErro
+                    ? 'Cálculo indisponível no momento'
+                    : precoArroba === null
+                      ? `Sem ${fonteMercado.rotuloCurto} para estimar`
+                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`,
+                  change:
+                    margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo',
+                  periodLabel: 'Estimativa',
+                },
+              ]
+            : []),
         ];
   const cartoesDoRebanho = (stats ?? [])
     .filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)

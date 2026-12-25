@@ -12,7 +12,14 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
-import { ESPECIE_DO_CADASTRO } from '../../../constants/especies';
+import {
+  cadastroDaEspecie,
+  ESPECIE_DO_CADASTRO,
+  RACAS_POR_ESPECIE,
+  soDaEspecie,
+  usaMetasDoGado,
+  type EspecieId,
+} from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { foiTempoEsgotado } from '../../../lib/tempoEsgotado';
 import { useTenantFarm } from '../../../contexts/TenantContext';
@@ -46,6 +53,8 @@ interface AnimalImportModalProps {
   /** Vagas que o servidor informou, com a tolerância do plano. Sem elas, vale a conta limite menos rebanho. */
   vagas?: number;
   onImported: (importados: number) => void;
+  /** Criação aberta; vazio = a fazenda só tem gado. */
+  especieId?: string | null;
 }
 
 type Etapa = 'upload' | 'preview' | 'importando' | 'concluido';
@@ -80,6 +89,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   animalsLimit,
   animalsAtuais,
   vagas,
+  especieId,
   onImported,
 }) => {
   const { farms, isGlobalMode } = useTenantFarm();
@@ -128,17 +138,16 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
 
   // Lotes, pastos, raças e categorias que a planilha pode citar
   const { data: contexto } = useQuery({
-    queryKey: ['animal-import-contexto', activeTenantId, fazendaId],
+    queryKey: ['animal-import-contexto', activeTenantId, fazendaId, especieId ?? null],
     enabled: isOpen && !!activeTenantId && !!fazendaId,
     staleTime: 60_000,
     queryFn: async () => {
       const filtroFazenda = `fazenda_id.eq.${fazendaId},fazenda_id.is.null`;
       const [lotes, pastos, racas, categorias] = await Promise.all([
-        supabase
-          .from('lotes')
-          .select('id, nome, status')
-          .eq('tenant_id', activeTenantId)
-          .eq('especie_id', ESPECIE_DO_CADASTRO.especie_id)
+        soDaEspecie(
+          supabase.from('lotes').select('id, nome, status').eq('tenant_id', activeTenantId),
+          especieId || ESPECIE_DO_CADASTRO.especie_id
+        )
           .or(filtroFazenda)
           .is('deleted_at', null)
           .in('status', ['ATIVO', 'PENDENTE', 'Ativo', 'Pendente']),
@@ -161,11 +170,17 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
           .eq('modulo', 'bovinocultura')
           .eq('is_active', true),
       ]);
+      // o cadastro de raças e categorias da fazenda é do gado; as outras criações usam a tabela delas
+      const doGado = usaMetasDoGado(especieId);
       return {
         lotes: (lotes.data ?? []) as { id: string; nome: string }[],
         pastos: (pastos.data ?? []) as { id: string; nome: string }[],
-        racas: ((racas.data ?? []) as { nome: string }[]).map((r) => r.nome),
-        categorias: ((categorias.data ?? []) as { nome: string }[]).map((c) => c.nome),
+        racas: doGado
+          ? ((racas.data ?? []) as { nome: string }[]).map((r) => r.nome)
+          : (RACAS_POR_ESPECIE[especieId as EspecieId] ?? []).map((r) => r.raca),
+        categorias: doGado
+          ? ((categorias.data ?? []) as { nome: string }[]).map((c) => c.nome)
+          : [],
       };
     },
   });
@@ -174,6 +189,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     () =>
       matriz && contexto
         ? validarPlanilha(matriz, {
+            especieId,
             hoje: getTodayStr(),
             lotes: contexto.lotes,
             pastos: contexto.pastos,
@@ -181,7 +197,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
             categorias: contexto.categorias,
           })
         : null,
-    [matriz, contexto]
+    [matriz, contexto, especieId]
   );
 
   const linhasValidas = useMemo(
@@ -278,7 +294,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
         const { data, error } = await supabase.rpc('rpc_importar_animais', {
           p_tenant_id: activeTenantId,
           p_fazenda_id: fazendaId,
-          p_linhas: envio,
+          p_linhas: usaMetasDoGado(especieId)
+            ? envio
+            : envio.map((l) => ({ ...l, ...cadastroDaEspecie(especieId) })),
         });
 
         if (error) {
@@ -368,7 +386,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     );
   };
 
-  const baixarModelo = () => baixarArquivo('modelo_importacao_rebanho.csv', modeloCsv());
+  const baixarModelo = () => baixarArquivo('modelo_importacao_rebanho.csv', modeloCsv(especieId));
 
   const fechar = () => {
     if (etapa === 'importando') {

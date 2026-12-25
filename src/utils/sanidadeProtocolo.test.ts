@@ -47,9 +47,10 @@ describe('D-08 — modelos de calendário', () => {
   it('gado tem 3 (cria, recria, engorda), a tropa tem o dela, e nenhum item é obrigatório por padrão', () => {
     const de = (especie: string) =>
       Object.entries(MODELOS_CALENDARIO)
-        .filter(([, m]) => m.especie === especie)
+        .filter(([, m]) => m.especies.includes(especie))
         .map(([k]) => k);
     expect(de('bovino')).toEqual(['cria', 'recria', 'engorda']);
+    expect(de('bubalino')).toEqual(de('bovino'));
     expect(de('equino')).toEqual(['tropa']);
     expect(MODELOS_CALENDARIO.tropa.itens.map((i) => i.tipo)).toEqual(
       expect.arrayContaining(['vacina', 'exame', 'casco', 'dentes'])

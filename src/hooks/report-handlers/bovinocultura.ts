@@ -15,8 +15,10 @@ import {
 import {
   diasGestacaoPorRaca,
   filtroDeEspecie,
+  rendimentoDaEspecie,
   soDaEspecie,
   uaFromPeso,
+  vendePorArroba,
 } from '../../constants/especies';
 import {
   computeGmd,
@@ -1903,10 +1905,14 @@ export const animais: ReportHandler = async (
     // Mesma @ do Painel e do Inventário por Categoria: peso vivo × rendimento de carcaça ÷ 15 kg,
     // sobre o rebanho todo (antes eram só os ativos ÷ 30, e o total não batia com as outras telas).
     const parametros = await fetchParametrosPecuaria(tenantId);
-    const { rendimentoCarcacaPct } = parametros;
+    const especieId = filters.especieId as string | undefined;
+    const rendimentoCarcacaPct = rendimentoDaEspecie(parametros.rendimentoCarcacaPct, especieId);
+    const porArroba = vendePorArroba(especieId);
     const arrobas = (kgVivo: number) => (kgVivo * (rendimentoCarcacaPct / 100)) / 15;
     const totalArrobas =
-      avgWeight > 0 && totalAnimals > 0 ? num(arrobas(avgWeight * totalAnimals)) : null;
+      porArroba && avgWeight > 0 && totalAnimals > 0
+        ? num(arrobas(avgWeight * totalAnimals))
+        : null;
 
     const relatorio = {
       data: pageRows.map((a: any) => ({
@@ -1938,15 +1944,18 @@ export const animais: ReportHandler = async (
         },
         {
           label: 'Peso Médio',
-          subtitle:
-            avgWeight > 50
+          subtitle: !porArroba
+            ? 'Dos animais com peso'
+            : avgWeight > 50
               ? `≈ ${num(arrobas(avgWeight), 1, 1)} @ por cabeça (rendimento de ${num(rendimentoCarcacaPct, 1)}%)`
               : 'Cadastre pesagens para calcular',
           sparkline: [],
           value: avgWeight > 0 ? `${num(avgWeight, 1, 1)} kg` : '---',
           change: totalArrobas
             ? `${num(arrobas(avgWeight), 1, 1)} @ por cabeça · ${totalArrobas} @ no total`
-            : 'Sem pesagens registradas',
+            : avgWeight > 0
+              ? 'Dos animais com peso'
+              : 'Sem pesagens registradas',
           trend: 'neutral' as const,
           icon: Scale,
           color: 'hsl(var(--warning))',

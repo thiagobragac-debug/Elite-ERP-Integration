@@ -1448,7 +1448,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
             }}
           >
             {[
-              { num: 1, label: 'Seleção de Animais', icon: Beef, desc: 'Escolha dos bovinos' },
+              { num: 1, label: 'Seleção de Animais', icon: Beef, desc: 'Escolha dos animais' },
               { num: 2, label: 'Documentação e GTA', icon: FileText, desc: 'Emissão e Destino' },
             ].map((step) => {
               const isActive = currentStep === step.num;
@@ -1590,7 +1590,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           margin: '2px 0 0 0',
                         }}
                       >
-                        Escolha os bovinos
+                        Escolha os animais
                       </p>
                     </div>
                     {/* Search */}
@@ -3121,6 +3121,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             preco={Number(formData.preco_por_arroba)}
                             base="carcaca"
                             verbo="vendeu"
+                            especieId={especieId}
                           />
                         )}
                       </div>

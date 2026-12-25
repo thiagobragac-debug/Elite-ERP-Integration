@@ -1,5 +1,5 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { cadastroDaEspecie } from '../../constants/especies';
+import { cadastroDaEspecie, regrasDoAnimal } from '../../constants/especies';
 import { quantia } from '../../utils/format';
 import { formatDateBR } from '../../utils/date';
 import { concordar, quantos } from '../../lib/concordar';
@@ -679,7 +679,7 @@ export const LotManagement: React.FC = () => {
               color: '#94a3b8',
             }}
           >
-            <Tag size={10} /> Bovinos
+            <Tag size={10} /> {regrasDoAnimal(item.especie_id)?.nome ?? 'Outra criação'}
           </span>
         </div>
       ),

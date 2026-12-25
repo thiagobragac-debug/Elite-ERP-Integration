@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  cadastroDaEspecie,
   camposDaTropa,
   CATEGORIAS_POR_ESPECIE,
   diasGestacaoPorRaca,
@@ -114,7 +115,10 @@ describe('regras por espécie', () => {
   });
 
   it('telas e banco têm a mesma gestação por raça', () => {
-    const doBanco = linhasInseridas('especies_racas', /\('(\w+)', '([^']+)', (\d+)\)/g);
+    const doBanco = linhasInseridas(
+      'especies_racas',
+      /\('(\w+)', '([^']+)', (\d+)(?:, \d+, \d+)?\)/g
+    );
     const dasTelas = Object.entries(RACAS_POR_ESPECIE).flatMap(([id, racas]) =>
       racas.map((r) => `${id}|${r.raca}|${r.dias}`)
     );
@@ -128,10 +132,12 @@ describe('regras por espécie', () => {
       /\('(\w+)', '(\w+)', '([^']+)', '([^']+)', ([\d.]+)\)/g
     );
     expect(categorias.length).toBeGreaterThan(0);
-    expect(categorias).toEqual(
-      Object.entries(CATEGORIAS_POR_ESPECIE).flatMap(([id, lista]) =>
-        lista.map((c) => [id, c.papel, c.nome, c.reconhece, c.uaSemPesagem].join('|'))
-      )
+    expect(categorias.sort()).toEqual(
+      Object.entries(CATEGORIAS_POR_ESPECIE)
+        .flatMap(([id, lista]) =>
+          lista.map((c) => [id, c.papel, c.nome, c.reconhece, c.uaSemPesagem].join('|'))
+        )
+        .sort()
     );
     const sql = readFileSync(
       join(MIGRATIONS, '20270509140000_categoria_peso_e_ua_por_especie.sql'),
@@ -141,11 +147,40 @@ describe('regras por espécie', () => {
     const metas = [
       ...sql.slice(de, sql.indexOf(';', de)).matchAll(/\('(\w+)', '([^']+)', (\d+), (\d+)\)/g),
     ].map((m) => m.slice(1).join('|'));
+    // as criações novas já entram com a meta na própria linha da raça
+    metas.push(...linhasInseridas('especies_racas', /\('(\w+)', '([^']+)', \d+, (\d+), (\d+)\)/g));
     expect(metas).toEqual(
       Object.entries(METAS_POR_RACA).flatMap(([id, racas]) =>
         Object.entries(racas).map(([raca, m]) => [id, raca, m.macho, m.femea].join('|'))
       )
     );
+  });
+
+  it('búfalos: categoria, meta por raça, compra e venda por arroba sem usar os números do gado', () => {
+    const cat = (sexo: string, meses: number, peso: number, castrado = false) =>
+      calculateAnimalCategory(
+        sexo,
+        peso,
+        meses,
+        { pesoBoiGordo: 450, idadeVaca: 24 },
+        {
+          especieId: 'bubalino',
+          castrado,
+        }
+      );
+    expect(cat('F', 6, 140)).toBe('Bezerra');
+    expect(cat('M', 18, 300, true)).toBe('Novilho');
+    // 30 meses: já seria vaca pela regra da fazenda, que é do gado
+    expect(cat('F', 30, 380)).toBe('Novilha');
+    expect(cat('F', 60, 560)).toBe('Búfala');
+    expect(cat('M', 40, 520, true)).toBe('Búfalo Gordo');
+    expect(cat('M', 40, 400, true)).toBe('Búfalo Magro');
+    // macho: a meta da criação; fêmea: a mesma, na proporção da raça
+    expect(metaAbateKg('Jafarabadi', 'M', 450, 'bubalino')).toBe(480);
+    expect(metaAbateKg('Jafarabadi', 'F', 450, 'bubalino')).toBe(434);
+    expect(temAbate('bubalino')).toBe(true);
+    expect(cadastroDaEspecie('bubalino')).toEqual({ especie_id: 'bubalino', aptidao_id: 'corte' });
+    expect(limiteDaEspecie('bubalino')).toBe('bufalos');
   });
 
   it('telas e banco têm os mesmos tipos de animal', () => {

@@ -10,7 +10,9 @@ import {
   type FatoMatriz,
   type Razao,
 } from '../../../../utils/estacaoMonta';
-import { numero, pct, type AbaEstacaoProps } from './tipos';
+import { nomeDaCategoria } from '../../../../constants/especies';
+import { useCriacao } from '../../../../hooks/useCriacao';
+import { gestacaoLimiteDaEstacao, numero, pct, type AbaEstacaoProps } from './tipos';
 
 type Quebra = 'ordem' | 'lote' | 'touro' | 'partida' | 'tecnico';
 const QUEBRAS: { id: Quebra; rotulo: string }[] = [
@@ -46,14 +48,17 @@ export function falhadasDaEstacao(matrizes: FatoMatriz[], encerrada: boolean): F
 
 export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }) => {
   const hoje = getTodayStr();
+  const { especieId } = useCriacao();
+  const gestacaoLimite = gestacaoLimiteDaEstacao(especieId);
+  const matriz = (nomeDaCategoria('matriz', especieId) ?? 'matriz').toLowerCase();
   const falhadas = useMemo(
     () => falhadasDaEstacao(fatos.matrizes, hoje > estacao.data_fim),
     [fatos.matrizes, estacao.data_fim, hoje]
   );
   const [quebra, setQuebra] = useState<Quebra>('ordem');
   const r = useMemo(
-    () => resumoEstacao(fatos.matrizes, estacao, hoje),
-    [fatos.matrizes, estacao, hoje]
+    () => resumoEstacao(fatos.matrizes, estacao, hoje, gestacaoLimite),
+    [fatos.matrizes, estacao, hoje, gestacaoLimite]
   );
 
   const grupos: { titulo: string; linhas: Linha[] }[] = [
@@ -133,7 +138,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           atual: r.desmama.valor,
         },
         {
-          rotulo: 'Bezerro desmamado por vaca exposta',
+          rotulo: `Bezerro desmamado por ${matriz} exposta`,
           o_que:
             r.kg205PorExposta.valor !== null
               ? `Ajustado a 205 dias: ${numero(r.kg205PorExposta.valor, 1, ' kg')}${
@@ -171,10 +176,11 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
             fatos.matrizes,
             estacao,
             hoje,
-            quebra === 'ordem' ? ordemDeParto : (f: FatoMatriz) => f.lote ?? 'Sem lote'
+            quebra === 'ordem' ? ordemDeParto : (f: FatoMatriz) => f.lote ?? 'Sem lote',
+            gestacaoLimite
           )
         : [],
-    [quebra, fatos.matrizes, estacao, hoje]
+    [quebra, fatos.matrizes, estacao, hoje, gestacaoLimite]
   );
   const linhasIa = useMemo(
     () =>

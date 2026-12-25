@@ -40,7 +40,12 @@ import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { FreteVinculado } from '../../../../components/Frete/FreteVinculado';
 import { useTenantFarm } from '../../../../contexts/TenantContext';
 import { useCriacao } from '../../../../hooks/useCriacao';
-import { daMesmaEspecie } from '../../../../constants/especies';
+import {
+  daMesmaEspecie,
+  RACAS_POR_ESPECIE,
+  usaMetasDoGado,
+  type EspecieId,
+} from '../../../../constants/especies';
 import { supabase } from '../../../../lib/supabase';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
@@ -69,6 +74,7 @@ import {
   FORMA_NEGOCIACAO_LABEL,
   PRECO_NEGOCIACAO_LABEL,
   categoriaDoAnimalComprado,
+  categoriasDaCompra,
   idadePadraoMeses,
   nascimentoEstimado,
   precoArrobaEquivalente,
@@ -300,6 +306,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
 }) => {
   const { activeTenantId, activeFarmId } = useTenantFarm();
   const { especieId } = useCriacao();
+  const racasDaCompra = usaMetasDoGado(especieId)
+    ? ['Nelore', 'Angus', 'Brahman', 'Gir', 'Girolando', 'Cruzamento Industrial', 'Misto']
+    : [
+        ...(RACAS_POR_ESPECIE[especieId as EspecieId] ?? []).map((r) => r.raca),
+        'Sem raça definida',
+      ];
   // FRO-05: frete de transportadora já lançado na Frota e ligado a esta compra (trava o campo de frete daqui)
   const { data: freteNaFrota = 0 } = useQuery({
     queryKey: ['frota_fretes', 'terceiro_da_compra', initialData?.id],
@@ -1243,7 +1255,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             return calc;
           }
         }
-        return categoriaDoAnimalComprado(formData.categoria_predominante, s);
+        return categoriaDoAnimalComprado(formData.categoria_predominante, s, especieId);
       };
       const base = {
         fazenda_id: fazendaId,
@@ -2005,13 +2017,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         }}
       >
         <option value="">Selecione...</option>
-        <option value="Bezerro">Bezerro (0–12m)</option>
-        <option value="Novilha">Novilha (13–24m)</option>
-        <option value="Garrote">Garrote (13–24m)</option>
-        <option value="Boi">Boi (25–36m)</option>
-        <option value="Vaca">Vaca (&gt; 36m)</option>
-        <option value="Touro">Touro (&gt; 36m)</option>
-        <option value="Misto">Misto</option>
+        {categoriasDaCompra(especieId).map((c) => (
+          <option key={c.valor} value={c.valor}>
+            {c.rotulo}
+          </option>
+        ))}
       </select>
     </div>
   );
@@ -2722,6 +2732,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         preco={Number(formData.preco_arroba)}
                         base="viva"
                         verbo="comprou"
+                        especieId={especieId}
                       />
                     )}
                   </div>
@@ -3158,13 +3169,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       onChange={(e) => set('raca_predominante', e.target.value)}
                     >
                       <option value="">Selecione...</option>
-                      <option value="Nelore">Nelore</option>
-                      <option value="Angus">Angus</option>
-                      <option value="Brahman">Brahman</option>
-                      <option value="Gir">Gir</option>
-                      <option value="Girolando">Girolando</option>
-                      <option value="Cruzamento Industrial">Cruzamento Industrial</option>
-                      <option value="Misto">Misto</option>
+                      {racasDaCompra.map((raca) => (
+                        <option key={raca} value={raca}>
+                          {raca}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="tauze-field-group">

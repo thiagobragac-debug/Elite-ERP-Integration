@@ -5,7 +5,6 @@ import {
   camposDaTropa,
   regrasDoAnimal,
   temAbate,
-  usaMetasDoGado,
 } from '../../constants/especies';
 import './AnimalManagement.css';
 import { decimal, quantia } from '../../utils/format';
@@ -1403,8 +1402,8 @@ export const AnimalManagement: React.FC = () => {
               Importar pesagens
             </button>
           )}
-          {/* a planilha cadastra só bovinos por enquanto */}
-          {podeEscrever && usaMetasDoGado(especieId) && (
+          {/* a planilha não tem a coluna do tipo (égua, mula…): tropa ainda entra pela ficha */}
+          {podeEscrever && temAbate(especieId) && (
             <button className="glass-btn secondary" onClick={() => setIsImportOpen(true)}>
               <Upload size={18} />
               Importar rebanho
@@ -2130,6 +2129,7 @@ export const AnimalManagement: React.FC = () => {
         activeFarmId={activeFarmId || null}
         animalsLimit={animalsLimit}
         vagas={vagasPlano?.vagas}
+        especieId={especieId}
         animalsAtuais={animaisUsados}
         onImported={(n) => {
           toast.success(concordar(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`));

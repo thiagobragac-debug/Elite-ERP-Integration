@@ -7,6 +7,7 @@ import {
   RACAS_POR_ESPECIE,
   regrasDoAnimal,
   tiposDaEspecie,
+  temAbate,
   usaMetasDoGado,
   type EspecieId,
 } from '../../constants/especies';
@@ -140,7 +141,7 @@ const getInitialForm = (tenantSettings?: any, especieId?: string | null) => ({
   tipo_concepcao: '',
   // Zootécnica
   categoria: '',
-  finalidade: usaMetasDoGado(especieId) ? 'Corte' : '',
+  finalidade: temAbate(especieId) ? 'Corte' : '',
   // Tropa
   tipo_id: tiposDaEspecie(especieId)[0]?.id ?? '',
   funcao: '',
@@ -306,7 +307,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         categoria: initialData.categoria || '',
         finalidade:
           initialData.finalidade ||
-          (usaMetasDoGado(initialData.especie_id || criacaoAberta) ? 'Corte' : ''),
+          (temAbate(initialData.especie_id || criacaoAberta) ? 'Corte' : ''),
         tipo_id:
           initialData.tipo_id ||
           tiposDaEspecie(initialData.especie_id || criacaoAberta)[0]?.id ||

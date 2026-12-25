@@ -70,11 +70,11 @@ export const OBS_MODELO = 'Sugestão — revisar com o veterinário antes de ati
 
 export const MODELOS_CALENDARIO: Record<
   'cria' | 'recria' | 'engorda' | 'tropa',
-  { rotulo: string; especie: string; itens: ModeloCalendarioItem[] }
+  { rotulo: string; especies: string[]; itens: ModeloCalendarioItem[] }
 > = {
   tropa: {
     rotulo: 'Tropa (cavalos, muares e jumentos)',
-    especie: 'equino',
+    especies: ['equino'],
     itens: [
       {
         nome: 'Raiva — anual',
@@ -179,7 +179,7 @@ export const MODELOS_CALENDARIO: Record<
   },
   cria: {
     rotulo: 'Cria (bezerros e matrizes)',
-    especie: 'bovino',
+    especies: ['bovino', 'bubalino'],
     itens: [
       {
         nome: 'Clostridioses — bezerros',
@@ -229,7 +229,7 @@ export const MODELOS_CALENDARIO: Record<
   },
   recria: {
     rotulo: 'Recria',
-    especie: 'bovino',
+    especies: ['bovino', 'bubalino'],
     itens: [
       {
         nome: 'Vermifugação estratégica — recria',
@@ -268,7 +268,7 @@ export const MODELOS_CALENDARIO: Record<
   },
   engorda: {
     rotulo: 'Engorda / confinamento',
-    especie: 'bovino',
+    especies: ['bovino', 'bubalino'],
     itens: [
       {
         nome: 'Vermifugação na entrada',

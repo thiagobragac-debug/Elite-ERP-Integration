@@ -2,7 +2,7 @@
 import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ColunaRelatorio, ReportHandler } from '../../types/reports';
-import { filtroDeEspecie, soDaEspecie } from '../../constants/especies';
+import { filtroDeEspecie, rendimentoDaEspecie, soDaEspecie } from '../../constants/especies';
 import { calculateAnimalCategory } from '../../utils/animalUtils';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import {
@@ -291,7 +291,7 @@ export const inventarioPorCategoria: ReportHandler = async (
             somaDe(linhas, (l) => l.arrobas),
             0
           ),
-          `Rendimento de carcaça de ${num(parametros.rendimentoCarcacaPct, 1)}%`
+          `Rendimento de carcaça de ${num(rendimentoDaEspecie(parametros.rendimentoCarcacaPct, filters.especieId as string | undefined), 1)}%`
         ),
       ],
       meta: {

@@ -214,7 +214,8 @@ function inseminacoesAvaliadas(fatos: FatoMatriz[], hoje: string): IaAvaliada[] 
 export function resumoEstacao(
   todas: FatoMatriz[],
   estacao: PeriodoEstacao,
-  hoje: string
+  hoje: string,
+  gestacaoLimite = DIAS_GESTACAO_LIMITE
 ): ResumoEstacao {
   const comSituacao = todas.map((f) => ({ f, s: situacaoNaEstacao(f, estacao, hoje) }));
   const validas = comSituacao.filter((x) => x.s !== 'FORA');
@@ -235,7 +236,7 @@ export function resumoEstacao(
   for (const f of diagnosticadas) {
     const pariu = f.parto_data && f.parto_resultado !== 'Aborto';
     const abortou = f.parto_resultado === 'Aborto' || (f.toque === 'Vazia' && !pariu);
-    const vencida = !pariu && !!f.concepcao && diasEntre(f.concepcao, hoje) > DIAS_GESTACAO_LIMITE;
+    const vencida = !pariu && !!f.concepcao && diasEntre(f.concepcao, hoje) > gestacaoLimite;
     const noRebanho = ['ATIVO', 'QUARENTENA', ''].includes(
       String(f.status_animal ?? '').toUpperCase()
     );
@@ -254,8 +255,8 @@ export function resumoEstacao(
   const comPeso = soma((f) => f.crias_desmamadas_com_peso);
   // Antes dos primeiros partos e das primeiras desmamas, 0% seria uma conta errada, não um resultado.
   const diasDesdeInicio = diasEntre(estacao.data_inicio, hoje);
-  const temPartos = partos > 0 || diasDesdeInicio > DIAS_GESTACAO_LIMITE;
-  const temDesmama = desmamadas > 0 || diasDesdeInicio > DIAS_GESTACAO_LIMITE + 240;
+  const temPartos = partos > 0 || diasDesdeInicio > gestacaoLimite;
+  const temDesmama = desmamadas > 0 || diasDesdeInicio > gestacaoLimite + 240;
   const seJa = (ja: boolean, r: Razao): Razao => (ja ? r : { ...r, valor: null });
 
   const iep = fatos
@@ -336,7 +337,8 @@ export function ordemDeParto(f: FatoMatriz): string {
   if (f.partos_antes === 1) {
     return 'Primípara';
   }
-  return /^vaca/i.test(f.categoria ?? '') ? 'Vaca sem parto lançado' : 'Novilha';
+  const matriz = /^(vaca|b[uú]fala)/i.exec(f.categoria ?? '')?.[1];
+  return matriz ? `${matriz} sem parto lançado` : 'Novilha';
 }
 
 interface LinhaQuebra {
@@ -352,7 +354,8 @@ export function quebraPorGrupo(
   todas: FatoMatriz[],
   estacao: PeriodoEstacao,
   hoje: string,
-  chave: (f: FatoMatriz) => string
+  chave: (f: FatoMatriz) => string,
+  gestacaoLimite?: number
 ): LinhaQuebra[] {
   const grupos = new Map<string, FatoMatriz[]>();
   for (const f of todas) {
@@ -361,7 +364,7 @@ export function quebraPorGrupo(
   }
   return [...grupos.entries()]
     .map(([grupo, lista]) => {
-      const r = resumoEstacao(lista, estacao, hoje);
+      const r = resumoEstacao(lista, estacao, hoje, gestacaoLimite);
       return {
         grupo,
         expostas: r.expostas,

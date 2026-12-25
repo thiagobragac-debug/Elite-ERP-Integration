@@ -14,7 +14,7 @@ import { EstacaoMatrizes } from './estacao/EstacaoMatrizes';
 import { EstacaoTouros } from './estacao/EstacaoTouros';
 import { EstacaoIndicadores } from './estacao/EstacaoIndicadores';
 import { EstacaoCiclos } from './estacao/EstacaoCiclos';
-import { pct, type Estacao, type FatosEstacao } from './estacao/tipos';
+import { gestacaoLimiteDaEstacao, pct, type Estacao, type FatosEstacao } from './estacao/tipos';
 import './estacao/Estacao.css';
 
 const FORM_VAZIO = {
@@ -51,8 +51,15 @@ export const EstacaoMontaPanel: React.FC = () => {
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
-  const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter, canCreate, insertPayload } =
-    useFarmFilter();
+  const {
+    activeTenantId,
+    activeFarmId,
+    isGlobalMode,
+    applyFarmFilter,
+    canCreate,
+    insertPayload,
+    especieId,
+  } = useFarmFilter();
   const podeEscrever = can('bovinocultura_reproducao', 'write') && canCreate;
   const podeExcluir = can('bovinocultura_reproducao', 'delete') && canCreate;
 
@@ -110,8 +117,11 @@ export const EstacaoMontaPanel: React.FC = () => {
 
   const hoje = getTodayStr();
   const ind = useMemo(
-    () => (estacao && fatos ? resumoEstacao(fatos.matrizes, estacao, hoje) : null),
-    [estacao, fatos, hoje]
+    () =>
+      estacao && fatos
+        ? resumoEstacao(fatos.matrizes, estacao, hoje, gestacaoLimiteDaEstacao(especieId))
+        : null,
+    [estacao, fatos, hoje, especieId]
   );
   const situacao = !estacao
     ? ''

@@ -174,7 +174,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   // Detecta se a nota contém animais/gado (usa NCM fiscal como fonte da verdade, e regex como fallback)
   const animalRegex =
-    /\b(bovino|gado|nelore|angus|brahman|bezerro|novilho|boi|vaca|animal|rebanho|cabeça|cabeca)s?\b/i;
+    /\b(bovino|bubalino|b[uú]fal[oa]|gado|nelore|angus|brahman|bezerro|novilho|boi|vaca|animal|rebanho|cabeça|cabeca)s?\b/i;
   const hasLivestockItems = items.some((item: any) => {
     // 1. Validação fiscal direta (NCM Capítulo 01 - Animais Vivos, ou 0102 - Bovinos)
     const ncmStr = String(item.xml_ncm || '').replace(/\D/g, '');

@@ -5,6 +5,7 @@ import { KG_VIVO_POR_ARROBA } from '../../../../constants/livestock';
  */
 
 import { decimal, quantia } from '../../../../utils/format';
+import { categoriasDaEspecie, nomeDaCategoria } from '../../../../constants/especies';
 import { concordar, quantos } from '../../../../lib/concordar';
 import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 
@@ -648,6 +649,8 @@ export const IDADE_PADRAO_CATEGORIA: Record<string, number> = {
   Boi: 30,
   Vaca: 48,
   Touro: 48,
+  Búfalo: 30,
+  Búfala: 48,
 };
 
 export const idadePadraoMeses = (categoria: string | null | undefined): number | null =>
@@ -678,11 +681,40 @@ const CATEGORIA_FEMEA: Record<string, string> = {
   Garrote: 'Novilha',
   Boi: 'Novilha',
   Touro: 'Vaca',
+  Búfalo: 'Novilha',
+  Potro: 'Potra',
+  Cavalo: 'Égua',
+  Garanhão: 'Égua',
 };
 const CATEGORIA_MACHO: Record<string, string> = {
   Bezerra: 'Bezerro',
   Novilha: 'Garrote',
   Vaca: 'Boi',
+  Búfala: 'Búfalo',
+  Potra: 'Potro',
+  Égua: 'Cavalo',
+};
+
+/** Categorias do seletor da compra na criação aberta. A faixa de idade só aparece onde a sugestão existe. */
+export const categoriasDaCompra = (
+  especieId?: string | null
+): { valor: string; rotulo: string }[] => {
+  const matriz = nomeDaCategoria('matriz', especieId) ?? '';
+  const adulto = nomeDaCategoria('adulto', especieId);
+  const opcoes = adulto
+    ? [
+        ['Bezerro', '0–12m'],
+        ['Novilha', '13–24m'],
+        ['Garrote', '13–24m'],
+        [adulto, '25–36m'],
+        [matriz, '> 36m'],
+        ['Touro', '> 36m'],
+      ].map(([valor, faixa]) => ({ valor, rotulo: `${valor} (${faixa})` }))
+    : [...new Set(categoriasDaEspecie(especieId).map((c) => c.nome))].map((nome) => ({
+        valor: nome,
+        rotulo: nome,
+      }));
+  return [...opcoes, { valor: 'Misto', rotulo: 'Misto' }];
 };
 
 /**
@@ -692,7 +724,8 @@ const CATEGORIA_MACHO: Record<string, string> = {
  */
 export const categoriaDoAnimalComprado = (
   predominante: string | null | undefined,
-  sexo: string | null | undefined
+  sexo: string | null | undefined,
+  especieId?: string | null
 ): string | null => {
   const cat = String(predominante || '').trim();
   if (!cat || cat === 'Misto') {
@@ -700,7 +733,7 @@ export const categoriaDoAnimalComprado = (
   }
   const s = String(sexo || '').toUpperCase();
   if (s === 'F') {
-    return CATEGORIA_FEMEA[cat] ?? cat;
+    return cat === 'Touro' ? nomeDaCategoria('matriz', especieId) : (CATEGORIA_FEMEA[cat] ?? cat);
   }
   if (s === 'M') {
     return CATEGORIA_MACHO[cat] ?? cat;
@@ -814,8 +847,8 @@ export const ratearCustoPorAnimal = (
 
 // ── Compra rápida (V-13) ──────────────────────────────────────────────────────
 
-const SO_MACHOS = ['Garrote', 'Boi', 'Touro'];
-const SO_FEMEAS = ['Novilha', 'Vaca'];
+const SO_MACHOS = ['Garrote', 'Boi', 'Touro', 'Búfalo', 'Cavalo', 'Garanhão'];
+const SO_FEMEAS = ['Novilha', 'Vaca', 'Búfala', 'Égua', 'Potra'];
 
 type SexoDaRapida = {
   quantidade_cabecas: string;

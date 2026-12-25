@@ -412,7 +412,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
             />
           </div>
           <p className="estacao-aviso">
-            Prenhas e novilhas abaixo da idade ou do peso mínimo ficam de fora. Vaca parida com
+            Prenhas e novilhas abaixo da idade ou do peso mínimo ficam de fora. Matriz parida com
             bezerro ao pé entra normalmente.
           </p>
           {recusadas.length > 0 && (

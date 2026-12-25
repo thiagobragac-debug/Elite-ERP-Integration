@@ -2,7 +2,7 @@ import { descreverPrecoPraca, type PrecoPraca } from '../../../lib/precoPraca';
 import { useMemo } from 'react';
 import { useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
-import { soDaEspecie } from '../../../constants/especies';
+import { filtroDeEspecie, soDaEspecie, usaMetasDoGado } from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -747,20 +747,22 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     // conta pesada: espera os parâmetros e o preço, para não rodar uma vez com valor provisório
     enabled:
       base.enabled &&
+      !esperandoPrincipal &&
       podeFinanceiro &&
       noTopo.has('custeio') &&
       !parametros.isLoading &&
       !precoPraca.isLoading &&
       !cotacao.isLoading,
     staleTime: 10 * 60_000,
-    queryKey: key('custeio', rendimentoPct, cotacaoValor),
+    queryKey: keyRebanho('custeio', rendimentoPct, cotacaoValor),
     queryFn: async (): Promise<Custeio | null> => {
       const partes = await porEscopo(async (f) => {
         const { data, error } = await supabase.rpc('get_dashboard_custeio', {
           p_tenant_id: tenantId!,
           p_fazenda_id: f,
           p_rendimento_pct: rendimentoPct,
-          p_preco_arroba: cotacaoValor,
+          p_preco_arroba: usaMetasDoGado(especie) ? cotacaoValor : null,
+          ...filtroDeEspecie(especie),
         } as any);
         if (error) {
           throw new Error(error.message);

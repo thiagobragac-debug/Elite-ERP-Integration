@@ -220,7 +220,7 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
               className="tauze-input"
               rows={3}
               maxLength={300}
-              placeholder={exigeMotivo ? 'Ex.: vaca vazia, touro velho' : 'Opcional'}
+              placeholder={exigeMotivo ? 'Ex.: matriz vazia, touro velho' : 'Opcional'}
               value={observacao}
               onChange={(e) => setObservacao(e.target.value)}
             />

@@ -397,7 +397,7 @@ export const CalendarioSanitarioModal: React.FC<{
 
   const ativos = itens.filter((i) => i.ativo).length;
   const modelos = (Object.keys(MODELOS_CALENDARIO) as (keyof typeof MODELOS_CALENDARIO)[]).filter(
-    (k) => MODELOS_CALENDARIO[k].especie === (especieId ?? ESPECIE_DO_CADASTRO.especie_id)
+    (k) => MODELOS_CALENDARIO[k].especies.includes(especieId ?? ESPECIE_DO_CADASTRO.especie_id)
   );
 
   return (
