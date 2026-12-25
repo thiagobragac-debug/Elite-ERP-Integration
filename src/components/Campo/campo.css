@@ -1,0 +1,483 @@
+/* Telas do Campo: uma coluna, uma decisão por tela e o botão principal sempre no pé. */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  color: hsl(var(--text-main));
+}
+
+.campo h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* ── Início: tarefas agrupadas pelo lugar onde acontecem ── */
+.campo-grupo h2 {
+  margin: 0 0 6px;
+  color: hsl(var(--text-muted));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.campo-tarefas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  /* a linha entre as tarefas é o fundo aparecendo no vão */
+  background: hsl(var(--border));
+  list-style: none;
+}
+
+.campo-tarefas > li {
+  grid-column: 1 / -1;
+  background: hsl(var(--bg-card));
+}
+
+.campo-tarefas > li[data-meia] {
+  grid-column: auto;
+}
+
+.campo-tarefas a,
+.campo-tarefas button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  color: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.campo-tarefas > li[data-meia] a {
+  font-size: 16px;
+}
+
+.campo-tarefas button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.campo-tarefas button:active,
+.campo-tarefas a:active {
+  background: hsl(var(--brand) / 0.1);
+}
+
+.campo-tarefas svg {
+  flex-shrink: 0;
+  color: hsl(var(--brand));
+}
+
+/* ── Situação do aparelho: uma linha que abre os detalhes ── */
+.campo-preparo {
+  font-size: 14px;
+}
+
+.campo-preparo summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: hsl(var(--text-muted));
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.campo-preparo summary::-webkit-details-marker {
+  display: none;
+}
+
+.campo-preparo summary > svg {
+  flex-shrink: 0;
+}
+
+.campo-preparo summary > svg:last-child {
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+
+.campo-preparo[open] summary > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.campo-preparo > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
+}
+
+.campo-preparo p,
+.campo-preparo ul {
+  margin: 0;
+}
+
+.campo-preparo ul {
+  padding-left: 18px;
+}
+
+.campo-preparo .secondary-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+/* ── Alto da tarefa ── */
+.campo-topo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.campo-topo > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.campo-topo p {
+  margin: 2px 0 0;
+  color: hsl(var(--text-muted));
+  font-size: 14px;
+}
+
+.campo-voltar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.campo-sinal {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid hsl(38 92% 50% / 0.5);
+  border-radius: 8px;
+  background: hsl(38 92% 50% / 0.1);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.campo-sinal[data-recusado] {
+  border-color: hsl(0 72% 51% / 0.5);
+  background: hsl(0 72% 51% / 0.1);
+}
+
+/* ── Pé da tarefa ── */
+.campo-pe {
+  position: sticky;
+  bottom: 0;
+  z-index: 60;
+  padding: 12px 0;
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--bg-main));
+}
+
+.campo-pe > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.campo-pe .primary-btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 54px;
+  border-radius: 10px;
+  font-size: 17px;
+}
+
+.campo-pe-escolha {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.campo-pe-escolha > small {
+  display: block;
+  overflow: hidden;
+  color: hsl(var(--text-muted));
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Formulário e lista de animais ── */
+.campo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.campo-form label,
+.campo-form fieldset {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.campo .tauze-label {
+  margin: 0 0 4px;
+  color: hsl(var(--text-main));
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.campo-form legend {
+  padding: 0;
+}
+
+.campo .tauze-input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 4px;
+  font-size: 17px;
+}
+
+/* a seta some com o estilo dos campos: sem ela a lista parece texto digitado. O !important vence o fundo
+   que o tema escuro força em .tauze-input */
+.campo select.tauze-input {
+  padding-right: 40px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-position: right 14px center !important;
+  background-repeat: no-repeat !important;
+  text-overflow: ellipsis;
+}
+
+.campo-form label.campo-marcar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 16px;
+}
+
+.campo-marcar input {
+  width: 22px;
+  height: 22px;
+}
+
+.campo-form summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: hsl(var(--brand));
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.campo-form details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.campo-dois {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.campo-aviso {
+  margin: 0;
+  color: hsl(var(--text-muted));
+  font-size: 14px;
+}
+
+.campo-aviso[data-atencao] {
+  color: #b45309;
+}
+
+[data-theme='dark'] .campo-aviso[data-atencao] {
+  color: #fbbf24;
+}
+
+.campo-link {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: hsl(var(--brand));
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.campo-link {
+  display: inline-flex;
+  align-items: center;
+}
+
+.campo-animais {
+  margin: 0;
+  padding: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
+  list-style: none;
+}
+
+.campo-animais > li + li {
+  border-top: 1px solid hsl(var(--border));
+}
+
+.campo-animais button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.campo-animais button[aria-pressed='true'] svg {
+  color: hsl(var(--brand));
+}
+
+.campo-animais small {
+  margin-left: auto;
+  color: hsl(var(--text-muted));
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+}
+
+/* ── Pesar ── */
+.campo-animal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.campo-animal > div {
+  flex: 1;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.campo-animal small {
+  display: block;
+  color: hsl(var(--text-muted));
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.campo .tauze-input.campo-peso {
+  min-height: 72px;
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.campo-ganho {
+  min-height: 22px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.campo-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding-top: 8px;
+  border-top: 1px solid hsl(var(--border));
+  font-size: 14px;
+}
+
+.campo-linha > div {
+  min-width: 0;
+}
+
+.campo-linha small {
+  display: block;
+  color: hsl(var(--text-muted));
+  font-size: 13px;
+}
+
+.campo-linha .campo-link {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.campo-faixa {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.campo-faixa > label:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 767px) {
+  .campo-com-pe .barra-inferior {
+    display: none;
+  }
+
+  .campo-pe {
+    position: fixed;
+    inset: auto 0 var(--campo-teclado, 0);
+    z-index: 9970; /* abaixo da gaveta e dos painéis */
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: hsl(var(--bg-card));
+  }
+}

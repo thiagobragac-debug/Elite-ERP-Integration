@@ -229,7 +229,7 @@ Onde: **Rebanho > "Pesagens & GMD"**.
 
 Se já houver pesagem no dia, a tela oferece "Substituir". Variação acima de 30% pede confirmação. Peso fora da faixa da categoria é recusado.
 
-**Muitas pesagens:** "Pesagem em massa". Está explicado no [Modo Campo](02-modo-campo.md).
+**Muitas pesagens:** "Pesagem em massa". Está explicada no manual do [Campo](02-modo-campo.md). Um animal por vez, no curral: **Campo > "Pesar"**.
 
 **Balança:** "Configurar Balança" liga a balança ao aparelho.
 

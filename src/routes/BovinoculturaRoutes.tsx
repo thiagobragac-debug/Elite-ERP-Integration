@@ -107,7 +107,7 @@ export const bovinoculturaRoutes = (
       path="campo"
       element={
         <PermissionGuard permission="bovinocultura_animais">
-          <React.Suspense fallback={S('Carregando o Modo Campo...')}>
+          <React.Suspense fallback={S('Carregando o Campo...')}>
             <ModoCampo />
           </React.Suspense>
         </PermissionGuard>

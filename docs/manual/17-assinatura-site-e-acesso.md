@@ -90,7 +90,7 @@ O "X" esconde o bloco para **toda a empresa**, não só para você.
 
 1. Abra `/login`, informe e-mail e senha e clique em "Entrar", ou use "Continuar com Google".
 2. Se você tinha aberto um link do sistema, volta para aquela página depois de entrar.
-3. Quem tem perfil de campo cai direto no Modo Campo. Os outros vão para o painel.
+3. Quem tem perfil de campo cai direto no Campo. Os outros vão para o painel.
 
 **Esqueci a senha:** digite o e-mail, clique em "Esqueci a senha" e abra o link recebido. Escolha a nova senha e clique em "Salvar e entrar". Se aparecer que o link venceu ou já foi usado, peça outro.
 

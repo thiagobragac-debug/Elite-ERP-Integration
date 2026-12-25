@@ -10,6 +10,7 @@ import {
   erroSanitario,
   montarItensSanitarios,
 } from '../../../utils/curral';
+import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { hojeBrasilia } from '../../../utils/date';
 import { resumoDaDose } from '../../../utils/dose';
 
@@ -19,8 +20,6 @@ interface Props {
   animais: { id: string; fazenda_id?: string | null; peso_atual?: number | null }[];
   onFeito: () => void;
 }
-
-const campo: React.CSSProperties = { fontSize: 16, minHeight: 48, width: '100%' };
 
 /** Vacinar/tratar os animais escolhidos; sem sinal fica na fila como o manejo de sempre. */
 export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais, onFeito }) => {
@@ -84,76 +83,84 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
     }
   };
 
+  const texto = (
+    k: 'titulo' | 'dose' | 'carencia_dias' | 'lote_produto' | 'validade_produto',
+    rotulo: string,
+    tipo = 'text'
+  ) => (
+    <label>
+      {rotulo}
+      <input
+        className="tauze-input"
+        type={tipo}
+        value={s[k]}
+        onChange={(e) => setS((p) => ({ ...p, [k]: e.target.value }))}
+      />
+    </label>
+  );
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <select
-        className="tauze-input"
-        style={campo}
-        aria-label="Tipo de manejo"
-        value={s.tipo}
-        onChange={(e) => setS((p) => ({ ...p, tipo: e.target.value }))}
-      >
-        <option value="vacina">Vacina</option>
-        <option value="vermifugo">Vermífugo</option>
-        <option value="tratamento">Tratamento</option>
-      </select>
-      <select
-        className="tauze-input"
-        style={campo}
-        aria-label="Produto do estoque"
-        value={s.produto_id}
-        onChange={(e) => {
-          const prod = produtos.find((x) => x.id === e.target.value);
-          setS((p) => ({
-            ...p,
-            produto_id: e.target.value,
-            produto: prod?.nome ?? '',
-            titulo: p.titulo || (prod?.nome ?? ''),
-            carencia_dias: String(prod?.carencia_abate_dias ?? 0),
-          }));
-        }}
-      >
-        <option value="">Produto do estoque</option>
-        {produtos.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.nome}
-          </option>
-        ))}
-      </select>
-      {(
-        [
-          ['titulo', 'Descrição (ex.: Aftosa)', 'text'],
-          ['dose', 'Dose (ex.: 5 ml ou 1 ml/50 kg)', 'text'],
-          ['carencia_dias', 'Carência de abate (dias)', 'number'],
-          ['lote_produto', 'Lote do frasco (opcional)', 'text'],
-          ['validade_produto', 'Validade do frasco (opcional)', 'date'],
-        ] as const
-      ).map(([k, rotulo, tipo]) => (
-        <label key={k} className="tauze-label">
-          {rotulo}
-          <input
-            className="tauze-input"
-            style={campo}
-            type={tipo}
-            value={s[k]}
-            onChange={(e) => setS((p) => ({ ...p, [k]: e.target.value }))}
-          />
-        </label>
-      ))}
+    <form
+      className="campo-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void salvar();
+      }}
+    >
+      <label>
+        O que vai fazer
+        <select
+          className="tauze-input"
+          value={s.tipo}
+          onChange={(e) => setS((p) => ({ ...p, tipo: e.target.value }))}
+        >
+          <option value="vacina">Vacina</option>
+          <option value="vermifugo">Vermífugo</option>
+          <option value="tratamento">Tratamento</option>
+        </select>
+      </label>
+      <label>
+        Produto do estoque
+        <select
+          className="tauze-input"
+          value={s.produto_id}
+          onChange={(e) => {
+            const prod = produtos.find((x) => x.id === e.target.value);
+            setS((p) => ({
+              ...p,
+              produto_id: e.target.value,
+              produto: prod?.nome ?? '',
+              titulo: p.titulo || (prod?.nome ?? ''),
+              carencia_dias: String(prod?.carencia_abate_dias ?? 0),
+            }));
+          }}
+        >
+          <option value="">Escolha o produto</option>
+          {produtos.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nome}
+            </option>
+          ))}
+        </select>
+      </label>
+      {texto('titulo', 'Descrição (ex.: Aftosa)')}
+      {texto('dose', 'Dose (ex.: 5 ml ou 1 ml/50 kg)')}
       {resumo && (
-        <div role="status" style={{ fontSize: 15, fontWeight: 700 }}>
+        <p role="status" className="campo-ganho">
           {resumo}
-        </div>
+        </p>
       )}
-      <button
-        type="button"
-        className="primary-btn"
-        style={{ minHeight: 52 }}
-        disabled={salvando || animais.length === 0}
-        onClick={() => void salvar()}
-      >
-        {salvando ? 'Salvando…' : concordar(`Registrar em ${animais.length} animal(is)`)}
-      </button>
-    </div>
+      {texto('carencia_dias', 'Carência de abate (dias)', 'number')}
+      <details>
+        <summary>Lote e validade do frasco (opcional)</summary>
+        {texto('lote_produto', 'Lote do frasco')}
+        {texto('validade_produto', 'Validade do frasco', 'date')}
+      </details>
+      <PeDoCampo>
+        <button type="submit" className="primary-btn" disabled={salvando || animais.length === 0}>
+          {salvando ? 'Salvando…' : concordar(`Registrar em ${animais.length} animal(is)`)}
+        </button>
+      </PeDoCampo>
+    </form>
   );
 };

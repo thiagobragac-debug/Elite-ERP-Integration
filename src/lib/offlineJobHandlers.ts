@@ -779,8 +779,8 @@ export async function usuarioAtualId(): Promise<string | null> {
   }
 }
 
-async function enviar(job: OfflineJob): Promise<'saved' | 'queued'> {
-  return submitOrQueue(job, { handlers: jobHandlers });
+async function enviar(job: OfflineJob, isOnline?: () => boolean): Promise<'saved' | 'queued'> {
+  return submitOrQueue(job, { handlers: jobHandlers, isOnline });
 }
 
 /**
@@ -789,7 +789,7 @@ async function enviar(job: OfflineJob): Promise<'saved' | 'queued'> {
  */
 export async function salvarPesagens(
   rows: PesagemRow[],
-  opts: { brincos?: Record<string, string>; label?: string } = {}
+  opts: { brincos?: Record<string, string>; label?: string; temSinal?: () => boolean } = {}
 ): Promise<'saved' | 'queued'> {
   const userId = await usuarioAtualId();
   if (!userId) {
@@ -806,7 +806,7 @@ export async function salvarPesagens(
       ),
     payload: { rows, brincos: opts.brincos },
   });
-  return enviar(job);
+  return enviar(job, opts.temSinal);
 }
 
 /** Registra manejo sanitário (uma chamada por fazenda), ou guarda no aparelho. */

@@ -12,7 +12,7 @@ Telas:
 - **"Reservas e receitas"** (janela): produto separado para um uso futuro e receitas veterinárias.
 - **"Protocolos"** (janela "Central de Protocolos"): modelos com várias etapas, para aplicar em um animal ou lote.
 - **"Sessão de curral"** (janela): leitura de brincos em sequência, com vacina e peso no mesmo passo.
-- **Campo > "Manejo (vacina e remédio)"** (`/rebanho/campo`): lançamento simples no celular, inclusive sem sinal.
+- **Campo > "Vacinar ou tratar"** (`/rebanho/campo`): lançamento simples no celular, inclusive sem sinal.
 - **"Manejo Rápido"** (na tela Animais e no dossiê do animal), aba "Sanitário": lançamento de um animal.
 
 Quem tem acesso:
@@ -155,7 +155,7 @@ A sessão recusa brinco repetido, brinco não encontrado, animal já baixado e a
 
 ### Lançar pelo celular, no campo
 
-Onde: **Campo > "Manejo (vacina e remédio)"**.
+Onde: **Campo > "Vacinar ou tratar"**.
 
 1. Escolha os animais.
 2. Escolha o tipo (Vacina, Vermífugo, Tratamento), o produto, a dose, a carência, o lote e a validade.

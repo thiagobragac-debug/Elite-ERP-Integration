@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { registrarPartoCampo } from '../../../lib/partoCampo';
 import { hojeBrasilia } from '../../../utils/date';
+import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { erroDasCrias, novaCria, type CriaParto } from './CriasDoParto';
 
 interface Props {
@@ -118,23 +119,10 @@ export const CampoNasceu: React.FC<Props> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div
-        style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 18, fontWeight: 800 }}
-      >
-        Matriz {mae.brinco ?? '—'}
-        <button
-          type="button"
-          onClick={onTrocarMae}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'hsl(var(--brand))',
-            fontWeight: 700,
-            minHeight: 44,
-            cursor: 'pointer',
-          }}
-        >
+    <div className="campo-form">
+      <div className="campo-animal">
+        <div>Matriz {mae.brinco ?? '—'}</div>
+        <button type="button" className="campo-link" onClick={onTrocarMae}>
           Trocar
         </button>
       </div>
@@ -216,18 +204,19 @@ export const CampoNasceu: React.FC<Props> = ({
       >
         {crias.length > 1 ? 'Foi uma cria só' : 'Nasceram gêmeos'}
       </button>
-      <button
-        type="button"
-        className="primary-btn"
-        style={{ minHeight: 56 }}
-        disabled={salvando}
-        onClick={() => void salvar()}
-      >
-        {salvando ? 'Salvando…' : 'Registrar nascimento'}
-      </button>
       <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
         Sem brinco, a cria recebe um provisório com o número da mãe. Troque quando brincar.
       </p>
+      <PeDoCampo>
+        <button
+          type="button"
+          className="primary-btn"
+          disabled={salvando}
+          onClick={() => void salvar()}
+        >
+          {salvando ? 'Salvando…' : 'Registrar nascimento'}
+        </button>
+      </PeDoCampo>
     </div>
   );
 };

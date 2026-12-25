@@ -44,7 +44,7 @@ vi.mock('../../lib/supabase', () => ({
 }));
 
 const conta = vi.hoisted(() => ({ tenant: null as string | null, role: 'SAAS_ADMIN' }));
-const massa = vi.hoisted(() => ({ props: null as any }));
+const acesso = vi.hoisted(() => ({ pode: (_m: string, _a?: string) => true as boolean }));
 
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({
@@ -56,16 +56,13 @@ vi.mock('../../hooks/useFarmFilter', () => ({
 }));
 vi.mock('../../contexts/TenantContext', () => ({
   useTenantProfile: () => ({ userProfile: { role: conta.role } }),
+  useTenantCore: () => ({ tenant: null }),
 }));
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: acesso.pode }) }));
 vi.mock('../../contexts/OfflineJobsContext', () => ({
   useOfflineJobs: () => ({ jobs: fila.jobs, pendingCount: 0, rejectedCount: 0, syncing: false }),
 }));
-vi.mock('../../components/Modals/BatchWeightModal', () => ({
-  BatchWeightModal: (p: any) => {
-    massa.props = p;
-    return p.isOpen ? <div>painel de pesagem</div> : null;
-  },
-}));
+vi.mock('./components/CampoPesar', () => ({ CampoPesar: () => <div>pesar um a um</div> }));
 vi.mock('../../components/Forms/PastureRelocateForm', () => ({ PastureRelocateForm: () => null }));
 vi.mock('../../components/OfflineSync/SituacaoDoPreparo', () => ({
   SituacaoDoPreparo: () => null,
@@ -85,6 +82,7 @@ describe('Modo Campo', () => {
   beforeEach(() => {
     conta.tenant = null;
     conta.role = 'SAAS_ADMIN';
+    acesso.pode = () => true;
     fila.jobs = [];
     listas.dados = {};
     listas.buscas = [];
@@ -134,9 +132,10 @@ describe('Modo Campo', () => {
     fireEvent.change(screen.getByLabelText('Filtrar por lote'), { target: { value: 'l1' } });
     bastao('9820003');
     expect(aviso.erro).toHaveBeenLastCalledWith(expect.stringMatching(/outro lote/));
-    expect(screen.queryByText(/Escolhidos:/)).toBeNull();
+    expect(screen.getByText('Nenhum escolhido')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
     bastao('9820002');
-    expect(await screen.findByText(/Escolhidos: 20/)).toBeInTheDocument();
+    expect(await screen.findByText('1 escolhido')).toBeInTheDocument();
   });
 
   it('abrir uma tarefa não apaga o pasto dos lotes guardado pelo preparo do campo', async () => {
@@ -158,12 +157,71 @@ describe('Modo Campo', () => {
     expect(screen.getByText(texto)).toBeInTheDocument();
   });
 
-  it('gravação parcial não fecha a pesagem: o resumo do que foi recusado fica na tela', async () => {
+  it('escolher e registrar são telas separadas, e voltar não perde os escolhidos', async () => {
+    await abrirTarefa('tratar');
+    expect(screen.queryByText('Produto do estoque')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Filtrar por lote'), { target: { value: 'l1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar os 2 deste lote' }));
+    expect(screen.getByText('2 escolhidos')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByLabelText('Produto do estoque')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Registrar em 2 animais' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Brinco do animal')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(await screen.findByText('2 escolhidos')).toBeInTheDocument();
+  });
+
+  it('trocar de tarefa começa sem os animais da anterior', async () => {
+    await abrirTarefa('apartar');
+    fireEvent.click(screen.getByRole('button', { name: /Brinco 20/ }));
+    expect(screen.getByText('1 escolhido')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Vacinar ou tratar' }));
+    expect(await screen.findByText('Nenhum escolhido')).toBeInTheDocument();
+  });
+
+  it('o início mostra as dez tarefas numa tela, agrupadas', () => {
     conta.tenant = 't1';
     abrir();
-    screen.getByRole('button', { name: 'Pesar' }).click();
-    expect(await screen.findByText('painel de pesagem')).toBeInTheDocument();
-    massa.props.onSaveSuccess();
-    expect(screen.getByText('painel de pesagem')).toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Pesar',
+      'Vacinar ou tratar',
+      'Mudar de lote',
+      'Mudar de pasto',
+      'Nasceu',
+      'Morreu',
+      'Trato',
+      'Cocho',
+      'Abastecer',
+      'Uso e defeito',
+    ]);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'No curral',
+      'No pasto',
+      'Trato e máquina',
+    ]);
+  });
+
+  it('o início só mostra o que a pessoa pode lançar', () => {
+    conta.tenant = 't1';
+    acesso.pode = (m) => ['bovinocultura_animais', 'bovinocultura_pesagem'].includes(m);
+    const { unmount } = abrir();
+    expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'Pesar',
+      'Nasceu',
+      'Morreu',
+    ]);
+    unmount();
+    acesso.pode = (_m, a = 'read') => a === 'read';
+    abrir();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText(/só de consulta/)).toBeInTheDocument();
+  });
+
+  it('Pesar abre a pesagem de um animal por vez', async () => {
+    conta.tenant = 't1';
+    abrir();
+    fireEvent.click(screen.getByRole('link', { name: 'Pesar' }));
+    expect(await screen.findByText('pesar um a um')).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, WifiOff } from 'lucide-react';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useSemSinal } from '../../lib/conexao';
 import { fmtSalvoEm, type CacheEntry } from '../../lib/offlineCache';
@@ -10,6 +10,7 @@ import {
   usePreparando,
   type Preparo,
 } from '../../lib/preparoDoCampo';
+import '../Campo/campo.css';
 
 function textoDoPreparo(
   preparo: CacheEntry<Preparo> | null,
@@ -32,7 +33,34 @@ function textoDoPreparo(
   return `Pronto para usar sem sinal. Dados de ${quando}.`;
 }
 
-/** Diz se dá para ir ao pasto sem sinal e de quando são os dados guardados (UX-03). */
+/** Só a hora quando é de hoje; de outro dia, a data também. */
+const quandoCurto = (iso: string): string =>
+  new Date(iso).toDateString() === new Date().toDateString()
+    ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    : fmtSalvoEm(iso);
+
+function resumoDoPreparo(
+  preparo: CacheEntry<Preparo> | null,
+  preparando: boolean,
+  semSinal: boolean
+): string {
+  if (preparando) {
+    return 'Guardando os dados neste aparelho…';
+  }
+  if (!preparo) {
+    return semSinal ? 'Sem sinal e sem dados guardados' : 'Dados ainda não guardados no aparelho';
+  }
+  const dados = `dados de ${quandoCurto(preparo.savedAt)}`;
+  if (preparo.data.falhas.length > 0) {
+    return `Faltou guardar uma parte, ${dados}`;
+  }
+  return semSinal ? `Sem sinal, usando ${dados}` : `Pronto sem sinal, ${dados}`;
+}
+
+/**
+ * Uma linha diz se dá para ir ao pasto sem sinal e de quando são os dados guardados (UX-03); tocar nela
+ * abre o detalhe e a atualização.
+ */
 export const SituacaoDoPreparo: React.FC = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const semSinal = useSemSinal();
@@ -64,16 +92,33 @@ export const SituacaoDoPreparo: React.FC = () => {
   const pronto = !!preparo && falhas.length === 0;
 
   return (
-    <div>
-      <div className="campo-situacao">
+    <details className="campo-preparo">
+      <summary>
         {preparando ? (
-          <Download size={18} />
+          <Download size={16} />
+        ) : semSinal ? (
+          <WifiOff size={16} />
         ) : pronto ? (
-          <CheckCircle2 size={18} color="hsl(142 76% 36%)" />
+          <CheckCircle2 size={16} color="hsl(142 76% 36%)" />
         ) : (
-          <AlertTriangle size={18} color="#d97706" />
+          <AlertTriangle size={16} color="#d97706" />
         )}
-        <span role="status">{textoDoPreparo(preparo, preparando, semSinal)}</span>
+        <span role="status">{resumoDoPreparo(preparo, preparando, semSinal)}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <div>
+        <p>{textoDoPreparo(preparo, preparando, semSinal)}</p>
+        <p>O que você registrar sem sinal fica guardado no aparelho e é enviado sozinho depois.</p>
+        {!preparando && falhas.length > 0 && (
+          <>
+            <strong>O que faltou</strong>
+            <ul>
+              {falhas.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          </>
+        )}
         {!preparando && !semSinal && (
           <button
             type="button"
@@ -91,16 +136,6 @@ export const SituacaoDoPreparo: React.FC = () => {
           </button>
         )}
       </div>
-      {!preparando && falhas.length > 0 && (
-        <details style={{ marginTop: 6, fontSize: 13 }}>
-          <summary style={{ cursor: 'pointer' }}>Ver o que faltou</summary>
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            {falhas.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
+    </details>
   );
 };

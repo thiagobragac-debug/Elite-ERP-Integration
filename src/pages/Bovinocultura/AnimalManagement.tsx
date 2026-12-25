@@ -235,7 +235,7 @@ export const AnimalManagement: React.FC = () => {
       ? {
           titulo: 'Sem sinal',
           texto:
-            'A lista de animais precisa de conexão. Os lançamentos do Modo Campo continuam funcionando.',
+            'A lista de animais precisa de conexão. Os lançamentos do Campo continuam funcionando.',
         }
       : {
           titulo: 'Nenhum animal cadastrado',

@@ -90,7 +90,7 @@ describe('CommandPalette', () => {
     const campo = screen.getByPlaceholderText(/busque telas/i);
     for (const [texto, tarefa] of [
       ['morreu', 'Morreu'],
-      ['vacina', 'Manejo (vacina e remédio)'],
+      ['vacina', 'Vacinar ou tratar'],
       ['parto', 'Nasceu'],
     ]) {
       fireEvent.change(campo, { target: { value: texto } });

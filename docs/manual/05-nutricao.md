@@ -15,7 +15,7 @@ Telas:
 - **"Nova dieta"** (janela "Nova Dieta / Formulação"): criação da fórmula.
 - **"Simulador"** (janela "Simulador Nutricional"): projeção de consumo, custo e ganho.
 - **"Limites"** (janela "Limites e exigências da nutrição"): avisos de segurança da dieta.
-- **Campo > "Trato"** e **Campo > "Nota de cocho"** (`/rebanho/campo`): lançamento no celular, inclusive sem sinal.
+- **Campo > "Trato"** e **Campo > "Cocho"** (`/rebanho/campo`): lançamento no celular, inclusive sem sinal.
 
 Quem tem acesso:
 
@@ -198,7 +198,7 @@ Para corrigir **quantidade**, **dieta** ou **lote**, estorne e lance de novo.
 
 ### Dar nota do cocho
 
-Onde: aba **"Leitura de Cocho"** ou **Campo > "Nota de cocho"**.
+Onde: aba **"Leitura de Cocho"** ou **Campo > "Cocho"**.
 
 1. Escolha o "Dia". Marque "Só lotes confinados", se quiser.
 2. No lote, abra "Dar nota do cocho".

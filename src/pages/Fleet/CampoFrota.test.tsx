@@ -39,6 +39,8 @@ vi.mock('../../lib/listaComCache', () => ({
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({ activeTenantId: 't', activeFarmId: 'f', applyFarmFilter: (q: any) => q }),
 }));
+vi.mock('../../contexts/TenantContext', () => ({ useTenantCore: () => ({ tenant: null }) }));
+vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }));
 vi.mock('./hooks/useFleetControls', () => ({
   useMaquinasOpcoes: () => ({ motorizadas: maquinas }),
 }));

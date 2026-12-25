@@ -365,8 +365,8 @@ export const Inicio: React.FC<{ inicial?: DadosDoSite | null }> = ({ inicial = n
               className="ini-celular"
               arquivo="campo"
               largura={720}
-              altura={1809}
-              alt="Modo Campo no celular, sem sinal, com três lançamentos esperando envio e botões grandes: Pesar, Mover de pasto, Nasceu, Morreu, Vacinar ou tratar, Apartar e Cocho."
+              altura={1560}
+              alt="Tela Campo no celular, sem sinal, com três lançamentos esperando envio. No curral: Pesar, Vacinar ou tratar e Mudar de lote. No pasto: Mudar de pasto, Nasceu e Morreu. Trato e máquina: Trato, Cocho, Abastecer, Uso e defeito."
             />
           </div>
         </section>

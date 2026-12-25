@@ -59,13 +59,15 @@ interface CommandItem {
 /** Tarefas do Campo: "morreu", "pesar" ou "nasceu" na busca abre direto o lançamento. */
 const PALAVRAS_DO_CAMPO: Record<string, string[]> = {
   Pesar: ['pesagem', 'balança', 'peso'],
-  'Manejo (vacina e remédio)': ['vacina', 'vacinar', 'tratar', 'vermífugo', 'sanidade'],
+  'Vacinar ou tratar': ['vacina', 'vacinar', 'tratar', 'vermífugo', 'sanidade'],
   Nasceu: ['nascimento', 'parto', 'bezerro'],
   Morreu: ['morte', 'óbito', 'baixa'],
-  'Mudar lote': ['apartar', 'apartação', 'lote'],
+  'Mudar de lote': ['apartar', 'apartação', 'lote'],
   'Mudar de pasto': ['mover', 'pasto', 'manejo'],
+  Cocho: ['nota de cocho', 'leitura de cocho', 'sobra'],
   Trato: ['trato', 'ração', 'nutrição'],
   Abastecer: ['diesel', 'combustível', 'abastecimento'],
+  'Uso e defeito': ['máquina', 'apontamento', 'horímetro', 'quebra'],
 };
 const COMANDOS_DO_CAMPO: CommandItem[] = (
   menuItems.find((i) => i.title === 'Campo')?.subItems ?? []
@@ -342,7 +344,7 @@ const COMANDOS_FIXOS: CommandItem[] = [
   },
   {
     id: 'pec-campo',
-    title: 'Modo Campo (pesar, mover, nasceu, morreu)',
+    title: 'Campo (pesar, vacinar, nasceu, morreu)',
     icon: Activity,
     path: '/rebanho/campo',
     category: 'Rebanho',

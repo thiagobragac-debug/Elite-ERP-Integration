@@ -2598,33 +2598,6 @@ input[type='number'] {
   padding: 8px 14px;
 }
 
-/* Situação do sinal no alto do Modo Campo */
-.campo-situacao {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 8px 14px;
-  border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  background: hsl(var(--bg-card));
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.campo-situacao > svg {
-  flex-shrink: 0;
-}
-
-.campo-situacao > span {
-  flex: 1;
-}
-
-.campo-situacao .secondary-btn {
-  min-height: 40px;
-  padding: 6px 14px;
-}
-
 /* Dica da primeira visita (UX-09) */
 .dica-primeira-visita {
   display: flex;

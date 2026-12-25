@@ -140,3 +140,13 @@ A barra de filtros tinha 5 definições e cada página trazia a sua. O estilo de
 - **Módulo abrindo:** `EsperaDaTela` (`src/components/Feedback/EsperaDaTela.tsx`), pela função `S` de `src/routes/carregando.tsx`. Mostra a moldura padrão: cabeçalho, 4 cartões, barra e linhas. Só formulário usa outro desenho.
 - **Tabela esperando os dados:** `ModernTable` com `loading`. Mostra uma faixa por linha, sem nomes nem divisão de colunas.
 - **Regra:** nunca desenhar colunas antes dos dados. Em 24/12/2026 a tela mostrava 4 colunas genéricas, depois as da tabela vazia e por fim as definitivas; parecia defeito.
+
+## Telas do Campo
+
+O Campo (`/rebanho/campo` e `/frota/campo`) é usado em pé, com uma mão e às vezes sem sinal. Não usa a moldura das telas de gestão, e sim `src/components/Campo`:
+
+- uma decisão por tela: a tarefa, os animais e depois o que fazer com eles;
+- `CabecalhoDaTarefa`: seta de voltar, nome da tarefa e aviso de sinal;
+- `PeDoCampo`: o botão principal, sempre no pé, acima do teclado; no celular ele ocupa o lugar da barra de baixo;
+- campos com 50 px de altura ou mais e letra de 17 px;
+- nome, endereço e permissão de cada tarefa saem só de `src/constants/tarefasDoCampo.ts`.

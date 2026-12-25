@@ -1,45 +1,43 @@
-# Modo Campo
+# Campo
 
 ## O que faz
 
-O Modo Campo é a parte do sistema feita para o celular, no curral e no pasto. Ele mostra botões grandes, pede só o necessário e continua funcionando sem sinal. O que for lançado sem internet fica guardado no aparelho e sobe sozinho quando o sinal volta.
+O Campo é a parte do sistema feita para o celular, no curral e no pasto. Cada tela pede uma decisão por vez, o botão principal fica sempre no pé e tudo continua funcionando sem sinal. O que for lançado sem internet fica guardado no aparelho e sobe sozinho quando o sinal volta.
 
-Telas e atalhos (menu **Campo**):
+No computador, **Campo** é uma linha do menu. No celular, é um botão da barra de baixo, ao lado de **Pendências** e **Menu** (quem também cuida do escritório vê ainda o **Início**). Os dois abrem a mesma tela, com todas as tarefas:
 
-| Atalho do menu              | Endereço                        | Para que serve                          |
-| --------------------------- | ------------------------------- | --------------------------------------- |
-| "Todas as tarefas"          | `/rebanho/campo`                | Abre o Modo Campo com todos os botões   |
-| "Pesar"                     | `/rebanho/campo?tarefa=pesar`   | Pesagem em massa                        |
-| "Manejo (vacina e remédio)" | `/rebanho/campo?tarefa=tratar`  | Vacina, vermífugo ou tratamento         |
-| "Nasceu"                    | `/rebanho/campo?tarefa=nasceu`  | Parto e cadastro da cria                |
-| "Morreu"                    | `/rebanho/campo?tarefa=morreu`  | Morte e outras baixas                   |
-| "Mudar lote"                | `/rebanho/campo?tarefa=apartar` | Troca de lote                           |
-| "Mudar de pasto"            | `/rebanho/campo?tarefa=mover`   | Troca de pasto                          |
-| "Trato"                     | `/rebanho/nutricao?lancar=1`    | Abre a tela Nutrição já no lançamento   |
-| "Nota de cocho"             | `/rebanho/campo?tarefa=cocho`   | Nota e sobra do cocho                   |
-| "Abastecer"                 | `/frota/campo?tarefa=abastecer` | Abre a Frota no campo (manual da Frota) |
+| Grupo           | Tarefa              | Endereço                        | Para que serve                               |
+| --------------- | ------------------- | ------------------------------- | -------------------------------------------- |
+| No curral       | "Pesar"             | `/rebanho/campo?tarefa=pesar`   | Pesagem de um animal por vez                 |
+| No curral       | "Vacinar ou tratar" | `/rebanho/campo?tarefa=tratar`  | Vacina, vermífugo ou tratamento              |
+| No curral       | "Mudar de lote"     | `/rebanho/campo?tarefa=apartar` | Troca de lote                                |
+| No pasto        | "Mudar de pasto"    | `/rebanho/campo?tarefa=mover`   | Troca de pasto                               |
+| No pasto        | "Nasceu"            | `/rebanho/campo?tarefa=nasceu`  | Parto e cadastro da cria                     |
+| No pasto        | "Morreu"            | `/rebanho/campo?tarefa=morreu`  | Morte e outras baixas                        |
+| Trato e máquina | "Trato"             | `/rebanho/nutricao?lancar=1`    | Abre a tela Nutrição já no lançamento        |
+| Trato e máquina | "Cocho"             | `/rebanho/campo?tarefa=cocho`   | Nota e sobra do cocho                        |
+| Trato e máquina | "Abastecer"         | `/frota/campo?tarefa=abastecer` | Abastecimento (manual da Frota)              |
+| Trato e máquina | "Uso e defeito"     | `/frota/campo?tarefa=maquina`   | Uso da máquina, aviso de defeito e checklist |
 
-No celular, os mesmos atalhos aparecem no botão **"Lançar"** da barra de baixo.
+A tarefa tem o mesmo nome no menu, na busca e nesta tela.
 
-Dentro da tela "Modo Campo" os botões têm nomes um pouco diferentes: **"Pesar"**, **"Mover de pasto"**, **"Nasceu"**, **"Morreu"**, **"Vacinar / Tratar"**, **"Apartar"** e **"Cocho"**.
-
-Duas tarefas de curral ficam fora do Modo Campo, mas estão neste manual:
+Duas tarefas de curral ficam fora do Campo, mas estão neste manual:
 
 - **Trato**: tela **Rebanho > Nutrição**.
 - **"Sessão de curral"**: botão na tela **Rebanho > Sanidade**.
 
 Quem tem acesso:
 
-- Para abrir o Modo Campo: permissão de ver Animais.
-- Para cada atalho aparecer: permissão de **lançar** naquele assunto. "Pesar" pede pesagem, "Manejo" pede sanidade, "Nasceu" e "Morreu" pedem animais, "Mudar lote" pede lotes, "Mudar de pasto" pede pastos, "Trato" e "Nota de cocho" pedem nutrição, "Abastecer" pede abastecimento da frota.
+- Para abrir o Campo: permissão de ver Animais. Quem só lança nas máquinas (tratorista) vai direto às tarefas de máquina.
+- Para cada tarefa aparecer: permissão de **lançar** naquele assunto. "Pesar" pede pesagem, "Vacinar ou tratar" pede sanidade, "Nasceu" e "Morreu" pedem animais, "Mudar de lote" pede lotes, "Mudar de pasto" pede pastos, "Trato" e "Cocho" pedem nutrição, "Abastecer" pede abastecimento e "Uso e defeito" pede apontamentos da frota. O que a pessoa não pode lançar não aparece.
 - Perfis padrão que lançam no campo: Proprietário, Gerente da Fazenda, Capataz / Vaqueiro e Veterinário.
-- Quem lança em animais e estoque, mas não vê financeiro, compras, comercial nem administração (caso do Capataz / Vaqueiro), entra no sistema **direto no Modo Campo**.
-- Plano: o Modo Campo vem junto com o módulo Rebanho. Cada atalho também depende de a tela do assunto estar no plano. Sem o módulo de máquinas, "Abastecer" não aparece.
+- Quem lança em animais e estoque, mas não vê financeiro, compras, comercial nem administração (caso do Capataz / Vaqueiro), entra no sistema **direto no Campo**.
+- Plano: o Campo vem junto com o módulo Rebanho. Cada tarefa também depende de a tela do assunto estar no plano. Sem o módulo de máquinas, "Abastecer" e "Uso e defeito" não aparecem.
 
 ## Antes de começar
 
 1. **Fazenda** escolhida no menu. Sem fazenda aberta, a tela mostra "Nenhuma fazenda aberta".
-2. **Animais** cadastrados, com brinco. Animal sem brinco, ou com brinco de um só caractere, não aparece na pesagem em massa.
+2. **Animais** cadastrados, com brinco. Animal sem brinco, ou com brinco de um só caractere, não aparece na pesagem.
 3. **Lotes** e **pastos** cadastrados.
 4. **Produtos** com saldo em **depósito** da mesma fazenda, para vacina, remédio e ração.
 5. **Dieta** ligada ao lote, para o trato e a nota de cocho.
@@ -51,44 +49,41 @@ Quem tem acesso:
 
 Não há botão obrigatório. Com sinal, o sistema guarda sozinho os dados da fazenda aberta e renova a cópia a cada 4 horas, na virada do dia e quando o sinal volta.
 
-Onde isso acontece: no celular e no tablet, para quem é do campo (Capataz / Vaqueiro) e em qualquer computador em que o Modo Campo já foi aberto.
+Onde isso acontece: no celular e no tablet, para quem é do campo (Capataz / Vaqueiro) e em qualquer computador em que o Campo já foi aberto.
 
 O que fica no aparelho: lotes, pastos, animais vivos, animais por lote para pesar, raças, produtos, depósitos, saldos, quadro do cocho do dia e listas da frota.
 
-Antes de sair da sede, abra **Campo > Todas as tarefas** e confira a faixa:
+Antes de sair da sede, abra **Campo** e confira a linha logo abaixo do título:
 
-- "Pronto para usar sem sinal. Dados de DD/MM, HH:MM."
-- "Guardando os dados da fazenda neste aparelho…": espere terminar com o sistema aberto.
-- "Guardado em ..., mas faltaram N listas": toque em "Ver o que faltou". O sistema tenta de novo sozinho em 15 minutos.
-- "Os dados desta fazenda ainda não foram guardados neste aparelho": abra o sistema num lugar com sinal.
+- "Pronto sem sinal, dados de HH:MM."
+- "Guardando os dados neste aparelho…": espere terminar com o sistema aberto.
+- "Faltou guardar uma parte": toque na linha para ver o que faltou. O sistema tenta de novo sozinho em 15 minutos.
+- "Dados ainda não guardados no aparelho": abra o sistema num lugar com sinal.
 
-O botão **"Atualizar agora"**, na mesma faixa, serve para quem acabou de cadastrar algo e quer levar já. Ele some sem internet.
+Tocar na linha abre os detalhes e o botão **"Atualizar agora"**, para quem acabou de cadastrar algo e quer levar já. Ele some sem internet.
 
 O sistema precisa ser aberto com sinal pelo menos uma vez no dia: fechado, ele não baixa nada. A cópia vale para a fazenda aberta. Sair da conta apaga a cópia. Enquanto houver lançamento esperando envio, a renovação automática espera ele subir.
 
 ### Saber se está com sinal
 
-No alto da tela há uma faixa de situação:
-
-- "Com sinal. Nenhum lançamento esperando envio."
-- "Sem sinal. Os lançamentos de campo ficam guardados neste aparelho."
-- "O servidor está demorando para responder." A internet funciona, mas o sistema está lento. Não é falta de sinal.
-- "N lançamentos aguardando envio, N recusados".
+Na tela inicial, a linha abaixo do título diz "Sem sinal, usando dados de HH:MM". Dentro de uma tarefa, o aviso aparece no alto, à direita: "Sem sinal", "N guardados" ou "N recusados". Tocar nele abre as pendências de envio.
 
 O sistema não confia no ícone do celular. Ele tenta falar com o servidor de verdade. Um Wi-Fi ligado sem internet conta como sem sinal.
 
-O botão **"Ver"** abre as pendências de envio.
+O número de lançamentos esperando envio aparece também em **Pendências**, na barra de baixo.
 
 ### Escolher os animais
 
-Vale para "Morreu", "Vacinar / Tratar", "Apartar" e "Nasceu".
+Vale para "Vacinar ou tratar", "Mudar de lote", "Morreu" e "Nasceu".
 
-1. Se quiser, filtre por lote em "Todos os lotes".
-2. No campo **"Digite o brinco ou leia o chip"**, digite parte do brinco ou passe o bastão.
-3. Toque no animal. Com o brinco completo, ou o chip, Enter já escolhe, desde que só um animal tenha aquele número.
-4. Os escolhidos aparecem em "Escolhidos: ...".
+1. No campo **"Digite o brinco ou leia o chip"**, digite parte do brinco ou passe o bastão. Com o brinco completo, ou o chip, Enter já escolhe, desde que só um animal tenha aquele número.
+2. Se quiser, filtre por lote em "Todos os lotes".
+3. Em "Morreu" e "Nasceu", tocar no animal já segue para a próxima tela.
+4. Em "Vacinar ou tratar" e "Mudar de lote", marque quantos quiser. Com um lote filtrado, **"Marcar os N deste lote"** marca todos de uma vez. O pé da tela mostra quantos estão escolhidos: toque em **"Continuar"**.
 
-A lista mostra até 30 animais. Passando disso, aparece "Mostrando 30 animais. Digite mais do brinco para achar o seu."
+A seta no alto volta para a escolha sem perder os marcados.
+
+A lista mostra até 30 animais. Passando disso, aparece "Mostrando 30 de N. Digite o brinco para achar o seu."
 
 Aparecem só animais ativos ou em quarentena da fazenda aberta. Animal com baixa ainda esperando sinal some da lista, para ninguém dar baixa duas vezes.
 
@@ -96,7 +91,31 @@ Sem sinal, a tela avisa "Sem sinal: usando a lista guardada em ...", com a data 
 
 ### Pesar
 
-Onde: **Campo > "Pesar"**. Abre "Lançamento Rápido em Massa (Modo Curral)". É a mesma janela do botão "Pesagem em massa" da tela Pesagens & GMD.
+Onde: **Campo > "Pesar"**. Um animal por vez, e cada peso é gravado na hora.
+
+1. Se quiser, escolha o lote. O alto da tela mostra "12 de 48 pesados".
+2. Leia o chip ou digite o brinco e toque em **"Continuar"**. Aparecem raça, sexo, último peso e a data dele.
+3. Digite o peso. A tela mostra a diferença e o ganho por dia. Com a balança ligada ao aparelho, o peso entra sozinho quando ela para.
+4. Toque em **"Salvar e próximo"**. A tela já espera o próximo animal.
+
+"Último lançado" mostra o que acabou de ser gravado, com **"Corrigir"** ao lado. Ler de novo um animal já pesado no dia mostra o peso dele e também permite corrigir. Um peso que já subiu só pode ser corrigido com sinal; um que ainda está no aparelho pode ser corrigido sem.
+
+Animal de outro lote também pode ser pesado: a tela avisa de que lote ele é.
+
+Em **"Ajustes"** ficam:
+
+- a data e o tipo da pesagem;
+- "Animais em jejum";
+- "Apartar pelo peso": até 4 faixas, cada uma com o lote de destino. De 300 até menos de 400 kg para o Lote B, por exemplo. Ao salvar o peso, o animal muda de lote;
+- a ligação com a balança.
+
+Os ajustes valem até o fim do dia naquele aparelho, mesmo que a tela seja fechada.
+
+O que recusa ou pergunta: data no futuro ou antes da entrada do animal, peso fora do esperado para a categoria e segundo peso no mesmo dia são recusados. Diferença acima de 30%, ou de 3 kg por dia, pede confirmação.
+
+### Pesagem em massa
+
+Onde: **Rebanho > Pesagens & GMD > "Pesagem em massa"**. Abre "Lançamento Rápido em Massa (Modo Curral)". Use para lançar muitos pesos de uma vez, importar planilha ou fazer a passada completa (vacina, castração e desmama junto com o peso).
 
 **1. Prepare a sessão**
 
@@ -143,17 +162,17 @@ O que o sistema recusa ou pergunta:
 
 Como corrigir: em **Rebanho > Pesagens & GMD**, use "Editar" ou "Excluir" na linha da pesagem.
 
-### Manejo: vacinar ou tratar
+### Vacinar ou tratar
 
-Onde: **Campo > "Manejo (vacina e remédio)"** ou botão "Vacinar / Tratar".
+Onde: **Campo > "Vacinar ou tratar"**.
 
-1. Escolha os animais.
-2. "Tipo": Vacina, Vermífugo ou Tratamento.
+1. Escolha os animais e toque em "Continuar".
+2. "O que vai fazer": Vacina, Vermífugo ou Tratamento.
 3. "Produto do estoque" (obrigatório).
 4. "Descrição (ex.: Aftosa)": já vem com o nome do produto.
 5. "Dose (ex.: 5 ml ou 1 ml/50 kg)" (obrigatória). A tela mostra quanto vai gastar no total.
 6. "Carência de abate (dias)": vem do cadastro do produto. Confira.
-7. Opcional: "Lote do frasco" e "Validade do frasco". Frasco vencido é recusado.
+7. Opcional, em "Lote e validade do frasco": o número do lote e a validade. Frasco vencido é recusado.
 8. Toque em "Registrar em N animais".
 
 O que grava: manejo realizado hoje, por via intramuscular, saída do estoque, custo em cada animal e prazo de carência.
@@ -186,7 +205,7 @@ O que recusa: data futura, peso fora de 1 a 90 kg, brinco repetido e as regras d
 
 **Não sabe quem é a mãe?** Toque em "Não sei qual é a mãe: cadastrar só o bezerro". Abre o cadastro de animal. Nesse caso nenhuma vaca recebe o parto.
 
-**Atenção:** "Voltar" apaga o que foi digitado, sem perguntar.
+**Atenção:** a seta de voltar apaga o que foi digitado, sem perguntar.
 
 Como corrigir: abra a ficha da matriz ou **Rebanho > Reprodução** e edite o parto. Mudar a data do parto muda também a data de nascimento da cria.
 
@@ -207,13 +226,13 @@ O que recusa: data futura, data antes do nascimento ou do último registro do an
 
 Como desfazer: abra a ficha do animal e use "Desfazer baixa", com o motivo. O animal volta para o lote e o pasto de antes, se eles ainda aceitarem.
 
-### Mudar lote (apartar)
+### Mudar de lote
 
-Onde: **Campo > "Mudar lote"** ou botão "Apartar".
+Onde: **Campo > "Mudar de lote"**.
 
-1. Escolha os animais.
+1. Escolha os animais e toque em "Continuar".
 2. "Para qual lote?".
-3. Toque em "Apartar N animais".
+3. Toque em "Mudar N animais".
 
 Grava hoje, com o motivo "Apartação no Modo Campo". Os animais vão também para o pasto do lote de destino.
 
@@ -223,7 +242,7 @@ Como desfazer: na ficha do animal, "ESTORNAR MOV. DE LOTE". O pasto não volta s
 
 ### Mudar de pasto
 
-Onde: **Campo > "Mudar de pasto"** ou botão "Mover de pasto". Abre "Remanejamento de Pasto".
+Onde: **Campo > "Mudar de pasto"**. Abre o painel "Mudar de pasto".
 
 1. "Pasto de Origem" e "Pasto de Destino".
 2. "Data do Remanejamento" e "Motivo do Remanejamento".
@@ -254,7 +273,7 @@ O lançamento completo, com fórmula e rateio, está no manual de Nutrição. No
 
 ### Nota de cocho e sobra
 
-Onde: **Campo > "Nota de cocho"** ou botão "Cocho".
+Onde: **Campo > "Cocho"**.
 
 **Dar a nota**
 
@@ -304,14 +323,14 @@ Cuidados:
 
 - A **leitura precisa de sinal**, porque cada brinco é procurado no servidor. Só o encerramento pode esperar.
 - Peso abaixo de 5 kg ou acima de 1.500 kg é ignorado sem aviso.
-- Tudo é gravado como vacina. Se o manejo foi vermífugo ou remédio, corrija depois em Sanidade, ou use "Vacinar / Tratar".
+- Tudo é gravado como vacina. Se o manejo foi vermífugo ou remédio, corrija depois em Sanidade, ou use "Vacinar ou tratar".
 - Se só as pesagens forem recusadas, o sistema avisa que o manejo já foi gravado. Corrija o peso e encerre de novo: o produto não é aplicado duas vezes.
 
 ### Enviar o que ficou guardado
 
 O sistema tenta enviar sozinho: a cada 30 segundos, quando o sinal volta e quando a tela é aberta de novo.
 
-Para acompanhar, abra **"Pendências de envio"** (botão "Ver"). Cada linha diz o que foi feito, quando e por que está esperando.
+Para acompanhar, abra **Pendências**, na barra de baixo. Cada linha diz o que foi feito, quando e por que está esperando.
 
 | Situação      | O que quer dizer                                     | O que fazer                                                     |
 | ------------- | ---------------------------------------------------- | --------------------------------------------------------------- |
@@ -328,18 +347,18 @@ Regras da fila:
 
 O que entra na fila sem sinal:
 
-| Tarefa                                          | Funciona sem sinal              |
-| ----------------------------------------------- | ------------------------------- |
-| Pesar, vacinar, tratar                          | sim                             |
-| Nasceu, Morreu                                  | sim                             |
-| Mudar lote, mudar de pasto                      | sim                             |
-| Nota de cocho, sobra, trato                     | sim                             |
-| Cadastrar animal                                | sim                             |
-| Castrar e desmamar dentro de "Pesar"            | não: refaça quando houver sinal |
-| Pôr em lote, dentro de "Pesar", animal sem lote | não: refaça quando houver sinal |
-| Castrar pela tela Animais                       | sim                             |
-| Trocar brinco no curral                         | não                             |
-| Ler brincos na "Sessão de curral"               | não                             |
+| Tarefa                                            | Funciona sem sinal              |
+| ------------------------------------------------- | ------------------------------- |
+| Pesar (com apartação por peso), vacinar, tratar   | sim                             |
+| Nasceu, Morreu                                    | sim                             |
+| Mudar de lote, mudar de pasto                     | sim                             |
+| Nota de cocho, sobra, trato                       | sim                             |
+| Cadastrar animal                                  | sim                             |
+| Castrar e desmamar dentro da pesagem em massa     | não: refaça quando houver sinal |
+| Pôr em lote, na pesagem em massa, animal sem lote | não: refaça quando houver sinal |
+| Castrar pela tela Animais                         | sim                             |
+| Trocar brinco no curral                           | não                             |
+| Ler brincos na "Sessão de curral"                 | não                             |
 
 ## Regras de cálculo
 
@@ -364,70 +383,71 @@ Os percentuais do cocho, a quebra de jejum e o peso do boi gordo são ajustados 
 
 ## O que este módulo envia e recebe de outros
 
-| Ação             | Módulo que muda               | O que muda                                                       | Como desfazer                                        |
-| ---------------- | ----------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
-| Pesar            | Rebanho, Confinamento, Painel | Peso atual, ganho, categoria, lotação do pasto                   | Editar ou excluir em Pesagens & GMD                  |
-| Vacinar / Tratar | Estoque, Sanidade, Embarques  | Baixa do produto, custo no animal, carência que bloqueia o abate | Excluir o manejo em Sanidade                         |
-| Nasceu           | Reprodução, Rebanho           | Matriz deixa de ser prenha, cria entra no rebanho                | Corrigir ou excluir o parto em Reprodução            |
-| Morreu           | Rebanho, Lotes, Financeiro    | Sai do rebanho, custo vira perda, indenização fica prevista      | "Desfazer baixa" na ficha                            |
-| Mudar lote       | Lotes, Pastos                 | Ocupação dos dois lotes e pasto dos animais                      | "ESTORNAR MOV. DE LOTE" na ficha (o pasto não volta) |
-| Mudar de pasto   | Pastos                        | Lotação, dias de ocupação e de descanso, altura do capim         | Fazer a mudança de volta                             |
-| Nota de cocho    | Nutrição                      | Previsto do próximo trato                                        | "Corrigir nota do cocho"                             |
-| Sobra            | Nutrição                      | Consumo do lote. O custo não muda                                | Deixar o campo vazio                                 |
-| Trato            | Estoque, Nutrição             | Baixa da ração e custo no lote                                   | Estorno na tela Nutrição                             |
+| Ação              | Módulo que muda               | O que muda                                                       | Como desfazer                                        |
+| ----------------- | ----------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
+| Pesar             | Rebanho, Confinamento, Painel | Peso atual, ganho, categoria, lotação do pasto                   | Editar ou excluir em Pesagens & GMD                  |
+| Vacinar ou tratar | Estoque, Sanidade, Embarques  | Baixa do produto, custo no animal, carência que bloqueia o abate | Excluir o manejo em Sanidade                         |
+| Nasceu            | Reprodução, Rebanho           | Matriz deixa de ser prenha, cria entra no rebanho                | Corrigir ou excluir o parto em Reprodução            |
+| Morreu            | Rebanho, Lotes, Financeiro    | Sai do rebanho, custo vira perda, indenização fica prevista      | "Desfazer baixa" na ficha                            |
+| Mudar de lote     | Lotes, Pastos                 | Ocupação dos dois lotes e pasto dos animais                      | "ESTORNAR MOV. DE LOTE" na ficha (o pasto não volta) |
+| Mudar de pasto    | Pastos                        | Lotação, dias de ocupação e de descanso, altura do capim         | Fazer a mudança de volta                             |
+| Nota de cocho     | Nutrição                      | Previsto do próximo trato                                        | "Corrigir nota do cocho"                             |
+| Sobra             | Nutrição                      | Consumo do lote. O custo não muda                                | Deixar o campo vazio                                 |
+| Trato             | Estoque, Nutrição             | Baixa da ração e custo no lote                                   | Estorno na tela Nutrição                             |
 
-O Modo Campo **recebe**: animais, lotes e pastos do Rebanho; produtos, carência e saldo do Estoque; dieta da Nutrição; prenhez da Reprodução.
+O Campo **recebe**: animais, lotes e pastos do Rebanho; produtos, carência e saldo do Estoque; dieta da Nutrição; prenhez da Reprodução.
 
 ## O que foi testado
 
-| Assunto                                                                  | Como foi conferido             | Onde está a prova                                                                               | Situação                    |
-| ------------------------------------------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------- |
-| Pesagem sem sinal sobe sozinha; a recusada explica o motivo              | Uso pelas telas                | `docs/analise-2026-12-23/02-PLANO-IMPLEMENTACAO.md` (Lote 13)                                   | testado                     |
-| Pesagem, vermífugo, trato e morte no banco real                          | Uso pelas telas                | Mesmo arquivo, rotina de 24/12/2026 (não diz se foi pela tela do Modo Campo)                    | testado                     |
-| Modo Campo abre sem internet depois do login                             | Uso pelas telas                | Mesmo arquivo (Lote 12)                                                                         | testado                     |
-| Dados guardados no aparelho: o que guarda e quando renova sozinho        | Teste automático               | `src/lib/modoCampo.test.ts` e `src/lib/preparoDoCampo.test.ts`                                  | testado                     |
-| Saber se há sinal de verdade e voltar sozinho                            | Teste automático               | `src/lib/conexao.test.ts`, `src/lib/listaComCache.test.ts`                                      | testado                     |
-| Fila: ordem, sem descarte, sem duplicar, só do usuário                   | Teste automático               | `src/lib/__tests__/offlineJobs.test.ts` e `offlineJobsCampo.test.ts`                            | testado                     |
-| Envio de cada tipo de lançamento guardado                                | Teste automático               | `src/lib/__tests__/offlineJobHandlers.test.ts`                                                  | testado                     |
-| Sair da conta com lançamentos guardados                                  | Teste automático               | `src/lib/sairDaConta.test.ts`                                                                   | testado                     |
-| Pesos digitados voltam depois de recarregar                              | Teste automático               | `src/lib/rascunhoPesagem.test.ts`                                                               | testado                     |
-| Pesagem recusada em parte não fecha a janela                             | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                    | testado                     |
-| Aviso "Nenhuma fazenda aberta"                                           | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                    | testado                     |
-| Jejum, faixas de peso, regras da passada e do resumo                     | Teste automático               | `src/utils/curral.test.ts`                                                                      | testado                     |
-| Leitura do bastão e do brinco                                            | Teste automático               | `src/utils/leituraBastao.test.ts`, `src/pages/Bovinocultura/buscaAnimal.test.ts`                | testado                     |
-| Leitura de marcas de balança com amostras feitas para o teste            | Teste automático               | `src/utils/scaleParsers.test.ts`                                                                | testado (sem aparelho real) |
-| Nasceu: resultado do parto, fila e recusa                                | Teste automático               | `src/lib/partoCampo.test.ts`                                                                    | testado                     |
-| Nasceu: matriz deixa de ser prenha, cria entra, sem duplicar             | Cenário de banco               | `supabase/tests/cenario_lote3_sanidade_reproducao.sql` (REP-01)                                 | testado                     |
-| Quais fêmeas podem parir; baixa guardada some da lista                   | Teste automático               | `src/lib/modoCampoLista.test.ts`                                                                | testado                     |
-| Apartar agrupa por lote de origem                                        | Teste automático               | `src/lib/apartarCampo.test.ts`                                                                  | testado                     |
-| Vacina reenviada não baixa o estoque duas vezes                          | Cenário de banco               | `supabase/tests/cenario_manejo_client_uuid_pct30.sql`                                           | testado (\*)                |
-| Baixa, associação a lote e pasto reenviados não duplicam                 | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia.sql`                                                 | testado (\*)                |
-| Castração e desmama reenviadas não duplicam                              | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia_castracao_desmama.sql`                               | testado (\*)                |
-| Nota de cocho, previsto e sobra                                          | Teste automático               | `src/utils/cocho.test.ts`, `src/lib/cochoOffline.test.ts`                                       | testado                     |
-| Sessão de curral: repetido, não encontrado, um manejo só                 | Teste automático               | `CurralSessaoModal.test.tsx` e `curralSessao.test.ts` (em `src/pages/Bovinocultura/components`) | testado                     |
-| Quem vê cada atalho e quem abre direto no Modo Campo                     | Teste automático               | `src/utils/menuAcesso.campo.test.ts`                                                            | testado                     |
-| Nasceu, Apartar, Mudar de pasto e Cocho gravados pela tela no banco real | Nunca testado                  | Não há registro                                                                                 | não testado                 |
-| Passada completa (peso, vacina, castração, desmama e lote)               | Nunca testado de ponta a ponta | Só as partes têm teste                                                                          | não testado                 |
-| Celular Android ou iPhone de verdade                                     | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                          | não testado                 |
-| Balança e leitor de brinco reais                                         | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                          | não testado                 |
+| Assunto                                                                                       | Como foi conferido             | Onde está a prova                                                                               | Situação                    |
+| --------------------------------------------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------- |
+| Pesagem sem sinal sobe sozinha; a recusada explica o motivo                                   | Uso pelas telas                | `docs/analise-2026-12-23/02-PLANO-IMPLEMENTACAO.md` (Lote 13)                                   | testado                     |
+| Pesagem, vermífugo, trato e morte no banco real                                               | Uso pelas telas                | Mesmo arquivo, rotina de 24/12/2026 (não diz se foi pela tela do Modo Campo)                    | testado                     |
+| Modo Campo abre sem internet depois do login                                                  | Uso pelas telas                | Mesmo arquivo (Lote 12)                                                                         | testado                     |
+| Dados guardados no aparelho: o que guarda e quando renova sozinho                             | Teste automático               | `src/lib/modoCampo.test.ts` e `src/lib/preparoDoCampo.test.ts`                                  | testado                     |
+| Saber se há sinal de verdade e voltar sozinho                                                 | Teste automático               | `src/lib/conexao.test.ts`, `src/lib/listaComCache.test.ts`                                      | testado                     |
+| Fila: ordem, sem descarte, sem duplicar, só do usuário                                        | Teste automático               | `src/lib/__tests__/offlineJobs.test.ts` e `offlineJobsCampo.test.ts`                            | testado                     |
+| Envio de cada tipo de lançamento guardado                                                     | Teste automático               | `src/lib/__tests__/offlineJobHandlers.test.ts`                                                  | testado                     |
+| Sair da conta com lançamentos guardados                                                       | Teste automático               | `src/lib/sairDaConta.test.ts`                                                                   | testado                     |
+| Pesos digitados voltam depois de recarregar                                                   | Teste automático               | `src/lib/rascunhoPesagem.test.ts`                                                               | testado                     |
+| Pesar um a um: ganho, recusa, correção, apartação, balança e sem sinal                        | Teste automático               | `src/pages/Bovinocultura/components/CampoPesar.test.tsx`                                        | testado                     |
+| Escolha e registro em telas separadas; início só com o que a pessoa lança                     | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                    | testado                     |
+| Aviso "Nenhuma fazenda aberta"                                                                | Teste automático               | `src/pages/Bovinocultura/ModoCampo.test.tsx`                                                    | testado                     |
+| Jejum, faixas de peso, regras da passada e do resumo                                          | Teste automático               | `src/utils/curral.test.ts`                                                                      | testado                     |
+| Leitura do bastão e do brinco                                                                 | Teste automático               | `src/utils/leituraBastao.test.ts`, `src/pages/Bovinocultura/buscaAnimal.test.ts`                | testado                     |
+| Leitura de marcas de balança com amostras feitas para o teste                                 | Teste automático               | `src/utils/scaleParsers.test.ts`                                                                | testado (sem aparelho real) |
+| Nasceu: resultado do parto, fila e recusa                                                     | Teste automático               | `src/lib/partoCampo.test.ts`                                                                    | testado                     |
+| Nasceu: matriz deixa de ser prenha, cria entra, sem duplicar                                  | Cenário de banco               | `supabase/tests/cenario_lote3_sanidade_reproducao.sql` (REP-01)                                 | testado                     |
+| Quais fêmeas podem parir; baixa guardada some da lista                                        | Teste automático               | `src/lib/modoCampoLista.test.ts`                                                                | testado                     |
+| Apartar agrupa por lote de origem                                                             | Teste automático               | `src/lib/apartarCampo.test.ts`                                                                  | testado                     |
+| Vacina reenviada não baixa o estoque duas vezes                                               | Cenário de banco               | `supabase/tests/cenario_manejo_client_uuid_pct30.sql`                                           | testado (\*)                |
+| Baixa, associação a lote e pasto reenviados não duplicam                                      | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia.sql`                                                 | testado (\*)                |
+| Castração e desmama reenviadas não duplicam                                                   | Cenário de banco               | `supabase/tests/cenario_pct31_idempotencia_castracao_desmama.sql`                               | testado (\*)                |
+| Nota de cocho, previsto e sobra                                                               | Teste automático               | `src/utils/cocho.test.ts`, `src/lib/cochoOffline.test.ts`                                       | testado                     |
+| Sessão de curral: repetido, não encontrado, um manejo só                                      | Teste automático               | `CurralSessaoModal.test.tsx` e `curralSessao.test.ts` (em `src/pages/Bovinocultura/components`) | testado                     |
+| Quem vê cada tarefa e quem abre direto no Campo                                               | Teste automático               | `src/utils/menuAcesso.campo.test.ts`                                                            | testado                     |
+| Pesar um a um, Nasceu, Mudar de lote, Mudar de pasto e Cocho gravados pela tela no banco real | Nunca testado                  | Não há registro                                                                                 | não testado                 |
+| Passada completa (peso, vacina, castração, desmama e lote)                                    | Nunca testado de ponta a ponta | Só as partes têm teste                                                                          | não testado                 |
+| Celular Android ou iPhone de verdade                                                          | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                          | não testado                 |
+| Balança e leitor de brinco reais                                                              | Nunca testado                  | `docs/manual/19-registro-de-testes.md`                                                          | não testado                 |
 
 (\*) O cenário existe e cobre o assunto, mas é anterior aos 14 lotes e não foi repetido em 24/12/2026.
 
 ## Limites e pendências
 
 - **Passada com parte pendente.** Se castração ou desmama ficarem pendentes, não toque em salvar de novo sem conferir. Sem sinal, o manejo sanitário pode entrar duas vezes na fila e baixar o estoque em dobro. Feche a janela e faça só o que faltou pela tela do assunto.
-- **Vacina recusada depois da pesagem gravada.** Salvar de novo para em "Animais já pesados nesta data". Lance a vacina por "Vacinar / Tratar".
+- **Vacina recusada depois da pesagem gravada.** Salvar de novo para em "Animais já pesados nesta data". Lance a vacina por "Vacinar ou tratar".
 - **Sessão de curral** precisa de sinal para ler o brinco, e a lista de produtos fica vazia sem sinal.
-- **"Vacinar / Tratar"** grava sempre com a data de hoje e via intramuscular.
-- **"Voltar" em "Nasceu"** descarta o que foi digitado sem avisar.
-- **Produtos na passada sem sinal.** A lista de produtos do manejo dentro de "Pesar" não tem cópia no aparelho: pode vir vazia. A carência também não é preenchida pelo produto nessa parte. Use "Vacinar / Tratar".
+- **"Vacinar ou tratar"** grava sempre com a data de hoje e via intramuscular.
+- **Voltar em "Nasceu"** descarta o que foi digitado sem avisar.
+- **Produtos na passada sem sinal.** A lista de produtos do manejo dentro da pesagem em massa não tem cópia no aparelho: pode vir vazia. A carência também não é preenchida pelo produto nessa parte. Use "Vacinar ou tratar".
 - A preparação vale para uma fazenda por vez.
-- O Modo Campo não faz abastecimento, estoque nem compra. Esses têm telas próprias.
+- O Campo não faz entrada de estoque nem compra. Esses têm telas próprias.
 
 ## Dúvidas comuns
 
 **Lancei sem sinal. Preciso ficar com o aplicativo aberto?**
-Não precisa ficar aberto na hora. Quando estiver com sinal, abra o sistema com a mesma conta e espere a faixa mostrar "Nenhum lançamento esperando envio".
+Não precisa ficar aberto na hora. Quando estiver com sinal, abra o sistema com a mesma conta e espere o número sair de **Pendências**, na barra de baixo.
 
 **Troquei de celular. Os lançamentos guardados vão junto?**
 Não. Eles ficam só no aparelho em que foram feitos. Envie tudo antes de trocar, apagar os dados do navegador ou emprestar o aparelho.
@@ -445,7 +465,7 @@ Veja nesta ordem: a fazenda do topo, o filtro de lote, se ele já saiu do rebanh
 Toque em "Corrigir nota do cocho" no mesmo lote e dia.
 
 **Posso pesar hoje e lançar amanhã?**
-Sim. Mude a "Data da Pesagem Padrão" para o dia da pesagem.
+Sim. Em **Pesar > "Ajustes"**, mude a data para o dia da pesagem.
 
 **O bezerro nasceu, mas a vaca não constava prenha.**
 Pode registrar mesmo assim, desde que ela tenha idade para parir. Se o servidor recusar, a mensagem diz o motivo.

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import toast from 'react-hot-toast';
 import { useTenant } from '../../../contexts/TenantContext';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
@@ -18,7 +19,6 @@ interface Props {
   /** guarda no aparelho e envia; lança quando o servidor recusa */
   onSalvar: (d: DefeitoGuardado) => Promise<'enviado' | 'guardado' | 'aguardando'>;
   onSalvo: () => void;
-  onVoltar: () => void;
 }
 
 /** FRO-16: o operador avisa o defeito do campo e a OS corretiva nasce para o gestor tratar. */
@@ -29,7 +29,6 @@ export const DefeitoCampo: React.FC<Props> = ({
   inicial,
   onSalvar,
   onSalvo,
-  onVoltar,
 }) => {
   const { activeTenantId } = useTenant();
   const p = inicial?.payload;
@@ -135,21 +134,11 @@ export const DefeitoCampo: React.FC<Props> = ({
         <input type="checkbox" checked={parada} onChange={(e) => setParada(e.target.checked)} />
         <span>A máquina está parada</span>
       </label>
-      <button
-        className="primary-btn"
-        style={{ width: '100%', minHeight: 56, fontSize: 18 }}
-        onClick={enviar}
-        disabled={enviando}
-      >
-        {enviando ? 'Salvando...' : 'Avisar defeito'}
-      </button>
-      <button
-        className="glass-btn secondary"
-        style={{ width: '100%', minHeight: 48, marginTop: 8 }}
-        onClick={onVoltar}
-      >
-        Voltar
-      </button>
+      <PeDoCampo>
+        <button className="primary-btn" onClick={enviar} disabled={enviando}>
+          {enviando ? 'Salvando...' : 'Avisar defeito'}
+        </button>
+      </PeDoCampo>
     </div>
   );
 };

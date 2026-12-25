@@ -102,8 +102,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       {formData.origem === 'Nascido' && formData.mae_brinco && (
         <p style={{ margin: '0 0 8px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
           Este cadastro não registra o parto da matriz. Para ela deixar de constar prenha, lance o
-          parto em Modo Campo &gt; Nasceu ou em Reprodução: a cria é cadastrada junto, com mãe, pai
-          e raça.
+          parto em Campo &gt; Nasceu ou em Reprodução: a cria é cadastrada junto, com mãe, pai e
+          raça.
         </p>
       )}
 

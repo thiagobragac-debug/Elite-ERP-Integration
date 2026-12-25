@@ -4,6 +4,8 @@
  */
 import { supabase } from './supabase';
 import { chunk, fetchAllRows } from '../utils/supabasePaging';
+import { chipDaLeitura } from '../utils/leituraBastao';
+import { soDigitos } from '../utils/sisbov';
 import { FILTRO_ANIMAL_PESAVEL } from '../utils/zootecnia';
 
 export interface WeightRow {
@@ -96,6 +98,32 @@ export async function buscarAnimaisPesaveis(e: EscopoPesagem, loteId: string): P
     }
     return q.range(from, to) as any;
   });
+}
+
+/** Animal lido que não está na lista aberta (outro lote): procura no rebanho pelo chip ou brinco exato. */
+export async function buscarAnimalPelaLeitura(e: EscopoPesagem, texto: string): Promise<any[]> {
+  const chip = chipDaLeitura(texto);
+  let q = supabase
+    .from('animais')
+    .select(`${COLUNAS_ANIMAL_PESAGEM}, lotes(nome)`)
+    .eq('tenant_id', e.tenantId)
+    .is('deleted_at', null)
+    .or(FILTRO_ANIMAL_PESAVEL);
+  if (!e.isGlobalMode && e.farmId) {
+    q = q.or(`fazenda_id.eq.${e.farmId},fazenda_id.is.null`);
+  }
+  q = chip
+    ? // O chip é gravado com ou sem espaços ("076 0000 1234 5678").
+      q.ilike(
+        'brinco_eletronico',
+        `%${chip.slice(0, 3)}%${chip.slice(3, 7)}%${chip.slice(7, 11)}%${chip.slice(11)}%`
+      )
+    : q.ilike('brinco', texto.trim().replace(/[\\%_]/g, '\\$&'));
+  const { data, error } = await q.limit(5);
+  if (error) {
+    throw error;
+  }
+  return ((data || []) as any[]).filter((a) => !chip || soDigitos(a.brinco_eletronico) === chip);
 }
 
 /** Linhas da grade a partir dos animais: última pesagem e data de entrada de cada um. */

@@ -44,7 +44,6 @@ import {
   destinoPorFaixa,
   eccValido,
   faixaValida,
-  gmdDoPar,
   montarItensSanitarios,
   resumirOperacoes,
   rotuloFaixa,
@@ -58,7 +57,7 @@ import {
 } from '../../utils/curral';
 import { withTimeout } from '../../lib/offlineJobs';
 import {
-  COLUNAS_ANIMAL_PESAGEM,
+  buscarAnimalPelaLeitura,
   buscarAnimaisPesaveis,
   chaveCachePesagemAnimais,
   chaveCachePesagemLotes,
@@ -66,6 +65,7 @@ import {
   type EscopoPesagem,
   type WeightRow,
 } from '../../lib/pesagemCampo';
+import { calcularPesagem } from '../../lib/calculoPesagem';
 import { cacheGet, cacheSet, fmtSalvoEm } from '../../lib/offlineCache';
 import {
   apagarRascunhoPesagem,
@@ -76,20 +76,12 @@ import {
 } from '../../lib/rascunhoPesagem';
 import { ATRIBUTO_SAIR, useRascunhoNoPainel } from '../Layout/painelContexto';
 import { chipDaLeitura, localizarAnimalPorLeitura } from '../../utils/leituraBastao';
-import { soDigitos } from '../../utils/sisbov';
 import {
-  FILTRO_ANIMAL_PESAVEL,
   GMD_MAX_PLAUSIVEL,
-  arrobasCarcaca,
   classifyVariation,
-  getCarcassYield,
-  metaAbateKg,
-  elegivelAbate,
   limitesDePesagem,
-  isGmdImplausivel,
   parseLocalDate,
   parsePeso,
-  projectDaysToTarget,
 } from '../../utils/zootecnia';
 import './BatchWeightModal.css';
 import { hojeBrasilia } from '../../utils/date';
@@ -175,75 +167,14 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
    * data usam o mesmo): GMD, variação, arrobas de carcaça, faixa e projeção de abate.
    * Antes eram 4 cópias divergentes, e o peso vindo da balança nem era recalculado.
    */
-  const recalcRow = (row: WeightRow, date: string): WeightRow => {
-    const w = parsePeso(row.newWeight);
-    if (isNaN(w) || w <= 0) {
-      return {
-        ...row,
-        evolucao: 0,
-        gmd: 0,
-        hasGmd: false,
-        gmdAjustado: false,
-        isTypoWarning: false,
-        isTimeTravelWarning: false,
-        dateError: null,
-        outOfRange: false,
-        arrobas: 0,
-        diasParaAbate: null,
-        isAbate: false,
-      };
-    }
-    // Mesmas regras do servidor (trigger de pesagens): nada no futuro nem antes da entrada.
-    const dateError =
-      date && date > todayLocalISO()
-        ? 'Data futura'
-        : date && row.entrada && date < row.entrada
-          ? `Anterior à entrada (${fmtDia(row.entrada)})`
-          : null;
-    const lastDay = row.lastDate ? String(row.lastDate).split('T')[0] : null;
-    const isTimeTravel = !!lastDay && !!date && date < lastDay;
-    // Pesagem antiga (histórico) não é comparada com o peso de uma data posterior.
-    const limits = limitesDePesagem(row.categoria, isTimeTravel ? 0 : row.lastWeight);
-    const hasLast = row.lastWeight > 0;
-    const diff = hasLast ? w - row.lastWeight : 0;
-    // REB-34: par que mistura peso cheio e peso em jejum → converte o cheio (GMD "ajustado").
-    const par =
-      hasLast && !isTimeTravel
-        ? gmdDoPar(
-            {
-              pesoAtual: w,
-              jejumAtual: emJejumSessao,
-              pesoAnterior: row.lastWeight,
-              jejumAnterior: !!row.lastEmJejum,
-              dataAtual: date,
-              dataAnterior: row.lastDate,
-            },
-            quebraJejumPct
-          )
-        : { gmd: null, ajustado: false };
-    const gmdVal = par.gmd;
-    const variation =
-      hasLast && !isTimeTravel ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
-    // Meta de abate: a mesma da lista e do dossiê (Configurações, ajustada por sexo e raça)
-    const target = metaAbateKg(row.raca, row.sexo, pesoBoiGordo);
-    const days = projectDaysToTarget(w, target, gmdVal);
-
-    return {
-      ...row,
-      evolucao: diff,
-      gmd: gmdVal ?? 0,
-      hasGmd: gmdVal !== null,
-      gmdAjustado: par.ajustado,
-      // Variação > 30% OU GMD impossível (ex.: +350 kg em 1 dia): exige confirmação explícita
-      isTypoWarning: variation === 'confirm' || isGmdImplausivel(gmdVal),
-      isTimeTravelWarning: isTimeTravel,
-      dateError,
-      outOfRange: w < limits.min || w > limits.max,
-      arrobas: arrobasCarcaca(w, getCarcassYield(row.raca)),
-      diasParaAbate: days,
-      isAbate: days === 0 && elegivelAbate(row),
-    };
-  };
+  const recalcRow = (row: WeightRow, date: string): WeightRow =>
+    calcularPesagem(row, {
+      data: date,
+      hoje: todayLocalISO(),
+      emJejum: emJejumSessao,
+      quebraJejumPct,
+      pesoBoiGordo,
+    });
 
   useEffect(() => {
     if (!defaultDate) {
@@ -637,30 +568,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   };
 
   /** Animal que não está na grade: procura no rebanho e oferece incluir nesta pesagem. */
-  const buscarForaDaGrade = async (texto: string) => {
-    const chip = chipDaLeitura(texto);
-    let q = supabase
-      .from('animais')
-      .select(`${COLUNAS_ANIMAL_PESAGEM}, lotes(nome)`)
-      .eq('tenant_id', activeTenantId)
-      .is('deleted_at', null)
-      .or(FILTRO_ANIMAL_PESAVEL);
-    if (!isGlobalMode && activeFarm?.id) {
-      q = q.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
-    }
-    q = chip
-      ? // O chip é gravado com ou sem espaços ("076 0000 1234 5678").
-        q.ilike(
-          'brinco_eletronico',
-          `%${chip.slice(0, 3)}%${chip.slice(3, 7)}%${chip.slice(7, 11)}%${chip.slice(11)}%`
-        )
-      : q.ilike('brinco', texto.trim().replace(/[\\%_]/g, '\\$&'));
-    const { data, error } = await q.limit(5);
-    if (error) {
-      throw error;
-    }
-    return ((data || []) as any[]).filter((a) => !chip || soDigitos(a.brinco_eletronico) === chip);
-  };
+  const buscarForaDaGrade = (texto: string) => buscarAnimalPelaLeitura(escopoPesagem, texto);
 
   const handleRfidScan = async () => {
     const texto = rfidSearch.trim();

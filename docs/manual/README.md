@@ -5,7 +5,7 @@ Escrito em 24/12/2026 a partir do sistema como ele está hoje. Cada arquivo diz 
 ## Rebanho
 
 1. [Rebanho](01-rebanho.md): animais, lotes, pastos, pesagens, evolução e indicadores
-2. [Modo Campo](02-modo-campo.md): lançamentos no curral e no pasto, com ou sem sinal
+2. [Campo](02-modo-campo.md): lançamentos no curral e no pasto, com ou sem sinal
 3. [Sanidade](03-sanidade.md)
 4. [Reprodução](04-reproducao.md)
 5. [Nutrição](05-nutricao.md)

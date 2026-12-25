@@ -22,10 +22,10 @@ describe('grupo Campo do menu', () => {
     expect(doCampo(menu(capataz))).toEqual(
       expect.arrayContaining([
         'Pesar',
-        'Manejo (vacina e remédio)',
+        'Vacinar ou tratar',
         'Nasceu',
         'Morreu',
-        'Mudar lote',
+        'Mudar de lote',
         'Trato',
         'Abastecer',
       ])

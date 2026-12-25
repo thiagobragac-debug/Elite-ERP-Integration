@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fuel, Gauge, Timer } from 'lucide-react';
+import { Fuel, Gauge, TriangleAlert, Timer } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CampoNumero } from '../../components/Form/CampoNumero';
 import { supabase } from '../../lib/supabase';
+import { CabecalhoDaTarefa, PeDoCampo } from '../../components/Campo/MolduraDoCampo';
+import { destinoDoCampo, INICIO_DO_CAMPO } from '../../constants/tarefasDoCampo';
+import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
@@ -49,15 +52,14 @@ const lembrar = (k: string, v?: string) => {
   }
 };
 
-const grande: React.CSSProperties = {
-  minHeight: 56,
-  fontSize: 18,
-  fontWeight: 700,
-  borderRadius: 12,
-  width: '100%',
-};
-
 type Modo = 'menu' | 'abastecer' | 'apontar' | 'defeito';
+const PEDIDOS: Modo[] = ['abastecer', 'apontar', 'defeito'];
+const TITULO: Record<Modo, string> = {
+  menu: 'Máquinas',
+  abastecer: 'Abastecer',
+  apontar: 'Apontar uso',
+  defeito: 'Avisar defeito',
+};
 
 /** Tela de campo (FRO-21): poucos toques, botões grandes, listas guardadas para abrir sem sinal. */
 export const CampoFrota: React.FC = () => {
@@ -72,7 +74,10 @@ export const CampoFrota: React.FC = () => {
   const [params] = useSearchParams();
   // atalho "Abastecer" do menu; vale também com esta tela já aberta
   const { key: visita } = useLocation();
-  const modoPedido: Modo = params.get('tarefa') === 'abastecer' ? 'abastecer' : 'menu';
+  const modoPedido: Modo = PEDIDOS.find((m) => m === params.get('tarefa')) ?? 'menu';
+  // de onde a pessoa veio: quem não usa o rebanho tem aqui o próprio início
+  const inicioDoCampo = destinoDoCampo(useTarefasDoCampo());
+  const temInicio = inicioDoCampo === INICIO_DO_CAMPO;
   const [modo, setModo] = useState<Modo>(modoPedido);
   const [visitaVista, setVisitaVista] = useState(visita);
   if (visita !== visitaVista) {
@@ -195,15 +200,23 @@ export const CampoFrota: React.FC = () => {
     }
     setMaquina(id);
   };
+  /** Aberta pelo início do Campo, a tarefa volta para lá; aberta por esta lista, volta para a lista. */
+  const sairDaTarefa = () => {
+    if (temInicio && !corrigindo && modo !== 'menu' && modo === modoPedido) {
+      navigate(INICIO_DO_CAMPO, { replace: true });
+      return;
+    }
+    setModo('menu');
+  };
   /** Salvou (ou desistiu de corrigir): o próximo lançamento começa do zero, sem repetir a máquina. */
   const recomecar = () => {
     limparNumeros();
     setMaquina('');
     setDia(getTodayStr());
     setCorrigindo(null);
-    setModo('menu');
+    sairDaTarefa();
   };
-  const voltar = () => (corrigindo ? recomecar() : setModo('menu'));
+  const voltar = () => (corrigindo ? recomecar() : sairDaTarefa());
 
   // se só há um combustível no tanque, já vem escolhido
   const comSaldo = produtos.filter((p) => p.saldo > 0);
@@ -502,7 +515,7 @@ export const CampoFrota: React.FC = () => {
   );
 
   return (
-    <div style={{ maxWidth: 480, margin: '0 auto', padding: 16 }} data-testid="campo-frota">
+    <div className="campo" data-testid="campo-frota">
       <datalist id="campo-operadores">
         {operadores
           .filter((o) => o.ativo)
@@ -510,7 +523,14 @@ export const CampoFrota: React.FC = () => {
             <option key={o.id} value={o.nome} />
           ))}
       </datalist>
-      <h2 style={{ marginTop: 0 }}>Frota no campo</h2>
+      {modo === 'menu' && !temInicio ? (
+        <h1>{TITULO.menu}</h1>
+      ) : (
+        <CabecalhoDaTarefa
+          titulo={TITULO[modo]}
+          onVoltar={modo === 'menu' ? () => navigate(INICIO_DO_CAMPO) : voltar}
+        />
+      )}
       {modo === 'menu' && (
         <>
           <PendenciasAparelho
@@ -570,26 +590,33 @@ export const CampoFrota: React.FC = () => {
         </>
       )}
       {modo === 'menu' && (
-        <div style={{ display: 'grid', gap: 12 }}>
-          <button className="primary-btn" style={grande} onClick={() => setModo('abastecer')}>
-            <Fuel size={22} /> Abastecer
-          </button>
-          <button className="primary-btn" style={grande} onClick={() => setModo('apontar')}>
-            <Timer size={22} /> Apontar uso da máquina
-          </button>
-          <button className="glass-btn secondary" style={grande} onClick={() => setModo('defeito')}>
-            Avisar defeito ou quebra
-          </button>
-          <button
-            className="glass-btn secondary"
-            style={grande}
-            onClick={() =>
-              navigate(`/frota/maquina?aba=checklist${maquina ? `&maquina=${maquina}` : ''}`)
-            }
-          >
-            <Gauge size={22} /> Checklist de saída
-          </button>
-        </div>
+        <ul className="campo-tarefas">
+          <li>
+            <button type="button" onClick={() => setModo('abastecer')}>
+              <Fuel size={24} /> Abastecer
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => setModo('apontar')}>
+              <Timer size={24} /> Apontar uso da máquina
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => setModo('defeito')}>
+              <TriangleAlert size={24} /> Avisar defeito ou quebra
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/frota/maquina?aba=checklist${maquina ? `&maquina=${maquina}` : ''}`)
+              }
+            >
+              <Gauge size={24} /> Checklist de saída
+            </button>
+          </li>
+        </ul>
       )}
       {modo === 'defeito' && (
         <div>
@@ -602,7 +629,6 @@ export const CampoFrota: React.FC = () => {
             inicial={defeitoEmCorrecao}
             onSalvar={filaDefeito.salvar}
             onSalvo={recomecar}
-            onVoltar={voltar}
           />
         </div>
       )}
@@ -695,16 +721,11 @@ export const CampoFrota: React.FC = () => {
               onChange={(e) => setResponsavel(e.target.value)}
             />
           </label>
-          <button className="primary-btn" style={grande} disabled={enviando} onClick={abastecer}>
-            {enviando ? 'Salvando...' : 'Salvar'}
-          </button>
-          <button
-            className="glass-btn secondary"
-            style={{ ...grande, marginTop: 8 }}
-            onClick={voltar}
-          >
-            Voltar
-          </button>
+          <PeDoCampo>
+            <button className="primary-btn" disabled={enviando} onClick={abastecer}>
+              {enviando ? 'Salvando...' : 'Salvar'}
+            </button>
+          </PeDoCampo>
         </div>
       )}
       {modo === 'apontar' && (
@@ -802,21 +823,11 @@ export const CampoFrota: React.FC = () => {
               onChange={(e) => setResponsavel(e.target.value)}
             />
           </label>
-          <button
-            className="primary-btn"
-            style={grande}
-            disabled={isSaving || enviando}
-            onClick={apontar}
-          >
-            {isSaving || enviando ? 'Salvando...' : 'Salvar'}
-          </button>
-          <button
-            className="glass-btn secondary"
-            style={{ ...grande, marginTop: 8 }}
-            onClick={voltar}
-          >
-            Voltar
-          </button>
+          <PeDoCampo>
+            <button className="primary-btn" disabled={isSaving || enviando} onClick={apontar}>
+              {isSaving || enviando ? 'Salvando...' : 'Salvar'}
+            </button>
+          </PeDoCampo>
         </div>
       )}
     </div>

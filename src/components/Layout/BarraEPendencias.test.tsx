@@ -126,35 +126,35 @@ describe('barra inferior do celular (UX-04)', () => {
     !/compras|romaneios|fretes/.test(mod) &&
     ['read', 'write'].includes(acao);
 
-  it('o capataz acha as tarefas do dia em Lançar', () => {
+  const nomes = () =>
+    [...screen.getByRole('navigation', { name: 'Atalhos' }).children].map((e) => e.textContent);
+
+  it('capataz: Campo, Pendências e Menu, sem um segundo botão para lançar', () => {
     m.pode = capataz;
     abrir();
-    fireEvent.click(screen.getByRole('button', { name: 'Lançar' }));
-    const nomes = screen.getAllByRole('listitem').map((l) => l.textContent);
-    for (const t of [
-      'Pesar',
-      'Manejo (vacina e remédio)',
-      'Nasceu',
-      'Morreu',
-      'Mudar lote',
-      'Trato',
-      'Abastecer',
-    ]) {
-      expect(nomes).toContain(t);
-    }
+    expect(nomes()).toEqual(['Campo', 'Pendências', 'Menu']);
+    expect(screen.getByRole('link', { name: 'Campo' })).toHaveAttribute('href', '/rebanho/campo');
   });
 
-  it('quem só cuida do financeiro não vê Campo nem Lançar', () => {
-    m.pode = (mod) => mod.startsWith('financeiro');
+  it('dono da fazenda continua com o Início', () => {
+    m.pode = () => true;
     abrir();
-    expect(screen.queryByRole('link', { name: 'Campo' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Lançar' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+    expect(nomes()).toEqual(['Início', 'Campo', 'Pendências', 'Menu']);
   });
 
-  it('quem só consulta o rebanho não recebe atalho de lançamento', () => {
+  it('tratorista vai direto às tarefas de máquina', () => {
+    m.pode = (mod) => mod.startsWith('frota');
+    abrir();
+    expect(screen.getByRole('link', { name: 'Campo' })).toHaveAttribute('href', '/frota/campo');
+  });
+
+  it('quem só cuida do financeiro ou só consulta o rebanho não vê Campo', () => {
+    m.pode = (mod) => mod.startsWith('financeiro');
+    const { unmount } = abrir();
+    expect(nomes()).toEqual(['Início', 'Pendências', 'Menu']);
+    unmount();
     m.pode = (mod, acao = 'read') => mod.startsWith('bovinocultura') && acao === 'read';
     abrir();
-    expect(screen.queryByRole('button', { name: 'Lançar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Campo' })).not.toBeInTheDocument();
   });
 });

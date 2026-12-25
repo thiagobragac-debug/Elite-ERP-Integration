@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { ehPerfilDeCampo, filtrarMenuPorAcesso, planoInclui } from '../../utils/menuAcesso';
+import { filtrarMenuPorAcesso, planoInclui } from '../../utils/menuAcesso';
+import { destinoDoCampo, LINHAS_DO_CAMPO } from '../../constants/tarefasDoCampo';
 import {
   Home,
   Beef,
@@ -73,85 +74,19 @@ interface NavItem {
   /** Só para quem aprova (e não vê a Administração, onde a Central também aparece). */
   soAprovador?: boolean;
   subItems?: SubItem[];
+  /** Uma linha só no menu: as telas dele ficam na tela de início, e aqui servem à busca e ao acesso. */
+  linhaUnica?: boolean;
 }
-
-/** Tarefas do dia a dia no curral (UX-04). O mesmo grupo alimenta o botão "Lançar" do celular. */
-const TAREFAS_DO_CAMPO: SubItem[] = [
-  {
-    title: 'Todas as tarefas',
-    href: '/rebanho/campo',
-    permission: 'bovinocultura_animais',
-    plano: 'Bovinocultura:Modo Campo',
-  },
-  {
-    title: 'Pesar',
-    href: '/rebanho/campo?tarefa=pesar',
-    permission: 'bovinocultura_pesagem',
-    plano: 'Bovinocultura:Pesagens & GMD',
-  },
-  {
-    title: 'Manejo (vacina e remédio)',
-    href: '/rebanho/campo?tarefa=tratar',
-    permission: 'bovinocultura_sanidade',
-    plano: 'Bovinocultura:Sanidade',
-  },
-  {
-    title: 'Nasceu',
-    href: '/rebanho/campo?tarefa=nasceu',
-    permission: 'bovinocultura_animais',
-    plano: 'Bovinocultura:Animais',
-  },
-  {
-    title: 'Morreu',
-    href: '/rebanho/campo?tarefa=morreu',
-    permission: 'bovinocultura_animais',
-    plano: 'Bovinocultura:Animais',
-  },
-  {
-    title: 'Mudar lote',
-    href: '/rebanho/campo?tarefa=apartar',
-    permission: 'bovinocultura_lotes',
-    plano: 'Bovinocultura:Lotes',
-  },
-  {
-    title: 'Mudar de pasto',
-    href: '/rebanho/campo?tarefa=mover',
-    permission: 'bovinocultura_pastos',
-    plano: 'Bovinocultura:Pastos',
-  },
-  {
-    title: 'Trato',
-    href: '/rebanho/nutricao?lancar=1',
-    permission: 'bovinocultura_nutricao',
-    plano: 'Bovinocultura:Nutrição',
-  },
-  {
-    title: 'Nota de cocho',
-    href: '/rebanho/campo?tarefa=cocho',
-    permission: 'bovinocultura_nutricao',
-    plano: 'Bovinocultura:Nutrição',
-  },
-  {
-    title: 'Abastecer',
-    href: '/frota/campo?tarefa=abastecer',
-    permission: 'frota_abastecimento',
-    plano: 'Máquina & Frota:Abastecimentos',
-  },
-].map((t) => ({
-  ...t,
-  escrita: true,
-  // a rota do Modo Campo é guardada pela permissão de Animais
-  tambem: t.href.startsWith('/rebanho/campo') ? 'bovinocultura_animais' : undefined,
-}));
 
 export const menuItems: NavItem[] = [
   { title: 'Dashboard', rotulo: 'Início', icon: Home, href: '/painel' },
   { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
   {
-    // a rotina de quem está no curral, cada tarefa a um toque; cada linha segue o plano da tela dela
+    // a rotina de quem está no curral: as tarefas ficam na tela do Campo, cada uma com o plano dela
     title: 'Campo',
     icon: Beef,
-    subItems: TAREFAS_DO_CAMPO,
+    linhaUnica: true,
+    subItems: LINHAS_DO_CAMPO,
   },
   {
     title: 'Bovinocultura',
@@ -366,6 +301,10 @@ const getModuleFromPath = (pathname: string): string => {
   return match ? match[1] : '';
 };
 
+/** Endereço de um item sem lista aberta: o do próprio item ou, no Campo, a primeira tela que a pessoa usa. */
+const destinoDaLinha = (item: NavItem): string =>
+  item.linhaUnica ? destinoDoCampo(item.subItems ?? []) : item.href || '#';
+
 /** Atalho com parâmetro (Pesar, Morreu) só acende com a tarefa certa aberta. */
 const ehATelaAtual = (href: string, atual: { pathname: string; search: string }): boolean =>
   href.includes('?') ? href === atual.pathname + atual.search : href === atual.pathname;
@@ -528,14 +467,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       return { moduleName: 'Rebanho', ModuleIcon: Activity, moduleBg: 'hsl(var(--brand))' };
     }, [location.pathname]);
 
-    // quem vive no curral já encontra as tarefas à vista
-    const deCampo = ehPerfilDeCampo(can);
-    const [abriuCampo, setAbriuCampo] = useState(false);
-    if (deCampo && !abriuCampo) {
-      setAbriuCampo(true);
-      setOpenMenus((prev) => (prev.includes('Campo') ? prev : [...prev, 'Campo']));
-    }
-
     const toggleMenu = useCallback((title: string) => {
       setOpenMenus((prev) =>
         prev.includes(title) ? prev.filter((t) => t !== title) : [...prev, title]
@@ -593,7 +524,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         >
           {filteredMenuItems.map((item) => (
             <div key={item.title} className="menu-group">
-              {item.subItems ? (
+              {item.subItems && !item.linhaUnica ? (
                 <>
                   <button
                     className={`menu-button ${openMenus.includes(item.title) ? 'open' : ''}`}
@@ -706,8 +637,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 </>
               ) : (
                 <Link
-                  to={item.href || '#'}
-                  className={`menu-button standalone ${location.pathname === item.href ? 'active' : ''}`}
+                  to={destinoDaLinha(item)}
+                  className={`menu-button standalone ${location.pathname === destinoDaLinha(item).split('?')[0] ? 'active' : ''}`}
                 >
                   <div className="menu-button-content">
                     <item.icon size={20} className="menu-icon" />
