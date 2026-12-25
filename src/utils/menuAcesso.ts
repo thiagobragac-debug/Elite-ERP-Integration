@@ -28,6 +28,8 @@ interface SubItemMenu {
   tambem?: string;
   /** "Módulo:Tela" no plano, quando difere de grupo + título. */
   plano?: string;
+  /** Módulo pago à parte: exige o adicional e a permissão de lançar nele. */
+  soContratado?: 'haras';
 }
 
 interface ItemMenu {
@@ -99,6 +101,7 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
             checkPermission(sub.permission, sub.anyOf) &&
             checkPermission(sub.tambem) &&
             (!sub.escrita || can(sub.permission ?? '', 'write')) &&
+            (!sub.soContratado || (comHaras && can(sub.soContratado, 'write'))) &&
             checkPlan(sub.plano ?? `${item.title}:${sub.title}`)
         ),
       };

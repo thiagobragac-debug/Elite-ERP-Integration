@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   semSinal: false,
   campo: false,
   guardado: null as object | null,
+  tarefas: [] as { id: string }[],
   preparar: vi.fn(async () => {}),
 }));
 const filtro = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ const filtro = vi.hoisted(() => ({
 vi.mock('../../hooks/useFarmFilter', () => ({ useFarmFilter: () => filtro }));
 vi.mock('../../hooks/useMediaQuery', () => ({ useMediaQuery: () => m.toque }));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => true }) }));
+vi.mock('../../hooks/useTarefasDoCampo', () => ({ useTarefasDoCampo: () => m.tarefas }));
 vi.mock('../../utils/menuAcesso', () => ({ ehPerfilDeCampo: () => m.campo }));
 vi.mock('./pendenciasContexto', () => ({
   usePendenciasDeEnvio: () => ({ semSinal: m.semSinal, aguardando: m.aguardando }),

@@ -399,4 +399,22 @@ describe('nutrição sem sinal (NUT-09)', () => {
     expect(jobHandlers.sobra_trato).toBe(executarSobraTrato);
     expect(jobHandlers.leitura_cocho).toBe(executarLeituraCocho);
   });
+
+  it('controle da égua: vai com a mesma chave, espera o sinal e não repete a recusa', async () => {
+    const dados = { animal_id: 'e1', data: '2026-12-25', foliculo_mm: 38 };
+    const nota = job('haras_controle', { chave: 'c1', dados });
+    state.rpcResponses = [{ data: null, error: { message: 'Failed to fetch' }, status: 0 }];
+    expect(await jobHandlers.haras_controle(nota)).toMatchObject({ type: 'retry' });
+    state.rpcResponses = [
+      { data: null, error: { message: 'Égua não encontrada.', code: 'P0001' }, status: 400 },
+    ];
+    expect(await jobHandlers.haras_controle(nota)).toMatchObject({
+      type: 'rejected',
+      message: 'Égua não encontrada.',
+    });
+    expect(state.rpcCalls[1]).toMatchObject({
+      name: 'haras_controle_salvar',
+      args: { p_chave: 'c1', p_dados: dados },
+    });
+  });
 });

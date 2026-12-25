@@ -19,6 +19,7 @@ import { idadeEmTexto, nomeDoPapel, papelDoCavalo } from '../../utils/haras';
 import { FichaReprodutiva } from '../Bovinocultura/components/FichaReprodutiva';
 import { ArquivosDoCavalo, BotaoDeFotos } from './ArquivosDoCavalo';
 import { ArvoreGenealogica } from './ArvoreGenealogica';
+import { ControlesDaEgua } from './ControlesDaEgua';
 import { TOM_DO_PAPEL } from './colunasDoPlantel';
 import { useArquivosDoCavalo, useCrias, type Cria } from './useFichaDoCavalo';
 
@@ -259,16 +260,19 @@ export const FichaDoCavalo: React.FC<Props> = ({
         </div>
       )}
       {aba === 'reproducao' && (
-        <FichaReprodutiva
-          animalId={animal.id}
-          vazio={
-            <EmptyState
-              title="Nada na reprodução"
-              description="Coberturas, prenhezes e partos aparecem aqui depois de lançados."
-              icon={HeartPulse}
-            />
-          }
-        />
+        <div className="haras-pilha">
+          <FichaReprodutiva
+            animalId={animal.id}
+            vazio={
+              <EmptyState
+                title="Nada na reprodução"
+                description="Coberturas, prenhezes e partos aparecem aqui depois de lançados."
+                icon={HeartPulse}
+              />
+            }
+          />
+          {femea && <ControlesDaEgua animalId={animal.id} />}
+        </div>
       )}
       {aba === 'crias' &&
         (crias.isError ? (

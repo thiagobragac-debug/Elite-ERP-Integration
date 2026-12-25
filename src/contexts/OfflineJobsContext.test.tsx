@@ -35,6 +35,7 @@ describe('OfflineJobsProvider', () => {
       'tratosHistory',
       'cochoDia',
       'insumosList',
+      'haras',
     ]);
   });
 });

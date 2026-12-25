@@ -28,6 +28,7 @@ vi.mock('./supabase', () => {
 });
 
 import { CHAVES_CAMPO, prepararParaCampo } from './modoCampo';
+import { chaveDoAcompanhamento } from './harasControle';
 import { listasFrotaCampo } from './listasFrotaCampo';
 import { chaveCachePesagemAnimais, chaveCachePesagemLotes } from './pesagemCampo';
 
@@ -64,6 +65,14 @@ describe('prepararParaCampo', () => {
     expect(salvos.has(CHAVES_CAMPO.lotes('t1', 'f1'))).toBe(true);
     expect(salvos.has(CHAVES_CAMPO.pastos('t1', 'f1'))).toBe(true);
     expect(salvos.has(CHAVES_CAMPO.animaisVivos('t1', 'f1'))).toBe(true);
+  });
+
+  it('Haras: guarda as éguas só para quem lança nele, na chave que a tarefa lê', async () => {
+    respostas = { data: [], error: null };
+    await prepararParaCampo(ctx);
+    expect(salvos.has(chaveDoAcompanhamento('t1', 'f1'))).toBe(false);
+    await prepararParaCampo({ ...ctx, haras: true });
+    expect(salvos.get(chaveDoAcompanhamento('t1', 'f1'))).toEqual([[]]);
   });
 
   it('FRO-03: guarda as listas da Frota no campo sob as chaves que as telas leem', async () => {

@@ -8,6 +8,7 @@ import { supabase } from './supabase';
 import { lerTudo, fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import { buscarAcompanhamento, chaveDoAcompanhamento } from './harasControle';
 import { listasFrotaCampo } from './listasFrotaCampo';
 import { LISTAS_DO_TRATO } from './tratoCampo';
 import { chaveCochoDia } from './cochoOffline';
@@ -41,6 +42,8 @@ export interface ContextoCampo {
   farmId: string | null;
   isGlobalMode: boolean;
   applyFarmFilter: (query: any) => any;
+  /** Haras contratado e liberado para a pessoa: guarda também as éguas em acompanhamento. */
+  haras?: boolean;
   /** `false` = parar: a pessoa saiu da conta ou o sinal caiu. O que falta não é pedido nem gravado. */
   continuar?: () => boolean;
 }
@@ -372,6 +375,18 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         .order('nome')
     )
   );
+
+  if (ctx.haras) {
+    const fazendaDasEguas = isGlobalMode ? null : farmId;
+    out.push(
+      await baixarLista(
+        'Controlar égua',
+        'Éguas em acompanhamento',
+        chaveDoAcompanhamento(t, fazendaDasEguas),
+        () => buscarAcompanhamento(fazendaDasEguas)
+      )
+    );
+  }
 
   // 4) Baixa (morte), troca de pasto e associação (REB-45): lotes, pastos e animais vivos
   //    (cada animal traz lote_id e pasto_id: dá para filtrar por lote ou pasto sem sinal).

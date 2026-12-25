@@ -31,6 +31,8 @@ export interface RegrasDaEspecie {
   intervaloEntrePartosMinDias: number;
   /** Parto antes disso, contado da cobertura, é aborto ou data errada. */
   partoMinDias: number;
+  /** Primeiro ultrassom de prenhez, contado da cobertura. Sem isto vale o do gado (30). */
+  ultrassomDias?: number;
   /** Maior idade de gestação aceita no toque. */
   toqueMaxDias: number;
   pesoNascerMaxKg: number;
@@ -159,6 +161,7 @@ export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
     coberturaAtePartoMaxDias: 400,
     intervaloEntrePartosMinDias: 300,
     partoMinDias: 300,
+    ultrassomDias: 14,
     toqueMaxDias: 390,
     pesoNascerMaxKg: 90,
     desmamaMinDias: 120,

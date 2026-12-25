@@ -1,4 +1,5 @@
 import { Fuel, Syringe, Tractor, Wheat } from 'lucide-react';
+import { IconeHaras } from '../Sidebar/IconeHaras';
 import type { IdTarefaDoCampo } from '../../constants/tarefasDoCampo';
 import {
   IconeBalancaGado,
@@ -15,6 +16,7 @@ export const ICONES_DAS_TAREFAS: Record<IdTarefaDoCampo, React.ComponentType<{ s
   apartar: IconePorteira,
   mover: IconeMoverPasto,
   nasceu: IconeBezerro,
+  controlar: IconeHaras,
   morreu: IconeObito,
   trato: Wheat,
   cocho: IconeCocho,

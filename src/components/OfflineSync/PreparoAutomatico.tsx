@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
 import { ehPerfilDeCampo } from '../../utils/menuAcesso';
 import {
   escopoDoPreparo,
@@ -25,6 +26,7 @@ export const PreparoAutomatico: React.FC = () => {
   const { pathname } = useLocation();
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const { can } = usePermissions();
+  const haras = useTarefasDoCampo().some((t) => t.id === 'controlar');
   const { semSinal, aguardando } = usePendenciasDeEnvio();
   const preparando = usePreparando();
   const aparelhoDeToque = useMediaQuery('(pointer: coarse)');
@@ -52,6 +54,7 @@ export const PreparoAutomatico: React.FC = () => {
         farmId: activeFarmId,
         isGlobalMode,
         applyFarmFilter,
+        haras,
       };
       const escopo = escopoDoPreparo(ctx);
       const deveCuidar = sempre || !!(await lerPreparo(activeTenantId, escopo));
@@ -73,7 +76,7 @@ export const PreparoAutomatico: React.FC = () => {
       clearInterval(ciclo);
       document.removeEventListener('visibilitychange', aoVoltar);
     };
-  }, [liberado, sempre, activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter]);
+  }, [liberado, sempre, activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter, haras]);
 
   return null;
 };

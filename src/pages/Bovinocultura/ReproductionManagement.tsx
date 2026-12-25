@@ -47,6 +47,17 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import toast from 'react-hot-toast';
 import { useAreaDosAnimais } from '../../lib/criacaoDaRota';
+import {
+  abaDaReproducao,
+  AbasDaReproducao,
+  IndicadoresDaReproducao,
+} from '../Haras/PecasDaReproducao';
+import { ListasDaReproducao } from '../Haras/ListasDaReproducao';
+import {
+  PaineisDaReproducao,
+  useRelerReproducao,
+  type PainelDaReproducao,
+} from '../Haras/PaineisDaReproducao';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { ProtocolManagement } from './ProtocolManagement';
@@ -117,8 +128,16 @@ export const ReproductionManagement: React.FC = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
+  // Haras: a mesma tela, aberta no acompanhamento de cada égua. A "Estação" guarda os eventos de sempre.
+  const abaHaras = area.haras ? abaDaReproducao(searchParams.get('tab')) : null;
   const activeTab =
-    (searchParams.get('tab') as 'ESTACAO' | 'PARTOS' | 'PROTOCOLOS' | 'TEMPLATES') || 'ESTACAO';
+    (area.haras
+      ? 'ESTACAO'
+      : (searchParams.get('tab') as 'ESTACAO' | 'PARTOS' | 'PROTOCOLOS' | 'TEMPLATES')) ||
+    'ESTACAO';
+  const podeNoHaras = can('haras', 'write') && can('bovinocultura_reproducao', 'write');
+  const [painelDoHaras, setPainelDoHaras] = useState<PainelDaReproducao | null>(null);
+  const relerHaras = useRelerReproducao();
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -229,6 +248,17 @@ export const ReproductionManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  /** Lançamento novo que já abre com a égua, o tipo e o garanhão. */
+  const abrirPreenchido = (dados: Record<string, unknown>) => {
+    if (!canCreate) {
+      toast.error('Selecione uma fazenda para lançar.');
+      return;
+    }
+    setSelectedEvent(dados);
+    setFormActionId(Date.now());
+    setIsModalOpen(true);
+  };
+
   const handleOpenEdit = (event: any) => {
     setSelectedEvent(event);
     setFormActionId(Date.now());
@@ -334,11 +364,14 @@ export const ReproductionManagement: React.FC = () => {
     },
     onSuccess: (resultado: any, variaveis: any) => {
       tentativaRef.current = crypto.randomUUID();
-      if (!resultado?.queued && !selectedEvent && variaveis?.resultado === 'Aborto') {
+      if (!resultado?.queued && !selectedEvent?.id && variaveis?.resultado === 'Aborto') {
         void oferecerInvestigacao(variaveis);
       }
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
+      if (area.haras) {
+        relerHaras();
+      }
       setIsModalOpen(false);
       if (resultado?.queued) {
         toast.success(
@@ -347,7 +380,7 @@ export const ReproductionManagement: React.FC = () => {
         return;
       }
       toast.success(
-        selectedEvent ? 'Evento reprodutivo atualizado!' : 'Evento reprodutivo cadastrado!'
+        selectedEvent?.id ? 'Evento reprodutivo atualizado!' : 'Evento reprodutivo cadastrado!'
       );
     },
     onError: async (err: any, variaveis: any) => {
@@ -558,6 +591,9 @@ export const ReproductionManagement: React.FC = () => {
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
+      if (area.haras) {
+        relerHaras();
+      }
       toast.success(
         r?.crias_removidas?.length
           ? `Evento excluído. Cria removida do rebanho: ${r.crias_removidas.join(', ')}.`
@@ -698,7 +734,7 @@ export const ReproductionManagement: React.FC = () => {
           if (diag) {
             return `Diagnosticada em ${formatDateBR(diag.data_evento)} (${diag.resultado || '—'})`;
           }
-          const dataDiag = addDias(e.data_evento, 30);
+          const dataDiag = addDias(e.data_evento, regrasDoAnimal(especieId)?.ultrassomDias ?? 30);
           const venceu = e.data_evento && formatISO(dataDiag) < hojeIso;
           return `Diagnóstico a partir de ${formatDateBR(dataDiag)}${venceu ? ' — já pode ser feito' : ''}`;
         }
@@ -1045,8 +1081,9 @@ export const ReproductionManagement: React.FC = () => {
           <Breadcrumb paths={[{ label: area.nome, href: area.inicio }, { label: 'Reprodução' }]} />
           <h1 className="page-title">Reprodução</h1>
           <p className="page-subtitle">
-            Controle de biotecnologias, diagnóstico de gestação e monitoramento de parição em tempo
-            real.
+            {area.haras
+              ? 'Cada égua mostra o próximo passo. O sistema calcula o dia a partir da ovulação.'
+              : 'Controle de biotecnologias, diagnóstico de gestação e monitoramento de parição em tempo real.'}
           </p>
         </div>
         <div className="page-actions">
@@ -1074,258 +1111,313 @@ export const ReproductionManagement: React.FC = () => {
               </button>
             )}
 
-          {activeTab === 'TEMPLATES'
-            ? can('bovinocultura_reproducao', 'write') && (
-                <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
-                  <Plus size={18} />
-                  Novo template
-                </button>
-              )
-            : activeTab === 'PROTOCOLOS'
-              ? can('bovinocultura_reproducao', 'write') && (
+          {area.haras
+            ? podeNoHaras && (
+                <>
+                  <button
+                    className="glass-btn secondary"
+                    onClick={() => abrirPreenchido({ tipo_evento: 'Monta' })}
+                  >
+                    Nova cobertura
+                  </button>
                   <button
                     className="primary-btn"
-                    disabled={!canCreate}
-                    title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
-                    onClick={() => setIsProtocolModalOpen(true)}
+                    onClick={() => setPainelDoHaras({ tipo: 'controle' })}
                   >
                     <Plus size={18} />
-                    Novo protocolo
+                    Lançar controle
+                  </button>
+                </>
+              )
+            : activeTab === 'TEMPLATES'
+              ? can('bovinocultura_reproducao', 'write') && (
+                  <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
+                    <Plus size={18} />
+                    Novo template
                   </button>
                 )
-              : can('bovinocultura_reproducao', 'write') && (
-                  <button
-                    className="primary-btn"
-                    disabled={!canCreate}
-                    title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
-                    onClick={handleOpenCreate}
-                  >
-                    <Plus size={18} />
-                    Novo registro
-                  </button>
-                )}
+              : activeTab === 'PROTOCOLOS'
+                ? can('bovinocultura_reproducao', 'write') && (
+                    <button
+                      className="primary-btn"
+                      disabled={!canCreate}
+                      title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                      onClick={() => setIsProtocolModalOpen(true)}
+                    >
+                      <Plus size={18} />
+                      Novo protocolo
+                    </button>
+                  )
+                : can('bovinocultura_reproducao', 'write') && (
+                    <button
+                      className="primary-btn"
+                      disabled={!canCreate}
+                      title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                      onClick={handleOpenCreate}
+                    >
+                      <Plus size={18} />
+                      Novo registro
+                    </button>
+                  )}
         </div>
       </header>
       <SeletorDeCriacao />
 
       {/* KPI Grid — sempre visível */}
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
-      </div>
-
-      {/* Abas, busca e filtro */}
-      <div className="tauze-controls-row">
-        <div className="tauze-tab-group">
-          <button
-            className={`tauze-tab-item ${activeTab === 'ESTACAO' ? 'active' : ''}`}
-            onClick={() => setActiveTab('ESTACAO')}
-          >
-            Estação de Monta
-          </button>
-          <button
-            className={`tauze-tab-item ${activeTab === 'PARTOS' ? 'active' : ''}`}
-            onClick={() => setActiveTab('PARTOS')}
-          >
-            Previsão de Partos
-          </button>
-          <button
-            className={`tauze-tab-item ${activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES' ? 'active' : ''}`}
-            onClick={() => setActiveTab('PROTOCOLOS')}
-          >
-            Protocolos
-          </button>
+      {area.haras ? (
+        <IndicadoresDaReproducao />
+      ) : (
+        <div className="next-gen-kpi-grid">
+          {loading
+            ? Array(4)
+                .fill(0)
+                .map((_, i) => <KPISkeleton key={i} />)
+            : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
         </div>
+      )}
 
-        <div className="tauze-search-wrapper">
-          <Search size={18} className="s-icon" />
-          <input
-            type="text"
-            className="tauze-search-input"
-            placeholder={
-              activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES'
-                ? 'Buscar protocolo ou template...'
-                : peloNome
-                  ? 'Buscar pelo nome ou pela marca da matriz...'
-                  : 'Buscar pelo brinco da matriz...'
-            }
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-
-        <div className="tauze-filter-group">
-          <button
-            className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
-            title="Filtros Avançados"
-            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-          >
-            <Filter size={20} />
-          </button>
-          <div className="export-dropdown-container">
-            <button
-              className="icon-btn-secondary"
-              title="Exportar"
-              onClick={() => setShowExportMenu((v) => !v)}
-            >
-              <FileText size={20} />
-            </button>
-            <div className={`export-menu ${showExportMenu ? 'active' : ''}`}>
-              <button
-                onClick={() => {
-                  handleExport('csv');
-                  setShowExportMenu(false);
-                }}
-              >
-                CSV
-              </button>
-              <button
-                onClick={() => {
-                  handleExport('excel');
-                  setShowExportMenu(false);
-                }}
-              >
-                Excel (.xlsx)
-              </button>
-              <button
-                onClick={() => {
-                  handleExport('pdf');
-                  setShowExportMenu(false);
-                }}
-              >
-                PDF
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {!loading && (
-        <ReproductionAlerts
-          alertas={(meta as any)?.alertasRepro}
-          onLancarLote={(tipo, ids, rotulo) => {
-            setAnimaisAlerta({ ids, tipo, rotulo });
-            setIsBatchModalOpen(true);
-          }}
+      {abaHaras && abaHaras !== 'ESTACAO' && (
+        <ListasDaReproducao
+          aba={abaHaras}
+          aoMudarAba={setActiveTab}
+          busca={searchTerm}
+          aoBuscar={setSearchTerm}
+          podeLancar={podeNoHaras}
+          aoAbrirPainel={setPainelDoHaras}
+          aoInseminar={(egua) =>
+            abrirPreenchido({
+              animal_id: egua.id,
+              tipo_evento: 'IATF',
+              metodo_cobertura: 'IA',
+              touro: egua.garanhao_nome,
+              touro_animal_id: egua.garanhao_id,
+            })
+          }
+          aoRegistrarParto={(egua) => abrirPreenchido({ animal_id: egua.id, tipo_evento: 'Parto' })}
         />
       )}
 
-      <CarenciaLeiteAviso tenantId={activeTenantId} />
-
-      <ConcepcaoPorPainel fazendaId={activeFarmId || null} especieId={especieId} />
-
-      {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
-
-      <ReproductionFilterModal
-        isOpen={showAdvancedFilters && (activeTab === 'ESTACAO' || activeTab === 'PARTOS')}
-        onClose={() => setShowAdvancedFilters(false)}
-        filters={filterValues}
-        setFilters={setFilterValues}
-      />
-
-      {/* Aba Protocolos — renderiza o ProtocolManagement com sub-tabs Protocolos/Templates */}
-      {activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES' ? (
-        <ProtocolManagement
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          onOpenCreate={() => setIsProtocolModalOpen(true)}
-          externalTemplateOpen={isTemplateFormOpen}
-          onExternalTemplateClose={() => setIsTemplateFormOpen(false)}
-          searchTerm={searchTerm}
-          showFilters={showAdvancedFilters}
-          onCloseFilters={() => setShowAdvancedFilters(false)}
-        />
-      ) : (
-        <div className="management-content">
-          <ModernTable
-            emptyState={
-              error ? (
-                <FalhaAoCarregar oQue="os eventos reprodutivos" aoTentar={refresh} />
-              ) : debouncedSearch ||
-                filterValues.tipo_evento !== 'all' ||
-                filterValues.results.length > 0 ||
-                filterValues.dateStart ||
-                filterValues.dateEnd ||
-                filterValues.nearParto ||
-                filterValues.situacao_reprodutiva ||
-                filterValues.minECC > 1 ||
-                filterValues.maxECC < 5 ? (
-                <EmptyState
-                  title="Nenhum resultado para os filtros"
-                  description="Nenhum evento corresponde à busca ou aos filtros aplicados. Ajuste ou limpe os filtros."
-                  icon={Search}
-                />
-              ) : activeTab === 'PARTOS' ? (
-                <EmptyState
-                  title="Nenhuma gestação ativa"
-                  description="Quando um toque confirmar prenhez (e ainda não houver parto lançado), a matriz aparece aqui ordenada pela data prevista do parto."
-                  icon={Baby}
-                />
-              ) : (
-                <EmptyState
-                  title="Nenhum evento reprodutivo"
-                  description="Não há registros reprodutivos para esta unidade. Inicie o controle registrando a primeira inseminação ou diagnóstico."
-                  actionLabel="Novo Evento"
-                  onAction={can('bovinocultura_reproducao', 'write') ? handleOpenCreate : undefined}
-                  icon={Heart}
-                />
-              )
-            }
-            data={events}
-            columns={columns}
-            loading={loading}
-            hideHeader={true}
-            totalCount={totalCount}
-            currentPage={page}
-            onPageChange={setPage}
-            itemsPerPage={pageSize}
-            searchPlaceholder="Pesquisar por animal ou tipo de evento..."
-            actions={(item) => (
-              <div className="modern-actions">
+      {(!abaHaras || abaHaras === 'ESTACAO') && (
+        <>
+          {/* Abas, busca e filtro */}
+          <div className="tauze-controls-row">
+            {abaHaras ? (
+              <AbasDaReproducao valor={abaHaras} aoMudar={setActiveTab} />
+            ) : (
+              <div className="tauze-tab-group">
                 <button
-                  className="action-dot info"
-                  onClick={() => handleViewDetails(item)}
-                  title="Dossiê"
+                  className={`tauze-tab-item ${activeTab === 'ESTACAO' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('ESTACAO')}
                 >
-                  <History size={18} />
+                  Estação de Monta
                 </button>
-                {can('bovinocultura_reproducao', 'write') && item.tipo_evento !== 'Desmama' && (
-                  <button
-                    className="action-dot edit"
-                    onClick={() => handleOpenEdit(item)}
-                    title="Editar"
-                  >
-                    <Edit3 size={18} />
-                  </button>
-                )}
-                {can('bovinocultura_reproducao', 'write') &&
-                  item.tipo_evento === 'Desmama' &&
-                  !!item.id_cria && (
-                    <button
-                      className="action-dot edit"
-                      onClick={() => void corrigirDesmama(item)}
-                      title="Corrigir desmama (data e peso)"
-                    >
-                      <Edit3 size={18} />
-                    </button>
-                  )}
-                {can('bovinocultura_reproducao', 'delete') && (
-                  <button
-                    className="action-dot delete"
-                    onClick={() => handleDelete(item)}
-                    title="Excluir"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                )}
+                <button
+                  className={`tauze-tab-item ${activeTab === 'PARTOS' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('PARTOS')}
+                >
+                  Previsão de Partos
+                </button>
+                <button
+                  className={`tauze-tab-item ${activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('PROTOCOLOS')}
+                >
+                  Protocolos
+                </button>
               </div>
             )}
+
+            <div className="tauze-search-wrapper">
+              <Search size={18} className="s-icon" />
+              <input
+                type="text"
+                className="tauze-search-input"
+                placeholder={
+                  activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES'
+                    ? 'Buscar protocolo ou template...'
+                    : peloNome
+                      ? 'Buscar pelo nome ou pela marca da matriz...'
+                      : 'Buscar pelo brinco da matriz...'
+                }
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+
+            <div className="tauze-filter-group">
+              <button
+                className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
+                title="Filtros Avançados"
+                onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+              >
+                <Filter size={20} />
+              </button>
+              <div className="export-dropdown-container">
+                <button
+                  className="icon-btn-secondary"
+                  title="Exportar"
+                  onClick={() => setShowExportMenu((v) => !v)}
+                >
+                  <FileText size={20} />
+                </button>
+                <div className={`export-menu ${showExportMenu ? 'active' : ''}`}>
+                  <button
+                    onClick={() => {
+                      handleExport('csv');
+                      setShowExportMenu(false);
+                    }}
+                  >
+                    CSV
+                  </button>
+                  <button
+                    onClick={() => {
+                      handleExport('excel');
+                      setShowExportMenu(false);
+                    }}
+                  >
+                    Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={() => {
+                      handleExport('pdf');
+                      setShowExportMenu(false);
+                    }}
+                  >
+                    PDF
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {!loading && (
+            <ReproductionAlerts
+              alertas={(meta as any)?.alertasRepro}
+              onLancarLote={(tipo, ids, rotulo) => {
+                setAnimaisAlerta({ ids, tipo, rotulo });
+                setIsBatchModalOpen(true);
+              }}
+            />
+          )}
+
+          <CarenciaLeiteAviso tenantId={activeTenantId} />
+
+          <ConcepcaoPorPainel fazendaId={activeFarmId || null} especieId={especieId} />
+
+          {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
+
+          <ReproductionFilterModal
+            isOpen={showAdvancedFilters && (activeTab === 'ESTACAO' || activeTab === 'PARTOS')}
+            onClose={() => setShowAdvancedFilters(false)}
+            filters={filterValues}
+            setFilters={setFilterValues}
           />
-        </div>
+
+          {/* Aba Protocolos — renderiza o ProtocolManagement com sub-tabs Protocolos/Templates */}
+          {activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES' ? (
+            <ProtocolManagement
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              onOpenCreate={() => setIsProtocolModalOpen(true)}
+              externalTemplateOpen={isTemplateFormOpen}
+              onExternalTemplateClose={() => setIsTemplateFormOpen(false)}
+              searchTerm={searchTerm}
+              showFilters={showAdvancedFilters}
+              onCloseFilters={() => setShowAdvancedFilters(false)}
+            />
+          ) : (
+            <div className="management-content">
+              <ModernTable
+                emptyState={
+                  error ? (
+                    <FalhaAoCarregar oQue="os eventos reprodutivos" aoTentar={refresh} />
+                  ) : debouncedSearch ||
+                    filterValues.tipo_evento !== 'all' ||
+                    filterValues.results.length > 0 ||
+                    filterValues.dateStart ||
+                    filterValues.dateEnd ||
+                    filterValues.nearParto ||
+                    filterValues.situacao_reprodutiva ||
+                    filterValues.minECC > 1 ||
+                    filterValues.maxECC < 5 ? (
+                    <EmptyState
+                      title="Nenhum resultado para os filtros"
+                      description="Nenhum evento corresponde à busca ou aos filtros aplicados. Ajuste ou limpe os filtros."
+                      icon={Search}
+                    />
+                  ) : activeTab === 'PARTOS' ? (
+                    <EmptyState
+                      title="Nenhuma gestação ativa"
+                      description="Quando um toque confirmar prenhez (e ainda não houver parto lançado), a matriz aparece aqui ordenada pela data prevista do parto."
+                      icon={Baby}
+                    />
+                  ) : (
+                    <EmptyState
+                      title="Nenhum evento reprodutivo"
+                      description="Não há registros reprodutivos para esta unidade. Inicie o controle registrando a primeira inseminação ou diagnóstico."
+                      actionLabel="Novo Evento"
+                      onAction={
+                        can('bovinocultura_reproducao', 'write') ? handleOpenCreate : undefined
+                      }
+                      icon={Heart}
+                    />
+                  )
+                }
+                data={events}
+                columns={columns}
+                loading={loading}
+                hideHeader={true}
+                totalCount={totalCount}
+                currentPage={page}
+                onPageChange={setPage}
+                itemsPerPage={pageSize}
+                searchPlaceholder="Pesquisar por animal ou tipo de evento..."
+                actions={(item) => (
+                  <div className="modern-actions">
+                    <button
+                      className="action-dot info"
+                      onClick={() => handleViewDetails(item)}
+                      title="Dossiê"
+                    >
+                      <History size={18} />
+                    </button>
+                    {can('bovinocultura_reproducao', 'write') && item.tipo_evento !== 'Desmama' && (
+                      <button
+                        className="action-dot edit"
+                        onClick={() => handleOpenEdit(item)}
+                        title="Editar"
+                      >
+                        <Edit3 size={18} />
+                      </button>
+                    )}
+                    {can('bovinocultura_reproducao', 'write') &&
+                      item.tipo_evento === 'Desmama' &&
+                      !!item.id_cria && (
+                        <button
+                          className="action-dot edit"
+                          onClick={() => void corrigirDesmama(item)}
+                          title="Corrigir desmama (data e peso)"
+                        >
+                          <Edit3 size={18} />
+                        </button>
+                      )}
+                    {can('bovinocultura_reproducao', 'delete') && (
+                      <button
+                        className="action-dot delete"
+                        onClick={() => handleDelete(item)}
+                        title="Excluir"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    )}
+                  </div>
+                )}
+              />
+            </div>
+          )}
+        </>
       )}
+
+      <PaineisDaReproducao painel={painelDoHaras} aoFechar={() => setPainelDoHaras(null)} />
 
       <ReproductionForm
         isOpen={isModalOpen}

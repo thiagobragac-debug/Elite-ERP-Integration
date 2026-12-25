@@ -1640,3 +1640,105 @@
     align-items: stretch;
   }
 }
+
+/* Haras: controle da égua, na tela e no Campo */
+.haras-campos {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.haras-campos > div:not(.tauze-input-grid) > .tauze-label,
+.campo-acao > div > .tauze-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.haras-opcoes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.haras-opcoes button,
+.haras-medida button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.haras-opcoes button[aria-pressed='true'] {
+  border-color: hsl(var(--brand));
+  background: hsl(var(--brand));
+  color: #fff;
+}
+
+.haras-medida {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 60px;
+  gap: 8px;
+}
+
+.haras-medida button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.haras-medida .tauze-input {
+  text-align: center;
+  font-weight: 700;
+}
+
+.campo .haras-opcoes button,
+.campo .haras-medida button {
+  min-height: 56px;
+  font-size: 16px;
+}
+
+.campo .haras-medida .tauze-input:not([type='checkbox']) {
+  min-height: 56px;
+  margin: 0;
+  font-size: 26px;
+}
+
+/* nome e último controle à esquerda, o que fazer à direita */
+.campo-animais[data-duas-linhas] button > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.campo-animais[data-duas-linhas] span > small {
+  margin: 0;
+  text-align: left;
+}
+
+.campo-animais[data-duas-linhas] button > small {
+  max-width: 38%;
+  font-weight: 700;
+}
+
+.haras-acao {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .haras-opcoes[data-quatro] {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+}

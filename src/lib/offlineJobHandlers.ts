@@ -743,6 +743,31 @@ export const executarSobraTrato: JobHandler = (job) => {
   );
 };
 
+export interface ControleDaEguaPayload {
+  chave: string;
+  dados: {
+    animal_id: string;
+    data: string;
+    foliculo_mm: number | null;
+    edema: string | null;
+    ovulou: boolean;
+    feito: string;
+    garanhao_id: string | null;
+    garanhao_nome: string | null;
+    observacao: string | null;
+  };
+}
+
+/** Haras: controle da égua no cio. A cobertura, quando houve, é lançada pelo servidor na mesma gravação. */
+export const executarControleDaEgua: JobHandler = (job) => {
+  const p = job.payload as ControleDaEguaPayload;
+  return executarRpcIdem(
+    'haras_controle_salvar',
+    { p_chave: p.chave, p_dados: p.dados },
+    { recusaSuccessFalse: false, msgRecusa: 'O servidor recusou o controle.' }
+  );
+};
+
 export const jobHandlers: JobHandlers = {
   pesagens_insert: executarPesagens,
   health_event: executarManejoSanitario,
@@ -758,6 +783,7 @@ export const jobHandlers: JobHandlers = {
   desmamar_bezerros: executarDesmama,
   leitura_cocho: executarLeituraCocho,
   sobra_trato: executarSobraTrato,
+  haras_controle: executarControleDaEgua,
 };
 
 // ─── Pontos de entrada para as telas ─────────────────────────────────────────

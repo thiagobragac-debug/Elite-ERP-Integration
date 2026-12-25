@@ -8,6 +8,7 @@ export type IdTarefaDoCampo =
   | 'apartar'
   | 'mover'
   | 'nasceu'
+  | 'controlar'
   | 'morreu'
   | 'trato'
   | 'cocho'
@@ -21,6 +22,8 @@ export interface TarefaDoCampo {
   permission: string;
   /** "Módulo:Tela" no plano contratado. */
   plano: string;
+  /** Módulo pago à parte: só aparece contratado e para quem lança nele. */
+  soContratado?: 'haras';
 }
 
 export const INICIO_DO_CAMPO = '/rebanho/campo';
@@ -61,6 +64,14 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=nasceu`,
     permission: 'bovinocultura_animais',
     plano: 'Bovinocultura:Animais',
+  },
+  {
+    id: 'controlar',
+    title: 'Controlar égua',
+    href: `${INICIO_DO_CAMPO}?tarefa=controlar`,
+    permission: 'bovinocultura_reproducao',
+    plano: 'Bovinocultura:Reprodução',
+    soContratado: 'haras',
   },
   {
     id: 'morreu',
@@ -106,12 +117,14 @@ export const LINHAS_DO_CAMPO = [
     href: INICIO_DO_CAMPO,
     permission: 'bovinocultura_animais',
     plano: 'Bovinocultura:Modo Campo',
+    soContratado: undefined,
   },
-  ...TAREFAS_DO_CAMPO.map(({ title, href, permission, plano }) => ({
+  ...TAREFAS_DO_CAMPO.map(({ title, href, permission, plano, soContratado }) => ({
     title,
     href,
     permission,
     plano,
+    soContratado,
   })),
 ].map((t) => ({
   ...t,

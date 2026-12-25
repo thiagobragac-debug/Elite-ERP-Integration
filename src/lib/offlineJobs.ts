@@ -31,7 +31,8 @@ export type JobKind =
   | 'castrar_animais'
   | 'desmamar_bezerros'
   | 'leitura_cocho'
-  | 'sobra_trato';
+  | 'sobra_trato'
+  | 'haras_controle';
 
 export interface OfflineJob<P = unknown> {
   id: string;

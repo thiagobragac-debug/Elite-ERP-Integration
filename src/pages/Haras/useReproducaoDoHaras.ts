@@ -1,0 +1,97 @@
+import { useQuery } from '@tanstack/react-query';
+import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { supabase } from '../../lib/supabase';
+import { buscarAcompanhamento } from '../../lib/harasControle';
+import type { AchadosDoControle, EguaPrenhe } from '../../utils/haras';
+
+/** Tudo da reprodução do Haras começa por 'haras': quem grava manda reler de uma vez. */
+export const CHAVE_DO_HARAS = 'haras';
+
+export interface MesDaEstacao {
+  /** "2026-12" */
+  mes: string;
+  cobertas: number;
+  ciclos: number;
+  prenhes: number;
+  prenhezes: number;
+}
+export type ResumoDaEstacao = Omit<MesDaEstacao, 'mes'> & { inicio: string; serie: MesDaEstacao[] };
+
+export const useAcompanhamento = (ligado = true) => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  return useQuery({
+    queryKey: [CHAVE_DO_HARAS, 'acompanhamento', activeTenantId, activeFarmId],
+    enabled: ligado && !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await buscarAcompanhamento(activeFarmId || null);
+      if (error) {
+        throw error;
+      }
+      return data?.[0] ?? { eguas: [], garanhoes: [] };
+    },
+  });
+};
+
+export const usePrenhezes = () => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  return useQuery({
+    queryKey: [CHAVE_DO_HARAS, 'prenhezes', activeTenantId, activeFarmId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('haras_prenhezes', {
+        p_fazenda: activeFarmId || null,
+      });
+      if (error) {
+        throw error;
+      }
+      return (data ?? []) as unknown as EguaPrenhe[];
+    },
+  });
+};
+
+export const useResumoDaEstacao = () => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  return useQuery({
+    queryKey: [CHAVE_DO_HARAS, 'estacao', activeTenantId, activeFarmId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('haras_reproducao_resumo', {
+        p_fazenda: activeFarmId || null,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as unknown as ResumoDaEstacao;
+    },
+  });
+};
+
+export interface ControleGravado extends AchadosDoControle {
+  id: string;
+  data: string;
+  garanhao_nome: string | null;
+  observacao: string | null;
+  evento_id: string | null;
+}
+
+export const useControlesDaEgua = (animalId: string, ligado: boolean) => {
+  const { activeTenantId } = useFarmFilter();
+  return useQuery({
+    queryKey: [CHAVE_DO_HARAS, 'controles', activeTenantId, animalId],
+    enabled: ligado && !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('eguas_controles')
+        .select('id, data, foliculo_mm, edema, ovulou, feito, garanhao_nome, observacao, evento_id')
+        .eq('animal_id', animalId)
+        .is('deleted_at', null)
+        .order('data', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) {
+        throw error;
+      }
+      return (data ?? []) as unknown as ControleGravado[];
+    },
+  });
+};

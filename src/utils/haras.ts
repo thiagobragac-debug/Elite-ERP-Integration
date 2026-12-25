@@ -1,3 +1,5 @@
+import { somarDiasData } from './date';
+
 /** Nome do módulo no plano e no adicional (metadata.module_id). Igual a fn_haras_ativo, no banco. */
 export const MODULO_HARAS = 'Haras';
 
@@ -116,4 +118,213 @@ export const idadeEmTexto = (meses: number): string => {
     return anos === 1 ? '1 ano' : `${anos} anos`;
   }
   return meses === 1 ? '1 mês' : `${meses} meses`;
+};
+
+// ─── Reprodução ──────────────────────────────────────────────────────────────
+
+export type EdemaDoUtero = 'nao' | 'leve' | 'forte';
+export type FeitoNoControle = 'nada' | 'induziu' | 'inseminou' | 'cobriu';
+
+/** Uma égua vazia ou coberta, como haras_acompanhamento devolve. */
+export interface EguaAcompanhada {
+  id: string;
+  nome: string;
+  brinco: string;
+  chip: string | null;
+  raca: string | null;
+  tipo_id: string | null;
+  fazenda_id: string | null;
+  papel: PapelNoPlantel;
+  controle_data: string | null;
+  foliculo_mm: number | null;
+  edema: EdemaDoUtero | null;
+  ovulou: boolean | null;
+  feito: FeitoNoControle | null;
+  ovulacao: string | null;
+  cobertura_data: string | null;
+  garanhao_id: string | null;
+  garanhao_nome: string | null;
+  cria_muar: boolean;
+  passo: 'inseminar' | 'controlar' | 'ultrassom' | 'receptora' | null;
+  passo_data: string | null;
+  passo_ate: string | null;
+  /** false: sem controle recente, fica fora da lista até alguém voltar a controlar. */
+  ativa: boolean;
+}
+
+export interface GaranhaoDoHaras {
+  id: string;
+  nome: string;
+  tipo_id: string | null;
+}
+
+export interface Acompanhamento {
+  eguas: EguaAcompanhada[];
+  garanhoes: GaranhaoDoHaras[];
+}
+
+export interface EguaPrenhe {
+  id: string;
+  nome: string;
+  brinco: string;
+  raca: string | null;
+  papel: PapelNoPlantel;
+  garanhao_nome: string | null;
+  cria_muar: boolean;
+  ultimo_exame: string | null;
+  gemeos: boolean;
+  dia_zero: string | null;
+  parto_previsto: string | null;
+  passo: 'ultrassom' | 'parto';
+  passo_data: string | null;
+}
+
+/** Dias corridos entre dois dias AAAA-MM-DD. */
+export const diasEntre = (de: string, ate: string): number =>
+  Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86_400_000);
+
+/** "24/12". O ano só aparece quando não é o de hoje. */
+export const diaCurto = (iso: string, hoje: string): string => {
+  const [ano, mes, dia] = iso.split('-');
+  const longe = Math.abs(diasEntre(hoje, iso)) > 180;
+  return longe ? `${dia}/${mes}/${ano}` : `${dia}/${mes}`;
+};
+
+const quando = (data: string, hoje: string): string => {
+  const faltam = diasEntre(hoje, data);
+  if (faltam < 0) {
+    return `desde ${diaCurto(data, hoje)}`;
+  }
+  return faltam === 0 ? 'hoje' : faltam === 1 ? 'amanhã' : diaCurto(data, hoje);
+};
+
+export interface PassoDaEgua {
+  texto: string;
+  tom: 'warning' | 'danger' | 'info' | 'active' | 'neutral';
+  /** O que o botão da linha abre. */
+  acao: 'inseminar' | 'controlar' | 'ultrassom';
+  /** Entra em "para hoje": é hoje ou já passou. */
+  paraHoje: boolean;
+}
+
+const NOME_DO_PASSO = { inseminar: 'Inseminar', controlar: 'Controlar', ultrassom: 'Ultrassom' };
+/** Receptora que não recebeu embrião: o próximo cio vem daí. */
+const DIAS_ATE_O_PROXIMO_CIO = 16;
+
+/** O servidor manda o dia do próximo passo; "hoje" e "amanhã" saem aqui, para valer também na cópia sem sinal. */
+export const passoDaEgua = (
+  e: Pick<EguaAcompanhada, 'passo' | 'passo_data' | 'passo_ate' | 'ovulacao'>,
+  hoje: string
+): PassoDaEgua | null => {
+  let { passo, passo_data: data } = e;
+  if (!passo || !data) {
+    return null;
+  }
+  if (passo === 'receptora') {
+    if (hoje <= (e.passo_ate ?? data)) {
+      return {
+        texto:
+          hoje < data
+            ? `Pronta ${quando(data, hoje)}`
+            : `Pronta até ${diaCurto(e.passo_ate ?? data, hoje)}`,
+        tom: hoje < data ? 'neutral' : 'active',
+        acao: 'controlar',
+        paraHoje: false,
+      };
+    }
+    passo = 'controlar';
+    data = somarDiasData(e.ovulacao ?? data, DIAS_ATE_O_PROXIMO_CIO);
+  }
+  const faltam = diasEntre(hoje, data);
+  return {
+    texto: `${NOME_DO_PASSO[passo]} ${quando(data, hoje)}`,
+    tom: faltam < 0 ? 'danger' : faltam === 0 ? 'warning' : faltam === 1 ? 'info' : 'neutral',
+    acao: passo,
+    paraHoje: faltam <= 0,
+  };
+};
+
+const UTERO: Record<EdemaDoUtero, string> = {
+  nao: 'útero sem edema',
+  leve: 'útero com edema leve',
+  forte: 'útero com edema forte',
+};
+export const NOME_DO_FEITO: Record<FeitoNoControle, string> = {
+  nada: 'Nada',
+  induziu: 'Induziu',
+  inseminou: 'Inseminou',
+  cobriu: 'Cobriu',
+};
+
+export interface AchadosDoControle {
+  foliculo_mm: number | null;
+  edema: EdemaDoUtero | null;
+  ovulou: boolean | null;
+  feito: FeitoNoControle | null;
+}
+
+/** "Folículo 41 mm" e, separado, o resto do que foi visto e feito. */
+export const textoDoControle = (c: AchadosDoControle): { principal: string; resto: string[] } => {
+  const partes = [
+    c.ovulou && 'Ovulou',
+    c.foliculo_mm && `Folículo ${c.foliculo_mm} mm`,
+    c.edema && UTERO[c.edema],
+    c.feito && c.feito !== 'nada' && NOME_DO_FEITO[c.feito].toLowerCase(),
+  ].filter(Boolean) as string[];
+  const [primeira = 'Sem anotação', ...resto] = partes;
+  return { principal: primeira[0].toUpperCase() + primeira.slice(1), resto };
+};
+
+/** Próximo exame ou o parto da égua prenhe. */
+export const passoDaPrenhez = (
+  p: Pick<EguaPrenhe, 'passo' | 'passo_data'>,
+  hoje: string
+): Omit<PassoDaEgua, 'acao'> => {
+  if (!p.passo_data) {
+    return { texto: 'Sem data de parto', tom: 'neutral', paraHoje: false };
+  }
+  const faltam = diasEntre(hoje, p.passo_data);
+  if (p.passo === 'parto') {
+    return {
+      texto:
+        faltam < 0
+          ? `Parto previsto para ${diaCurto(p.passo_data, hoje)}`
+          : `Parto ${quando(p.passo_data, hoje)}`,
+      tom: faltam < 0 ? 'danger' : faltam <= 30 ? 'warning' : 'neutral',
+      paraHoje: faltam <= 0,
+    };
+  }
+  return {
+    texto: `Ultrassom ${quando(p.passo_data, hoje)}`,
+    tom: faltam < 0 ? 'danger' : faltam === 0 ? 'warning' : 'info',
+    paraHoje: faltam <= 0,
+  };
+};
+
+export const FOLICULO_MIN = 5;
+export const FOLICULO_MAX = 80;
+export const cobriuAgora = (feito: FeitoNoControle): boolean =>
+  feito === 'inseminou' || feito === 'cobriu';
+
+export interface DadosDoControle {
+  foliculo: string;
+  edema: EdemaDoUtero | '';
+  ovulou: boolean;
+  feito: FeitoNoControle;
+  garanhaoId: string;
+  garanhaoNome: string;
+}
+
+/** O que falta para gravar, ou null. As mesmas regras de haras_controle_salvar: sem sinal, o servidor só recusaria depois. */
+export const erroDoControle = (c: DadosDoControle): string | null => {
+  const mm = c.foliculo ? Number(c.foliculo) : null;
+  if (mm !== null && !(mm >= FOLICULO_MIN && mm <= FOLICULO_MAX)) {
+    return `Confira o folículo: de ${FOLICULO_MIN} a ${FOLICULO_MAX} mm.`;
+  }
+  if (cobriuAgora(c.feito) && !c.garanhaoNome.trim()) {
+    return 'Escolha o garanhão da cobertura.';
+  }
+  return mm === null && !c.edema && !c.ovulou && c.feito === 'nada'
+    ? 'Informe o folículo, o útero, a ovulação ou o que foi feito.'
+    : null;
 };

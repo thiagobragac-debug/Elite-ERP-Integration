@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, WifiOff } from 'lucide-react';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
 import { useSemSinal } from '../../lib/conexao';
 import { fmtSalvoEm, type CacheEntry } from '../../lib/offlineCache';
 import {
@@ -63,6 +64,7 @@ function resumoDoPreparo(
  */
 export const SituacaoDoPreparo: React.FC = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
+  const haras = useTarefasDoCampo().some((t) => t.id === 'controlar');
   const semSinal = useSemSinal();
   const preparando = usePreparando();
   const [preparo, setPreparo] = useState<CacheEntry<Preparo> | null>(null);
@@ -128,6 +130,7 @@ export const SituacaoDoPreparo: React.FC = () => {
                 tenantId: activeTenantId,
                 farmId: activeFarmId,
                 isGlobalMode,
+                haras,
                 applyFarmFilter,
               })
             }

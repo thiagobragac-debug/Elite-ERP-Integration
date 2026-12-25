@@ -54,6 +54,7 @@ interface ReproductionFormProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: any) => void;
+  /** Sem `id` é lançamento novo que já abre preenchido. */
   initialData?: any;
   loading?: boolean;
   actionId?: number;
@@ -598,7 +599,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     // Cobertura/inseminação em fêmea já prenha desperdiça sêmen/hormônio e pode
     // abortar a gestação (prostaglandina). Só bloqueia lançamento novo concluído.
     if (
-      !initialData &&
+      !initialData?.id &&
       formData.status === 'completed' &&
       (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') &&
       faseAnimal === 'Prenha'
@@ -610,7 +611,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     }
 
     // P1 (LIVE-26/37): parto e toque positivo com gestação impossível não passam em silêncio.
-    if (!initialData && formData.status === 'completed') {
+    if (!initialData?.id && formData.status === 'completed') {
       const diasDesde = (iso: string) =>
         Math.round(
           (new Date(`${formData.data_evento}T12:00:00`).getTime() -
@@ -663,7 +664,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     }
 
     // REP-18: monta de matriz abaixo da idade/peso mínimos pede confirmação (não bloqueia).
-    if (!initialData && formData.status === 'completed' && formData.tipo_evento === 'Monta') {
+    if (!initialData?.id && formData.status === 'completed' && formData.tipo_evento === 'Monta') {
       const jovem = idadeMesesAnimal != null && idadeMesesAnimal < idadeMinimaCoberturaMeses;
       const leve =
         pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg;
@@ -715,7 +716,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     if (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') {
       // Diagnóstico de gestação: ultrassom a partir de ~30 d; toque retal só ~60 d.
       const prevToque = new Date(year, month - 1, day);
-      prevToque.setDate(prevToque.getDate() + 30);
+      prevToque.setDate(prevToque.getDate() + (regra?.ultrassomDias ?? 30));
       prevDataStr = prevToque.toLocaleDateString('pt-BR');
       prevLabel = 'Diagnóstico (ultrassom) a partir de';
 
@@ -839,13 +840,15 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         onClose();
       }}
       onSubmit={handleSubmit}
-      title={initialData ? 'Editar Evento Reprodutivo' : 'Novo Evento Reprodutivo'}
+      title={initialData?.id ? 'Editar Evento Reprodutivo' : 'Novo Evento Reprodutivo'}
       subtitle={
-        initialData ? 'Atualize as informações do evento.' : 'Lance inseminações, toques ou partos.'
+        initialData?.id
+          ? 'Atualize as informações do evento.'
+          : 'Lance inseminações, toques ou partos.'
       }
       icon={Heart}
       loading={propsLoading || loading}
-      submitLabel={initialData ? 'Atualizar Evento' : 'Salvar Evento'}
+      submitLabel={initialData?.id ? 'Atualizar Evento' : 'Salvar Evento'}
     >
       {/* Em telas estreitas o menu de etapas vira uma faixa no topo (antes ocupava metade da largura). */}
       <style>{`

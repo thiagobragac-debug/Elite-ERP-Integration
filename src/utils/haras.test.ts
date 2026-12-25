@@ -2,7 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { menuItems } from '../components/Sidebar/Sidebar';
 import { camposDaTropa } from '../constants/especies';
-import { harasContratado, idadeEmTexto, papelDoCavalo, usoDoCavalo, usoSugerido } from './haras';
+import { LINHAS_DO_CAMPO } from '../constants/tarefasDoCampo';
+import {
+  diaCurto,
+  erroDoControle,
+  harasContratado,
+  idadeEmTexto,
+  papelDoCavalo,
+  passoDaEgua,
+  passoDaPrenhez,
+  textoDoControle,
+  usoDoCavalo,
+  usoSugerido,
+} from './haras';
 import { metadadosDoAdicional } from './limitesPorCriacao';
 import { filtrarMenuPorAcesso } from './menuAcesso';
 
@@ -136,5 +148,91 @@ describe('Papel no plantel (igual a fn_haras_papel)', () => {
       '1 ano',
       '12 anos',
     ]);
+  });
+});
+
+describe('reprodução do Haras', () => {
+  const hoje = '2026-12-25';
+  const passo = (p: Partial<Parameters<typeof passoDaEgua>[0]>) =>
+    passoDaEgua({ passo: null, passo_data: null, passo_ate: null, ovulacao: null, ...p }, hoje);
+
+  it('o próximo passo muda com o dia', () => {
+    expect(passo({})).toBeNull();
+    expect(passo({ passo: 'inseminar', passo_data: hoje })).toEqual({
+      texto: 'Inseminar hoje',
+      tom: 'warning',
+      acao: 'inseminar',
+      paraHoje: true,
+    });
+    expect(passo({ passo: 'controlar', passo_data: '2026-12-26' })).toMatchObject({
+      texto: 'Controlar amanhã',
+      paraHoje: false,
+    });
+    expect(passo({ passo: 'ultrassom', passo_data: '2026-12-20' })).toMatchObject({
+      texto: 'Ultrassom desde 20/12',
+      tom: 'danger',
+      paraHoje: true,
+    });
+  });
+
+  it('receptora: antes, pronta e, sem embrião, o próximo cio', () => {
+    const r = { passo: 'receptora' as const, passo_ate: '2026-12-28', ovulacao: '2026-12-20' };
+    expect(passo({ ...r, passo_data: '2026-12-26' })?.texto).toBe('Pronta amanhã');
+    expect(passo({ ...r, passo_data: '2026-12-24' })?.texto).toBe('Pronta até 28/12');
+    expect(
+      passo({ ...r, passo_data: '2026-12-13', passo_ate: '2026-12-17', ovulacao: '2026-12-09' })
+    ).toMatchObject({ texto: 'Controlar hoje', acao: 'controlar', paraHoje: true });
+  });
+
+  it('prenhez: ultrassom, parto perto e parto que passou do dia', () => {
+    expect(passoDaPrenhez({ passo: 'ultrassom', passo_data: '2026-12-26' }, hoje).texto).toBe(
+      'Ultrassom amanhã'
+    );
+    expect(passoDaPrenhez({ passo: 'parto', passo_data: '2027-01-10' }, hoje)).toMatchObject({
+      texto: 'Parto 10/01',
+      tom: 'warning',
+    });
+    expect(passoDaPrenhez({ passo: 'parto', passo_data: '2026-12-20' }, hoje).texto).toBe(
+      'Parto previsto para 20/12'
+    );
+    expect(diaCurto('2027-11-30', hoje)).toBe('30/11/2027');
+  });
+
+  it('o controle em palavras', () => {
+    expect(
+      textoDoControle({ foliculo_mm: 41, edema: 'forte', ovulou: false, feito: 'induziu' })
+    ).toEqual({ principal: 'Folículo 41 mm', resto: ['útero com edema forte', 'induziu'] });
+    expect(
+      textoDoControle({ foliculo_mm: null, edema: null, ovulou: false, feito: 'nada' }).principal
+    ).toBe('Sem anotação');
+  });
+
+  it('não grava controle vazio, medida impossível nem cobertura sem garanhão', () => {
+    const c = {
+      foliculo: '',
+      edema: '' as const,
+      ovulou: false,
+      feito: 'nada' as const,
+      garanhaoId: '',
+      garanhaoNome: '',
+    };
+    expect(erroDoControle(c)).not.toBeNull();
+    expect(erroDoControle({ ...c, foliculo: '38' })).toBeNull();
+    expect(erroDoControle({ ...c, foliculo: '99' })).not.toBeNull();
+    expect(erroDoControle({ ...c, ovulou: true })).toBeNull();
+    expect(erroDoControle({ ...c, feito: 'cobriu' })).not.toBeNull();
+    expect(erroDoControle({ ...c, feito: 'cobriu', garanhaoNome: 'Zíper' })).toBeNull();
+  });
+
+  it('"Controlar égua" só aparece no Campo com o Haras contratado e a permissão dele', () => {
+    const campo = (plan_details: Record<string, unknown>, can: (m: string) => boolean = pode) =>
+      filtrarMenuPorAcesso([{ title: 'Campo', subItems: LINHAS_DO_CAMPO }], {
+        can,
+        tenant: conta(plan_details),
+      })[0].subItems.some((s) => s.title === 'Controlar égua');
+    const comHaras = { modules: null, modulos_adicionais: ['Haras'] };
+    expect(campo({ modules: null })).toBe(false);
+    expect(campo(comHaras)).toBe(true);
+    expect(campo(comHaras, (m) => m !== 'haras')).toBe(false);
   });
 });

@@ -19,6 +19,7 @@ import { CampoMorreu } from './components/CampoMorreu';
 import { CampoMudarPasto } from './components/CampoMudarPasto';
 import { FichaDosEscolhidos } from './components/FichaDosEscolhidos';
 import { CampoTrato } from './components/CampoTrato';
+import { CampoControlar } from '../Haras/CampoControlar';
 import { IconeMoverPasto } from './components/IconesCampo';
 import { ICONES_DAS_TAREFAS } from '../../components/Campo/iconesDasTarefas';
 import { FazendaDoCampo } from '../../components/Campo/FazendaDoCampo';
@@ -72,6 +73,7 @@ const NA_TELA = [
   'mover',
   'trato',
   'cocho',
+  'controlar',
 ] as const;
 type Tarefa = (typeof NA_TELA)[number];
 
@@ -361,7 +363,27 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
     );
   }
 
-  if (tarefa) {
+  if (tarefa === 'controlar' && tarefas.some((t) => t.id === tarefa)) {
+    return (
+      <div className="campo" {...semToqueDuplo}>
+        <CampoControlar
+          tenantId={activeTenantId}
+          fazendaId={isGlobalMode ? null : activeFarmId}
+          titulo={nomeDaTarefa(tarefa)}
+          semSinal={semSinal}
+          etapa={etapa}
+          onEtapa={irPara}
+          onVoltar={etapa > 1 ? () => navigate(-1) : voltar}
+          onSalvo={() => {
+            invalidar();
+            void queryClient.invalidateQueries({ queryKey: ['haras'] });
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (tarefa && tarefa !== 'controlar') {
     return (
       <div className="campo" {...semToqueDuplo}>
         <CabecalhoDaTarefa
