@@ -9,8 +9,11 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
 import {
+  dataDeBloqueioValida,
+  mesJaTerminou,
   motivoReaberturaValido,
   pendenciasDoFechamento,
+  travadoPelaData,
   type ResumoFechamento,
 } from '../../utils/periodoContabil';
 
@@ -26,7 +29,7 @@ const AutoBlockDateCell: React.FC<{ row: any; updateMutation: any }> = ({
     setValue(row.data_bloqueio_automatico || '');
   }
 
-  const isLocked = value && new Date() >= new Date(`${value}T00:00:00`);
+  const isLocked = travadoPelaData(row.data_bloqueio_automatico);
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -35,6 +38,11 @@ const AutoBlockDateCell: React.FC<{ row: any; updateMutation: any }> = ({
         onChange={(e) => setValue(e.target.value)}
         onBlur={() => {
           if (value !== (row.data_bloqueio_automatico || '')) {
+            if (!dataDeBloqueioValida(row.ano, row.mes, value)) {
+              toast.error('O bloqueio automático só pode começar depois do último dia do mês.');
+              setValue(row.data_bloqueio_automatico || '');
+              return;
+            }
             updateMutation.mutate({ mes: row.mes, dateStr: value, id: row.id });
           }
         }}
@@ -47,7 +55,7 @@ const AutoBlockDateCell: React.FC<{ row: any; updateMutation: any }> = ({
           borderColor: isLocked && row.status !== 'FECHADO' ? 'hsl(var(--warning))' : undefined,
           background: isLocked && row.status !== 'FECHADO' ? 'hsl(var(--warning)/0.1)' : undefined,
         }}
-        disabled={row.status === 'FECHADO'}
+        disabled={row.status === 'FECHADO' || isLocked}
       />
       {isLocked && row.status !== 'FECHADO' && (
         <span title="Bloqueado por prazo" style={{ color: 'hsl(var(--warning))', display: 'flex' }}>
@@ -207,6 +215,7 @@ export const PeriodManagementTab: React.FC<any> = () => {
   const gridData = months.map((m) => {
     const period = periods.find((p) => p.mes === m.value);
     return {
+      ano: selectedYear,
       mes: m.value,
       label: m.label,
       id: period?.id,
@@ -225,9 +234,7 @@ export const PeriodManagementTab: React.FC<any> = () => {
     {
       header: 'Status Contábil',
       accessor: (row: any) => {
-        const isAutoLocked =
-          row.data_bloqueio_automatico &&
-          new Date() >= new Date(`${row.data_bloqueio_automatico}T00:00:00`);
+        const isAutoLocked = travadoPelaData(row.data_bloqueio_automatico);
         const isManualClosed = row.status === 'FECHADO';
         const effectiveStatus = isManualClosed ? 'FECHADO' : isAutoLocked ? 'BLOQUEADO' : 'ABERTO';
 
@@ -246,9 +253,7 @@ export const PeriodManagementTab: React.FC<any> = () => {
     {
       header: 'Data de Fechamento',
       accessor: (row: any) => {
-        const isAutoLocked =
-          row.data_bloqueio_automatico &&
-          new Date() >= new Date(`${row.data_bloqueio_automatico}T00:00:00`);
+        const isAutoLocked = travadoPelaData(row.data_bloqueio_automatico);
         const isManualClosed = row.status === 'FECHADO';
 
         let dateStr = '-';
@@ -300,15 +305,14 @@ export const PeriodManagementTab: React.FC<any> = () => {
         <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
           Gestão de Períodos Contábeis
         </h2>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <span style={{ fontSize: '14px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}>
-            Ano Base:
-          </span>
+      </div>
+      <div className="tauze-controls-row">
+        <label className="barra-campo">
+          Ano-base
           <select
             className="tauze-input"
             value={selectedYear}
             onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-            style={{ width: '120px' }}
           >
             {[...Array(14)].map((_, i) => {
               const year = new Date().getFullYear() - 10 + i;
@@ -319,7 +323,7 @@ export const PeriodManagementTab: React.FC<any> = () => {
               );
             })}
           </select>
-        </div>
+        </label>
       </div>
       <main className="hub-content" style={{ padding: 0 }}>
         <ModernTable
@@ -328,9 +332,7 @@ export const PeriodManagementTab: React.FC<any> = () => {
           loading={isLoading}
           itemsPerPage={12}
           actions={(row: any) => {
-            const isAutoLocked =
-              row.data_bloqueio_automatico &&
-              new Date() >= new Date(`${row.data_bloqueio_automatico}T00:00:00`);
+            const isAutoLocked = travadoPelaData(row.data_bloqueio_automatico);
             const isManualClosed = row.status === 'FECHADO';
             const effectiveStatus = isManualClosed
               ? 'FECHADO'
@@ -338,13 +340,15 @@ export const PeriodManagementTab: React.FC<any> = () => {
                 ? 'BLOQUEADO'
                 : 'ABERTO';
 
+            const emAndamento = effectiveStatus === 'ABERTO' && !mesJaTerminou(row.ano, row.mes);
+
             return (
               <button
+                disabled={emAndamento}
+                title={emAndamento ? 'O mês ainda não terminou' : undefined}
                 className={`icon-btn-secondary ${effectiveStatus !== 'ABERTO' ? '' : 'danger-hover'}`}
                 onClick={() => {
-                  if (isAutoLocked && !isManualClosed) {
-                    updateAutoBlockDateMutation.mutate({ mes: row.mes, dateStr: '', id: row.id });
-                  } else if (row.status === 'FECHADO' && row.id) {
+                  if (effectiveStatus !== 'ABERTO' && row.id) {
                     setMotivo('');
                     setReabrir({ id: row.id, mes: row.mes });
                   } else {

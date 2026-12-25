@@ -90,7 +90,9 @@ interface LancamentoOrigem {
  * (`fn_movimentacao_documento_origem`), que recusa o estorno direto. Devolve onde desfazer, ou
  * `null` para lançamento avulso.
  */
-export function documentoDeOrigem(mov: LancamentoOrigem): { modulo: string } | null {
+export function documentoDeOrigem(
+  mov: LancamentoOrigem
+): { modulo: string; semEstorno?: true } | null {
   const obs = mov.observacao || '';
   const od = mov.origem_destino || '';
   const origem = mov.origem || '';
@@ -112,6 +114,10 @@ export function documentoDeOrigem(mov: LancamentoOrigem): { modulo: string } | n
   }
   if (/^Nota Fiscal Sa[ií]da/i.test(od) || origem === 'VENDA' || /^Venda/i.test(od)) {
     return { modulo: 'Vendas' };
+  }
+  // Devolução ao fornecedor: o servidor recusa o estorno e Compras também não tem como desfazer.
+  if (origem === 'DEVOLUCAO_COMPRA') {
+    return { modulo: 'Compras', semEstorno: true };
   }
   if (/^Nota Fiscal/i.test(od) || origem === 'COMPRA') {
     return { modulo: 'Compras' };

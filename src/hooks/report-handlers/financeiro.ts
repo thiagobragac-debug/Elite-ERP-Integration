@@ -8,7 +8,6 @@ import {
   periodoBR,
   latestDate,
   withTimeout,
-  buildSparkline,
   fmtBRL as fmt,
 } from '../../utils/report-utils';
 import { formatDateBR, hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
@@ -58,6 +57,10 @@ export const fluxoCaixa: ReportHandler = async (
     const inicio = ((filters?.inicio || filters?.dateStart) as string) || somarDias(today, -30);
     const fim = ((filters?.fim || filters?.dateEnd) as string) || somarDias(today, 90);
 
+    const em30 = somarDias(today, 30);
+    // a lista do período já traz todos os títulos em aberto até o fim dele
+    const jaTrazOs30 = fim >= em30;
+
     const [bankRes, linhasRes, proximosRes, flowStatsRes, cpvRes] = await Promise.all([
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
@@ -73,13 +76,15 @@ export const fluxoCaixa: ReportHandler = async (
         }) as unknown as Promise<any>
       ),
       // Fôlego: vencidos e a vencer nos próximos 30 dias, seja qual for o período escolhido
-      withTimeout(
-        supabase.rpc('financeiro_fluxo_caixa', {
-          p_inicio: today,
-          p_fim: somarDias(today, 30),
-          p_fazenda: fazendaId || null,
-        }) as unknown as Promise<any>
-      ),
+      jaTrazOs30
+        ? Promise.resolve({ data: null, error: null })
+        : withTimeout(
+            supabase.rpc('financeiro_fluxo_caixa', {
+              p_inicio: today,
+              p_fim: em30,
+              p_fazenda: fazendaId || null,
+            }) as unknown as Promise<any>
+          ),
       withTimeout(
         supabase.rpc('calculate_cash_flow_summary', {
           p_tenant_id: tenantId,
@@ -123,9 +128,12 @@ export const fluxoCaixa: ReportHandler = async (
     // Runway: meses de fôlego com base no burn rate mensal
     // Considera também os títulos a pagar já vencidos ou que vencem nos próximos 30 dias: o saldo "livre"
     // é o que sobra depois deles (LIVE-35: antes ignorava o compromisso já assumido).
-    const pagarEm30 = (Array.isArray(proximosRes.data) ? (proximosRes.data as any[]) : []).filter(
-      (l) => l.status === 'pending' && l.type === 'outflow'
-    );
+    const candidatos: any[] = jaTrazOs30
+      ? linhas.filter((l) => l.date <= em30)
+      : Array.isArray(proximosRes.data)
+        ? (proximosRes.data as any[])
+        : [];
+    const pagarEm30 = candidatos.filter((l) => l.status === 'pending' && l.type === 'outflow');
     const comprometido30 = pagarEm30.reduce((s, p) => s + Number(p.amount || 0), 0);
     const saldoLivre = totalBalance - comprometido30;
     const runway = outMonth > 0 ? Math.max(0, saldoLivre) / outMonth : null;
@@ -134,8 +142,6 @@ export const fluxoCaixa: ReportHandler = async (
     const vencidosPagar = pagarEm30.filter((p) => p.atrasado).length;
 
     const cpvMes = cpvRes?.data?.[0] || null;
-    const spPagar = buildSparkline(previstoPagar, 'data_vencimento', 'valor_total');
-    const spReceber = buildSparkline(previstoReceber, 'data_vencimento', 'valor_total');
 
     const relatorio = {
       data: linhas,
@@ -145,7 +151,7 @@ export const fluxoCaixa: ReportHandler = async (
           id: 'patrimonio',
           label: 'Saldo em contas',
           subtitle: `Saldo em ${todayBR()}`,
-          sparkline: spReceber.length > 0 ? spReceber : spPagar,
+          sparkline: [],
           value: totalBalance !== 0 ? fmt(totalBalance) : '---',
           change:
             vencidosPagar > 0
@@ -159,10 +165,18 @@ export const fluxoCaixa: ReportHandler = async (
           id: 'resultado',
           label: noRelatorio ? 'Resultado do período (caixa)' : 'Resultado do mês (caixa)',
           subtitle: `Recebido − pago em ${noRelatorio ? textoPeriodo : periodoBR()}`,
-          sparkline: spReceber,
+          sparkline: [],
           value: entrou > 0 || saiu > 0 ? fmt(liquido) : '---',
-          change: entrou > 0 || saiu > 0 ? `Movimentos ${quando}` : `Sem movimentos ${quando}`,
-          trend: liquido >= 0 ? ('up' as const) : ('down' as const),
+          change:
+            entrou > 0 || saiu > 0
+              ? `Entrou ${fmt(entrou)} · saiu ${fmt(saiu)}`
+              : `Sem movimentos ${quando}`,
+          trend:
+            entrou === 0 && saiu === 0
+              ? ('neutral' as const)
+              : liquido >= 0
+                ? ('up' as const)
+                : ('down' as const),
           color: '#3b82f6',
           progress: entrou > 0 ? Math.min(100, Math.max(0, (entrou / (saiu || 1)) * 50)) : 0,
         },
@@ -173,7 +187,7 @@ export const fluxoCaixa: ReportHandler = async (
             comprometido30 > 0
               ? `(Saldo − ${fmt(comprometido30)} a pagar em 30 dias) ÷ gasto pago no mês`
               : 'Saldo ÷ gasto pago no mês',
-          sparkline: spPagar,
+          sparkline: [],
           value: runway !== null ? `${num(runway, 1, 1)} meses` : '---',
           change:
             runway !== null
@@ -199,17 +213,6 @@ export const fluxoCaixa: ReportHandler = async (
           trend: 'neutral' as const,
           color: '#f59e0b',
           progress: cpvMes ? 100 : 0,
-        },
-        {
-          id: 'entradas',
-          label: `Entradas ${quando}`,
-          subtitle: noRelatorio ? textoPeriodo : `Referência: ${monthYearBR()}`,
-          sparkline: spReceber,
-          value: entrou > 0 ? fmt(entrou) : '---',
-          change: entrou > 0 ? 'Recebido' : `Sem recebimentos ${quando}`,
-          trend: entrou > 0 ? ('up' as const) : ('neutral' as const),
-          color: '#10b981',
-          progress: entrou > 0 ? 100 : 0,
         },
       ],
       totalCount: linhas.length,
@@ -308,15 +311,6 @@ export const extratoBancario: ReportHandler = async (
       )
       .reduce((acc: number, c: any) => acc + Number(c.saldo_atual || 0), 0);
 
-    // Sparkline de saldo por conta (distribui saldos pelas contas como pontos)
-    const spContas =
-      contas.length > 0
-        ? contas.map((c: any, i: number) => ({
-            value: Number(c.saldo_atual || 0),
-            label: `C${i + 1}`,
-          }))
-        : [];
-
     // Real date from bank accounts
     const _lastBankDate =
       contas.length > 0
@@ -336,16 +330,20 @@ export const extratoBancario: ReportHandler = async (
         {
           label: 'Saldo Consolidado',
           subtitle: _lastBankDate ? `Atualizado em ${_lastBankDate}` : `Posição em ${todayBR()}`,
-          sparkline: spContas,
+          sparkline: [],
           value: saldoTotal !== 0 ? fmt(saldoTotal) : '---',
           change:
-            saldoTotal > 0 ? 'Soma das contas ativas' : saldoTotal < 0 ? 'Negativo!' : 'Sem saldo',
+            saldoTotal > 0
+              ? 'Soma das contas ativas'
+              : saldoTotal < 0
+                ? 'Saldo negativo'
+                : 'Sem saldo',
           trend: saldoTotal > 0 ? ('up' as const) : ('neutral' as const),
         },
         {
           label: 'Contas Ativas',
           subtitle: _lastBankDate ? `Cadastro em ${_lastBankDate}` : `Inventário em ${todayBR()}`,
-          sparkline: spContas,
+          sparkline: [],
           value: contasAtivas > 0 ? String(contasAtivas) : '---',
           change: contasAtivas > 0 ? 'Contas cadastradas' : 'Sem contas',
           trend: 'neutral' as const,
@@ -353,7 +351,7 @@ export const extratoBancario: ReportHandler = async (
         {
           label: 'Liquidez Imediata',
           subtitle: _lastBankDate ? `Disponível em ${_lastBankDate}` : `Disponível em ${todayBR()}`,
-          sparkline: spContas,
+          sparkline: [],
           value:
             liquidezImediata > 0 ? fmt(liquidezImediata) : saldoTotal > 0 ? fmt(saldoTotal) : '---',
           change: liquidezImediata > 0 ? 'Contas correntes' : 'Ver saldo total',
@@ -362,7 +360,7 @@ export const extratoBancario: ReportHandler = async (
         {
           label: 'Contas cadastradas',
           subtitle: `Posição em ${todayBR()}`,
-          sparkline: spContas,
+          sparkline: [],
           value: contasRes.count !== null && contasRes.count > 0 ? String(contasRes.count) : '---',
           change: contasRes.count > 0 ? 'Contas bancárias' : 'Nenhuma conta',
           trend: 'neutral' as const,
@@ -548,9 +546,6 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
         ].filter(Boolean)
       : [];
 
-    const spPay = buildSparkline(payables, 'data_vencimento', 'valor_total');
-    const spReceive = buildSparkline(receivables, 'data_vencimento', 'valor_total');
-
     return {
       data: insights,
       stats: [
@@ -558,7 +553,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           id: 'patrimonio',
           label: 'Saldo em contas',
           subtitle: `Saldo em ${todayBR()}`,
-          sparkline: spReceive.length > 0 ? spReceive : spPay,
+          sparkline: [],
           value: totalBalance !== 0 ? fmt(totalBalance) : '---',
           change: totalBalance !== 0 ? 'Contas bancárias e caixa' : 'Sem contas ou saldo zerado',
           trend: totalBalance > 0 ? ('up' as const) : ('neutral' as const),
@@ -570,7 +565,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           id: 'ebitda',
           label: 'Resultado de Caixa (90 dias)',
           subtitle: 'Recebido − pago nos últimos 90 dias',
-          sparkline: spReceive,
+          sparkline: [],
           value: temMovimento90 ? fmt(resultadoCaixa90) : '---',
           change: temMovimento90
             ? `Recebido ${fmt(recebidos90)} · Pago ${fmt(pagos90)}`
@@ -591,7 +586,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           id: 'runway',
           label: 'Quanto tempo o caixa aguenta',
           subtitle: 'Saldo ÷ média mensal paga (90 dias)',
-          sparkline: spPay,
+          sparkline: [],
           value: runway ? `${num(runway, 1, 1)} meses` : '---',
           change: runway ? (runway > 6 ? 'Estável' : 'Atenção') : 'Sem pagamentos no período',
           trend: runway && runway > 6 ? ('up' as const) : ('neutral' as const),
@@ -603,7 +598,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           id: 'liquidez',
           label: 'Folga para pagar as contas',
           subtitle: `(A receber + saldo) ÷ a pagar, em ${todayBR()}`,
-          sparkline: spReceive,
+          sparkline: [],
           value: currentRatio > 0 ? num(currentRatio, 2, 2) : '---',
           change: currentRatio > 0 ? (currentRatio > 1.5 ? 'Saudável' : 'Atenção') : 'Sem dados',
           trend:

@@ -64,7 +64,7 @@ export const FATOR_CAPACIDADE_SECA = CAPACIDADE_SECA_PCT_PADRAO / 100;
 
 type EstacaoPasto = 'aguas' | 'seca';
 
-/** Período e fator de seca configurados em Configurações > Bovinocultura (padrão: abr–set, 60%). */
+/** Período e fator de seca configurados em Configurações > Rebanho (padrão: abr–set, 60%). */
 export interface ParametrosSeca {
   mesSecaInicio?: number;
   mesSecaFim?: number;

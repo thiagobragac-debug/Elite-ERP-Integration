@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import {
   FORMA_NEGOCIACAO_LABEL,
   PRECO_NEGOCIACAO_LABEL,
+  contaDaNegociacao,
   valorPelaNegociacao,
   type FormaNegociacao,
 } from '../../utils/negociacaoGado';
@@ -36,7 +37,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ComparativoCepea } from '../Market/ComparativoCepea';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
-import { pesoVivoParaArrobas } from '../../constants/livestock';
+import { SEM_RACA, pesoVivoParaArrobas } from '../../constants/livestock';
 import { DateInput } from '../../components/Form/DateInput';
 import {
   CAPACIDADE_VEICULO_PADRAO,
@@ -326,6 +327,10 @@ import { FreteVinculado } from '../Frete/FreteVinculado';
 import { numeroBr } from '../../utils/numeroDigitado';
 import { CampoMoeda, CampoNumero } from '../Form/CampoNumero';
 
+// No valor fechado o campo recebe o total do lote, não o preço da arroba.
+const rotuloDoPreco = (forma: FormaNegociacao) =>
+  forma === 'TOTAL' ? 'Valor fechado do lote (R$)' : PRECO_NEGOCIACAO_LABEL[forma];
+
 export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   isOpen,
   onClose,
@@ -453,7 +458,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         return {
           id: a.id,
           brinco: a.brinco,
-          raca: a.raca || 'Nelore',
+          raca: a.raca || SEM_RACA,
           sexo: a.sexo,
           status: a.status,
           lote_id: a.lote_id,
@@ -524,7 +529,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   //    a quebra (jejum/transporte) → aplica o rendimento de carcaça → ÷ 15.
   //  - VENDA/TRANSFERÊNCIA (animal vivo): "@ viva" (30 kg) sobre o peso da balança
   //    da fazenda, sem quebra nem rendimento.
-  // Quebra e rendimento são configuráveis em Configurações > Bovinocultura.
+  // Quebra e rendimento são configuráveis em Configurações > Rebanho.
   const { rendimentoCarcacaPct, quebraEmbarquePct, vendaVivaCarenciaBloqueia } =
     useParametrosPecuaria();
   const carga = useMemo(() => {
@@ -724,6 +729,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   const podeCadastrarComprador =
     can('comercial', 'write') &&
     !isEdit &&
+    // Transferência para fazenda própria: ela não é cliente.
+    !fazendaDestinoId &&
     !compradorConhecido &&
     nomeNorm.length >= 3 &&
     (!formData.comprador_cnpj.trim() || cpfCnpjValido(formData.comprador_cnpj));
@@ -1032,7 +1039,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         toast.error(
           carga.forma === 'ARROBA'
             ? 'Informe o preço por arroba (maior que zero).'
-            : `Informe o preço (${PRECO_NEGOCIACAO_LABEL[carga.forma]}) maior que zero.`
+            : `Informe o preço (${rotuloDoPreco(carga.forma)}) maior que zero.`
         );
         return;
       }
@@ -2993,7 +3000,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         <label className="tauze-label">
                           <Scale size={13} />{' '}
                           {formData.tipo_destino === 'VENDA' && !carga.usaCategoria
-                            ? PRECO_NEGOCIACAO_LABEL[formaPreco]
+                            ? rotuloDoPreco(formaPreco)
                             : 'Preço por Arroba (R$/@)'}
                         </label>
                         {formData.tipo_destino === 'VENDA' && !isEdit && !carga.usaCategoria && (
@@ -3111,20 +3118,27 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         ) : (
                           <>
                             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                              {arrobasTotal} @ × R${' '}
-                              {carga.usaCategoria
-                                ? `${carga.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (médio)`
-                                : parseFloat(formData.preco_por_arroba || '0').toLocaleString(
-                                    'pt-BR',
-                                    { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-                                  )}
+                              {contaDaNegociacao(
+                                carga.forma,
+                                carga.usaCategoria
+                                  ? carga.preco
+                                  : parseFloat(formData.preco_por_arroba || '0'),
+                                {
+                                  arrobas: carga.arrobas,
+                                  pesoKg: carga.pesoEntrega,
+                                  cabecas: animaisSelecionados.length,
+                                }
+                              )}
+                              {carga.usaCategoria ? ' (médio)' : ''}
                             </span>
                             <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
                               {carga.transferencia
                                 ? 'Transferência entre fazendas do grupo: sem preço nem valor de venda'
                                 : carga.abate
                                   ? `@ de carcaça · rend. ${rendimentoCarcacaPct}% · quebra ${quebraEmbarquePct}% (≈ ${Math.round(carga.pesoEntrega).toLocaleString('pt-BR')} kg na entrega)`
-                                  : '@ viva (30 kg) sobre o peso da balança da fazenda'}
+                                  : carga.forma === 'ARROBA'
+                                    ? '@ viva (30 kg) sobre o peso da balança da fazenda'
+                                    : `equivale a R$ ${decimal(carga.preco, 2)}/@ viva (${arrobasTotal} @)`}
                             </span>
                           </>
                         )}

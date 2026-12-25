@@ -36,7 +36,9 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoNoFimDoMes, historicoPorMes, media } from '../../utils/historicoMensal';
+import { useCentrosCusto } from '../Finance/centrosCusto';
+import { contemTermo, dentroDoPeriodo } from './utils/filtrosCompras';
 
 const currentTimeMs = () => Date.now();
 
@@ -152,6 +154,14 @@ export const PurchaseRequest: React.FC = () => {
   const valorTotal = requests.reduce((acc, curr) => acc + Number(curr.valor_estimado || 0), 0);
   const totalRequests = requests.length || 1;
   const avgValue = valorTotal / totalRequests;
+  const criada = (r: any) => r.created_at;
+  const pendentesNoFimDoMes = (calcular: (lista: any[], fim: string) => number | null) =>
+    historicoNoFimDoMes(
+      requests,
+      criada,
+      (r: any) => (r.status === 'pending' ? null : r.decidido_em || r.updated_at || r.created_at),
+      calcular
+    );
 
   const stats = [
     {
@@ -160,10 +170,10 @@ export const PurchaseRequest: React.FC = () => {
       icon: ShoppingCart,
       color: '#10b981',
       progress: abertas > 0 ? 100 : 0,
-      change: abertas > 0 ? 'Volume de Entrada' : 'Sem requisições',
-      sparkline: buildSparkline(requests || [], 'created_at', null),
+      change: abertas > 0 ? 'Em aberto' : 'Sem requisições',
+      sparkline: pendentesNoFimDoMes((lista) => lista.length),
       trend: undefined,
-      periodLabel: 'Mês Atual',
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Ticket Médio (Est.)',
@@ -174,10 +184,12 @@ export const PurchaseRequest: React.FC = () => {
       icon: Zap,
       color: '#3b82f6',
       progress: avgValue > 0 ? 100 : 0,
-      change: avgValue > 0 ? 'Impacto Financeiro' : 'Sem valores',
-      sparkline: buildSparkline(requests || [], 'created_at', null),
+      change: avgValue > 0 ? 'Valor médio por requisição' : 'Sem valores',
+      sparkline: historicoPorMes(requests, criada, (doMes) =>
+        media(doMes, (r: any) => r.valor_estimado)
+      ),
       trend: undefined,
-      periodLabel: 'Mês Atual',
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'SLA Médio (dias)',
@@ -209,10 +221,14 @@ export const PurchaseRequest: React.FC = () => {
         const mediaDias = mediaMs / (1000 * 3600 * 24);
         return Math.max(0, Math.min(100, 100 - mediaDias * 10));
       })(),
-      trend: 'up' as const,
-      change: 'Tempo Médio de Espera',
-      sparkline: buildSparkline(requests || [], 'created_at', null),
-      periodLabel: 'Mês Atual',
+      trend: undefined,
+      change: 'Tempo médio de espera',
+      sparkline: pendentesNoFimDoMes((lista, fim) =>
+        media(lista, (r) =>
+          Math.max(0, (new Date(`${fim}T23:59:59`).getTime() - +new Date(r.created_at)) / 86400000)
+        )
+      ),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Nível de Urgência',
@@ -220,10 +236,15 @@ export const PurchaseRequest: React.FC = () => {
       icon: AlertTriangle,
       color: '#ef4444',
       progress: totalRequests > 1 ? (urgentes / totalRequests) * 100 : 0,
-      trend: urgentes > 0 ? ('up' as const) : undefined,
-      change: urgentes > 0 ? 'Prioridade Alta' : 'Sem urgêntes',
-      sparkline: buildSparkline(requests || [], 'created_at', null),
-      periodLabel: 'Mês Atual',
+      trend: urgentes > 0 ? ('down' as const) : undefined,
+      change: urgentes > 0 ? 'Prioridade alta' : 'Sem urgentes',
+      sparkline: historicoPorMes(
+        requests,
+        criada,
+        (doMes) =>
+          doMes.filter((r: any) => ['high', 'urgent', 'Urgente'].includes(r.prioridade)).length
+      ),
+      periodLabel: 'Mês a mês',
     },
   ];
 
@@ -321,7 +342,7 @@ export const PurchaseRequest: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar uma nova solicitação. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
+        'Selecione uma unidade específica para criar uma nova solicitação. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
       );
       // Rejeita para o formulário continuar aberto com o que foi digitado.
       throw new Error('SEM_FAZENDA');
@@ -376,7 +397,7 @@ export const PurchaseRequest: React.FC = () => {
         id: 'criada',
         date: req.created_at,
         title: `Solicitação registrada: ${req.titulo}`,
-        subtitle: `${req.solicitante || 'Solicitante não informado'}${req.departamento ? ` · ${req.departamento}` : ''}`,
+        subtitle: `${req.solicitante || 'Solicitante não informado'}${req.departamento ? ` · ${nomeDoCentro(req.departamento)}` : ''}`,
         value: Number(req.valor_estimado || 0).toLocaleString('pt-BR', {
           style: 'currency',
           currency: 'BRL',
@@ -540,41 +561,32 @@ export const PurchaseRequest: React.FC = () => {
     });
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = requests.filter((r) => {
-      const matchesSearch =
-        (r.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = r.status === statusDaAba;
-      const matchesUrgency = showOnlyUrgent
-        ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
-        : true;
-      const matchesPriority =
-        filterValues.priorities.length === 0 ||
-        filterValues.priorities.includes(r.prioridade?.toLowerCase());
-      const matchesDept =
-        filterValues.departments.length === 0 || filterValues.departments.includes(r.departamento);
-      const matchesAmount =
-        filterValues.maxAmount >= 100000 || Number(r.valor_estimado) <= filterValues.maxAmount;
-      const matchesDate =
-        (!filterValues.dateStart || new Date(r.created_at) >= new Date(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || new Date(r.created_at) <= new Date(filterValues.dateEnd));
+  // A solicitação guarda o código do centro de custo; a tela mostra e procura pelo nome.
+  const { centros } = useCentrosCusto();
+  const nomeDoCentro = (codigo?: string | null) =>
+    centros?.find((c) => c.codigo === codigo)?.nome || codigo || '';
+  const departamentos = [...new Set(requests.map((r) => r.departamento).filter(Boolean))].map(
+    (d) => ({ value: String(d), label: nomeDoCentro(d) })
+  );
 
-      return (
-        matchesSearch &&
-        matchesTab &&
-        matchesUrgency &&
-        matchesPriority &&
-        matchesDept &&
-        matchesAmount &&
-        matchesDate
-      );
-    });
+  // Filtro único (lista e exportação): antes era copiado nos dois lugares.
+  const passaFiltro = (r: any) =>
+    r.status === statusDaAba &&
+    contemTermo(searchTerm, [r.id, r.titulo, r.solicitante, nomeDoCentro(r.departamento)]) &&
+    (!showOnlyUrgent || ['high', 'urgent', 'Urgente'].includes(r.prioridade)) &&
+    (filterValues.priorities.length === 0 ||
+      filterValues.priorities.includes(r.prioridade?.toLowerCase())) &&
+    (filterValues.departments.length === 0 || filterValues.departments.includes(r.departamento)) &&
+    (filterValues.maxAmount >= 100000 || Number(r.valor_estimado) <= filterValues.maxAmount) &&
+    dentroDoPeriodo(r.created_at, filterValues.dateStart, filterValues.dateEnd);
+
+  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+    const filteredData = requests.filter(passaFiltro);
 
     const exportData = filteredData.map((item) => ({
       ID: `#${item.id?.slice(0, 8)?.toUpperCase() || 'N/A'}`,
       Titulo: item.titulo || 'SOLICITAÇÃO',
-      Departamento: item.departamento,
+      Departamento: nomeDoCentro(item.departamento),
       Solicitante: item.solicitante || '---',
       Prioridade: item.prioridade,
       Valor_Estimado: `R$ ${Number(item.valor_estimado).toLocaleString()}`,
@@ -633,7 +645,7 @@ export const PurchaseRequest: React.FC = () => {
             }}
           >
             <User size={12} color="#94a3b8" />
-            {item.departamento}
+            {nomeDoCentro(item.departamento)}
           </span>
           <span
             className="sub-meta"
@@ -901,6 +913,7 @@ export const PurchaseRequest: React.FC = () => {
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
         setFilters={setFilterValues}
+        departamentos={departamentos}
       />
 
       <div className="management-content">
@@ -930,39 +943,7 @@ export const PurchaseRequest: React.FC = () => {
               />
             )
           }
-          data={requests.filter((r) => {
-            const matchesSearch =
-              (r.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-              (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesTab = r.status === statusDaAba;
-            const matchesUrgency = showOnlyUrgent
-              ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
-              : true;
-
-            const matchesPriority =
-              filterValues.priorities.length === 0 ||
-              filterValues.priorities.includes(r.prioridade?.toLowerCase());
-            const matchesDept =
-              filterValues.departments.length === 0 ||
-              filterValues.departments.includes(r.departamento);
-            const matchesAmount =
-              filterValues.maxAmount >= 100000 ||
-              Number(r.valor_estimado) <= filterValues.maxAmount;
-            const matchesDate =
-              (!filterValues.dateStart ||
-                new Date(r.created_at) >= new Date(filterValues.dateStart)) &&
-              (!filterValues.dateEnd || new Date(r.created_at) <= new Date(filterValues.dateEnd));
-
-            return (
-              matchesSearch &&
-              matchesTab &&
-              matchesUrgency &&
-              matchesPriority &&
-              matchesDept &&
-              matchesAmount &&
-              matchesDate
-            );
-          })}
+          data={requests.filter(passaFiltro)}
           columns={tableColumns}
           loading={loading}
           hideHeader={true}

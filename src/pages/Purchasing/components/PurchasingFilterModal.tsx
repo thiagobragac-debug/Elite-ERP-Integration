@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  X,
-  Filter,
-  Check,
-  ShoppingCart,
-  Truck,
-  Clock,
-  DollarSign,
-  Calendar,
-  Building2,
-} from 'lucide-react';
+import { X, Filter, Check, ShoppingCart, Truck, Clock, DollarSign, Calendar } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -19,6 +9,8 @@ interface PurchasingFilterModalProps {
   onClose: () => void;
   filters: any;
   setFilters: (filters: any) => void;
+  /** Nota de entrada não tem situação de pedido nem entrega: só valor e data de emissão. */
+  tela: 'pedidos' | 'notas';
 }
 
 export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
@@ -26,6 +18,7 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
   onClose,
   filters,
   setFilters,
+  tela,
 }) => {
   if (!isOpen) {
     return null;
@@ -40,26 +33,9 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
     { id: 'cancelled', label: 'Cancelados', icon: Filter },
   ];
 
-  const suppliers = [
-    'AgroLine',
-    'NutriPura',
-    'Fazenda Grande',
-    'Mecânica Sul',
-    'BioCeres',
-    'Cooperativa Central',
-  ];
-
-  const toggleSupplier = (sup: string) => {
-    const newSups = filters.suppliers?.includes(sup)
-      ? filters.suppliers.filter((s: string) => s !== sup)
-      : [...(filters.suppliers || []), sup];
-    setFilters({ ...filters, suppliers: newSups });
-  };
-
   const handleClear = () => {
     setFilters({
       status: 'all',
-      suppliers: [],
       minAmount: 0,
       maxAmount: 100000,
       dateStart: '',
@@ -103,7 +79,7 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
             </div>
             <div>
               <h3>Filtros de Compras</h3>
-              <p>Gerencie ordens e fornecedores.</p>
+              <p>{tela === 'notas' ? 'Notas de entrada.' : 'Pedidos de compra.'}</p>
             </div>
           </div>
           <button
@@ -122,66 +98,43 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
         </div>
 
         <div className="tauze-sidebar-body">
-          <div className="tauze-filter-section">
-            <label className="tauze-filter-label">
-              Status da Ordem <Clock size={14} />
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {statusOptions.map((s) => (
-                <button
-                  key={s.id}
-                  style={{
-                    padding: '12px 8px',
-                    fontSize: '10px',
-                    fontWeight: 800,
-                    color: filters.status === s.id ? '#3b82f6' : 'hsl(var(--text-muted))',
-                    background: filters.status === s.id ? '#f1f5f9' : 'transparent',
-                    borderRadius: '10px',
-                    border: '1px solid',
-                    borderColor: filters.status === s.id ? '#3b82f6' : 'hsl(var(--border))',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                  onClick={() => setFilters({ ...filters, status: s.id })}
-                >
-                  <s.icon size={12} />
-                  {s.label}
-                </button>
-              ))}
+          {tela === 'pedidos' && (
+            <div className="tauze-filter-section">
+              <label className="tauze-filter-label">
+                Status da Ordem <Clock size={14} />
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                {statusOptions.map((s) => (
+                  <button
+                    key={s.id}
+                    style={{
+                      padding: '12px 8px',
+                      fontSize: '10px',
+                      fontWeight: 800,
+                      color: filters.status === s.id ? '#3b82f6' : 'hsl(var(--text-muted))',
+                      background: filters.status === s.id ? '#f1f5f9' : 'transparent',
+                      borderRadius: '10px',
+                      border: '1px solid',
+                      borderColor: filters.status === s.id ? '#3b82f6' : 'hsl(var(--border))',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                    onClick={() => setFilters({ ...filters, status: s.id })}
+                  >
+                    <s.icon size={12} />
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Parceiroes Homologados <Building2 size={14} />
-            </label>
-            <div className="tauze-tag-cloud">
-              {suppliers.map((sup) => (
-                <button
-                  key={sup}
-                  className={`tauze-tag-chip ${filters.suppliers?.includes(sup) ? 'active' : ''}`}
-                  onClick={() => toggleSupplier(sup)}
-                  style={{
-                    borderColor: filters.suppliers?.includes(sup)
-                      ? '#3b82f6'
-                      : 'hsl(var(--border))',
-                    background: filters.suppliers?.includes(sup)
-                      ? '#3b82f6'
-                      : 'hsl(var(--bg-card))',
-                    color: filters.suppliers?.includes(sup) ? 'white' : 'hsl(var(--text-muted))',
-                  }}
-                >
-                  {sup}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="tauze-filter-section">
-            <label className="tauze-filter-label">
-              Valor da Ordem (R$) <DollarSign size={14} />
+              {tela === 'notas' ? 'Valor da Nota (R$)' : 'Valor da Ordem (R$)'}{' '}
+              <DollarSign size={14} />
             </label>
             <div
               className="integrity-slider-container"
@@ -196,12 +149,14 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#3b82f6' }}>
-                  {filters.maxAmount.toLocaleString('pt-BR')}
+                  {filters.maxAmount >= 100000
+                    ? 'Sem teto'
+                    : filters.maxAmount.toLocaleString('pt-BR')}
                 </span>
                 <span
                   style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
                 >
-                  Teto Orçamentário
+                  Valor máximo
                 </span>
               </div>
               <input
@@ -218,7 +173,7 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Prazo de Entrega <Calendar size={14} />
+              {tela === 'notas' ? 'Data de Emissão' : 'Previsão de Entrega'} <Calendar size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <DateInput
@@ -238,27 +193,37 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
             </div>
           </div>
 
-          <div
-            className="tauze-filter-section"
-            style={{ background: 'rgba(239, 68, 68, 0.05)', padding: '16px', borderRadius: '16px' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ color: '#ef4444' }}>
-                  <AlertTriangle size={18} />
+          {tela === 'pedidos' && (
+            <div
+              className="tauze-filter-section"
+              style={{
+                background: 'rgba(239, 68, 68, 0.05)',
+                padding: '16px',
+                borderRadius: '16px',
+              }}
+            >
+              <div
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ color: '#ef4444' }}>
+                    <AlertTriangle size={18} />
+                  </div>
+                  <span
+                    style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}
+                  >
+                    Apenas Atrasados
+                  </span>
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
-                  Apenas Atrasados
-                </span>
+                <input
+                  type="checkbox"
+                  checked={filters.onlyDelayed}
+                  onChange={(e) => setFilters({ ...filters, onlyDelayed: e.target.checked })}
+                  style={{ width: '20px', height: '20px', accentColor: '#ef4444' }}
+                />
               </div>
-              <input
-                type="checkbox"
-                checked={filters.onlyDelayed}
-                onChange={(e) => setFilters({ ...filters, onlyDelayed: e.target.checked })}
-                style={{ width: '20px', height: '20px', accentColor: '#ef4444' }}
-              />
             </div>
-          </div>
+          )}
         </div>
 
         <div className="tauze-sidebar-footer">

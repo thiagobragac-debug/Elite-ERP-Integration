@@ -1,6 +1,6 @@
 /**
  * Lista da pesagem em lote (animais + peso anterior) montada fora da tela, para a tela e o
- * "Preparar para o campo" usarem exatamente a mesma consulta e a mesma chave de cache (UX-03).
+ * o preparo do campo usarem exatamente a mesma consulta e a mesma chave de cache (UX-03).
  */
 import { supabase } from './supabase';
 import { chunk, fetchAllRows } from '../utils/supabasePaging';

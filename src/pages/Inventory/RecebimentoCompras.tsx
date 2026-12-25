@@ -9,6 +9,7 @@ import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { avisoRetencao, resumoAbatimento } from '../Purchasing/utils/devolucao';
 import { hojeBrasilia } from '../../utils/date';
 import { montarItensRecebimento, textoAReceber, type LinhaConferencia } from './recebimentoRegras';
+import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
 const STATUS: Record<string, string> = {
   PENDENTE: 'Aguardando nota',
@@ -178,10 +179,16 @@ export const RecebimentoCompras: React.FC = () => {
   );
 
   return (
-    <div className="hub-content" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <header>
-        <h1>Recebimento de compras</h1>
-        <p>
+    <div className="animate-slide-up tela-em-coluna">
+      <header className="page-header">
+        <Breadcrumb
+          paths={[
+            { label: 'Estoque', href: '/estoque/dashboard' },
+            { label: 'Recebimento de compras' },
+          ]}
+        />
+        <h1 className="page-title">Recebimento de compras</h1>
+        <p className="page-subtitle">
           Conferência do que foi descarregado. Sem recebimento, a nota fiscal continua dando entrada
           direta no estoque.
         </p>

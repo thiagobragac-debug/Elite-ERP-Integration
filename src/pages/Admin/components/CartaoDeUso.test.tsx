@@ -28,6 +28,13 @@ describe('cartão de uso: armazenamento', () => {
     armazenamento(4.6 * 1024 ** 3);
     expect(screen.getByText(/92% do limite: perto de acabar/)).toBeInTheDocument();
   });
+  it('enquanto carrega não afirma zero nem "sem limite"', () => {
+    render(
+      <CartaoDeUso label="Animais" usado={0} limite={0} icon={HardDrive} unidade="" carregando />
+    );
+    expect(screen.queryByText('Sem limite no plano')).not.toBeInTheDocument();
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+  });
   it('consulta que falhou não vira zero', () => {
     armazenamento(null);
     expect(screen.getByText('—')).toBeInTheDocument();

@@ -17,6 +17,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { useOperators } from '../hooks/useOperators';
 import { FreightReport } from './FreightReport';
 import {
@@ -60,8 +61,11 @@ export const Freights: React.FC = () => {
     useFreights();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const podeEscrever = can('frota', 'write');
-  const podeExcluir = can('frota', 'delete');
+  // o servidor exige a permissão de fretes além da geral; prestação a terceiros gera conta a receber
+  const podeEscrever = can('frota', 'write') && can('frota_fretes', 'write');
+  const podeExcluir = can('frota', 'delete') && can('frota_fretes', 'delete');
+  const podeNoTipo = (f: Frete, acao: 'write' | 'delete') =>
+    f.tipo !== 'PRESTACAO' || can('financeiro', acao);
 
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<{
@@ -197,7 +201,7 @@ export const Freights: React.FC = () => {
             Custo dos animais vendidos (maquinário e frete, congelado no mês da baixa)
           </div>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
+            <table className="tabela-quadro">
               <thead>
                 <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                   <th style={{ padding: '8px 14px' }}>Mês</th>
@@ -338,12 +342,12 @@ export const Freights: React.FC = () => {
         ]}
         actions={(f: Frete) => (
           <div className="modern-actions">
-            {podeEscrever && (
+            {podeEscrever && podeNoTipo(f, 'write') && (
               <button className="action-dot edit" title="Editar" onClick={() => editar(f)}>
                 <Edit3 size={18} />
               </button>
             )}
-            {podeExcluir && (
+            {podeExcluir && podeNoTipo(f, 'delete') && (
               <button className="action-dot delete" title="Excluir" onClick={() => apagar(f)}>
                 <Trash2 size={18} />
               </button>
@@ -416,6 +420,7 @@ export const FreightForm: React.FC<FormProps> = ({
   onSubmit,
 }) => {
   const { ativos: operadoresAtivos } = useOperators();
+  const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const inicial =
     opcoes.compras.find((c) => c.id === origemInicial.compra) ||
     opcoes.romaneios.find((r) => r.id === origemInicial.romaneio) ||
@@ -477,7 +482,11 @@ export const FreightForm: React.FC<FormProps> = ({
   const freteNaCompra = tipo === 'COMPRA' && !!origemDoc?.freteNaCompra;
   // prévia do total: o servidor refaz a conta (a arroba usa o rendimento de carcaça da fazenda)
   const qtdBase =
-    base === 'KM' ? Number(km) : base === 'CABECA' ? Number(cabecas) : (Number(peso) * 0.52) / 15;
+    base === 'KM'
+      ? Number(km)
+      : base === 'CABECA'
+        ? Number(cabecas)
+        : (Number(peso) * (rendimentoCarcacaPct / 100)) / 15;
   const totalTerceiro =
     base === 'VIAGEM' ? Number(valorTerc) || 0 : Math.round(qtdBase * Number(unitario) * 100) / 100;
 
@@ -613,7 +622,12 @@ export const FreightForm: React.FC<FormProps> = ({
                 <button
                   key={t}
                   type="button"
-                  disabled={!!item && item.tipo !== t}
+                  disabled={(!!item && item.tipo !== t) || (t === 'PRESTACAO' && !podeFinanceiro)}
+                  title={
+                    t === 'PRESTACAO' && !podeFinanceiro
+                      ? 'Gera conta a receber: exige permissão no Financeiro'
+                      : undefined
+                  }
                   onClick={() => {
                     setTipo(t);
                     if (t !== tipo) {

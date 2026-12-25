@@ -1,7 +1,7 @@
 .cash-flow-page {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
 
 .header-brand-group .brand-badge {
@@ -17,33 +17,6 @@
   letter-spacing: 0.05em;
   margin-bottom: 12px;
   border: 1px solid hsl(var(--brand) / 0.2);
-}
-
-.page-title {
-  font-size: 28px;
-  font-weight: 900;
-  color: hsl(var(--text-main));
-  letter-spacing: -0.02em;
-}
-
-.page-subtitle {
-  color: hsl(var(--text-muted));
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.page-actions {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.view-mode-toggle {
-  display: flex;
-  background: hsl(var(--bg-main));
-  padding: 4px;
-  border-radius: 12px;
-  border: 1px solid hsl(var(--border));
 }
 
 .mode-btn {
@@ -218,59 +191,6 @@
   color: hsl(var(--text-muted));
   font-size: 12px;
   font-weight: 600;
-}
-
-.status-pill {
-  padding: 6px 12px;
-  border-radius: 100px;
-  font-size: 10px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.status-pill.active {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #d1fae5;
-}
-.status-pill.warning {
-  background: #fff7ed;
-  color: #9a3412;
-  border: 1px solid #ffedd5;
-}
-
-.modern-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.action-dot {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  background: hsl(var(--bg-main));
-  color: hsl(var(--text-muted));
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.action-dot:hover {
-  background: hsl(var(--brand));
-  color: white;
-  transform: translateY(-2px);
-}
-
-.action-dot.info:hover {
-  background: #3b82f6;
-}
-.action-dot.edit:hover {
-  background: #10b981;
 }
 
 .no-farm-selected-overlay {

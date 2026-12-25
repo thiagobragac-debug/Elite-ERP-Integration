@@ -3,7 +3,7 @@ import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Heart,
   Plus,
@@ -37,10 +37,11 @@ import { ReproductionFilterModal } from './components/ReproductionFilterModal';
 import { ReproductionAlerts } from './components/ReproductionAlerts';
 import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
 import { ConcepcaoPorPainel } from './components/ConcepcaoPorPainel';
-import { DesmamaModal } from './components/DesmamaModal';
+import { DesmamaModal, type DesmamaParaCorrigir } from './components/DesmamaModal';
 import { CarenciaLeiteAviso } from './components/CarenciaLeiteAviso';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -104,7 +105,7 @@ export const ReproductionManagement: React.FC = () => {
     insertPayload,
   } = useFarmFilter();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+
   const [searchTerm, setSearchTerm] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
@@ -125,6 +126,7 @@ export const ReproductionManagement: React.FC = () => {
   const [isTemplateFormOpen, setIsTemplateFormOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number | undefined>(undefined);
   const [isDesmamaOpen, setIsDesmamaOpen] = useState(false);
+  const [desmamaACorrigir, setDesmamaACorrigir] = useState<DesmamaParaCorrigir | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'ReproductionManagement_isHistoryModalOpen',
@@ -336,7 +338,7 @@ export const ReproductionManagement: React.FC = () => {
         return;
       }
       toast.success(
-        selectedEvent ? '✅ Evento reprodutivo atualizado!' : '✅ Evento reprodutivo cadastrado!'
+        selectedEvent ? 'Evento reprodutivo atualizado!' : 'Evento reprodutivo cadastrado!'
       );
     },
     onError: async (err: any, variaveis: any) => {
@@ -359,7 +361,7 @@ export const ReproductionManagement: React.FC = () => {
           return;
         }
       }
-      toast.error(`❌ Erro ao salvar evento reprodutivo: ${traduzErroEstoque(err.message)}`);
+      toast.error(`Erro ao salvar evento reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -520,11 +522,11 @@ export const ReproductionManagement: React.FC = () => {
       toast.success(
         r.queued
           ? 'Sem conexão: lote guardado no aparelho. Será enviado quando a rede voltar.'
-          : concordar(`✅ Lançamento em lote salvo (${r.total} matriz(es))!`)
+          : concordar(`Lançamento em lote salvo (${r.total} matriz(es))!`)
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar lote reprodutivo: ${traduzErroEstoque(err.message)}`);
+      toast.error(`Erro ao salvar lote reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -560,7 +562,7 @@ export const ReproductionManagement: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir evento: ${err.message}`);
+      toast.error(`Erro ao excluir evento: ${err.message}`);
     },
   });
 
@@ -769,14 +771,24 @@ export const ReproductionManagement: React.FC = () => {
   // Busca, filtros e aba "Previsão de Partos" já vêm resolvidos do servidor
   // (paginados): `events` é exatamente o que deve ser exibido.
 
-  // BOV-B-19: a desmama se corrige na ficha do bezerro, não no evento da mãe.
+  // BOV-B-19: a desmama se corrige no bezerro, não no evento da mãe. Desmamar de novo acerta data, peso e evento.
   const corrigirDesmama = async (item: any) => {
+    const abrir = (id: string) =>
+      setDesmamaACorrigir({
+        id,
+        fazendaId: item.fazenda_id || activeFarmId,
+        data: String(item.data_evento ?? '').slice(0, 10),
+      });
+    if (item.cria_id) {
+      abrir(item.cria_id);
+      return;
+    }
     const r = await buscarAnimalPorBrinco(String(item.id_cria ?? ''), {
       tenantId: activeTenantId as string,
       fazendaId: item.fazenda_id || activeFarmId,
     }).catch(() => null);
     if (r?.tipo === 'achado') {
-      navigate(`/bovinocultura/animal/${r.animal.id}`);
+      abrir(r.animal.id);
     } else {
       toast.error(
         r
@@ -1018,10 +1030,7 @@ export const ReproductionManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Reprodução' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Reprodução' }]}
           />
           <h1 className="page-title">Reprodução</h1>
           <p className="page-subtitle">
@@ -1094,23 +1103,7 @@ export const ReproductionManagement: React.FC = () => {
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
-      {!loading && (
-        <ReproductionAlerts
-          alertas={(meta as any)?.alertasRepro}
-          onLancarLote={(tipo, ids, rotulo) => {
-            setAnimaisAlerta({ ids, tipo, rotulo });
-            setIsBatchModalOpen(true);
-          }}
-        />
-      )}
-
-      <CarenciaLeiteAviso tenantId={activeTenantId} />
-
-      <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
-
-      {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
-
-      {/* Controls Row — 3 abas principais + busca + filtro */}
+      {/* Abas, busca e filtro */}
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
           <button
@@ -1194,6 +1187,22 @@ export const ReproductionManagement: React.FC = () => {
         </div>
       </div>
 
+      {!loading && (
+        <ReproductionAlerts
+          alertas={(meta as any)?.alertasRepro}
+          onLancarLote={(tipo, ids, rotulo) => {
+            setAnimaisAlerta({ ids, tipo, rotulo });
+            setIsBatchModalOpen(true);
+          }}
+        />
+      )}
+
+      <CarenciaLeiteAviso tenantId={activeTenantId} />
+
+      <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
+
+      {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
+
       <ReproductionFilterModal
         isOpen={showAdvancedFilters && (activeTab === 'ESTACAO' || activeTab === 'PARTOS')}
         onClose={() => setShowAdvancedFilters(false)}
@@ -1217,15 +1226,17 @@ export const ReproductionManagement: React.FC = () => {
         <div className="management-content">
           <ModernTable
             emptyState={
-              debouncedSearch ||
-              filterValues.tipo_evento !== 'all' ||
-              filterValues.results.length > 0 ||
-              filterValues.dateStart ||
-              filterValues.dateEnd ||
-              filterValues.nearParto ||
-              filterValues.situacao_reprodutiva ||
-              filterValues.minECC > 1 ||
-              filterValues.maxECC < 5 ? (
+              error ? (
+                <FalhaAoCarregar oQue="os eventos reprodutivos" aoTentar={refresh} />
+              ) : debouncedSearch ||
+                filterValues.tipo_evento !== 'all' ||
+                filterValues.results.length > 0 ||
+                filterValues.dateStart ||
+                filterValues.dateEnd ||
+                filterValues.nearParto ||
+                filterValues.situacao_reprodutiva ||
+                filterValues.minECC > 1 ||
+                filterValues.maxECC < 5 ? (
                 <EmptyState
                   title="Nenhum resultado para os filtros"
                   description="Nenhum evento corresponde à busca ou aos filtros aplicados. Ajuste ou limpe os filtros."
@@ -1274,15 +1285,17 @@ export const ReproductionManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {item.tipo_evento === 'Desmama' && !!item.id_cria && (
-                  <button
-                    className="action-dot edit"
-                    onClick={() => void corrigirDesmama(item)}
-                    title="Corrigir desmama (abre o bezerro)"
-                  >
-                    <Edit3 size={18} />
-                  </button>
-                )}
+                {can('bovinocultura_reproducao', 'write') &&
+                  item.tipo_evento === 'Desmama' &&
+                  !!item.id_cria && (
+                    <button
+                      className="action-dot edit"
+                      onClick={() => void corrigirDesmama(item)}
+                      title="Corrigir desmama (data e peso)"
+                    >
+                      <Edit3 size={18} />
+                    </button>
+                  )}
                 {can('bovinocultura_reproducao', 'delete') && (
                   <button
                     className="action-dot delete"
@@ -1329,6 +1342,14 @@ export const ReproductionManagement: React.FC = () => {
       />
 
       <DesmamaModal isOpen={isDesmamaOpen} onClose={() => setIsDesmamaOpen(false)} />
+      {desmamaACorrigir && (
+        <DesmamaModal
+          key={desmamaACorrigir.id}
+          isOpen
+          onClose={() => setDesmamaACorrigir(null)}
+          corrigir={desmamaACorrigir}
+        />
+      )}
 
       <ProtocolForm isOpen={isProtocolModalOpen} onClose={() => setIsProtocolModalOpen(false)} />
     </div>

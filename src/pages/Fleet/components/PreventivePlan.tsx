@@ -146,15 +146,7 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
 
   return (
     <div className="preventive-plan">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
-      >
+      <div className="tauze-controls-row">
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {chips.map((c) => (
             <button
@@ -181,7 +173,7 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
           ))}
         </div>
 
-        <div className="tauze-search-wrapper" style={{ flex: 1, minWidth: '220px' }}>
+        <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
           <input
             type="text"

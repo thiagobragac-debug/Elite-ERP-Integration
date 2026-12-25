@@ -5,8 +5,6 @@ import {
   Shield,
   CheckCircle2,
   FileText,
-  Globe,
-  MapPin,
   Eye,
   Edit2,
   CheckSquare,
@@ -26,7 +24,7 @@ interface ProfileFormProps {
 }
 
 const MODULES = [
-  { id: 'bovinocultura', label: 'Bovinocultura & Lotes', actions: ['read', 'write', 'delete'] },
+  { id: 'bovinocultura', label: 'Rebanho & Lotes', actions: ['read', 'write', 'delete'] },
   { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
   // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
   { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
@@ -168,7 +166,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   const INITIAL_FORM = {
     nome: '',
     descricao: '',
-    is_global: false,
     permissoes: {} as Record<string, string[]>, // Ex: { pecuaria: ['read', 'write'], financeiro: ['read'] }
   };
 
@@ -213,7 +210,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     setFormData({
       nome: initialData.nome || '',
       descricao: initialData.descricao || '',
-      is_global: initialData.is_global || false,
       permissoes: perms,
     });
     queueMicrotask(() => setSelectedTemplate('none'));
@@ -297,11 +293,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       }));
     }
 
-    setFormData((prev) => ({
-      ...prev,
-      permissoes: newPerms,
-      is_global: templateId === 'admin' || templateId === 'cfo',
-    }));
+    setFormData((prev) => ({ ...prev, permissoes: newPerms }));
   };
 
   const toggleAction = (moduleId: string, action: string) => {
@@ -528,78 +520,10 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                 </span>
               </span>
             </label>
-          </section>
-
-          <section
-            className="tauze-form-section"
-            style={{
-              margin: 0,
-              padding: '24px',
-              background: 'hsl(var(--bg-card))',
-              borderRadius: '16px',
-              border: '1px solid hsl(var(--border))',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-main))',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                borderBottom: '1px solid hsl(var(--border))',
-                paddingBottom: '12px',
-                marginBottom: '20px',
-              }}
-            >
-              <Globe size={16} color="hsl(var(--brand))" />
-              Escopo Territorial
-            </div>
-
-            <div
-              className="tauze-form-radio-group"
-              style={{ flexDirection: 'column', margin: 0, gap: '8px' }}
-            >
-              <div
-                className={`tauze-form-radio-item ${formData.is_global ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, is_global: true })}
-                style={{
-                  padding: '12px',
-                  display: 'flex',
-                  justifyContent: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <Globe size={18} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 800, fontSize: '12px' }}>
-                    Holding (Todas as Fazendas)
-                  </div>
-                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                    Vê dados de todos os CNPJs.
-                  </div>
-                </div>
-              </div>
-              <div
-                className={`tauze-form-radio-item ${!formData.is_global ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, is_global: false })}
-                style={{
-                  padding: '12px',
-                  display: 'flex',
-                  justifyContent: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <MapPin size={18} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 800, fontSize: '12px' }}>Unidade (Restrito)</div>
-                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                    Preso à unidade logada.
-                  </div>
-                </div>
-              </div>
-            </div>
+            <p style={{ margin: '12px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+              O perfil define o que a pessoa faz. Quais fazendas ela vê se define no cadastro do
+              usuário, em &quot;Fazendas Permitidas&quot;.
+            </p>
           </section>
         </div>
 
@@ -639,7 +563,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
               overflow: 'hidden',
             }}
           >
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
+            <table className="tabela-quadro" style={{ textAlign: 'center' }}>
               <thead>
                 <tr
                   style={{

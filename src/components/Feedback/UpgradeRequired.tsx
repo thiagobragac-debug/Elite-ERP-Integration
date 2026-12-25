@@ -1,6 +1,7 @@
 import React from 'react';
 import { ShieldAlert, ArrowRight, Lock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { SAAS_MODULES } from '../../config/saasModules';
 
 interface UpgradeRequiredProps {
   moduleName?: string;
@@ -12,6 +13,8 @@ export const UpgradeRequired: React.FC<UpgradeRequiredProps> = ({
   isRoleRestriction,
 }) => {
   const navigate = useNavigate();
+  // o guarda manda a chave do plano; na tela vai o nome do menu
+  const nome = SAAS_MODULES.find((m) => m.id === moduleName)?.label ?? moduleName;
 
   return (
     <div
@@ -65,8 +68,8 @@ export const UpgradeRequired: React.FC<UpgradeRequiredProps> = ({
         }}
       >
         {isRoleRestriction
-          ? `O seu perfil de acesso atual não tem permissão para visualizar a área de ${moduleName || 'sistema'}. Fale com o administrador da sua conta.`
-          : `A funcionalidade que você tentou acessar (${moduleName || 'Módulo Avançado'}) não faz parte do seu plano atual. Faça um upgrade para liberar o acesso.`}
+          ? `O seu perfil de acesso atual não tem permissão para visualizar a área de ${nome || 'sistema'}. Fale com o administrador da sua conta.`
+          : `A funcionalidade que você tentou acessar (${nome || 'Módulo Avançado'}) não faz parte do seu plano atual. Faça um upgrade para liberar o acesso.`}
       </p>
 
       <div style={{ display: 'flex', gap: '16px' }}>

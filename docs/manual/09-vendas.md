@@ -25,7 +25,7 @@ Quem tem acesso:
 
 ## Antes de começar
 
-- Escolha **uma fazenda** no alto da tela para criar pedido, contrato ou nota. Com todas as fazendas abertas dá para consultar, mas não para registrar.
+- Escolha **uma fazenda** no menu para criar pedido, contrato ou nota. Com todas as fazendas abertas dá para consultar, mas não para registrar.
 - Cadastre o **cliente**.
 - Para vender insumo ou produção, cadastre o **produto** e tenha **saldo no depósito**.
 - Para vender gado, faça primeiro o **embarque** em Rebanho > Embarques & Romaneios.
@@ -35,9 +35,8 @@ Quem tem acesso:
 
 ### Ler o painel
 
-- **Faturado no ano:** notas de saída não canceladas mais acertos de romaneio que ainda não têm nota. Pedido não entra.
+- **Faturado no ano:** notas de saída não canceladas mais acertos de romaneio que ainda não têm nota, menos as devoluções. Pedido não entra.
 - **Pipeline Ativo:** valor dos pedidos pendentes do ano.
-- **Carteira de Parceiros:** total de cadastros e quantos estão ativos. Conta todos os parceiros, inclusive fornecedores.
 - **Pedidos Entregues:** quantidade do ano.
 - **Caixa de ajuste da B3:** soma dos ajustes lançados nas posições de Mercado > Calculadora de Base.
 - **Pontos de atenção em vendas:** pedidos em aberto, referência de mercado, seu último acerto, parcelas previstas nos contratos em 30 dias e alertas de preço que dispararam nos últimos 7 dias.
@@ -113,7 +112,7 @@ Para gerar a comissão é preciso escolher o **Comissionado (corretor)**. Só o 
 
 ### Acompanhar e faturar os pedidos
 
-A aba **Em Andamento** mostra pendentes e cancelados. A aba **Entregues** mostra os concluídos. Você escolhe entre quadro e lista.
+A aba **Pendentes e Cancelados** mostra o que ainda não foi concluído ou foi cancelado. A aba **Entregues** mostra os concluídos. Você escolhe entre quadro e lista.
 
 1. No quadro, clique em **Faturar** no pedido pendente.
 2. A nota abre com cliente, contrato e itens do pedido.
@@ -154,7 +153,7 @@ O sistema recusa contrato fixo sem valor, prazo final antes do início, percentu
 
 Contrato sem aprovação não recebe pedido, nota, fixação nem parcela no cronograma. Mudar valor, volume, preço, cliente ou termos de entrega manda o contrato para aprovação de novo.
 
-Contrato a fixar é gravado com valor total zero, então a alçada por valor não o segura.
+No contrato a fixar, a alçada usa volume vezes o preço de referência. Sem preço de referência, o contrato espera aprovação sempre que houver limite por valor.
 
 ### Acompanhar a execução do contrato
 
@@ -254,7 +253,7 @@ O estoque volta, as contas pendentes são canceladas e o pedido volta a pendente
 
 ## Regras de cálculo
 
-**Faturado no ano.** Notas não canceladas + valor bruto dos acertos sem nota. Exemplo: notas de R$ 80.000 e um acerto sem nota de R$ 50.000 dão R$ 130.000.
+**Faturado no ano.** Notas não canceladas + valor bruto dos acertos sem nota − devoluções, na data de cada devolução. Exemplo: notas de R$ 80.000 e um acerto sem nota de R$ 50.000 dão R$ 130.000.
 
 **Limite de crédito.** Contas em aberto − adiantamentos (se a configuração mandar descontar) + nova venda a prazo. Se passar do limite, recusa. Exemplo: limite R$ 100.000, em aberto R$ 70.000, venda de R$ 40.000. Total R$ 110.000, recusado.
 
@@ -315,10 +314,9 @@ O estoque volta, as contas pendentes são canceladas e o pedido volta a pendente
 ## Limites e pendências
 
 - O sistema não emite, não transmite e não cancela nota na Sefaz.
-- **Comissão do pedido:** a tela deixa escolher a base (bruto ou líquido) e o vencimento, mas a gravação não leva essas duas escolhas. Vale sempre o padrão: líquido e acompanhando cada parcela recebida.
-- **Funrural em nota parcelada:** as parcelas são montadas antes do Funrural e não se refazem quando você marca a retenção. Ajuste os valores para somarem o líquido, ou troque o número de parcelas para recalcular. A tela pode mostrar "Divergente" mesmo com a soma certa, porque compara com o total sem o desconto.
+- **Comissão de pedidos antigos:** os gravados antes desta versão continuam com o padrão (líquido, acompanhando cada parcela).
 - Ao unir cliente com fornecedor, a pergunta mostra o novo nome em branco. O nome gravado é o digitado.
-- O valor de contrato em dólar é somado e mostrado como se fosse em reais. Não há conversão.
+- Contrato em dólar aparece em US$ e tem total próprio. Não há conversão: no acerto do romaneio, o preço em reais é digitado. As parcelas dele ficam fora da simulação do Fluxo de Caixa.
 - As listas de contratos e de notas mostram os 500 registros mais recentes. A de pedidos, os 1.000 mais recentes.
 - A tela de notas mostra os botões para quem tem gravação em Vendas, mas o servidor confere a permissão de pedidos.
 - Retenções de serviço e Funrural devem ser conferidos com o contador.

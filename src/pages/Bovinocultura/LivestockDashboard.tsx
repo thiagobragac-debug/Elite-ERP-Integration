@@ -20,6 +20,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { cartaoSemDados } from '../../components/Cards/cartaoSemDados';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -304,28 +306,122 @@ export const LivestockDashboard: React.FC = () => {
     'Rebanho (cabeças)': {
       icon: Beef,
       ok: true,
-      href: '/bovinocultura/animal',
+      href: '/rebanho/animal',
       hint: 'Abrir Animais',
     },
     'GMD Médio (Rebanho)': {
       icon: TrendingUp,
       ok: hasPesagens,
-      href: '/bovinocultura/pesagem',
+      href: '/rebanho/pesagem',
       hint: 'Abrir Pesagens & GMD',
     },
     'Taxa de Lotação': {
       icon: PieChart,
       ok: true,
-      href: '/bovinocultura/pasto',
+      href: '/rebanho/pasto',
       hint: 'Abrir Pastos',
     },
     'Animais em Carência': {
       icon: ShieldCheck,
       ok: hasSanidade,
-      href: '/bovinocultura/sanidade',
+      href: '/rebanho/sanidade',
       hint: 'Ver animais em carência',
     },
   };
+
+  // Custo e margem: ficam na lista de apoio. Só sobem para a linha dos 4 quando o plano não tem
+  // Pesagens ou Sanidade e deixaria um lugar vazio.
+  const valorOuEspera = (v: number | null) =>
+    v !== null ? fmtReais(v) : custeioCarregando ? '...' : '---';
+  const cartoesDeCusto = !mostrarCusto
+    ? []
+    : [
+        {
+          label: custeio?.base_engorda
+            ? 'Custo da @ em estoque, engorda (carcaça)'
+            : 'Custo da @ em estoque (carcaça)',
+          value: valorOuEspera(custoArroba),
+          icon: TrendingUp,
+          color: '#6366f1',
+          isEmpty: custoArroba === null,
+          subtitle: custeioErro
+            ? 'Cálculo indisponível no momento'
+            : custeio?.custo_cabeca_cria != null
+              ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
+              : baseCusteio,
+          change:
+            custoArroba !== null
+              ? (textoPerdas ?? 'Compra, nutrição, sanidade e máquinas')
+              : 'Sem custo registrado',
+          periodLabel: 'Custo registrado',
+        },
+        {
+          label: custeio?.principal_sem_perdas
+            ? 'Custo da @ produzida (sem perdas)'
+            : 'Custo da @ produzida (com perdas)',
+          value: valorOuEspera(custoArrobaProduzida),
+          icon: TrendingUp,
+          color: '#0ea5e9',
+          isEmpty: custoArrobaProduzida === null,
+          subtitle: custeioErro
+            ? 'Cálculo indisponível no momento'
+            : custoCabecaDia !== null
+              ? concordar(
+                  `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
+                )
+              : 'Lotes com animais e pesagem de entrada',
+          change:
+            custoArrobaProduzida !== null
+              ? 'Custo sem a compra ÷ @ ganhas'
+              : 'Sem @ produzida ainda',
+          periodLabel: 'Produzida',
+        },
+        ...(custoJanela?.sem_permissao
+          ? []
+          : [
+              {
+                label: 'Custo da @ produzida (90 dias)',
+                value:
+                  custoJanela?.custo_arroba_produzida != null
+                    ? fmtReais(custoJanela.custo_arroba_produzida)
+                    : '---',
+                icon: TrendingUp,
+                color: '#0ea5e9',
+                isEmpty: custoJanela?.custo_arroba_produzida == null,
+                subtitle: custoJanela
+                  ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
+                  : 'Pesagens dos últimos 90 dias',
+                change: 'Custos do período ÷ @ ganhas',
+                periodLabel: '90 dias',
+              },
+            ]),
+        {
+          label: 'Margem Est. (Cab)',
+          value: valorOuEspera(margemCabeca),
+          icon: Activity,
+          color: margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981',
+          isEmpty: margemCabeca === null,
+          subtitle: custeioErro
+            ? 'Cálculo indisponível no momento'
+            : precoArroba === null
+              ? `Sem ${fonteMercado.rotuloCurto} para estimar`
+              : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`,
+          change: margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo',
+          periodLabel: 'Estimativa',
+        },
+      ];
+  const cartoesDoRebanho = (stats ?? [])
+    .filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
+    .slice(0, 4);
+  const custosNoTopo = 4 - cartoesDoRebanho.length;
+  // Sem o módulo no plano e sem custo para subir, o cartão fica no lugar, vazio
+  const foraDoPlano = (stats ?? [])
+    .filter((stat: any) => CARD_CONFIG[stat.label]?.ok === false)
+    .slice(0, Math.max(0, custosNoTopo - cartoesDeCusto.length))
+    .map((stat: any) => ({
+      ...cartaoSemDados({ label: stat.label }),
+      change: 'Não incluído no seu plano',
+    }));
 
   return (
     <div className="livestock-dashboard animate-slide-up">
@@ -333,7 +429,7 @@ export const LivestockDashboard: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Rebanho', href: '/rebanho/dashboard' },
               { label: 'Painel do rebanho' },
             ]}
           />
@@ -357,7 +453,7 @@ export const LivestockDashboard: React.FC = () => {
             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
             Sincronizar
           </button>
-          <button className="primary-btn" onClick={() => navigate('/bovinocultura/animal')}>
+          <button className="primary-btn" onClick={() => navigate('/rebanho/animal')}>
             <Plus size={18} />
             Gerenciar rebanho
           </button>
@@ -424,7 +520,7 @@ export const LivestockDashboard: React.FC = () => {
               ) : !carencia || carencia.animais.length === 0 ? (
                 <p>Nenhum animal em carência de abate.</p>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <table className="tabela-quadro">
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
                       <th style={{ padding: '8px 0' }}>Brinco</th>
@@ -461,7 +557,7 @@ export const LivestockDashboard: React.FC = () => {
                 textAlign: 'right',
               }}
             >
-              <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
+              <button className="view-all-btn" onClick={() => navigate('/rebanho/sanidade')}>
                 Abrir sanidade
               </button>
             </div>
@@ -494,131 +590,41 @@ export const LivestockDashboard: React.FC = () => {
             .map((_, i) => <KPISkeleton key={i} />)
         ) : (
           <>
-            {stats
-              ?.filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
-              .map((stat: any) => {
-                const cfg = CARD_CONFIG[stat.label];
-                return (
-                  <TauzeStatCard
-                    key={stat.label}
-                    {...stat}
-                    icon={cfg?.icon ?? Activity}
-                    onClick={
-                      cfg
-                        ? stat.label === 'Animais em Carência'
-                          ? () => setCarenciaAberta(true)
-                          : () => navigate(cfg.href)
-                        : undefined
-                    }
-                    clickHint={cfg?.hint}
-                  />
-                );
-              })}
-            {mostrarCusto && (
-              <TauzeStatCard
-                label={
-                  custeio?.base_engorda
-                    ? 'Custo da @ em estoque, engorda (carcaça)'
-                    : 'Custo da @ em estoque (carcaça)'
-                }
-                value={
-                  custoArroba !== null ? fmtReais(custoArroba) : custeioCarregando ? '...' : '---'
-                }
-                icon={TrendingUp}
-                color="#6366f1"
-                isEmpty={custoArroba === null}
-                subtitle={
-                  custeioErro
-                    ? 'Cálculo indisponível no momento'
-                    : custeio?.custo_cabeca_cria != null
-                      ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
-                      : baseCusteio
-                }
-                change={
-                  custoArroba !== null
-                    ? (textoPerdas ?? 'Compra + nutrição + sanidade + maquinário do lote')
-                    : 'Sem custo registrado'
-                }
-                periodLabel="Custo registrado"
-              />
-            )}
-            {mostrarCusto && (
-              <TauzeStatCard
-                label={
-                  custeio?.principal_sem_perdas
-                    ? 'Custo da @ produzida (sem perdas)'
-                    : 'Custo da @ produzida (com perdas)'
-                }
-                value={
-                  custoArrobaProduzida !== null
-                    ? fmtReais(custoArrobaProduzida)
-                    : custeioCarregando
-                      ? '...'
-                      : '---'
-                }
-                icon={TrendingUp}
-                color="#0ea5e9"
-                isEmpty={custoArrobaProduzida === null}
-                subtitle={
-                  custeioErro
-                    ? 'Cálculo indisponível no momento'
-                    : custoCabecaDia !== null
-                      ? concordar(
-                          `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
-                        )
-                      : 'Lotes com animais e pesagem de entrada'
-                }
-                change={
-                  custoArrobaProduzida !== null
-                    ? 'Custo sem a compra do animal ÷ @ ganhas (mesmo número do detalhe do lote)'
-                    : 'Sem @ produzida ainda'
-                }
-                periodLabel="Produzida"
-              />
-            )}
-            {mostrarCusto && !custoJanela?.sem_permissao && (
-              <TauzeStatCard
-                label="Custo da @ produzida (90 dias)"
-                value={
-                  custoJanela?.custo_arroba_produzida != null
-                    ? fmtReais(custoJanela.custo_arroba_produzida)
-                    : '---'
-                }
-                icon={TrendingUp}
-                color="#0ea5e9"
-                isEmpty={custoJanela?.custo_arroba_produzida == null}
-                subtitle={
-                  custoJanela
-                    ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
-                    : 'Pesagens dos últimos 90 dias'
-                }
-                change="Custos do período + custo fixo ÷ @ ganhas nas pesagens"
-                periodLabel="90 dias"
-              />
-            )}
-            {mostrarCusto && (
-              <TauzeStatCard
-                label="Margem Est. (Cab)"
-                value={
-                  margemCabeca !== null ? fmtReais(margemCabeca) : custeioCarregando ? '...' : '---'
-                }
-                icon={Activity}
-                color={margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981'}
-                isEmpty={margemCabeca === null}
-                subtitle={
-                  custeioErro
-                    ? 'Cálculo indisponível no momento'
-                    : precoArroba === null
-                      ? `Sem ${fonteMercado.rotuloCurto} para estimar`
-                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
-                }
-                change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
-                periodLabel="Estimativa"
-              />
-            )}
+            {cartoesDoRebanho.map((stat: any) => {
+              const cfg = CARD_CONFIG[stat.label];
+              return (
+                <TauzeStatCard
+                  key={stat.label}
+                  {...stat}
+                  icon={cfg?.icon ?? Activity}
+                  onClick={
+                    cfg
+                      ? stat.label === 'Animais em Carência'
+                        ? () => setCarenciaAberta(true)
+                        : () => navigate(cfg.href)
+                      : undefined
+                  }
+                  clickHint={cfg?.hint}
+                />
+              );
+            })}
+            {[...cartoesDeCusto.slice(0, custosNoTopo), ...foraDoPlano].map((c) => (
+              <TauzeStatCard key={c.label} {...c} />
+            ))}
           </>
         )}
       </div>
+
+      {!loading && (
+        <NumerosDeApoio
+          titulo="Custo e margem"
+          itens={cartoesDeCusto.slice(custosNoTopo).map((c) => ({
+            rotulo: c.label,
+            valor: c.value,
+            detalhe: `${c.subtitle} · ${c.change}`,
+          }))}
+        />
+      )}
 
       <PrevisaoRebanhoCards />
 
@@ -796,7 +802,7 @@ export const LivestockDashboard: React.FC = () => {
                 ));
               })()}
             </div>
-            <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
+            <button className="view-all-btn" onClick={() => navigate('/rebanho/sanidade')}>
               Ver agenda completa
             </button>
           </div>
@@ -805,7 +811,7 @@ export const LivestockDashboard: React.FC = () => {
             {hasReproducao && (
               <div
                 className="mini-card success"
-                {...miniCardNav('/bovinocultura/reproducao', 'Abrir Reprodução')}
+                {...miniCardNav('/rebanho/reproducao', 'Abrir Reprodução')}
               >
                 <span className="m-label">Taxa de Prenhez</span>
                 <span className="m-value">{prenhez?.texto ?? '---'}</span>
@@ -820,7 +826,7 @@ export const LivestockDashboard: React.FC = () => {
             {hasNutricao && (
               <div
                 className="mini-card warning"
-                {...miniCardNav('/bovinocultura/nutricao', 'Abrir Nutrição')}
+                {...miniCardNav('/rebanho/nutricao', 'Abrir Nutrição')}
               >
                 <span className="m-label">Autonomia Silo</span>
                 <span className="m-value">

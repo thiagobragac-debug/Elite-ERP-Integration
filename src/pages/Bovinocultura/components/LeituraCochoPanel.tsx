@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { ClipboardCheck, Scale, Wheat } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { NumerosDeApoio } from '../../../components/Cards/NumerosDeApoio';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -46,31 +47,6 @@ const buscarCochoDia = async (
   }
   return res as CochoDia;
 };
-
-const Resumo: React.FC<{ rotulo: string; valor: string; detalhe: string; cor?: string }> = ({
-  rotulo,
-  valor,
-  detalhe,
-  cor,
-}) => (
-  <div
-    style={{
-      flex: '1 1 200px',
-      padding: '14px 16px',
-      borderRadius: '12px',
-      border: '1px solid hsl(var(--border))',
-      background: 'hsl(var(--bg-card))',
-    }}
-  >
-    <div style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
-      {rotulo}
-    </div>
-    <div style={{ fontSize: '20px', fontWeight: 800, color: cor || 'hsl(var(--text-main))' }}>
-      {valor}
-    </div>
-    <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>{detalhe}</div>
-  </div>
-);
 
 /** Quadro do dia: nota de cocho, trato previsto e fornecido e sobra de cada lote. */
 export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
@@ -200,17 +176,8 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
-        <label
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '13px',
-            fontWeight: 600,
-            color: 'hsl(var(--text-main))',
-          }}
-        >
+      <div className="tauze-controls-row">
+        <label className="barra-campo">
           Dia
           <DateInput
             className="tauze-input"
@@ -221,20 +188,9 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
           />
         </label>
         {confinados.length > 0 && confinados.length < todos.length && (
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '13px',
-              color: 'hsl(var(--text-main))',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
+          <label className="barra-marcar">
             <input
               type="checkbox"
-              style={{ width: '16px', height: '16px', margin: 0, flexShrink: 0 }}
               checked={soConfinados}
               onChange={(e) => setSoConfinados(e.target.checked)}
             />
@@ -260,34 +216,34 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
         </div>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
-        <Resumo
-          rotulo="Cochos lidos no dia"
-          valor={`${lidos} de ${lotes.length}`}
-          detalhe={
-            lotes.length === 0
-              ? 'Nenhum lote com animais'
-              : lidos === lotes.length
-                ? 'Leitura completa'
-                : `Falta ler ${lotes.length - lidos}`
-          }
-        />
-        <Resumo
-          rotulo="Eficiência do trato (7 dias)"
-          valor={ef == null ? 'Sem base' : `${Number(ef).toLocaleString('pt-BR')}%`}
-          detalhe={
-            ef == null
-              ? 'Lance o trato com o previsto'
-              : `${kg(Number(quadro?.resumo.fornecido_kg))} de ${kg(Number(quadro?.resumo.previsto_kg))} previstos`
-          }
-          cor={ef == null ? undefined : eficienciaNoAlvo(Number(ef)) ? '#15803d' : '#b45309'}
-        />
-        <Resumo
-          rotulo="Sobra de cocho (7 dias)"
-          valor={sobra == null ? 'Sem base' : `${Number(sobra).toLocaleString('pt-BR')}%`}
-          detalhe={sobra == null ? 'Nenhuma sobra pesada' : 'Do que foi fornecido'}
-        />
-      </div>
+      <NumerosDeApoio
+        titulo="Cocho"
+        itens={[
+          {
+            rotulo: 'Cochos lidos no dia',
+            valor: `${lidos} de ${lotes.length}`,
+            detalhe:
+              lotes.length === 0
+                ? 'Nenhum lote com animais'
+                : lidos === lotes.length
+                  ? 'Leitura completa'
+                  : `Falta ler ${lotes.length - lidos}`,
+          },
+          {
+            rotulo: 'Eficiência do trato (7 dias)',
+            valor: ef == null ? 'Sem base' : `${Number(ef).toLocaleString('pt-BR')}%`,
+            detalhe:
+              ef == null
+                ? 'Lance o trato com o previsto'
+                : `${kg(Number(quadro?.resumo.fornecido_kg))} de ${kg(Number(quadro?.resumo.previsto_kg))} previstos · ${eficienciaNoAlvo(Number(ef)) ? 'no alvo' : 'fora do alvo'}`,
+          },
+          {
+            rotulo: 'Sobra de cocho (7 dias)',
+            valor: sobra == null ? 'Sem base' : `${Number(sobra).toLocaleString('pt-BR')}%`,
+            detalhe: sobra == null ? 'Nenhuma sobra pesada' : 'Do que foi fornecido',
+          },
+        ]}
+      />
 
       <ModernTable
         emptyState={

@@ -9,12 +9,14 @@ import { BillingBanner } from '../Billing/BillingBanner';
 import { ImpersonationBar } from './ImpersonationBar';
 import { PendenciasDeEnvio, PendenciasDeEnvioProvider } from '../OfflineSync/PendenciasDeEnvio';
 import { EnvioDeFotos } from '../OfflineSync/EnvioDeFotos';
+import { PreparoAutomatico } from '../OfflineSync/PreparoAutomatico';
 import { BarraInferior } from './BarraInferior';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/TenantContext';
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 import { ReaceiteTermos } from '../Lgpd/ReaceiteTermos';
+import { AvisoDeLeitura } from '../Feedback/AvisoDeLeitura';
 import { ConvitesPendentes } from './ConvitesPendentes';
 import './Layout.css';
 import '../../styles/mobile.css';
@@ -103,6 +105,7 @@ export const Layout: React.FC = () => {
         <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
         <PendenciasDeEnvio />
         <EnvioDeFotos />
+        <PreparoAutomatico />
 
         {isMobileNavOpen && (
           <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />
@@ -225,6 +228,7 @@ export const Layout: React.FC = () => {
                 </div>
               )}
 
+            <AvisoDeLeitura />
             <div className="page-transition-wrapper">
               <Outlet />
             </div>

@@ -64,6 +64,7 @@ vi.mock('../../contexts/TenantContext', () => {
 });
 
 const mockRefresh = vi.fn();
+const cabecas = vi.hoisted(() => ({ extra: {} as Record<string, unknown> }));
 vi.mock('../../hooks/useReportData', () => ({
   useReportData: vi.fn((reportType, options) => {
     return {
@@ -79,6 +80,7 @@ vi.mock('../../hooks/useReportData', () => ({
           status: 'active',
           projectedWeight: 450,
           cpd: 12,
+          ...cabecas.extra,
         },
         {
           id: '2',
@@ -255,5 +257,19 @@ describe('ConfinementManagement', () => {
     fireEvent.click(checkoutBtn);
 
     expect(screen.getByTestId('mock-checkout-modal')).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { cabecas_entrada: 20, mortes: 1, mortalidade_pct: 5 },
+      /19 cab\. \(20 entraram · 1 morte \(5,0%\)\)/,
+    ],
+    [{ cabecas_entrada: null, mortes: 2 }, /19 cab\. · 2 mortes/],
+    [{ cabecas_entrada: 20, mortes: null }, /19 cab\. \(20 entraram\)/],
+  ])('G18: morte do ciclo aberto aparece no curral (%#)', (extra, texto) => {
+    cabecas.extra = { animais_base: 19, ...extra };
+    renderComponent();
+    expect(screen.getAllByText(texto).length).toBeGreaterThan(0);
+    cabecas.extra = {};
   });
 });

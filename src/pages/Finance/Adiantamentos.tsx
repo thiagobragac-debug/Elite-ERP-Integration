@@ -2,7 +2,7 @@ import { lerTudo } from '../../utils/supabasePaging';
 import { quantos } from '../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { HandCoins, Plus, Scale, Undo2, Ban, ListChecks } from 'lucide-react';
+import { HandCoins, Plus, Scale, Undo2, Ban, ListChecks, CalendarClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -18,6 +18,8 @@ import { montarPosicaoAdiantamentos } from './posicaoAdiantamentos';
 import { exportToCSV } from '../../utils/export';
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 import { numeroBr } from '../../utils/numeroDigitado';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 
 type TipoAdiant = 'CLIENTE' | 'FORNECEDOR';
 
@@ -194,6 +196,9 @@ export const Adiantamentos: React.FC = () => {
   };
 
   const ehCliente = aba === 'CLIENTE';
+  const abertos = lista.filter((a) => a.status === 'ABERTO');
+  const compensado = abertos.reduce((s, a) => s + Number(a.valor_utilizado), 0);
+  const maisAntigo = abertos.map((a) => a.data).sort()[0];
 
   return (
     <div className="animate-slide-up">
@@ -212,17 +217,8 @@ export const Adiantamentos: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <input
-            type="date"
-            className="tauze-input"
-            title="Posição em"
-            max={getTodayStr()}
-            value={posicaoEm}
-            onChange={(e) => setPosicaoEm(e.target.value)}
-            style={{ width: 150 }}
-          />
           <button className="glass-btn secondary" onClick={exportarPosicao}>
-            EXPORTAR POSIÇÃO (CSV)
+            Exportar posição
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={() => setNovoAberto(true)}>
@@ -233,25 +229,68 @@ export const Adiantamentos: React.FC = () => {
         </div>
       </header>
 
-      <div style={{ display: 'flex', gap: 8, margin: '8px 0 16px', flexWrap: 'wrap' }}>
-        {(['CLIENTE', 'FORNECEDOR'] as TipoAdiant[]).map((t) => (
-          <button
-            key={t}
-            className={aba === t ? 'primary-btn' : 'glass-btn secondary'}
-            onClick={() => setAba(t)}
-          >
-            {t === 'CLIENTE' ? 'DE CLIENTES (recebidos)' : 'A FORNECEDORES (pagos)'}
-          </button>
-        ))}
-        <label
-          style={{
-            marginLeft: 'auto',
-            fontSize: 13,
-            display: 'flex',
-            gap: 6,
-            alignItems: 'center',
-          }}
-        >
+      {!isLoading ? (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Saldo disponível"
+            value={formatCurrency(saldoTotal)}
+            subtitle={ehCliente ? 'Crédito dos clientes' : 'Crédito junto aos fornecedores'}
+            icon={HandCoins}
+            color="#10b981"
+          />
+          <TauzeStatCard
+            label="Em aberto"
+            value={abertos.length}
+            subtitle="Adiantamentos ainda com saldo"
+            icon={ListChecks}
+            color="#3b82f6"
+          />
+          <TauzeStatCard
+            label="Já compensado"
+            value={formatCurrency(compensado)}
+            subtitle="Dos que estão em aberto"
+            icon={Scale}
+            color="#f59e0b"
+          />
+          <TauzeStatCard
+            label="Mais antigo"
+            value={maisAntigo ? quantos(diasAberto(maisAntigo), 'dia', 'dias') : '---'}
+            subtitle={maisAntigo ? `Desde ${dataBR(maisAntigo)}` : 'Nenhum em aberto'}
+            icon={CalendarClock}
+            color="#8b5cf6"
+          />
+        </div>
+      ) : (
+        <CartoesSemDados
+          rotulos={['Saldo disponível', 'Em aberto', 'Já compensado', 'Mais antigo']}
+          carregando={isLoading}
+        />
+      )}
+
+      <div className="tauze-controls-row">
+        <div className="tauze-tab-group">
+          {(['CLIENTE', 'FORNECEDOR'] as TipoAdiant[]).map((t) => (
+            <button
+              key={t}
+              className={`tauze-tab-item ${aba === t ? 'active' : ''}`}
+              onClick={() => setAba(t)}
+            >
+              {t === 'CLIENTE' ? 'De clientes (recebidos)' : 'A fornecedores (pagos)'}
+            </button>
+          ))}
+        </div>
+        <label className="barra-campo">
+          Posição em{' '}
+          <input
+            type="date"
+            className="tauze-input"
+            title="Posição em"
+            max={getTodayStr()}
+            value={posicaoEm}
+            onChange={(e) => setPosicaoEm(e.target.value)}
+          />
+        </label>
+        <label className="barra-marcar">
           <input
             type="checkbox"
             checked={mostrarEncerrados}
@@ -259,15 +298,6 @@ export const Adiantamentos: React.FC = () => {
           />
           Mostrar quitados e cancelados
         </label>
-      </div>
-
-      <div className="glass-card" style={{ padding: 16, marginBottom: 16 }}>
-        <div style={{ fontSize: 12, opacity: 0.7 }}>
-          {ehCliente
-            ? 'Crédito dos clientes disponível'
-            : 'Crédito junto aos fornecedores disponível'}
-        </div>
-        <div style={{ fontSize: 26, fontWeight: 700 }}>{formatCurrency(saldoTotal)}</div>
       </div>
 
       {!ehCliente && pedidos.length > 0 && (
@@ -278,7 +308,7 @@ export const Adiantamentos: React.FC = () => {
               O dinheiro ainda não saiu da conta. Depois de aprovado, confirme o pagamento aqui.
             </div>
           </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+          <table className="tabela-quadro">
             <thead>
               <tr style={{ textAlign: 'left', opacity: 0.7, fontSize: 12 }}>
                 <th style={{ padding: 12 }}>Fornecedor</th>
@@ -328,7 +358,7 @@ export const Adiantamentos: React.FC = () => {
       )}
 
       <div className="glass-card" style={{ padding: 0, overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+        <table className="tabela-quadro">
           <thead>
             <tr style={{ textAlign: 'left', opacity: 0.7, fontSize: 12 }}>
               <th style={{ padding: 12 }}>{ehCliente ? 'Cliente' : 'Fornecedor'}</th>

@@ -206,35 +206,31 @@ export const LCDPRTerceiros: React.FC<Props> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ ...card, padding: 20 }}>
-        <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div className="tauze-field-group" style={{ minWidth: 260 }}>
-            <label className="tauze-label">Imóvel rural (fazenda)</label>
-            <select
-              className="tauze-input"
-              data-testid="terceiros-fazenda"
-              value={fazendaId}
-              onChange={(e) => setFazendaId(e.target.value)}
-            >
-              {fazendas.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            className="primary-btn"
-            style={{ marginLeft: 'auto' }}
-            onClick={abrirNovo}
-            disabled={!fazendaId}
+      <div className="tauze-controls-row">
+        <label className="barra-campo">
+          Imóvel rural (fazenda)
+          <select
+            className="tauze-input"
+            data-testid="terceiros-fazenda"
+            value={fazendaId}
+            onChange={(e) => setFazendaId(e.target.value)}
           >
-            <Plus size={16} /> Novo terceiro
-          </button>
-        </div>
+            {fazendas.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="barra-folga" />
+        <button className="primary-btn" onClick={abrirNovo} disabled={!fazendaId}>
+          <Plus size={16} /> Novo terceiro
+        </button>
+      </div>
+      <div style={{ ...card, padding: 20 }}>
         <p
           style={{
-            margin: '12px 0 0',
+            margin: '0',
             fontSize: 12,
             lineHeight: 1.5,
             color: 'hsl(var(--text-muted))',
@@ -301,7 +297,7 @@ export const LCDPRTerceiros: React.FC<Props> = ({
             icon={Users}
           />
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr
                 style={{

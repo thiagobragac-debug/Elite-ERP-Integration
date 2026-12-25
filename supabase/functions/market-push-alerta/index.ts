@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
   if (!vapidPublic || !vapidPrivate) {
     return json({ success: false, error: 'vapid_nao_configurado' }, 500);
   }
-  webpush.setVapidDetails('mailto:suporte@tauzeclass.com.br', vapidPublic, vapidPrivate);
+  webpush.setVapidDetails('mailto:contato@tauze.com.br', vapidPublic, vapidPrivate);
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,

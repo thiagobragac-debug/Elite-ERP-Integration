@@ -1,3 +1,5 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
 import { quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
@@ -27,8 +29,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { Paginacao } from '../../components/DataTable/Paginacao';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
@@ -576,7 +580,7 @@ const PastureManagement: React.FC = () => {
         }
         const { error } = await supabase
           .from('pastos')
-          .insert([{ ...payload, especie_id: 'bovino', aptidao_id: 'corte' }]);
+          .insert([{ ...payload, ...ESPECIE_DO_CADASTRO }]);
         if (error) {
           throw error;
         }
@@ -1007,10 +1011,7 @@ const PastureManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Pastos' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Pastos' }]}
           />
           <h1 className="page-title">Pastos</h1>
           <p className="page-subtitle">
@@ -1155,7 +1156,9 @@ const PastureManagement: React.FC = () => {
         {viewMode === 'list' ? (
           <ModernTable
             emptyState={
-              fetchedPastures.length === 0 ? (
+              error ? (
+                <FalhaAoCarregar oQue="os pastos" aoTentar={refresh} />
+              ) : fetchedPastures.length === 0 ? (
                 <EmptyState
                   title="Nenhum pasto cadastrado"
                   description="Não há áreas de pastagem registradas. Comece cadastrando seus piquetes para monitorar a lotação."
@@ -1235,23 +1238,13 @@ const PastureManagement: React.FC = () => {
             )}
           />
         ) : (
-          <div className="pasture-cards-grid animate-fade-in">
-            {filteredPastures.length === 0 ? (
-              <div
-                className="pasture-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px',
-                  textAlign: 'center',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <div className="cartoes-lista animate-fade-in">
+            {loading ? (
+              <CartoesCarregando />
+            ) : error && filteredPastures.length === 0 ? (
+              <FalhaAoCarregar oQue="os pastos" aoTentar={refresh} />
+            ) : filteredPastures.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     margin: 0,
@@ -1335,7 +1328,7 @@ const PastureManagement: React.FC = () => {
                 );
 
                 return (
-                  <div key={p.id} className={`pasture-card-premium ${borderClass}`}>
+                  <div key={p.id} className={`cartao-lista ${borderClass}`}>
                     <div className="card-left-section">
                       <div className="card-avatar">
                         <Trees size={28} />
@@ -1536,7 +1529,7 @@ const PastureManagement: React.FC = () => {
               })
             )}
             {podeEditar && (
-              <button className="add-pasture-card-premium" onClick={handleOpenCreate}>
+              <button className="cartao-novo" onClick={handleOpenCreate}>
                 <Plus size={32} />
                 <span>Novo pasto</span>
               </button>
@@ -1545,39 +1538,13 @@ const PastureManagement: React.FC = () => {
         )}
 
         {viewMode === 'grid' && totalPages > 1 && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '16px',
-              padding: '16px 0 4px',
-              fontSize: '12px',
-              fontWeight: 600,
-              color: 'hsl(var(--text-muted))',
-            }}
-          >
-            <button
-              type="button"
-              className="glass-btn secondary"
-              disabled={currentPage === 1}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              Anterior
-            </button>
-            <span>
-              Página <b>{currentPage}</b> de <b>{totalPages}</b> ·{' '}
-              {quantos(filteredCount, 'pasto', 'pastos')}
-            </span>
-            <button
-              type="button"
-              className="glass-btn secondary"
-              disabled={currentPage === totalPages}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              Próxima
-            </button>
-          </div>
+          <Paginacao
+            solta
+            pagina={currentPage}
+            total={filteredCount}
+            porPagina={pageSize}
+            aoMudar={setPage}
+          />
         )}
       </div>
 
@@ -1658,283 +1625,6 @@ const PastureManagement: React.FC = () => {
           setIsAssignOpen(false);
         }}
       />
-      <style>{`
-        .pasture-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .pasture-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .pasture-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .pasture-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .pasture-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: #94a3b8;
-          transition: 0.3s;
-        }
-
-        .pasture-card-premium.active::before {
-          background: #10b981;
-          box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3);
-        }
-
-        .pasture-card-premium.info-badge::before {
-          background: #3b82f6;
-          box-shadow: 4px 0 15px rgba(59, 130, 246, 0.3);
-        }
-
-        .pasture-card-premium.warning-badge::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3);
-        }
-
-        .pasture-card-premium.danger-badge::before {
-          background: #ef4444;
-          box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3);
-        }
-
-        .pasture-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-          margin-bottom: 8px;
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .pasture-card-premium .card-header-info .title-row {
-          display: flex;
-          justify-content: flex-start;
-          align-items: center;
-          margin-bottom: 2px;
-          gap: 8px;
-          min-width: 0;
-        }
-
-        .pasture-card-premium .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
-          flex: 0 1 auto;
-        }
-
-        .pasture-card-premium .status-pill.mini {
-          font-size: 9px;
-          padding: 3px 8px;
-          border-radius: 6px;
-          flex-shrink: 0;
-          white-space: nowrap;
-        }
-
-        .card-type-meta {
-          font-size: 10px;
-          font-weight: 800;
-          color: #94a3b8;
-        }
-
-        .card-occupation-section {
-          margin: 4px 0;
-        }
-
-        .occ-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-          font-weight: 800;
-          margin-bottom: 4px;
-          color: #64748b;
-        }
-
-        .occ-header .critical { color: #ef4444; }
-
-        .occ-bar-container {
-          height: 6px;
-          background: hsl(var(--bg-main));
-          border-radius: 3px;
-          overflow: hidden;
-          margin-bottom: 4px;
-        }
-
-        .occ-bar-fill {
-          height: 100%;
-          background: #3b82f6;
-          border-radius: 3px;
-          transition: 0.5s;
-        }
-
-        .occ-bar-fill.warning { background: #f59e0b; }
-        .occ-bar-fill.critical { background: #ef4444; }
-
-        .occ-footer {
-          font-size: 10px;
-          font-weight: 600;
-          color: #94a3b8;
-        }
-
-        .card-footer-meta {
-          display: flex;
-          gap: 12px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #64748b;
-        }
-
-        .card-farm-meta {
-          color: #10b981;
-          font-weight: 800;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: #64748b;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.delete:hover { background: #ef4444; border-color: #ef4444; }
-
-        .add-pasture-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-pasture-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-pasture-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .pasture-card-premium,
-        [data-theme='dark'] .add-pasture-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .card-left-section {
-          background: hsl(var(--bg-card) / 0.3) !important;
-          border-color: hsl(var(--border)) !important;
-        }
-
-        [data-theme='dark'] .card-avatar,
-        [data-theme='dark'] .action-icon-btn {
-          background: hsl(var(--bg-card)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn:hover {
-          background: hsl(var(--brand)) !important;
-          color: white !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn.delete:hover {
-          background: #ef4444 !important;
-        }
-      `}</style>
     </div>
   );
 };

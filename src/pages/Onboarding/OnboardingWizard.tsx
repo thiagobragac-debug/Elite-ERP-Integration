@@ -191,6 +191,7 @@ export const OnboardingWizard = () => {
           padding-left: 16px;
         }
         .onboarding-input::placeholder { color: rgba(255,255,255,0.22); }
+        .onboarding-input:hover { background: rgba(255,255,255,0.05); }
         .onboarding-input:focus {
           background: rgba(255,255,255,0.07);
           border-color: rgba(0,184,101,0.45);

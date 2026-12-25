@@ -237,16 +237,8 @@
 }
 
 .sidebar-fazenda {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 16px 12px;
-  border-bottom: 1px solid hsl(var(--border) / 0.1);
-}
-
-/* faixa estreita: só cabe o ponto da fazenda */
-.sidebar.collapsed .preparar-campo {
-  display: none;
+  padding: 16px;
+  border-top: 1px solid hsl(var(--border) / 0.1);
 }
 
 .sidebar-ajuda {
@@ -341,7 +333,8 @@
 
 .farm-dropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  /* o seletor fica no rodapé do menu: a lista abre para cima */
+  bottom: calc(100% + 6px);
   left: 0;
   right: 0;
   background: #1e293b;

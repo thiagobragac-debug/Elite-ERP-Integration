@@ -6,6 +6,6 @@
 export { AuditTimeline } from './AuditTimeline';
 export { AuditTimelineItem } from './AuditTimelineItem';
 export { AuditFilterModal } from './AuditFilterModal';
-export { useAuditLogs } from './useAuditLogs';
+export { buscarAuditoriaCompleta, useAuditLogs } from './useAuditLogs';
 export * from './types';
 export * from './constants';

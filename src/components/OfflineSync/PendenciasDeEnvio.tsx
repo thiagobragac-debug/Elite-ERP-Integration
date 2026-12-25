@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, CloudOff, RefreshCw, Trash2, X } from 'lucide-react';
 import { concordar } from '../../lib/concordar';
-import { conferirSinal, useSemSinal } from '../../lib/conexao';
+import { conferirSinal, useSemSinal, useServidorLento } from '../../lib/conexao';
 import { useOfflineJobs } from '../../contexts/OfflineJobsContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { textoDaSituacao } from './textoDaSituacao';
@@ -100,6 +100,7 @@ export const PendenciasDeEnvio: React.FC = () => {
   const { confirm } = useConfirm();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const servidorLento = useServidorLento();
 
   useEffect(() => {
     if (!aberta) {
@@ -131,7 +132,8 @@ export const PendenciasDeEnvio: React.FC = () => {
   };
 
   // o Modo Campo já mostra a situação no topo da tela
-  const temFaixa = (semSinal || itens.length > 0) && !pathname.startsWith('/bovinocultura/campo');
+  const temFaixa =
+    (semSinal || servidorLento || itens.length > 0) && !pathname.startsWith('/rebanho/campo');
   if (!temFaixa && !aberta) {
     return null;
   }
@@ -206,7 +208,9 @@ export const PendenciasDeEnvio: React.FC = () => {
             aria-expanded={aberta}
           >
             {recusados > 0 ? <AlertTriangle size={16} /> : <CloudOff size={16} />}
-            <span role="status">{textoDaSituacao(semSinal, aguardando, recusados)}</span>
+            <span role="status">
+              {textoDaSituacao(semSinal, aguardando, recusados, servidorLento)}
+            </span>
           </button>
           {aguardando > 0 && (
             <button

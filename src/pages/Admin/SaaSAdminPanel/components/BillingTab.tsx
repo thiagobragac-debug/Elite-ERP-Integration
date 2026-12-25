@@ -343,79 +343,37 @@ export const BillingTab: React.FC<BillingTabProps> = ({
       style={{ width: '100%' }}
     >
       {/* Advanced Metrics & Strategic Actions - Diamond Parity 5.0 */}
-      <div
-        className="health-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-          gap: '20px',
-          marginBottom: '48px',
-          marginTop: '10px',
-        }}
-      >
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Métricas de Faturamento"
           value={`R$ ${totalFaturamento.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-          change="+4.2%"
-          trend="up"
           icon={DollarSign}
           color="#10b981"
           periodLabel="Mensal"
-          sparkline={[
-            { value: 30, label: '1' },
-            { value: 50, label: '2' },
-            { value: 45, label: '3' },
-            { value: 80, label: '4' },
-          ]}
         />
 
         <TauzeStatCard
           label="Inadimplência (30d)"
           value={`R$ ${totalInadimplencia.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-          change="-12%"
-          trend="down"
           icon={AlertCircle}
           color="#ef4444"
           periodLabel="Mensal"
-          sparkline={[
-            { value: 60, label: '1' },
-            { value: 40, label: '2' },
-            { value: 55, label: '3' },
-            { value: 30, label: '4' },
-          ]}
         />
 
         <TauzeStatCard
           label="Previsão de Receita"
           value={`R$ ${totalPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-          change="+11.5%"
-          trend="up"
           icon={Activity}
           color="#f59e0b"
           periodLabel="Próx. 30d"
-          sparkline={[
-            { value: 40, label: '1' },
-            { value: 60, label: '2' },
-            { value: 75, label: '3' },
-            { value: 90, label: '4' },
-          ]}
         />
 
         <TauzeStatCard
           label="Taxa de Churn"
           value={`${decimal(churnRate, 1)}%`}
-          change="-0.4%"
-          trend="down"
           icon={Shield}
           color="#6366f1"
           periodLabel="Mensal"
-          progress={15}
-          sparkline={[
-            { value: 70, label: '1' },
-            { value: 50, label: '2' },
-            { value: 45, label: '3' },
-            { value: 30, label: '4' },
-          ]}
         />
       </div>
 

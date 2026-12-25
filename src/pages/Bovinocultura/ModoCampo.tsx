@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Wifi, WifiOff, Search, ArrowLeft, Syringe, CheckSquare, Square } from 'lucide-react';
 import { usePendenciasDeEnvio } from '../../components/OfflineSync/pendenciasContexto';
+import { SituacaoDoPreparo } from '../../components/OfflineSync/SituacaoDoPreparo';
 import { textoDaSituacao } from '../../components/OfflineSync/textoDaSituacao';
 import { CampoTratar } from './components/CampoTratar';
 import { CampoNasceu } from './components/CampoNasceu';
@@ -159,7 +160,8 @@ const Tarefas: React.FC = () => {
           (await applyFarmFilter(
             supabase
               .from('lotes')
-              .select('id, nome')
+              // as mesmas colunas do preparo do campo: a cópia é uma só, e "Mover de pasto" usa o pasto
+              .select('id, nome, status, pasto_id, fazenda_id')
               .eq('tenant_id', activeTenantId)
               .eq('status', 'ATIVO')
           )) as any
@@ -168,7 +170,7 @@ const Tarefas: React.FC = () => {
       if (!resAnimais.data) {
         setAnimais([]);
         setAviso(
-          'Sem sinal e a lista de animais ainda não foi guardada neste aparelho. Com sinal, toque em "Preparar para o campo" no menu.'
+          'Sem sinal e a lista de animais ainda não foi guardada neste aparelho. Abra o sistema num lugar com sinal: ela é guardada sozinha.'
         );
         return;
       }
@@ -188,8 +190,8 @@ const Tarefas: React.FC = () => {
     }
   }, [escolhe, carregarLista, semSinal]);
 
-  const filtrados = useMemo(() => {
-    const t = busca.trim().toLowerCase();
+  /** Quem pode ser escolhido nesta tarefa: vale para a lista e para o bastão. */
+  const permitidos = useMemo(() => {
     const ehPrenha = (a: AnimalVivo) => /prenh/i.test(String(a.situacao_reprodutiva ?? ''));
     const baixados = comBaixaGuardada(jobs);
     const hoje = hojeBrasilia();
@@ -204,16 +206,21 @@ const Tarefas: React.FC = () => {
       // quem está prenha aparece primeiro
       doLote.sort((x, y) => Number(ehPrenha(y)) - Number(ehPrenha(x)));
     }
+    return doLote;
+  }, [animais, loteId, tarefa, jobs]);
+
+  const filtrados = useMemo(() => {
+    const t = busca.trim().toLowerCase();
     if (!t) {
-      return doLote.slice(0, MAX_NA_LISTA);
+      return permitidos.slice(0, MAX_NA_LISTA);
     }
-    return doLote
+    return permitidos
       .map((a) => ({ a, peso: pesoDaBusca(a, t) }))
       .filter((x) => x.peso > 0)
       .sort((x, y) => y.peso - x.peso)
       .map((x) => x.a)
       .slice(0, MAX_NA_LISTA);
-  }, [animais, busca, loteId, tarefa, jobs]);
+  }, [permitidos, busca]);
 
   if (!activeTenantId) {
     return (
@@ -248,8 +255,19 @@ const Tarefas: React.FC = () => {
   /** Bastão termina com Enter: chip ou brinco exato já escolhe o animal. */
   const lerBastao = () => {
     const t = busca.trim().toLowerCase();
-    const exatos = t ? animais.filter((a) => pesoDaBusca(a, t) === 3) : [];
+    const exatos = t ? permitidos.filter((a) => pesoDaBusca(a, t) === 3) : [];
     if (exatos.length !== 1) {
+      const fora = t ? animais.find((a) => pesoDaBusca(a, t) === 3) : undefined;
+      if (exatos.length === 0 && fora) {
+        toast.error(
+          loteId && fora.lote_id !== loteId
+            ? `O animal ${fora.brinco ?? busca} é de outro lote. Escolha "Todos os lotes" para usar.`
+            : comBaixaGuardada(jobs).has(fora.id)
+              ? `O animal ${fora.brinco ?? busca} já teve a baixa registrada neste aparelho.`
+              : `O animal ${fora.brinco ?? busca} não pode ser a mãe: é macho ou novo demais.`
+        );
+        setBusca('');
+      }
       return;
     }
     if (!escolhidos.some((x) => x.id === exatos[0].id)) {
@@ -276,8 +294,8 @@ const Tarefas: React.FC = () => {
       </div>
 
       <DicaDePrimeiraVisita tela="campo">
-        Antes de sair da sede, abra o menu e toque em “Preparar para o campo”: a lista de animais
-        fica guardada no aparelho e tudo funciona sem sinal.
+        Com sinal, o sistema guarda sozinho os dados da fazenda neste aparelho. Antes de sair da
+        sede, confira aqui se aparece “Pronto para usar sem sinal”.
       </DicaDePrimeiraVisita>
 
       <div className="campo-situacao">
@@ -292,6 +310,8 @@ const Tarefas: React.FC = () => {
           </button>
         )}
       </div>
+
+      {tarefa === null && <SituacaoDoPreparo />}
 
       {tarefa === null ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
@@ -455,7 +475,7 @@ const Tarefas: React.FC = () => {
               {tarefa === 'nasceu' && (
                 <button
                   type="button"
-                  onClick={() => navigate('/bovinocultura/animal?novo=nascimento')}
+                  onClick={() => navigate('/rebanho/animal?novo=nascimento')}
                   style={{
                     background: 'none',
                     border: 'none',

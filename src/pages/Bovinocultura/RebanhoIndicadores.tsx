@@ -1,12 +1,18 @@
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileText } from 'lucide-react';
+import { Beef, FileText, PieChart, Skull, TrendingUp } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
+import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { BotaoExportar, type FormatoExportacao } from '../../components/DataTable/BotaoExportar';
+import { TabelaResumo } from '../../components/DataTable/TabelaResumo';
 
 interface LinhaEstoque {
   sexo: string;
@@ -141,7 +147,7 @@ export const RebanhoIndicadores: React.FC = () => {
           'Mortalidade por categoria',
           `${rotuloSexo(c.sexo)} · ${rotuloEra(c.era)}`,
           pct(c.taxa_pct),
-          `${c.mortes} mortes sobre ${c.base}`
+          `${c.mortes} mortes em ${c.base}`
         )
       ),
       ...data.mortalidade.por_causa.map((c) =>
@@ -151,7 +157,7 @@ export const RebanhoIndicadores: React.FC = () => {
         'Desfrute',
         'Taxa no período',
         pct(data.desfrute.taxa_pct),
-        `${data.desfrute.vendas} vendas + ${data.desfrute.abates} abates sobre rebanho médio de ${num(data.desfrute.rebanho_medio, 1)}`
+        `${quantos(data.desfrute.vendas, 'venda', 'vendas')} e ${quantos(data.desfrute.abates, 'abate', 'abates')} em rebanho médio de ${num(data.desfrute.rebanho_medio, 1)}`
       ),
       i('Lotação', 'UA média', num(data.lotacao.ua_media, 2), 'UA = 450 kg de peso vivo'),
       i(
@@ -182,80 +188,32 @@ export const RebanhoIndicadores: React.FC = () => {
 
   const nome = `indicadores_rebanho_${ini}_${fim}`;
   const semDados = linhasExport.length === 0;
-
-  const cartao = (titulo: string, valor: string, apoio: string) => (
-    <div
-      key={titulo}
-      className="glass-card"
-      style={{ padding: '16px', minWidth: '220px', flex: '1 1 220px' }}
-    >
-      <div style={{ fontSize: '12px', opacity: 0.7, fontWeight: 600 }}>{titulo}</div>
-      <div style={{ fontSize: '26px', fontWeight: 800, margin: '4px 0' }}>{valor}</div>
-      <div style={{ fontSize: '12px', opacity: 0.7 }}>{apoio}</div>
-    </div>
-  );
+  const exportar = (formato: FormatoExportacao) => {
+    if (formato === 'csv') {
+      exportToCSV(linhasExport, nome);
+    } else if (formato === 'excel') {
+      void exportToExcel(linhasExport, nome);
+    } else {
+      void exportToPDF(linhasExport, nome, 'Indicadores do rebanho');
+    }
+  };
 
   return (
-    <div className="animate-slide-up" style={{ padding: '24px' }}>
-      <header className="page-header" style={{ marginBottom: '16px' }}>
+    <div className="animate-slide-up">
+      <header className="page-header">
+        <Breadcrumb
+          paths={[
+            { label: 'Rebanho', href: '/rebanho/dashboard' },
+            { label: 'Indicadores do rebanho' },
+          ]}
+        />
         <h1 className="page-title">Indicadores do rebanho</h1>
         <p className="page-subtitle">
           Estoque por idade e sexo, mortalidade, desfrute, lotação e arrobas produzidas por hectare.
         </p>
-      </header>
-
-      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <div className="tauze-field-group">
-          <label className="tauze-label" htmlFor="ind-ini">
-            De
-          </label>
-          <input
-            id="ind-ini"
-            type="date"
-            className="tauze-input"
-            value={ini}
-            max={fim || undefined}
-            onChange={(e) => setIni(e.target.value)}
-          />
-        </div>
-        <div className="tauze-field-group">
-          <label className="tauze-label" htmlFor="ind-fim">
-            Até
-          </label>
-          <input
-            id="ind-fim"
-            type="date"
-            className="tauze-input"
-            value={fim}
-            min={ini || undefined}
-            max={getTodayStr()}
-            onChange={(e) => setFim(e.target.value)}
-          />
-        </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="page-actions">
           <button
             className="glass-btn secondary"
-            disabled={semDados}
-            onClick={() => exportToCSV(linhasExport, nome)}
-          >
-            <Download size={16} /> CSV
-          </button>
-          <button
-            className="glass-btn secondary"
-            disabled={semDados}
-            onClick={() => void exportToExcel(linhasExport, nome)}
-          >
-            <Download size={16} /> Excel
-          </button>
-          <button
-            className="glass-btn secondary"
-            disabled={semDados}
-            onClick={() => void exportToPDF(linhasExport, nome, 'Indicadores do rebanho')}
-          >
-            <Download size={16} /> PDF
-          </button>
-          <button
-            className="glass-btn"
             disabled={linhasDeclaracao.length === 0}
             onClick={() =>
               void exportToPDF(
@@ -271,147 +229,169 @@ export const RebanhoIndicadores: React.FC = () => {
             <FileText size={16} /> Declaração de rebanho
           </button>
         </div>
+      </header>
+
+      {!data && (
+        <CartoesSemDados
+          rotulos={['Mortalidade', 'Desfrute', 'Lotação média', 'Arrobas produzidas']}
+          carregando={isLoading}
+          falhou={!!error}
+        />
+      )}
+
+      {data && (
+        <>
+          <div className="next-gen-kpi-grid">
+            <TauzeStatCard
+              label="Mortalidade"
+              value={pct(data.mortalidade.taxa_pct)}
+              subtitle={`${data.mortalidade.mortes} mortes em ${quantos(data.mortalidade.base, 'cabeça', 'cabeças')}`}
+              icon={Skull}
+              color="#ef4444"
+              periodLabel="No período"
+            />
+            <TauzeStatCard
+              label="Desfrute"
+              value={pct(data.desfrute.taxa_pct)}
+              subtitle={`${quantos(data.desfrute.vendas, 'venda', 'vendas')} e ${quantos(data.desfrute.abates, 'abate', 'abates')} em rebanho médio de ${num(data.desfrute.rebanho_medio, 1)}`}
+              icon={Beef}
+              color="#3b82f6"
+              periodLabel="No período"
+            />
+            <TauzeStatCard
+              label="Lotação média"
+              value={
+                data.lotacao.ua_por_ha === null
+                  ? SEM_DADOS
+                  : `${num(data.lotacao.ua_por_ha, 2)} UA/ha`
+              }
+              subtitle={`${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto${Number(data.lotacao.ua_confinada_media) > 0 ? ` (fora ${num(data.lotacao.ua_confinada_media!, 1)} UA confinadas)` : ''}`}
+              trend="neutral"
+              icon={PieChart}
+              color="#f59e0b"
+              periodLabel="No período"
+            />
+            <TauzeStatCard
+              label="Arrobas produzidas"
+              value={`${num(data.arrobas.total, 1)} @`}
+              subtitle={`Rendimento de carcaça de ${data.rendimento_carcaca_pct}%`}
+              icon={TrendingUp}
+              color="#10b981"
+              periodLabel="No período"
+            />
+          </div>
+        </>
+      )}
+
+      <div className="tauze-controls-row">
+        <div className="barra-campo">
+          <label htmlFor="ind-ini">De</label>
+          <input
+            id="ind-ini"
+            type="date"
+            className="tauze-input"
+            value={ini}
+            max={fim || undefined}
+            onChange={(e) => setIni(e.target.value)}
+          />
+        </div>
+        <div className="barra-campo">
+          <label htmlFor="ind-fim">Até</label>
+          <input
+            id="ind-fim"
+            type="date"
+            className="tauze-input"
+            value={fim}
+            min={ini || undefined}
+            max={getTodayStr()}
+            onChange={(e) => setFim(e.target.value)}
+          />
+        </div>
+        <div className="barra-folga" />
+        <BotaoExportar aoExportar={exportar} desabilitado={semDados} />
       </div>
 
       {!periodoOk && (
-        <div role="alert" style={{ color: '#ef4444', fontSize: '13px' }}>
+        <p role="alert" className="aviso-da-tela erro">
           A data inicial não pode ser maior que a final.
-        </div>
+        </p>
       )}
       {error && (
-        <div role="alert" style={{ color: '#ef4444', fontSize: '13px' }}>
+        <p role="alert" className="aviso-da-tela erro">
           {(error as Error).message || 'Não foi possível calcular os indicadores.'}
-        </div>
+        </p>
       )}
-      {isLoading && <div>Calculando…</div>}
 
       {data && (
         <>
           {data.sem_data_saida > 0 && (
-            <div
-              role="alert"
-              style={{ color: '#b45309', fontSize: '13px', marginBottom: '12px', fontWeight: 600 }}
-            >
+            <p role="alert" className="aviso-da-tela">
               {concordar(
                 `${data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: os números do período podem ficar incompletos até isso ser corrigido.`
               )}
-            </div>
+            </p>
           )}
+          <NumerosDeApoio
+            titulo="Outros números do período"
+            itens={[
+              {
+                rotulo: 'Arrobas por hectare por ano',
+                valor:
+                  data.arrobas.por_ha_ano === null
+                    ? SEM_DADOS
+                    : `${num(data.arrobas.por_ha_ano, 2)} @/ha/ano`,
+                detalhe:
+                  data.arrobas.por_ha === null
+                    ? 'Cadastre a área dos pastos'
+                    : `${num(data.arrobas.por_ha, 2)} @/ha no período de ${data.dias} dias`,
+              },
+              {
+                rotulo: 'Arrobas perdidas',
+                valor: `${num(Number(data.arrobas.perdidas_morte ?? 0) + Number(data.arrobas.perdidas_outras ?? 0), 1)} @`,
+                detalhe: `${num(Number(data.arrobas.perdidas_morte ?? 0), 1)} @ por morte · ${num(Number(data.arrobas.perdidas_outras ?? 0), 1)} @ por roubo e doação (não entram na produção)`,
+              },
+              {
+                rotulo: 'Idade e peso de venda e abate',
+                valor:
+                  data.saidas_comerciais.cabecas === 0
+                    ? SEM_DADOS
+                    : `${num(data.saidas_comerciais.idade_media_meses, 1)} meses`,
+                detalhe:
+                  data.saidas_comerciais.cabecas === 0
+                    ? 'Nenhuma venda ou abate no período'
+                    : `Peso médio ${num(data.saidas_comerciais.peso_medio_kg, 1)} kg · ${quantos(data.saidas_comerciais.cabecas, 'cabeça', 'cabeças')}`,
+              },
+            ]}
+          />
 
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '20px' }}>
-            {cartao(
-              'Mortalidade',
-              pct(data.mortalidade.taxa_pct),
-              `${data.mortalidade.mortes} mortes sobre ${quantos(data.mortalidade.base, 'cabeça', 'cabeças')}`
-            )}
-            {cartao(
-              'Desfrute',
-              pct(data.desfrute.taxa_pct),
-              `${data.desfrute.vendas} vendas + ${data.desfrute.abates} abates sobre rebanho médio de ${num(data.desfrute.rebanho_medio, 1)}`
-            )}
-            {cartao(
-              'Lotação média',
-              data.lotacao.ua_por_ha === null
-                ? SEM_DADOS
-                : `${num(data.lotacao.ua_por_ha, 2)} UA/ha`,
-              `${num(data.lotacao.ua_media, 1)} UA em ${num(data.lotacao.area_ha, 1)} ha de pasto${
-                Number(data.lotacao.ua_confinada_media) > 0
-                  ? ` · ${num(data.lotacao.ua_confinada_media!, 1)} UA em confinamento ficam de fora`
-                  : ''
-              }`
-            )}
-            {cartao(
-              'Arrobas produzidas',
-              `${num(data.arrobas.total, 1)} @`,
-              `Rendimento de carcaça ${data.rendimento_carcaca_pct}% · arroba de 15 kg`
-            )}
-            {cartao(
-              'Arrobas perdidas',
-              `${num(Number(data.arrobas.perdidas_morte ?? 0) + Number(data.arrobas.perdidas_outras ?? 0), 1)} @`,
-              `${num(Number(data.arrobas.perdidas_morte ?? 0), 1)} @ por morte · ${num(Number(data.arrobas.perdidas_outras ?? 0), 1)} @ por roubo e doação (não entram na produção)`
-            )}
-            {cartao(
-              'Arrobas por hectare por ano',
-              data.arrobas.por_ha_ano === null
-                ? SEM_DADOS
-                : `${num(data.arrobas.por_ha_ano, 2)} @/ha/ano`,
-              data.arrobas.por_ha === null
-                ? 'Cadastre a área dos pastos'
-                : `${num(data.arrobas.por_ha, 2)} @/ha no período de ${data.dias} dias`
-            )}
-            {cartao(
-              'Idade e peso de venda e abate',
-              data.saidas_comerciais.cabecas === 0
-                ? SEM_DADOS
-                : `${num(data.saidas_comerciais.idade_media_meses, 1)} meses`,
-              data.saidas_comerciais.cabecas === 0
-                ? 'Nenhuma venda ou abate no período'
-                : `Peso médio ${num(data.saidas_comerciais.peso_medio_kg, 1)} kg · ${quantos(data.saidas_comerciais.cabecas, 'cabeça', 'cabeças')}`
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <section style={{ flex: '1 1 320px' }}>
-              <h2 style={{ fontSize: '15px', fontWeight: 700, marginBottom: '8px' }}>
-                Estoque em {dataBR(fim)}
-              </h2>
-              {data.estoque.linhas.length === 0 ? (
-                <p style={{ fontSize: '13px', opacity: 0.7 }}>
-                  Nenhum animal no rebanho nesta data.
-                </p>
-              ) : (
-                <table className="data-table" style={{ width: '100%', fontSize: '13px' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ textAlign: 'left' }}>Sexo</th>
-                      <th style={{ textAlign: 'left' }}>Idade</th>
-                      <th style={{ textAlign: 'right' }}>Cabeças</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.estoque.linhas.map((l) => (
-                      <tr key={`${l.sexo}-${l.era}`}>
-                        <td>{rotuloSexo(l.sexo)}</td>
-                        <td>{rotuloEra(l.era)}</td>
-                        <td style={{ textAlign: 'right' }}>{l.cabecas}</td>
-                      </tr>
-                    ))}
-                    <tr style={{ fontWeight: 800 }}>
-                      <td colSpan={2}>Total</td>
-                      <td style={{ textAlign: 'right' }}>{data.estoque.total}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            <section style={{ flex: '1 1 320px' }}>
-              <h2 style={{ fontSize: '15px', fontWeight: 700, marginBottom: '8px' }}>
-                Mortes por causa
-              </h2>
-              {data.mortalidade.por_causa.length === 0 ? (
-                <p style={{ fontSize: '13px', opacity: 0.7 }}>
-                  Nenhuma morte registrada no período.
-                </p>
-              ) : (
-                <table className="data-table" style={{ width: '100%', fontSize: '13px' }}>
-                  <thead>
-                    <tr>
-                      <th style={{ textAlign: 'left' }}>Causa</th>
-                      <th style={{ textAlign: 'right' }}>Cabeças</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.mortalidade.por_causa.map((c) => (
-                      <tr key={c.causa}>
-                        <td>{c.causa}</td>
-                        <td style={{ textAlign: 'right' }}>{c.cabecas}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
+          <div className="quadros-lado-a-lado">
+            <TabelaResumo
+              titulo={`Estoque em ${dataBR(fim)}`}
+              linhas={data.estoque.linhas}
+              chave={(l) => `${l.sexo}-${l.era}`}
+              vazio="Nenhum animal no rebanho nesta data."
+              comTotal
+              colunas={[
+                { titulo: 'Sexo', valor: (l) => rotuloSexo(l.sexo), total: 'Total' },
+                { titulo: 'Idade', valor: (l) => rotuloEra(l.era) },
+                {
+                  titulo: 'Cabeças',
+                  numero: true,
+                  valor: (l) => l.cabecas,
+                  total: data.estoque.total,
+                },
+              ]}
+            />
+            <TabelaResumo
+              titulo="Mortes por causa"
+              linhas={data.mortalidade.por_causa}
+              chave={(c) => c.causa}
+              vazio="Nenhuma morte registrada no período."
+              colunas={[
+                { titulo: 'Causa', valor: (c) => c.causa },
+                { titulo: 'Cabeças', numero: true, valor: (c) => c.cabecas },
+              ]}
+            />
           </div>
         </>
       )}

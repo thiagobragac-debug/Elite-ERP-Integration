@@ -1146,7 +1146,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
               >
                 Para levar animais a outra fazenda, faça um romaneio do tipo Transferência: ele
                 registra a GTA e o transporte.{' '}
-                <a href="/bovinocultura/romaneios" style={{ fontWeight: 700 }}>
+                <a href="/rebanho/romaneios" style={{ fontWeight: 700 }}>
                   Abrir Romaneios
                 </a>
               </p>

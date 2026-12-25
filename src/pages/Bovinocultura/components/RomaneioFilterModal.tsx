@@ -131,7 +131,7 @@ export const RomaneioFilterModal: React.FC<RomaneioFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Valor Estimado (R$) <DollarSign size={14} />
+              Valor (R$): acertado ou, sem acerto, estimado <DollarSign size={14} />
             </label>
             <div
               className="date-range-inputs"

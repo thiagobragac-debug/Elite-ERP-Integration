@@ -143,6 +143,10 @@ export function classifyError(err: unknown, status?: number): ErrorClass {
   if (status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500)) {
     return 'network';
   }
+  // Cancelado pelo tempo do servidor: nada foi gravado, reenviar resolve. Descartar perderia o lançamento.
+  if (code === '57014') {
+    return 'network';
+  }
   // Erro de rede do fetch não traz código do Postgres/PostgREST.
   if (!code && REDE.test(msg)) {
     return 'network';

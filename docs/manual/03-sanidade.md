@@ -6,13 +6,13 @@ A Sanidade guarda tudo o que foi aplicado ou agendado no rebanho: vacina, vermí
 
 Telas:
 
-- **Bovinocultura > Sanidade** (`/bovinocultura/sanidade`): lista de manejos, painel de resumo e todos os botões do módulo.
+- **Rebanho > Sanidade** (`/rebanho/sanidade`): lista de manejos, painel de resumo e todos os botões do módulo.
 - **"Calendário"** (janela na tela Sanidade): itens que a fazenda precisa cumprir, pendências e cobertura.
 - **"Casos clínicos"** (janela): doenças abertas e encerradas, morbidade e mortalidade por lote.
 - **"Reservas e receitas"** (janela): produto separado para um uso futuro e receitas veterinárias.
 - **"Protocolos"** (janela "Central de Protocolos"): modelos com várias etapas, para aplicar em um animal ou lote.
 - **"Sessão de curral"** (janela): leitura de brincos em sequência, com vacina e peso no mesmo passo.
-- **Campo > "Manejo (vacina e remédio)"** (`/bovinocultura/campo`): lançamento simples no celular, inclusive sem sinal.
+- **Campo > "Manejo (vacina e remédio)"** (`/rebanho/campo`): lançamento simples no celular, inclusive sem sinal.
 - **"Manejo Rápido"** (na tela Animais e no dossiê do animal), aba "Sanitário": lançamento de um animal.
 
 Quem tem acesso:
@@ -25,15 +25,15 @@ Quem tem acesso:
 | Veterinário         | sim | sim             | não     | não             |
 | Administrador geral | sim | sim             | sim     | sim             |
 
-"Aprovar exceção" é o que permite reduzir uma carência ou excluir um manejo com carência em curso. Nenhum perfil padrão tem essa permissão em Bovinocultura; o administrador pode criar um perfil que tenha.
+"Aprovar exceção" é o que permite reduzir uma carência ou excluir um manejo com carência em curso. Nenhum perfil padrão tem essa permissão em Rebanho; o administrador pode criar um perfil que tenha.
 
-Plano: a tela aparece quando o plano inclui a parte de Sanidade da Bovinocultura.
+Plano: a tela aparece quando o plano inclui a parte de Sanidade do Rebanho.
 
-Com "todas as fazendas" escolhido no topo, a tela só consulta. Os botões de lançar ficam apagados, com a dica "Selecione uma fazenda para lançar".
+Com "todas as fazendas" escolhido no menu, a tela só consulta. Os botões de lançar ficam apagados, com a dica "Selecione uma fazenda para lançar".
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo.
+1. **Fazenda** escolhida no menu.
 2. **Animais** cadastrados, com lote e peso atual. Sem peso, a dose por 100 kg ou por 50 kg não pode ser calculada.
 3. **Produtos** no estoque com a finalidade de sanidade. No cadastro do produto informe:
    - carência de abate e de leite;
@@ -112,13 +112,13 @@ O formulário guarda um rascunho. Se fechar sem querer, abra de novo e os dados 
 
 1. Em "Novo registro", deixe o "Status" em Pendente e informe a data prevista. O estoque não muda.
 2. No dia, abra o manejo por "Editar" na lista.
-3. Troque o "Status" para Realizado, confira a dose, o depósito e a data, e toque em "Salvar Alterações".
+3. Troque o "Status" para Realizado, confira a dose, o depósito e a data, e toque em "Salvar Alterações". Em vacina, você pode informar os dias do reforço: ele é agendado junto.
 
 Ao confirmar, o sistema aplica só nos animais escolhidos que continuam no rebanho, baixa o estoque e abre a carência. Pendente com data passada aparece como "Atrasado".
 
 Manejo criado por protocolo reprodutivo não é confirmado aqui. Na lista aparece "Abrir protocolo (a baixa é feita pela etapa do protocolo)".
 
-Confira o depósito antes de confirmar. Se ele ficar em branco, o sistema usa o depósito mais antigo da fazenda, não o de maior saldo.
+Se o depósito ficar em branco, o sistema usa um da fazenda que tenha saldo do produto.
 
 ### Corrigir um manejo já realizado
 
@@ -145,7 +145,7 @@ Recusas:
 Onde: **Sanidade > "Sessão de curral"**.
 
 1. Confira "Data da sessão" e "Responsável".
-2. Preencha o manejo (título), o produto e a dose por animal. Use "Outro manejo na sessão" se for aplicar mais de um produto.
+2. Preencha o manejo (título), o tipo, o produto e a dose por animal. Use "Outro manejo na sessão" se for aplicar mais de um produto.
 3. Leia ou digite o brinco e aperte Enter. Vale o visual ou o eletrônico.
 4. Se quiser, digite o peso em "Peso agora (kg), opcional".
 5. Repita para cada animal. Para tirar um, use o botão de desfazer ao lado do brinco.
@@ -334,8 +334,6 @@ Os cenários dos 14 lotes foram rodados em 24/12/2026. Os cenários mais antigos
 
 ## Limites e pendências
 
-- **Reforço em edição:** o campo "Reforço Agendado (Dias)" aparece ao editar, mas o reforço só é criado em manejo novo e já realizado. Ao confirmar um pendente, agende o reforço à mão.
-- **Depósito na confirmação:** sem depósito informado, a confirmação usa o depósito mais antigo da fazenda.
 - **Reservas com "todas as fazendas":** a lista de depósitos só aparece com uma fazenda escolhida.
 - Reduzir carência ou excluir manejo em carência depende de um perfil com permissão de aprovação.
 - O sistema não define o calendário oficial do seu estado. Quem define é o veterinário.

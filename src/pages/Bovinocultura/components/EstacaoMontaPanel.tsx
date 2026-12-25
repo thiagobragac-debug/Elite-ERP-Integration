@@ -243,7 +243,7 @@ export const EstacaoMontaPanel: React.FC = () => {
         background: 'hsl(var(--bg-card))',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div className="tauze-controls-row">
         <CalendarRange size={18} style={{ color: 'hsl(var(--brand))' }} />
         <strong style={{ fontSize: 14 }}>Estação de monta</strong>
         {estacoes.length > 0 && (
@@ -261,7 +261,7 @@ export const EstacaoMontaPanel: React.FC = () => {
             ))}
           </select>
         )}
-        <div style={{ flex: 1 }} />
+        <div className="barra-folga" />
         {estacao && podeEscrever && (
           <button
             type="button"

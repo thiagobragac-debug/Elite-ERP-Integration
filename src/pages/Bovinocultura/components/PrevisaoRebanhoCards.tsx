@@ -125,7 +125,7 @@ export const PrevisaoRebanhoCards: React.FC = () => {
         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
           Alerta após {DIAS_SEM_PESAGEM.confinamento} dias no confinamento e{' '}
           {DIAS_SEM_PESAGEM.pasto} a pasto.{' '}
-          <button className="view-all-btn" onClick={() => navigate('/bovinocultura/pesagem')}>
+          <button className="view-all-btn" onClick={() => navigate('/rebanho/pesagem')}>
             Abrir pesagens
           </button>
         </div>

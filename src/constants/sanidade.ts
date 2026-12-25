@@ -50,6 +50,19 @@ export function normalizarTipoManejo(valor?: string | null): string {
   return SINONIMOS[v] ?? v;
 }
 
+/**
+ * Quando os dias de reforço criam mesmo um reforço na agenda (G19): vacina REALIZADA, em registro novo ou na
+ * confirmação de um agendado. Fora disso o campo não aparece: na edição de um manejo já feito ele não gravava nada.
+ */
+export const criaReforco = (
+  tipo: string | null | undefined,
+  status: string | null | undefined,
+  statusAnterior?: string | null
+): boolean =>
+  normalizarTipoManejo(tipo) === 'vacina' &&
+  status === 'REALIZADO' &&
+  (!statusAnterior || statusAnterior === 'PENDENTE');
+
 /** Valores do banco que um filtro de natureza deve casar (ex.: medicamento inclui tratamento e curativo). */
 export function valoresDoTipo(valor?: string | null): string[] {
   const canonico = normalizarTipoManejo(valor);

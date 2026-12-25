@@ -97,7 +97,7 @@ export const QuotationGroupModal: React.FC<Props> = ({
       size="xlarge"
     >
       <div style={{ overflowX: 'auto' }}>
-        <table className="tauze-table" style={{ width: '100%', fontSize: 12 }}>
+        <table className="tabela-quadro">
           <thead>
             <tr>
               <th style={{ textAlign: 'left' }}>Item</th>
@@ -131,7 +131,7 @@ export const QuotationGroupModal: React.FC<Props> = ({
                             color: p.vencedor ? '#059669' : undefined,
                           }}
                         >
-                          {brl(p.preco)} {p.vencedor ? '✔' : ''}
+                          {brl(p.preco)} {p.vencedor ? '(vencedor)' : ''}
                         </span>
                       ) : (
                         <label

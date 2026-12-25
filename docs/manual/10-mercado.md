@@ -28,10 +28,10 @@ Quem tem acesso:
 
 ## Antes de começar
 
-- Escolha a **fazenda** no alto da tela. O preço da praça é de cada fazenda.
+- Escolha a **fazenda** no menu. O preço da praça é de cada fazenda.
 - Informe a **praça e a base** da fazenda. Sem isso, o sistema usa o preço de São Paulo.
 - Mantenha **pesagens e custos** em dia para o ponto de equilíbrio fazer sentido.
-- Em Configurações > Bovinocultura, confira a despesa de venda, o custo fixo por cabeça/dia, o rendimento de carcaça e a taxa de desconto para venda a prazo.
+- Em Configurações > Rebanho, confira a despesa de venda, o custo fixo por cabeça/dia, o rendimento de carcaça e a taxa de desconto para venda a prazo.
 
 ### De onde vêm os preços
 
@@ -285,8 +285,8 @@ Os valores abaixo são inventados, só para mostrar a conta.
 
 ## Limites e pendências
 
-- **Encerramento da posição:** o botão para lançar no Financeiro só aparece enquanto a posição está aberta. O ajuste gerado no encerramento não tem botão na tela. Lance esse valor direto no Financeiro.
-- **Encerrar no mesmo dia de um ajuste:** o sistema troca o ajuste daquele dia pelo do encerramento. Se ele já estava no Financeiro em aberto, a conta é apagada. Se já foi paga, o encerramento é recusado.
+- **Hedge de contrato encerrado antes desta versão** não tem o ajuste do encerramento. Lance esse valor direto no Financeiro.
+- **Encerrar no mesmo dia de um ajuste:** o ajuste do dia passa a valer pelo preço do encerramento, e a conta em aberto no Financeiro é refeita com o novo valor. Se a conta já foi paga, só aceita o mesmo preço.
 - Depois de reativado, o alerta espera o próximo preço lançado ou coletado para conferir.
 - Com a coleta desligada, o alerta de relação de troca não é conferido quando você lança preço. Não achei outro ponto que faça isso.
 - O alerta de margem usa os parâmetros da empresa. Quebra, frete e custo digitados na tela não contam. O rendimento é o padrão de 52%.

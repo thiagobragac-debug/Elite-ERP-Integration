@@ -111,3 +111,14 @@ export function colunasDoObjeto(o: ObjetoContrato) {
     mecanismo_preco: o.mecanismo,
   };
 }
+
+export const SIMBOLO_DA_MOEDA = { BRL: 'R$', USD: 'US$' } as const;
+
+export const moedaDoContrato = (c: {
+  objeto?: ObjetoContrato | null;
+  moeda?: string | null;
+}): 'BRL' | 'USD' => ((c.objeto?.moeda ?? c.moeda) === 'USD' ? 'USD' : 'BRL');
+
+/** Valor na moeda do próprio contrato: contrato em dólar nunca aparece como real. */
+export const valorNaMoeda = (valor: number, moeda: 'BRL' | 'USD'): string =>
+  valor.toLocaleString('pt-BR', { style: 'currency', currency: moeda });

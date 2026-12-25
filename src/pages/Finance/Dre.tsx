@@ -2,12 +2,13 @@ import { concordar } from '../../lib/concordar';
 import { DreConciliacaoLotes } from './components/DreConciliacaoLotes';
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Download, Receipt, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, FileText, Percent, Receipt, TrendingUp, Wallet } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { avisoSemCustoOrigem } from '../../utils/valorImplantacao';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 import { SearchableSelect } from '../../components/Forms/SearchableSelect';
 import { emitenteAtual, exportToBrazilianCSV } from '../../utils/export';
 import { lerTudo } from '../../utils/supabasePaging';
@@ -198,94 +199,17 @@ export const Dre: React.FC = () => {
               : 'Quanto a fazenda ganhou no período. Gado e insumo comprados só viram custo quando são vendidos ou consumidos.'}
           </p>
         </div>
-        <div className="page-actions">
-          <button
-            type="button"
-            className="glass-btn secondary"
-            onClick={exportar}
-            disabled={!dre || vazio}
-          >
-            <Download size={18} /> Exportar
-          </button>
-        </div>
       </header>
 
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 12,
-          alignItems: 'flex-end',
-          marginBottom: 20,
-        }}
-      >
-        <div className="tauze-field-group" style={{ minWidth: 200 }}>
-          <label className="tauze-label">Período</label>
-          <SearchableSelect
-            value={periodo}
-            onChange={(v: string) => mudaPeriodo(v as PeriodoDre)}
-            options={PERIODOS}
-          />
-        </div>
-        {periodo === 'personalizado' && (
-          <>
-            <div className="tauze-field-group">
-              <label className="tauze-label">De</label>
-              <input
-                type="date"
-                className="tauze-input"
-                value={inicio}
-                onChange={(e) => setDatas({ ...datas, inicio: e.target.value })}
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Até</label>
-              <input
-                type="date"
-                className="tauze-input"
-                value={fim}
-                onChange={(e) => setDatas({ ...datas, fim: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-        <div className="tauze-field-group" style={{ minWidth: 220 }}>
-          <label className="tauze-label">Forma de apurar</label>
-          <SearchableSelect
-            value={regime}
-            onChange={(v: string) => setRegime(v as RegimeDre)}
-            options={[
-              { value: 'COMPETENCIA', label: 'Competência (quando aconteceu)' },
-              { value: 'CAIXA', label: 'Caixa (quando foi pago)' },
-            ]}
-          />
-        </div>
-        <div className="tauze-field-group" style={{ minWidth: 200 }}>
-          <label className="tauze-label">Centro de custo</label>
-          <SearchableSelect
-            value={centro}
-            onChange={(v: string) => setCentro(v)}
-            options={[{ value: '', label: 'Todos' }, ...opcoesCentro]}
-          />
-        </div>
-      </div>
-
-      {!periodoValido && (
-        <p style={{ fontSize: 13, color: '#e11d48' }}>
-          Escolha a data inicial e a final; a final não pode vir antes da inicial.
-        </p>
-      )}
-      {error && (
-        <p style={{ fontSize: 13, color: '#e11d48' }}>
-          Não foi possível montar o DRE: {traduzirErroFinanceiro(error)}
-        </p>
-      )}
-
-      {economicoFalhou && !caixa && (
-        <p role="alert" style={{ fontSize: 13, color: '#b45309' }}>
-          Atenção: este DRE está incompleto. Não foi possível calcular a depreciação das máquinas e
-          a variação do valor do rebanho. Atualize a página antes de usar o resultado.
-        </p>
+      {(!dre || error) && (
+        <CartoesSemDados
+          rotulos={
+            caixa
+              ? ['Entradas', 'Saídas', 'Variação do caixa', 'Sobra sobre as entradas']
+              : ['Receita líquida', 'Custos e despesas', 'Resultado', 'Margem']
+          }
+          falhou={!!error}
+        />
       )}
 
       {dre && !error && (
@@ -319,15 +243,114 @@ export const Dre: React.FC = () => {
               icon={Wallet}
               color={dre.resultado < 0 ? '#ef4444' : '#3b82f6'}
               progress={100}
+              change={caixa ? 'Entradas − saídas' : 'Receita − custos e despesas'}
+              periodLabel="No período"
+            />
+            <TauzeStatCard
+              label={caixa ? 'Sobra sobre as entradas' : 'Margem'}
+              value={dre.margemPct === null ? '---' : `${dre.margemPct.toLocaleString('pt-BR')}%`}
+              icon={Percent}
+              color={dre.resultado < 0 ? '#ef4444' : '#8b5cf6'}
+              progress={Math.min(100, Math.max(0, dre.margemPct ?? 0))}
+              isEmpty={dre.margemPct === null}
               change={
                 dre.margemPct === null
                   ? 'Sem receita no período'
-                  : `${dre.margemPct.toLocaleString('pt-BR')}% da receita`
+                  : caixa
+                    ? 'Variação ÷ entradas'
+                    : 'Resultado ÷ receita líquida'
               }
+              trend="neutral"
               periodLabel="No período"
             />
           </div>
+        </>
+      )}
 
+      <div className="tauze-controls-row">
+        <div className="barra-campo" style={{ minWidth: 290 }}>
+          <span>Período</span>
+          <SearchableSelect
+            value={periodo}
+            onChange={(v: string) => mudaPeriodo(v as PeriodoDre)}
+            options={PERIODOS}
+          />
+        </div>
+        {periodo === 'personalizado' && (
+          <>
+            <div className="barra-campo">
+              <span>De</span>
+              <input
+                aria-label="De"
+                type="date"
+                className="tauze-input"
+                value={inicio}
+                onChange={(e) => setDatas({ ...datas, inicio: e.target.value })}
+              />
+            </div>
+            <div className="barra-campo">
+              <span>Até</span>
+              <input
+                aria-label="Até"
+                type="date"
+                className="tauze-input"
+                value={fim}
+                onChange={(e) => setDatas({ ...datas, fim: e.target.value })}
+              />
+            </div>
+          </>
+        )}
+        <div className="barra-campo" style={{ minWidth: 310 }}>
+          <span>Forma de apurar</span>
+          <SearchableSelect
+            value={regime}
+            onChange={(v: string) => setRegime(v as RegimeDre)}
+            options={[
+              { value: 'COMPETENCIA', label: 'Competência (quando aconteceu)' },
+              { value: 'CAIXA', label: 'Caixa (quando foi pago)' },
+            ]}
+          />
+        </div>
+        <div className="barra-campo" style={{ minWidth: 290 }}>
+          <span>Centro de custo</span>
+          <SearchableSelect
+            value={centro}
+            onChange={(v: string) => setCentro(v)}
+            options={[{ value: '', label: 'Todos' }, ...opcoesCentro]}
+          />
+        </div>
+        <div className="barra-folga" />
+        <button
+          type="button"
+          className="icon-btn-secondary"
+          title="Exportar"
+          onClick={exportar}
+          disabled={!dre || vazio}
+        >
+          <FileText size={20} />
+        </button>
+      </div>
+
+      {!periodoValido && (
+        <p style={{ fontSize: 13, color: '#e11d48' }}>
+          Escolha a data inicial e a final; a final não pode vir antes da inicial.
+        </p>
+      )}
+      {error && (
+        <p style={{ fontSize: 13, color: '#e11d48' }}>
+          Não foi possível montar o DRE: {traduzirErroFinanceiro(error)}
+        </p>
+      )}
+
+      {economicoFalhou && !caixa && (
+        <p role="alert" style={{ fontSize: 13, color: '#b45309' }}>
+          Atenção: este DRE está incompleto. Não foi possível calcular a depreciação das máquinas e
+          a variação do valor do rebanho. Atualize a página antes de usar o resultado.
+        </p>
+      )}
+
+      {dre && !error && (
+        <>
           {avisoOrigem && !caixa && (
             <p role="status" style={{ fontSize: 13, color: '#b45309', margin: '0 0 16px' }}>
               Atenção: {avisoOrigem} Informe o valor na ficha de cada animal, em Origem.
@@ -377,7 +400,7 @@ export const Dre: React.FC = () => {
                 selecionada.
               </div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <table className="tabela-quadro">
                 <thead>
                   <tr style={{ textAlign: 'right', color: 'hsl(var(--text-muted))', fontSize: 12 }}>
                     <th style={{ textAlign: 'left', padding: '12px 16px', minWidth: 260 }}>

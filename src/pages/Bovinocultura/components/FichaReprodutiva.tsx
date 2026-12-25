@@ -85,7 +85,7 @@ export const BrincoComLink: React.FC<{
   return (
     <button
       type="button"
-      onClick={() => navigate(`/bovinocultura/animal/${id}`)}
+      onClick={() => navigate(`/rebanho/animal/${id}`)}
       style={{
         background: 'none',
         border: 0,
@@ -186,7 +186,7 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
               <li key={c.id} style={{ fontSize: 13 }}>
                 <button
                   type="button"
-                  onClick={() => navigate(`/bovinocultura/animal/${c.id}`)}
+                  onClick={() => navigate(`/rebanho/animal/${c.id}`)}
                   style={{
                     background: 'none',
                     border: 0,

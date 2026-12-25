@@ -1,4 +1,5 @@
 import { decimal } from '../../../utils/format';
+import { quantos } from '../../../lib/concordar';
 import React from 'react';
 import {
   X,
@@ -21,6 +22,8 @@ interface ConfinementFilterModalProps {
   onClose: () => void;
   filters: any;
   setFilters: (filters: any) => void;
+  /** Limites das fases usados na tela (Parâmetros da pecuária): o rótulo diz o que o filtro faz. */
+  limites: { diasAdaptacao: number; pctTerminacao: number };
 }
 
 export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
@@ -28,6 +31,7 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
   onClose,
   filters,
   setFilters,
+  limites,
 }) => {
   if (!isOpen) {
     return null;
@@ -35,9 +39,17 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
 
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'ADAPTACAO', label: 'Adaptação (até 15 dias)', icon: Clock },
+    {
+      id: 'ADAPTACAO',
+      label: `Adaptação (até ${quantos(limites.diasAdaptacao, 'dia', 'dias')})`,
+      icon: Clock,
+    },
     { id: 'ENGORDA', label: 'Engorda', icon: Activity },
-    { id: 'TERMINACAO', label: 'Terminação (> 90% DOF)', icon: Target },
+    {
+      id: 'TERMINACAO',
+      label: `Terminação (> ${decimal(limites.pctTerminacao, 0)}% DOF)`,
+      icon: Target,
+    },
     { id: 'CHECKOUT', label: 'Pronto para Saída', icon: Scale },
   ];
 

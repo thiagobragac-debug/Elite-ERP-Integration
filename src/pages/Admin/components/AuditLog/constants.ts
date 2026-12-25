@@ -81,16 +81,16 @@ export const getActionConfig = (action: string): ActionConfig => {
 };
 
 export const ENTITY_ROUTES: Record<string, string> = {
-  animais: '/bovinocultura/animal',
-  pesagens: '/bovinocultura/pesagem',
-  lotes: '/bovinocultura/lote',
-  pastos: '/bovinocultura/pasto',
+  animais: '/rebanho/animal',
+  pesagens: '/rebanho/pesagem',
+  lotes: '/rebanho/lote',
+  pastos: '/rebanho/pasto',
   parceiros: '/vendas/parceiros',
   fornecedores: '/compras/fornecedores',
   contas_pagar: '/financeiro/pagar',
   contas_receber: '/financeiro/receber',
   maquinas: '/frota/maquina',
-  sanidade: '/bovinocultura/sanidade',
+  sanidade: '/rebanho/sanidade',
   pedidos_venda: '/vendas/pedido',
   pedidos_compra: '/compras/pedido',
   notas_saida: '/vendas/notas',

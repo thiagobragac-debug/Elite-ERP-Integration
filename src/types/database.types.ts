@@ -11781,7 +11781,12 @@ export type Database = {
         Returns: Json;
       };
       rpc_confirm_health_event: {
-        Args: { p_fazenda_id: string; p_id: string; p_tenant_id: string };
+        Args: {
+          p_fazenda_id: string;
+          p_id: string;
+          p_reforco_dias?: number;
+          p_tenant_id: string;
+        };
         Returns: undefined;
       };
       rpc_delete_health_event: {

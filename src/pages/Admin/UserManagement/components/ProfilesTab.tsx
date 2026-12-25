@@ -72,28 +72,11 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
           )}
         />
       ) : (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="cartoes-lista">
           {(() => {
             if (filteredProfiles.length === 0) {
               return (
-                <div
-                  className="user-card-premium"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    textAlign: 'center',
-                    padding: '20px',
-                    background: 'hsl(var(--bg-card))',
-                    border: '1px solid hsl(var(--border))',
-                    borderRadius: '24px',
-                    gap: '6px',
-                    minHeight: '180px',
-                    height: '100%',
-                    boxShadow: 'none',
-                  }}
-                >
+                <div className="cartao-lista vazio">
                   <div
                     style={{
                       width: '40px',
@@ -162,18 +145,9 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                 key={profile.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="user-card-premium active"
+                className="cartao-lista active"
               >
-                <div
-                  className="card-left-section"
-                  style={{
-                    padding: '16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
+                <div className="card-left-section">
                   <div
                     className="card-avatar profile-icon"
                     style={{
@@ -219,7 +193,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                             borderRadius: '6px',
                           }}
                         >
-                          🔴 ACESSO CRÍTICO (TOTAL)
+                          ACESSO CRÍTICO (TOTAL)
                         </span>
                       ) : (
                         <span
@@ -232,7 +206,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                             borderRadius: '6px',
                           }}
                         >
-                          🟢 CONTROLE PARCIAL
+                          CONTROLE PARCIAL
                         </span>
                       )}
                     </div>
@@ -266,7 +240,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
               </motion.div>
             ));
           })()}
-          <button className="add-user-card-premium" onClick={() => setIsProfileModalOpen(true)}>
+          <button className="cartao-novo" onClick={() => setIsProfileModalOpen(true)}>
             <Plus size={32} />
             <span>Novo perfil</span>
           </button>

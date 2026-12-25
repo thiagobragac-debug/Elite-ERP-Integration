@@ -86,7 +86,11 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ isOpen, onClose 
               <div className="quick-hero">
                 <div className="avatar-large">
                   {userProfile?.full_name?.charAt(0) || 'U'}
-                  <button className="edit-badge">
+                  <button
+                    className="edit-badge"
+                    aria-label="Editar perfil"
+                    onClick={() => handleNavigate('/admin/perfil')}
+                  >
                     <Edit2 size={12} />
                   </button>
                 </div>
@@ -110,16 +114,6 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ isOpen, onClose 
                       className={`q-toggle ${theme === 'dark' ? 'active' : ''}`}
                       onClick={toggleTheme}
                     >
-                      <div className="q-dot" />
-                    </button>
-                  </div>
-
-                  <div className="q-switch">
-                    <div className="q-info">
-                      <span className="q-t">Notificações</span>
-                      <span className="q-d">Alertas em tempo real</span>
-                    </div>
-                    <button className="q-toggle active">
                       <div className="q-dot" />
                     </button>
                   </div>

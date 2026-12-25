@@ -17,6 +17,7 @@ import {
   Cell,
 } from 'recharts';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
+import { KPISkeleton } from '../../../../components/Feedback/Skeleton';
 import { LoadingSkeleton } from '../../../../components/Feedback/LoadingSkeleton';
 
 interface AnalyticsTabProps {
@@ -214,18 +215,9 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
     return (
       <div className="saas-view" style={{ width: '100%' }}>
         {/* Loading Skeletons */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '24px',
-            marginBottom: '32px',
-          }}
-        >
+        <div className="next-gen-kpi-grid">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} style={{ height: '115px' }}>
-              <LoadingSkeleton variant="card" />
-            </div>
+            <KPISkeleton key={i} />
           ))}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '24px' }}>
@@ -250,14 +242,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
       style={{ width: '100%' }}
     >
       {/* Cards de Métricas Avançadas */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Ticket Médio"
           value={`R$ ${additionalKPIs.ticketMedio.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`}

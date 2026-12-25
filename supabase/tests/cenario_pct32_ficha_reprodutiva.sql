@@ -27,7 +27,7 @@ BEGIN
   v_res := v_res || CASE WHEN (v_j->>'partos')::int = 2 AND (v_j->>'iep_ultimo_dias')::int = 400 THEN 'OK' ELSE 'FALHA ' || v_j::text END || ' 2 partos e IEP 400' || E'\n';
   v_res := v_res || CASE WHEN (v_j->>'dias_em_aberto')::int = 150 THEN 'OK' ELSE 'FALHA ' || (v_j->>'dias_em_aberto') END || ' dias em aberto parto->cobertura fertil (300-150)' || E'\n';
   v_res := v_res || CASE WHEN jsonb_array_length(v_j->'crias') = 2 AND (v_j->>'kg_desmamados')::numeric = 360 THEN 'OK' ELSE 'FALHA ' || (v_j->'crias')::text END || ' 2 crias (por id e por brinco) e 360 kg desmamados' || E'\n';
-  v_res := v_res || CASE WHEN (v_j->>'previsao_parto')::date = public.fn_hoje_tenant() - 150 + 283 THEN 'OK' ELSE 'FALHA ' || (v_j->>'previsao_parto') END || ' previsao = cobertura + 283' || E'\n';
+  v_res := v_res || CASE WHEN (v_j->>'previsao_parto')::date = public.fn_hoje_tenant() - 150 + 290 THEN 'OK' ELSE 'FALHA ' || (v_j->>'previsao_parto') END || ' previsao = cobertura + 290 (Nelore)' || E'\n';
   v_j := animal_ficha_reprodutiva(v_p);
   v_res := v_res || CASE WHEN v_j->>'tipo' = 'MACHO' AND (v_j#>>'{monta,coberturas}')::int = 1 AND (v_j#>>'{monta,prenhas}')::int = 1 AND jsonb_array_length(v_j->'filhos') = 2 THEN 'OK' ELSE 'FALHA ' || v_j::text END || ' touro: 1 cobertura prenha e 2 filhos' || E'\n';
   v_res := v_res || CASE WHEN has_function_privilege('anon', 'public.animal_ficha_reprodutiva(uuid)', 'EXECUTE') THEN 'FALHA' ELSE 'OK' END || ' anon sem acesso' || E'\n';

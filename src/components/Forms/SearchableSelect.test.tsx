@@ -1,5 +1,5 @@
-import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import React, { useState } from 'react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { SearchableSelect } from './SearchableSelect';
 
@@ -112,6 +112,60 @@ describe('SearchableSelect', () => {
 
       expect(defaultProps.onChange).toHaveBeenCalledTimes(1);
       expect(defaultProps.onChange).toHaveBeenCalledWith('Capim novo');
+    });
+
+    const Formulario = ({
+      aoSalvar,
+    }: {
+      aoSalvar: (f: { marca: string; chassi: string }) => void;
+    }) => {
+      const [f, setF] = useState({ marca: '', chassi: '' });
+      return (
+        <>
+          <SearchableSelect
+            {...defaultProps}
+            creatable
+            value={f.marca}
+            onChange={(v) => setF({ ...f, marca: v })}
+          />
+          <input
+            aria-label="Chassi"
+            value={f.chassi}
+            onChange={(e) => setF({ ...f, chassi: e.target.value })}
+          />
+          <button onClick={() => aoSalvar(f)}>Salvar</button>
+        </>
+      );
+    };
+
+    it.each([true, false])(
+      'não apaga o que foi digitado logo depois no campo seguinte (com destino do foco: %s)',
+      (comDestino) => {
+        const aoSalvar = vi.fn();
+        render(<Formulario aoSalvar={aoSalvar} />);
+        const marca = screen.getByPlaceholderText('Selecione...');
+        const chassi = screen.getByLabelText('Chassi');
+        fireEvent.focus(marca);
+        fireEvent.change(marca, { target: { value: 'Valtra' } });
+        fireEvent.blur(marca, { relatedTarget: comDestino ? chassi : null });
+        fireEvent.change(chassi, { target: { value: 'ABC' } });
+        act(() => {
+          vi.advanceTimersByTime(300);
+        });
+        fireEvent.click(screen.getByText('Salvar'));
+        expect(aoSalvar).toHaveBeenCalledWith({ marca: 'Valtra', chassi: 'ABC' });
+      }
+    );
+
+    it('clicar em Salvar logo depois de digitar já leva o texto', () => {
+      const aoSalvar = vi.fn();
+      render(<Formulario aoSalvar={aoSalvar} />);
+      const marca = screen.getByPlaceholderText('Selecione...');
+      fireEvent.focus(marca);
+      fireEvent.change(marca, { target: { value: 'Valtra' } });
+      fireEvent.blur(marca, { relatedTarget: screen.getByText('Salvar') });
+      fireEvent.click(screen.getByText('Salvar'));
+      expect(aoSalvar).toHaveBeenCalledWith({ marca: 'Valtra', chassi: '' });
     });
 
     it('depois de escolher uma opção, uma nova digitação volta a ser confirmada ao sair', () => {

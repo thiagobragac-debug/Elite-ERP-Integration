@@ -170,17 +170,9 @@ export const RebanhoPeriodTab: React.FC = () => {
         registrado quem fechou, quando, o resumo do rebanho naquele momento e, se reabrir, o motivo.
       </p>
 
-      <div
-        style={{
-          display: 'flex',
-          gap: 12,
-          alignItems: 'center',
-          marginBottom: 16,
-          flexWrap: 'wrap',
-        }}
-      >
-        <label style={{ fontSize: 12, fontWeight: 700 }}>
-          Ano{' '}
+      <div className="tauze-controls-row">
+        <label className="barra-campo">
+          Ano
           <select
             className="tauze-input"
             value={ano}
@@ -193,8 +185,8 @@ export const RebanhoPeriodTab: React.FC = () => {
             ))}
           </select>
         </label>
-        <label style={{ fontSize: 12, fontWeight: 700 }}>
-          Fazenda{' '}
+        <label className="barra-campo">
+          Fazenda
           <select
             className="tauze-input"
             value={fazendaId}
@@ -211,7 +203,7 @@ export const RebanhoPeriodTab: React.FC = () => {
       </div>
 
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <thead>
             <tr style={{ textAlign: 'left', borderBottom: '1px solid hsl(var(--border))' }}>
               <th style={{ padding: 10 }}>Mês</th>
@@ -248,7 +240,7 @@ export const RebanhoPeriodTab: React.FC = () => {
                         style={{ fontSize: 11, marginTop: 4, color: 'hsl(var(--warning))' }}
                         title="Aviso: não impede nenhum lançamento"
                       >
-                        ⚠ {aviso}
+                        {aviso}
                       </div>
                     )}
                   </td>

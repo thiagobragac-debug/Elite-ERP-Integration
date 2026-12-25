@@ -338,9 +338,9 @@ export const Inicio: React.FC<{ inicial?: DadosDoSite | null }> = ({ inicial = n
             <div className="ini-curral-texto">
               <h2>Acabou o sinal, o manejo continua</h2>
               <p>
-                Antes de sair da sede, toque em “Preparar para o campo”. O celular guarda os
-                animais, lotes, pastos e produtos. O que for lançado sem sinal fica no aparelho e
-                sobe sozinho quando a internet volta, sem duplicar.
+                Com sinal, o celular guarda sozinho os animais, lotes, pastos e produtos da fazenda.
+                O que for lançado sem sinal fica no aparelho e sobe sozinho quando a internet volta,
+                sem duplicar.
               </p>
               <div className="ini-sinal">
                 <div>

@@ -33,6 +33,7 @@ import {
   SANITARIO_VAZIO,
   TIPOS_PESAGEM,
   agruparRemanejamentos,
+  comUuidEstavel,
   destinoPorFaixa,
   eccValido,
   montarItensSanitarios,
@@ -121,6 +122,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   const [lotes, setLotes] = useState<{ id: string; nome: string }[]>([]);
   /** Mesma chave em todas as tentativas de salvar da sessão (remanejamento não duplica). */
   const sessaoIdRef = React.useRef<string | null>(null);
+  /** O que a sessão já gravou ou pôs na fila: salvar de novo não repete. */
+  const feitasRef = React.useRef(new Set<string>());
+  const uuidsSanidadeRef = React.useRef(new Map<string, string>());
 
   // States for Sanitary (Sanidade)
   const [healthData, setHealthData] = useState(() => ({
@@ -162,6 +166,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       setLoteDesmamaId('');
       setResumo(null);
       sessaoIdRef.current = null;
+      feitasRef.current = new Set();
+      uuidsSanidadeRef.current.clear();
       const defaultPeso =
         animals.length === 1 && animals[0].peso_atual ? animals[0].peso_atual.toString() : '';
       setWeightData({
@@ -361,6 +367,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     const resultados = await executarSessaoCurral({
       tenantId: activeTenantId,
       sessaoId: sessaoIdRef.current,
+      feitas: feitasRef.current,
       data: weightData.data_pesagem,
       pesagens: payloads as never,
       brincos: Object.fromEntries(pesados.map((a) => [a.id, String(a.brinco ?? '')])),
@@ -411,6 +418,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     if (r.completo) {
       // eslint-disable-next-line require-atomic-updates -- a sessão só é zerada depois de gravar tudo
       sessaoIdRef.current = null;
+      // eslint-disable-next-line require-atomic-updates -- idem
+      feitasRef.current = new Set();
       const soPesagens = r.operacoes.length === 1 && r.operacoes[0].chave === 'PESAGENS';
       if (soPesagens && r.operacoes[0].status === 'fila') {
         toast(
@@ -426,7 +435,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             : `${quantos(payloads.length, 'pesagem registrada', 'pesagens registradas')}.`
         );
       } else {
-        toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
+        toast.success(r.operacoes.map(textoOperacao).join('\n') || 'Sessão gravada.', {
+          duration: 9000,
+        });
       }
       onClose();
       return;
@@ -631,14 +642,15 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               ]
             : itensPorAnimal;
         // eslint-disable-next-line no-await-in-loop
-        const destino = await salvarManejoSanitario(itens as HealthItem[], {
-          tenantId: activeTenantId,
-          fazendaId,
-        });
+        const destino = await salvarManejoSanitario(
+          comUuidEstavel(itens, fazendaId, uuidsSanidadeRef.current) as unknown as HealthItem[],
+          { tenantId: activeTenantId, fazendaId }
+        );
         if (destino === 'queued') {
           guardados += itensPorAnimal.length;
         }
       }
+      uuidsSanidadeRef.current.clear();
       if (guardados > 0) {
         toast(
           concordar(

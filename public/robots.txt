@@ -6,6 +6,7 @@ Allow: /cadastro
 Disallow: /painel
 Disallow: /admin
 Disallow: /saas
+Disallow: /rebanho
 Disallow: /bovinocultura
 Disallow: /financeiro
 Disallow: /estoque

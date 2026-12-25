@@ -2,7 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FileText, Search, Trash2, ClipboardCheck } from 'lucide-react';
+import {
+  Search,
+  Trash2,
+  ClipboardCheck,
+  Boxes,
+  AlertTriangle,
+  CalendarClock,
+  HelpCircle,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -15,6 +23,9 @@ import { formatDateBR, getTodayStr } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 import { lerTudo } from '../../utils/supabasePaging';
+import { BotaoExportar } from '../../components/DataTable/BotaoExportar';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 
 export type FaixaValidade = 'todas' | 'vencido' | 'ate30' | 'f31_60' | 'f61_90' | 'acima90' | 'sem';
 
@@ -185,6 +196,9 @@ export const LotesValidades: React.FC = () => {
     }
   };
 
+  const soma = (f?: string) =>
+    linhas.reduce((s: number, l: any) => (!f || l.faixa === f ? s + l.valor : s), 0);
+
   const exportar = (formato: 'csv' | 'excel' | 'pdf') => {
     const dados = filtradas.map((l: any) => ({
       Produto: l.produto_nome,
@@ -243,15 +257,53 @@ export const LotesValidades: React.FC = () => {
 
   return (
     <div className="management-page">
-      <Breadcrumb
-        paths={[
-          { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-          { label: 'Lotes e validades' },
-        ]}
-      />
-      <h1 className="page-title">Lotes e validades</h1>
+      <header className="page-header">
+        <Breadcrumb
+          paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Lotes e validades' }]}
+        />
+        <h1 className="page-title">Lotes e validades</h1>
+        <p className="page-subtitle">Lotes com saldo em estoque, por faixa de vencimento.</p>
+      </header>
+      {!isLoading && linhas.length > 0 ? (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Lotes com saldo"
+            value={linhas.length}
+            subtitle={`${moeda(soma())} em estoque`}
+            icon={Boxes}
+            color="#3b82f6"
+          />
+          <TauzeStatCard
+            label="Vencidos"
+            value={contagem.vencido || 0}
+            subtitle={`${moeda(soma('vencido'))} para dar baixa`}
+            icon={AlertTriangle}
+            color="#ef4444"
+          />
+          <TauzeStatCard
+            label="Vencem em 30 dias"
+            value={contagem.ate30 || 0}
+            subtitle={`${moeda(soma('ate30'))} em risco`}
+            icon={CalendarClock}
+            color="#f59e0b"
+          />
+          <TauzeStatCard
+            label="Sem validade"
+            value={contagem.sem || 0}
+            subtitle="Lotes sem data informada"
+            icon={HelpCircle}
+            color="#64748b"
+          />
+        </div>
+      ) : (
+        <CartoesSemDados
+          rotulos={['Lotes com saldo', 'Vencidos', 'Vencem em 30 dias', 'Sem validade']}
+          carregando={isLoading}
+        />
+      )}
+
       <div className="tauze-controls-row">
-        <div className="tauze-tab-group" style={{ flexWrap: 'wrap' }}>
+        <div className="tauze-tab-group">
           {FAIXAS.map((f) => (
             <button
               key={f.key}
@@ -272,29 +324,7 @@ export const LotesValidades: React.FC = () => {
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
-        <div className="tauze-filter-group" style={{ display: 'flex', gap: 6 }}>
-          <button
-            className="icon-btn-secondary"
-            title="Exportar CSV"
-            onClick={() => exportar('csv')}
-          >
-            <FileText size={20} />
-          </button>
-          <button
-            className="icon-btn-secondary"
-            title="Exportar Excel"
-            onClick={() => exportar('excel')}
-          >
-            xlsx
-          </button>
-          <button
-            className="icon-btn-secondary"
-            title="Exportar PDF"
-            onClick={() => exportar('pdf')}
-          >
-            pdf
-          </button>
-        </div>
+        <BotaoExportar aoExportar={exportar} />
       </div>
 
       <div className="management-content">

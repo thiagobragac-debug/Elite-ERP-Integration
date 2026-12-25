@@ -138,7 +138,7 @@ Se a empresa usa a saída por inatividade, depois de um tempo parado aparece "Vo
 Abra **Administração > Assinatura & Planos**.
 
 1. Os cartões mostram usuários, animais, fazendas e armazenamento, cada um com o limite do plano.
-2. "Vigência do plano" mostra quantos dias faltam. "Módulos ativos" mostra o que está incluído.
+2. Em "Seu plano", logo abaixo, "Vigência do plano" mostra quantos dias faltam. "Módulos ativos" mostra o que está incluído.
 3. Se o plano tiver limite de depósitos, produtos ou máquinas, aparecem também os blocos "Estoque no seu plano" e "Frota no seu plano".
 
 | Aviso no cartão                                      | O que quer dizer              |
@@ -281,7 +281,7 @@ O desconto vale sobre o plano, não sobre os módulos extras. Exemplo: 20% em um
 
 ### Percentual do limite
 
-Uso dividido pelo limite, vezes 100. Exemplo: 460 de 500 animais = 92%, e o aviso aparece.
+Uso dividido pelo limite, vezes 100. Exemplo: 460 de 500 animais = 92%, e o aviso aparece no sino e no selo ao lado do título "Animais".
 
 No limite de animais contam os que estão no rebanho. Vendidos, abatidos, mortos, descartados e os que ainda vão chegar não contam. Módulo extra de animais soma ao limite do plano.
 
@@ -358,7 +358,6 @@ Os testes automáticos conferem regras isoladas. Os cenários de banco simulam a
 - **Publicação:** o plano registra que o site novo está pronto no código e ainda falta publicar. Confira se o endereço público já mostra a versão nova.
 - **Termos e Privacidade:** o plano pede revisão por advogado antes de vender (razão social, CNPJ e foro).
 - **E-mails de aviso:** o aviso de novo contato por e-mail depende de um serviço ainda não configurado, segundo o plano.
-- **Cartão "Usuários ativos":** conta também quem está bloqueado. As vagas do plano não contam bloqueados, então o cartão pode mostrar limite atingido com vaga livre.
 - **Telas fora do plano:** o servidor confere o módulo contratado. A conferência tela por tela no servidor existe, mas está desligada por decisão do dono do sistema.
 - **Recibo:** não é nota fiscal.
 - **Baixa do atraso:** a mudança para consulta ou suspensão depende da rotina diária e pode aparecer no dia seguinte.

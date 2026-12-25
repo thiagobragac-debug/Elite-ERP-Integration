@@ -44,7 +44,7 @@ describe('saldo por depósito sem sinal', () => {
     expect(await saldosDoDeposito('t', 'd9', ['p1'])).toEqual({ saldos: {}, salvoEm: null });
   });
 
-  it('Preparar para o campo: guarda todos os produtos do depósito e junta com o que já havia', async () => {
+  it('preparo do campo: guarda todos os produtos do depósito e junta com o que já havia', async () => {
     rpc.mockResolvedValue({
       data: [
         { produto_id: 'p1', saldo: 5 },

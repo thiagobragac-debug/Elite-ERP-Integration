@@ -34,7 +34,7 @@ Cadastre, nesta ordem:
 4. **Fornecedores** (posto, oficina, transportadora) em **Compras > Fornecedores** e **clientes** em **Vendas > Clientes**.
 5. **Máquinas** e, depois, **Operadores** com o custo por hora e a validade da CNH.
 
-Três regras da frota ficam em **Administração > Configurações**, na parte de Bovinocultura:
+Três regras da frota ficam em **Administração > Configurações**, na parte de Rebanho:
 
 | Campo                                     | Opções                                             | Padrão   |
 | ----------------------------------------- | -------------------------------------------------- | -------- |
@@ -125,7 +125,7 @@ O registro fica sempre na fazenda da **máquina**. A baixa do diesel sai da faze
 
 ### Leitura suspeita
 
-O sistema compara a leitura nova com a última. Se a máquina teria andado mais de 24 horas por dia, ou mais de 1.200 km por dia (ajustável), ele avisa.
+O sistema compara a leitura nova com a última. Se a máquina teria andado mais de 24 horas por dia, ou mais de 1.200 km por dia (ajustável), ele avisa. A leitura marcada como suspeita fica fora do custo por hora, da depreciação, da conciliação do mês e do tempo entre falhas.
 
 - "Corrigir": volta para o campo. É o caso do dígito a mais.
 - "A leitura está certa": pede o motivo, que fica gravado no lançamento.

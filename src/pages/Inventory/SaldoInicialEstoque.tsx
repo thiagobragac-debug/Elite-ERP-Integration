@@ -119,7 +119,7 @@ export const SaldoInicialEstoque: React.FC = () => {
   if (!podeLancar) {
     recado = 'Seu perfil não tem permissão para lançar estoque.';
   } else if (!canCreate) {
-    recado = 'Escolha uma fazenda no topo da tela para lançar o saldo inicial.';
+    recado = 'Escolha uma fazenda no menu para lançar o saldo inicial.';
   }
   let resumo = concordar(`${preenchidas} linha(s) pronta(s) para lançar.`);
   if (preenchidas === 0) {
@@ -212,18 +212,18 @@ export const SaldoInicialEstoque: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: 24, maxWidth: 1100 }}>
-      <Breadcrumb
-        paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Saldo inicial' }]}
-      />
-      <h1 style={{ fontSize: 22, fontWeight: 800, margin: '12px 0 4px' }}>
-        Saldo inicial do estoque
-      </h1>
-      <p style={{ margin: '0 0 16px', color: 'hsl(var(--text-muted))', fontSize: 13 }}>
-        Informe o que já existe em cada depósito
-        {activeFarm?.name ? ` da fazenda ${activeFarm.name}` : ''}. Cada linha vira uma entrada no
-        histórico do estoque, com o custo informado.
-      </p>
+    <div className="animate-slide-up">
+      <header className="page-header">
+        <Breadcrumb
+          paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Saldo inicial' }]}
+        />
+        <h1 className="page-title">Saldo inicial do estoque</h1>
+        <p className="page-subtitle">
+          Informe o que já existe em cada depósito
+          {activeFarm?.name ? ` da fazenda ${activeFarm.name}` : ''}. Cada linha vira uma entrada no
+          histórico do estoque, com o custo informado.
+        </p>
+      </header>
 
       {recado ? (
         <p>{recado}</p>
@@ -315,125 +315,130 @@ export const SaldoInicialEstoque: React.FC = () => {
             ))}
           </datalist>
 
-          <table style={{ width: '100%', marginTop: 16, borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ textAlign: 'left', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
-                <th style={celula}>Produto</th>
-                <th style={celula}>Depósito</th>
-                <th style={{ ...celula, width: 110 }}>Quantidade</th>
-                <th style={{ ...celula, width: 120 }}>Custo unitário</th>
-                <th style={{ ...celula, width: 80 }}>Unidade</th>
-                <th style={{ ...celula, width: 110 }}>Lote</th>
-                <th style={{ ...celula, width: 140 }}>Validade</th>
-                <th style={{ ...celula, width: 36 }} />
-              </tr>
-            </thead>
-            <tbody>
-              {linhas.map((l) => {
-                const erro = erroPorChave.get(l.chave);
-                const novo = !!l.produto.trim() && !nomesConhecidos.has(normalizarNome(l.produto));
-                return (
-                  <React.Fragment key={l.chave}>
-                    <tr>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          list="saldo-produtos"
-                          value={l.produto}
-                          onChange={(e) => alterar(l.chave, 'produto', e.target.value)}
-                          aria-label="Produto"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          list="saldo-depositos"
-                          value={l.deposito}
-                          onChange={(e) => alterar(l.chave, 'deposito', e.target.value)}
-                          aria-label="Depósito"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          inputMode="decimal"
-                          value={l.quantidade}
-                          onChange={(e) => alterar(l.chave, 'quantidade', e.target.value)}
-                          aria-label="Quantidade"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          inputMode="decimal"
-                          placeholder="0,00"
-                          value={l.custo}
-                          onChange={(e) => alterar(l.chave, 'custo', e.target.value)}
-                          aria-label="Custo unitário"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          value={l.unidade}
-                          placeholder={novo ? 'un' : ''}
-                          disabled={!novo}
-                          onChange={(e) => alterar(l.chave, 'unidade', e.target.value)}
-                          aria-label="Unidade"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          value={l.lote ?? ''}
-                          onChange={(e) => alterar(l.chave, 'lote', e.target.value)}
-                          aria-label="Lote"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <input
-                          className="tauze-input"
-                          placeholder="DD/MM/AAAA"
-                          value={l.validade ?? ''}
-                          onChange={(e) => alterar(l.chave, 'validade', e.target.value)}
-                          aria-label="Validade"
-                        />
-                      </td>
-                      <td style={celula}>
-                        <button
-                          type="button"
-                          aria-label="Remover linha"
-                          onClick={() =>
-                            setLinhas((ls) =>
-                              ls.length > 1 ? ls.filter((x) => x.chave !== l.chave) : [linhaVazia()]
-                            )
-                          }
-                          style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                    {(erro || novo) && (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tabela-quadro" style={{ marginTop: 16 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+                  <th style={celula}>Produto</th>
+                  <th style={celula}>Depósito</th>
+                  <th style={{ ...celula, width: 110 }}>Quantidade</th>
+                  <th style={{ ...celula, width: 120 }}>Custo unitário</th>
+                  <th style={{ ...celula, width: 80 }}>Unidade</th>
+                  <th style={{ ...celula, width: 110 }}>Lote</th>
+                  <th style={{ ...celula, width: 140 }}>Validade</th>
+                  <th style={{ ...celula, width: 36 }} />
+                </tr>
+              </thead>
+              <tbody>
+                {linhas.map((l) => {
+                  const erro = erroPorChave.get(l.chave);
+                  const novo =
+                    !!l.produto.trim() && !nomesConhecidos.has(normalizarNome(l.produto));
+                  return (
+                    <React.Fragment key={l.chave}>
                       <tr>
-                        <td
-                          colSpan={6}
-                          style={{
-                            ...celula,
-                            paddingTop: 0,
-                            fontSize: 12,
-                            color: erro ? 'hsl(0 70% 50%)' : 'hsl(var(--text-muted))',
-                          }}
-                        >
-                          {erro ?? 'Produto novo: será cadastrado junto com o saldo.'}
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            list="saldo-produtos"
+                            value={l.produto}
+                            onChange={(e) => alterar(l.chave, 'produto', e.target.value)}
+                            aria-label="Produto"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            list="saldo-depositos"
+                            value={l.deposito}
+                            onChange={(e) => alterar(l.chave, 'deposito', e.target.value)}
+                            aria-label="Depósito"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            inputMode="decimal"
+                            value={l.quantidade}
+                            onChange={(e) => alterar(l.chave, 'quantidade', e.target.value)}
+                            aria-label="Quantidade"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            inputMode="decimal"
+                            placeholder="0,00"
+                            value={l.custo}
+                            onChange={(e) => alterar(l.chave, 'custo', e.target.value)}
+                            aria-label="Custo unitário"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            value={l.unidade}
+                            placeholder={novo ? 'un' : ''}
+                            disabled={!novo}
+                            onChange={(e) => alterar(l.chave, 'unidade', e.target.value)}
+                            aria-label="Unidade"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            value={l.lote ?? ''}
+                            onChange={(e) => alterar(l.chave, 'lote', e.target.value)}
+                            aria-label="Lote"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <input
+                            className="tauze-input"
+                            placeholder="DD/MM/AAAA"
+                            value={l.validade ?? ''}
+                            onChange={(e) => alterar(l.chave, 'validade', e.target.value)}
+                            aria-label="Validade"
+                          />
+                        </td>
+                        <td style={celula}>
+                          <button
+                            type="button"
+                            aria-label="Remover linha"
+                            onClick={() =>
+                              setLinhas((ls) =>
+                                ls.length > 1
+                                  ? ls.filter((x) => x.chave !== l.chave)
+                                  : [linhaVazia()]
+                              )
+                            }
+                            style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                      {(erro || novo) && (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            style={{
+                              ...celula,
+                              paddingTop: 0,
+                              fontSize: 12,
+                              color: erro ? 'hsl(0 70% 50%)' : 'hsl(var(--text-muted))',
+                            }}
+                          >
+                            {erro ?? 'Produto novo: será cadastrado junto com o saldo.'}
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 12 }}>
             <button

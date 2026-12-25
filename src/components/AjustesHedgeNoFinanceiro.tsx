@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useTenant } from '../contexts/TenantContext';
 import { supabase } from '../lib/supabase';
 import { quantos } from '../lib/concordar';
+import { usePermissions } from '../hooks/usePermissions';
 
 interface Props {
   origem: 'POSICAO' | 'CONTRATO';
@@ -22,11 +23,13 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 export const AjustesHedgeNoFinanceiro: React.FC<Props> = ({ origem, paiId, versao }) => {
   const { activeTenantId } = useTenant();
   const qc = useQueryClient();
+  const { can } = usePermissions();
+  const podeLancar = can('financeiro', 'write'); // o servidor recusa sem ela
   const [enviando, setEnviando] = useState(false);
   const chave = ['hedge_ajustes_fora_do_financeiro', origem, paiId];
   const { data: pendentes = [] } = useQuery({
     queryKey: [...chave, versao ?? null],
-    enabled: !!activeTenantId && !!paiId,
+    enabled: !!activeTenantId && !!paiId && podeLancar,
     retry: false,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -43,7 +46,7 @@ export const AjustesHedgeNoFinanceiro: React.FC<Props> = ({ origem, paiId, versa
       return (data || []) as unknown as { id: string; data: string; valor: number }[];
     },
   });
-  if (pendentes.length === 0) {
+  if (!podeLancar || pendentes.length === 0) {
     return null;
   }
   const saldo = pendentes.reduce((s, a) => s + Number(a.valor), 0);

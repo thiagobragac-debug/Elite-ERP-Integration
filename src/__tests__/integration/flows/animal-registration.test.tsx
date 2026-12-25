@@ -101,13 +101,13 @@ describe('Animal Registration Flow - Integration Test', () => {
 
     // Verify all existing animals are displayed
     await waitFor(() => {
-      expect(screen.getByText(`#${existingAnimals[0].brinco}`)).toBeInTheDocument();
-      expect(screen.getByText(`#${existingAnimals[1].brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${existingAnimals[0].brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${existingAnimals[1].brinco}`)).toBeInTheDocument();
     });
 
     // Verify animal details are shown
     existingAnimals.forEach((animal) => {
-      expect(screen.getByText(`#${animal.brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${animal.brinco}`)).toBeInTheDocument();
     });
   });
 
@@ -151,7 +151,7 @@ describe('Animal Registration Flow - Integration Test', () => {
 
     // Wait for animals to load
     await waitFor(() => {
-      expect(screen.getByText(`#${existingAnimals[0].brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${existingAnimals[0].brinco}`)).toBeInTheDocument();
     });
 
     // Find and click the "No rebanho" tab
@@ -161,7 +161,7 @@ describe('Animal Registration Flow - Integration Test', () => {
     // The component filters animals by status
     // With our mock data, all animals are "Ativo", so they should still be visible
     await waitFor(() => {
-      expect(screen.getByText(`#${existingAnimals[0].brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${existingAnimals[0].brinco}`)).toBeInTheDocument();
     });
   });
 
@@ -172,7 +172,7 @@ describe('Animal Registration Flow - Integration Test', () => {
 
     // Wait for animals to load
     await waitFor(() => {
-      expect(screen.getByText(`#${existingAnimals[0].brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${existingAnimals[0].brinco}`)).toBeInTheDocument();
     });
 
     // Find the search input
@@ -185,7 +185,7 @@ describe('Animal Registration Flow - Integration Test', () => {
     // The component filters animals based on search term
     // Animals matching the search should be visible
     await waitFor(() => {
-      expect(screen.getByText(`#${existingAnimals[0].brinco}`)).toBeInTheDocument();
+      expect(screen.getByText(`${existingAnimals[0].brinco}`)).toBeInTheDocument();
     });
   });
 

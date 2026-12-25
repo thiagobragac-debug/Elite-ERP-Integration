@@ -6,18 +6,18 @@ O Modo Campo é a parte do sistema feita para o celular, no curral e no pasto. E
 
 Telas e atalhos (menu **Campo**):
 
-| Atalho do menu              | Endereço                              | Para que serve                          |
-| --------------------------- | ------------------------------------- | --------------------------------------- |
-| "Todas as tarefas"          | `/bovinocultura/campo`                | Abre o Modo Campo com todos os botões   |
-| "Pesar"                     | `/bovinocultura/campo?tarefa=pesar`   | Pesagem em massa                        |
-| "Manejo (vacina e remédio)" | `/bovinocultura/campo?tarefa=tratar`  | Vacina, vermífugo ou tratamento         |
-| "Nasceu"                    | `/bovinocultura/campo?tarefa=nasceu`  | Parto e cadastro da cria                |
-| "Morreu"                    | `/bovinocultura/campo?tarefa=morreu`  | Morte e outras baixas                   |
-| "Mudar lote"                | `/bovinocultura/campo?tarefa=apartar` | Troca de lote                           |
-| "Mudar de pasto"            | `/bovinocultura/campo?tarefa=mover`   | Troca de pasto                          |
-| "Trato"                     | `/bovinocultura/nutricao?lancar=1`    | Abre a tela Nutrição já no lançamento   |
-| "Nota de cocho"             | `/bovinocultura/campo?tarefa=cocho`   | Nota e sobra do cocho                   |
-| "Abastecer"                 | `/frota/campo?tarefa=abastecer`       | Abre a Frota no campo (manual da Frota) |
+| Atalho do menu              | Endereço                        | Para que serve                          |
+| --------------------------- | ------------------------------- | --------------------------------------- |
+| "Todas as tarefas"          | `/rebanho/campo`                | Abre o Modo Campo com todos os botões   |
+| "Pesar"                     | `/rebanho/campo?tarefa=pesar`   | Pesagem em massa                        |
+| "Manejo (vacina e remédio)" | `/rebanho/campo?tarefa=tratar`  | Vacina, vermífugo ou tratamento         |
+| "Nasceu"                    | `/rebanho/campo?tarefa=nasceu`  | Parto e cadastro da cria                |
+| "Morreu"                    | `/rebanho/campo?tarefa=morreu`  | Morte e outras baixas                   |
+| "Mudar lote"                | `/rebanho/campo?tarefa=apartar` | Troca de lote                           |
+| "Mudar de pasto"            | `/rebanho/campo?tarefa=mover`   | Troca de pasto                          |
+| "Trato"                     | `/rebanho/nutricao?lancar=1`    | Abre a tela Nutrição já no lançamento   |
+| "Nota de cocho"             | `/rebanho/campo?tarefa=cocho`   | Nota e sobra do cocho                   |
+| "Abastecer"                 | `/frota/campo?tarefa=abastecer` | Abre a Frota no campo (manual da Frota) |
 
 No celular, os mesmos atalhos aparecem no botão **"Lançar"** da barra de baixo.
 
@@ -34,32 +34,37 @@ Quem tem acesso:
 - Para cada atalho aparecer: permissão de **lançar** naquele assunto. "Pesar" pede pesagem, "Manejo" pede sanidade, "Nasceu" e "Morreu" pedem animais, "Mudar lote" pede lotes, "Mudar de pasto" pede pastos, "Trato" e "Nota de cocho" pedem nutrição, "Abastecer" pede abastecimento da frota.
 - Perfis padrão que lançam no campo: Proprietário, Gerente da Fazenda, Capataz / Vaqueiro e Veterinário.
 - Quem lança em animais e estoque, mas não vê financeiro, compras, comercial nem administração (caso do Capataz / Vaqueiro), entra no sistema **direto no Modo Campo**.
-- Plano: o Modo Campo vem junto com o módulo Bovinocultura. Cada atalho também depende de a tela do assunto estar no plano. Sem o módulo de máquinas, "Abastecer" não aparece.
+- Plano: o Modo Campo vem junto com o módulo Rebanho. Cada atalho também depende de a tela do assunto estar no plano. Sem o módulo de máquinas, "Abastecer" não aparece.
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo. Sem fazenda aberta, a tela mostra "Nenhuma fazenda aberta".
+1. **Fazenda** escolhida no menu. Sem fazenda aberta, a tela mostra "Nenhuma fazenda aberta".
 2. **Animais** cadastrados, com brinco. Animal sem brinco, ou com brinco de um só caractere, não aparece na pesagem em massa.
 3. **Lotes** e **pastos** cadastrados.
 4. **Produtos** com saldo em **depósito** da mesma fazenda, para vacina, remédio e ração.
 5. **Dieta** ligada ao lote, para o trato e a nota de cocho.
-6. Antes de sair da sede, tocar em **"Preparar para o campo"** (ver a primeira tarefa abaixo).
+6. Abrir o sistema com sinal antes de sair da sede, para os dados ficarem no aparelho (ver a primeira tarefa abaixo).
 
 ## Como usar
 
-### Preparar para o campo
+### Dados guardados no aparelho
 
-Onde: menu lateral, botão **"Preparar para o campo"**. Faça com sinal, todo dia em que for trabalhar longe da sede.
+Não há botão obrigatório. Com sinal, o sistema guarda sozinho os dados da fazenda aberta e renova a cópia a cada 4 horas, na virada do dia e quando o sinal volta.
 
-1. Confira a fazenda no topo. A preparação vale só para a fazenda aberta.
-2. Toque em "Preparar para o campo".
-3. Espere o resultado: "Pronto às HH:MM: N listas neste aparelho."
+Onde isso acontece: no celular e no tablet, para quem é do campo (Capataz / Vaqueiro) e em qualquer computador em que o Modo Campo já foi aberto.
 
 O que fica no aparelho: lotes, pastos, animais vivos, animais por lote para pesar, raças, produtos, depósitos, saldos, quadro do cocho do dia e listas da frota.
 
-Se aparecer "X de N listas salvas" com "Não baixou: ...", toque de novo com sinal melhor. O que estiver nessa lista vai faltar no campo.
+Antes de sair da sede, abra **Campo > Todas as tarefas** e confira a faixa:
 
-O botão fica apagado quando não há internet. O quadro do cocho vale só para aquele dia: prepare de novo no dia seguinte.
+- "Pronto para usar sem sinal. Dados de DD/MM, HH:MM."
+- "Guardando os dados da fazenda neste aparelho…": espere terminar com o sistema aberto.
+- "Guardado em ..., mas faltaram N listas": toque em "Ver o que faltou". O sistema tenta de novo sozinho em 15 minutos.
+- "Os dados desta fazenda ainda não foram guardados neste aparelho": abra o sistema num lugar com sinal.
+
+O botão **"Atualizar agora"**, na mesma faixa, serve para quem acabou de cadastrar algo e quer levar já. Ele some sem internet.
+
+O sistema precisa ser aberto com sinal pelo menos uma vez no dia: fechado, ele não baixa nada. A cópia vale para a fazenda aberta. Sair da conta apaga a cópia. Enquanto houver lançamento esperando envio, a renovação automática espera ele subir.
 
 ### Saber se está com sinal
 
@@ -67,6 +72,7 @@ No alto da tela há uma faixa de situação:
 
 - "Com sinal. Nenhum lançamento esperando envio."
 - "Sem sinal. Os lançamentos de campo ficam guardados neste aparelho."
+- "O servidor está demorando para responder." A internet funciona, mas o sistema está lento. Não é falta de sinal.
 - "N lançamentos aguardando envio, N recusados".
 
 O sistema não confia no ícone do celular. Ele tenta falar com o servidor de verdade. Um Wi-Fi ligado sem internet conta como sem sinal.
@@ -234,7 +240,7 @@ Regras:
 - Se a origem ficar vazia, o sistema oferece "Colocar em descanso".
 - Marcando o lote inteiro, com sinal, o pasto do lote também muda.
 
-**Sem sinal, com o lote inteiro:** os animais mudam, mas o pasto escrito no cadastro do lote continua o antigo. Quando o sinal voltar, abra **Rebanho > Lotes** e confira.
+**Sem sinal, com o lote inteiro:** os animais e o pasto do cadastro do lote mudam juntos quando o sinal volta. Sem sinal, a tela não avalia a lotação nem se o pasto de destino está em reforma.
 
 ### Trato
 
@@ -284,7 +290,7 @@ No alto da tela aparecem "Cochos lidos no dia", "Eficiência do trato (7 dias)" 
 Onde: **Rebanho > Sanidade > "Sessão de curral"**. Use quando os animais passam um a um e recebem vacina, remédio ou peso no mesmo dia.
 
 1. Informe a data e o "Responsável".
-2. Preencha o manejo: título, "Produto do estoque (opcional)" e "Dose por animal (ex.: 2 ml)". "Outro manejo na sessão" acrescenta mais um.
+2. Preencha o manejo: título, "Tipo de manejo", "Produto do estoque (opcional)" e "Dose por animal (ex.: 2 ml)". "Outro manejo na sessão" acrescenta mais um.
 3. No campo "Brinco (visual ou eletrônico) + Enter", passe o bastão ou digite.
 4. Se pesar, preencha "Peso agora (kg), opcional".
 5. Confira a lista "Lidos nesta sessão". Cada linha pode ser desfeita.
@@ -299,7 +305,7 @@ Cuidados:
 - A **leitura precisa de sinal**, porque cada brinco é procurado no servidor. Só o encerramento pode esperar.
 - Peso abaixo de 5 kg ou acima de 1.500 kg é ignorado sem aviso.
 - Tudo é gravado como vacina. Se o manejo foi vermífugo ou remédio, corrija depois em Sanidade, ou use "Vacinar / Tratar".
-- Se aparecer erro ao encerrar, veja em Sanidade se o manejo já foi gravado antes de tocar de novo em "Encerrar sessão".
+- Se só as pesagens forem recusadas, o sistema avisa que o manejo já foi gravado. Corrija o peso e encerre de novo: o produto não é aplicado duas vezes.
 
 ### Enviar o que ficou guardado
 
@@ -354,7 +360,7 @@ Exemplo: 980 kg com nota 2 (menos 5%) = 931 kg no dia seguinte. Se saírem anima
 **Eficiência do trato.** Fornecido ÷ previsto.
 Exemplo: 980 kg de 1.000 kg previstos = 98%.
 
-Os percentuais do cocho, a quebra de jejum e o peso do boi gordo são ajustados em **Configurações > Bovinocultura > "Parâmetros Zootécnicos"**.
+Os percentuais do cocho, a quebra de jejum e o peso do boi gordo são ajustados em **Configurações > Rebanho > "Parâmetros Zootécnicos"**.
 
 ## O que este módulo envia e recebe de outros
 
@@ -379,7 +385,7 @@ O Modo Campo **recebe**: animais, lotes e pastos do Rebanho; produtos, carência
 | Pesagem sem sinal sobe sozinha; a recusada explica o motivo              | Uso pelas telas                | `docs/analise-2026-12-23/02-PLANO-IMPLEMENTACAO.md` (Lote 13)                                   | testado                     |
 | Pesagem, vermífugo, trato e morte no banco real                          | Uso pelas telas                | Mesmo arquivo, rotina de 24/12/2026 (não diz se foi pela tela do Modo Campo)                    | testado                     |
 | Modo Campo abre sem internet depois do login                             | Uso pelas telas                | Mesmo arquivo (Lote 12)                                                                         | testado                     |
-| "Preparar para o campo": o que guarda, com e sem sinal                   | Teste automático               | `src/lib/modoCampo.test.ts`                                                                     | testado                     |
+| Dados guardados no aparelho: o que guarda e quando renova sozinho        | Teste automático               | `src/lib/modoCampo.test.ts` e `src/lib/preparoDoCampo.test.ts`                                  | testado                     |
 | Saber se há sinal de verdade e voltar sozinho                            | Teste automático               | `src/lib/conexao.test.ts`, `src/lib/listaComCache.test.ts`                                      | testado                     |
 | Fila: ordem, sem descarte, sem duplicar, só do usuário                   | Teste automático               | `src/lib/__tests__/offlineJobs.test.ts` e `offlineJobsCampo.test.ts`                            | testado                     |
 | Envio de cada tipo de lançamento guardado                                | Teste automático               | `src/lib/__tests__/offlineJobHandlers.test.ts`                                                  | testado                     |
@@ -411,13 +417,10 @@ O Modo Campo **recebe**: animais, lotes e pastos do Rebanho; produtos, carência
 
 - **Passada com parte pendente.** Se castração ou desmama ficarem pendentes, não toque em salvar de novo sem conferir. Sem sinal, o manejo sanitário pode entrar duas vezes na fila e baixar o estoque em dobro. Feche a janela e faça só o que faltou pela tela do assunto.
 - **Vacina recusada depois da pesagem gravada.** Salvar de novo para em "Animais já pesados nesta data". Lance a vacina por "Vacinar / Tratar".
-- **Sessão de curral** grava tudo como vacina, precisa de sinal para ler e pode repetir o manejo se o encerramento falhar no meio.
-- **Lote inteiro de pasto sem sinal** muda os animais, mas não o pasto do cadastro do lote.
+- **Sessão de curral** precisa de sinal para ler o brinco, e a lista de produtos fica vazia sem sinal.
 - **"Vacinar / Tratar"** grava sempre com a data de hoje e via intramuscular.
 - **"Voltar" em "Nasceu"** descarta o que foi digitado sem avisar.
-- **Lista dos lotes.** Abrir uma tarefa com sinal troca a lista guardada por uma mais curta, sem o pasto de cada lote. Se for ficar sem sinal depois, toque em "Preparar para o campo" de novo.
 - **Produtos na passada sem sinal.** A lista de produtos do manejo dentro de "Pesar" não tem cópia no aparelho: pode vir vazia. A carência também não é preenchida pelo produto nessa parte. Use "Vacinar / Tratar".
-- **Bastão no "Nasceu".** O chip de um macho pode ser aceito na escolha da matriz. Confira o brinco antes de gravar. O servidor deve recusar, mas isso não foi testado.
 - A preparação vale para uma fazenda por vez.
 - O Modo Campo não faz abastecimento, estoque nem compra. Esses têm telas próprias.
 

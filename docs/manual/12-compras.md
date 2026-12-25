@@ -36,7 +36,7 @@ Plano: cada tela aparece quando o plano a inclui.
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo. Solicitação, pedido e nota pertencem a uma fazenda.
+1. **Fazenda** escolhida no menu. Solicitação, pedido e nota pertencem a uma fazenda.
 2. **Fornecedor** cadastrado e ativo.
 3. **Insumos** cadastrados no Estoque, com a unidade certa e a embalagem de compra (saco de 25 kg, por exemplo).
 4. **Depósito** da mesma fazenda.
@@ -50,9 +50,11 @@ Plano: cada tela aparece quando o plano a inclui.
 
 - "Saving Contratado": quanto se economizou nas cotações fechadas.
 - "Exposição de Caixa": quanto falta chegar dos pedidos liberados.
-- "Agilidade de Fluxo": tempo médio de aprovação.
 - "Acuracidade NF x Pedido": notas com pedido que vieram sem divergência.
 - "Notas sem Título a Pagar": notas lançadas sem conta. Confira se foi de propósito.
+
+Abaixo dos cartões, em "Outros números", fica "Agilidade de Fluxo": tempo médio de aprovação dos pedidos.
+
 - "Funil de Suprimentos", "Requisições Recentes" e "Volume por Parceiro": resumo do andamento.
 
 O botão "Nova requisição" abre uma solicitação.
@@ -97,7 +99,7 @@ Onde: **Compras > "Solicitações de Compra" > "Nova requisição"**.
 5. "Carrinho de Itens": produto e quantidade.
 6. "Enviar Solicitação".
 
-A solicitação entra em "Aguardando Triagem". Não use os campos "Safra / Projeto" nem a área de anexos: hoje eles não são gravados.
+A solicitação entra em "Aguardando Triagem".
 
 O Estoque também cria solicitações sozinho, pelo botão "Solicitar compra". Elas aparecem com o solicitante "Estoque (reposição automática)".
 
@@ -152,7 +154,7 @@ Onde: **Compras > "Pedidos de Compra" > "Nova ordem"**, ou a partir da cotação
 6. Sem cotação e acima do limite da empresa, preencha "Justificativa da compra sem cotação" (15 letras ou mais).
 7. "Gerar Pedido".
 
-**O pedido não cria conta a pagar.** A tela mostra parcelas, conta bancária e "Gerar Financeiro", mas hoje isso não é gravado. A conta nasce da nota. Também não são gravados "Natureza da Operação" e as instruções de entrega: se forem importantes, escreva nas observações.
+**O pedido não cria conta a pagar.** A conta, a condição e as parcelas ficam na nota de entrada. Instruções de entrega vão em Observações.
 
 Preço acima do cotado só pode ser gravado por quem aprova.
 
@@ -383,15 +385,7 @@ Existe um teste chamado `purchase-flow.test.tsx` que cita compra, estoque e paga
 
 Comportamentos do sistema de hoje que merecem cuidado:
 
-- **Pedido:** "Gerar Financeiro", condição, parcelas, conta bancária, natureza e instruções de entrega aparecem e não são gravados.
-- **Solicitação:** "Safra / Projeto" e a área de anexos não são gravados.
-- **Cotação com pedido cancelado:** o mapa continua ligado ao pedido cancelado. Não dá para gerar outro pedido por ele nem excluí-lo. Exclua o pedido cancelado para liberar.
-- **Busca:** em pedidos e notas, só procura pelo número. Em cotações, só pelo item. Em solicitações, só pelo título ou código. O texto do campo promete mais.
-- **Filtros:** em pedidos, fornecedor e "Apenas Atrasados" não têm efeito. Em notas, fornecedor e situação também não.
-- **Notas:** o botão "Divergências" e a aba "Processamento Fiscal" não mudam a lista.
-- **Cartões e exportação** de pedidos, notas e fornecedores consideram só a página aberta, não o total.
-- **Fornecedores:** a busca não procura por categoria, e os filtros de categoria e de valor só valem na exportação.
-- **Perfil só do Financeiro, sem nada de Compras,** não abre a tela de notas.
+- **Perfil só do Financeiro** consulta a nota por "Abrir origem", mas o menu Compras não aparece para ele.
 - **Dois pedidos da mesma cotação:** nada impede. Confira antes de gerar de novo.
 
 O que o módulo não faz:

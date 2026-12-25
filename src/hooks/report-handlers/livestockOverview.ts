@@ -122,7 +122,7 @@ async function buscarFila(tenantId: string, fazendaId?: string) {
         overdue: atrasado,
         priority:
           diff !== null && diff <= 0 ? 'high' : diff !== null && diff <= 3 ? 'medium' : 'low',
-        href: '/bovinocultura/sanidade',
+        href: '/rebanho/sanidade',
       };
     });
     return itens;

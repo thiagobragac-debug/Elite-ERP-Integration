@@ -435,7 +435,7 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
           </label>
           <input
             type="text"
-            placeholder="Ex: Agrobovinocultura Fertilizantes Ltda"
+            placeholder="Ex: Agropecuária Fertilizantes Ltda"
             value={formData.nome}
             onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
             required

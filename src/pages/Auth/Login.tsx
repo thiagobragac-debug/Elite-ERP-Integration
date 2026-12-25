@@ -12,7 +12,11 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('entrada') === 'recusada'
+      ? 'O acesso não foi concluído ou o link venceu. Tente entrar de novo.'
+      : null
+  );
   const [aviso, setAviso] = useState<string | null>(null);
   const { login, loginWithGoogle } = useAuth();
   const { settings } = useSystemSettings();

@@ -36,13 +36,18 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { formatDateBR } from '../../utils/date';
-import { colunasDoObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
+import { somarDiasData, formatDateBR } from '../../utils/date';
+import {
+  colunasDoObjeto,
+  moedaDoContrato,
+  objetoDoContrato,
+  valorNaMoeda,
+} from '../../utils/contratoObjeto';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../contexts/AuthContext';
 import { useBoiGordoCepea } from '../../hooks/useMarketData';
 import { dataBR, formatarCotacao, valorAMercado } from '../../lib/marketIndicators';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoNoFimDoMes, percentual, somar } from '../../utils/historicoMensal';
 import { CampoNumero } from '../../components/Form/CampoNumero';
 
 const newActionId = () => Date.now();
@@ -88,18 +93,27 @@ export const Contracts: React.FC = () => {
       },
       { replace: true }
     );
+    // A situação do filtro e a aba andam juntas: "Encerrados" na aba dos vigentes dava lista vazia.
+    const daAba = tab === 'ACTIVE' ? 'active' : 'completed';
+    gravarFiltros((v) => (v.status === 'all' || v.status === daAba ? v : { ...v, status: 'all' }));
   };
   const [selectedContract, setSelectedContract] = useState<any>(null);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'Contracts_showAdvancedFilters',
     false
   );
-  const [filterValues, setFilterValues] = useState({
+  const [filterValues, gravarFiltros] = useState({
     status: 'all',
     priceType: 'all',
     dateStart: '',
     dateEnd: '',
   });
+  const setFilterValues = (valores: typeof filterValues) => {
+    if (valores.status !== 'all') {
+      setActiveTab(valores.status === 'active' ? 'ACTIVE' : 'COMPLETED');
+    }
+    gravarFiltros(valores);
+  };
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -121,7 +135,7 @@ export const Contracts: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('contratos')
-        .select('*, parceiros!contratos_cliente_id_fkey(nome)')
+        .select('*, parceiros!contratos_cliente_id_fkey(nome), contratos_fixacoes(quantidade)')
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(500);
@@ -198,7 +212,13 @@ export const Contracts: React.FC = () => {
       ];
     }
     const vigentes = contracts.filter((c: any) => c.status === 'active');
-    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + valorContratado(c), 0);
+    // Real e dólar não se somam: cada moeda tem o seu total.
+    const totalEm = (moeda: 'BRL' | 'USD') =>
+      vigentes
+        .filter((c: any) => moedaDoContrato(c) === moeda)
+        .reduce((acc: number, c: any) => acc + valorContratado(c), 0);
+    const valorVigente = totalEm('BRL');
+    const valorEmDolar = totalEm('USD');
     const fixados = vigentes.filter((c: any) => c.isFixed).length;
     const hoje = new Date();
     const limite = new Date(hoje);
@@ -213,7 +233,14 @@ export const Contracts: React.FC = () => {
       (c: any) => c.data_fim && c.data_fim >= hojeIso && c.data_fim <= limiteIso
     ).length;
     const vencidos = vigentes.filter((c: any) => c.data_fim && c.data_fim < hojeIso).length;
-    const serie = buildSparkline(contracts || [], 'created_at', 'valor_total');
+    const vigentesNoFimDoMes = (calcular: (lista: any[], fim: string) => number | null) =>
+      historicoNoFimDoMes(
+        contracts,
+        (c: any) => c.created_at,
+        (c: any) => (c.status === 'active' ? null : c.encerrado_em || c.data_fim || c.created_at),
+        calcular
+      );
+    const moedaDoCartao = valorVigente === 0 && valorEmDolar > 0 ? 'USD' : 'BRL';
 
     return [
       {
@@ -223,17 +250,29 @@ export const Contracts: React.FC = () => {
         color: '#10b981',
         progress: contracts.length > 0 ? (vigentes.length / contracts.length) * 100 : 0,
         change: `${vigentes.length} de ${contracts.length} no total`,
-        trend: 'up' as const,
-        sparkline: serie,
+        sparkline: vigentesNoFimDoMes((lista) => lista.length),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Valor Contratado',
-        value: valorVigente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+        value:
+          valorVigente === 0 && valorEmDolar > 0
+            ? valorNaMoeda(valorEmDolar, 'USD')
+            : valorNaMoeda(valorVigente, 'BRL'),
         icon: DollarSign,
         color: '#3b82f6',
-        progress: valorVigente > 0 ? 100 : 0,
-        change: 'Preço fixo + volume já fixado nos contratos a fixar',
-        sparkline: serie,
+        progress: valorVigente + valorEmDolar > 0 ? 100 : 0,
+        change:
+          valorVigente > 0 && valorEmDolar > 0
+            ? `Mais ${valorNaMoeda(valorEmDolar, 'USD')} em dólar`
+            : 'Preço fixo + volume já fixado',
+        sparkline: vigentesNoFimDoMes((lista) =>
+          somar(
+            lista.filter((c) => moedaDoContrato(c) === moedaDoCartao),
+            valorContratado
+          )
+        ),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Fixação de Preço',
@@ -245,7 +284,8 @@ export const Contracts: React.FC = () => {
           vigentes.length - fixados > 0
             ? `${vigentes.length - fixados} a fixar`
             : 'Todos com preço fixado',
-        sparkline: serie,
+        sparkline: vigentesNoFimDoMes((lista) => percentual(lista, (c) => c.isFixed)),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'A Vencer em 30 dias',
@@ -254,8 +294,14 @@ export const Contracts: React.FC = () => {
         color: '#ef4444',
         progress: vigentes.length > 0 ? (aVencer / vigentes.length) * 100 : 0,
         change:
-          vencidos > 0 ? concordar(`${vencidos} vigente(s) já passou do prazo`) : 'Nenhum vencido',
-        sparkline: serie,
+          vencidos > 0 ? concordar(`${vencidos} vigente(s) com prazo vencido`) : 'Nenhum vencido',
+        sparkline: vigentesNoFimDoMes(
+          (lista, fim) =>
+            lista.filter(
+              (c) => c.data_fim && c.data_fim >= fim && c.data_fim <= somarDiasData(fim, 30)
+            ).length
+        ),
+        periodLabel: 'Mês a mês',
       },
     ];
   }, [contracts]);
@@ -328,6 +374,24 @@ export const Contracts: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  /** O número identifica o contrato nas notas e no acerto: dois iguais não se distinguem. */
+  const numeroRepetido = async (numero: string): Promise<boolean> => {
+    let consulta = supabase
+      .from('contratos')
+      .select('id')
+      .eq('tenant_id', activeTenantId)
+      .eq('numero_contrato', numero)
+      .limit(1);
+    if (selectedContract?.id) {
+      consulta = consulta.neq('id', selectedContract.id);
+    }
+    const { data, error } = await consulta;
+    if (error) {
+      throw error;
+    }
+    return (data || []).length > 0;
+  };
+
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
       if (!data.party_id) {
@@ -395,6 +459,11 @@ export const Contracts: React.FC = () => {
       if (!payload.numero_contrato) {
         throw new Error('Informe o número do contrato.');
       }
+      if (await numeroRepetido(payload.numero_contrato)) {
+        throw new Error(
+          `Já existe outro contrato com o número ${payload.numero_contrato}. Use um número diferente.`
+        );
+      }
 
       if (selectedContract?.id) {
         const { data: atualizados, error } = await supabase
@@ -454,14 +523,14 @@ export const Contracts: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar contrato: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao salvar contrato: ${traduzErroVendas(err)}`);
     },
   });
 
   const handleSubmit = async (data: any) => {
     if (!canCreate && !selectedContract?.id) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar um novo contrato. Em “Todas as fazendas”, a fazenda contratante deve ser definida.'
+        'Selecione uma unidade específica para registrar um novo contrato. Em “Todas as fazendas”, a fazenda contratante deve ser definida.'
       );
       return false;
     }
@@ -498,7 +567,7 @@ export const Contracts: React.FC = () => {
       toast.success('Contrato excluído com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir contrato: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao excluir contrato: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -546,6 +615,7 @@ export const Contracts: React.FC = () => {
         ? `${item.objeto.produto} ${item.objeto.quantidade ? quantia(item.objeto.quantidade) : ''} ${item.objeto.unidade}`.trim()
         : '',
       Tipo_Preco: item.priceType,
+      Moeda: moedaDoContrato(item) === 'USD' ? 'US$' : 'R$',
       Valor_Total: Number(item.valor_total || 0),
       Status: item.status === 'active' ? 'Vigente' : 'Concluído',
     }));
@@ -606,7 +676,7 @@ export const Contracts: React.FC = () => {
     },
     onError: (err: any) =>
       toast.error(
-        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível registrar a decisão.'}`
+        `${err.message ? traduzErroVendas(err) : 'Não foi possível registrar a decisão.'}`
       ),
   });
 
@@ -623,9 +693,7 @@ export const Contracts: React.FC = () => {
       toast.success('Alçada de aprovação atualizada.');
     },
     onError: (err: any) =>
-      toast.error(
-        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível salvar a alçada.'}`
-      ),
+      toast.error(`${err.message ? traduzErroVendas(err) : 'Não foi possível salvar a alçada.'}`),
   });
 
   const columns = [
@@ -657,7 +725,7 @@ export const Contracts: React.FC = () => {
             </span>
           </div>
           <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 700 }}>
-            Nº OS: {item.numero_contrato || 'N/A'}
+            Nº do contrato: {item.numero_contrato || 'N/A'}
           </span>
         </div>
       ),
@@ -696,10 +764,7 @@ export const Contracts: React.FC = () => {
       accessor: (item: any) => (
         <div className="flex flex-col items-end gap-1">
           <span className="font-bold text-slate-900" style={{ fontSize: '13px' }}>
-            {valorContratado(item).toLocaleString('pt-BR', {
-              style: 'currency',
-              currency: 'BRL',
-            })}
+            {valorNaMoeda(valorContratado(item), moedaDoContrato(item))}
           </span>
           <span
             className="sub-meta"
@@ -712,20 +777,28 @@ export const Contracts: React.FC = () => {
             Valor Total
           </span>
           {(() => {
+            const jaFixado = (item.contratos_fixacoes || []).reduce(
+              (a: number, f: any) => a + Number(f.quantidade || 0),
+              0
+            );
+            const diferencial = Number(item.diferencial_base) || 0;
+            // só o volume que ainda falta fixar está exposto ao mercado
             const m = item.isFixed
               ? null
               : valorAMercado(
-                  item.objeto?.quantidade,
+                  Number(item.objeto?.quantidade || 0) - jaFixado,
                   item.objeto?.unidade,
                   item.objeto?.produto,
-                  boiCepea ? Number(boiCepea.value) : null
+                  boiCepea ? Number(boiCepea.value) : null,
+                  diferencial
                 );
             return m && boiCepea ? (
               <span
                 className="text-[10px] font-bold text-amber-700"
-                title={`Quantidade × ${formatarCotacao(m.precoArroba)} (boi gordo CEPEA/B3 de ${dataBR(boiCepea.date)}). Estimativa: o preço ainda não foi fixado.`}
+                title={`Volume a fixar × ${formatarCotacao(m.precoArroba)} (boi gordo CEPEA/B3 de ${dataBR(boiCepea.date)}${diferencial ? `, com o diferencial de base de ${formatarCotacao(diferencial)}` : ''}). Estimativa: este preço ainda não foi fixado.`}
               >
-                A mercado: {m.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                A fixar, a mercado:{' '}
+                {m.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
               </span>
             ) : null;
           })()}
@@ -830,7 +903,6 @@ export const Contracts: React.FC = () => {
                 color={stat.color}
                 progress={stat.progress}
                 change={stat.change || '---'}
-                trend={stat.trend}
                 sparkline={stat.sparkline}
                 periodLabel="Periodo Atual"
               />
@@ -1040,6 +1112,9 @@ export const Contracts: React.FC = () => {
 
       {rejeitando && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Rejeitar contrato"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1103,6 +1178,9 @@ export const Contracts: React.FC = () => {
 
       {alcadaAberta && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Alçada de aprovação de contratos"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1129,7 +1207,9 @@ export const Contracts: React.FC = () => {
             </h3>
             <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
               Contratos de venda com valor igual ou acima deste valor ficam pendentes até outra
-              pessoa com permissão de aprovar liberá-los. Vazio ou zero desliga a aprovação.
+              pessoa com permissão de aprovar liberá-los. No contrato com preço a fixar, vale o
+              volume vezes o preço de referência; sem esse preço, sempre pede aprovação. Vazio ou
+              zero desliga a aprovação.
             </p>
             <CampoNumero
               className="tauze-input"

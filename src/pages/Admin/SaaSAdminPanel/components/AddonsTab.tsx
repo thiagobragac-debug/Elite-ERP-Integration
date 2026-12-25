@@ -464,15 +464,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
       className="saas-view-wrapper"
       style={{ width: '100%' }}
     >
-      <div
-        className="dashboard-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Total de Módulos Extras"
           value={addons.length.toString()}

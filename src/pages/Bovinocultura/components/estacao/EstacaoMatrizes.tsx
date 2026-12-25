@@ -206,7 +206,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
 
   return (
     <>
-      <div className="estacao-barra">
+      <div className="tauze-controls-row">
         <input
           className="tauze-input"
           placeholder="Buscar brinco"
@@ -230,7 +230,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
             ) : null;
           })}
         </select>
-        <div style={{ flex: 1 }} />
+        <div className="barra-folga" />
         {falhadas.length > 0 && (
           <button type="button" className="secondary-btn" onClick={exportarFalhadas}>
             <Download size={14} /> Falhadas para descarte ({falhadas.length})
@@ -250,7 +250,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
         </p>
       ) : (
         <div className="estacao-rolagem">
-          <table className="estacao-tabela">
+          <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
                 <th>Matriz</th>
@@ -410,7 +410,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
             <div>
               <h4 className="estacao-titulo">Não entraram ({recusadas.length})</h4>
               <div className="estacao-rolagem" style={{ maxHeight: 260, marginTop: 8 }}>
-                <table className="estacao-tabela">
+                <table className="tabela-quadro estacao-tabela">
                   <tbody>
                     {recusadas.map((r) => (
                       <tr key={r.brinco}>

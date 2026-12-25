@@ -84,8 +84,9 @@ export const RendimentoAbateModal: React.FC<Props> = ({ isOpen, onClose }) => {
           Rendimento de carcaça
         </h3>
         <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-          Carcaça ÷ peso de embarque dos animais com acerto por categoria ou por animal, ponderado
-          pelo peso. Mostra qual origem rendeu mais.
+          Carcaça ÷ peso de embarque dos animais com acerto por animal, ponderado pelo peso. Mostra
+          qual origem rendeu mais. O acerto por categoria não informa a carcaça de cada animal, por
+          isso não entra aqui.
         </p>
         <div style={{ display: 'flex', gap: '8px' }}>
           {(['fornecedor', 'lote'] as AgruparPor[]).map((k) => (
@@ -112,10 +113,10 @@ export const RendimentoAbateModal: React.FC<Props> = ({ isOpen, onClose }) => {
           <p style={{ color: 'hsl(var(--text-muted))' }}>Carregando…</p>
         ) : grupos.length === 0 ? (
           <p style={{ color: 'hsl(var(--text-muted))' }}>
-            Ainda não há acerto por categoria ou por animal com peso de carcaça.
+            Ainda não há acerto por animal com peso de carcaça.
           </p>
         ) : (
-          <table style={{ width: '100%', fontSize: '13px', borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                 <th>{por === 'fornecedor' ? 'Fornecedor' : 'Lote'}</th>

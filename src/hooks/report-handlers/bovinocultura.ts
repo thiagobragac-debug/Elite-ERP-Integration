@@ -46,7 +46,6 @@ import {
   fmtDateBR,
   latestDate,
   withTimeout,
-  buildSparkline,
   applyScope,
   FALHA_AO_CARREGAR,
 } from '../../utils/report-utils';
@@ -305,7 +304,9 @@ export const sanidadeAnimal: ReportHandler = async (
           subtitle: _lastManejoDate
             ? `Último manejo em ${_lastManejoDate}`
             : `Calculado em ${todayBR()}`,
-          sparkline: buildSparkline(registros, 'data_manejo', null),
+          sparkline: [],
+          // com calendário o número é outro (itens em dia), e o passado dele não foi guardado
+          semHistorico: !!calendario,
           value: calendario
             ? `${num(((calendario.total - calendario.pendentes) / calendario.total) * 100, 1, 1)}%`
             : cobertura > 0
@@ -330,7 +331,7 @@ export const sanidadeAnimal: ReportHandler = async (
         {
           label: 'Aplicações (Mês)',
           subtitle: `Refer\u00eancia: ${monthYearBR()}`,
-          sparkline: buildSparkline(registros, 'data_manejo', null),
+          sparkline: [],
           value: String(aplicacoesMes),
           change: aplicacoesMes > 0 ? 'Manejos realizados no mês' : 'Nenhum manejo no mês',
           trend: 'neutral' as const,
@@ -340,7 +341,7 @@ export const sanidadeAnimal: ReportHandler = async (
         {
           label: 'Custo Sanitário / UA',
           subtitle: `Per\u00edodo: ${monthYearBR()}`,
-          sparkline: buildSparkline(registros, 'data_manejo', null),
+          sparkline: [],
           value: custoUA > 0 ? `R$ ${num(custoUA, 2, 2)}` : 'R$ 0,00',
           change: custoUA > 0 ? 'Por unidade animal' : 'Sem dados de custo',
           trend: 'neutral' as const,
@@ -350,12 +351,12 @@ export const sanidadeAnimal: ReportHandler = async (
         {
           label: 'Em Carência Ativa',
           subtitle: `Abate/venda bloqueados em ${todayBR()}`,
-          sparkline: buildSparkline(registros, 'data_manejo', null),
+          sparkline: [],
           value: carenciaDisponivel ? String(animaisEmCarencia) : '---',
           change: !carenciaDisponivel
-            ? 'Indisponível: falha ao consultar a carência'
+            ? 'Não foi possível consultar'
             : alertasCarencia > 0
-              ? 'Animais bloqueados'
+              ? 'Abate e venda bloqueados'
               : 'Todos liberados',
           trend: !carenciaDisponivel
             ? ('neutral' as const)
@@ -579,9 +580,9 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
         {
           label: 'Área Total Pasto',
           subtitle: _lastPastoDate ? `Atualizado em ${_lastPastoDate}` : `Cadastro em ${todayBR()}`,
-          sparkline: buildSparkline(pastos, 'created_at', 'area'),
+          sparkline: [],
           value: areaTotal > 0 ? `${num(areaTotal)} ha` : '---',
-          change: areaTotal > 0 ? 'Cadastrado' : 'Sem pastos',
+          change: areaTotal > 0 ? concordar(`${pastosTotal} pasto(s) cadastrado(s)`) : 'Sem pastos',
           trend: 'neutral' as const,
           icon: MapIcon,
           color: 'hsl(var(--brand))',
@@ -591,7 +592,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
           subtitle: _lastPastoDate
             ? `Calculado em ${_lastPastoDate}`
             : `Verificado em ${todayBR()}`,
-          sparkline: buildSparkline(pastos, 'created_at', 'capacidade_ua'),
+          sparkline: [],
           value: pastosTotal > 0 ? `${num(mediaLotacao, 2, 2)} UA/ha` : '---',
           change:
             pastosTotal === 0
@@ -609,13 +610,13 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
             pastosReforma > 0
               ? `${pastosReforma} em reforma · ${todayBR()}`
               : `Status em ${todayBR()}`,
-          sparkline: buildSparkline(pastos, 'created_at', null),
+          sparkline: [],
           value: pastosTotal > 0 ? String(pastosDescanso) : '---',
           change:
             pastosTotal === 0
               ? 'Sem pastos'
               : pastosDescanso > 0
-                ? `de ${pastosTotal} total`
+                ? `de ${pastosTotal} pastos${pastosReforma > 0 ? ` · ${pastosReforma} em reforma` : ''}`
                 : 'Nenhum em descanso',
           trend: 'neutral' as const,
           icon: TrendingUp,
@@ -626,14 +627,14 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
           subtitle: _lastPastoDate
             ? `Base: dados de ${_lastPastoDate}`
             : `Calculado em ${todayBR()}`,
-          sparkline: buildSparkline(pastos, 'created_at', 'capacidade_ua'),
+          sparkline: [],
           value: capacidadeTotal > 0 ? `${num(capacidadeEfetiva)} UA` : '---',
           change:
             capacidadeTotal <= 0
               ? 'Sem capacidade definida'
               : naSeca
                 ? `Seca (${num(capacidadeTotal)} UA nas águas)`
-                : 'Soma área × cap. UA',
+                : 'Soma da capacidade dos pastos',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--brand))',
@@ -849,6 +850,42 @@ export const confinamento: ReportHandler = async (
         console.error('confinamento: contagem de animais do lote indisponível', e);
       }
     }
+    // Mortes do ciclo aberto (G18): a baixa tira o animal do lote e guarda o lote em lote_saida_id. Mesma conta
+    // do encerramento, que só grava confinamento.mortes no fim.
+    let mortesFalharam = false;
+    const mortesDoLote: { lote: string; dia: string }[] = [];
+    const lotesAbertos = Array.from(
+      new Set(
+        conf.filter((c: any) => c.status !== 'archived' && c.lote_id).map((c: any) => c.lote_id)
+      )
+    ) as string[];
+    for (const ids of chunk(lotesAbertos, 40)) {
+      try {
+        const rows = await fetchAllRows<any>(
+          (from, to) =>
+            supabase
+              .from('animais')
+              .select('id, lote_id, lote_saida_id, baixa_data')
+              .eq('tenant_id', tenantId)
+              .eq('baixa_tipo', 'MORTE')
+              .is('deleted_at', null)
+              .or(`lote_saida_id.in.(${ids.join(',')}),lote_id.in.(${ids.join(',')})`)
+              .order('id', { ascending: true })
+              .range(from, to) as any
+        );
+        rows.forEach((a) =>
+          mortesDoLote.push({ lote: a.lote_id ?? a.lote_saida_id, dia: String(a.baixa_data ?? '') })
+        );
+      } catch (e) {
+        mortesFalharam = true;
+        console.error('confinamento: mortes do ciclo indisponíveis', e);
+      }
+    }
+    const mortesDe = (c: any): number | null =>
+      mortesFalharam
+        ? null
+        : mortesDoLote.filter((m) => m.lote === c.lote_id && m.dia >= String(c.data_inicio || ''))
+            .length;
     const animaisReaisDe = (c: any): number =>
       c.lote_id ? (animaisVivosPorLote.get(c.lote_id) ?? 0) : 0;
     const animaisBaseDe = (c: any): number => {
@@ -1035,8 +1072,14 @@ export const confinamento: ReportHandler = async (
         const custoNutricao = custoDoCiclo(['NUTRICAO']);
         const custoSanidade = custoDoCiclo(['SANIDADE']);
         const custoAcumulado = custoDoCiclo();
+        const mortes = arquivado ? c.mortes : mortesDe(c);
         return {
           ...c,
+          mortes,
+          mortalidade_pct:
+            !arquivado && mortes !== null && Number(c.cabecas_entrada) > 0
+              ? (mortes / Number(c.cabecas_entrada)) * 100
+              : c.mortalidade_pct,
           dof,
           progress,
           projectedWeight,
@@ -1061,7 +1104,7 @@ export const confinamento: ReportHandler = async (
           subtitle: _lastConfDate
             ? `Entrada mais recente: ${_lastConfDate}`
             : `Inventário em ${todayBR()}`,
-          sparkline: buildSparkline(conf, 'data_inicio', null),
+          sparkline: [],
           value: animaisConfinados > 0 ? String(animaisConfinados) : '---',
           change:
             currAtivos > 0
@@ -1074,14 +1117,14 @@ export const confinamento: ReportHandler = async (
         {
           label: 'GMD dos confinados',
           subtitle: 'Só os animais dos currais ativos',
-          sparkline: buildSparkline(conf, 'data_inicio', null),
+          sparkline: [],
           value: gmdConfinados !== null ? `${num(gmdConfinados, 3, 3)} kg/dia` : '---',
           change:
             gmdConfinados === null
               ? 'Sem pesagens nos currais'
               : gmdConfinados < 0
                 ? 'Confinados perdendo peso'
-                : 'Média ponderada por animal pesado',
+                : 'Média dos animais pesados',
           trend:
             gmdConfinados === null || gmdConfinados === 0
               ? ('neutral' as const)
@@ -1096,9 +1139,9 @@ export const confinamento: ReportHandler = async (
           subtitle: _lastNutricaoDate
             ? `Última nutrição: ${_lastNutricaoDate}`
             : 'Sem registro de nutrição',
-          sparkline: buildSparkline(nutricao30, 'data_consumo', 'valor_total_consumido'),
+          sparkline: [],
           value: cpdReal ? `R$ ${num(cpdReal, 2, 2)}` : '---',
-          change: cpdReal ? 'Média por cabeça/dia, 30 dias' : 'Sem nutrição registrada',
+          change: cpdReal ? 'Média dos últimos 30 dias' : 'Sem nutrição registrada',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--warning))',
@@ -1106,7 +1149,7 @@ export const confinamento: ReportHandler = async (
         {
           label: 'Currais Ativos',
           subtitle: `Status em ${todayBR()}`,
-          sparkline: buildSparkline(conf, 'data_inicio', null),
+          sparkline: [],
           value: currAtivos > 0 ? String(currAtivos) : '---',
           change: currAtivos > 0 ? 'Em operação' : 'Sem confinamento',
           trend: 'neutral' as const,
@@ -1127,6 +1170,7 @@ export const confinamento: ReportHandler = async (
         oQue: 'a contagem de animais dos currais',
         cartoes: ['Animais Confinados', 'Diária (R$/cab/dia)'],
       },
+      { falhou: mortesFalharam, oQue: 'as mortes dos ciclos abertos' },
       { falhou: gmdRes.error, oQue: 'o GMD do rebanho, usado na previsão de saída' },
       { falhou: gmdLoteFalhou, oQue: 'o GMD dos currais', cartoes: ['GMD dos confinados'] },
       { falhou: nutricaoFalhou, oQue: 'a nutrição', cartoes: ['Diária (R$/cab/dia)'] },
@@ -1308,7 +1352,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
             gmdGlobal < 0
               ? 'Rebanho perdendo peso'
               : gmdGlobal > 0
-                ? 'Performance global'
+                ? 'Média do rebanho'
                 : 'Sem pesagens',
           trend:
             gmdGlobal > 0
@@ -1324,7 +1368,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
           label: 'Taxa de Lotação',
           subtitle: `Verificado em ${todayBR()}`,
           value: avgLotation > 0 ? `${num(avgLotation, 2, 2)} UA/ha` : '---',
-          change: avgLotation > 0 ? 'Pressão de pastejo' : 'Sem dados de pasto',
+          change: avgLotation > 0 ? 'Unidades animal por hectare' : 'Sem dados de pasto',
           trend: 'neutral' as const,
           icon: MapIcon,
           color: '#f59e0b',
@@ -1473,7 +1517,7 @@ export const dietas: ReportHandler = async (
 
     // ── Visão geral (sem filtros): KPIs e lista de ingredientes ───────────
     // Os KPIs descrevem a carteira de dietas, não a página/filtro corrente.
-    const { data: visaoRows, count: totalDietas } = await withTimeout(
+    const { data: visaoRows } = await withTimeout(
       supabase
         .from('dietas')
         .select(
@@ -1558,18 +1602,6 @@ export const dietas: ReportHandler = async (
           ),
       },
       stats: [
-        {
-          label: 'Dietas Formuladas',
-          subtitle: _lastDietDate
-            ? `Último cadastro em ${_lastDietDate}`
-            : `Cadastro em ${todayBR()}`,
-          sparkline: buildSparkline(visao, 'created_at', null),
-          value: totalDietas > 0 ? String(totalDietas) : '0',
-          change: totalDietas > 0 ? 'Cadastradas' : 'Nenhuma dieta',
-          trend: 'neutral' as const,
-          icon: Activity,
-          color: 'hsl(var(--brand))',
-        },
         indicadoresLote?.diaria_media != null
           ? {
               label: 'Diária média (R$/cab/dia)',
@@ -1584,7 +1616,7 @@ export const dietas: ReportHandler = async (
           : {
               label: 'Custo Médio/kg MS',
               subtitle: _lastDietDate ? `Base: ${_lastDietDate}` : `Período: ${monthYearBR()}`,
-              sparkline: buildSparkline(visao, 'created_at', 'custo_por_kg'),
+              sparkline: [],
               value: custoMedioKgMS ? `R$ ${num(custoMedioKgMS, 2, 2)}` : 'Sem custo',
               change: custoMedioKgMS ? 'Média das dietas ativas' : 'Cadastrar custo nas dietas',
               trend: 'neutral' as const,
@@ -1972,11 +2004,11 @@ export const animais: ReportHandler = async (
           subtitle: _lastAnimalDate
             ? `Último cadastro em ${_lastAnimalDate}`
             : `Inventário em ${todayBR()}`,
-          sparkline: buildSparkline(pageRows, 'created_at', null),
+          sparkline: [],
           value: totalAnimals > 0 ? totalAnimals.toLocaleString() : '---',
           change:
             activeAnimals > 0
-              ? `${activeAnimals} ativos${quarantineAnimals > 0 ? ` · ${quarantineAnimals} em quarentena` : ''}${aChegar > 0 ? ` · ${aChegar} a chegar (fora do total)` : ''}`
+              ? `${activeAnimals} ativos${quarantineAnimals > 0 ? ` · ${quarantineAnimals} em quarentena` : ''}${aChegar > 0 ? ` · ${aChegar} a chegar` : ''}`
               : aChegar > 0
                 ? `${aChegar} a chegar (fora do total)`
                 : 'Sem animais',
@@ -1990,28 +2022,32 @@ export const animais: ReportHandler = async (
             avgWeight > 50
               ? `≈ ${num(arrobas(avgWeight), 1, 1)} @ por cabeça (rendimento de ${num(rendimentoCarcacaPct, 1)}%)`
               : 'Cadastre pesagens para calcular',
-          sparkline: buildSparkline(pageRows, 'created_at', 'peso_atual'),
+          sparkline: [],
           value: avgWeight > 0 ? `${num(avgWeight, 1, 1)} kg` : '---',
           change: totalArrobas
-            ? `${totalArrobas} @ no rebanho (estimativa)`
+            ? `${num(arrobas(avgWeight), 1, 1)} @ por cabeça · ${totalArrobas} @ no total`
             : 'Sem pesagens registradas',
-          trend: avgWeight > 50 ? ('up' as const) : ('neutral' as const),
+          trend: 'neutral' as const,
           icon: Scale,
           color: 'hsl(var(--warning))',
         },
         {
           label: 'Saídas do Rebanho',
           subtitle: `Saídas registradas até ${todayBR()}`,
-          sparkline: buildSparkline(pageRows, 'created_at', null),
+          sparkline: [],
           value: String(totalSaidas),
           change:
             totalSaidas > 0
               ? [
-                  `${slaughteredAnimals} abatidos`,
-                  `${soldAnimals} vendidos`,
-                  `${deadAnimals} mortos`,
-                  discardedAnimals > 0 ? `${discardedAnimals} descartados` : null,
-                  lostAnimals > 0 ? `${lostAnimals} extraviados` : null,
+                  slaughteredAnimals > 0
+                    ? quantos(slaughteredAnimals, 'abatido', 'abatidos')
+                    : null,
+                  soldAnimals > 0 ? quantos(soldAnimals, 'vendido', 'vendidos') : null,
+                  deadAnimals > 0 ? quantos(deadAnimals, 'morto', 'mortos') : null,
+                  discardedAnimals > 0
+                    ? quantos(discardedAnimals, 'descartado', 'descartados')
+                    : null,
+                  lostAnimals > 0 ? quantos(lostAnimals, 'extraviado', 'extraviados') : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -2026,13 +2062,13 @@ export const animais: ReportHandler = async (
             gmdGlobal !== 0
               ? 'Mesma regra de Lotes, Pesagem e dossiê (janela configurada)'
               : 'Cadastre pesagens (21+ dias entre si) para calcular',
-          sparkline: buildSparkline(pageRows, 'created_at', null),
+          sparkline: [],
           value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
           change:
             gmdGlobal < 0
               ? 'Rebanho perdendo peso'
               : gmdGlobal > 0
-                ? 'Base: histórico de pesagens'
+                ? 'Média das pesagens do rebanho'
                 : 'Sem pesagens registradas',
           trend:
             gmdGlobal > 0
@@ -2350,7 +2386,7 @@ export const lotes: ReportHandler = async (
           subtitle: _lastLoteDate
             ? `Último cadastro em ${_lastLoteDate}`
             : `Status em ${todayBR()}`,
-          sparkline: buildSparkline(mappedData, 'created_at', null),
+          sparkline: [],
           value: todos.length > 0 ? String(todos.length) : '---',
           change: activeLots > 0 ? `${activeLots} ativos` : 'Sem lotes',
           trend: 'neutral' as const,
@@ -2360,7 +2396,7 @@ export const lotes: ReportHandler = async (
         {
           label: 'Taxa de Ocupação',
           subtitle: `Verificado em ${todayBR()}`,
-          sparkline: buildSparkline(mappedData, 'created_at', 'quantidade_animais'),
+          sparkline: [],
           value: taxaOcupacao,
           change:
             taxaOcupacao !== '---'
@@ -2373,7 +2409,7 @@ export const lotes: ReportHandler = async (
         {
           label: 'Animais Totais',
           subtitle: `Inventário em ${todayBR()}`,
-          sparkline: buildSparkline(mappedData, 'created_at', 'quantidade_animais'),
+          sparkline: [],
           value: totalAnimalsInLots > 0 ? totalAnimalsInLots.toLocaleString() : '---',
           change: totalAnimalsInLots > 0 ? 'Em lotes ativos' : 'Sem animais',
           trend: 'neutral' as const,
@@ -2383,7 +2419,7 @@ export const lotes: ReportHandler = async (
         {
           label: 'Uniformidade Lotes',
           subtitle: 'CV médio do peso (lotes com 3+ animais pesados)',
-          sparkline: buildSparkline(mappedData, 'created_at', null),
+          sparkline: [],
           value: cvMedio !== null ? `${num(cvMedio, 1, 1)}%` : '---',
           change: cvMedio !== null ? 'Menor é mais uniforme' : 'Sem pesagens suficientes',
           trend: 'neutral' as const,
@@ -2414,8 +2450,6 @@ export const lotes: ReportHandler = async (
 //   senão a paginação e a contagem divergem do que o usuário vê.
 // ─────────────────────────────────────────────────────────────
 interface ResumoRepro {
-  /** Um item por evento do histórico (só a data importa; vira os pontos do sparkline). */
-  historicoSpark: Array<{ data_evento: string }>;
   ultimoEvento: string | null;
   totalEventos: number;
   totalPrenhas: number;
@@ -2430,7 +2464,6 @@ interface ResumoRepro {
 
 /** Cartões do topo da Reprodução: os mesmos números venham do servidor (REP-19) ou do cálculo local. */
 function montarStatsRepro(r: ResumoRepro) {
-  const historico = r.historicoSpark;
   const _lastEventDate = r.ultimoEvento ? fmtDateBR(r.ultimoEvento) : null;
   const { totalPrenhas, partosProx, atrasadas, iep, expostas } = r;
   const diagnosticadas = totalPrenhas + r.vazias;
@@ -2451,7 +2484,8 @@ function montarStatsRepro(r: ResumoRepro) {
           ? 'Prenhas ÷ matrizes expostas (cobertas nos últimos 12 meses, há 30+ dias)'
           : 'Prenhas ÷ matrizes com diagnóstico (último toque)') +
         (r.aproximado ? ' · cálculo aproximado' : ''),
-      sparkline: buildSparkline(historico, 'data_evento', null),
+      sparkline: [],
+      semHistorico: expostas.taxaPct === null,
       value: taxaPrenhez,
       change:
         expostas.taxaPct !== null
@@ -2466,11 +2500,11 @@ function montarStatsRepro(r: ResumoRepro) {
     {
       label: 'Partos Previstos (30d)',
       subtitle: 'Gestações ativas com parto previsto nos próximos 30 dias',
-      sparkline: buildSparkline(historico, 'data_evento', null),
+      sparkline: [],
       value: totalPrenhas > 0 || r.totalEventos > 0 ? String(partosProx) : '---',
       change:
         atrasadas > 0
-          ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''} (previsão vencida)`
+          ? `${atrasadas} com a previsão vencida`
           : partosProx > 0
             ? 'Próximos 30 dias'
             : 'Nenhum previsto',
@@ -2483,9 +2517,9 @@ function montarStatsRepro(r: ResumoRepro) {
       subtitle: _lastEventDate
         ? `Matrizes em gestação · último evento em ${_lastEventDate}`
         : `Inventário em ${todayBR()}`,
-      sparkline: buildSparkline(historico, 'data_evento', null),
+      sparkline: [],
       value: totalPrenhas > 0 ? String(totalPrenhas) : '---',
-      change: totalPrenhas > 0 ? 'Em gestação' : 'Sem prenhas',
+      change: totalPrenhas > 0 ? 'Matrizes em gestação' : 'Sem prenhas',
       trend: 'neutral' as const,
       icon: Activity,
       color: 'hsl(var(--warning))',
@@ -2495,7 +2529,7 @@ function montarStatsRepro(r: ResumoRepro) {
       subtitle: iep
         ? `Média de ${iep.amostra} intervalo${iep.amostra > 1 ? 's' : ''} · meta ≈ 365 dias`
         : 'Requer ao menos 2 partos da mesma matriz',
-      sparkline: buildSparkline(historico, 'data_evento', null),
+      sparkline: [],
       value: iep ? `${iep.dias} d` : '---',
       change: iep
         ? iep.dias <= 395
@@ -2683,18 +2717,11 @@ async function reproducaoViaPainel(
       linhas = rows.map((r: any) => paraLinha(r, porEvento[r.id]));
     }
 
-    const historicoSpark: Array<{ data_evento: string }> = [];
-    for (const p of painel.por_dia || []) {
-      for (let i = 0; i < p.n; i++) {
-        historicoSpark.push({ data_evento: p.d });
-      }
-    }
     return {
       data: linhas,
       columns,
       meta: { alertasRepro: painel.alertas },
       stats: montarStatsRepro({
-        historicoSpark,
         ultimoEvento: painel.ultimo_evento,
         totalEventos: painel.total_eventos,
         totalPrenhas: painel.total_prenhas,
@@ -2983,7 +3010,6 @@ export const reproducao: ReportHandler = async (
       columns,
       meta: { alertasRepro: analise.alertas },
       stats: montarStatsRepro({
-        historicoSpark: historico,
         ultimoEvento: historico.length > 0 ? historico[0].data_evento : null,
         totalEventos: historico.length,
         totalPrenhas: analise.ativas.length,
@@ -3059,6 +3085,10 @@ export const pesagens: ReportHandler = async (
     const search = (f.search || '').replace(/[%,()*\\]/g, '').trim();
     const loteId = f.loteId && f.loteId !== 'all' ? f.loteId : '';
     const daysSince = Number(f.daysSinceLastWeighing) || 0;
+    const filtrado =
+      !!(search || loteId || f.dateStart || f.dateEnd || daysSince) ||
+      Number(f.minWeight) > 0 ||
+      (Number(f.maxWeight) > 0 && Number(f.maxWeight) < 1000);
     // Filtros que dependem do animal exigem INNER JOIN (senão o PostgREST só "esconde" o embed)
     // INNER sempre: pesagem de animal excluído (soft-delete) e pesagem excluída não aparecem
     // na lista nem no "total de pesagens" (antes apareciam: o banco tinha 0 e a tela, 10).
@@ -3221,12 +3251,13 @@ export const pesagens: ReportHandler = async (
         {
           label: 'Total de Pesagens',
           subtitle: _lastPesagemDate ? `Última pesagem em ${_lastPesagemDate}` : 'Sem pesagens',
-          sparkline: buildSparkline(data, 'data_pesagem', null),
+          sparkline: [],
+          semHistorico: filtrado,
           value:
             pesagensRes.count !== null && pesagensRes.count > 0
               ? pesagensRes.count.toLocaleString()
               : '---',
-          change: pesagensRes.count > 0 ? 'Registros no banco' : 'Sem pesagens',
+          change: pesagensRes.count > 0 ? `Última em ${_lastPesagemDate ?? '---'}` : 'Sem pesagens',
           trend: 'neutral' as const,
           icon: Scale,
           color: 'hsl(var(--brand))',
@@ -3236,7 +3267,7 @@ export const pesagens: ReportHandler = async (
           subtitle: _lastPesagemDate
             ? `Janela configurada, pesagens com 21+ dias entre si · última em ${_lastPesagemDate}`
             : 'Sem base de cálculo',
-          sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
+          sparkline: [],
           value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
           change:
             gmdGlobal < 0
@@ -3258,12 +3289,12 @@ export const pesagens: ReportHandler = async (
           subtitle: _lastPesagemDate
             ? `Apurado em ${_lastPesagemDate}`
             : `Inventário em ${todayBR()}`,
-          sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
+          sparkline: [],
           value: pesoTotal > 0 ? `${num(pesoTotal / 1000, 1, 1)} ton` : '---',
           change:
             pesoTotal > 0
               ? semPesagem > 0
-                ? `Soma da última pesagem · ${semPesagem} ${semPesagem === 1 ? 'animal' : 'animais'} sem pesagem`
+                ? `${semPesagem} ${semPesagem === 1 ? 'animal' : 'animais'} sem pesagem`
                 : 'Soma da última pesagem'
               : 'Sem dados',
           trend: 'neutral' as const,
@@ -3273,7 +3304,7 @@ export const pesagens: ReportHandler = async (
         {
           label: 'Peso Médio por Animal',
           subtitle: 'Último peso de cada animal ativo pesado',
-          sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
+          sparkline: [],
           value: pesoMedioRebanho > 0 ? `${num(pesoMedioRebanho, 1, 1)} kg` : '---',
           change:
             animaisAtivos > 0

@@ -12,9 +12,34 @@ import {
   parseData,
   parseNumero,
 } from '../../../utils/animalImport';
+import { enviarEmBlocos } from '../../../utils/enviarEmBlocos';
+import { foiTempoEsgotado, SERVIDOR_DEMOROU } from '../../../lib/tempoEsgotado';
 
-/** REB-37: importa pesagens históricas por brinco (ou chip). Tudo ou nada: se uma linha falha, nada entra. */
+/**
+ * REB-37: importa pesagens históricas por brinco (ou chip). A planilha inteira é conferida antes: com uma linha
+ * errada, nada entra. Depois grava em blocos, para caber no limite de tempo do servidor.
+ */
 const MAX_LINHAS = 1000;
+const LINHAS_POR_BLOCO = 100;
+const MENOR_BLOCO = 10;
+
+interface ErroDeLinha {
+  linha: number;
+  brinco?: string;
+  erro: string;
+}
+
+const textoDosErros = (erros: ErroDeLinha[]) =>
+  erros.slice(0, 50).map((x) => `Linha ${x.linha} (${x.brinco ?? ''}): ${x.erro}`);
+
+const errosDaMensagem = (mensagem: string | undefined): ErroDeLinha[] | null => {
+  const m = /IMPORTACAO_PESAGENS:\s*(\[.*\])/s.exec(mensagem ?? '');
+  try {
+    return m ? JSON.parse(m[1]) : null;
+  } catch {
+    return null;
+  }
+};
 
 interface Props {
   isOpen: boolean;
@@ -57,6 +82,7 @@ export const ImportPesagensModal: React.FC<Props> = ({
   const [linhas, setLinhas] = useState<LinhaPesagem[]>([]);
   const [problemas, setProblemas] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
+  const [gravadas, setGravadas] = useState(0);
 
   const fechar = () => {
     setLinhas([]);
@@ -134,35 +160,75 @@ export const ImportPesagensModal: React.FC<Props> = ({
       return;
     }
     setEnviando(true);
+    setGravadas(0);
     try {
-      const { data, error } = await supabase.rpc('rpc_importar_pesagens', {
-        p_tenant_id: activeTenantId,
-        p_fazenda_id: activeFarmId,
-        p_linhas: linhas as any,
-      });
-      if (error) {
-        const m = /IMPORTACAO_PESAGENS:\s*(\[.*\])/s.exec(error.message);
-        if (m) {
-          try {
-            const lista = JSON.parse(m[1]) as { linha: number; brinco?: string; erro: string }[];
-            setProblemas(
-              lista.slice(0, 50).map((x) => `Linha ${x.linha} (${x.brinco ?? ''}): ${x.erro}`)
-            );
-            toast.error('Nada foi importado: corrija as linhas indicadas e envie de novo.');
-            return;
-          } catch {
-            /* cai no erro genérico */
+      const chamar = (p_linhas: LinhaPesagem[], p_so_validar: boolean) =>
+        supabase.rpc('rpc_importar_pesagens', {
+          p_tenant_id: activeTenantId,
+          p_fazenda_id: activeFarmId,
+          p_linhas: p_linhas as any,
+          p_so_validar,
+        } as any);
+
+      const conferencia = await chamar(linhas, true);
+      if (conferencia.error) {
+        throw conferencia.error;
+      }
+      const errosDaPlanilha = ((conferencia.data as any)?.erros ?? []) as ErroDeLinha[];
+      if (errosDaPlanilha.length > 0) {
+        setProblemas(textoDosErros(errosDaPlanilha));
+        toast.error('Nada foi importado: corrija as linhas indicadas e envie de novo.');
+        return;
+      }
+
+      let importadas = 0;
+      let jaExistiam = 0;
+      const { restantes, erro } = await enviarEmBlocos(
+        linhas,
+        LINHAS_POR_BLOCO,
+        MENOR_BLOCO,
+        async (bloco) => {
+          const { data, error } = await chamar(bloco, false);
+          if (!error) {
+            importadas += Number((data as any)?.importados ?? 0);
+            jaExistiam += Number((data as any)?.ja_existiam ?? 0);
           }
+          return { error };
+        },
+        setGravadas
+      );
+      if (importadas > 0) {
+        queryClient.invalidateQueries({ queryKey: ['report'] });
+      }
+      if (erro) {
+        // o que entrou fica; a lista passa a ter só o que falta, e o botão envia o resto
+        setLinhas(restantes);
+        const errosDoBloco = errosDaMensagem(erro.message);
+        if (errosDoBloco) {
+          setProblemas(textoDosErros(errosDoBloco));
         }
-        throw error;
+        const motivo = foiTempoEsgotado(erro)
+          ? SERVIDOR_DEMOROU
+          : errosDoBloco
+            ? 'veja as linhas indicadas.'
+            : erro.message;
+        toast.error(
+          concordar(
+            `${importadas.toLocaleString('pt-BR')} pesagem(ns) gravada(s), ${restantes.length.toLocaleString('pt-BR')} por enviar: ${motivo}`
+          ),
+          { duration: 10_000 }
+        );
+        return;
       }
       toast.success(
-        concordar(`${(data as any)?.importados ?? linhas.length} pesagem(ns) importada(s).`)
+        concordar(`${importadas.toLocaleString('pt-BR')} pesagem(ns) importada(s).`) +
+          (jaExistiam > 0 ? ` ${jaExistiam.toLocaleString('pt-BR')} já estavam gravadas.` : '')
       );
-      queryClient.invalidateQueries({ queryKey: ['report'] });
       fechar();
     } catch (err: any) {
-      toast.error(`Erro ao importar pesagens: ${err?.message ?? err}`);
+      toast.error(
+        `Erro ao importar pesagens: ${foiTempoEsgotado(err) ? SERVIDOR_DEMOROU : (err?.message ?? err)}`
+      );
     } finally {
       setEnviando(false);
     }
@@ -175,7 +241,7 @@ export const ImportPesagensModal: React.FC<Props> = ({
       onClose={fechar}
       onSubmit={enviar}
       title="Importar pesagens"
-      subtitle="Pesagens históricas por brinco ou chip. Se uma linha falhar, nada é importado."
+      subtitle="Pesagens históricas por brinco ou chip. A planilha é conferida inteira antes de gravar."
       icon={Scale}
       submitLabel={concordar(`Importar ${linhas.length.toLocaleString('pt-BR')} pesagem(ns)`)}
       submitDisabled={linhas.length === 0 || problemas.length > 0}
@@ -197,8 +263,13 @@ export const ImportPesagensModal: React.FC<Props> = ({
           {concordar(`${linhas.length.toLocaleString('pt-BR')} linha(s) lida(s).`)}
         </p>
       )}
+      {enviando && gravadas > 0 && (
+        <p role="status" style={{ fontSize: 13 }}>
+          {gravadas.toLocaleString('pt-BR')} de {linhas.length.toLocaleString('pt-BR')} gravadas...
+        </p>
+      )}
       {problemas.length > 0 && (
-        <ul style={{ color: '#b91c1c', fontSize: 12, paddingLeft: 18 }}>
+        <ul style={{ color: 'hsl(var(--danger))', fontSize: 12, paddingLeft: 18 }}>
           {problemas.map((p, i) => (
             <li key={i}>{p}</li>
           ))}

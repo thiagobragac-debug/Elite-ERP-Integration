@@ -40,8 +40,10 @@ type ImportColumn = (typeof IMPORT_COLUMNS)[number];
 /** Sem estas colunas na planilha não há o que importar. */
 const IMPORT_REQUIRED: readonly ImportColumn[] = ['brinco', 'sexo', 'raca'];
 
-/** Linhas por chamada da RPC (limite do servidor: 500). */
-export const IMPORT_BLOCK_SIZE = 200;
+/** Linhas por chamada da RPC: cada animal passa por muitas conferências, e 200 não cabiam no limite de tempo. */
+export const IMPORT_BLOCK_SIZE = 50;
+/** Se nem 50 couberem, o bloco é dividido ao meio até este tamanho. */
+export const IMPORT_MIN_BLOCK_SIZE = 5;
 /** Teto de linhas por arquivo: acima disso, importar em partes. */
 export const IMPORT_MAX_ROWS = 10000;
 export const IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;

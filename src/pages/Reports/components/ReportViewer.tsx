@@ -93,8 +93,8 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
   const { data, stats, columns, totalCount, meta, loading, error, refresh } = useReportData(
     report.id,
     leTudo
-      ? { page: 1, pageSize: LIMITE_EXPORTACAO, filters }
-      : { page: pagina, pageSize: LINHAS_POR_PAGINA, filters }
+      ? { page: 1, pageSize: LIMITE_EXPORTACAO, filters, barras: false }
+      : { page: pagina, pageSize: LINHAS_POR_PAGINA, filters, barras: false }
   );
   const colunas = columns as unknown as ColunaRelatorio[];
 

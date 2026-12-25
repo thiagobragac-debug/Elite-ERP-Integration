@@ -376,7 +376,7 @@ export const useMaintenanceData = (
     onSuccess: (_d, data: any) => {
       invalidar();
       toast.success(
-        statusOS(data?.status) === 'completed' && data?.id
+        statusOS(data?.status) === 'completed'
           ? 'Ordem de serviço concluída.'
           : data?.id
             ? 'Ordem de serviço atualizada.'

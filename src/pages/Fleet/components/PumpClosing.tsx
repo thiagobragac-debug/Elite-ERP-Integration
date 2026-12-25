@@ -42,8 +42,10 @@ export const PumpClosing: React.FC = () => {
   } = useBombaFechamentos();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const podeEscrever = can('frota', 'write');
-  const podeExcluir = can('frota', 'delete');
+  // o servidor exige a permissão da bomba além da geral da frota; o ajuste também mexe no estoque
+  const podeEscrever = can('frota', 'write') && can('frota_bomba', 'write');
+  const podeExcluir = can('frota', 'delete') && can('frota_bomba', 'delete');
+  const podeAjustar = podeEscrever && can('logistica', 'write');
 
   const [busca, setBusca] = useState('');
   const [aberto, setAberto] = useState(false);
@@ -116,18 +118,8 @@ export const PumpClosing: React.FC = () => {
 
   return (
     <div className="fleet-pump">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
-      >
-        <div
-          style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
-        >
+      <div className="tauze-controls-row">
+        <div className="barra-texto">
           Compara o medidor da bomba com o diesel baixado do estoque nos abastecimentos do período.
           {divergentes > 0 && (
             <strong style={{ color: '#dc2626', marginLeft: '6px' }}>
@@ -135,7 +127,7 @@ export const PumpClosing: React.FC = () => {
             </strong>
           )}
         </div>
-        <div className="tauze-search-wrapper" style={{ minWidth: '200px' }}>
+        <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
           <input
             className="tauze-search-input"
@@ -323,7 +315,7 @@ export const PumpClosing: React.FC = () => {
                 <Edit3 size={18} />
               </button>
             )}
-            {podeEscrever &&
+            {podeAjustar &&
               (f.situacao_fisica === 'FALTA' || f.situacao_fisica === 'SOBRA') &&
               !f.ajuste_movimentacao_id && (
                 <button
@@ -335,7 +327,7 @@ export const PumpClosing: React.FC = () => {
                   <Wrench size={18} />
                 </button>
               )}
-            {podeExcluir && (
+            {podeExcluir && ehUltimoDoTanque(f) && (
               <button className="action-dot delete" title="Excluir" onClick={() => excluir(f)}>
                 <Trash2 size={18} />
               </button>

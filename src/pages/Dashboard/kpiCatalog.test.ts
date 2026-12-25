@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { metaGmdDosLotes } from './homeCalc';
-import { KPI_CATALOGO, KPI_PADRAO, MODELOS_DE_PAINEL, montarKpi } from './kpiCatalog';
+import {
+  INDICADORES_POR_TELA,
+  KPI_CATALOGO,
+  KPI_PADRAO,
+  MODELOS_DE_PAINEL,
+  montarKpi,
+  quatroIndicadores,
+} from './kpiCatalog';
 import type { FonteHome, HomeData } from './hooks/useExecutiveData';
 
 const kpi = (id: string) => KPI_CATALOGO.find((k) => k.id === id);
@@ -111,7 +118,29 @@ describe('indicadores do painel', () => {
         m.nome
       ).toEqual([]);
       expect(new Set(m.ids).size, m.nome).toBe(m.ids.length);
+      expect(m.ids, m.nome).toHaveLength(INDICADORES_POR_TELA);
     }
+  });
+  it('o painel mostra sempre 4: corta a escolha antiga e completa a que ficou curta', () => {
+    const ids = (escolha: string[], liberados = KPI_CATALOGO) =>
+      quatroIndicadores(escolha, liberados).map((k) => k.id);
+    const oitoAntigos = [
+      'diesel',
+      'ecc',
+      'gmd',
+      'caixa',
+      'ebitda',
+      'rebanho',
+      'lotacao',
+      'estoque',
+    ];
+    expect(ids(oitoAntigos)).toEqual(['diesel', 'ecc', 'gmd', 'caixa']);
+    expect(ids(['diesel'])).toEqual(['diesel', 'caixa', 'ebitda', 'rebanho']);
+    expect(ids([])).toEqual(KPI_PADRAO);
+    // perfil sem Financeiro: saem os de dinheiro e entram outros no lugar
+    const semDinheiro = KPI_CATALOGO.filter((k) => !k.financeiro);
+    expect(ids(KPI_PADRAO, semDinheiro)).toHaveLength(4);
+    expect(ids(KPI_PADRAO, semDinheiro)).not.toContain('caixa');
   });
   it('lotação na seca diz que a capacidade é a da seca', () => {
     const v = kpi('lotacao')?.build({

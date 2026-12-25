@@ -38,6 +38,9 @@ export const BillingFilterModal: React.FC<BillingFilterModalProps> = ({
           onClose();
         }
       }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Filtrar faturas"
       style={{
         position: 'fixed',
         inset: 0,

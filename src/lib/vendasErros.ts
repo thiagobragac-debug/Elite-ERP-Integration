@@ -1,10 +1,14 @@
 import { traduzErroEstoque } from './estoqueErros';
+import { foiTempoEsgotado, SERVIDOR_DEMOROU } from './tempoEsgotado';
 
 /** Traduz erros técnicos do banco nas telas de Vendas para algo que o usuário entenda. */
 export function traduzErroVendas(err: unknown): string {
   const e = err as { message?: string; code?: string } | null;
   const m = e?.message || '';
   const code = e?.code || '';
+  if (foiTempoEsgotado(e)) {
+    return SERVIDOR_DEMOROU;
+  }
   if (code === '42501' || /row-level security|permission denied/i.test(m)) {
     return 'seu perfil não tem permissão para esta ação em Vendas.';
   }

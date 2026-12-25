@@ -822,11 +822,11 @@ export const CategorySettingsTab: React.FC<{
         if (modulo === 'estoque') {
           const moduleLabels: Record<string, string> = {
             geral: 'Geral (Todos Módulos)',
-            bovinocultura_geral: 'Bovinocultura - Geral',
-            bovinocultura_sanidade: 'Bovinocultura - Sanidade',
-            bovinocultura_nutricao: 'Bovinocultura - Nutrição',
-            bovinocultura_reproducao: 'Bovinocultura - Reprodução',
-            bovinocultura_pasto: 'Bovinocultura - Pastagem',
+            bovinocultura_geral: 'Rebanho - Geral',
+            bovinocultura_sanidade: 'Rebanho - Sanidade',
+            bovinocultura_nutricao: 'Rebanho - Nutrição',
+            bovinocultura_reproducao: 'Rebanho - Reprodução',
+            bovinocultura_pasto: 'Rebanho - Pastagem',
             frota_geral: 'Frota - Geral',
             frota_abastecimento: 'Frota - Abastecimento',
             frota_manutencao: 'Frota - Manutenção',
@@ -1004,7 +1004,7 @@ export const CategorySettingsTab: React.FC<{
                   onChange={(e) => setFormData({ ...formData, modulo_vinculado: e.target.value })}
                 >
                   <option value="">Geral / Administrativo (Sede)</option>
-                  <option value="bovinocultura">Bovinocultura (Gado)</option>
+                  <option value="bovinocultura">Rebanho (gado)</option>
                   <option value="estoque">Estoque & Agricultura</option>
                   <option value="frota">Máquinas & Frota</option>
                   <option value="logistica">Logística & Frete</option>
@@ -1096,13 +1096,11 @@ export const CategorySettingsTab: React.FC<{
                     onChange={(e) => setFormData({ ...formData, modulo_vinculado: e.target.value })}
                   >
                     <option value="geral">Geral (Aparece em todos os módulos)</option>
-                    <option value="bovinocultura_geral">
-                      Bovinocultura - Geral (Toda a Bovinocultura)
-                    </option>
-                    <option value="bovinocultura_sanidade">Bovinocultura - Sanidade</option>
-                    <option value="bovinocultura_nutricao">Bovinocultura - Nutrição</option>
-                    <option value="bovinocultura_reproducao">Bovinocultura - Reprodução</option>
-                    <option value="bovinocultura_pasto">Bovinocultura - Pastagem</option>
+                    <option value="bovinocultura_geral">Rebanho - Geral (todo o rebanho)</option>
+                    <option value="bovinocultura_sanidade">Rebanho - Sanidade</option>
+                    <option value="bovinocultura_nutricao">Rebanho - Nutrição</option>
+                    <option value="bovinocultura_reproducao">Rebanho - Reprodução</option>
+                    <option value="bovinocultura_pasto">Rebanho - Pastagem</option>
                     <option value="frota_geral">Máquinas & Frota - Geral (Toda a Frota)</option>
                     <option value="frota_abastecimento">Máquinas & Frota - Abastecimento</option>
                     <option value="frota_manutencao">Máquinas & Frota - Manutenção</option>

@@ -29,8 +29,13 @@ export async function cacheGet<T>(key: string): Promise<CacheEntry<T> | null> {
   }
 }
 
+let geracao = 0;
+/** Muda a cada limpeza: um download começado antes dela não pode mais gravar (a pessoa saiu da conta). */
+export const geracaoDoCache = (): number => geracao;
+
 /** Apaga as listas guardadas para uso sem sinal (logout). Não toca na fila de gravações (`offlineJobs`). */
 export async function cacheLimparTudo(): Promise<void> {
+  geracao += 1;
   try {
     await clear(store);
   } catch {

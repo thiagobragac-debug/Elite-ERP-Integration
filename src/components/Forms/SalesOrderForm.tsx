@@ -2,6 +2,8 @@ import { lerTudo } from '../../utils/supabasePaging';
 import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
+import { placaValida } from '../../utils/placa';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
 import {
@@ -294,6 +296,14 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.data_entrega_prevista && formData.data_entrega_prevista < formData.date) {
+      toast.error('A entrega prevista não pode ser antes da data do pedido.');
+      return;
+    }
+    if (!placaValida(formData.placa_veiculo)) {
+      toast.error('Placa inválida. Use o formato ABC1D23 ou ABC1234, ou deixe em branco.');
+      return;
+    }
     setLoading(true);
     try {
       const ok = await onSubmit({

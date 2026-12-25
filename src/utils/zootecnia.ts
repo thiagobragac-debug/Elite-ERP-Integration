@@ -263,14 +263,15 @@ export const projectDaysToTarget = (
 
 // ── Classes de peso (curva do lote) ─────────────────────────────────────────
 
-/** Limites (kg) das classes — o SQL (get_lot_weight_performance) usa os mesmos. */
-export const WEIGHT_CLASS_LIMITS = { light: 350, recria: 450, ready: 520 } as const;
-
+/**
+ * O servidor (get_lot_weight_performance) separa pela meta de abate de CADA animal (70%, 90% e 100%), não por
+ * quilos fixos: a novilha de 400 kg pode estar pronta e o boi de 400 kg ainda em recria.
+ */
 export const WEIGHT_CLASS_LABELS = {
-  light: `Bezerros / Leves (< ${WEIGHT_CLASS_LIMITS.light} kg)`,
-  recria: `Recria (${WEIGHT_CLASS_LIMITS.light} – ${WEIGHT_CLASS_LIMITS.recria} kg)`,
-  termination: `Terminação (${WEIGHT_CLASS_LIMITS.recria} – ${WEIGHT_CLASS_LIMITS.ready} kg)`,
-  ready: `Pronto para o abate (≥ ${WEIGHT_CLASS_LIMITS.ready} kg)`,
+  light: 'Bezerros / Leves (abaixo de 70% da meta de abate)',
+  recria: 'Recria (de 70% a 90% da meta)',
+  termination: 'Terminação (de 90% a 100% da meta)',
+  ready: 'Pronto para o abate (na meta ou acima)',
 } as const;
 
 // ── Animais elegíveis para pesagem ──────────────────────────────────────────
@@ -350,7 +351,7 @@ export const custoPorKg = (
 
 /**
  * Meta de peso para abate (kg): UMA fonte para lista, dossiê e pesagem.
- * O macho usa o "peso do boi gordo" das Configurações > Bovinocultura (o mesmo que classifica a
+ * O macho usa o "peso do boi gordo" das Configurações > Rebanho (o mesmo que classifica a
  * categoria "Boi Gordo"). A fêmea usa a mesma meta ajustada pela proporção fêmea/macho da raça
  * (Nelore: 420 ÷ 480). Antes havia três metas diferentes para o mesmo animal (500 na lista,
  * 450 no dossiê, e a da raça na pesagem) e a tabela por raça nunca era usada.

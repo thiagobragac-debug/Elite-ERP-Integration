@@ -213,7 +213,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         <React.Fragment key={g.titulo}>
           <h4 className="estacao-titulo">{g.titulo}</h4>
           <div className="estacao-rolagem" style={{ maxHeight: 'none' }}>
-            <table className="estacao-tabela">
+            <table className="tabela-quadro estacao-tabela">
               <tbody>
                 {g.linhas.map((l) => {
                   const abaixo =
@@ -246,28 +246,28 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         </React.Fragment>
       ))}
 
-      <div className="estacao-barra">
-        <h4 className="estacao-titulo" style={{ margin: 0 }}>
+      <div className="tauze-controls-row">
+        <label className="barra-campo">
           Comparar por
-        </h4>
-        <select
-          className="tauze-input"
-          aria-label="Comparar indicadores por"
-          value={quebra}
-          onChange={(e) => setQuebra(e.target.value as Quebra)}
-        >
-          {QUEBRAS.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.rotulo}
-            </option>
-          ))}
-        </select>
+          <select
+            className="tauze-input"
+            aria-label="Comparar indicadores por"
+            value={quebra}
+            onChange={(e) => setQuebra(e.target.value as Quebra)}
+          >
+            {QUEBRAS.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {!porMatriz && linhasIa.length === 0 ? (
         <p className="estacao-aviso">Nenhuma IATF com resposta nesta estação.</p>
       ) : (
         <div className="estacao-rolagem">
-          <table className="estacao-tabela">
+          <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
                 <th>{QUEBRAS.find((q) => q.id === quebra)?.rotulo}</th>

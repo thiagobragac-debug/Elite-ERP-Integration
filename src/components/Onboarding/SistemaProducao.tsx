@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
 import { supabase } from '../../lib/supabase';
 import { SISTEMAS_PRODUCAO } from './sistemasProducao';
 
@@ -57,6 +58,7 @@ export const SistemaProducao: React.FC<{
               tenant_id: tenantId,
               fazenda_id: fazendas[0].id,
               nome,
+              ...ESPECIE_DO_CADASTRO,
             }))
           );
           if (e4) {

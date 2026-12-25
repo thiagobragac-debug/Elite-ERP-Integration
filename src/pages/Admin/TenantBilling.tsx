@@ -12,7 +12,6 @@ import {
   HardDrive,
   Activity,
   MapPin,
-  Clock,
   Search,
   Filter,
   Receipt,
@@ -26,7 +25,7 @@ import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
 import { UsoDoEstoqueCard } from './components/UsoDoEstoqueCard';
 import { UsoDaFrotaCard } from './components/UsoDaFrotaCard';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { isValidUUID } from '../../utils/validation';
 import { BillingFilterModal } from './components/BillingFilterModal';
@@ -169,6 +168,8 @@ export const TenantBilling: React.FC = () => {
     diasEmAtraso: atrasoDias,
   });
   const [erroCarga, setErroCarga] = useState<string | null>(null);
+  /** Carregando ou falhou: os zeros iniciais não são números do cliente e não podem aparecer. */
+  const semNumeros = loading || !!erroCarga;
   const [billingStats, setBillingStats] = useState({
     usersCount: 0,
     usersLimit: 0,
@@ -552,7 +553,10 @@ export const TenantBilling: React.FC = () => {
         const { count: usersCount } = await supabase
           .from('profiles_view')
           .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', tenant.id);
+          .eq('tenant_id', tenant.id)
+          // mesma conta do limite no servidor: quem está bloqueado e o suporte não ocupam vaga
+          .eq('status', 'active')
+          .or('base_role.is.null,base_role.neq.SAAS_ADMIN');
 
         const uCount = usersCount || 0;
         const currentPlanObj = plansData?.find((p: any) => p.name === tenant.plano);
@@ -850,69 +854,62 @@ export const TenantBilling: React.FC = () => {
         </div>
       )}
 
-      <div className="next-gen-kpi-grid" style={{ marginBottom: '32px' }}>
+      <div className="next-gen-kpi-grid">
         <CartaoDeUso
+          carregando={loading}
           label="Usuários ativos"
           usado={billingStats.usersCount}
+          indisponivel={!!erroCarga}
           limite={billingStats.usersLimit}
           icon={Users}
           unidade=""
         />
         <CartaoDeUso
+          carregando={loading}
           label="Animais"
           usado={billingStats.animalsCount ?? 0}
-          indisponivel={billingStats.animalsCount === null}
+          indisponivel={!!erroCarga || billingStats.animalsCount === null}
           limite={billingStats.animalsLimit}
           icon={Activity}
           unidade=""
         />
         <CartaoDeUso
+          carregando={loading}
           label="Fazendas"
           usado={billingStats.farmsCount}
+          indisponivel={!!erroCarga}
           limite={billingStats.farmsLimit}
           icon={MapPin}
           unidade=""
         />
         <CartaoDeUso
+          carregando={loading}
           label="Armazenamento"
           usado={bytesParaGb(billingStats.storageBytes ?? 0)}
           textoUsado={formatarBytes(billingStats.storageBytes ?? 0)}
-          indisponivel={billingStats.storageBytes === null}
+          indisponivel={!!erroCarga || billingStats.storageBytes === null}
           limite={billingStats.storageLimit}
           icon={HardDrive}
           unidade=" GB"
         />
-        <TauzeStatCard
-          label="Vigência do plano"
-          value={
-            billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias')
-          }
-          change={billingStats.legendaVigencia}
-          trend={billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? 'down' : 'neutral'}
-          icon={Clock}
-          color={
-            billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? '#ef4444' : '#10b981'
-          }
-          periodLabel="Renovação"
-          progress={Math.min(100, Math.round(((billingStats.daysLeft ?? 0) / 30) * 100))}
-          sparkline={[]}
-        />
-        <TauzeStatCard
-          label="Módulos ativos"
-          value={billingStats.activeModules.replace('/', ' de ')}
-          change={`${billingStats.activeModules.replace('/', ' de ')} módulos no plano`}
-          trend="neutral"
-          icon={LayoutGrid}
-          color="#3b82f6"
-          periodLabel="No seu plano"
-          progress={Math.round(
-            (Number(billingStats.activeModules.split('/')[0]) /
-              Math.max(1, Number(billingStats.activeModules.split('/')[1]))) *
-              100
-          )}
-          sparkline={[]}
-        />
       </div>
+
+      <NumerosDeApoio
+        titulo="Seu plano"
+        itens={[
+          {
+            rotulo: 'Vigência do plano',
+            valor:
+              billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias'),
+            detalhe: semNumeros ? '' : billingStats.legendaVigencia,
+          },
+          {
+            rotulo: 'Módulos ativos',
+            valor: semNumeros ? '—' : billingStats.activeModules.replace('/', ' de '),
+            detalhe: 'Incluídos no seu plano',
+          },
+        ]}
+      />
 
       {tenant?.id && isValidUUID(tenant.id) && <UsoDoEstoqueCard tenantId={tenant.id} />}
       {tenant?.id && isValidUUID(tenant.id) && <UsoDaFrotaCard tenantId={tenant.id} />}
@@ -929,15 +926,7 @@ export const TenantBilling: React.FC = () => {
         <EncerramentoDaContaCard tenantId={tenant.id} aoMudar={() => setRecarregar((n) => n + 1)} />
       )}
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="tauze-controls-row">
         <div className="tauze-tab-group">
           <button
             className={`tauze-tab-item ${activeTab === 'plan' ? 'active' : ''}`}
@@ -1078,7 +1067,7 @@ export const TenantBilling: React.FC = () => {
                   <div style={{ display: 'flex', gap: '40px', justifyContent: 'flex-end' }}>
                     <div style={{ textAlign: 'center' }}>
                       <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 900 }}>
-                        {billingStats.usersCount}/{billingStats.usersLimit}
+                        {semNumeros ? '—' : `${billingStats.usersCount}/${billingStats.usersLimit}`}
                       </h4>
                       <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: 700 }}>
                         Usuários
@@ -1086,7 +1075,7 @@ export const TenantBilling: React.FC = () => {
                     </div>
                     <div style={{ textAlign: 'center' }}>
                       <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 900 }}>
-                        {billingStats.storageBytes === null
+                        {semNumeros || billingStats.storageBytes === null
                           ? '—'
                           : formatarBytes(billingStats.storageBytes)}
                       </h4>

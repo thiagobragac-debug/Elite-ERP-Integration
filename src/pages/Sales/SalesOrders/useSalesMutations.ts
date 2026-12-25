@@ -141,7 +141,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao salvar pedido:', err);
       toast.error(
-        `❌ Erro ao salvar pedido de venda: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`
+        `Erro ao salvar pedido de venda: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`
       );
     },
   });
@@ -169,7 +169,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     },
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao excluir pedido:', err);
-      toast.error(`❌ Erro ao excluir pedido: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao excluir pedido: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -196,7 +196,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     },
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao atualizar status:', err);
-      toast.error(`❌ Erro ao atualizar status: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao atualizar status: ${traduzErroVendas(err)}`);
     },
   });
 

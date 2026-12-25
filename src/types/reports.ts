@@ -7,7 +7,10 @@ export type ReportStat = {
   color?: string;
   progress?: number;
   periodLabel?: string;
-  sparkline?: { value: number; label?: string }[];
+  /** Histórico do próprio indicador; null = mês sem base para o cálculo. */
+  sparkline?: { value: number | null; label?: string }[];
+  /** O número tem filtro ou regra que o histórico não acompanha: o cartão fica sem barras. */
+  semHistorico?: boolean;
   icon?: any;
 };
 

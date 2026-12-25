@@ -1,10 +1,17 @@
 /** Escolhe o que carregar: a página do site para o visitante, o sistema para o resto. */
-import { abertoPeloIcone, abreInicio, temSessaoGuardada } from './lib/visitante';
+import { abertoPeloIcone, abreInicio, temSessaoGuardada, voltaDoLogin } from './lib/visitante';
 
-// quem abre pelo ícone do celular já é cliente: vai para o login, não para a página de vendas
-if (window.location.pathname === '/' && abertoPeloIcone() && !temSessaoGuardada()) {
-  window.history.replaceState(null, '', '/login');
-  document.getElementById('root')!.innerHTML = '';
+if (window.location.pathname === '/' && !temSessaoGuardada()) {
+  const volta = voltaDoLogin();
+  if (volta === 'recusado') {
+    window.history.replaceState(null, '', '/login?entrada=recusada');
+  } else if (!volta && abertoPeloIcone()) {
+    // quem abre pelo ícone do celular já é cliente: vai para o login, não para a página de vendas
+    window.history.replaceState(null, '', '/login');
+  }
+  if (volta || abertoPeloIcone()) {
+    document.getElementById('root')!.innerHTML = '';
+  }
 }
 
 if (abreInicio(window.location.pathname)) {

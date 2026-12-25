@@ -43,6 +43,71 @@ interface EntradaSessaoCurral {
   confirmarDesmama: (mensagem: string) => Promise<boolean>;
   /** Para o resumo dizer o nome do lote. */
   nomeLote?: (id: string) => string;
+  /**
+   * O que já entrou (gravado ou na fila) nas tentativas anteriores da MESMA sessão. Salvar de novo pula o que
+   * está aqui (a vacina não é aplicada nem baixada duas vezes) e o que entra agora é acrescentado.
+   */
+  feitas?: Set<string>;
+}
+
+const marcaDe = {
+  pesagem: (p: PesagemRow) => `PESAGENS|${p.animal_id}|${p.data_pesagem}|${p.peso}`,
+  sanitario: (animalId: string, i: ItemSanitarioMontado) =>
+    `SANITARIO|${animalId}|${i.data_manejo}|${i.produto_id || i.titulo}`,
+  castracao: (animalId: string) => `CASTRACAO|${animalId}`,
+  desmama: (animalId: string) => `DESMAMA|${animalId}`,
+  remanejamento: (animalId: string, destinoId: string) => `REMANEJAMENTO|${animalId}|${destinoId}`,
+};
+
+const animaisDoItem = (i: ItemSanitarioMontado): string[] =>
+  i.animal_ids ?? (i.animal_id ? [i.animal_id] : []);
+
+/** Este mesmo peso já foi salvo nesta sessão: não é "pesado por outra pessoa". */
+export const pesagemJaEntrou = (feitas: Set<string>, p: PesagemRow): boolean =>
+  feitas.has(marcaDe.pesagem(p));
+
+/** Marcas dos animais que não estão em `animalIds` (o que já foi salvo sai; o de outro lote fica). */
+export const marcasDeOutrosAnimais = (feitas: Set<string>, animalIds: string[]): Set<string> => {
+  const fora = new Set(animalIds);
+  return new Set([...feitas].filter((f) => !fora.has(f.split('|')[1])));
+};
+
+/** Tira da entrada o que já entrou em outra tentativa desta sessão. */
+function soOQueFalta(e: EntradaSessaoCurral, feitas: Set<string>): EntradaSessaoCurral {
+  return {
+    ...e,
+    pesagens: e.pesagens.filter((p) => !feitas.has(marcaDe.pesagem(p))),
+    sanitario: e.sanitario
+      .map((f) => ({
+        ...f,
+        itens: f.itens.flatMap((i): ItemSanitarioMontado[] => {
+          const faltam = animaisDoItem(i).filter((id) => !feitas.has(marcaDe.sanitario(id, i)));
+          if (faltam.length === 0) {
+            return [];
+          }
+          return faltam.length === 1
+            ? [{ ...i, animal_ids: undefined, animal_id: faltam[0] }]
+            : [{ ...i, animal_ids: faltam }];
+        }),
+      }))
+      .filter((f) => f.itens.length > 0),
+    castracao: e.castracao && {
+      ...e.castracao,
+      animalIds: e.castracao.animalIds.filter((id) => !feitas.has(marcaDe.castracao(id))),
+    },
+    desmama: e.desmama && {
+      ...e.desmama,
+      itens: e.desmama.itens.filter((i) => !feitas.has(marcaDe.desmama(i.animal_id))),
+    },
+    remanejamentos: e.remanejamentos
+      .map((g) => ({
+        ...g,
+        animalIds: g.animalIds.filter(
+          (id) => !feitas.has(marcaDe.remanejamento(id, g.destinoLoteId))
+        ),
+      }))
+      .filter((g) => g.animalIds.length > 0),
+  };
 }
 
 type RpcRes<T> = {
@@ -54,13 +119,14 @@ type RpcRes<T> = {
 const msgDe = (e: unknown) => String((e as { message?: string })?.message ?? e ?? 'erro');
 
 /** Pesagens → fila/servidor. */
-async function opPesagens(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
+async function opPesagens(e: EntradaSessaoCurral, feitas: Set<string>): Promise<ResultadoOperacao> {
   const total = e.pesagens.length;
   if (total === 0) {
     return { chave: 'PESAGENS', status: 'pulado', total: 0, entrou: 0 };
   }
   try {
     const destino = await salvarPesagens(e.pesagens, { brincos: e.brincos });
+    e.pesagens.forEach((p) => feitas.add(marcaDe.pesagem(p)));
     return {
       chave: 'PESAGENS',
       status: destino === 'queued' ? 'fila' : 'feito',
@@ -80,7 +146,10 @@ async function opPesagens(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
   }
 }
 
-async function opSanitario(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
+async function opSanitario(
+  e: EntradaSessaoCurral,
+  feitas: Set<string>
+): Promise<ResultadoOperacao> {
   const total = e.sanitario.reduce(
     (t, f) => t + f.itens.reduce((s, i) => s + (i.animal_ids?.length ?? 1), 0),
     0
@@ -100,6 +169,9 @@ async function opSanitario(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
       });
       fila = fila || destino === 'queued';
       entrou += f.itens.reduce((s, i) => s + (i.animal_ids?.length ?? 1), 0);
+      f.itens.forEach((i) =>
+        animaisDoItem(i).forEach((id) => feitas.add(marcaDe.sanitario(id, i)))
+      );
     } catch (err) {
       erro = { rejeitado: err instanceof JobRejectedError, msg: msgDe(err) };
     }
@@ -122,7 +194,10 @@ async function opSanitario(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
   };
 }
 
-async function opCastracao(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
+async function opCastracao(
+  e: EntradaSessaoCurral,
+  feitas: Set<string>
+): Promise<ResultadoOperacao> {
   const total = e.castracao?.animalIds.length ?? 0;
   if (!e.castracao || total === 0) {
     return { chave: 'CASTRACAO', status: 'pulado', total: 0, entrou: 0 };
@@ -145,6 +220,7 @@ async function opCastracao(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
         mensagem: cls === 'rejected' ? res.error.message : 'sem conexão com o servidor',
       };
     }
+    e.castracao.animalIds.forEach((id) => feitas.add(marcaDe.castracao(id)));
     return {
       chave: 'CASTRACAO',
       status: 'feito',
@@ -156,7 +232,7 @@ async function opCastracao(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
   }
 }
 
-async function opDesmama(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
+async function opDesmama(e: EntradaSessaoCurral, feitas: Set<string>): Promise<ResultadoOperacao> {
   const total = e.desmama?.itens.length ?? 0;
   if (!e.desmama || total === 0) {
     return { chave: 'DESMAMA', status: 'pulado', total: 0, entrou: 0 };
@@ -198,6 +274,7 @@ async function opDesmama(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
         mensagem: cls === 'rejected' ? res.error.message : 'sem conexão com o servidor',
       };
     }
+    d.itens.forEach((i) => feitas.add(marcaDe.desmama(i.animal_id)));
     return {
       chave: 'DESMAMA',
       status: 'feito',
@@ -209,7 +286,10 @@ async function opDesmama(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
   }
 }
 
-async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperacao> {
+async function opRemanejamento(
+  e: EntradaSessaoCurral,
+  feitas: Set<string>
+): Promise<ResultadoOperacao> {
   const total = e.remanejamentos.reduce((t, g) => t + g.animalIds.length, 0);
   if (total === 0) {
     return { chave: 'REMANEJAMENTO', status: 'pulado', total: 0, entrou: 0 };
@@ -222,6 +302,8 @@ async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperaca
   const nome = (id: string) => e.nomeLote?.(id) ?? id.slice(0, 8);
 
   for (const g of e.remanejamentos) {
+    const marcar = () =>
+      g.animalIds.forEach((id) => feitas.add(marcaDe.remanejamento(id, g.destinoLoteId)));
     try {
       if (g.origemLoteId === null) {
         // Animais sem lote: associar (sem chave de idempotência no servidor, sem fila).
@@ -246,10 +328,14 @@ async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperaca
           continue;
         }
         entrou += Number(res.data?.assigned ?? g.animalIds.length);
+        marcar();
         continue;
       }
 
-      const chave = `curral:${e.sessaoId}:${g.origemLoteId}:${g.destinoLoteId}`;
+      // O menor id separa um segundo grupo da mesma sessão (mesma origem e destino): com a chave igual o
+      // servidor responderia "já feito" e os animais novos não mudariam de lote.
+      const menorId = [...g.animalIds].sort()[0];
+      const chave = `curral:${e.sessaoId}:${g.origemLoteId}:${g.destinoLoteId}:${menorId}`;
       // eslint-disable-next-line no-await-in-loop
       const res = (await supabase.rpc('relocate_animals_idem', {
         p_chave: chave,
@@ -300,6 +386,7 @@ async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperaca
           );
           fila = true;
           entrou += g.animalIds.length;
+          marcar();
         } catch (qe) {
           falhas.push(`→ ${nome(g.destinoLoteId)}: ${msgDe(qe)}`);
         }
@@ -310,6 +397,7 @@ async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperaca
         continue;
       }
       entrou += Number(res.data?.transferred ?? g.animalIds.length);
+      marcar();
     } catch (err) {
       todasRecusadas = false;
       falhas.push(`→ ${nome(g.destinoLoteId)}: ${msgDe(err)}`);
@@ -340,12 +428,16 @@ async function opRemanejamento(e: EntradaSessaoCurral): Promise<ResultadoOperaca
  * resumo diz o que entrou e o que ficou pendente). Quem vai ao lote de desmama pela própria RPC de
  * desmama NÃO deve vir também em `remanejamentos` (quem monta a entrada o exclui).
  */
-export async function executarSessaoCurral(e: EntradaSessaoCurral): Promise<ResultadoOperacao[]> {
+export async function executarSessaoCurral(
+  entrada: EntradaSessaoCurral
+): Promise<ResultadoOperacao[]> {
+  const feitas = entrada.feitas ?? new Set<string>();
+  const e = soOQueFalta(entrada, feitas);
   const out: ResultadoOperacao[] = [];
-  out.push(await opPesagens(e));
-  out.push(await opSanitario(e));
-  out.push(await opCastracao(e));
-  out.push(await opDesmama(e));
-  out.push(await opRemanejamento(e));
+  out.push(await opPesagens(e, feitas));
+  out.push(await opSanitario(e, feitas));
+  out.push(await opCastracao(e, feitas));
+  out.push(await opDesmama(e, feitas));
+  out.push(await opRemanejamento(e, feitas));
   return out;
 }

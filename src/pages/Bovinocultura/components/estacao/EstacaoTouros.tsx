@@ -159,7 +159,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
         <p className="estacao-aviso">Nenhum touro na estação.</p>
       ) : (
         <div className="estacao-rolagem">
-          <table className="estacao-tabela">
+          <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
                 <th>Touro</th>

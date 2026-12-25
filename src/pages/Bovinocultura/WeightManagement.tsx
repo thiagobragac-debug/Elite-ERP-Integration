@@ -1,3 +1,4 @@
+import { SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
@@ -796,7 +797,7 @@ const LotPerformanceView: React.FC<{
                     <div
                       style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
                     >
-                      {item.raca || 'Mestiço'} • Último Peso: {decimal(item.peso, 1)} kg
+                      {item.raca || SEM_RACA} • Último Peso: {decimal(item.peso, 1)} kg
                     </div>
                   </div>
                 </div>
@@ -1057,7 +1058,8 @@ export const WeightManagement: React.FC = () => {
   // Sem nenhuma pesagem, "Peso médio por animal" não pode dizer "N animais pesados": o
   // servidor conta animais com peso_atual > 0 (que pode vir só do peso de cadastro).
   const statsExibidos = React.useMemo(() => {
-    if (!stats || stats.length === 0) {
+    // consulta que falhou também vem com "---": não é fazenda sem pesagem
+    if (error || !stats || stats.length === 0) {
       return stats;
     }
     // "Peso Total Rebanho" é do rebanho todo (não muda com o filtro). O 1º card conta as pesagens
@@ -1078,7 +1080,7 @@ export const WeightManagement: React.FC = () => {
           }
         : s
     );
-  }, [stats]);
+  }, [stats, error]);
 
   /** Entrada do animal na fazenda (compra ou cadastro) — mesma regra do gatilho do servidor. */
   const buscarEntradaAnimal = async (
@@ -1580,10 +1582,7 @@ export const WeightManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Pesagens & GMD' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Pesagens & GMD' }]}
           />
           <h1 className="page-title">Pesagens & GMD</h1>
           <p className="page-subtitle">

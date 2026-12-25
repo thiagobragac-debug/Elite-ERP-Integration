@@ -38,7 +38,9 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { resumirCotacao, motivoNaoAprovar, brl } from './utils/cotacao';
-import { buildSparkline } from '../../utils/report-utils';
+import { economiaContratada } from './utils/dashboard';
+import { historicoPorMes, media, somar } from '../../utils/historicoMensal';
+import { contemTermo, dentroDoPeriodo } from './utils/filtrosCompras';
 
 export const QuotationMap: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
@@ -142,7 +144,9 @@ export const QuotationMap: React.FC = () => {
           .from('pedidos_compra')
           .select('id, numero_pedido, cotacao_id')
           .eq('tenant_id', activeTenantId)
-          .in('cotacao_id', idsCot);
+          .in('cotacao_id', idsCot)
+          // Pedido cancelado ou recusado não prende o mapa: dá para gerar outro pedido ou excluir.
+          .not('status', 'in', '(cancelled,canceled,rejected)');
         (pedidos || []).forEach((pd: any) => {
           if (pd.cotacao_id) {
             pedidoPorCotacao[pd.cotacao_id] = { id: pd.id, numero: pd.numero_pedido };
@@ -168,15 +172,16 @@ export const QuotationMap: React.FC = () => {
   // Calculate real saving metrics dynamically
   // Um grupo (solicitação com vários itens) é um processo só, como na lista: conta linhas, não mapas.
   const abertas = contarProcessosEmAnalise(linhas);
-  // Diferença de custo total (preço × quantidade + frete) entre a proposta mais cara e a mais
-  // barata de cada mapa — é a economia de escolher a melhor, não um preço unitário.
+  // Mesma conta do Painel de Compras: média das propostas menos a contratada. Mapa ainda aberto não
+  // economizou nada.
   let totalSaving = 0;
   let totalBids = 0;
   quotations.forEach((q: any) => {
     totalBids += q.resumo?.propostas.length || 0;
-    totalSaving += q.resumo?.economiaValor || 0;
+    totalSaving += economiaContratada(q);
   });
   const avgBids = quotations.length > 0 ? totalBids / quotations.length : 0;
+  const criado = (q: any) => q.created_at;
 
   const stats = [
     {
@@ -185,21 +190,23 @@ export const QuotationMap: React.FC = () => {
       icon: BarChart2,
       color: '#10b981',
       progress: linhas.length > 0 ? (abertas / linhas.length) * 100 : 0,
-      change: abertas > 0 ? 'Processos Ativos' : 'Nenhum ativo',
-      sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
+      change: abertas > 0 ? 'Em andamento' : 'Nenhum ativo',
+      sparkline: historicoPorMes(linhas, criado, contarProcessosEmAnalise),
+      periodLabel: 'Mês a mês',
     },
     {
-      label: 'Saving Acumulado',
-      value: totalSaving > 0 ? brl(totalSaving) : '---',
+      label: 'Saving Contratado',
+      value: totalSaving !== 0 ? brl(totalSaving) : '---',
       icon: TrendingDown,
       color: '#3b82f6',
       progress: totalSaving > 0 ? Math.min(100, Math.log10(totalSaving + 1) * 20) : 0,
-      trend: totalSaving > 0 ? ('down' as const) : undefined,
-      change: totalSaving > 0 ? 'Economia Real' : 'Sem saving',
-      sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
+      trend: totalSaving > 0 ? ('up' as const) : undefined,
+      change: totalSaving !== 0 ? 'Média das propostas x contratada' : 'Nada contratado ainda',
+      sparkline: historicoPorMes(quotations, criado, (doMes) => somar(doMes, economiaContratada)),
+      periodLabel: 'Mês a mês',
     },
     {
-      label: 'Densidade de Rede',
+      label: 'Propostas por Mapa',
       value:
         quotations.length > 0 && totalBids > 0
           ? quantos(decimal(avgBids, 1), 'proposta', 'propostas')
@@ -207,8 +214,11 @@ export const QuotationMap: React.FC = () => {
       icon: Building2,
       color: '#f59e0b',
       progress: quotations.length > 0 ? Math.min(100, avgBids * 20) : 0,
-      change: quotations.length > 0 ? 'Média por Mapa' : 'Sem cotações',
-      sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
+      change: quotations.length > 0 ? 'Média dos mapas' : 'Sem cotações',
+      sparkline: historicoPorMes(quotations, criado, (doMes) =>
+        media(doMes, (q: any) => q.resumo?.propostas.length)
+      ),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Cotações Fechadas',
@@ -223,7 +233,12 @@ export const QuotationMap: React.FC = () => {
           ? (quotations.filter((q) => q.status === 'closed').length / quotations.length) * 100
           : 0,
       change: quotations.length > 0 ? 'Contratos firmados' : 'Sem dados',
-      sparkline: buildSparkline(quotations || [], 'created_at', 'preco'),
+      sparkline: historicoPorMes(
+        quotations,
+        criado,
+        (doMes) => doMes.filter((q: any) => q.status === 'closed').length
+      ),
+      periodLabel: 'Mês a mês',
     },
   ];
 
@@ -324,7 +339,7 @@ export const QuotationMap: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar um mapa de cotação. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
+        'Selecione uma unidade específica para criar um mapa de cotação. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
       );
       // Rejeita para o formulário manter o rascunho.
       throw new Error('SEM_FAZENDA');
@@ -398,7 +413,7 @@ export const QuotationMap: React.FC = () => {
   };
 
   // LIVE-23: logo após contratar, oferece abrir o pedido de compra já preenchido pela cotação. Nada é gravado
-  // aqui: o comprador revisa natureza, depósito e prazo e só então salva.
+  // aqui: o comprador revisa depósito e prazo e só então salva.
   const avisarContratado = (mapaId: string, texto: string) =>
     toast.success(
       (t) => (
@@ -499,7 +514,7 @@ export const QuotationMap: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[QuotationMap] Error approving supplier:', err);
-      toast.error(`❌ Erro ao aprovar parceiro: ${err.message || 'Erro desconhecido'}`);
+      toast.error(`Erro ao aprovar parceiro: ${err.message || 'Erro desconhecido'}`);
     },
   });
 
@@ -577,15 +592,15 @@ export const QuotationMap: React.FC = () => {
 
   // Filtro único (lista e exportação): antes era copiado nos dois lugares e divergia.
   const passaFiltro = (q: any) => {
-    const matchesSearch = (q.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
+    // Item ou fornecedor de qualquer proposta; o grupo procura em todos os seus mapas.
+    const matchesSearch = (q.grupo ? q.mapas : [q]).some((m: any) =>
+      contemTermo(searchTerm, [m.titulo, ...(m.resumo?.propostas || []).map((p: any) => p.nome)])
+    );
     const matchesTab = activeTab === 'OPEN' ? q.status !== 'closed' : q.status === 'closed';
     const matchesBids = (q.resumo?.propostas.length || 0) >= filterValues.minBids;
     const matchesSaving = (q.resumo?.economiaPercentual || 0) >= filterValues.minSaving;
     const matchesStatus = filterValues.status === 'all' || q.status === filterValues.status;
-    const matchesDate =
-      (!filterValues.dateStart || new Date(q.created_at) >= new Date(filterValues.dateStart)) &&
-      (!filterValues.dateEnd ||
-        new Date(q.created_at) <= new Date(`${filterValues.dateEnd}T23:59:59`));
+    const matchesDate = dentroDoPeriodo(q.created_at, filterValues.dateStart, filterValues.dateEnd);
     return (
       matchesSearch && matchesTab && matchesBids && matchesSaving && matchesStatus && matchesDate
     );
@@ -716,7 +731,7 @@ export const QuotationMap: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Economia (custo total)',
+      header: 'Diferença entre propostas',
       accessor: (item: any) => {
         const r = item.resumo;
         if (r.validas.length < 2) {

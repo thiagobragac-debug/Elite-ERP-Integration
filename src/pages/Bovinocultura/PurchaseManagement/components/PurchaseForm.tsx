@@ -20,7 +20,6 @@ import {
   Layers,
   Keyboard,
   Calculator,
-  Upload,
   Plus,
   Trash2,
   Search,
@@ -3343,8 +3342,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       }}
                     >
                       <strong>Os animais ficam em QUARENTENA</strong> pelo prazo escolhido, contado
-                      da chegada, e não entram em embarque nem em lote nesse período. No fim do
-                      prazo o sistema libera sozinho (ATIVO).
+                      da chegada, e não entram em embarque nesse período. O lote de destino
+                      escolhido aqui já vale desde a compra. No fim do prazo o sistema libera
+                      sozinho (ATIVO).
                     </div>
                   </div>
                 )}
@@ -4224,9 +4224,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         border: '1px solid hsl(var(--border))',
                       }}
                     >
-                      <table
-                        style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}
-                      >
+                      <table className="tabela-quadro">
                         <thead
                           style={{
                             position: 'sticky',
@@ -4375,58 +4373,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       </table>
                     </div>
                   )}
-                </div>
-              )}
-
-              {/* ─── Modo: Importar Planilha ─── */}
-              {formData.desm_mode === 'excel' && (
-                <div>
-                  <p
-                    style={{
-                      color: 'hsl(var(--text-muted))',
-                      fontSize: '13px',
-                      marginBottom: '16px',
-                    }}
-                  >
-                    Colunas obrigatórias: <strong>Brinco, Sexo, Peso</strong>. Opcionais: RFID, Data
-                    Nascimento.
-                  </p>
-                  <div
-                    style={{
-                      border: '2px dashed hsl(var(--border))',
-                      borderRadius: '12px',
-                      padding: '48px 24px',
-                      textAlign: 'center',
-                      cursor: 'pointer',
-                      background: 'hsl(var(--bg-main))',
-                    }}
-                  >
-                    <Upload
-                      size={32}
-                      style={{ color: 'hsl(var(--text-muted))', margin: '0 auto 12px' }}
-                    />
-                    <p
-                      style={{
-                        fontWeight: 600,
-                        marginBottom: '8px',
-                        color: 'hsl(var(--text-main))',
-                      }}
-                    >
-                      Clique para selecionar ou arraste o arquivo aqui
-                    </p>
-                    <p style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-                      .xlsx · .xls · .csv
-                    </p>
-                  </div>
-                  <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="glass-btn secondary"
-                      style={{ fontSize: '13px' }}
-                    >
-                      Baixar Planilha Modelo
-                    </button>
-                  </div>
                 </div>
               )}
             </div>

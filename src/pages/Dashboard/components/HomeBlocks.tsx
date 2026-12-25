@@ -94,7 +94,7 @@ export const TodayPanel: React.FC<{
       rotulo: 'Manejos sanitários atrasados',
       qtd: d.sanidade.atrasados,
       tom: 'alerta',
-      href: '/bovinocultura/sanidade',
+      href: '/rebanho/sanidade',
     });
     linhas.push({
       chave: 'san-hoje',
@@ -102,7 +102,7 @@ export const TodayPanel: React.FC<{
       rotulo: 'Manejos sanitários para hoje',
       qtd: d.sanidade.hoje,
       tom: 'info',
-      href: '/bovinocultura/sanidade',
+      href: '/rebanho/sanidade',
     });
     linhas.push({
       chave: 'san-7',
@@ -110,7 +110,7 @@ export const TodayPanel: React.FC<{
       rotulo: 'Manejos nos próximos 7 dias',
       qtd: d.sanidade.proximos7,
       tom: 'info',
-      href: '/bovinocultura/sanidade',
+      href: '/rebanho/sanidade',
     });
   }
   if (d.resumo && Number.isFinite(Number(d.resumo.carencia_animais))) {
@@ -120,7 +120,7 @@ export const TodayPanel: React.FC<{
       rotulo: 'Animais em carência (abate bloqueado)',
       qtd: Number(d.resumo.carencia_animais),
       tom: 'alerta',
-      href: '/bovinocultura/animal',
+      href: '/rebanho/animal',
     });
   }
   if (podeEstoque && d.estoque) {
@@ -231,7 +231,7 @@ export const RebanhoPorCategoria: React.FC<{
         </p>
       ) : (
         <div className="categorias-rolagem">
-          <table className="categorias-tabela">
+          <table className="tabela-quadro categorias-tabela">
             <thead>
               <tr>
                 <th scope="col">Categoria</th>
@@ -284,28 +284,28 @@ export const QuickActions: React.FC<{
       id: 'pes',
       rotulo: 'Pesagem',
       icone: <Scale size={16} />,
-      href: '/bovinocultura/pesagem',
+      href: '/rebanho/pesagem',
       ok: can('bovinocultura_pesagem', 'write'),
     },
     {
       id: 'man',
       rotulo: 'Manejo sanitário',
       icone: <HeartPulse size={16} />,
-      href: '/bovinocultura/sanidade',
+      href: '/rebanho/sanidade',
       ok: can('bovinocultura_sanidade', 'write'),
     },
     {
       id: 'lote',
       rotulo: 'Movimentar lote',
       icone: <Beef size={16} />,
-      href: '/bovinocultura/lote',
+      href: '/rebanho/lote',
       ok: can('bovinocultura_lotes', 'write'),
     },
     {
       id: 'ani',
       rotulo: 'Novo animal',
       icone: <Plus size={16} />,
-      href: '/bovinocultura/animal',
+      href: '/rebanho/animal',
       ok: can('bovinocultura_animais', 'write'),
     },
     {
@@ -395,8 +395,8 @@ export const StrategicInsights: React.FC<{
         className="insight-card-mini clickable"
         role="button"
         tabIndex={0}
-        onClick={() => navigate('/bovinocultura/lote')}
-        onKeyDown={(e) => e.key === 'Enter' && navigate('/bovinocultura/lote')}
+        onClick={() => navigate('/rebanho/lote')}
+        onKeyDown={(e) => e.key === 'Enter' && navigate('/rebanho/lote')}
       >
         <div className="i-header">
           <div className="h-left">
@@ -412,8 +412,8 @@ export const StrategicInsights: React.FC<{
         className={`insight-card-mini clickable ${desvio !== null && desvio < 0 ? 'warning' : ''}`}
         role="button"
         tabIndex={0}
-        onClick={() => navigate('/bovinocultura/pesagem')}
-        onKeyDown={(e) => e.key === 'Enter' && navigate('/bovinocultura/pesagem')}
+        onClick={() => navigate('/rebanho/pesagem')}
+        onKeyDown={(e) => e.key === 'Enter' && navigate('/rebanho/pesagem')}
       >
         <div className="i-header">
           <div className="h-left">
@@ -437,8 +437,8 @@ export const StrategicInsights: React.FC<{
         className={`insight-card-mini clickable ${carencia > 0 ? 'warning' : 'success'}`}
         role="button"
         tabIndex={0}
-        onClick={() => navigate('/bovinocultura/dashboard')}
-        onKeyDown={(e) => e.key === 'Enter' && navigate('/bovinocultura/dashboard')}
+        onClick={() => navigate('/rebanho/dashboard')}
+        onKeyDown={(e) => e.key === 'Enter' && navigate('/rebanho/dashboard')}
       >
         <div className="i-header">
           <div className="h-left">

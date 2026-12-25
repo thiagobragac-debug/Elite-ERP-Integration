@@ -84,11 +84,13 @@ export async function saldosDoDeposito(
   return { saldos, salvoEm };
 }
 
-/** "Preparar para o campo": guarda o saldo de todos os produtos do carrinho em cada depósito. */
+/** Preparo do campo: guarda o saldo de todos os produtos do carrinho em cada depósito. */
 export async function guardarSaldosDosDepositos(
   tenantId: string,
   depositoIds: string[],
-  produtoIds: string[]
+  produtoIds: string[],
+  /** Lança um erro quando o preparo deve parar (saiu da conta, caiu o sinal). */
+  conferir: () => void = () => {}
 ): Promise<{ depositos: number; linhas: number }> {
   let depositos = 0;
   let linhas = 0;
@@ -99,6 +101,7 @@ export async function guardarSaldosDosDepositos(
       if (error || !data) {
         throw error ?? new Error('sem resposta do servidor');
       }
+      conferir();
       // eslint-disable-next-line no-await-in-loop
       await guardar(tenantId, dep, data);
       linhas += data.length;

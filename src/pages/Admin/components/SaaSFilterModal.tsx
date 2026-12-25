@@ -82,6 +82,9 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
     <AnimatePresence>
       {isOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filtros"
           style={{
             position: 'fixed',
             top: 0,
@@ -229,7 +232,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Status da Instância <span style={{ color: '#94a3b8' }}>⚡</span>
+                      Status da Instância
                     </label>
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}
@@ -260,7 +263,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Plano Assinado <span style={{ color: '#94a3b8' }}>💎</span>
+                      Plano Assinado
                     </label>
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}
@@ -289,7 +292,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Volume de Usuários <span style={{ color: '#94a3b8' }}>👥</span>
+                      Volume de Usuários
                     </label>
                     <div
                       style={{
@@ -340,7 +343,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Janela de Provisionamento <span style={{ color: '#94a3b8' }}>📅</span>
+                      Janela de Provisionamento
                     </label>
                     <div
                       style={{
@@ -548,7 +551,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Status da Fatura <span style={{ color: '#94a3b8' }}>⚡</span>
+                      Status da Fatura
                     </label>
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}
@@ -628,7 +631,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Janela de Vencimento <span style={{ color: '#94a3b8' }}>📅</span>
+                      Janela de Vencimento
                     </label>
                     <div
                       style={{
@@ -677,7 +680,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Status da Campanha <span style={{ color: '#94a3b8' }}>⚡</span>
+                      Status da Campanha
                     </label>
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}
@@ -755,7 +758,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Período de Vigência <span style={{ color: '#94a3b8' }}>📅</span>
+                      Período de Vigência
                     </label>
                     <div
                       style={{
@@ -804,7 +807,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Tipo de Add-on <span style={{ color: '#94a3b8' }}>⚡</span>
+                      Tipo de Add-on
                     </label>
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}
@@ -843,7 +846,7 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                         color: '#475569',
                       }}
                     >
-                      Ciclo de Cobrança <span style={{ color: '#94a3b8' }}>📅</span>
+                      Ciclo de Cobrança
                     </label>
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}

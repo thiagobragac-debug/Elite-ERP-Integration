@@ -64,12 +64,12 @@ BEGIN
   PERFORM rpc_excluir_nota_entrada(T, v_nota2);
   SELECT count(*) INTO v_n FROM notas_entrada WHERE id = v_nota2;
   INSERT INTO _r(ok,teste,detalhe) VALUES (v_n = 0, 'C4 nota comum (sem compra) continua excluível', v_n::text);
-  -- fluxo correto: excluir a compra leva a nota junto
+  -- fluxo correto: excluir a compra leva junto a nota que ela mesma criou (nota só vinculada fica: cenario_lote15_compra_excluir_nota)
   v_res := rpc_registrar_nota_entrada(T, jsonb_build_object('numero_nota','ZZ39-N3','fornecedor_id',v_forn,'fazenda_id',F,'data_emissao',v_hoje,'valor_total',100),
     jsonb_build_array(jsonb_build_object('produto_id',v_prodc,'quantidade',10,'preco_unitario',10,'deposito_id',v_dep)), '[]'::jsonb);
   v_nota2 := (v_res->>'nota_id')::uuid;
-  INSERT INTO lotes_compra (tenant_id, fornecedor_id, status, nota_entrada_id, data_compra, valor_total, quantidade_cabecas)
-    VALUES (T, v_forn, 'PENDENTE', v_nota2, v_hoje, 100, 1) RETURNING id INTO v_lc;
+  INSERT INTO lotes_compra (tenant_id, fornecedor_id, status, nota_entrada_id, nota_entrada_propria, data_compra, valor_total, quantidade_cabecas)
+    VALUES (T, v_forn, 'PENDENTE', v_nota2, true, v_hoje, 100, 1) RETURNING id INTO v_lc;
   PERFORM rpc_excluir_compra_animais(T, v_lc);
   SELECT count(*) INTO v_n FROM notas_entrada WHERE id = v_nota2;
   INSERT INTO _r(ok,teste,detalhe) VALUES (v_n = 0, 'C5 excluir a compra (Bovinocultura) leva a nota junto', v_n::text);

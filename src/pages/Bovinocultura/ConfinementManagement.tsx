@@ -1,3 +1,5 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
 import { mensagemErro } from '../../lib/mensagemErro';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -34,10 +36,12 @@ import { ConfinementForm } from '../../components/Forms/ConfinementForm';
 import { usePermissions } from '../../hooks/usePermissions';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { Paginacao } from '../../components/DataTable/Paginacao';
 import { CheckOutModal } from './components/CheckOutModal';
 import { ConfinementFilterModal } from './components/ConfinementFilterModal';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -57,7 +61,7 @@ const fmtData = (value?: string | null) =>
 // Fase operacional única (tabela, cards, filtro e exportação usavam regras diferentes).
 // Encerrado vence tudo; depois adaptação (primeiros 15 dias), terminação (> 90% do DOF)
 // e engorda.
-// CONF-05: os limites (15 dias / 90%) são os padrões; a fazenda ajusta em Configurações > Bovinocultura.
+// CONF-05: os limites (15 dias / 90%) são os padrões; a fazenda ajusta em Configurações > Rebanho.
 const faseDoCurral = (
   p: { status?: string; dof?: number; progress?: number | null },
   limites: { diasAdaptacao: number; pctTerminacao: number } = {
@@ -149,8 +153,13 @@ const cabecasTexto = (p: ConfinementLot): string => {
     p.animais_base > capacidade
       ? ` · acima da capacidade (${capacidade})`
       : '';
+  const arquivado = p.animais_base === null || p.animais_base === undefined;
+  const mortes = Number(p.mortes ?? 0);
+  // Curral aberto sem a contagem de entrada: a morte aparece assim mesmo.
+  const soMortes =
+    !arquivado && mortes > 0 ? ` · ${mortes} ${mortes === 1 ? 'morte' : 'mortes'}` : '';
   if (entrada === null || entrada === undefined) {
-    return `${cabecasDe(p)} cab.${excesso}`;
+    return `${cabecasDe(p)} cab.${soMortes}${excesso}`;
   }
   // Ciclo sem contagem de entrada registrada (0) mas com animais vivos: "0 entraram" confundia.
   if (
@@ -159,15 +168,17 @@ const cabecasTexto = (p: ConfinementLot): string => {
     p.animais_base !== null &&
     p.animais_base !== undefined
   ) {
-    return `${cabecasDe(p)} cab. (entrada não registrada)${excesso}`;
+    return `${cabecasDe(p)} cab. (entrada não registrada)${soMortes}${excesso}`;
   }
-  const mortes = Number(p.mortes ?? 0);
+  // Não deu para contar as mortes do ciclo aberto: não afirma que foram zero.
+  if (!arquivado && (p.mortes === null || p.mortes === undefined)) {
+    return `${cabecasDe(p)} cab. (${entrada} entraram)${excesso}`;
+  }
   const pct =
     p.mortalidade_pct !== null && p.mortalidade_pct !== undefined
       ? ` (${Number(p.mortalidade_pct).toFixed(1).replace('.', ',')}%)`
       : '';
   const mortesTxt = `${mortes} ${mortes === 1 ? 'morte' : 'mortes'}${pct}`;
-  const arquivado = p.animais_base === null || p.animais_base === undefined;
   if (arquivado && p.cabecas_saida !== null && p.cabecas_saida !== undefined) {
     return `${entrada} entraram · ${mortesTxt} · ${p.cabecas_saida} saíram`;
   }
@@ -305,7 +316,7 @@ export const ConfinementManagement: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       fecharFormulario();
-      toast.success('✅ Entrada no confinamento registrada!');
+      toast.success('Entrada no confinamento registrada!');
     },
     // Sem onError: o formulário já exibe o erro (antes saíam dois toasts, um deles cru).
   });
@@ -320,7 +331,7 @@ export const ConfinementManagement: React.FC = () => {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!targetFarmId || !uuidRegex.test(targetFarmId)) {
       throw new Error(
-        '⚠️ Você precisa selecionar um Lote ou estar em uma Fazenda específica para realizar o check-in.'
+        'Você precisa selecionar um Lote ou estar em uma Fazenda específica para realizar o check-in.'
       );
     }
 
@@ -423,8 +434,7 @@ export const ConfinementManagement: React.FC = () => {
         : {}),
       ...insertPayload,
       fazenda_id: targetFarmId, // Garantindo o targetFarmId validado
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
+      ...(editId ? {} : ESPECIE_DO_CADASTRO),
     };
 
     if (editId) {
@@ -432,7 +442,7 @@ export const ConfinementManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       fecharFormulario();
       refresh();
-      toast.success('✅ Curral atualizado com sucesso!');
+      toast.success('Curral atualizado com sucesso!');
     } else {
       await addPenMutation.mutateAsync({ payload, removerDoPasto: idsEmPasto.length > 0 });
     }
@@ -485,13 +495,13 @@ export const ConfinementManagement: React.FC = () => {
       toast.success(
         r?.liberados
           ? concordar(
-              `✅ Curral encerrado. ${r.liberados} animal(is) no pasto escolhido, no mesmo lote.`
+              `Curral encerrado. ${r.liberados} animal(is) no pasto escolhido, no mesmo lote.`
             )
-          : '✅ Lote fechado com sucesso!'
+          : 'Lote fechado com sucesso!'
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao realizar check-out: ${mensagemErro(err)}`);
+      toast.error(`Erro ao realizar check-out: ${mensagemErro(err)}`);
     },
   });
 
@@ -742,7 +752,7 @@ export const ConfinementManagement: React.FC = () => {
         align: 'left' as const,
       },
       {
-        header: 'Status Operacional',
+        header: 'Status',
         accessor: (item: any) => {
           const fase = faseDoCurral(item, limitesFase);
 
@@ -786,11 +796,11 @@ export const ConfinementManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir curral: ${mensagemErro(err)}`);
+      toast.error(`Erro ao excluir curral: ${mensagemErro(err)}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Curral inativado para manter histórico.');
+      toast.success('Curral inativado para manter histórico.');
     },
   });
 
@@ -798,7 +808,7 @@ export const ConfinementManagement: React.FC = () => {
     const pen = confinements.find((p) => p.id === id);
     if (pen?.status === 'archived' || (pen?.dof || 0) > 0) {
       toast.error(
-        '❌ Não é possível excluir um curral que já possui histórico. Use o Check-out ou edite os dados.'
+        'Não é possível excluir um curral que já possui histórico. Use o Check-out ou edite os dados.'
       );
       return;
     }
@@ -821,10 +831,7 @@ export const ConfinementManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Confinamento' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Confinamento' }]}
           />
           <h1 className="page-title">Confinamento</h1>
           <p className="page-subtitle">
@@ -850,27 +857,6 @@ export const ConfinementManagement: React.FC = () => {
           )}
         </div>
       </header>
-
-      <style>{`
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-        }
-
-        @media (max-width: 1024px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-          }
-        }
-
-        @media (max-width: 640px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -980,13 +966,16 @@ export const ConfinementManagement: React.FC = () => {
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
         setFilters={setFilterValues}
+        limites={limitesFase}
       />
 
       <div className="management-content">
         {viewMode === 'list' ? (
           <ModernTable
             emptyState={
-              confinements.length === 0 ? (
+              error ? (
+                <FalhaAoCarregar oQue="os confinamentos" aoTentar={refresh} />
+              ) : confinements.length === 0 ? (
                 <EmptyState
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
@@ -1055,23 +1044,13 @@ export const ConfinementManagement: React.FC = () => {
             )}
           />
         ) : (
-          <div className="confinement-cards-grid animate-fade-in">
-            {filteredConfinements.length === 0 ? (
-              <div
-                className="confinement-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px',
-                  textAlign: 'center',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <div className="cartoes-lista animate-fade-in">
+            {loading ? (
+              <CartoesCarregando />
+            ) : error && filteredConfinements.length === 0 ? (
+              <FalhaAoCarregar oQue="os confinamentos" aoTentar={refresh} />
+            ) : filteredConfinements.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     margin: 0,
@@ -1137,7 +1116,7 @@ export const ConfinementManagement: React.FC = () => {
                 const borderClass = fase.border;
 
                 return (
-                  <div key={p.id} className={`confinement-card-premium ${borderClass}`}>
+                  <div key={p.id} className={`cartao-lista ${borderClass}`}>
                     <div className="card-left-section">
                       <div className="card-avatar">
                         <Building2 size={28} />
@@ -1328,7 +1307,7 @@ export const ConfinementManagement: React.FC = () => {
               })
             )}
             {can('bovinocultura_confinamento', 'write') && (
-              <button className="add-confinement-card-premium" onClick={handleOpenNew}>
+              <button className="cartao-novo" onClick={handleOpenNew}>
                 <Plus size={32} />
                 <span>Nova entrada</span>
               </button>
@@ -1336,393 +1315,15 @@ export const ConfinementManagement: React.FC = () => {
           </div>
         )}
         {viewMode !== 'list' && totalPaginas > 1 && (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '16px 0',
-              fontSize: '12px',
-              color: 'hsl(var(--text-muted))',
-            }}
-          >
-            <button
-              className="action-icon-btn"
-              disabled={paginaAtual <= 1}
-              onClick={() => setPage(paginaAtual - 1)}
-              aria-label="Página anterior"
-            >
-              ‹
-            </button>
-            <span data-testid="paginacao-currais">
-              Página {paginaAtual} de {totalPaginas} · {filteredConfinements.length} currais
-            </span>
-            <button
-              className="action-icon-btn"
-              disabled={paginaAtual >= totalPaginas}
-              onClick={() => setPage(paginaAtual + 1)}
-              aria-label="Próxima página"
-            >
-              ›
-            </button>
-          </div>
+          <Paginacao
+            solta
+            pagina={paginaAtual}
+            total={filteredConfinements.length}
+            porPagina={pageSize}
+            aoMudar={setPage}
+          />
         )}
       </div>
-
-      <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: #16a34a;
-          box-shadow: 0 4px 10px rgba(0,0,0,0.05);
-        }
-
-        .user-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-          gap: 20px;
-          padding: 8px;
-        }
-
-        .user-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .user-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: hsl(var(--border-strong));
-          transition: 0.3s;
-        }
-
-        .user-card-premium.active::before {
-          background: #16a34a;
-          box-shadow: 4px 0 15px rgba(22, 163, 74, 0.3);
-        }
-
-        .user-card-premium.stopped-badge::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3);
-        }
-
-        .user-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: 900;
-          margin-bottom: 8px;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .confinement-card-premium .card-header-info {
-          display: flex;
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 6px;
-        }
-
-        .confinement-card-premium .title-row {
-          display: flex;
-          justify-content: flex-start;
-          align-items: center;
-          margin-bottom: 2px;
-          gap: 8px;
-          min-width: 0;
-        }
-
-        .confinement-card-premium .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
-          flex: 0 1 auto;
-        }
-
-        .card-role-badge {
-          display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          color: #16a34a;
-          background: hsl(var(--brand) / 0.1);
-          padding: 3px 8px;
-          border-radius: 8px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .card-meta-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 6px;
-          margin-top: 4px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: hsl(var(--text-muted));
-          font-size: 11px;
-          font-weight: 600;
-        }
-
-        .meta-icon {
-          color: #16a34a;
-        }
-
-        .card-footer-meta {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: auto;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: #0f172a;
-          color: white;
-          transform: scale(1.1);
-        }
-
-        .action-icon-btn.delete:hover {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: white;
-        }
-
-        .confinement-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .confinement-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .confinement-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .confinement-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .confinement-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: #94a3b8;
-          transition: 0.3s;
-        }
-
-        .confinement-card-premium.active::before {
-          background: #10b981;
-          box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3);
-        }
-
-        .confinement-card-premium.info-badge::before {
-          background: #3b82f6;
-          box-shadow: 4px 0 15px rgba(59, 130, 246, 0.3);
-        }
-
-        .confinement-card-premium.warning-badge::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3);
-        }
-
-        .confinement-card-premium.danger-badge::before {
-          background: #ef4444;
-          box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3);
-        }
-
-        .confinement-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .add-confinement-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-confinement-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-confinement-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        .card-occupation-section {
-          margin: 4px 0;
-        }
-
-        .occ-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-          font-weight: 800;
-          margin-bottom: 4px;
-          color: #64748b;
-        }
-
-        .occ-header .critical { color: #ef4444; }
-
-        .occ-bar-container {
-          height: 6px;
-          background: hsl(var(--bg-main));
-          border-radius: 3px;
-          overflow: hidden;
-          margin-bottom: 4px;
-        }
-
-        .occ-bar-fill {
-          height: 100%;
-          background: #3b82f6;
-          border-radius: 3px;
-          transition: 0.5s;
-        }
-
-        .occ-bar-fill.warning { background: #f59e0b; }
-
-        .occ-footer {
-          font-size: 10px;
-          font-weight: 700;
-          color: #94a3b8;
-          text-align: right;
-        }
-
-        [data-theme='dark'] .confinement-card-premium,
-        [data-theme='dark'] .add-confinement-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-      `}</style>
 
       <ConfinementForm
         isOpen={isModalOpen}

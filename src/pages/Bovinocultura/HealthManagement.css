@@ -4,8 +4,7 @@
   gap: 16px;
 }
 
-.stats-grid,
-.next-gen-kpi-grid {
+.stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
@@ -74,12 +73,6 @@
   color: hsl(var(--text-main));
 }
 
-.management-content {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 /* Custom Table Cell Styling */
 .table-cell-title {
   display: flex;
@@ -106,24 +99,6 @@
   font-size: 0.85rem;
 }
 
-.status-pill {
-  padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.status-pill.completed {
-  background: hsl(161 64% 95%);
-  color: hsl(161 64% 25%);
-}
-
-.status-pill.pending {
-  background: hsl(32 95% 95%);
-  color: hsl(32 95% 25%);
-}
-
 .carencia-badge {
   display: inline-flex;
   align-items: center;
@@ -142,36 +117,6 @@
   font-weight: 500;
 }
 
-.action-icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 1px solid transparent;
-}
-
-.action-icon-btn.info {
-  color: hsl(var(--brand));
-  background: hsl(var(--brand) / 0.1);
-}
-.action-icon-btn.edit {
-  color: hsl(var(--text-muted));
-  background: hsl(var(--bg-main));
-  border-color: hsl(var(--border));
-}
-.action-icon-btn.delete {
-  color: #ef4444;
-  background: #fee2e2;
-}
-
-.action-icon-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-
 @media (max-width: 1200px) {
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -188,41 +133,5 @@
 @media (max-width: 768px) {
   .health-mgmt-page {
     overflow-x: hidden;
-  }
-  .health-mgmt-page .tauze-controls-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    padding: 12px;
-  }
-  .health-mgmt-page .tauze-tab-group {
-    width: 100%;
-  }
-  .health-mgmt-page .tauze-tab-item {
-    flex: 1 1 0;
-    padding: 10px 8px;
-    text-align: center;
-  }
-  .health-mgmt-page .tauze-search-wrapper {
-    max-width: none;
-    width: 100%;
-  }
-  .health-mgmt-page .tauze-filter-group {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .health-mgmt-page .page-actions {
-    flex-wrap: wrap;
-    width: 100%;
-  }
-  /* A tabela é mais larga que a tela e rola dentro do contêiner: a coluna de ações
-     (Detalhes/Editar/Excluir) fica fixa à direita para não exigir rolagem lateral. */
-  .health-mgmt-page .table-wrapper .modern-table thead th:last-child,
-  .health-mgmt-page .table-wrapper .modern-table tbody td.actions-cell {
-    position: sticky;
-    right: 0;
-    z-index: 2;
-    background: hsl(var(--bg-card));
-    box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.18);
   }
 }

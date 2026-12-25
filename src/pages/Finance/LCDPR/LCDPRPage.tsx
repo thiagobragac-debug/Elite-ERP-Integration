@@ -1153,7 +1153,7 @@ export const LCDPRPage: React.FC = () => {
       )}
 
       {/* KPI Cards */}
-      <div className="next-gen-kpi-grid" style={{ marginBottom: 24 }}>
+      <div className="next-gen-kpi-grid">
         {[
           {
             label: 'Total Receitas',
@@ -1389,7 +1389,7 @@ export const LCDPRPage: React.FC = () => {
             overflow: 'hidden',
           }}
         >
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr
                 style={{

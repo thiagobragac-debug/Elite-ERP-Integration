@@ -144,7 +144,7 @@ export const MachineOccurrences: React.FC<{ maquinaId: string }> = ({ maquinaId 
         Multas e sinistros
       </h4>
       {lista && lista.length > 0 ? (
-        <table style={{ width: '100%', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <tbody>
             {lista.map((o) => (
               <tr key={o.id}>

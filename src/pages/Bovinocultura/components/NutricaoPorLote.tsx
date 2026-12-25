@@ -66,7 +66,7 @@ export const NutricaoPorLote: React.FC<Props> = ({ tenantId, fazendaId }) => {
       <div style={{ padding: '12px 12px 0', fontSize: '14px', fontWeight: 700 }}>
         Custo por lote · últimos 30 dias
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <table className="tabela-quadro">
         <thead>
           <tr>
             <th style={{ ...th, textAlign: 'left' }}>Lote</th>

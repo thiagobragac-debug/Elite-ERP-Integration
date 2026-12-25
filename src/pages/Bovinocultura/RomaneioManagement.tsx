@@ -49,6 +49,7 @@ import {
   formatarDataBR,
   normalizarComposicao,
   TIPO_DESTINO_LABEL,
+  valorDoRomaneio,
 } from '../../utils/romaneio';
 
 const getStatusColor = (status: string) => {
@@ -902,7 +903,7 @@ export default function RomaneioManagement() {
           </div>
           <span style={{ fontWeight: 700, color: 'hsl(142 71% 45%)', fontSize: '12px' }}>
             {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-              row.acerto_data ? row.valor_liquido : row.valor_estimado
+              valorDoRomaneio(row)
             )}
           </span>
           {/* Sem acerto, o valor é só a estimativa do embarque. */}
@@ -1085,9 +1086,9 @@ export default function RomaneioManagement() {
     const matchesMaxAnimais =
       !filterValues.maxAnimais || r.animais_qtd <= parseInt(filterValues.maxAnimais);
     const matchesMinValor =
-      !filterValues.minValor || r.valor_estimado >= parseFloat(filterValues.minValor);
+      !filterValues.minValor || valorDoRomaneio(r) >= parseFloat(filterValues.minValor);
     const matchesMaxValor =
-      !filterValues.maxValor || r.valor_estimado <= parseFloat(filterValues.maxValor);
+      !filterValues.maxValor || valorDoRomaneio(r) <= parseFloat(filterValues.maxValor);
 
     return (
       matchesSearch &&
@@ -1154,7 +1155,7 @@ export default function RomaneioManagement() {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Rebanho', href: '/rebanho/dashboard' },
               { label: 'Embarques & Romaneios' },
             ]}
           />

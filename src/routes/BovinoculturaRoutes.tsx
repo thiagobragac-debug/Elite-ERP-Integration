@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, Route } from 'react-router-dom';
+import { Navigate, Route, useLocation } from 'react-router-dom';
 import { BovinoculturaShell } from '../pages/Bovinocultura/components/BovinoculturaShell';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
@@ -49,17 +49,28 @@ const PurchaseManagement = React.lazy(() =>
     default: m.PurchaseManagement,
   }))
 );
+/** O módulo já se chamou Bovinocultura: favoritos e avisos antigos continuam abrindo a tela certa. */
+const EnderecoAntigo: React.FC = () => {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={pathname.replace(/^\/bovinocultura/, '/rebanho') + search + hash} replace />;
+};
+
+export const enderecoAntigoDoRebanho = (
+  <Route path="bovinocultura/*" element={<EnderecoAntigo />} />
+);
+
 export const bovinoculturaRoutes = (
   <Route
-    path="bovinocultura"
+    path="rebanho"
     element={
       <PermissionGuard permission="bovinocultura">
-        <ModuleErrorBoundary moduleName="Bovinocultura">
+        <ModuleErrorBoundary moduleName="Rebanho">
           <BovinoculturaShell />
         </ModuleErrorBoundary>
       </PermissionGuard>
     }
   >
+    <Route index element={<Navigate to="/rebanho/dashboard" replace />} />
     <Route
       path="dashboard"
       element={
@@ -71,8 +82,7 @@ export const bovinoculturaRoutes = (
       }
     />
     {/* LIVE-44: endereços plurais comuns levam à tela certa em vez de cair no painel em silêncio */}
-    <Route path="animais" element={<Navigate to="/bovinocultura/animal" replace />} />
-    <Route path="rebanho" element={<Navigate to="/bovinocultura/animal" replace />} />
+    <Route path="animais" element={<Navigate to="/rebanho/animal" replace />} />
     <Route
       path="animal"
       element={

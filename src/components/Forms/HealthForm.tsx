@@ -1,7 +1,8 @@
+import { SEM_RACA } from '../../constants/livestock';
 import { decimal } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
-import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
+import { TIPOS_MANEJO_FORM, criaReforco, normalizarTipoManejo } from '../../constants/sanidade';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import {
   addDaysISO,
@@ -717,6 +718,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     }
   };
 
+  const reforcoVale = criaReforco(formData.tipo, formData.status, initialData?.status);
+
   // --- HEALTH ENGINE ---
   const healthStats = useMemo(() => {
     let bloqueioAbate = null;
@@ -751,7 +754,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
       // Regra 2: Reforço Vacinal
       const reforco = parseInt(formData.reforco_dias);
-      if (reforco > 0 && formData.tipo === 'vacina') {
+      if (reforco > 0 && reforcoVale) {
         const iso = addDaysISO(formData.data_manejo, reforco);
         const dReforco = parseLocalDate(iso);
         if (dReforco) {
@@ -765,7 +768,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     formData.carencia_abate_dias,
     formData.carencia_leite_dias,
     formData.reforco_dias,
-    formData.tipo,
+    reforcoVale,
   ]);
 
   const limitingProductInfo = useMemo(() => {
@@ -1406,7 +1409,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                                         marginTop: '2px',
                                       }}
                                     >
-                                      {a.raca || 'Nelore'}
+                                      {a.raca || SEM_RACA}
                                       {a.categoria ? ` · ${a.categoria}` : ''}
                                     </div>
                                   </div>
@@ -1998,7 +2001,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           {activeEtapa === 'regras' && (
             <div className="animate-slide-up">
               <div className="tauze-input-grid grid-col-3">
-                {formData.tipo === 'vacina' && (
+                {reforcoVale && (
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <BellRing size={14} /> Reforço Agendado (Dias)

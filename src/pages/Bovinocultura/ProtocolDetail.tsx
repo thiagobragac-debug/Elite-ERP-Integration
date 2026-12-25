@@ -18,6 +18,7 @@ import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -332,8 +333,8 @@ export const ProtocolDetail: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Reprodução', href: '/bovinocultura/reproducao?tab=PROTOCOLOS' },
+              { label: 'Rebanho', href: '/rebanho/dashboard' },
+              { label: 'Reprodução', href: '/rebanho/reproducao?tab=PROTOCOLOS' },
               { label: protocolo.nome },
             ]}
           />
@@ -346,7 +347,7 @@ export const ProtocolDetail: React.FC = () => {
         <div className="page-actions">
           <button
             className="glass-btn secondary"
-            onClick={() => navigate('/bovinocultura/reproducao?tab=PROTOCOLOS')}
+            onClick={() => navigate('/rebanho/reproducao?tab=PROTOCOLOS')}
           >
             <ChevronLeft size={18} />
             Voltar
@@ -373,17 +374,17 @@ export const ProtocolDetail: React.FC = () => {
       </header>
 
       {/* KPI rápido */}
-      <div className="next-gen-kpi-grid" style={{ marginBottom: '24px' }}>
+      <div className="next-gen-kpi-grid">
         {[
           {
-            icon: <ListChecks size={22} />,
+            icon: ListChecks,
             label: 'Progresso',
             value: `${etapasRealizadas}/${totalEtapas}`,
             sub: `${pct}% concluído`,
             color: 'hsl(217 91% 55%)',
           },
           {
-            icon: <Beef size={22} />,
+            icon: Beef,
             label: 'Animais',
             value: totalAnimais,
             sub: [
@@ -396,7 +397,7 @@ export const ProtocolDetail: React.FC = () => {
             color: 'hsl(142 71% 45%)',
           },
           {
-            icon: <CheckCircle2 size={22} />,
+            icon: CheckCircle2,
             label: 'Prenhas',
             value: diagnosticados > 0 ? prenhas : '—',
             sub:
@@ -408,7 +409,7 @@ export const ProtocolDetail: React.FC = () => {
             color: 'hsl(142 71% 45%)',
           },
           {
-            icon: <Calendar size={22} />,
+            icon: Calendar,
             label: 'Próxima Etapa',
             value: proximaEtapa
               ? proximaEtapa.nome_etapa
@@ -418,51 +419,16 @@ export const ProtocolDetail: React.FC = () => {
             sub: proximaEtapa ? fmtDate(proximaEtapa.data_prevista) : '—',
             color: proximaEtapa ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))',
           },
-        ].map((card, i) => (
-          <div
-            key={i}
-            className="stat-card"
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border)',
-              borderRadius: '16px',
-              padding: '20px 24px',
-              display: 'flex',
-              gap: '16px',
-              alignItems: 'center',
-            }}
-          >
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: '12px',
-                background: `${card.color}18`,
-                border: `1.5px solid ${card.color}40`,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: card.color,
-                flexShrink: 0,
-              }}
-            >
-              {card.icon}
-            </div>
-            <div>
-              <div style={{ fontSize: '22px', fontWeight: 900, lineHeight: 1 }}>{card.value}</div>
-              <div
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: 'hsl(var(--text-muted))',
-                  marginTop: '2px',
-                }}
-              >
-                {card.label}
-              </div>
-              <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>{card.sub}</div>
-            </div>
-          </div>
+        ].map((card) => (
+          <TauzeStatCard
+            key={card.label}
+            label={card.label}
+            value={card.value}
+            subtitle={card.sub}
+            icon={card.icon}
+            color={card.color}
+            periodLabel="Protocolo"
+          />
         ))}
       </div>
 
@@ -572,7 +538,7 @@ export const ProtocolDetail: React.FC = () => {
                       }}
                     >
                       {etapa.status === 'realizada'
-                        ? `✓ ${fmtDate(etapa.data_realizada)}`
+                        ? `${fmtDate(etapa.data_realizada)}`
                         : etapa.status === 'cancelada'
                           ? 'Cancelada'
                           : diff < 0

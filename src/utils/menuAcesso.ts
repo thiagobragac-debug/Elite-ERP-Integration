@@ -41,6 +41,12 @@ export function planoSemRestricao(tenant: TenantDoMenu | null | undefined): bool
   return tenant.plano === 'BETA_FREE' || tenant.plan_details?.settings?.sem_restricao === true;
 }
 
+/** O plano da empresa inclui o módulo? Serve para não consultar o que ela não usa. */
+export function planoInclui(tenant: TenantDoMenu | null | undefined, modulo: string): boolean {
+  const modulos = tenant?.plan_details?.modules;
+  return planoSemRestricao(tenant) || !Array.isArray(modulos) || planoTemModulo(modulos, modulo);
+}
+
 /** Itens do menu que o usuário vê: mesma regra da barra lateral (perfil + plano). */
 export function filtrarMenuPorAcesso<T extends ItemMenu>(
   items: T[],

@@ -1,8 +1,9 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { concordar } from '../../lib/concordar';
 import { traduzErroVendas } from '../../lib/vendasErros';
 import { confirmar } from '../../lib/dialogos';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import {
   Users,
@@ -48,7 +49,13 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { LgpdTitularModal } from './components/LgpdTitularModal';
 import { isAdminRole } from '../../types/tenant';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
-import { buildSparkline } from '../../utils/report-utils';
+import {
+  diaDe,
+  historicoNoFimDoMes,
+  historicoPorMes,
+  percentual,
+  somar,
+} from '../../utils/historicoMensal';
 import { lerTudo } from '../../utils/supabasePaging';
 
 const TIPOS_CLIENTE: Record<string, string> = {
@@ -58,6 +65,55 @@ const TIPOS_CLIENTE: Record<string, string> = {
   CONFINADOR: 'Confinador',
   COOPERATIVA: 'Cooperativa',
   OUTRO: 'Outro',
+};
+
+/** Histórico de cada cartão, refeito a partir das datas dos títulos a receber. */
+export const historicoDosClientes = (clientes: any[], titulos: any[]) => {
+  const ids = new Set(clientes.map((c) => c.id));
+  const dosClientes = titulos.filter((t) => ids.has(t.cliente_id));
+  const situacao = (calcular: (titulosPorCliente: any[][], fim: string) => number | null) =>
+    historicoNoFimDoMes(
+      dosClientes,
+      (t) => t.created_at,
+      null,
+      (existentes, fim) => {
+        const porCliente = new Map<string, any[]>();
+        existentes.forEach((t) =>
+          porCliente.set(t.cliente_id, [...(porCliente.get(t.cliente_id) ?? []), t])
+        );
+        return calcular([...porCliente.values()], fim);
+      }
+    );
+  const emAtraso = (t: any, fim: string) => {
+    const pagoEm =
+      String(t.status || '').toUpperCase() === 'PENDENTE'
+        ? null
+        : diaDe(t.data_recebimento) || t.data_vencimento;
+    return !!t.data_vencimento && t.data_vencimento < fim && (!pagoEm || pagoEm > fim);
+  };
+  return {
+    rede: historicoNoFimDoMes(
+      clientes,
+      (c) => c.created_at,
+      null,
+      (lista) => lista.length
+    ),
+    faturamento: historicoPorMes(
+      titulos,
+      (t) => t.created_at,
+      (doMes) => somar(doMes, (t) => t.valor_original ?? t.valor_total)
+    ),
+    parados: situacao(
+      (porCliente, fim) =>
+        porCliente.filter((lista) => {
+          const ultima = Math.max(...lista.map((t) => +new Date(t.created_at)));
+          return (+new Date(`${fim}T23:59:59-03:00`) - ultima) / 86400000 > 90;
+        }).length
+    ),
+    adimplencia: situacao((porCliente, fim) =>
+      percentual(porCliente, (lista) => !lista.some((t) => emAtraso(t, fim)))
+    ),
+  };
 };
 
 export const ClientManagement: React.FC = () => {
@@ -119,14 +175,14 @@ export const ClientManagement: React.FC = () => {
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarm;
 
   const {
-    data: crmData = { enrichedClients: [], totalSales: 0 },
+    data: crmData = { enrichedClients: [], totalSales: 0, titulos: [] },
     isLoading: loading,
     error: queryError,
   } = useQuery({
     queryKey: ['parceiros-crm', tenantId, isReady],
     queryFn: async () => {
       if (!isReady || !tenantId) {
-        return { enrichedClients: [], totalSales: 0 };
+        return { enrichedClients: [], totalSales: 0, titulos: [] };
       }
 
       const { data: clientData, error: clientError } = await lerTudo<any>(
@@ -148,7 +204,9 @@ export const ClientManagement: React.FC = () => {
       const { data: titulos, error: salesError } = await lerTudo<any>(
         supabase
           .from('contas_receber')
-          .select('cliente_id, valor_total, valor_original, status, data_vencimento, created_at')
+          .select(
+            'cliente_id, valor_total, valor_original, status, data_vencimento, data_recebimento, created_at, nota_saida_id'
+          )
           .eq('tenant_id', tenantId)
           .order('id')
       );
@@ -165,6 +223,23 @@ export const ClientManagement: React.FC = () => {
         .eq('tipo', 'CLIENTE')
         .eq('status', 'ABERTO');
 
+      // Nota com devolução vale o que ficou com o cliente, não o que foi vendido.
+      const { data: devolucoes, error: erroDevolucoes } = await lerTudo<any>(
+        supabase
+          .from('notas_saida_devolucoes')
+          .select('nota_id, valor, notas_saida!inner(valor_total)')
+          .eq('tenant_id', tenantId)
+          .order('id')
+      );
+      if (erroDevolucoes) {
+        throw erroDevolucoes;
+      }
+      const liquidoDaNota = new Map<string, number>();
+      (devolucoes || []).forEach((d) => {
+        const antes = liquidoDaNota.get(d.nota_id) ?? Number(d.notas_saida?.valor_total || 0);
+        liquidoDaNota.set(d.nota_id, antes - Number(d.valor || 0));
+      });
+
       const hoje = new Date();
       const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000)
         .toISOString()
@@ -176,10 +251,14 @@ export const ClientManagement: React.FC = () => {
       const enrichedClients = (clientData || []).map((client) => {
         const meus = validos.filter((t) => t.cliente_id === client.id);
         // Faturamento = valor original da venda; a parte já compensada por adiantamento não some.
-        const ltv = meus.reduce(
-          (acc, t) => acc + Number(t.valor_original ?? t.valor_total ?? 0),
-          0
+        const notasDevolvidas = new Set(
+          meus.map((t) => t.nota_saida_id).filter((n) => n && liquidoDaNota.has(n))
         );
+        const ltv =
+          meus
+            .filter((t) => !notasDevolvidas.has(t.nota_saida_id))
+            .reduce((acc, t) => acc + Number(t.valor_original ?? t.valor_total ?? 0), 0) +
+          [...notasDevolvidas].reduce((acc, n) => acc + (liquidoDaNota.get(n) ?? 0), 0);
         const abertos = meus.filter((t) => String(t.status || '').toUpperCase() === 'PENDENTE');
         const emAberto = abertos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
         const adiantamento = (adiant || [])
@@ -223,13 +302,17 @@ export const ClientManagement: React.FC = () => {
         0
       );
 
-      return { enrichedClients, totalSales };
+      return { enrichedClients, totalSales, titulos: validos };
     },
     enabled: isReady && !!tenantId,
   });
 
   const clients = crmData.enrichedClients;
   const { totalSales } = crmData;
+  const barras = useMemo(
+    () => historicoDosClientes(crmData.enrichedClients, crmData.titulos),
+    [crmData]
+  );
 
   if (queryError) {
     console.error('[ClientManagement] Query error:', queryError);
@@ -316,7 +399,8 @@ export const ClientManagement: React.FC = () => {
           clients.length > 0
             ? `${clients.filter((c) => String(c.status).toUpperCase() === 'ATIVO').length} ativos`
             : 'Sem clientes',
-        sparkline: buildSparkline(clients, 'created_at', null),
+        sparkline: barras.rede,
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Faturamento Total',
@@ -333,7 +417,8 @@ export const ClientManagement: React.FC = () => {
         progress: totalSales > 0 ? Math.min(100, Math.log10(totalSales + 1) * 15) : 0,
         trend: totalSales > 0 ? 'up' : 'neutral',
         change: totalSales > 0 ? 'Títulos a receber gerados' : 'Sem faturamento',
-        sparkline: buildSparkline(clients, 'created_at', null),
+        sparkline: barras.faturamento,
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Risco de Churn',
@@ -351,7 +436,8 @@ export const ClientManagement: React.FC = () => {
           clients.filter((c) => c.churnRisk).length > 0
             ? 'Sem compra há +90 dias'
             : 'Nenhum em risco',
-        sparkline: buildSparkline(clients, 'created_at', null),
+        sparkline: barras.parados,
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Adimplência',
@@ -374,7 +460,8 @@ export const ClientManagement: React.FC = () => {
               `${clients.filter((c) => c.rating === 'INADIMPLENTE').length} inadimplente(s)`
             )
           : 'Sem títulos',
-        sparkline: buildSparkline(clients, 'created_at', null),
+        sparkline: barras.adimplencia,
+        periodLabel: 'Mês a mês',
       },
     ];
   }, [clients, totalSales]);
@@ -532,7 +619,7 @@ export const ClientManagement: React.FC = () => {
     onError: (err: any) => {
       console.error('[ClientManagement] Erro ao salvar parceiro:', err);
       toast.error(
-        `❌ Erro ao salvar parceiro: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`
+        `Erro ao salvar parceiro: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`
       );
     },
   });
@@ -585,7 +672,7 @@ export const ClientManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[ClientManagement] Erro ao excluir parceiro:', err);
-      toast.error(`❌ Erro ao excluir parceiro: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao excluir parceiro: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -901,26 +988,6 @@ export const ClientManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button
-            className={`glass-btn secondary ${selectedSegment !== 'TODOS' ? 'active' : ''}`}
-            onClick={() => {
-              const segments = ['TODOS', 'Comprando', 'Parado', 'Novo'];
-              const nextIdx = (segments.indexOf(selectedSegment) + 1) % segments.length;
-              setSelectedSegment(segments[nextIdx]);
-            }}
-            style={
-              selectedSegment !== 'TODOS'
-                ? {
-                    background: 'hsl(var(--brand) / 0.1)',
-                    borderColor: 'hsl(var(--brand))',
-                    color: 'hsl(var(--brand))',
-                  }
-                : {}
-            }
-          >
-            <Star size={18} fill={selectedSegment !== 'TODOS' ? 'currentColor' : 'none'} />
-            {selectedSegment === 'TODOS' ? 'Situação comercial' : selectedSegment.toUpperCase()}
-          </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
@@ -954,7 +1021,7 @@ export const ClientManagement: React.FC = () => {
                 color={stat.color}
                 progress={stat.progress}
                 change={stat.change || '---'}
-                trend={stat.trend as 'up' | 'down' | undefined}
+                trend={'trend' in stat && stat.trend === 'up' ? 'up' : undefined}
                 sparkline={stat.sparkline}
                 periodLabel="Carteira Ativa"
               />
@@ -1005,6 +1072,17 @@ export const ClientManagement: React.FC = () => {
           </button>
         </div>
 
+        <select
+          className="tauze-input"
+          aria-label="Situação comercial"
+          value={selectedSegment}
+          onChange={(e) => setSelectedSegment(e.target.value)}
+        >
+          <option value="TODOS">Toda situação comercial</option>
+          <option value="Comprando">Comprando</option>
+          <option value="Parado">Parado</option>
+          <option value="Novo">Novo</option>
+        </select>
         <div className="tauze-filter-group">
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
@@ -1142,27 +1220,12 @@ export const ClientManagement: React.FC = () => {
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="user-cards-grid"
+                className="cartoes-lista"
               >
-                {filteredClients.length === 0 ? (
-                  <div
-                    className="user-card-premium"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      textAlign: 'center',
-                      padding: '20px',
-                      background: 'hsl(var(--bg-card))',
-                      border: '1px solid hsl(var(--border))',
-                      borderRadius: '24px',
-                      gap: '6px',
-                      minHeight: '180px',
-                      height: '100%',
-                      boxShadow: 'none',
-                    }}
-                  >
+                {loading ? (
+                  <CartoesCarregando />
+                ) : filteredClients.length === 0 ? (
+                  <div className="cartao-lista vazio">
                     <div
                       style={{
                         width: '40px',
@@ -1233,7 +1296,7 @@ export const ClientManagement: React.FC = () => {
                       key={client.id}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className={`user-card-premium ${client.status?.toUpperCase() === 'ATIVO' ? 'active' : 'warning-badge'}`}
+                      className={`cartao-lista ${client.status?.toUpperCase() === 'ATIVO' ? 'active' : 'warning-badge'}`}
                     >
                       {/* LEFT — avatar + actions */}
                       <div className="card-left-section">
@@ -1432,7 +1495,7 @@ export const ClientManagement: React.FC = () => {
                               marginBottom: '6px',
                             }}
                           >
-                            ⚠ Sem compra há mais de 90 dias
+                            Sem compra há mais de 90 dias
                           </span>
                         )}
 
@@ -1481,7 +1544,7 @@ export const ClientManagement: React.FC = () => {
                   ))
                 )}
                 {podeEscrever && (
-                  <button className="add-client-card-premium" onClick={handleOpenCreate}>
+                  <button className="cartao-novo" onClick={handleOpenCreate}>
                     <Plus size={32} />
                     <span>Novo cliente</span>
                   </button>
@@ -1491,239 +1554,6 @@ export const ClientManagement: React.FC = () => {
           })()
         )}
       </div>
-
-      <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
-        .user-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .user-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .user-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .user-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: var(--shadow-sm);
-          position: relative;
-          text-align: left;
-        }
-
-        .user-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: hsl(var(--border-strong));
-          transition: 0.3s;
-        }
-
-        .user-card-premium.active::before {
-          background: #16a34a;
-          box-shadow: 4px 0 15px rgba(22, 163, 74, 0.3);
-        }
-
-        .user-card-premium.warning-badge::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3);
-        }
-
-        .user-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-xl);
-          border-color: hsl(var(--brand) / 0.4);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: #0f172a;
-          color: white;
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: 900;
-          margin-bottom: 8px;
-          box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .card-header-info h3 {
-          font-size: 14px;
-          font-weight: 900;
-          color: hsl(var(--text-main));
-          margin-bottom: 2px;
-          letter-spacing: -0.02em;
-          white-space: normal;
-          overflow: visible;
-          word-break: break-word;
-          line-height: 1.3;
-        }
-
-        .card-role-badge {
-          display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          color: hsl(var(--brand));
-          background: hsl(var(--brand) / 0.1);
-          padding: 3px 8px;
-          border-radius: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .card-meta-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 4px;
-          margin-top: 6px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: hsl(var(--text-muted));
-          font-size: 11px;
-          font-weight: 600;
-        }
-
-        .meta-icon {
-          color: #16a34a;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: #0f172a;
-          color: white;
-          transform: scale(1.1);
-        }
-
-        .action-icon-btn.delete:hover {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: white;
-        }
-
-        .add-client-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-client-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-client-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .add-client-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-      `}</style>
 
       <LgpdTitularModal
         titular={titularLgpd}

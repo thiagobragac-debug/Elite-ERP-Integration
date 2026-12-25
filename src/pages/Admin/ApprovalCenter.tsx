@@ -15,7 +15,6 @@ import {
   Filter,
   List as ListIcon,
   LayoutGrid,
-  Eye,
   Edit3,
   Trash2,
   Activity,
@@ -30,6 +29,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { AlcadaModelos } from './components/AlcadaModelos';
 import { RuleFormModal } from './components/RuleFormModal';
+import { rotuloDaFaixa } from './components/faixaDaRegra';
 import { ApprovalFilterModal } from './components/ApprovalFilterModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
@@ -168,7 +168,8 @@ export const ApprovalCenter: React.FC = () => {
       const rules = (rulesRes.data || []).map((r: any) => ({
         id: r.id,
         module: r.module,
-        condition: r.condition_label,
+        // pela faixa que vale no servidor: rótulo antigo podia citar faixas que nunca foram gravadas
+        condition: rotuloDaFaixa(Number(r.min_amount), r.max_amount),
         stages: r.stages,
         active: r.active,
         min_amount: r.min_amount != null ? Number(r.min_amount) : 0,
@@ -297,11 +298,8 @@ export const ApprovalCenter: React.FC = () => {
         module: data.module,
         condition_label: data.condition,
         // Faixa de valor e aprovadores vêm do formulário (antes só o rótulo era gravado e o mínimo ficava 0).
-        min_amount: Number(data.conditions?.[0]?.min) || 0,
-        max_amount:
-          data.conditions?.[0]?.max !== '' && data.conditions?.[0]?.max != null
-            ? Number(data.conditions[0].max)
-            : null,
+        min_amount: data.min,
+        max_amount: data.max,
         approvers: data.approvers || [],
         stages: data.stages || 1,
         active: data.active ?? true,
@@ -471,8 +469,8 @@ export const ApprovalCenter: React.FC = () => {
       icon: Clock,
       color: '#eab308',
       progress: pendingCount > 0 ? 100 : 0,
-      change: 'Revisão',
-      periodLabel: 'Requisições pendentes',
+      change: 'À espera de decisão',
+      periodLabel: 'Agora',
     },
     {
       label: 'Volume Pendente',
@@ -480,8 +478,8 @@ export const ApprovalCenter: React.FC = () => {
       icon: DollarSign,
       color: '#3b82f6',
       progress: pendingAmount > 0 ? 100 : 0,
-      change: 'Capital',
-      periodLabel: 'Impacto financeiro retido',
+      change: 'Soma das requisições em espera',
+      periodLabel: 'Agora',
     },
     {
       label: 'Aprovados',
@@ -489,7 +487,7 @@ export const ApprovalCenter: React.FC = () => {
       icon: CheckCircle,
       color: '#22c55e',
       progress: approvedCount > 0 ? 100 : 0,
-      change: 'Concluído',
+      change: 'Requisições liberadas',
       periodLabel: 'Desde o início',
     },
     {
@@ -498,7 +496,7 @@ export const ApprovalCenter: React.FC = () => {
       icon: XCircle,
       color: '#ef4444',
       progress: rejectedCount > 0 ? 100 : 0,
-      change: 'Bloqueado',
+      change: 'Requisições negadas',
       periodLabel: 'Desde o início',
     },
   ];
@@ -1160,9 +1158,6 @@ export const ApprovalCenter: React.FC = () => {
                   }
                   actions={(item) => (
                     <div className="modern-actions">
-                      <button className="action-dot info" title="Visualizar">
-                        <Eye size={18} />
-                      </button>
                       <button
                         className="action-dot edit"
                         onClick={() => {
@@ -1191,26 +1186,9 @@ export const ApprovalCenter: React.FC = () => {
                   )}
                 />
               ) : (
-                <div className="rule-cards-grid">
+                <div className="cartoes-lista">
                   {filteredRules.length === 0 ? (
-                    <div
-                      className="rule-card-premium"
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        textAlign: 'center',
-                        padding: '20px',
-                        background: 'hsl(var(--bg-card))',
-                        border: '1px solid hsl(var(--border))',
-                        borderRadius: '24px',
-                        gap: '6px',
-                        minHeight: '180px',
-                        height: '100%',
-                        boxShadow: 'none',
-                      }}
-                    >
+                    <div className="cartao-lista vazio">
                       <div
                         style={{
                           width: '40px',
@@ -1281,19 +1259,12 @@ export const ApprovalCenter: React.FC = () => {
                       const borderClass = rule.active ? 'active' : 'danger-badge';
 
                       return (
-                        <motion.div
-                          key={rule.id}
-                          layout
-                          className={`rule-card-premium ${borderClass}`}
-                        >
+                        <motion.div key={rule.id} layout className={`cartao-lista ${borderClass}`}>
                           <div className="card-left-section">
                             <div className="card-avatar">
                               <Shield size={28} />
                             </div>
                             <div className="card-bottom-actions">
-                              <button className="action-icon-btn info" title="Visualizar">
-                                <Eye size={14} />
-                              </button>
                               <button
                                 className="action-icon-btn edit"
                                 onClick={() => {
@@ -1387,7 +1358,7 @@ export const ApprovalCenter: React.FC = () => {
                     })
                   )}
                   <button
-                    className="add-rule-card-premium"
+                    className="cartao-novo"
                     onClick={() => {
                       setSelectedRule(null);
                       setIsRuleModalOpen(true);
@@ -1418,272 +1389,6 @@ export const ApprovalCenter: React.FC = () => {
         activeTab={activeTab}
       />
 
-      <style>{`
-        .rule-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .rule-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .rule-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .rule-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .rule-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: #94a3b8;
-          transition: 0.3s;
-        }
-
-        .rule-card-premium.active::before {
-          background: #10b981;
-          box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3);
-        }
-
-        .rule-card-premium.danger-badge::before {
-          background: #ef4444;
-          box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3);
-        }
-
-        .rule-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-          margin-bottom: 8px;
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 18px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-        }
-
-        .rule-card-premium .card-header-info .title-row {
-          display: flex;
-          justify-content: flex-start;
-          align-items: center;
-          margin-bottom: 4px;
-          gap: 8px;
-          min-width: 0;
-        }
-
-        .rule-card-premium .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
-          flex: 0 1 auto;
-        }
-
-        .rule-card-premium .status-pill.mini {
-          font-size: 9px;
-          padding: 3px 8px;
-          border-radius: 6px;
-          flex-shrink: 0;
-          white-space: nowrap;
-        }
-
-        .card-type-meta {
-          font-size: 10px;
-          font-weight: 800;
-          color: #94a3b8;
-        }
-
-        .card-occupation-section {
-          margin: 4px 0;
-        }
-
-        .occ-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-          font-weight: 800;
-          margin-bottom: 2px;
-          color: #64748b;
-        }
-
-        .occ-bar-container {
-          height: 6px;
-          background: hsl(var(--bg-main));
-          border-radius: 3px;
-          overflow: hidden;
-          margin-bottom: 2px;
-        }
-
-        .occ-bar-fill {
-          height: 100%;
-          background: #3b82f6;
-          border-radius: 3px;
-          transition: 0.5s;
-        }
-
-        .occ-footer {
-          font-size: 10px;
-          font-weight: 600;
-          color: #94a3b8;
-        }
-
-        .card-footer-meta {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: auto;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #64748b;
-        }
-
-        .card-farm-meta {
-          color: #10b981;
-          font-weight: 800;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: #64748b;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.info:hover { background: #3b82f6; border-color: #3b82f6; }
-        .action-icon-btn.success:hover { background: #10b981; border-color: #10b981; }
-        .action-icon-btn.warning:hover { background: #f59e0b; border-color: #f59e0b; }
-        .action-icon-btn.delete:hover { background: #ef4444; border-color: #ef4444; }
-
-        .add-rule-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-rule-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-rule-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .rule-card-premium,
-        [data-theme='dark'] .add-rule-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .card-left-section {
-          background: hsl(var(--bg-card) / 0.3) !important;
-          border-color: hsl(var(--border)) !important;
-        }
-
-        [data-theme='dark'] .card-avatar,
-        [data-theme='dark'] .action-icon-btn {
-          background: hsl(var(--bg-card)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn:hover {
-          background: hsl(var(--brand)) !important;
-          color: white !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn.delete:hover {
-          background: #ef4444 !important;
-        }
-      `}</style>
       {rejectTarget && (
         <div
           role="dialog"

@@ -59,7 +59,7 @@ import { novoId } from './utils/filaOffline';
 import { enviarAbastecimento, filaAbastecimento, salvarAbastecimento } from './utils/filasFrota';
 import { motivoDaLeitura } from './utils/leituraMedidor';
 import { CorrigirAbastecimentoGuardado } from './components/CorrigirAbastecimentoGuardado';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoPorMes, somar } from '../../utils/historicoMensal';
 
 const newActionId = () => Date.now();
 
@@ -229,7 +229,7 @@ export const FuelManagement: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Eficiência de Frota',
+          label: 'Máquinas Abastecidas',
           value: '---',
           icon: Gauge,
           color: '#3b82f6',
@@ -251,6 +251,9 @@ export const FuelManagement: React.FC = () => {
     const totalLitros = Number(kpiData.total_litros) || 0;
     const gastoTotal = Number(kpiData.gasto_total) || 0;
     const precoMedio = Number(kpiData.preco_medio) || 0;
+    const porMes = (calcular: (doMes: any[]) => number | null) =>
+      historicoPorMes(logs, (l: any) => l.data, calcular);
+    const litrosDe = (l: any) => l.litros_combustivel ?? l.litros;
 
     return [
       {
@@ -259,8 +262,9 @@ export const FuelManagement: React.FC = () => {
         icon: Droplets,
         color: '#10b981',
         progress: totalLitros > 0 ? 100 : 0,
-        change: totalLitros > 0 ? 'Total acumulado' : 'Sem abastecimentos',
-        sparkline: buildSparkline(logs, 'data', 'litros'),
+        change: totalLitros > 0 ? 'Soma da lista' : 'Sem abastecimentos',
+        sparkline: porMes((doMes) => somar(doMes, litrosDe)),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Custo de Operação',
@@ -271,9 +275,9 @@ export const FuelManagement: React.FC = () => {
         icon: DollarSign,
         color: '#ef4444',
         progress: gastoTotal > 0 ? Math.min(100, (gastoTotal / 50000) * 100) : 0,
-        trend: gastoTotal > 0 ? ('up' as const) : undefined,
-        change: gastoTotal > 0 ? 'Gasto Total' : 'Sem gastos',
-        sparkline: buildSparkline(logs, 'data', 'valor_total'),
+        change: gastoTotal > 0 ? 'Soma dos abastecimentos' : 'Sem gastos',
+        sparkline: porMes((doMes) => somar(doMes, (l) => l.valor_total)),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Máquinas Abastecidas',
@@ -286,7 +290,8 @@ export const FuelManagement: React.FC = () => {
         progress: 0,
         change:
           logs.length > 0 ? concordar(`${logs.length} abastecimento(s) na lista`) : 'Sem dados',
-        sparkline: buildSparkline(logs, 'data', 'litros'),
+        sparkline: porMes((doMes) => new Set(doMes.map((l) => l.maquina_id).filter(Boolean)).size),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Preço Médio (L)',
@@ -297,8 +302,14 @@ export const FuelManagement: React.FC = () => {
         icon: BarChart3,
         color: '#f59e0b',
         progress: precoMedio > 0 ? Math.min(100, (precoMedio / 10) * 100) : 0,
-        change: precoMedio > 0 ? 'Custo/Litro' : 'Sem dados',
-        sparkline: buildSparkline(logs, 'data', 'valor_total'),
+        change: precoMedio > 0 ? 'Por litro abastecido' : 'Sem dados',
+        sparkline: porMes((doMes) => {
+          const litros = somar(doMes, litrosDe);
+          return litros > 0
+            ? somar(doMes, (l) => l.valor_combustivel ?? l.valor_total) / litros
+            : null;
+        }),
+        periodLabel: 'Mês a mês',
       },
     ];
   }, [kpiData, logs]);
@@ -750,27 +761,6 @@ export const FuelManagement: React.FC = () => {
         </div>
       </header>
 
-      <style>{`
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-        }
-
-        @media (max-width: 1024px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-          }
-        }
-
-        @media (max-width: 640px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
-
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
@@ -795,7 +785,6 @@ export const FuelManagement: React.FC = () => {
                 color={stat.color}
                 progress={stat.progress}
                 change={stat.change || '---'}
-                trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
                 sparkline={stat.sparkline}
                 periodLabel="Frota Ativa"
               />

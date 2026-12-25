@@ -13,7 +13,12 @@ export const CartaoDeUso: React.FC<{
   textoUsado?: string;
   /** A consulta falhou: mostra que não há número, em vez de um zero falso. */
   indisponivel?: boolean;
-}> = ({ label, usado, limite, icon, unidade, textoUsado, indisponivel }) => {
+  /** Ainda não chegou: sem isto a tela dizia "0, Sem limite no plano" até o servidor responder. */
+  carregando?: boolean;
+}> = ({ label, usado, limite, icon, unidade, textoUsado, indisponivel, carregando }) => {
+  if (carregando) {
+    return <TauzeStatCard label={label} value="" icon={icon} color="#94a3b8" loading />;
+  }
   if (indisponivel) {
     return (
       <TauzeStatCard

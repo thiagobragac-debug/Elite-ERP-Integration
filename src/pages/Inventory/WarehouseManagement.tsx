@@ -1,3 +1,4 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { quantia } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -331,7 +332,7 @@ export const WarehouseManagement: React.FC = () => {
     }
     if (!canCreate && !selectedWarehouse) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para criar um novo depósito. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
+        'Selecione uma unidade específica para criar um novo depósito. Em “Todas as fazendas”, o cadastro requer uma fazenda definida.'
       );
       return;
     }
@@ -557,7 +558,7 @@ export const WarehouseManagement: React.FC = () => {
               fontWeight: 700,
             }}
           >
-            Local: {item.localizacao_tecnica || 'Sede'}
+            Local: {item.localizacao_tecnica || 'não informado'}
           </span>
         </div>
       ),
@@ -651,7 +652,7 @@ export const WarehouseManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Status Operacional',
+      header: 'Status',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span className={`status-pill ${item.status === 'ativo' ? 'active' : ''}`}>
@@ -703,8 +704,8 @@ export const WarehouseManagement: React.FC = () => {
           icon={Layout}
           color="hsl(var(--brand))"
           progress={100}
-          change="Unidades de Armazenagem"
-          periodLabel="Estrutura Atual"
+          change="Em operação"
+          periodLabel="Atual"
           sparkline={[]}
         />
         <TauzeStatCard
@@ -720,11 +721,11 @@ export const WarehouseManagement: React.FC = () => {
               (warehouses.filter((w) => w.capacidade_maxima > 0).length || 1)) *
             100
           }
-          change="Média Global"
-          periodLabel="Ocupação Real"
+          change="Média dos depósitos"
+          periodLabel="Atual"
         />
         <TauzeStatCard
-          label="Alertas de Manutenção"
+          label="Depósitos inativos"
           value={
             warehouses.filter((w) => w.status !== 'ativo').length > 0
               ? warehouses.filter((w) => w.status !== 'ativo').length
@@ -741,10 +742,10 @@ export const WarehouseManagement: React.FC = () => {
           }
           change={
             warehouses.filter((w) => w.status !== 'ativo').length > 0
-              ? 'Depósitos Inativos'
-              : 'Todos Operacionais'
+              ? 'Fora de operação'
+              : 'Todos operacionais'
           }
-          periodLabel="Pendentes"
+          periodLabel="Atual"
           sparkline={[]}
         />
         <TauzeStatCard
@@ -753,8 +754,8 @@ export const WarehouseManagement: React.FC = () => {
           icon={Package}
           color="#10b981"
           progress={totalStockValue > 0 ? 100 : 0}
-          change="Patrimônio Armazenado"
-          periodLabel="Real-Time"
+          change="Soma de todos os depósitos"
+          periodLabel="Atual"
           sparkline={[]}
         />
       </div>
@@ -930,23 +931,11 @@ export const WarehouseManagement: React.FC = () => {
             )}
           />
         ) : (
-          <div className="warehouse-cards-grid animate-fade-in">
-            {filteredWarehouses.length === 0 ? (
-              <div
-                className="warehouse-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px',
-                  textAlign: 'center',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <div className="cartoes-lista animate-fade-in">
+            {loading ? (
+              <CartoesCarregando />
+            ) : filteredWarehouses.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     margin: 0,
@@ -1009,10 +998,7 @@ export const WarehouseManagement: React.FC = () => {
               </div>
             ) : (
               filteredWarehouses.map((w) => (
-                <div
-                  key={w.id}
-                  className={`warehouse-card-premium ${w.status === 'ativo' ? 'active' : ''}`}
-                >
+                <div key={w.id} className={`cartao-lista ${w.status === 'ativo' ? 'active' : ''}`}>
                   <div className="card-left-section">
                     <div className="card-avatar">
                       {w.tipo?.includes('Silo') ? <Boxes size={28} /> : <Layout size={28} />}
@@ -1143,7 +1129,7 @@ export const WarehouseManagement: React.FC = () => {
                       <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                         <div className="meta-item">
                           <Boxes size={12} />
-                          <span>{w.localizacao_tecnica || 'Sede'}</span>
+                          <span>{w.localizacao_tecnica || 'Local não informado'}</span>
                         </div>
                         <div className="meta-item">
                           <Activity size={12} />
@@ -1159,7 +1145,7 @@ export const WarehouseManagement: React.FC = () => {
             )}
             {podeEscrever && (
               <button
-                className="add-warehouse-card-premium"
+                className="cartao-novo"
                 onClick={() => {
                   setSelectedWarehouse(null);
                   setIsModalOpen(true);
@@ -1179,273 +1165,6 @@ export const WarehouseManagement: React.FC = () => {
         warehouseId={stockModalWarehouseId}
         warehouseName={stockModalWarehouseName}
       />
-
-      <style>{`
-        .warehouse-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .warehouse-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .warehouse-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .warehouse-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .warehouse-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: #94a3b8;
-          transition: 0.3s;
-        }
-
-        .warehouse-card-premium.active::before {
-          background: #10b981;
-          box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3);
-        }
-
-        .warehouse-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-          margin-bottom: 8px;
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .warehouse-card-premium .card-header-info .title-row {
-          display: flex;
-          justify-content: flex-start;
-          align-items: center;
-          margin-bottom: 2px;
-          gap: 8px;
-          min-width: 0;
-        }
-
-        .warehouse-card-premium .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          color: #0f172a;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
-          flex: 0 1 auto;
-        }
-
-        .warehouse-card-premium .status-pill.mini {
-          font-size: 9px;
-          padding: 3px 8px;
-          border-radius: 6px;
-          flex-shrink: 0;
-          white-space: nowrap;
-        }
-
-        .card-type-meta {
-          font-size: 10px;
-          font-weight: 800;
-          color: #94a3b8;
-        }
-
-        .card-occupation-section {
-          margin: 4px 0;
-        }
-
-        .occ-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-          font-weight: 800;
-          margin-bottom: 4px;
-          color: #64748b;
-        }
-
-        .occ-header .critical { color: #ef4444; }
-
-        .occ-bar-container {
-          height: 6px;
-          background: hsl(var(--bg-main));
-          border-radius: 3px;
-          overflow: hidden;
-          margin-bottom: 4px;
-        }
-
-        .occ-bar-fill {
-          height: 100%;
-          background: #3b82f6;
-          border-radius: 3px;
-          transition: 0.5s;
-        }
-
-        .occ-bar-fill.warning { background: #f59e0b; }
-        .occ-bar-fill.critical { background: #ef4444; }
-
-        .occ-footer {
-          font-size: 10px;
-          font-weight: 600;
-          color: #94a3b8;
-        }
-
-        .card-footer-meta {
-          display: flex;
-          gap: 12px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #64748b;
-        }
-
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: #94a3b8;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: #10b981;
-          box-shadow: 0 4px 10px rgba(0,0,0,0.05);
-          border: 1px solid rgba(16, 185, 129, 0.1);
-        }
-
-        .card-farm-meta {
-          color: #10b981;
-          font-weight: 800;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: #64748b;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.delete:hover { background: #ef4444; border-color: #ef4444; }
-
-        .add-warehouse-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-warehouse-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-warehouse-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-      `}</style>
 
       {depositoTemperatura && (
         <TemperaturasModal

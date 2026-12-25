@@ -2,7 +2,6 @@ import { decimal } from '../../utils/format';
 import React from 'react';
 import {
   TrendingDown,
-  Clock,
   DollarSign,
   Building2,
   FileText,
@@ -14,9 +13,12 @@ import {
   Plus,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
+import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { economiaContratada, exposicaoCaixa, serieMensal } from './utils/dashboard';
@@ -33,16 +35,29 @@ import {
   Cell,
 } from 'recharts';
 
+const PRIORIDADE: Record<string, string> = {
+  low: 'Baixa',
+  medium: 'Média',
+  high: 'Alta',
+  urgent: 'Urgente',
+};
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export const PurchasingDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const { activeFarm, activeTenantId, isGlobalMode, activeFarmId, applyFarmFilter } =
     useFarmFilter();
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
 
   // React Query Fetch
   const {
-    data: dashboardData = { funnelData: [], recentRequests: [], topSuppliers: [], stats: [] },
+    data: dashboardData = {
+      funnelData: [],
+      recentRequests: [],
+      topSuppliers: [],
+      stats: [],
+      tempoDeAprovacao: null,
+    },
     isLoading: loading,
   } = useQuery({
     queryKey: ['purchasing_dashboard_data', activeFarmId, activeTenantId, isGlobalMode],
@@ -118,8 +133,8 @@ export const PurchasingDashboard: React.FC = () => {
           icon: TrendingDown,
           color: '#10b981',
           progress: totalSaving > 0 ? 100 : 0,
-          change: 'Média das propostas x contratada',
-          trend: 'down' as const,
+          change: 'Média das propostas × contratada',
+          trend: 'neutral' as const,
           sparkline: serieMensal(quotations, (q: any) => q.created_at, economiaContratada),
         },
         {
@@ -129,16 +144,6 @@ export const PurchasingDashboard: React.FC = () => {
           color: '#3b82f6',
           progress: pendingValue > 0 ? 100 : 0,
           change: 'Saldo a receber dos pedidos',
-          sparkline: [],
-        },
-        {
-          label: 'Agilidade de Fluxo',
-          value:
-            sla === null ? '---' : sla < 48 ? `${sla.toFixed(0)} h` : `${decimal(sla / 24, 1)} d`,
-          icon: Clock,
-          color: '#f59e0b',
-          progress: 0,
-          change: 'Tempo médio de aprovação',
           sparkline: [],
         },
         {
@@ -189,6 +194,8 @@ export const PurchasingDashboard: React.FC = () => {
         recentRequests: recent,
         topSuppliers: top,
         stats: computedStats,
+        tempoDeAprovacao:
+          sla === null ? null : sla < 48 ? `${sla.toFixed(0)} h` : `${decimal(sla / 24, 1)} d`,
       };
     },
     enabled: isReady,
@@ -202,13 +209,13 @@ export const PurchasingDashboard: React.FC = () => {
       ? dashboardData.stats
       : [
           {
-            label: 'Saving Acumulado',
+            label: 'Saving Contratado',
             value: '---',
             icon: TrendingDown,
             color: '#10b981',
             progress: 0,
             change: 'Processando...',
-            trend: 'down' as const,
+            trend: 'neutral' as const,
             sparkline: [],
           },
           {
@@ -221,21 +228,21 @@ export const PurchasingDashboard: React.FC = () => {
             sparkline: [],
           },
           {
-            label: 'Agilidade de Fluxo',
-            value: '---',
-            icon: Clock,
-            color: '#f59e0b',
-            progress: 0,
-            change: 'SLA...',
-            sparkline: [],
-          },
-          {
-            label: 'Acuracidade Orç.',
+            label: 'Acuracidade NF x Pedido',
             value: '---',
             icon: Target,
             color: '#166534',
             progress: 0,
             change: 'Auditando...',
+            sparkline: [],
+          },
+          {
+            label: 'Notas sem Título a Pagar',
+            value: '---',
+            icon: FileText,
+            color: '#ef4444',
+            progress: 0,
+            change: 'Conferindo...',
             sparkline: [],
           },
         ];
@@ -253,41 +260,33 @@ export const PurchasingDashboard: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn">
+          <button className="primary-btn" onClick={() => navigate('/compras/solicitacao')}>
             <Plus size={18} />
             Nova requisição
           </button>
         </div>
       </header>
 
-      <style>{`
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-        }
-        @media (max-width: 1024px) { .next-gen-kpi-grid { grid-template-columns: repeat(2, 1fr) !important; } }
-        @media (max-width: 640px) { .next-gen-kpi-grid { grid-template-columns: 1fr !important; } }
-      `}</style>
-
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
               .fill(0)
-              .map((_, i) => (
-                <div
-                  key={i}
-                  className="skeleton-card"
-                  style={{
-                    height: '140px',
-                    background: 'hsl(var(--bg-card))',
-                    borderRadius: '24px',
-                  }}
-                />
-              ))
+              .map((_, i) => <KPISkeleton key={i} />)
           : stats.map((stat, idx) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
+
+      {!loading && (
+        <NumerosDeApoio
+          titulo="Outros números"
+          itens={[
+            {
+              rotulo: 'Agilidade de Fluxo',
+              valor: dashboardData.tempoDeAprovacao ?? '---',
+              detalhe: 'Tempo médio de aprovação dos pedidos',
+            },
+          ]}
+        />
+      )}
 
       <div className="purchasing-hub-grid">
         <div className="main-analytics">
@@ -347,13 +346,13 @@ export const PurchasingDashboard: React.FC = () => {
                 <Activity size={20} className="section-icon" style={{ color: '#6366f1' }} />
                 <h3>Requisições Recentes</h3>
               </div>
-              <button className="text-link">
-                VER TODAS <ArrowRight size={14} />
+              <button className="text-link" onClick={() => navigate('/compras/solicitacao')}>
+                Ver todas <ArrowRight size={14} />
               </button>
             </div>
 
             <div className="recent-grid-wrapper">
-              <table className="tauze-data-table">
+              <table className="tabela-quadro">
                 <thead>
                   <tr>
                     <th>Requisição / Depto</th>
@@ -363,7 +362,7 @@ export const PurchasingDashboard: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {recentRequests.length === 0 && (
+                  {!loading && recentRequests.length === 0 && (
                     <tr>
                       <td colSpan={4} className="text-center py-4 text-xs font-bold text-slate-400">
                         Nenhuma requisição recente
@@ -392,7 +391,8 @@ export const PurchasingDashboard: React.FC = () => {
                         <span
                           className={`priority-tag ${req.priority === 'high' || req.priority === 'Urgente' ? 'critical' : 'normal'}`}
                         >
-                          {req.priority || 'Normal'}
+                          {PRIORIDADE[String(req.priority || 'medium').toLowerCase()] ||
+                            req.priority}
                         </span>
                       </td>
                     </tr>
@@ -413,7 +413,7 @@ export const PurchasingDashboard: React.FC = () => {
             </div>
 
             <div className="supplier-bars">
-              {topSuppliers.length === 0 && (
+              {!loading && topSuppliers.length === 0 && (
                 <div className="text-center py-4 text-xs font-bold text-slate-400">
                   Nenhum parceiro encontrado
                 </div>
@@ -439,13 +439,13 @@ export const PurchasingDashboard: React.FC = () => {
           </section>
 
           <div className="quick-actions-grid mt-6">
-            <button className="action-card">
+            <button className="action-card" onClick={() => navigate('/relatorios')}>
               <FileText size={24} />
-              <span>Relatório BI</span>
+              <span>Relatórios</span>
             </button>
-            <button className="action-card">
+            <button className="action-card" onClick={() => navigate('/compras/nota')}>
               <PieChartIcon size={24} />
-              <span>Auditoria NF</span>
+              <span>Notas de entrada</span>
             </button>
           </div>
         </div>
@@ -462,9 +462,6 @@ export const PurchasingDashboard: React.FC = () => {
         .summary-card { display: flex; flex-direction: column; align-items: center; padding: 12px; background: hsl(var(--bg-main) / 0.3); border-radius: 16px; border: 1px solid hsl(var(--border)); }
         .summary-card .label { font-size: 10px; font-weight: 800; color: hsl(var(--text-muted));margin-bottom: 4px; }
         .summary-card .value { font-size: 18px; font-weight: 900; color: hsl(var(--text-main)); }
-        .tauze-data-table { width: 100%; border-collapse: collapse; }
-        .tauze-data-table th { text-align: left; font-size: 10px; font-weight: 800; color: hsl(var(--text-muted));padding: 12px 0; border-bottom: 1px solid hsl(var(--border)); }
-        .tauze-data-table td { padding: 16px 0; border-bottom: 1px solid hsl(var(--bg-main)); }
         .item-info { display: flex; flex-direction: column; }
         .item-name { font-size: 13px; font-weight: 800; color: hsl(var(--text-main)); }
         .item-sub { font-size: 10px; font-weight: 700; color: hsl(var(--text-muted));}

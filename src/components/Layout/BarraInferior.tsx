@@ -26,7 +26,7 @@ export const BarraInferior: React.FC<{ onAbrirMenu: () => void; menuAberto: bool
     [can, tenant]
   );
   const tarefas = campo?.subItems?.filter((s) => s.href.includes('?')) ?? [];
-  const temModoCampo = campo?.subItems?.some((s) => s.href === '/bovinocultura/campo');
+  const temModoCampo = campo?.subItems?.some((s) => s.href === '/rebanho/campo');
 
   useEffect(() => {
     if (!lancando) {
@@ -67,7 +67,7 @@ export const BarraInferior: React.FC<{ onAbrirMenu: () => void; menuAberto: bool
           Início
         </Link>
         {temModoCampo && (
-          <Link to="/bovinocultura/campo" aria-current={atual('/bovinocultura/campo')}>
+          <Link to="/rebanho/campo" aria-current={atual('/rebanho/campo')}>
             <Beef size={20} />
             Campo
           </Link>

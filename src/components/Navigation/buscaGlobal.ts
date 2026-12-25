@@ -35,7 +35,7 @@ const GRUPOS_BUSCA: GrupoBusca[] = [
     tabela: 'animais',
     colunas: 'id, brinco, brinco_eletronico, nome',
     buscar: ['brinco', 'brinco_eletronico', 'nome'],
-    destinos: ['/bovinocultura/animal'],
+    destinos: ['/rebanho/animal'],
     porFazenda: true,
     semExcluidos: true,
     mapear: (r) => ({
@@ -58,7 +58,7 @@ const GRUPOS_BUSCA: GrupoBusca[] = [
     tabela: 'lotes',
     colunas: 'id, nome',
     buscar: ['nome'],
-    destinos: ['/bovinocultura/lote'],
+    destinos: ['/rebanho/lote'],
     porFazenda: true,
     semExcluidos: true,
     mapear: (r) => ({ titulo: txt(r.nome), subtitulo: 'Lote' }),

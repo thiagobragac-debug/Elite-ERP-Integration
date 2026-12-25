@@ -9,6 +9,8 @@ interface PurchaseRequestFilterModalProps {
   onClose: () => void;
   filters: any;
   setFilters: (filters: any) => void;
+  /** Centros de custo que aparecem nas solicitações. */
+  departamentos: { value: string; label: string }[];
 }
 
 export const PurchaseRequestFilterModal: React.FC<PurchaseRequestFilterModalProps> = ({
@@ -16,6 +18,7 @@ export const PurchaseRequestFilterModal: React.FC<PurchaseRequestFilterModalProp
   onClose,
   filters,
   setFilters,
+  departamentos,
 }) => {
   if (!isOpen) {
     return null;
@@ -27,8 +30,6 @@ export const PurchaseRequestFilterModal: React.FC<PurchaseRequestFilterModalProp
     { id: 'high', label: 'Alta', color: '#ed6c02' },
     { id: 'urgent', label: 'Urgente', color: '#ef4444' },
   ];
-
-  const departments = ['Bovinocultura', 'Frota', 'Infraestrutura', 'Administrativo', 'Agrícola'];
 
   const toggleDept = (dept: string) => {
     const newDepts = filters.departments?.includes(dept)
@@ -150,10 +151,10 @@ export const PurchaseRequestFilterModal: React.FC<PurchaseRequestFilterModalProp
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Departamentos <User size={14} />
+              Centro de Custo <User size={14} />
             </label>
             <div className="tauze-tag-cloud">
-              {departments.map((dept) => (
+              {departamentos.map(({ value: dept, label }) => (
                 <button
                   key={dept}
                   className={`tauze-tag-chip ${filters.departments?.includes(dept) ? 'active' : ''}`}
@@ -168,7 +169,7 @@ export const PurchaseRequestFilterModal: React.FC<PurchaseRequestFilterModalProp
                     color: filters.departments?.includes(dept) ? 'white' : 'hsl(var(--text-muted))',
                   }}
                 >
-                  {dept}
+                  {label}
                 </button>
               ))}
             </div>

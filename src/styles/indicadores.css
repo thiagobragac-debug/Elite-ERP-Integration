@@ -1,0 +1,276 @@
+/* Cartões de indicador: ÚNICA definição do sistema (regra em docs/padrao-indicadores.md).
+   Toda tela com indicadores mostra 4 cartões, com a mesma largura e a mesma altura.
+   Nenhuma página redefine estas classes: src/__tests__/unit/padraoIndicadores.test.ts trava isso. */
+:root {
+  --kpi-altura: 240px;
+  --kpi-vao: 20px;
+  --kpi-fonte-valor: 1.85rem;
+}
+
+/* Reserva o lugar da barra de rolagem: sem isto o cartão muda de largura em tela curta. */
+html:has(.next-gen-kpi-grid) {
+  scrollbar-gutter: stable;
+}
+
+.next-gen-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: var(--kpi-altura);
+  gap: var(--kpi-vao);
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.tauze-kpi-card {
+  container: kpi / inline-size;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  height: var(--kpi-altura);
+  padding: 18px 20px;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 24px;
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.05),
+    0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+}
+
+.tauze-kpi-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
+}
+
+/* Alto: ícone e nome. Meio: número e apoio. Rodapé: histórico na largura toda. Tudo pela esquerda. */
+.kpi-topo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.kpi-icone {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+/* fundo na cor do próprio ícone; com anel de progresso o anel já faz esse papel */
+.kpi-icone:not(:has(.viz-svg-ring))::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0.12;
+}
+
+.viz-svg-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring-bg {
+  fill: none;
+  stroke: hsl(var(--border));
+  stroke-width: 6;
+}
+
+.ring-fill {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.kpi-text-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding-top: 4px;
+}
+
+.kpi-value-tauze {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kpi-label-tauze {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.25;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: hsl(var(--text-muted));
+}
+
+/* O valor nunca quebra de linha nem é cortado: a letra diminui conforme o tamanho do texto
+   (--kpi-letras vem do componente) e a largura do cartão. */
+.kpi-value-tauze {
+  font-family: var(--font-heading);
+  font-size: clamp(0.8rem, calc(100cqi / (var(--kpi-letras, 10) * 0.62)), var(--kpi-fonte-valor));
+  font-weight: 900;
+  line-height: 1.15;
+  color: hsl(var(--text-main));
+  letter-spacing: -0.02em;
+}
+
+/* Uma linha de apoio por cartão, sem etiqueta nem seta; a cor só diz bom ou ruim. */
+.kpi-apoio {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: hsl(var(--text-muted));
+}
+
+.kpi-apoio.up {
+  color: #047857;
+}
+
+.kpi-apoio.down {
+  color: #dc2626;
+}
+
+[data-theme='dark'] .kpi-apoio.up {
+  color: #34d399;
+}
+
+[data-theme='dark'] .kpi-apoio.down {
+  color: #f87171;
+}
+
+.kpi-footer-tauze {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  height: 60px;
+}
+
+.kpi-sem-barras {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.kpi-sem-barras > span {
+  flex: 1;
+  height: 8px;
+  background: hsl(var(--border));
+  border-radius: 3px 3px 0 0;
+}
+
+.kpi-datas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: hsl(var(--text-muted));
+}
+
+.period-badge-tauze {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Os 4 continuam iguais entre si em qualquer aparelho: 4 na linha, 2 + 2 ou um embaixo do outro. */
+@media (max-width: 1024px) {
+  .next-gen-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .next-gen-kpi-grid {
+    --kpi-vao: 12px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Modo TV: mais altura e letra maior, também iguais para os 4. */
+.tv-mode {
+  --kpi-altura: 280px;
+  --kpi-fonte-valor: 2.4rem;
+}
+
+/* Números de apoio: o que não está entre os 4 fica em lista, nunca em mais cartões. */
+.numeros-de-apoio {
+  margin: 0 0 24px;
+  padding: 16px 20px;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  font-size: 13px;
+  color: hsl(var(--text-main));
+}
+
+.numeros-de-apoio dl {
+  margin: 8px 0 0;
+}
+
+.numeros-de-apoio dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.numeros-de-apoio dt {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.numeros-de-apoio small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: hsl(var(--text-muted));
+}
+
+.numeros-de-apoio dd {
+  flex-shrink: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tela em coluna: 16 px do espaço da coluna + 8 = os 24 px das outras */
+:is(.tela-em-coluna, .payable-page, .receivable-page, .cash-flow-page) > .next-gen-kpi-grid {
+  margin-bottom: 8px;
+}

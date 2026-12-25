@@ -46,7 +46,7 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
 import { adminRoutes, aprovacoesRoute, perfilRoute } from './routes/AdminRoutes';
-import { bovinoculturaRoutes } from './routes/BovinoculturaRoutes';
+import { bovinoculturaRoutes, enderecoAntigoDoRebanho } from './routes/BovinoculturaRoutes';
 import { financeiroRoutes } from './routes/FinanceiroRoutes';
 import { frotaRoutes } from './routes/FrotaRoutes';
 import { estoqueRoutes } from './routes/EstoqueRoutes';
@@ -141,7 +141,7 @@ function RootIndex() {
   if (isSuperAdmin) {
     return <Navigate to="/select-role" replace />;
   }
-  return <Navigate to={ehPerfilDeCampo(can) ? '/bovinocultura/campo' : '/painel'} replace />;
+  return <Navigate to={ehPerfilDeCampo(can) ? '/rebanho/campo' : '/painel'} replace />;
 }
 
 // ── AppContent ────────────────────────────────────────────────────────────────
@@ -193,7 +193,7 @@ function AppRoutes() {
     [
       { key: 'k', action: () => setIsPaletteOpen((prev) => !prev), requireModifier: true },
       { key: '1', action: () => navigate('/painel'), alt: true },
-      { key: '2', action: () => navigate('/bovinocultura/dashboard'), alt: true },
+      { key: '2', action: () => navigate('/rebanho/dashboard'), alt: true },
       { key: '3', action: () => navigate('/financeiro/intelligence'), alt: true },
       { key: '4', action: () => navigate('/estoque/dashboard'), alt: true },
       { key: '5', action: () => navigate('/frota/dashboard'), alt: true },
@@ -201,7 +201,7 @@ function AppRoutes() {
       { key: '7', action: () => navigate('/vendas/dashboard'), alt: true },
       { key: '8', action: () => navigate('/mercado/indicadores'), alt: true },
       { key: '9', action: () => navigate('/admin/intelligence'), alt: true },
-      { key: 'n', action: () => navigate('/bovinocultura/animal'), alt: true },
+      { key: 'n', action: () => navigate('/rebanho/animal'), alt: true },
       { key: 'p', action: () => navigate('/financeiro/pagar'), alt: true },
       { key: 't', action: () => toggleTheme(), alt: true },
     ],
@@ -395,6 +395,7 @@ function AppRoutes() {
               {perfilRoute}
               {mercadoRoutes}
               {bovinoculturaRoutes}
+              {enderecoAntigoDoRebanho}
               {financeiroRoutes}
               {frotaRoutes}
               {estoqueRoutes}

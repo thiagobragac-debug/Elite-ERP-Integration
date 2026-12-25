@@ -1,3 +1,4 @@
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
 import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback } from 'react';
@@ -127,8 +128,7 @@ const getInitialForm = (tenantSettings?: any) => ({
   // Zootécnica
   categoria: '',
   finalidade: 'Corte',
-  especie_id: 'bovino',
-  aptidao_id: 'corte',
+  ...ESPECIE_DO_CADASTRO,
 });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -262,8 +262,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         doador: initialData.doador || '',
         categoria: initialData.categoria || '',
         finalidade: initialData.finalidade || 'Corte',
-        especie_id: initialData.especie_id || 'bovino',
-        aptidao_id: initialData.aptidao_id || 'corte',
+        especie_id: initialData.especie_id || ESPECIE_DO_CADASTRO.especie_id,
+        aptidao_id: initialData.aptidao_id || ESPECIE_DO_CADASTRO.aptidao_id,
         tipo_parto: initialData.tipo_parto || '',
         tipo_concepcao: initialData.tipo_concepcao || '',
       });

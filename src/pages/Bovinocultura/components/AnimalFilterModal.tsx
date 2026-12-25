@@ -505,23 +505,6 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
           color: hsl(var(--brand));
           box-shadow: var(--shadow-md);
         }
-
-        .icon-btn-secondary {
-          background: hsl(var(--bg-main));
-          border: 1px solid hsl(var(--border));
-          color: hsl(var(--text-muted));
-          border-radius: 10px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: 0.2s;
-        }
-
-        .icon-btn-secondary:hover {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--danger));
-          border-color: hsl(var(--danger) / 0.3);
-        }
       `}</style>
     </div>,
     document.body

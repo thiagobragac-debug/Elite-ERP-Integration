@@ -173,7 +173,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
             { icon: '🚚', duration: 8000 }
           );
           onClose();
-          navigate(`/bovinocultura/romaneios?lote=${selectedPen.lote_id}`);
+          navigate(`/rebanho/romaneios?lote=${selectedPen.lote_id}`);
           return;
         }
       }
@@ -1197,8 +1197,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                         onClose();
                         navigate(
                           loteEncerradoId
-                            ? `/bovinocultura/romaneios?lote=${loteEncerradoId}`
-                            : '/bovinocultura/romaneios'
+                            ? `/rebanho/romaneios?lote=${loteEncerradoId}`
+                            : '/rebanho/romaneios'
                         );
                       }}
                     >
@@ -1216,7 +1216,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                       className="primary-btn"
                       onClick={() => {
                         onClose();
-                        navigate('/bovinocultura/animal');
+                        navigate('/rebanho/animal');
                       }}
                     >
                       Ir para Animais
@@ -1232,7 +1232,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   className="secondary-btn"
                   onClick={() => {
                     onClose();
-                    navigate('/bovinocultura/pesagem');
+                    navigate('/rebanho/pesagem');
                   }}
                 >
                   Ir para Pesagens & GMD

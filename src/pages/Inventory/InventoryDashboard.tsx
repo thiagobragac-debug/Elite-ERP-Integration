@@ -1,3 +1,4 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo } from 'react';
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { useEnvioUnico } from '../../hooks/useEnvioUnico';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -259,7 +261,7 @@ export const InventoryDashboard: React.FC = () => {
         color: '#10b981',
         progress: totalValue > 0 ? 100 : 0,
         trend: 'none' as const,
-        change: 'Capital Imobilizado',
+        change: 'Valor dos insumos em estoque',
         sparkline: [],
       },
       {
@@ -268,8 +270,8 @@ export const InventoryDashboard: React.FC = () => {
         icon: AlertTriangle,
         color: '#ef4444',
         progress: criticalCount > 0 ? 100 : 0,
-        trend: criticalCount > 0 ? ('up' as const) : ('none' as const),
-        change: 'Itens p/ Reposição',
+        trend: criticalCount > 0 ? ('down' as const) : ('none' as const),
+        change: 'Itens abaixo do mínimo',
         sparkline: [],
       },
       {
@@ -279,7 +281,7 @@ export const InventoryDashboard: React.FC = () => {
         icon: FlaskConical,
         color: '#f59e0b',
         progress: maturityCount > 0 ? 100 : 0,
-        trend: maturityCount > 0 ? ('up' as const) : ('none' as const),
+        trend: maturityCount > 0 ? ('down' as const) : ('none' as const),
         change:
           expiredCount > 0
             ? `${expiredCount} com lote vencido`
@@ -292,7 +294,7 @@ export const InventoryDashboard: React.FC = () => {
         icon: Zap,
         color: '#3b82f6',
         progress: Math.min(100, turnover * 10),
-        trend: turnover > 1.0 ? ('up' as const) : ('none' as const),
+        trend: 'none' as const,
         change: 'Consumo 90d projetado no ano',
         sparkline: [],
       },
@@ -322,6 +324,7 @@ export const InventoryDashboard: React.FC = () => {
     }));
   }, [movements]);
 
+  const { enviar, ocupado } = useEnvioUnico();
   // Uma única solicitação com todos os itens críticos da fazenda (EST-11).
   const solicitarReposicao = async () => {
     if (!activeFarmId || isGlobalMode) {
@@ -360,48 +363,12 @@ export const InventoryDashboard: React.FC = () => {
           className="page-actions"
           style={{ display: 'flex', gap: '16px', alignItems: 'center' }}
         >
-          {warehouses.length > 0 && (
-            <select
-              className="tauze-input"
-              value={selectedWarehouse}
-              onChange={(e) => setSelectedWarehouse(e.target.value)}
-              style={{ width: '200px', margin: 0 }}
-            >
-              <option value="ALL">Todos os Armazéns</option>
-              {warehouses.map((w: any) => (
-                <option key={w.id} value={w.id}>
-                  {w.nome}
-                </option>
-              ))}
-            </select>
-          )}
           <button className="primary-btn" onClick={handleValoracao}>
             <Calculator size={18} />
             Valoração total
           </button>
         </div>
       </header>
-
-      <style>{`
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-        }
-
-        @media (max-width: 1024px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-          }
-        }
-
-        @media (max-width: 640px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
 
       {!loading && alertas.length > 0 && (
         <div
@@ -452,7 +419,7 @@ export const InventoryDashboard: React.FC = () => {
                 color={stat.color}
                 progress={stat.progress}
                 change={stat.change}
-                trend={stat.trend === 'up' ? 'up' : undefined}
+                trend={stat.trend === 'down' ? 'down' : undefined}
                 sparkline={stat.sparkline}
                 onClick={
                   (stat as any).rota ? () => navigate((stat as any).rota as string) : undefined
@@ -460,6 +427,26 @@ export const InventoryDashboard: React.FC = () => {
               />
             ))}
       </div>
+
+      {warehouses.length > 0 && (
+        <div className="tauze-controls-row">
+          <label className="barra-campo">
+            Depósito
+            <select
+              className="tauze-input"
+              value={selectedWarehouse}
+              onChange={(e) => setSelectedWarehouse(e.target.value)}
+            >
+              <option value="ALL">Todos os depósitos</option>
+              {warehouses.map((w: any) => (
+                <option key={w.id} value={w.id}>
+                  {w.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
 
       <div className="inventory-hub-grid">
         <section className="hub-section main-panel">
@@ -474,7 +461,9 @@ export const InventoryDashboard: React.FC = () => {
           </div>
 
           <div className="critical-assets-grid">
-            {criticalItems && criticalItems.length > 0 ? (
+            {criticalLoading ? (
+              <CartoesCarregando altura={120} />
+            ) : criticalItems && criticalItems.length > 0 ? (
               (criticalItems as any[]).map((item: any) => (
                 <div key={item?.id} className="asset-health-card">
                   <div className="asset-header">
@@ -524,7 +513,8 @@ export const InventoryDashboard: React.FC = () => {
                   <div className="asset-card-actions">
                     <button
                       className="asset-btn"
-                      onClick={solicitarReposicao}
+                      disabled={ocupado('reposicao')}
+                      onClick={() => enviar('reposicao', solicitarReposicao)}
                       title="Gera uma única solicitação de compra com todos os itens abaixo do ponto de reposição desta fazenda, até o estoque máximo de cada um"
                     >
                       Solicitar compra
@@ -554,7 +544,7 @@ export const InventoryDashboard: React.FC = () => {
           </div>
 
           <div className="activity-list">
-            {recentMovements.length === 0 && (
+            {!movementsLoading && recentMovements.length === 0 && (
               <div className="text-center py-4 text-xs font-bold text-slate-400">
                 Nenhuma movimentação recente
               </div>
@@ -604,7 +594,7 @@ export const InventoryDashboard: React.FC = () => {
           </div>
 
           <div className="activity-list">
-            {abcCurve.length === 0 && (
+            {!abcLoading && abcCurve.length === 0 && (
               <div className="text-center py-8 text-sm font-bold text-slate-400">
                 Dados insuficientes para cálculo de Curva ABC
               </div>
@@ -672,7 +662,7 @@ export const InventoryDashboard: React.FC = () => {
           </div>
 
           <div className="activity-list">
-            {stockCoverage.length === 0 && (
+            {!coverageLoading && stockCoverage.length === 0 && (
               <div className="text-center py-8 text-sm font-bold text-slate-400">
                 Nenhum item em risco imediato de ruptura
               </div>

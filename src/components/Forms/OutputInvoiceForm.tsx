@@ -1,7 +1,7 @@
 import { lerTudo } from '../../utils/supabasePaging';
 import { notaDoRomaneio, ROTULO_NOTA_ROMANEIO } from '../../lib/notaDoRomaneio';
 import { decimal } from '../../utils/format';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
 import ReactDOM from 'react-dom';
@@ -456,11 +456,12 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
           ? 'ok'
           : 'erro';
 
+  const dataDasParcelas = useRef('');
   const generateInstallments = () => {
     const count = formData.installments;
     const baseValue = baseTitulos;
     const valuePerInstallment = parseFloat((baseValue / count).toFixed(2));
-    const newList = [];
+    const newList: { id: number; dueDate: string; value: number }[] = [];
 
     const base = new Date(`${formData.date || todayLocalISO()}T12:00:00`);
     for (let i = 1; i <= count; i++) {
@@ -476,7 +477,16 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
             : valuePerInstallment,
       });
     }
-    setInstallmentsList(newList);
+    // Ajuste manual que ainda fecha com o valor a receber fica; mudou a data da nota, os vencimentos se refazem.
+    const mesmaData = dataDasParcelas.current === formData.date;
+    dataDasParcelas.current = formData.date;
+    setInstallmentsList((prev) =>
+      mesmaData &&
+      prev.length === count &&
+      prev.reduce((a, i) => a + (Number(i.value) || 0), 0).toFixed(2) === baseValue.toFixed(2)
+        ? prev
+        : newList
+    );
   };
 
   // Handle installment generation
@@ -495,14 +505,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     formData.installments,
     formData.total_value,
     formData.date,
-    formData.iss_retido,
-    formData.irrf_retido,
-    formData.csll_retido,
-    formData.pis_retido,
-    formData.cofins_retido,
-    formData.inss_retido,
-    isServiceInvoice,
-    valorLiquido,
+    baseTitulos, // já desconta as retenções de serviço e o Funrural
   ]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
@@ -600,6 +603,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   const financialConfirmOverlay = showFinancialConfirm
     ? ReactDOM.createPortal(
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar financeiro da nota"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1638,12 +1644,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   ))}
                 </div>
                 {(() => {
-                  const targetComparisonValue = isServiceInvoice
-                    ? valorLiquido
-                    : parseFloat(formData.total_value) || 0;
                   const isMatch =
                     installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) ===
-                    targetComparisonValue.toFixed(2);
+                    baseTitulos.toFixed(2);
                   if (isMatch) {
                     return null;
                   }
@@ -1662,7 +1665,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                         .reduce((acc, i) => acc + i.value, 0)
                         .toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                       <span style={{ display: 'block', fontSize: '10px', marginTop: '4px' }}>
-                        (Divergente do valor {isServiceInvoice ? 'líquido' : 'total'} da nota)
+                        (Divergente do valor{' '}
+                        {isServiceInvoice || funruralVenda > 0 ? 'líquido' : 'total'} da nota)
                       </span>
                     </div>
                   );

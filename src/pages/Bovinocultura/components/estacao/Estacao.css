@@ -42,32 +42,6 @@
   border: 1px solid hsl(var(--border));
   border-radius: 12px;
 }
-.estacao-tabela {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.estacao-tabela th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  text-align: left;
-  font-size: 12px;
-  font-weight: 700;
-  color: hsl(var(--text-muted));
-  background: hsl(var(--bg-card));
-  padding: 10px 12px;
-  border-bottom: 1px solid hsl(var(--border));
-  white-space: nowrap;
-}
-.estacao-tabela td {
-  padding: 8px 12px;
-  border-bottom: 1px solid hsl(var(--border) / 0.6);
-  color: hsl(var(--text-main));
-}
-.estacao-tabela tr:last-child td {
-  border-bottom: none;
-}
 .estacao-tabela .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

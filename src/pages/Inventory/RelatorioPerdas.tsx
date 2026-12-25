@@ -1,7 +1,7 @@
 import { quantia } from '../../utils/format';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { getTodayStr } from '../../utils/date';
 import { lerTudo } from '../../utils/supabasePaging';
+import { BotaoExportar } from '../../components/DataTable/BotaoExportar';
 
 const ROTULO_CATEGORIA: Record<string, string> = {
   PERDA: 'Perda / vencimento',
@@ -96,33 +97,23 @@ export const RelatorioPerdas: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="tauze-controls-row">
         <input
           type="date"
           className="tauze-input"
+          aria-label="De"
           value={de}
           onChange={(e) => setDe(e.target.value)}
         />
         <input
           type="date"
           className="tauze-input"
+          aria-label="Até"
           value={ate}
           onChange={(e) => setAte(e.target.value)}
         />
-        <button className="icon-btn-secondary" title="Exportar CSV" onClick={() => exportar('csv')}>
-          <FileText size={20} />
-        </button>
-        <button
-          className="icon-btn-secondary"
-          title="Exportar Excel"
-          onClick={() => exportar('excel')}
-        >
-          xlsx
-        </button>
-        <button className="icon-btn-secondary" title="Exportar PDF" onClick={() => exportar('pdf')}>
-          pdf
-        </button>
-        <strong style={{ marginLeft: 'auto' }}>Perdas no período: {moeda(totalPerdas)}</strong>
+        <BotaoExportar aoExportar={exportar} />
+        <strong className="barra-total">Perdas no período: {moeda(totalPerdas)}</strong>
       </div>
       <ModernTable
         mobileCards

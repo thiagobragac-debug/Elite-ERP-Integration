@@ -30,7 +30,11 @@ import toast from 'react-hot-toast';
 import { useScale } from '../../contexts/ScaleContext';
 import { chunk } from '../../utils/supabasePaging';
 import { usuarioAtualId } from '../../lib/offlineJobHandlers';
-import { executarSessaoCurral } from '../../lib/sessaoCurral';
+import {
+  executarSessaoCurral,
+  marcasDeOutrosAnimais,
+  pesagemJaEntrou,
+} from '../../lib/sessaoCurral';
 import { SessaoCurralPanel } from './SessaoCurralPanel';
 import { TrocarBrincoCurral } from './TrocarBrincoCurral';
 import {
@@ -155,6 +159,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const [brincoTroca, setBrincoTroca] = useState<WeightRow | null>(null);
   /** Chave da sessão: a mesma em todas as tentativas de salvar (remanejamento não duplica). */
   const sessaoIdRef = useRef<string | null>(null);
+  /** O que a sessão já gravou ou pôs na fila: salvar de novo não repete (G1). */
+  const feitasRef = useRef(new Set<string>());
 
   // Smart Corral States
   const [activeFocusedIndex, setActiveFocusedIndex] = useState<number | null>(null);
@@ -372,6 +378,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       tipo: tipoPesagem,
       emJejum: emJejumSessao,
       sessaoId: sessaoIdRef.current,
+      feitas: [...feitasRef.current],
     });
     if (!guardou) {
       toast.error('Memória do aparelho cheia: salve os pesos antes de sair desta tela.', {
@@ -409,6 +416,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       return;
     }
     sessaoIdRef.current = rascunho.sessaoId;
+    feitasRef.current = new Set([...feitasRef.current, ...(rascunho.feitas ?? [])]);
     setDefaultDate(rascunho.data);
     setDefaultObservation(rascunho.observacao);
     setTipoPesagem(rascunho.tipo as TipoPesagem);
@@ -438,7 +446,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     return true;
   };
 
-  /** Linhas da grade a partir dos animais (mesma montagem do "Preparar para o campo"). */
+  /** Linhas da grade a partir dos animais (mesma montagem do preparo do campo). */
   const montarLinhas = async (animData: any[]): Promise<WeightRow[]> => {
     const { linhas, invalidos } = await montarLinhasPesagem(activeTenantId as string, animData);
     if (invalidos > 0) {
@@ -526,6 +534,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         setEmJejumSessao(false);
         setBrincoTroca(null);
         sessaoIdRef.current = null;
+        feitasRef.current = new Set();
         // A data escolhida numa sessão não pode vazar para a próxima abertura.
         setDefaultDate(todayLocalISO());
       }
@@ -891,6 +900,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const resultados = await executarSessaoCurral({
       tenantId: activeTenantId as string,
       sessaoId: sessaoIdRef.current,
+      feitas: feitasRef.current,
       data: defaultDate,
       pesagens: payloads as never,
       brincos: Object.fromEntries(pesados.map((r) => [r.animal_id, r.brinco])),
@@ -941,6 +951,11 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     if (r.completo) {
       // eslint-disable-next-line require-atomic-updates -- a sessão só é zerada depois de gravar tudo
       sessaoIdRef.current = null;
+
+      feitasRef.current = marcasDeOutrosAnimais(
+        feitasRef.current,
+        rows.map((x) => x.animal_id)
+      );
       // Sai do rascunho o que foi gravado; o de outro lote continua guardado.
       guardarDigitado(
         rows.map((x) => ({
@@ -963,12 +978,15 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       } else if (soPesagens) {
         toast.success(concordar(`${payloads.length} pesagem(ns) registrada(s).`));
       } else {
-        toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
+        toast.success(r.operacoes.map(textoOperacao).join('\n') || 'Sessão gravada.', {
+          duration: 9000,
+        });
       }
       onClose();
       return;
     }
     // Parte ficou pendente: mostra o resumo por operação e mantém o painel aberto.
+    guardarDigitado();
     setResumo(r);
   };
 
@@ -1086,7 +1104,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           4000
         );
       }
-      const duplicados = toInsert.filter((r) => jaPesados.has(r.animal_id));
+      // Quem foi pesado NESTA sessão segue na lista: a pesagem dele é pulada, mas o manejo que ficou
+      // pendente ainda precisa ir.
+      const pesadoPorOutro = (r: WeightRow) =>
+        jaPesados.has(r.animal_id) &&
+        !pesagemJaEntrou(feitasRef.current, {
+          animal_id: r.animal_id,
+          data_pesagem: defaultDate,
+          peso: parsePeso(r.newWeight),
+        } as never);
+      const duplicados = toInsert.filter(pesadoPorOutro);
       if (duplicados.length > 0) {
         const dataTxt = parseLocalDate(defaultDate)?.toLocaleDateString('pt-BR') ?? defaultDate;
         const lista =
@@ -1110,7 +1137,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         if (!okDup || restantes === 0) {
           return;
         }
-        toInsert = toInsert.filter((r) => !jaPesados.has(r.animal_id));
+        toInsert = toInsert.filter((r) => !pesadoPorOutro(r));
       }
     } catch {
       /* a checagem não bloqueia o salvamento: o índice único do banco continua protegendo */
@@ -1724,7 +1751,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
             </select>
           </label>
           <label
-            title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Bovinocultura).`}
+            title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Rebanho).`}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -2103,7 +2130,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
               </span>
             </div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <table className="tabela-quadro">
               <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
                 <tr
                   style={{

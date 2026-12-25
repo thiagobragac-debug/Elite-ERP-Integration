@@ -12,6 +12,8 @@ import { formatDateBR } from '../../../utils/date';
 
 interface OrdersKanbanProps {
   orders: SalesOrder[];
+  /** Situações que a aba aberta traz: coluna de fora não aparece, para não parecer vazia. */
+  situacoes?: SalesOrderStatus[];
   updatingStatus: string | null;
   onViewHistory: (order: SalesOrder) => void;
   onEdit: (order: SalesOrder) => void;
@@ -23,6 +25,7 @@ interface OrdersKanbanProps {
 
 export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
   orders,
+  situacoes = ['pending', 'delivered', 'canceled'],
   updatingStatus,
   onViewHistory,
   onEdit,
@@ -239,7 +242,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
                   fontWeight: 900,
                 }}
               >
-                ✓ ENTREGUE
+                ENTREGUE
               </span>
             )}
 
@@ -280,205 +283,211 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
       }}
     >
       {/* Coluna 1: Pendentes */}
-      <div
-        style={{
-          background: 'hsl(var(--bg-main)/0.2)',
-          borderRadius: '24px',
-          border: '1px solid hsl(var(--border))',
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-          height: '100%',
-        }}
-      >
+      {situacoes.includes('pending') && (
         <div
           style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            borderBottom: '1px solid hsl(var(--border))',
-            paddingBottom: '10px',
-          }}
-        >
-          <span
-            style={{
-              fontSize: '14px',
-              fontWeight: 800,
-              color: 'hsl(var(--warning))',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            📌 Pendentes
-          </span>
-          <span
-            className="status-pill warning"
-            style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 900 }}
-          >
-            {pendingOrders.length}
-          </span>
-        </div>
-        <div
-          style={{
+            background: 'hsl(var(--bg-main)/0.2)',
+            borderRadius: '24px',
+            border: '1px solid hsl(var(--border))',
+            padding: '16px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
-            overflowY: 'auto',
-            flex: 1,
-            maxHeight: '600px',
+            gap: '16px',
+            height: '100%',
           }}
         >
-          {pendingOrders.length === 0 ? (
-            <div style={{ padding: '20px 0' }}>
-              <EmptyState
-                title="Nenhum pedido pendente"
-                description="Não há pedidos aguardando."
-                icon={Clock}
-              />
-            </div>
-          ) : (
-            <AnimatePresence>
-              {pendingOrders.map((order, idx) => renderKanbanCard(order, idx))}
-            </AnimatePresence>
-          )}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid hsl(var(--border))',
+              paddingBottom: '10px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '14px',
+                fontWeight: 800,
+                color: 'hsl(var(--warning))',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              Pendentes
+            </span>
+            <span
+              className="status-pill warning"
+              style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 900 }}
+            >
+              {pendingOrders.length}
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+              overflowY: 'auto',
+              flex: 1,
+              maxHeight: '600px',
+            }}
+          >
+            {pendingOrders.length === 0 ? (
+              <div style={{ padding: '20px 0' }}>
+                <EmptyState
+                  title="Nenhum pedido pendente"
+                  description="Não há pedidos aguardando."
+                  icon={Clock}
+                />
+              </div>
+            ) : (
+              <AnimatePresence>
+                {pendingOrders.map((order, idx) => renderKanbanCard(order, idx))}
+              </AnimatePresence>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Coluna 2: Entregues */}
-      <div
-        style={{
-          background: 'hsl(var(--bg-main)/0.2)',
-          borderRadius: '24px',
-          border: '1px solid hsl(var(--border))',
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-          height: '100%',
-        }}
-      >
+      {situacoes.includes('delivered') && (
         <div
           style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            borderBottom: '1px solid hsl(var(--border))',
-            paddingBottom: '10px',
-          }}
-        >
-          <span
-            style={{
-              fontSize: '14px',
-              fontWeight: 800,
-              color: '#10b981',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            🚚 Entregues
-          </span>
-          <span
-            className="status-pill active"
-            style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 900 }}
-          >
-            {deliveredOrders.length}
-          </span>
-        </div>
-        <div
-          style={{
+            background: 'hsl(var(--bg-main)/0.2)',
+            borderRadius: '24px',
+            border: '1px solid hsl(var(--border))',
+            padding: '16px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
-            overflowY: 'auto',
-            flex: 1,
-            maxHeight: '600px',
+            gap: '16px',
+            height: '100%',
           }}
         >
-          {deliveredOrders.length === 0 ? (
-            <div style={{ padding: '20px 0' }}>
-              <EmptyState
-                title="Nenhum pedido entregue"
-                description="Pedidos faturados aparecerão aqui."
-                icon={CheckCircle2}
-              />
-            </div>
-          ) : (
-            <AnimatePresence>
-              {deliveredOrders.map((order, idx) => renderKanbanCard(order, idx))}
-            </AnimatePresence>
-          )}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid hsl(var(--border))',
+              paddingBottom: '10px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '14px',
+                fontWeight: 800,
+                color: '#10b981',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              Entregues
+            </span>
+            <span
+              className="status-pill active"
+              style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 900 }}
+            >
+              {deliveredOrders.length}
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+              overflowY: 'auto',
+              flex: 1,
+              maxHeight: '600px',
+            }}
+          >
+            {deliveredOrders.length === 0 ? (
+              <div style={{ padding: '20px 0' }}>
+                <EmptyState
+                  title="Nenhum pedido entregue"
+                  description="Pedidos faturados aparecerão aqui."
+                  icon={CheckCircle2}
+                />
+              </div>
+            ) : (
+              <AnimatePresence>
+                {deliveredOrders.map((order, idx) => renderKanbanCard(order, idx))}
+              </AnimatePresence>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Coluna 3: Cancelados */}
-      <div
-        style={{
-          background: 'hsl(var(--bg-main)/0.2)',
-          borderRadius: '24px',
-          border: '1px solid hsl(var(--border))',
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-          height: '100%',
-        }}
-      >
+      {situacoes.includes('canceled') && (
         <div
           style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            borderBottom: '1px solid hsl(var(--border))',
-            paddingBottom: '10px',
-          }}
-        >
-          <span
-            style={{
-              fontSize: '14px',
-              fontWeight: 800,
-              color: '#ef4444',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            ❌ Cancelados
-          </span>
-          <span
-            className="status-pill danger"
-            style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 900 }}
-          >
-            {canceledOrders.length}
-          </span>
-        </div>
-        <div
-          style={{
+            background: 'hsl(var(--bg-main)/0.2)',
+            borderRadius: '24px',
+            border: '1px solid hsl(var(--border))',
+            padding: '16px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '12px',
-            overflowY: 'auto',
-            flex: 1,
-            maxHeight: '600px',
+            gap: '16px',
+            height: '100%',
           }}
         >
-          {canceledOrders.length === 0 ? (
-            <div style={{ padding: '20px 0' }}>
-              <EmptyState
-                title="Nenhum cancelamento"
-                description="Histórico de cancelamentos vazio."
-                icon={AlertTriangle}
-              />
-            </div>
-          ) : (
-            <AnimatePresence>
-              {canceledOrders.map((order, idx) => renderKanbanCard(order, idx))}
-            </AnimatePresence>
-          )}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid hsl(var(--border))',
+              paddingBottom: '10px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '14px',
+                fontWeight: 800,
+                color: '#ef4444',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              Cancelados
+            </span>
+            <span
+              className="status-pill danger"
+              style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 900 }}
+            >
+              {canceledOrders.length}
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+              overflowY: 'auto',
+              flex: 1,
+              maxHeight: '600px',
+            }}
+          >
+            {canceledOrders.length === 0 ? (
+              <div style={{ padding: '20px 0' }}>
+                <EmptyState
+                  title="Nenhum cancelamento"
+                  description="Histórico de cancelamentos vazio."
+                  icon={AlertTriangle}
+                />
+              </div>
+            ) : (
+              <AnimatePresence>
+                {canceledOrders.map((order, idx) => renderKanbanCard(order, idx))}
+              </AnimatePresence>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

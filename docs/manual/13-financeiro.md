@@ -33,11 +33,11 @@ Quem tem acesso:
 - **Pagar ou receber** exige a permissão de baixa. **Estornar** e **ajustar saldo** exigem a permissão de estorno. As duas são separadas da permissão de lançar.
 - Quem só pode ver o Financeiro enxerga a lista, o "Dossiê" e os "Anexos". Os botões de lançar e pagar não aparecem nas telas de contas.
 
-Com "Todas as fazendas" escolhido no topo, as telas só consultam. Para lançar, escolha uma fazenda.
+Com "Todas as fazendas" escolhido no menu, as telas só consultam. Para lançar, escolha uma fazenda.
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo.
+1. **Fazenda** escolhida no menu.
 2. **Conta bancária ou caixa** cadastrada, com o saldo inicial certo e a data em que ele valia.
 3. **Fornecedores e clientes** cadastrados. A chave PIX do fornecedor aparece na hora de lançar.
 4. **Categorias (plano de contas)**. Dentro do lançamento existe o botão **"Carregar plano de contas rural padrão"**, que cria uma lista pronta.
@@ -388,7 +388,7 @@ O que continua livre:
 - pagar hoje um título de mês fechado (o dinheiro sai hoje);
 - mudar o vencimento.
 
-Para reabrir: **"Reabrir"**, com motivo de pelo menos 10 letras. Fica gravado na auditoria. O fechamento do rebanho é outro, em Configurações > Bovinocultura.
+Para reabrir: **"Reabrir"**, com motivo de pelo menos 10 letras. Fica gravado na auditoria. O fechamento do rebanho é outro, em Configurações > Rebanho.
 
 ### Exigir aprovação para valores altos
 
@@ -477,6 +477,7 @@ Pontos que confundem:
 - **O custo do animal vendido aqui é só o valor de compra.** Ração, remédio e mão de obra aparecem nas linhas deles, no mês em que foram gastos. Por isso a margem do DRE não é igual à margem do lote.
 - **O juro do financiamento** entra no mês do vencimento da parcela.
 - **Devolução a fornecedor** reduz a compra no mês da devolução.
+- **Devolução de venda** aparece em "Devoluções de venda" e reduz a receita no mês da devolução. O custo do que voltou ao estoque também sai.
 
 Fora do resultado, a tela mostra ainda a depreciação das máquinas e a variação do valor do rebanho.
 
@@ -509,7 +510,7 @@ Uma linha para cada pagamento ou recebimento em dinheiro, na data em que ocorreu
 | Venda de máquina                   | Financeiro               | cria a conta a receber                                | desfazer na Frota                                    |
 | Indenização por morte de animal    | Financeiro               | cria a conta a receber                                | desfazer a baixa do animal                           |
 | Ajuste de hedge                    | Financeiro               | cria título a pagar ou a receber                      | desfazer no Mercado                                  |
-| Título ligado ou rateado a lote    | Bovinocultura            | aumenta o custo do lote                               | "Remover rateio" ou tirar o lote do título           |
+| Título ligado ou rateado a lote    | Rebanho                  | aumenta o custo do lote                               | "Remover rateio" ou tirar o lote do título           |
 | Consumo de estoque                 | Financeiro (DRE)         | vira custo no mês da saída                            | estornar a saída no Estoque                          |
 | Venda e morte de animal            | Financeiro (DRE)         | custo do vendido e perda                              | estornar a venda ou a baixa                          |
 | Título na faixa da regra           | Aprovações               | entra na fila e trava o pagamento                     | aprovar, recusar ou cancelar o título                |
@@ -579,8 +580,6 @@ Os testes automáticos conferem o cálculo e a tela, sem banco. Os cenários de 
 - A aba "Plano de Contas" em Configurações aparece como "Em Breve".
 
 **Pontos para conferir com cuidado**
-
-- **DRE filtrado por centro de custo.** Juros e descontos de títulos ligados a uma máquina podem ficar de fora ao filtrar "Frota".
 
 ## Dúvidas comuns
 

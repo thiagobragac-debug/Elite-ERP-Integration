@@ -1,10 +1,15 @@
 import { concordar } from '../../../lib/concordar';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { salvarManejoSanitario } from '../../../lib/offlineJobHandlers';
 import { chaveListaCampo, listaComCache } from '../../../lib/listaComCache';
 import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
-import { SANITARIO_VAZIO, erroSanitario, montarItensSanitarios } from '../../../utils/curral';
+import {
+  SANITARIO_VAZIO,
+  comUuidEstavel,
+  erroSanitario,
+  montarItensSanitarios,
+} from '../../../utils/curral';
 import { hojeBrasilia } from '../../../utils/date';
 import { resumoDaDose } from '../../../utils/dose';
 
@@ -22,6 +27,7 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
   const [s, setS] = useState({ ...SANITARIO_VAZIO, ativo: true });
   const [produtos, setProdutos] = useState<any[]>([]);
   const [salvando, setSalvando] = useState(false);
+  const uuidsRef = useRef(new Map<string, string>());
 
   useEffect(() => {
     void listaComCache<any>(
@@ -48,7 +54,7 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
     }
     const grupos = montarItensSanitarios(s, animais, data, fazendaPadrao);
     if (grupos.some((g) => !g.fazendaId)) {
-      toast.error('Escolha uma fazenda no topo antes de registrar.');
+      toast.error('Escolha uma fazenda no menu antes de registrar.');
       return;
     }
     setSalvando(true);
@@ -57,11 +63,16 @@ export const CampoTratar: React.FC<Props> = ({ tenantId, fazendaPadrao, animais,
       for (const g of grupos) {
         // eslint-disable-next-line no-await-in-loop
         const r = await salvarManejoSanitario(
-          g.itens.map((i) => ({ ...i, observacao: 'Modo Campo' })),
+          comUuidEstavel(
+            g.itens.map((i) => ({ ...i, observacao: 'Modo Campo' })),
+            g.fazendaId,
+            uuidsRef.current
+          ),
           { tenantId, fazendaId: g.fazendaId }
         );
         naFila = naFila || r === 'queued';
       }
+      uuidsRef.current.clear();
       toast.success(
         naFila ? 'Guardado neste aparelho: será enviado quando houver sinal.' : 'Manejo registrado.'
       );

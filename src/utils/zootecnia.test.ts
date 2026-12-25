@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  WEIGHT_CLASS_LABELS,
   arrobasCarcaca,
   classifyVariation,
   computeGmd,
@@ -191,5 +192,13 @@ describe('conversão para kg com peso por unidade', () => {
   it('custo por kg do saco = custo do saco / peso', () => {
     expect(custoPorKg(50, 'saco', 25)).toBe(2);
     expect(custoPorKg(50, 'saco')).toBeNull();
+  });
+});
+
+describe('classes de peso', () => {
+  it('o rótulo fala da meta de abate, como a conta do servidor, e não de quilos fixos', () => {
+    const textos = Object.values(WEIGHT_CLASS_LABELS);
+    expect(textos.filter((t) => /\d\s*kg/.test(t))).toEqual([]);
+    expect(textos.every((t) => /meta/.test(t))).toBe(true);
   });
 });

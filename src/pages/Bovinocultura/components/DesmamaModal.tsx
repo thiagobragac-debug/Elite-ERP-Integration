@@ -21,6 +21,13 @@ import { numero } from './estacao/tipos';
 import './estacao/Estacao.css';
 import { numeroBr } from '../../../utils/numeroDigitado';
 
+/** Desmama já lançada que se quer acertar: abre só esse bezerro, com a data e o peso gravados. */
+export interface DesmamaParaCorrigir {
+  id: string;
+  fazendaId: string;
+  data: string;
+}
+
 interface Bezerro {
   id: string;
   brinco: string;
@@ -45,15 +52,17 @@ const SEM_LOTE = '__sem_lote__';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
+  corrigir?: DesmamaParaCorrigir | null;
 }
 
-export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => {
+  const { activeTenantId, activeFarmId: fazendaAberta } = useFarmFilter();
+  const activeFarmId = corrigir?.fazendaId ?? fazendaAberta;
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
   const hoje = getTodayStr();
 
-  const [data, setData] = useState(hoje);
+  const [data, setData] = useState(corrigir?.data ?? hoje);
   const [loteId, setLoteId] = useState('');
   const [destinoId, setDestinoId] = useState('');
   const [linhas, setLinhas] = useState<Record<string, Linha>>({});
@@ -81,8 +90,8 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
     isFetching,
     error: erroLista,
   } = useQuery<Bezerro[]>({
-    queryKey: ['desmama_bezerros', activeTenantId, activeFarmId, loteId, hoje],
-    enabled: isOpen && !!activeFarmId && !!loteId,
+    queryKey: ['desmama_bezerros', activeTenantId, activeFarmId, corrigir?.id ?? loteId, hoje],
+    enabled: isOpen && !!activeFarmId && (!!corrigir || !!loteId),
     queryFn: () =>
       fetchAllRows<Bezerro>((de, ate) => {
         const q = supabase
@@ -93,9 +102,12 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
           .eq('tenant_id', activeTenantId as string)
           .eq('fazenda_id', activeFarmId as string)
           .in('status', ['ATIVO', 'QUARENTENA'])
-          .is('deleted_at', null)
-          .gte('data_nascimento', addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje);
-        return (loteId === SEM_LOTE ? q.is('lote_id', null) : q.eq('lote_id', loteId))
+          .is('deleted_at', null);
+        if (corrigir) {
+          return q.eq('id', corrigir.id).order('id').range(de, ate);
+        }
+        const doLote = q.gte('data_nascimento', addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje);
+        return (loteId === SEM_LOTE ? doLote.is('lote_id', null) : doLote.eq('lote_id', loteId))
           .order('brinco')
           .order('id')
           .range(de, ate);
@@ -104,6 +116,10 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   // Por padrão entra quem está na idade e ainda não foi desmamado; o resto o usuário marca se quiser.
   const linhaDe = (b: Bezerro): Linha => {
+    if (corrigir) {
+      const gravado = b.peso_desmama ? numero(b.peso_desmama, 3) : '';
+      return linhas[b.id] ?? { marcado: true, peso: gravado };
+    }
     const idade = diasEntre(b.data_nascimento, data || hoje);
     return (
       linhas[b.id] ?? {
@@ -252,14 +268,16 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
         e.preventDefault();
         salvar.mutate();
       }}
-      title="Desmamar lote"
-      subtitle="Data, peso e lote de recria dos bezerros"
+      title={corrigir ? 'Corrigir desmama' : 'Desmamar lote'}
+      subtitle={corrigir ? 'Data e peso da desmama' : 'Data, peso e lote de recria dos bezerros'}
       icon={Scale}
       size="large"
       submitLabel={
-        selecionados.length > 0
-          ? concordar(`Desmamar ${selecionados.length} bezerro(s)`)
-          : 'Desmamar'
+        corrigir
+          ? 'Salvar correção'
+          : selecionados.length > 0
+            ? concordar(`Desmamar ${selecionados.length} bezerro(s)`)
+            : 'Desmamar'
       }
       submitDisabled={selecionados.length === 0}
       loading={salvar.isPending}
@@ -270,28 +288,30 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
         ) : (
           <>
             <div className="linha">
-              <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="desmama-lote">
-                  Lote dos bezerros
-                </label>
-                <select
-                  id="desmama-lote"
-                  className="tauze-input"
-                  value={loteId}
-                  onChange={(e) => {
-                    setLoteId(e.target.value);
-                    setLinhas({});
-                  }}
-                >
-                  <option value="">Escolha o lote</option>
-                  {lotes.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.nome}
-                    </option>
-                  ))}
-                  <option value={SEM_LOTE}>Bezerros sem lote</option>
-                </select>
-              </div>
+              {!corrigir && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="desmama-lote">
+                    Lote dos bezerros
+                  </label>
+                  <select
+                    id="desmama-lote"
+                    className="tauze-input"
+                    value={loteId}
+                    onChange={(e) => {
+                      setLoteId(e.target.value);
+                      setLinhas({});
+                    }}
+                  >
+                    <option value="">Escolha o lote</option>
+                    {lotes.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome}
+                      </option>
+                    ))}
+                    <option value={SEM_LOTE}>Bezerros sem lote</option>
+                  </select>
+                </div>
+              )}
               <div className="tauze-field-group">
                 <label className="tauze-label" htmlFor="desmama-data">
                   Data da desmama
@@ -305,34 +325,41 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   onChange={(e) => setData(e.target.value)}
                 />
               </div>
-              <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="desmama-destino">
-                  Lote de recria
-                </label>
-                <select
-                  id="desmama-destino"
-                  className="tauze-input"
-                  value={destinoId}
-                  onChange={(e) => setDestinoId(e.target.value)}
-                >
-                  <option value="">Continuam no mesmo lote</option>
-                  {lotes
-                    .filter((l) => l.id !== loteId)
-                    .map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.nome}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              {!corrigir && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="desmama-destino">
+                    Lote de recria
+                  </label>
+                  <select
+                    id="desmama-destino"
+                    className="tauze-input"
+                    value={destinoId}
+                    onChange={(e) => setDestinoId(e.target.value)}
+                  >
+                    <option value="">Continuam no mesmo lote</option>
+                    {lotes
+                      .filter((l) => l.id !== loteId)
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.nome}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {erroLista ? (
               <p className="estacao-aviso atencao">
                 Não foi possível carregar os bezerros: {(erroLista as Error).message}
               </p>
-            ) : loteId && isFetching ? (
+            ) : (corrigir || loteId) && isFetching ? (
               <p className="estacao-aviso">Carregando…</p>
+            ) : corrigir && bezerros.length === 0 ? (
+              <p className="estacao-aviso">
+                Este animal não está mais no rebanho desta fazenda: a desmama não pode ser
+                corrigida.
+              </p>
             ) : loteId && bezerros.length === 0 ? (
               <p className="estacao-aviso">
                 Nenhum animal com até 15 meses e data de nascimento informada neste lote.
@@ -340,7 +367,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
             ) : bezerros.length > 0 ? (
               <>
                 <div className="estacao-rolagem" style={{ maxHeight: 480 }}>
-                  <table className="estacao-tabela">
+                  <table className="tabela-quadro estacao-tabela">
                     <thead>
                       <tr>
                         <th>

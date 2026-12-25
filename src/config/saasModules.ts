@@ -40,7 +40,7 @@ export const SAAS_MODULES: SaasModule[] = [
   },
   {
     id: 'Bovinocultura',
-    label: 'Bovinocultura',
+    label: 'Rebanho',
     submodules: [
       { id: 'Bovinocultura:Intelligence Hub', label: 'Painel' },
       { id: 'Bovinocultura:Animais', label: 'Animais' },

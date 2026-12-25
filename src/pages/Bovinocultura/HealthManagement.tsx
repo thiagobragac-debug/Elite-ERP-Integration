@@ -40,11 +40,12 @@ import { SanidadePainelResumo } from './components/SanidadePainelResumo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
 import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { CasosClinicosModal } from './components/CasosClinicosModal';
 import { ReservasReceitasModal } from './components/ReservasReceitasModal';
-import { normalizarTipoManejo, tipoPadraoDaCategoria } from '../../constants/sanidade';
+import { criaReforco, normalizarTipoManejo, tipoPadraoDaCategoria } from '../../constants/sanidade';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
@@ -217,11 +218,11 @@ export const HealthManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir registro: ${mensagemErro(err)}`);
+      toast.error(`Erro ao excluir registro: ${mensagemErro(err)}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Registro sanitário excluído!');
+      toast.success('Registro sanitário excluído!');
     },
   });
 
@@ -238,10 +239,10 @@ export const HealthManagement: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsProtocolsModalOpen(false);
-      toast.success('✅ Protocolo aplicado com sucesso!');
+      toast.success('Protocolo aplicado com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao aplicar protocolo: ${err.message}`);
+      toast.error(`Erro ao aplicar protocolo: ${err.message}`);
     },
   });
 
@@ -297,7 +298,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '3',
         date: event.data_manejo,
-        title: `🥩 Carência Abate — ${quantos(diasAbate, 'dia', 'dias')}`,
+        title: `Carência Abate — ${quantos(diasAbate, 'dia', 'dias')}`,
         subtitle:
           event.status !== 'REALIZADO'
             ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
@@ -319,7 +320,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '4',
         date: event.data_manejo,
-        title: `🥛 Carência Leite — ${quantos(diasLeite, 'dia', 'dias')}`,
+        title: `Carência Leite — ${quantos(diasLeite, 'dia', 'dias')}`,
         subtitle:
           event.status !== 'REALIZADO'
             ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
@@ -337,7 +338,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '5',
         date: event.data_manejo,
-        title: '🔗 Origem: Protocolo Reprodutivo',
+        title: 'Origem: Protocolo Reprodutivo',
         subtitle: `Gerado automaticamente via Protocolo ID ${protocolRef[1]}. Acesse Reprodução > Protocolos para gerenciar.`,
         value: 'PROTOCOLO',
         status: 'info',
@@ -349,7 +350,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '5b',
         date: event.data_manejo,
-        title: '🧪 Frasco aplicado',
+        title: 'Frasco aplicado',
         subtitle: [
           event.lote_produto ? `Lote ${event.lote_produto}` : null,
           event.validade_produto ? `validade ${fmtDateBR(event.validade_produto)}` : null,
@@ -378,7 +379,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '7',
         date: event.data_manejo,
-        title: `👨‍⚕️ Responsável: ${event.veterinario}`,
+        title: `Responsável: ${event.veterinario}`,
         subtitle: event.receituario
           ? `Receituário: ${event.receituario}`
           : 'Sem receituário registrado',
@@ -635,6 +636,9 @@ export const HealthManagement: React.FC = () => {
         // O formulário de edição não tem campo de custo: sem isto o UPDATE gravava
         // custo = 0 por cima do custo do registro a cada edição.
         delete updatePayload.custo;
+        // Não é coluna do manejo: vai para a confirmação, que agenda o reforço na mesma gravação.
+        const reforcoDias = Number(updatePayload.reforco_dias) || 0;
+        delete updatePayload.reforco_dias;
         // A origem (calendário, protocolo reprodutivo...) é de quem criou o manejo: editar não a troca por "MANUAL".
         delete updatePayload.origem;
         // Trocou a seleção guardada por um animal ou por um lote: vale o alvo novo.
@@ -702,6 +706,7 @@ export const HealthManagement: React.FC = () => {
             p_tenant_id: activeTenantId,
             // SAN-14: no modo "todas as fazendas" vale a fazenda do próprio registro.
             p_fazenda_id: (selectedEvent.fazenda_id as string | null) || activeFarmId,
+            ...(reforcoDias > 0 ? { p_reforco_dias: reforcoDias } : {}),
           });
           if (confirmError) {
             console.error(
@@ -740,21 +745,25 @@ export const HealthManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['animal_weights'] });
       setIsModalOpen(false);
       toast.success(
-        selectedEvent ? '✅ Registro sanitário atualizado!' : '✅ Registro sanitário cadastrado!'
+        selectedEvent ? 'Registro sanitário atualizado!' : 'Registro sanitário cadastrado!'
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar registro sanitário: ${traduzErroEstoque(err.message)}`);
+      toast.error(`Erro ao salvar registro sanitário: ${traduzErroEstoque(err.message)}`);
     },
   });
 
   // Reforço vacinal: o formulário promete "uma revacinação será cobrada na agenda",
   // então grava de verdade um manejo PENDENTE em data + reforco_dias para cada
-  // produto (só em registro novo de vacina já REALIZADA).
+  // produto em registro novo de vacina já REALIZADA. Na confirmação de um agendado quem cria é o
+  // servidor (junto com a baixa, sem dobrar se for reenviado): aqui só seguem os dias.
   const comReforco = (data: any, base: any[]): any[] => {
     const dias = parseInt(String(data.reforco_dias));
-    if (selectedEvent || data.tipo !== 'vacina' || data.status !== 'REALIZADO' || !(dias > 0)) {
+    if (!criaReforco(data.tipo, data.status, selectedEvent?.status) || !(dias > 0)) {
       return base;
+    }
+    if (selectedEvent) {
+      return base.map((p) => ({ ...p, reforco_dias: dias }));
     }
     const dataReforco = addDaysISO(data.data_manejo, dias);
     if (!dataReforco) {
@@ -764,6 +773,8 @@ export const HealthManagement: React.FC = () => {
       ...p,
       // SAN-18: liga o reforço ao manejo de origem (posição no mesmo envio); excluir a dose cancela o reforço pendente.
       reforco_de: i,
+      // é outro manejo: com o identificador da dose o servidor o tomaria por repetido e não gravaria
+      client_uuid: undefined,
       custo_servico: undefined,
       titulo: `Reforço: ${p.titulo || p.produto || 'Vacina'}`,
       data_manejo: dataReforco,
@@ -932,7 +943,7 @@ export const HealthManagement: React.FC = () => {
         status: data.status,
       };
       const vinculo = marcarServico(data, payload);
-      await saveHealthMutation.mutateAsync(payload);
+      await saveHealthMutation.mutateAsync(comReforco(data, [payload]));
       await lancarContaDoServico(data, vinculo);
     }
   };
@@ -1008,10 +1019,7 @@ export const HealthManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Sanidade' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Sanidade' }]}
           />
           <h1 className="page-title">Sanidade</h1>
           <p className="page-subtitle">
@@ -1177,13 +1185,17 @@ export const HealthManagement: React.FC = () => {
         <ModernTable
           mobileCards
           emptyState={
-            <EmptyState
-              title="Nenhum registro sanitário"
-              description="Nenhum manejo ou protocolo foi lançado para esta unidade. Inicie o controle sanitário registrando a primeira vacinação ou tratamento."
-              actionLabel="Novo Registro"
-              onAction={can('bovinocultura_sanidade', 'write') ? handleOpenCreate : undefined}
-              icon={HeartPulse}
-            />
+            error ? (
+              <FalhaAoCarregar oQue="os manejos sanitários" aoTentar={refresh} />
+            ) : (
+              <EmptyState
+                title="Nenhum registro sanitário"
+                description="Nenhum manejo ou protocolo foi lançado para esta unidade. Inicie o controle sanitário registrando a primeira vacinação ou tratamento."
+                actionLabel="Novo Registro"
+                onAction={can('bovinocultura_sanidade', 'write') ? handleOpenCreate : undefined}
+                icon={HeartPulse}
+              />
+            )
           }
           data={events}
           columns={tableColumns}
@@ -1210,8 +1222,8 @@ export const HealthManagement: React.FC = () => {
                     const id = idProtocoloReprodutivo(item);
                     navigate(
                       id
-                        ? `/bovinocultura/reproducao/protocolos/${id}`
-                        : '/bovinocultura/reproducao?tab=PROTOCOLOS'
+                        ? `/rebanho/reproducao/protocolos/${id}`
+                        : '/rebanho/reproducao?tab=PROTOCOLOS'
                     );
                   }}
                   title="Abrir protocolo (a baixa é feita pela etapa do protocolo)"
@@ -1321,49 +1333,6 @@ export const HealthManagement: React.FC = () => {
           applyProtocolMutation.mutate(insertions);
         }}
       />
-      <style>{`
-        .export-dropdown-container {
-          position: relative;
-        }
-
-        .export-menu {
-          position: absolute;
-          top: 100%;
-          right: 0;
-          background: hsl(var(--bg-card));
-          border: 1px solid hsl(var(--border));
-          border-radius: 12px;
-          box-shadow: 0 10px 25px rgba(0,0,0,0.1);
-          z-index: 100;
-          display: none;
-          flex-direction: column;
-          padding: 8px;
-          min-width: 160px;
-          margin-top: 8px;
-        }
-
-        .export-menu.active {
-          display: flex;
-        }
-
-        .export-menu button {
-          padding: 10px 16px;
-          text-align: left;
-          background: transparent;
-          border: none;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 600;
-          color: #475569;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .export-menu button:hover {
-          background: hsl(var(--bg-main));
-          color: #0f172a;
-        }
-      `}</style>
     </div>
   );
 };

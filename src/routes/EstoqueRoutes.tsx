@@ -1,5 +1,5 @@
 import React from 'react';
-import { Route, Outlet } from 'react-router-dom';
+import { Route, Outlet, Navigate } from 'react-router-dom';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 import { S } from './carregando';
@@ -61,6 +61,7 @@ export const estoqueRoutes = (
       </PermissionGuard>
     }
   >
+    <Route index element={<Navigate to="/estoque/dashboard" replace />} />
     <Route
       path="dashboard"
       element={

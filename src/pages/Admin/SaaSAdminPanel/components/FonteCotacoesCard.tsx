@@ -130,7 +130,7 @@ export const FonteCotacoesCard: React.FC = () => {
 
       {s.ultimas.length > 0 && (
         <div style={{ overflowX: 'auto', margin: '12px 0' }}>
-          <table className="mkt-tabela">
+          <table className="tabela-quadro mkt-tabela">
             <thead>
               <tr>
                 <th>Coleta</th>

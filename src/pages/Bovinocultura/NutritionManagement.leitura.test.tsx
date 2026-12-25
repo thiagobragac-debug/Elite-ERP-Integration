@@ -63,7 +63,7 @@ vi.mock('../../lib/supabase', () => {
 const abrir = (aba: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[`/bovinocultura/nutricao?tab=${aba}`]}>
+      <MemoryRouter initialEntries={[`/rebanho/nutricao?tab=${aba}`]}>
         <NutritionManagement />
       </MemoryRouter>
     </QueryClientProvider>

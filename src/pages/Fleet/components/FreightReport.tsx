@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Download } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { exportToCSV } from '../../../utils/export';
+import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
+import { BotaoExportar, type FormatoExportacao } from '../../../components/DataTable/BotaoExportar';
+import { TabelaResumo } from '../../../components/DataTable/TabelaResumo';
+import { NumerosDeApoio } from '../../../components/Cards/NumerosDeApoio';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { unidadeMedidor } from '../../../utils/manutencaoFrota';
 import { TIPOS_FRETE, type Frete } from '../hooks/useFreights';
@@ -25,57 +28,42 @@ const Tabela: React.FC<{
   linhas: LinhaFrete[];
   mostraUso?: boolean;
 }> = ({ titulo, coluna, linhas, mostraUso }) => (
-  <div style={{ marginBottom: '20px' }}>
-    <h4 style={{ margin: '0 0 8px', fontSize: '14px' }}>{titulo}</h4>
-    {linhas.length === 0 ? (
-      <div className="sub-meta">Sem dados no período.</div>
-    ) : (
-      <div
-        style={{ overflowX: 'auto', border: '1px solid hsl(var(--border))', borderRadius: '12px' }}
-      >
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-          <thead>
-            <tr style={{ textAlign: 'left', background: 'hsl(var(--border) / 0.25)' }}>
-              <th style={{ padding: '8px 12px' }}>{coluna}</th>
-              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Fretes</th>
-              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Cabeças</th>
-              {mostraUso && <th style={{ padding: '8px 12px', textAlign: 'right' }}>Uso</th>}
-              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo</th>
-              {mostraUso && (
-                <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo por km ou hora</th>
-              )}
-              <th style={{ padding: '8px 12px', textAlign: 'right' }}>Custo por cabeça</th>
-            </tr>
-          </thead>
-          <tbody>
-            {linhas.map((l) => (
-              <tr key={l.chave} style={{ borderTop: '1px solid hsl(var(--border) / 0.5)' }}>
-                <td style={{ padding: '8px 12px', fontWeight: 600 }}>{l.chave}</td>
-                <td style={{ padding: '8px 12px', textAlign: 'right' }}>{l.qtd}</td>
-                <td style={{ padding: '8px 12px', textAlign: 'right' }}>{num(l.cabecas)}</td>
-                {mostraUso && (
-                  <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                    {num(l.uso)} {l.unidade ?? ''}
-                  </td>
-                )}
-                <td style={{ padding: '8px 12px', textAlign: 'right' }}>{brl(l.custo)}</td>
-                {mostraUso && (
-                  <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                    {custoPorUso(l) !== null
-                      ? `${brl(custoPorUso(l) as number)}/${l.unidade}`
-                      : '—'}
-                  </td>
-                )}
-                <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                  {custoPorCabeca(l) !== null ? brl(custoPorCabeca(l) as number) : '—'}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </div>
+  <TabelaResumo
+    titulo={titulo}
+    linhas={linhas}
+    chave={(l) => l.chave}
+    vazio="Sem dados no período."
+    colunas={[
+      { titulo: coluna, valor: (l) => l.chave },
+      { titulo: 'Fretes', numero: true, valor: (l) => l.qtd },
+      { titulo: 'Cabeças', numero: true, valor: (l) => num(l.cabecas) },
+      ...(mostraUso
+        ? [
+            {
+              titulo: 'Uso',
+              numero: true,
+              valor: (l: LinhaFrete) => `${num(l.uso)} ${l.unidade ?? ''}`,
+            },
+          ]
+        : []),
+      { titulo: 'Custo', numero: true, valor: (l) => brl(l.custo) },
+      ...(mostraUso
+        ? [
+            {
+              titulo: 'Custo por km ou hora',
+              numero: true,
+              valor: (l: LinhaFrete) =>
+                custoPorUso(l) !== null ? `${brl(custoPorUso(l) as number)}/${l.unidade}` : '—',
+            },
+          ]
+        : []),
+      {
+        titulo: 'Custo por cabeça',
+        numero: true,
+        valor: (l) => (custoPorCabeca(l) !== null ? brl(custoPorCabeca(l) as number) : '—'),
+      },
+    ]}
+  />
 );
 
 /** Relatório de logística: custo dos fretes por tipo, transportadora, caminhão e destino, em um período. */
@@ -167,61 +155,43 @@ export const FreightReport: React.FC<{ onVoltar: () => void }> = ({ onVoltar }) 
     [filtrados]
   );
 
-  const exportar = () =>
-    exportToCSV(
-      filtrados.map((f) => ({
-        Data: formatDateBR(f.data),
-        Tipo: TIPOS_FRETE[f.tipo].rotulo,
-        Origem: f.origem || '',
-        Destino: f.destino || '',
-        Lote: f.lote_nome || '',
-        Cabecas: f.cabecas ?? '',
-        Caminhao: f.maquina_nome || '',
-        Uso: f.uso ?? '',
-        Operador: f.operador || '',
-        Transportadora: f.transportadora_nome || '',
-        'Custo terceiro': f.valor_terceiro,
-        'Custo proprio': f.custo_proprio,
-        'Custo total': f.custo_total,
-        Cliente: f.cliente_nome || '',
-        Cobrado: f.valor_cobrado,
-        Margem: f.margem ?? '',
-      })),
-      `relatorio-fretes-${de}-a-${ate}`
-    );
-
-  const cartao = (rotulo: string, valor: string) => (
-    <div
-      style={{
-        flex: '1 1 140px',
-        padding: '12px 14px',
-        border: '1px solid hsl(var(--border))',
-        borderRadius: '12px',
-      }}
-    >
-      <div className="sub-meta" style={{ fontSize: '11px' }}>
-        {rotulo}
-      </div>
-      <div style={{ fontWeight: 800, fontSize: '18px' }}>{valor}</div>
-    </div>
-  );
+  const exportar = (formato: FormatoExportacao) => {
+    const dados = filtrados.map((f) => ({
+      Data: formatDateBR(f.data),
+      Tipo: TIPOS_FRETE[f.tipo].rotulo,
+      Origem: f.origem || '',
+      Destino: f.destino || '',
+      Lote: f.lote_nome || '',
+      Cabecas: f.cabecas ?? '',
+      Caminhao: f.maquina_nome || '',
+      Uso: f.uso ?? '',
+      Operador: f.operador || '',
+      Transportadora: f.transportadora_nome || '',
+      'Custo terceiro': f.valor_terceiro,
+      'Custo proprio': f.custo_proprio,
+      'Custo total': f.custo_total,
+      Cliente: f.cliente_nome || '',
+      Cobrado: f.valor_cobrado,
+      Margem: f.margem ?? '',
+    }));
+    const nome = `relatorio-fretes-${de}-a-${ate}`;
+    if (formato === 'csv') {
+      exportToCSV(dados, nome);
+    } else if (formato === 'excel') {
+      void exportToExcel(dados, nome);
+    } else {
+      void exportToPDF(dados, nome, 'Relatório de fretes');
+    }
+  };
 
   return (
-    <div className="freight-report">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
-      >
+    <div className="freight-report tela-em-coluna">
+      <div className="tauze-controls-row">
         <button type="button" className="secondary-btn" onClick={onVoltar}>
           <ArrowLeft size={16} /> Voltar aos fretes
         </button>
-        <div className="tauze-field-group" style={{ margin: 0 }}>
-          <label className="tauze-label">De</label>
+        <label className="barra-campo">
+          De
           <input
             className="tauze-input"
             type="date"
@@ -229,9 +199,9 @@ export const FreightReport: React.FC<{ onVoltar: () => void }> = ({ onVoltar }) 
             max={ate}
             onChange={(e) => setDe(e.target.value)}
           />
-        </div>
-        <div className="tauze-field-group" style={{ margin: 0 }}>
-          <label className="tauze-label">Até</label>
+        </label>
+        <label className="barra-campo">
+          Até
           <input
             className="tauze-input"
             type="date"
@@ -239,29 +209,30 @@ export const FreightReport: React.FC<{ onVoltar: () => void }> = ({ onVoltar }) 
             min={de}
             onChange={(e) => setAte(e.target.value)}
           />
-        </div>
-        <button
-          type="button"
-          className="secondary-btn"
-          style={{ marginLeft: 'auto' }}
-          disabled={filtrados.length === 0}
-          onClick={exportar}
-        >
-          <Download size={16} /> Exportar CSV
-        </button>
+        </label>
+        <div className="barra-folga" />
+        <BotaoExportar aoExportar={exportar} desabilitado={filtrados.length === 0} />
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
-        {cartao('Fretes', String(tot.qtd))}
-        {cartao('Cabeças movimentadas', num(tot.cabecas))}
-        {cartao('Custo total', brl(tot.custo))}
-        {cartao(
-          'Custo por cabeça (só fretes com cabeças)',
-          tot.cabecas > 0 ? brl(tot.custoComCabecas / tot.cabecas) : '—'
-        )}
-        {tot.receita > 0 && cartao('Cobrado de terceiros', brl(tot.receita))}
-        {tot.receita > 0 && cartao('Margem do serviço', brl(tot.margem))}
-      </div>
+      <NumerosDeApoio
+        titulo="Fretes do período"
+        itens={[
+          { rotulo: 'Fretes', valor: String(tot.qtd) },
+          { rotulo: 'Cabeças movimentadas', valor: num(tot.cabecas) },
+          { rotulo: 'Custo total', valor: brl(tot.custo) },
+          {
+            rotulo: 'Custo por cabeça',
+            valor: tot.cabecas > 0 ? brl(tot.custoComCabecas / tot.cabecas) : '---',
+            detalhe: 'Só fretes com cabeças',
+          },
+          ...(tot.receita > 0
+            ? [
+                { rotulo: 'Cobrado de terceiros', valor: brl(tot.receita) },
+                { rotulo: 'Margem do serviço', valor: brl(tot.margem) },
+              ]
+            : []),
+        ]}
+      />
 
       <Tabela titulo="Por tipo de frete" coluna="Tipo" linhas={porTipo} />
       <Tabela titulo="Por transportadora" coluna="Transportadora" linhas={porTransp} />

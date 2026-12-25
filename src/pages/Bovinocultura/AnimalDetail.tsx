@@ -34,6 +34,7 @@ import {
 } from '../../utils/animalUtils';
 import { supabase } from '../../lib/supabase';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
 import { formatNumber, formatCurrency, quantia } from '../../utils/format';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -523,12 +524,10 @@ export const AnimalDetail: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['animal', id] });
       setIsEditModalOpen(false);
-      toast.success('✅ Animal atualizado com sucesso!');
+      toast.success('Animal atualizado com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(
-        `❌ Erro ao salvar animal: ${mensagemBrincoRepetido(err?.message) ?? err.message}`
-      );
+      toast.error(`Erro ao salvar animal: ${mensagemBrincoRepetido(err?.message) ?? err.message}`);
     },
   });
 
@@ -662,8 +661,8 @@ export const AnimalDetail: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="animal-detail-page animate-slide-up" style={{ padding: '24px' }}>
-        <header className="page-header" style={{ marginBottom: '24px' }}>
+      <div className="animal-detail-page animate-slide-up">
+        <header className="page-header">
           <div
             style={{
               width: '200px',
@@ -685,31 +684,10 @@ export const AnimalDetail: React.FC = () => {
           />
         </header>
 
-        <div
-          className="kpi-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '16px',
-            marginBottom: '24px',
-          }}
-        >
-          <div
-            className="kpi-card skeleton-pulse"
-            style={{ height: '110px', borderRadius: '16px' }}
-          />
-          <div
-            className="kpi-card skeleton-pulse"
-            style={{ height: '110px', borderRadius: '16px' }}
-          />
-          <div
-            className="kpi-card skeleton-pulse"
-            style={{ height: '110px', borderRadius: '16px' }}
-          />
-          <div
-            className="kpi-card skeleton-pulse"
-            style={{ height: '110px', borderRadius: '16px' }}
-          />
+        <div className="next-gen-kpi-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <KPISkeleton key={i} />
+          ))}
         </div>
 
         <div
@@ -785,7 +763,7 @@ export const AnimalDetail: React.FC = () => {
 
   const realGmd = calculateRealGMD();
 
-  // Meta de abate: a mesma da lista e da pesagem (Configurações > Bovinocultura, ajustada por sexo
+  // Meta de abate: a mesma da lista e da pesagem (Configurações > Rebanho, ajustada por sexo
   // e raça). O peso_abate_kg da fazenda vinha 450 por padrão do banco e anulava essa regra.
   const targetWeight = metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo);
   const metaArrobas = arrobasCarcaca(
@@ -896,16 +874,14 @@ export const AnimalDetail: React.FC = () => {
 
   return (
     <div className="animal-detail-page animate-slide-up">
-      <header style={{ marginBottom: '24px' }}>
-        <div style={{ marginBottom: '8px' }}>
-          <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Animais', href: '/bovinocultura/animal' },
-              { label: 'Detalhes' },
-            ]}
-          />
-        </div>
+      <header className="cabecalho-da-ficha">
+        <Breadcrumb
+          paths={[
+            { label: 'Rebanho', href: '/rebanho/dashboard' },
+            { label: 'Animais', href: '/rebanho/animal' },
+            { label: 'Detalhes' },
+          ]}
+        />
 
         <div
           style={{
@@ -916,20 +892,7 @@ export const AnimalDetail: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: 1, minWidth: 0 }}>
-            <h1
-              style={{
-                fontSize: '2.5rem',
-                fontWeight: 900,
-                color: 'hsl(var(--text-main))',
-                margin: 0,
-                lineHeight: 1.2,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              #{animal.brinco}
-            </h1>
+            <h1 className="page-title">{animal.brinco}</h1>
             <div className="status-pill active" style={{ flexShrink: 0 }}>
               {String(animal.status ?? '').replace(/_/g, ' ')}
               {animal.status === 'QUARENTENA' && animal.quarentena_ate
@@ -1065,8 +1028,8 @@ export const AnimalDetail: React.FC = () => {
           icon={Scale}
           color="#3b82f6"
           progress={Math.min(100, (currentWeight / targetWeight) * 100)}
-          change={`${formatNumber(currentWeight - animal.peso_inicial)}kg total`}
-          trend="up"
+          change={`${formatNumber(currentWeight - animal.peso_inicial)}kg desde a entrada`}
+          trend="neutral"
           periodLabel="Última Pesagem"
           sparkline={weightHistory}
           interpolate={false}
@@ -1079,7 +1042,7 @@ export const AnimalDetail: React.FC = () => {
             (gmdJanela?.gmd ?? 0) > (Number(animal.lotes?.gmd_alvo) || 0.8) ? '#10b981' : '#f59e0b'
           }
           progress={(gmdJanela?.gmd ?? 0) * 100}
-          change={`Permanência: ${realGmd.toFixed(3).replace('.', ',')} kg/dia`}
+          change={`Desde a entrada: ${realGmd.toFixed(3).replace('.', ',')} kg/dia`}
           trend={
             (gmdJanela?.gmd ?? 0) > (Number(animal.lotes?.gmd_alvo) || 0.8) - 0.1 ? 'up' : 'down'
           }
@@ -1116,7 +1079,7 @@ export const AnimalDetail: React.FC = () => {
                 ? quantos(daysToTarget, 'dia restante', 'dias restantes')
                 : 'Requer 2+ pesagens com ganho de peso'
           }
-          trend="up"
+          trend="neutral"
           periodLabel={`Meta: ${formatNumber(targetWeight)}kg (${formatNumber(metaArrobas)}@ carcaça)`}
           sparkline={projectionSparkline}
           interpolate={false}
@@ -1197,9 +1160,6 @@ export const AnimalDetail: React.FC = () => {
           >
             <div className="panel-header">
               <h3>Histórico de Peso (Curva de Crescimento)</h3>
-              <div className="panel-actions">
-                <button className="text-btn">Ciclo Completo</button>
-              </div>
             </div>
             <div className="chart-container-tauze">
               {weightHistory.length > 1 ? (
@@ -1337,7 +1297,7 @@ export const AnimalDetail: React.FC = () => {
                         fontWeight: 700,
                       }}
                     >
-                      ⚠️ Custeio pendente
+                      Custeio pendente
                     </div>
                   )}
                 </div>
@@ -1471,7 +1431,8 @@ export const AnimalDetail: React.FC = () => {
                     <AnimatedNumber
                       value={calculateCustoArrobaProduzida(
                         custoDossie.total - custoDossie.aquisicao,
-                        (animal.peso_atual || 0) - (animal.peso_inicial || 0)
+                        (animal.peso_atual || 0) - (animal.peso_inicial || 0),
+                        parametrosPecuaria.rendimentoCarcacaPct
                       )}
                       isCurrency={true}
                     />
@@ -1619,13 +1580,12 @@ export const AnimalDetail: React.FC = () => {
                 maxHeight: 'none',
               }}
             >
-              <div style={{ marginBottom: '8px' }}>
+              <div className="tauze-controls-row">
                 <select
                   aria-label="Filtrar linha do tempo por tipo"
                   value={filtroTimeline}
                   onChange={(e) => setFiltroTimeline(e.target.value)}
                   className="tauze-input"
-                  style={{ fontSize: '12px', padding: '4px 8px' }}
                 >
                   <option value="">Todos os eventos</option>
                   {Array.from(new Set<string>(events.map((ev: any) => String(ev.type)))).map(
@@ -1725,7 +1685,7 @@ export const AnimalDetail: React.FC = () => {
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
             {filhos.map((f: any) => (
               <li key={f.id}>
-                <a href={`/bovinocultura/animal/${f.id}`}>#{f.brinco}</a>
+                <a href={`/rebanho/animal/${f.id}`}>#{f.brinco}</a>
                 {f.nome ? ` · ${f.nome}` : ''} · {f.sexo === 'M' ? 'macho' : 'fêmea'}
                 {f.data_nascimento
                   ? ` · nasc. ${String(f.data_nascimento).slice(0, 10).split('-').reverse().join('/')}`
@@ -1760,8 +1720,8 @@ export const AnimalDetail: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['animal', id] });
           toast.success(
             acao === 'registrada'
-              ? '✅ Indenização registrada como recebida.'
-              : '✅ Recebimento da indenização desfeito.'
+              ? 'Indenização registrada como recebida.'
+              : 'Recebimento da indenização desfeito.'
           );
         }}
       />
@@ -1776,8 +1736,8 @@ export const AnimalDetail: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['report'] });
           toast.success(
             semLote > 0
-              ? '✅ Baixa desfeita. O animal voltou sem lote: não tinha lote ou o de antes não pôde recebê-lo.'
-              : '✅ Baixa desfeita: o animal voltou ao lote e ao pasto de antes.'
+              ? 'Baixa desfeita. O animal voltou sem lote: não tinha lote ou o de antes não pôde recebê-lo.'
+              : 'Baixa desfeita: o animal voltou ao lote e ao pasto de antes.'
           );
         }}
       />

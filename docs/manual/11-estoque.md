@@ -42,7 +42,7 @@ Plano: o menu aparece quando o plano inclui o Estoque. O plano também limita a 
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo. Com "Todas as fazendas" dá para consultar, mas não para lançar.
+1. **Fazenda** escolhida no menu. Com "Todas as fazendas" dá para consultar, mas não para lançar.
 2. **Depósito** cadastrado na fazenda.
 3. **Insumos** cadastrados, com a unidade certa. Depois da primeira movimentação a unidade não muda mais.
 4. **Fornecedor** cadastrado em Compras, se a entrada for gerar conta a pagar.
@@ -113,7 +113,7 @@ Para desistir, recuse ou exclua a solicitação em Compras. O botão volta.
 
 Onde: **"Primeiros passos" > "Lance o estoque inicial" > "Lançar saldo"**.
 
-1. Escolha **uma** fazenda no topo. Sem depósito, a tela oferece "Cadastrar depósito".
+1. Escolha **uma** fazenda no menu. Sem depósito, a tela oferece "Cadastrar depósito".
 2. Em "Saldo em", informe a data da contagem. Não pode ser futura.
 3. Preencha de um destes jeitos:
    - digite na tabela e use "Adicionar linha";
@@ -197,7 +197,7 @@ Onde: **Estoque > "Movimentações" > "Lançar saída"**.
    - Frota pede a máquina.
    - Pasto pede o pasto.
    - Lavoura aceita talhão, gleba ou safra.
-   - Bovinocultura pede o lote ou animal. Sem isso, exige uma observação de pelo menos 10 letras.
+   - Rebanho pede o lote ou animal. Sem isso, exige uma observação de pelo menos 10 letras.
    - Infraestrutura / Manutenção Geral não pede mais nada.
 4. "Retirado por (obrigatório)".
 5. Itens e quantidades. O lote pode ficar no automático: sai primeiro o que vence primeiro.
@@ -230,7 +230,7 @@ Sai de um e entra no outro na hora, com o mesmo custo, lote e validade.
 
 O destino de outra fazenda aparece na lista com "(em trânsito)".
 
-1. Quem envia faz "Transferência" e confirma. O saldo sai da origem na data de hoje.
+1. Quem envia faz "Transferência" e confirma. O saldo sai da origem na data escolhida. Não aceita data futura, mês fechado em nenhuma das duas fazendas, nem data em que não havia saldo.
 2. A carga fica na aba "Em trânsito".
 3. No destino, outra pessoa abre a aba "Em trânsito", confere e clica em "Receber". Campo em branco vale tudo o que foi enviado.
 4. Se chegou menos, digite o que chegou. A diferença vira perda em trânsito.
@@ -461,12 +461,7 @@ Como ler: "testado" quer dizer que a prova foi aberta e cobre o assunto. Os cen�
 
 Comportamentos do sistema de hoje que merecem cuidado:
 
-- Item com mínimo definido só no limite da fazenda aparece como crítico no Painel, mas não entra na solicitação única.
-- A conta de reposição soma o saldo de depósito de terceiros. O Painel não soma.
-- Transferência entre fazendas usa sempre a data de hoje, mesmo que a tela peça "Data do Lançamento".
-- A exportação de Movimentações com busca não procura pelo nome do produto. A lista na tela procura.
-- "Alertas de Manutenção", em Depósitos, conta depósitos inativos.
-- A linha de devolução ao fornecedor pode mostrar "Estornar". O sistema recusa.
+- O recebimento da transferência entra sempre com a data do dia em que é feito.
 
 O que o módulo não faz:
 

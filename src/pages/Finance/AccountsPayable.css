@@ -4,14 +4,6 @@
   gap: 16px;
 }
 
-.payable-page .next-gen-kpi-grid {
-  margin-bottom: 16px !important;
-}
-
-.payable-page .tauze-controls-row {
-  margin-bottom: 16px !important;
-}
-
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -53,10 +45,6 @@
   color: hsl(var(--text-main));
 }
 
-.management-content {
-  display: contents;
-}
-
 /* Table Cells */
 .table-cell-title {
   display: flex;
@@ -92,61 +80,6 @@
 
 .amount-cell.positive {
   color: hsl(var(--text-main));
-}
-
-.status-pill {
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.status-pill.paid {
-  background: hsl(161 64% 95%);
-  color: hsl(161 64% 25%);
-}
-.status-pill.overdue {
-  background: #fee2e2;
-  color: #ef4444;
-}
-.status-pill.pending {
-  background: hsl(32 95% 95%);
-  color: hsl(32 95% 25%);
-}
-
-.action-icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-  border: 1px solid transparent;
-}
-
-.action-icon-btn.success {
-  color: #10b981;
-  background: #dcfce7;
-}
-.action-icon-btn.info {
-  color: hsl(var(--brand));
-  background: hsl(var(--brand) / 0.1);
-}
-.action-icon-btn.edit {
-  color: hsl(var(--text-muted));
-  background: hsl(var(--bg-main));
-  border-color: hsl(var(--border));
-}
-.action-icon-btn.delete {
-  color: #ef4444;
-  background: #fee2e2;
-}
-
-.action-icon-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
 }
 
 /* Batch Actions Bar */

@@ -57,7 +57,7 @@ export const ResultadoPorCentro: React.FC<{ inicio: string; fim: string }> = ({ 
         <div
           style={{ overflowX: 'auto', border: '1px solid hsl(var(--border))', borderRadius: 12 }}
         >
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr>
                 <th style={{ ...th, textAlign: 'left' }}>Centro de custo</th>

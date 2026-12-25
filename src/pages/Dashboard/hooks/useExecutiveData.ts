@@ -662,7 +662,13 @@ export function useExecutiveData() {
   const cotacaoValor = precoPraca.data?.valor ?? cotacao.data?.value ?? null;
   const custeio = useQuery({
     ...base,
-    enabled: base.enabled && podeFinanceiro,
+    // conta pesada: espera os parâmetros e o preço, para não rodar uma vez com valor provisório
+    enabled:
+      base.enabled &&
+      podeFinanceiro &&
+      !parametros.isLoading &&
+      !precoPraca.isLoading &&
+      !cotacao.isLoading,
     staleTime: 10 * 60_000,
     queryKey: key('custeio', rendimentoPct, cotacaoValor),
     queryFn: async (): Promise<Custeio | null> => {
@@ -811,7 +817,7 @@ export function useExecutiveData() {
           titulo: `Pesagem · ${brinco(r)}`,
           detalhe: `${Number(r.peso).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg${r.observacao ? ` · ${r.observacao}` : ''}`,
           quando: r.created_at,
-          href: '/bovinocultura/pesagem',
+          href: '/rebanho/pesagem',
         })),
         ...san.map((r: any) => ({
           id: `s-${r.id}`,
@@ -819,7 +825,7 @@ export function useExecutiveData() {
           titulo: 'Manejo sanitário',
           detalhe: r.produto || r.titulo || 'Manejo registrado',
           quando: r.created_at,
-          href: '/bovinocultura/sanidade',
+          href: '/rebanho/sanidade',
         })),
         ...rep.map((r: any) => ({
           id: `r-${r.id}`,
@@ -827,7 +833,7 @@ export function useExecutiveData() {
           titulo: `Reprodução · ${brinco(r)}`,
           detalhe: [r.tipo_evento, r.resultado].filter(Boolean).join(' · ') || 'Evento registrado',
           quando: r.created_at,
-          href: '/bovinocultura/reproducao',
+          href: '/rebanho/reproducao',
         })),
       ];
       return itens

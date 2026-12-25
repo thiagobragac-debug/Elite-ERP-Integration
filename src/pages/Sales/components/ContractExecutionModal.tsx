@@ -28,6 +28,8 @@ import {
   resultadoDoHedge,
 } from '../../../lib/hedgeContrato';
 import { CampoMoeda, CampoNumero } from '../../../components/Form/CampoNumero';
+import { jaGravado, useEnvioUnico } from '../../../hooks/useEnvioUnico';
+import { moedaDoContrato, SIMBOLO_DA_MOEDA } from '../../../utils/contratoObjeto';
 
 interface Props {
   isOpen: boolean;
@@ -112,6 +114,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const [novaParc, setNovaParc] = useState({ data: getTodayStr(), valor: '', obs: '' });
   const [nParcelas, setNParcelas] = useState('');
   const [nova, setNova] = useState({ data: getTodayStr(), quantidade: '', preco: '', obs: '' });
+
+  const { enviar, ocupado, idDoEnvio, concluirEnvio } = useEnvioUnico();
 
   const contratoId: string | undefined = contrato?.id;
   const carregar = useCallback(async () => {
@@ -232,6 +236,9 @@ export const ContractExecutionModal: React.FC<Props> = ({
   }
 
   const unidade = String(contrato.objeto?.unidade || contrato.unidade || '');
+  // valores do próprio contrato seguem a moeda dele; hedge e barter são sempre em reais
+  const simbolo = SIMBOLO_DA_MOEDA[moedaDoContrato(contrato)];
+  const emReais = simbolo === 'R$';
   const contratado = Number(contrato.objeto?.quantidade || contrato.quantidade || 0);
   const ativas = notas.filter((n) => n.status !== 'canceled');
   // Fonte única: contratos.volume_entregue, mantido pelo banco (notas não canceladas, na unidade do contrato).
@@ -289,12 +296,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const programado = cron.reduce((a, p) => a + Number(p.valor || 0), 0);
 
   const inserirParcelas = async (
-    linhas: { data_prevista: string; valor: number; observacao?: string | null }[]
+    linhas: { id?: string; data_prevista: string; valor: number; observacao?: string | null }[]
   ) => {
     const { error } = await supabase
       .from('contratos_cronograma')
       .insert(linhas.map((l) => ({ tenant_id: activeTenantId, contrato_id: contrato.id, ...l })));
-    if (error) {
+    if (error && !jaGravado(error)) {
       toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return false;
     }
@@ -310,9 +317,15 @@ export const ContractExecutionModal: React.FC<Props> = ({
     }
     if (
       await inserirParcelas([
-        { data_prevista: novaParc.data, valor: v, observacao: novaParc.obs.trim() || null },
+        {
+          id: idDoEnvio('parcela'),
+          data_prevista: novaParc.data,
+          valor: v,
+          observacao: novaParc.obs.trim() || null,
+        },
       ])
     ) {
+      concluirEnvio('parcela');
       setNovaParc({ data: getTodayStr(), valor: '', obs: '' });
     }
   };
@@ -329,7 +342,11 @@ export const ContractExecutionModal: React.FC<Props> = ({
     const base = Math.floor((restante / n) * 100) / 100;
     const linhas = Array.from({ length: n }, (_, i) => {
       const d = parseLocalDate(novaParc.data);
+      // dia 31 em mês curto vira o último dia dele, e não o começo do mês seguinte
+      const dia = d.getDate();
+      d.setDate(1);
       d.setMonth(d.getMonth() + i);
+      d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const valor = i === n - 1 ? Math.round((restante - base * (n - 1)) * 100) / 100 : base;
       return { data_prevista: iso, valor, observacao: `Parcela ${i + 1}/${n}` };
@@ -462,7 +479,20 @@ export const ContractExecutionModal: React.FC<Props> = ({
       toast.error('Informe vencimento, quantidade em @ e preço travado maiores que zero.');
       return;
     }
+    if (
+      novoHedge.vencimento < getTodayStr() &&
+      !(await confirm({
+        title: 'Vencimento no passado',
+        description: `O vencimento ${formatDateBR(novoHedge.vencimento)} já passou. Registre assim só se for uma operação antiga.`,
+        confirmText: 'Registrar mesmo assim',
+        cancelText: 'Corrigir a data',
+        variant: 'warning',
+      }))
+    ) {
+      return;
+    }
     const { error } = await supabase.from('contratos_hedge').insert({
+      id: idDoEnvio('hedge'),
       tenant_id: activeTenantId,
       contrato_id: contratoId,
       instrumento: novoHedge.instrumento,
@@ -475,10 +505,14 @@ export const ContractExecutionModal: React.FC<Props> = ({
         ? { contratos_qtd: contratosNovo, tamanho_contrato_arroba: tamanhoCfg }
         : {}),
     });
-    if (error) {
+    if (error && !jaGravado(error)) {
       toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
+    if (error) {
+      toast('Esta operação já tinha sido gravada. Confira a lista.');
+    }
+    concluirEnvio('hedge');
     setNovoHedge({
       instrumento: 'FUTURO_B3',
       vencimento: '',
@@ -559,6 +593,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       return;
     }
     const { error } = await supabase.from('contratos_barter').insert({
+      id: idDoEnvio('barter'),
       tenant_id: activeTenantId,
       contrato_id: contratoId,
       produto_id: novoBarter.produto_id || null,
@@ -568,10 +603,14 @@ export const ContractExecutionModal: React.FC<Props> = ({
       valor_unitario: v,
       data_prevista: novoBarter.data || null,
     });
-    if (error) {
+    if (error && !jaGravado(error)) {
       toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
+    if (error) {
+      toast('Esta contrapartida já tinha sido gravada. Confira a lista.');
+    }
+    concluirEnvio('barter');
     setNovoBarter({
       produto_id: '',
       descricao: '',
@@ -639,7 +678,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
       toast.error('Informe quantidade e preço maiores que zero.');
       return;
     }
+    if (nova.data > getTodayStr()) {
+      toast.error('A data da fixação não pode ser futura: ela registra um preço já combinado.');
+      return;
+    }
     const { error } = await supabase.from('contratos_fixacoes').insert({
+      id: idDoEnvio('fixar'),
       tenant_id: activeTenantId,
       contrato_id: contrato.id,
       data_fixacao: nova.data,
@@ -648,10 +692,15 @@ export const ContractExecutionModal: React.FC<Props> = ({
       observacao: nova.obs.trim() || null,
     });
     if (error) {
-      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
-      return;
+      if (!jaGravado(error)) {
+        toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
+        return;
+      }
+      toast('Esta fixação já tinha sido gravada. Confira a lista.');
+    } else {
+      toast.success('Fixação registrada.');
     }
-    toast.success('Fixação registrada.');
+    concluirEnvio('fixar');
     setNova({ data: getTodayStr(), quantidade: '', preco: '', obs: '' });
     void carregar();
     onAlterado?.();
@@ -784,7 +833,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
             )}
             {podeEscrever && (
               <div>
-                <button type="button" className="glass-btn secondary" onClick={reabrirContrato}>
+                <button
+                  type="button"
+                  className="glass-btn secondary"
+                  disabled={ocupado('situacao')}
+                  onClick={() => enviar('situacao', reabrirContrato)}
+                >
                   Reabrir contrato
                 </button>
               </div>
@@ -822,7 +876,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
                   value={motivoEncerra}
                   onChange={(e) => setMotivoEncerra(e.target.value)}
                 />
-                <button type="button" className="primary-btn" onClick={encerrarContrato}>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  disabled={ocupado('situacao')}
+                  onClick={() => enviar('situacao', encerrarContrato)}
+                >
                   Confirmar encerramento
                 </button>
                 <button
@@ -902,7 +961,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 {formatDateBR(contrato.entrega_fim || contrato.data_fim)} com saldo de{' '}
                 {num(saldo, 0)} {unidade}.
                 {situacao.multaEstimada !== null &&
-                  ` Faltam ${num(situacao.faltaForaDaFaixa, 0)} ${unidade} além da tolerância; multa estimada sobre esse excedente: R$ ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
+                  ` Faltam ${num(situacao.faltaForaDaFaixa, 0)} ${unidade} além da tolerância; multa estimada sobre esse excedente: ${simbolo} ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
               </p>
             )}
           </>
@@ -977,7 +1036,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
             <span>
               A fixar: {num(aFixar, 0)} {unidade}
             </span>
-            <span>Preço médio fixado: {fixado > 0 ? `R$ ${num(precoMedio)}` : '—'}</span>
+            <span>Preço médio fixado: {fixado > 0 ? `${simbolo} ${num(precoMedio)}` : '—'}</span>
           </div>
         )}
         {fixacoes.map((f) => (
@@ -992,7 +1051,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
             }}
           >
             <span>
-              {formatDateBR(f.data_fixacao)} • {num(f.quantidade, 0)} {unidade} a R${' '}
+              {formatDateBR(f.data_fixacao)} • {num(f.quantidade, 0)} {unidade} a {simbolo}{' '}
               {num(f.preco_unitario)}
               {f.observacao ? ` • ${f.observacao}` : ''}
             </span>
@@ -1041,7 +1100,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
             <CampoMoeda
               className="tauze-input"
               min="0"
-              placeholder="Preço (R$)"
+              placeholder={`Preço (${simbolo})`}
               value={nova.preco}
               onChange={(e) => setNova({ ...nova, preco: e.target.value })}
             />
@@ -1052,8 +1111,13 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={nova.obs}
               onChange={(e) => setNova({ ...nova, obs: e.target.value })}
             />
-            <button type="button" className="glass-btn secondary" onClick={adicionarFixacao}>
-              <Plus size={14} /> Fixar
+            <button
+              type="button"
+              className="glass-btn secondary"
+              disabled={ocupado('fixar')}
+              onClick={() => enviar('fixar', adicionarFixacao)}
+            >
+              <Plus size={14} /> {ocupado('fixar') ? 'Gravando...' : 'Fixar'}
             </button>
           </div>
         )}
@@ -1070,9 +1134,15 @@ export const ContractExecutionModal: React.FC<Props> = ({
           <div
             style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700, fontSize: 13 }}
           >
-            <span>Contrato: R$ {num(valorContrato)}</span>
-            <span>Programado: R$ {num(programado)}</span>
-            <span>Sem data: R$ {num(Math.max(0, valorContrato - programado))}</span>
+            <span>
+              Contrato: {simbolo} {num(valorContrato)}
+            </span>
+            <span>
+              Programado: {simbolo} {num(programado)}
+            </span>
+            <span>
+              Sem data: {simbolo} {num(Math.max(0, valorContrato - programado))}
+            </span>
           </div>
         )}
         {cron.map((p) => (
@@ -1087,7 +1157,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
             }}
           >
             <span style={{ textDecoration: p.status === 'FATURADA' ? 'line-through' : 'none' }}>
-              {formatDateBR(p.data_prevista)} • R$ {num(p.valor)}
+              {formatDateBR(p.data_prevista)} • {simbolo} {num(p.valor)}
               {p.observacao ? ` • ${p.observacao}` : ''} •{' '}
               {p.status === 'FATURADA' ? 'faturada' : 'prevista'}
             </span>
@@ -1096,7 +1166,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 <button
                   type="button"
                   className="glass-btn secondary"
-                  onClick={() => alternarParcela(p)}
+                  disabled={ocupado(`parcela-${p.id}`)}
+                  onClick={() => enviar(`parcela-${p.id}`, () => alternarParcela(p))}
                 >
                   {p.status === 'FATURADA' ? 'Reabrir' : 'Marcar faturada'}
                 </button>
@@ -1139,7 +1210,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
               <CampoMoeda
                 className="tauze-input"
                 min="0"
-                placeholder="Valor (R$)"
+                placeholder={`Valor (${simbolo})`}
                 value={novaParc.valor}
                 onChange={(e) => setNovaParc({ ...novaParc, valor: e.target.value })}
               />
@@ -1150,8 +1221,13 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 value={novaParc.obs}
                 onChange={(e) => setNovaParc({ ...novaParc, obs: e.target.value })}
               />
-              <button type="button" className="glass-btn secondary" onClick={adicionarParcela}>
-                <Plus size={14} /> Programar
+              <button
+                type="button"
+                className="glass-btn secondary"
+                disabled={ocupado('parcela')}
+                onClick={() => enviar('parcela', adicionarParcela)}
+              >
+                <Plus size={14} /> {ocupado('parcela') ? 'Gravando...' : 'Programar'}
               </button>
             </div>
             {valorContrato > 0 && (
@@ -1174,7 +1250,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
                   value={nParcelas}
                   onChange={(e) => setNParcelas(e.target.value)}
                 />
-                <button type="button" className="glass-btn secondary" onClick={gerarParcelas}>
+                <button
+                  type="button"
+                  className="glass-btn secondary"
+                  disabled={ocupado('parcela')}
+                  onClick={() => enviar('parcela', gerarParcelas)}
+                >
                   Dividir o saldo sem data, mensal, a partir da data acima
                 </button>
               </div>
@@ -1195,20 +1276,24 @@ export const ContractExecutionModal: React.FC<Props> = ({
           <div
             style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700, fontSize: 13 }}
           >
-            <span>Contrato: R$ {num(valorContrato)}</span>
+            <span>
+              Contrato: {simbolo} {num(valorContrato)}
+            </span>
             <span>Contrapartida combinada: R$ {num(valorBarterAtivo)}</span>
             <span>Recebida: R$ {num(valorBarterRecebido)}</span>
             <span
               style={{
                 color:
-                  Math.abs(valorContrato - valorBarterAtivo) < 0.01
+                  emReais && Math.abs(valorContrato - valorBarterAtivo) < 0.01
                     ? 'hsl(var(--success))'
                     : 'hsl(var(--text-muted))',
               }}
             >
-              {valorBarterAtivo > valorContrato
-                ? `Excede o contrato em R$ ${num(valorBarterAtivo - valorContrato)}`
-                : `A pagar em dinheiro: R$ ${num(valorContrato - valorBarterAtivo)}`}
+              {!emReais
+                ? 'Contrato em dólar: a diferença em dinheiro depende do câmbio'
+                : valorBarterAtivo > valorContrato
+                  ? `Excede o contrato em R$ ${num(valorBarterAtivo - valorContrato)}`
+                  : `A pagar em dinheiro: R$ ${num(valorContrato - valorBarterAtivo)}`}
             </span>
           </div>
         )}
@@ -1239,7 +1324,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 <button
                   type="button"
                   className="glass-btn secondary"
-                  onClick={() => receberBarter(b)}
+                  disabled={ocupado(`receber-${b.id}`)}
+                  onClick={() => enviar(`receber-${b.id}`, () => receberBarter(b))}
                 >
                   Receber
                 </button>
@@ -1345,7 +1431,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={novoBarter.data}
               onChange={(e) => setNovoBarter({ ...novoBarter, data: e.target.value })}
             />
-            <button type="button" className="glass-btn secondary" onClick={adicionarBarter}>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              disabled={ocupado('barter')}
+              onClick={() => enviar('barter', adicionarBarter)}
+            >
               <Plus size={14} /> Combinar
             </button>
           </div>
@@ -1367,11 +1458,16 @@ export const ContractExecutionModal: React.FC<Props> = ({
           <span>Protegido: {num(hedgeAberto, 0)} @</span>
           {arrobasContrato !== null && arrobasContrato > 0 ? (
             <span>
-              Cobertura: {num(Math.min(100, (hedgeAberto / arrobasContrato) * 100), 0)}% de{' '}
+              Cobertura: {num((hedgeAberto / arrobasContrato) * 100, 0)}% de{' '}
               {num(arrobasContrato, 0)} @ do contrato
             </span>
           ) : (
             <span>Cobertura: volume do contrato não convertível em @</span>
+          )}
+          {arrobasContrato !== null && arrobasContrato > 0 && hedgeAberto > arrobasContrato && (
+            <span style={{ color: 'hsl(var(--danger))' }}>
+              Protegido {num(hedgeAberto - arrobasContrato, 0)} @ além do volume do contrato
+            </span>
           )}
           {cobertura && (
             <span>
@@ -1409,7 +1505,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 onChange={(e) => setHedgeCfg({ ...hedgeCfg, base: e.target.value })}
               />
             </label>
-            <button type="button" className="glass-btn secondary" onClick={salvarConfigHedge}>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              disabled={ocupado('config')}
+              onClick={() => enviar('config', salvarConfigHedge)}
+            >
               Salvar configuração
             </button>
           </div>
@@ -1483,7 +1584,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
                     <button
                       type="button"
                       className="glass-btn secondary"
-                      onClick={() => registrarAjuste(h)}
+                      disabled={ocupado(`ajuste-${h.id}`)}
+                      onClick={() => enviar(`ajuste-${h.id}`, () => registrarAjuste(h))}
                     >
                       Ajustar
                     </button>
@@ -1498,7 +1600,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
                     <button
                       type="button"
                       className="glass-btn secondary"
-                      onClick={() => encerrarHedge(h)}
+                      disabled={ocupado(`hedge-${h.id}`)}
+                      onClick={() => enviar(`hedge-${h.id}`, () => encerrarHedge(h))}
                     >
                       Encerrar
                     </button>
@@ -1590,7 +1693,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
               value={novoHedge.corretora}
               onChange={(e) => setNovoHedge({ ...novoHedge, corretora: e.target.value })}
             />
-            <button type="button" className="glass-btn secondary" onClick={adicionarHedge}>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              disabled={ocupado('hedge')}
+              onClick={() => enviar('hedge', adicionarHedge)}
+            >
               <Plus size={14} /> Registrar
             </button>
           </div>

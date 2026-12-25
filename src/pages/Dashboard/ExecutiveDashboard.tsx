@@ -11,7 +11,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useExecutiveData } from './hooks/useExecutiveData';
-import { KPI_CATALOGO, KPI_PADRAO, montarKpi } from './kpiCatalog';
+import { KPI_CATALOGO, KPI_PADRAO, montarKpi, quatroIndicadores } from './kpiCatalog';
 import { salvarMeusIndicadores } from './meusIndicadores';
 import {
   ActivityFeed,
@@ -24,7 +24,6 @@ import { SeletorDeIndicadores } from './components/SeletorDeIndicadores';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { PrimeirosPassos } from '../../components/Onboarding/PrimeirosPassos';
 import { planoTemModulo } from '../../utils/planModules';
-import { LimiteAnimaisBanner } from '../Bovinocultura/components/LimiteAnimaisBanner';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import './ExecutiveDashboard.css';
 
@@ -91,13 +90,7 @@ export const ExecutiveDashboard: React.FC = () => {
     });
   }, [tenant, podeFinanceiro, can]);
 
-  const daLista = (ids: string[]) =>
-    ids
-      .map((id) => visiveis.find((k) => k.id === id))
-      .filter((k): k is (typeof visiveis)[number] => !!k);
-  // escolha antiga em que nada mais está liberado (mudou o perfil ou o plano) volta ao padrão
-  const escolhidos = daLista(idsEscolhidos);
-  const emUso = escolhidos.length > 0 ? escolhidos : daLista(KPI_PADRAO);
+  const emUso = quatroIndicadores(idsEscolhidos, visiveis);
   const kpis = emUso.map((def) => ({
     def,
     view: montarKpi(
@@ -159,7 +152,6 @@ export const ExecutiveDashboard: React.FC = () => {
   return (
     <div className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}>
       {/* REP-09: faixa de aviso quando o rebanho passou do limite do plano (nascimentos seguem gravados). */}
-      <LimiteAnimaisBanner />
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
@@ -356,8 +348,8 @@ export const ExecutiveDashboard: React.FC = () => {
         subtitle="Vale só para você, em qualquer aparelho."
         icon={SlidersHorizontal}
         submitLabel="Salvar meu painel"
-        submitDisabled={!rascunho?.length}
-        submitDisabledHint="Escolha ao menos um indicador"
+        submitDisabled={rascunho?.length !== emUso.length}
+        submitDisabledHint={`Escolha ${emUso.length} indicadores`}
         loading={salvando}
         dirty={rascunho !== null && rascunho.join() !== emUso.map((k) => k.id).join()}
       >

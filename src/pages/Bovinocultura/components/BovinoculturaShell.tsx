@@ -4,7 +4,6 @@ import { Outlet } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useTenantFarm } from '../../../contexts/TenantContext';
-import { LimiteAnimaisBanner } from './LimiteAnimaisBanner';
 import { liberarQuarentenaVencida } from '../PurchaseManagement/utils/quarentena';
 
 /**
@@ -37,10 +36,5 @@ export const BovinoculturaShell: React.FC = () => {
     };
   }, [activeTenantId, queryClient]);
 
-  return (
-    <>
-      <LimiteAnimaisBanner />
-      <Outlet />
-    </>
-  );
+  return <Outlet />;
 };

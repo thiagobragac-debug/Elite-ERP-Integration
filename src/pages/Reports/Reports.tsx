@@ -193,9 +193,7 @@ export const Reports: React.FC = () => {
     <div className="admin-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Tauze Bovinocultura' }, { label: 'Relatórios Operacionais' }]}
-          />
+          <Breadcrumb paths={[{ label: 'Tauze ERP' }, { label: 'Relatórios Operacionais' }]} />
           <h1 className="page-title">Relatórios Operacionais</h1>
           <p className="page-subtitle">
             {isGlobalMode
@@ -408,6 +406,13 @@ export const Reports: React.FC = () => {
                       <button
                         className={`favorite-star ${favorites.includes(report.id) ? 'active' : ''}`}
                         onClick={(e) => toggleFavorite(e, report.id)}
+                        aria-pressed={favorites.includes(report.id)}
+                        aria-label={`Favoritar ${report.title}`}
+                        title={
+                          favorites.includes(report.id)
+                            ? 'Tirar dos favoritos'
+                            : 'Marcar como favorito'
+                        }
                       >
                         <Star
                           size={14}
@@ -490,64 +495,6 @@ export const Reports: React.FC = () => {
       />
 
       <style>{`
-        .icon-btn-secondary {
-          width: 38px;
-          height: 38px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .icon-btn-secondary:hover {
-          background: hsl(var(--bg-main));
-          color: hsl(var(--brand));
-          border-color: hsl(var(--brand) / 0.3);
-        }
-
-        .icon-btn-secondary.active {
-          background: hsl(var(--brand) / 0.1);
-          color: hsl(var(--brand));
-          border-color: hsl(var(--brand) / 0.5);
-          box-shadow: 0 0 10px hsl(var(--brand) / 0.1);
-        }
-
-
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 8px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
         .report-hub-layout {
           display: grid;
           grid-template-columns: 280px 1fr;
@@ -623,7 +570,8 @@ export const Reports: React.FC = () => {
         .document-rows.grid {
           display: grid;
           grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-          gap: 20px;
+          grid-auto-rows: minmax(var(--cartao-altura), auto);
+          gap: var(--cartao-vao);
         }
 
         .document-rows.grid .report-document-row {

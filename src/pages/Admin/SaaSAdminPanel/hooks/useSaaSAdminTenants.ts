@@ -165,7 +165,7 @@ export const useSaaSAdminTenants = (
             },
             {
               tenant_id: newTenant.id,
-              nome: 'Gerente de Bovinocultura',
+              nome: 'Gerente de Rebanho',
               descricao: 'Gestão completa do rebanho, nutrição, sanidade e pesagens.',
               permissoes: [
                 'bovinocultura',

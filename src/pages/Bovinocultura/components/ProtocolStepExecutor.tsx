@@ -962,7 +962,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
               }}
             >
               <span style={{ color: 'hsl(142 71% 45%)' }}>
-                ✓ {quantos(aplicados.length, 'aplicado', 'aplicados')}
+                {quantos(aplicados.length, 'aplicado', 'aplicados')}
               </span>
               <span style={{ color: 'hsl(38 92% 45%)' }}>
                 ↷ {quantos(pulados.length, 'pulado', 'pulados')}

@@ -123,7 +123,7 @@ export const ConcepcaoPorPainel: React.FC<{ fazendaId?: string | null }> = ({ fa
           ) : !data || data.length === 0 ? (
             <div style={{ fontSize: 12 }}>Sem coberturas para mostrar.</div>
           ) : (
-            <table style={{ width: '100%', fontSize: 12 }}>
+            <table className="tabela-quadro">
               <thead>
                 <tr style={{ textAlign: 'left' }}>
                   <th>{DIMENSOES.find((d) => d.id === dim)?.rotulo}</th>

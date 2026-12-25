@@ -2,11 +2,12 @@ import { lerTudo } from '../../utils/supabasePaging';
 import { decimal } from '../../utils/format';
 import { concordar } from '../../lib/concordar';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 import ReactDOM from 'react-dom';
 import toast from 'react-hot-toast';
+import { descontoQueFalta } from '../../pages/Purchasing/utils/descontoDoPedido';
 import {
   Hash,
   Calendar,
@@ -100,7 +101,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       entry_date: initialData?.entry_date || todayLocalISO(),
       total_value: initialData?.total_value || '',
       modelo_fiscal: initialData?.modelo_fiscal || '55',
-      nature_of_operation: initialData?.nature_of_operation || 'Compra para Industrialização',
+      nature_of_operation: initialData?.nature_of_operation || 'Compra para Uso e Consumo',
       xml_key: initialData?.xml_key || '',
       description: initialData?.description || '',
       // Frete e outras despesas da nota: rateados no custo dos itens (proporcional ao valor).
@@ -538,11 +539,17 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
   };
 
+  const cadastrandoFornecedor = useRef(false);
   const handleConfirmRegisterSupplier = async () => {
     if (!supplierConfirmData) {
       return;
     }
     const { nfeEmit, formattedCnpj, fetchedData } = supplierConfirmData;
+    // dois toques antes de a janela sumir chamavam isto duas vezes
+    if (cadastrandoFornecedor.current) {
+      return;
+    }
+    cadastrandoFornecedor.current = true;
     setSupplierConfirmData(null);
 
     try {
@@ -582,6 +589,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       }
     } catch (err) {
       console.error('Error registering supplier:', err);
+    } finally {
+      // eslint-disable-next-line require-atomic-updates -- trava anti-duplo-envio: reset deliberado ao fim do await
+      cadastrandoFornecedor.current = false;
     }
   };
 
@@ -654,7 +664,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     supabase
       .from('pedidos_compra')
       .select(
-        'id, numero_pedido, fornecedor_id, valor_total, itens, frete_valor, centro_custo, parceiros(nome)'
+        'id, numero_pedido, fornecedor_id, valor_total, itens, frete_valor, desconto, centro_custo, parceiros(nome)'
       )
       .eq('tenant_id', activeTenantId)
       .in('status', ['ordered', 'partial'])
@@ -738,14 +748,16 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         return { ...it, quantidade: falta, total: falta * Number(it.preco_unitario || 0) };
       })
       .filter((it: any) => it.quantidade > 0);
-    // Pedido só de insumos de estoque: sugere Uso e Consumo (o pedido não persiste a natureza).
-    if (itensPedido.length > 0 && itensPedido.every((it: any) => it.is_storable)) {
-      setFormData((prev) =>
-        prev.nature_of_operation === 'Compra para Industrialização'
-          ? { ...prev, nature_of_operation: 'Compra para Uso e Consumo' }
-          : prev
-      );
-    }
+    // O desconto combinado no pedido vem para a nota; em recebimento parcial, só o que as outras não usaram.
+    const { data: notasDoPedido } = await supabase
+      .from('notas_entrada')
+      .select('desconto')
+      .eq('tenant_id', activeTenantId)
+      .eq('pedido_id', pedido.id);
+    const desconto = descontoQueFalta(pedido.desconto, notasDoPedido || []);
+    setFormData((prev) =>
+      prev.is_xml_imported ? prev : { ...prev, discount: desconto > 0 ? String(desconto) : '' }
+    );
     if (itensPedido.length > 0) {
       // Itens do pedido viram itens da nota: o recebimento é conferir e informar depósito/lote.
       setItems(
@@ -761,7 +773,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           preco_unitario: Number(it.preco_unitario) || 0,
           despesa_adicional: Number(it.despesa_adicional) || 0,
           desconto: Number(it.desconto) || 0,
-          deposito_id: '',
+          deposito_id: it.deposito_id || '',
           total: Number(it.total) || 0,
           match_status: 'manual',
           tipo: it.tipo || undefined,
@@ -1119,6 +1131,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const financialConfirmOverlay = showFinancialConfirm
     ? ReactDOM.createPortal(
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar financeiro da nota"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1230,6 +1245,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const supplierConfirmOverlay = supplierConfirmData
     ? ReactDOM.createPortal(
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Fornecedor não cadastrado"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1477,7 +1495,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   🐂 Esta nota parece conter animais
                 </p>
                 <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                  Animal precisa de brinco e ficha individual. Registre a compra em Bovinocultura ›
+                  Animal precisa de brinco e ficha individual. Registre a compra em Rebanho ›
                   Compras: lá nascem o lote, os animais e o contas a pagar. Aqui a nota só deve
                   conter insumos e serviços.
                 </p>
@@ -1485,7 +1503,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
               <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
                 <button
                   type="button"
-                  onClick={() => window.open('/bovinocultura/compras', '_blank')}
+                  onClick={() => window.open('/rebanho/compras', '_blank')}
                   style={{
                     padding: '8px 14px',
                     borderRadius: '8px',

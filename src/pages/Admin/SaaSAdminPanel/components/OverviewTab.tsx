@@ -22,7 +22,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   remediationStates,
   handleTestGateways,
 }) => {
-  // ✅ Melhoria 14: estado de confirmação para ações críticas de infra
+  // Melhoria 14: estado de confirmação para ações críticas de infra
   const [pendingAction, setPendingAction] = React.useState<null | 'gateways'>(null);
 
   const executeWithConfirm = (action: 'gateways', handler: () => void) => {
@@ -47,14 +47,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       className="saas-view"
     >
       {/* KPI Grid */}
-      <div className="next-gen-kpi-grid" style={{ marginBottom: '32px' }}>
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Receita Mensal (MRR)"
           value={`R$ ${kpis.mrr.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
           icon={DollarSign}
           color="#10b981"
-          trend="up"
-          change="Histórico Real"
+          trend="neutral"
+          change="Receita recorrente do mês"
           periodLabel="Mês Atual"
         />
         <TauzeStatCard
@@ -63,7 +63,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           icon={Activity}
           color="#ef4444"
           trend="down"
-          change="Faturas Vencidas"
+          change="Faturas vencidas"
           periodLabel="Ativo"
         />
         <TauzeStatCard
@@ -71,9 +71,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           value={((kpis as any).newTenantsThisMonth || 0).toString()}
           icon={Users}
           color="#6366f1"
-          trend="up"
-          change="Conversão"
+          trend="neutral"
+          change="Entraram neste mês"
           periodLabel="Mês Atual"
+        />
+        <TauzeStatCard
+          label="Clientes na Base"
+          value={kpis.totalTenants.toString()}
+          icon={ShieldCheck}
+          color="#3b82f6"
+          trend="neutral"
+          change={`${kpis.health.toLocaleString('pt-BR')}% ativos`}
+          periodLabel="Total"
         />
       </div>
 
@@ -182,7 +191,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 : remediationStates.gateways === 'success'
                   ? 'VERIFICADO'
                   : pendingAction === 'gateways'
-                    ? '⚠️ CONFIRMAR? CLIQUE NOVAMENTE'
+                    ? 'CONFIRMAR? CLIQUE NOVAMENTE'
                     : 'TESTAR INTEGRIDADE GATEWAYS'}
             </button>
           </div>

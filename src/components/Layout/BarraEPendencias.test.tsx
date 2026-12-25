@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   pode: (_m: string, _a?: string) => true as boolean,
 }));
 vi.mock('../../lib/conexao', () => ({
+  useServidorLento: () => false,
   useSemSinal: () => m.semSinal,
   conferirSinal: vi.fn(async () => {}),
   fetchQueObservaOSinal: fetch,
@@ -30,7 +31,6 @@ vi.mock('../../contexts/ConfirmContext', () => ({
 }));
 vi.mock('../../contexts/TenantContext', () => ({ useTenantCore: () => ({ tenant: null }) }));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: m.pode }) }));
-vi.mock('../Sidebar/PrepararParaCampo', () => ({ PrepararParaCampo: () => null }));
 
 const job = (p: object = {}) => ({
   id: 'j1',
@@ -110,7 +110,7 @@ describe('central única de pendências (UX-07)', () => {
 
   it('no Modo Campo a faixa não repete o aviso que a tela já dá', () => {
     m.semSinal = true;
-    abrir('/bovinocultura/campo');
+    abrir('/rebanho/campo');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

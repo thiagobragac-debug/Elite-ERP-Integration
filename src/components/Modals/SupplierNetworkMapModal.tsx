@@ -1,6 +1,6 @@
 import React from 'react';
 import { SidePanel } from '../Layout/SidePanel';
-import { X, MapPin, Globe, Navigation, TrendingUp, Search } from 'lucide-react';
+import { X, MapPin, Globe, Navigation, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { MapContainer, TileLayer, Marker, Popup, useMap, Polyline } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -418,39 +418,6 @@ export const SupplierNetworkMapModal: React.FC<SupplierNetworkMapModalProps> = (
               );
             })}
           </MapContainer>
-
-          <div className="map-controls">
-            <button
-              className="ctrl-btn"
-              style={{
-                background: 'hsl(var(--bg-card))',
-                border: '1px solid #e2e8f0',
-                color: '#64748b',
-              }}
-            >
-              <TrendingUp size={16} />
-            </button>
-            <button
-              className="ctrl-btn"
-              style={{
-                background: 'hsl(var(--bg-card))',
-                border: '1px solid #e2e8f0',
-                color: '#64748b',
-              }}
-            >
-              <MapPin size={16} />
-            </button>
-            <button
-              className="ctrl-btn"
-              style={{
-                background: 'hsl(var(--bg-card))',
-                border: '1px solid #e2e8f0',
-                color: '#64748b',
-              }}
-            >
-              <Search size={16} />
-            </button>
-          </div>
 
           <div
             className="map-overlay-card"

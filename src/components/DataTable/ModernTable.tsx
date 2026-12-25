@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Search, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { Search, Download } from 'lucide-react';
+import { Paginacao } from './Paginacao';
 import './ModernTable.css';
 
 interface Column<T> {
@@ -31,6 +32,8 @@ interface ModernTableProps<T> {
   onPageChange?: (page: number) => void;
   itemsPerPage?: number;
   onlyPagination?: boolean;
+  /** Escolha de itens por página, no rodapé. */
+  opcoesPorPagina?: React.ComponentProps<typeof Paginacao>['opcoes'];
   emptyState?: React.ReactNode;
   /** No celular, cada linha vira um cartão com "rótulo: valor" em vez de rolar a tabela de lado. */
   mobileCards?: boolean;
@@ -60,8 +63,9 @@ function ModernTableComponent<T extends { id: string | number }>({
   onPageChange,
   itemsPerPage = 10,
   onlyPagination = false,
+  opcoesPorPagina,
   emptyState,
-  mobileCards = false,
+  mobileCards = true,
   sort,
   onSort,
 }: ModernTableProps<T>) {
@@ -101,7 +105,6 @@ function ModernTableComponent<T extends { id: string | number }>({
   }, [safeData, searchTerm, onPageChange]);
 
   const effectiveTotal = totalCount ?? filteredData.length;
-  const totalPages = Math.max(1, Math.ceil(effectiveTotal / itemsPerPage));
 
   const paginatedData = onPageChange
     ? filteredData
@@ -139,61 +142,20 @@ function ModernTableComponent<T extends { id: string | number }>({
     return rawValue;
   };
 
+  const paginacao = (
+    <Paginacao
+      pagina={currentPage}
+      total={effectiveTotal}
+      porPagina={itemsPerPage}
+      aoMudar={setCurrentPage}
+      carregando={loading}
+      solta={onlyPagination}
+      opcoes={opcoesPorPagina}
+    />
+  );
+
   if (onlyPagination) {
-    return (
-      <div
-        className="modern-table-container animate-slide-up"
-        style={{ background: 'transparent', boxShadow: 'none', padding: 0, border: 'none' }}
-      >
-        <div className="table-pagination" style={{ border: 'none', padding: 0 }}>
-          <span className="pagination-info">
-            Mostrando <b>{effectiveTotal > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}</b>-
-            <b>{Math.min(effectiveTotal, currentPage * itemsPerPage)}</b> de <b>{effectiveTotal}</b>
-          </span>
-          <div className="pagination-controls">
-            <button
-              className="pagination-btn"
-              disabled={currentPage === 1 || loading}
-              onClick={() => setCurrentPage(currentPage - 1)}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <div className="pages">
-              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                const p = i + 1;
-                return (
-                  <button
-                    key={p}
-                    className={`page-btn ${currentPage === p ? 'active' : ''}`}
-                    onClick={() => setCurrentPage(p)}
-                    disabled={loading}
-                  >
-                    {p}
-                  </button>
-                );
-              })}
-              {totalPages > 5 && <span className="dots">...</span>}
-              {totalPages > 5 && (
-                <button
-                  className={`page-btn ${currentPage === totalPages ? 'active' : ''}`}
-                  onClick={() => setCurrentPage(totalPages)}
-                  disabled={loading}
-                >
-                  {totalPages}
-                </button>
-              )}
-            </div>
-            <button
-              className="pagination-btn"
-              disabled={currentPage === totalPages || totalPages === 0 || loading}
-              onClick={() => setCurrentPage(currentPage + 1)}
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return paginacao;
   }
 
   return (
@@ -356,54 +318,7 @@ function ModernTableComponent<T extends { id: string | number }>({
           ))}
       </div>
 
-      <div className="table-pagination">
-        <span className="pagination-info">
-          Mostrando <b>{effectiveTotal > 0 ? (currentPage - 1) * itemsPerPage + 1 : 0}</b>-
-          <b>{Math.min(effectiveTotal, currentPage * itemsPerPage)}</b> de <b>{effectiveTotal}</b>
-        </span>
-        <div className="pagination-controls">
-          <button
-            className="pagination-btn"
-            disabled={currentPage === 1 || loading}
-            onClick={() => setCurrentPage(currentPage - 1)}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <div className="pages">
-            {/* Generate a limited page range if many pages exist */}
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              const p = i + 1;
-              return (
-                <button
-                  key={p}
-                  className={`page-btn ${currentPage === p ? 'active' : ''}`}
-                  onClick={() => setCurrentPage(p)}
-                  disabled={loading}
-                >
-                  {p}
-                </button>
-              );
-            })}
-            {totalPages > 5 && <span className="dots">...</span>}
-            {totalPages > 5 && (
-              <button
-                className={`page-btn ${currentPage === totalPages ? 'active' : ''}`}
-                onClick={() => setCurrentPage(totalPages)}
-                disabled={loading}
-              >
-                {totalPages}
-              </button>
-            )}
-          </div>
-          <button
-            className="pagination-btn"
-            disabled={currentPage === totalPages || totalPages === 0 || loading}
-            onClick={() => setCurrentPage(currentPage + 1)}
-          >
-            <ChevronRight size={18} />
-          </button>
-        </div>
-      </div>
+      {paginacao}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { RebanhoIndicadores } from './RebanhoIndicadores';
@@ -50,7 +51,9 @@ const renderizar = () =>
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <RebanhoIndicadores />
+      <MemoryRouter>
+        <RebanhoIndicadores />
+      </MemoryRouter>
     </QueryClientProvider>
   );
 
@@ -59,11 +62,12 @@ describe('RebanhoIndicadores', () => {
     rpc.mockReset();
   });
 
-  it('mostra os seis indicadores e o estoque por era e sexo', async () => {
+  it('mostra 4 cartões, os números de apoio e o estoque por era e sexo', async () => {
     rpc.mockResolvedValue({ data: indicadores, error: null });
     renderizar();
 
     expect(await screen.findByText('Mortalidade')).toBeInTheDocument();
+    expect(document.querySelectorAll('.next-gen-kpi-grid > .tauze-kpi-card')).toHaveLength(4);
     expect(screen.getByText('25,00%')).toBeInTheDocument();
     expect(screen.getByText('50,00%')).toBeInTheDocument();
     expect(screen.getByText('Desfrute')).toBeInTheDocument();
@@ -79,7 +83,7 @@ describe('RebanhoIndicadores', () => {
       expect.objectContaining({ p_fazenda_id: 'farm-1' })
     );
     expect(screen.getByRole('button', { name: /Declaração de rebanho/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /CSV/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled();
   });
 
   it('mantém a exportação desabilitada enquanto não há dados', async () => {
@@ -87,9 +91,9 @@ describe('RebanhoIndicadores', () => {
     renderizar();
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /CSV/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Excel/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /PDF/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Exportar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Exportar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Exportar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Declaração de rebanho/ })).toBeDisabled();
   });
 });

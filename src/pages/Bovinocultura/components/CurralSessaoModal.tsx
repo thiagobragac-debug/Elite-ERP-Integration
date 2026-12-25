@@ -1,4 +1,5 @@
 import { quantia } from '../../../utils/format';
+import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, ScanLine, Trash2, Undo2 } from 'lucide-react';
@@ -291,6 +292,23 @@ export const CurralSessaoModal: React.FC<Props> = ({
               padding: 8,
             }}
           >
+            <select
+              className="tauze-input"
+              value={m.tipo}
+              onChange={(e) =>
+                setManejos(
+                  manejos.map((x) => (x.chave === m.chave ? { ...x, tipo: e.target.value } : x))
+                )
+              }
+              style={{ minHeight: 48 }}
+              aria-label="Tipo de manejo"
+            >
+              {TIPOS_MANEJO_FORM.filter((t) => t.value !== 'cirurgia').map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
             <input
               className="tauze-input"
               placeholder="Manejo (ex.: Vacina aftosa)"

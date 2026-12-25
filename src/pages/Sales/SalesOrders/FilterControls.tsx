@@ -36,7 +36,7 @@ export const FilterControls: React.FC<FilterControlsProps> = ({
           className={`tauze-tab-item ${activeTab === 'OPEN' ? 'active' : ''}`}
           onClick={() => onTabChange('OPEN')}
         >
-          Em Andamento
+          Pendentes e Cancelados
         </button>
         <button
           className={`tauze-tab-item ${activeTab === 'CLOSED' ? 'active' : ''}`}

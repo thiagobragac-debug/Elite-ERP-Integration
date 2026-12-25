@@ -315,7 +315,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const cotacaoArroba = cotacaoCepea ?? 250;
 
     const pesoFinal = pesoEntrada + gmd * dof;
-    // Rendimento configurável (Configurações > Bovinocultura); antes fixo em 52%.
+    // Rendimento configurável (Configurações > Rebanho); antes fixo em 52%.
     const rendimentoCarcaca = rendimentoCarcacaPct / 100;
 
     const arrobas = (pesoFinal * rendimentoCarcaca) / 15;
@@ -325,7 +325,10 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       pesoFinal,
       rendimentoCarcaca * 100
     );
-    const arrobasGanhosLote = ganhoArrobasPorAnimal * capacidade;
+    // Lote x capacidade: o lote é a fonte da verdade do número de animais.
+    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
+    const noLote = Number(loteSel?.animais?.[0]?.count ?? 0);
+    const arrobasGanhosLote = ganhoArrobasPorAnimal * (noLote || capacidade);
     const receitaBruta = arrobasGanhosLote * cotacaoArroba;
 
     let dataSaidaStr = '--/--/----';
@@ -354,10 +357,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       alertas.push(`DOF alvo de ${dof} dias é longo para confinamento; confira o custo do ciclo.`);
     }
 
-    // Lote x capacidade: o lote é a fonte da verdade do número de animais.
-    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
     if (loteSel) {
-      const noLote = Number(loteSel.animais?.[0]?.count ?? 0);
       if (noLote === 0) {
         alertas.push(
           'O lote selecionado não tem animais cadastrados: as contas usarão a capacidade informada. Cadastre/aloque os animais no lote.'

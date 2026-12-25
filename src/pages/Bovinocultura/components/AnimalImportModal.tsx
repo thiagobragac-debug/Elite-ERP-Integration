@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { supabase } from '../../../lib/supabase';
+import { foiTempoEsgotado } from '../../../lib/tempoEsgotado';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { getTodayStr } from '../../../utils/date';
 import { chunk } from '../../../utils/supabasePaging';
@@ -20,6 +21,7 @@ import { CampoValorImplantacao } from '../../../components/Forms/CampoValorImpla
 import { preencherValorImplantacao, type UnidadeValor } from '../../../utils/valorImplantacao';
 import {
   IMPORT_BLOCK_SIZE,
+  IMPORT_MIN_BLOCK_SIZE,
   IMPORT_COLUMNS,
   IMPORT_MAX_ROWS,
   lerPlanilha,
@@ -260,18 +262,27 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       }
       let pendentes = blocos[b];
       const tamanhoInicial = pendentes.length;
+      let tamanho = pendentes.length;
       for (
         let tentativa = 0;
         tentativa < MAX_TENTATIVAS_POR_BLOCO && pendentes.length > 0;
         tentativa++
       ) {
+        const envio = pendentes.slice(0, tamanho);
+        const aguardando = pendentes.slice(tamanho);
         const { data, error } = await supabase.rpc('rpc_importar_animais', {
           p_tenant_id: activeTenantId,
           p_fazenda_id: fazendaId,
-          p_linhas: pendentes,
+          p_linhas: envio,
         });
 
         if (error) {
+          // o servidor cancelou por demora e nada deste envio ficou gravado: tenta com metade
+          if (foiTempoEsgotado(error) && envio.length > IMPORT_MIN_BLOCK_SIZE) {
+            tamanho = Math.max(IMPORT_MIN_BLOCK_SIZE, Math.floor(envio.length / 2));
+            tentativa--;
+            continue;
+          }
           // "Linha N (brinco X): ..." = falha de uma linha específica: tira e tenta o resto.
           const m = /^Linha (\d+)/.exec(error.message || '');
           const alvo = m ? pendentes.find((p) => p.linha === Number(m[1])) : undefined;
@@ -280,7 +291,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
             pendentes = pendentes.filter((p) => p !== alvo);
             continue;
           }
-          res.interrompidoPor = error.message || 'Erro ao gravar o bloco.';
+          res.interrompidoPor = foiTempoEsgotado(error)
+            ? 'O servidor demorou demais neste envio e nada dele foi gravado. Tente de novo em alguns minutos com as linhas que faltaram.'
+            : error.message || 'Erro ao gravar o bloco.';
           res.naoProcessadas = pendentes.length + blocos.slice(b + 1).flat().length;
           break blocosLoop;
         }
@@ -297,10 +310,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
         };
 
         if (r.ok) {
-          res.importados += Number(r.importados ?? pendentes.length);
+          res.importados += Number(r.importados ?? envio.length);
           res.categoriasAjustadas += Number(r.categorias_ajustadas ?? 0);
-          pendentes = [];
-          break;
+          pendentes = aguardando;
+          tentativa--; // andou: não gasta tentativa
+          continue;
         }
         if (r.codigo === 'LIMITE_PLANO') {
           res.limitePlano = {

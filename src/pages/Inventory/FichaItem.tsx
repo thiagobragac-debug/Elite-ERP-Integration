@@ -1,7 +1,7 @@
 import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, BookOpen } from 'lucide-react';
+import { BookOpen, Boxes, Scale, DollarSign, ArrowLeftRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -11,6 +11,9 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { formatDateBR } from '../../utils/date';
 import { rotuloTipoKardex, situacaoLote } from '../../lib/estoqueConsultas';
 import { lerTudo } from '../../utils/supabasePaging';
+import { BotaoExportar } from '../../components/DataTable/BotaoExportar';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const qtd = (v: number) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -144,6 +147,9 @@ export const FichaItem: React.FC = () => {
     .filter((s) => Number(s.quantidade) !== 0 && depositos.some((d) => d.id === s.deposito_id))
     .map((s, i) => ({ ...s, id: i }));
 
+  const ultima = kardex[kardex.length - 1];
+  const movimentos = kardex.filter((l) => l.tipo !== 'SALDO_ANTERIOR');
+
   const exportar = (formato: 'csv' | 'excel' | 'pdf') => {
     const dados = kardex.map((l) => ({
       Data: formatDateBR(l.data_movimentacao),
@@ -183,7 +189,49 @@ export const FichaItem: React.FC = () => {
         </div>
       </header>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}>
+      {ultima ? (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Saldo"
+            value={`${Number(ultima.saldo).toLocaleString('pt-BR')} ${produto?.unidade ?? ''}`}
+            subtitle={nomeDep(depositoId)}
+            icon={Boxes}
+            color="#3b82f6"
+          />
+          <TauzeStatCard
+            label="Custo médio"
+            value={moeda(Number(ultima.custo_medio))}
+            subtitle={`Por ${produto?.unidade ?? 'unidade'}`}
+            icon={Scale}
+            color="#f59e0b"
+          />
+          <TauzeStatCard
+            label="Valor do saldo"
+            value={moeda(Number(ultima.valor_saldo))}
+            subtitle="Saldo vezes o custo médio"
+            icon={DollarSign}
+            color="#10b981"
+          />
+          <TauzeStatCard
+            label="Movimentos no período"
+            value={movimentos.length}
+            subtitle={
+              movimentos.length
+                ? `Último em ${formatDateBR(movimentos[movimentos.length - 1].data_movimentacao)}`
+                : 'Nenhum no período'
+            }
+            icon={ArrowLeftRight}
+            color="#8b5cf6"
+          />
+        </div>
+      ) : (
+        <CartoesSemDados
+          rotulos={['Saldo', 'Custo médio', 'Valor do saldo', 'Movimentos no período']}
+          carregando={carregandoKardex && !!produtoId && !!depositoId}
+        />
+      )}
+
+      <div className="tauze-controls-row">
         <select
           className="tauze-input"
           aria-label="Item"
@@ -225,30 +273,7 @@ export const FichaItem: React.FC = () => {
           value={ate}
           onChange={(e) => setAte(e.target.value)}
         />
-        <button
-          className="icon-btn-secondary"
-          title="Exportar CSV"
-          onClick={() => exportar('csv')}
-          disabled={!kardex.length}
-        >
-          <FileText size={20} />
-        </button>
-        <button
-          className="icon-btn-secondary"
-          title="Exportar Excel"
-          onClick={() => exportar('excel')}
-          disabled={!kardex.length}
-        >
-          xlsx
-        </button>
-        <button
-          className="icon-btn-secondary"
-          title="Exportar PDF"
-          onClick={() => exportar('pdf')}
-          disabled={!kardex.length}
-        >
-          pdf
-        </button>
+        <BotaoExportar aoExportar={exportar} desabilitado={!kardex.length} />
       </div>
 
       {!produtoId ? (

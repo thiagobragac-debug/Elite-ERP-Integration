@@ -91,6 +91,7 @@ export const adminRoutes = (
       </PermissionGuard>
     }
   >
+    <Route index element={<Navigate to="/admin/configuracoes" replace />} />
     <Route
       path="usuarios"
       element={

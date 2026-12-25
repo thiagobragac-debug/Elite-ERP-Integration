@@ -24,7 +24,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePersistentState } from '../../hooks/usePersistentState';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useSuperAdmin } from '../../hooks/useSuperAdmin';
@@ -470,7 +470,7 @@ export const ProtocolManagement: React.FC<{
         color: 'hsl(217 91% 55%)',
         subtitle: 'Programas em andamento',
         change: ativos > 0 ? `${ativos} ativo${ativos > 1 ? 's' : ''}` : 'Nenhum ativo',
-        trend: ativos > 0 ? ('up' as const) : ('neutral' as const),
+        trend: 'neutral' as const,
       },
       {
         label: 'Animais em Protocolo',
@@ -489,11 +489,11 @@ export const ProtocolManagement: React.FC<{
         subtitle: 'Pendentes até 7 dias',
         change:
           atrasadas > 0
-            ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}!`
+            ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}`
             : proximasEtapas > 0
-              ? 'Requer atenção!'
+              ? 'Nos próximos 7 dias'
               : 'Nada pendente',
-        trend: proximasEtapas > 0 || atrasadas > 0 ? ('up' as const) : ('neutral' as const),
+        trend: atrasadas > 0 ? ('down' as const) : ('neutral' as const),
       },
       {
         label: 'Taxa Concepção Média',
@@ -848,9 +848,16 @@ export const ProtocolManagement: React.FC<{
     <>
       {/* REP-20: a taxa de concepção dos protocolos (prenhas ÷ inseminadas) já era calculada e nunca aparecia. */}
       {activeTab === 'PROTOCOLOS' && cartaoConcepcao && !isLoading && (
-        <div className="next-gen-kpi-grid" style={{ marginBottom: '16px' }}>
-          <TauzeStatCard {...cartaoConcepcao} />
-        </div>
+        <NumerosDeApoio
+          titulo="Protocolos"
+          itens={[
+            {
+              rotulo: cartaoConcepcao.label,
+              valor: String(cartaoConcepcao.value),
+              detalhe: `${cartaoConcepcao.subtitle} · ${cartaoConcepcao.change}`,
+            },
+          ]}
+        />
       )}
       {/* Sub-navegação interna: Protocolos ↔ Templates */}
       <div
@@ -1021,7 +1028,7 @@ export const ProtocolManagement: React.FC<{
                 <button
                   className="action-dot info"
                   title="Ver Detalhes"
-                  onClick={() => navigate(`/bovinocultura/reproducao/protocolos/${p.id}`)}
+                  onClick={() => navigate(`/rebanho/reproducao/protocolos/${p.id}`)}
                 >
                   <Eye size={16} />
                 </button>
@@ -1029,9 +1036,7 @@ export const ProtocolManagement: React.FC<{
                   <button
                     className="action-dot edit"
                     title="Executar Próxima Etapa"
-                    onClick={() =>
-                      navigate(`/bovinocultura/reproducao/protocolos/${p.id}?execute=true`)
-                    }
+                    onClick={() => navigate(`/rebanho/reproducao/protocolos/${p.id}?execute=true`)}
                   >
                     <Play size={16} />
                   </button>

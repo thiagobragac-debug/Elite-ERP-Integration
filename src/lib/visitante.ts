@@ -9,8 +9,23 @@ export const temSessaoGuardada = (): boolean => {
   }
 };
 
+/**
+ * Volta do Google ou do link do e-mail: a sessão vem no endereço e só o sistema sabe lê-la.
+ * "entrou" traz a sessão; "recusado" traz o motivo da recusa (a pessoa desistiu, o link venceu).
+ */
+export const voltaDoLogin = (): 'entrou' | 'recusado' | null => {
+  const partes = [window.location.hash.slice(1), window.location.search.slice(1)].map(
+    (p) => new URLSearchParams(p)
+  );
+  if (partes[0].has('access_token')) {
+    return 'entrou';
+  }
+  return partes.some((p) => p.has('error') && p.has('error_description')) ? 'recusado' : null;
+};
+
 /** Este endereço, para esta pessoa, é a página inicial do site? */
-export const abreInicio = (caminho: string): boolean => caminho === '/' && !temSessaoGuardada();
+export const abreInicio = (caminho: string): boolean =>
+  caminho === '/' && !temSessaoGuardada() && voltaDoLogin() === null;
 
 const semAssinatura = () => () => undefined;
 

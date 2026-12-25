@@ -282,10 +282,10 @@ export const NutritionManagement: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
-      toast.success(selectedDiet ? '✅ Dieta atualizada!' : '✅ Dieta formulada!');
+      toast.success(selectedDiet ? 'Dieta atualizada!' : 'Dieta formulada!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar dieta: ${err.message}`);
+      toast.error(`Erro ao salvar dieta: ${err.message}`);
     },
   });
 
@@ -372,23 +372,20 @@ export const NutritionManagement: React.FC = () => {
       feedAttemptRef.current = null;
       setIsFeedModalOpen(false);
       if (result?.queued) {
-        toast(
-          '📵 Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.',
-          {
-            duration: 8000,
-          }
-        );
+        toast('Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.', {
+          duration: 8000,
+        });
         return;
       }
       toast.success(
         result?.duplicado
-          ? '✅ Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'
-          : '✅ Trato lançado com sucesso!'
+          ? 'Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'
+          : 'Trato lançado com sucesso!'
       );
       if (!result?.duplicado && result?.aviso_duplicado?.length) {
         toast(
           concordar(
-            `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`
+            `${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`
           ),
           { duration: 9000 }
         );
@@ -396,7 +393,7 @@ export const NutritionManagement: React.FC = () => {
       atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao lançar trato: ${friendlyFeedError(err)}`);
+      toast.error(`Erro ao lançar trato: ${friendlyFeedError(err)}`);
     },
   });
 
@@ -450,9 +447,9 @@ export const NutritionManagement: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Dieta arquivada. Histórico de tratos preservado.');
+      toast.success('Dieta arquivada. Histórico de tratos preservado.');
     },
-    onError: (err: any) => toast.error(`❌ Erro ao arquivar dieta: ${err.message}`),
+    onError: (err: any) => toast.error(`Erro ao arquivar dieta: ${err.message}`),
   });
 
   const deleteDietMutation = useMutation({
@@ -483,11 +480,11 @@ export const NutritionManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir dieta: ${err.message}`);
+      toast.error(`Erro ao excluir dieta: ${err.message}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Dieta excluída (arquivada para histórico).');
+      toast.success('Dieta excluída (arquivada para histórico).');
     },
   });
 
@@ -845,11 +842,11 @@ export const NutritionManagement: React.FC = () => {
     },
     onSuccess: () => {
       setEstornoAlvo(null);
-      toast.success('✅ Trato estornado: o estoque foi devolvido e o histórico atualizado.');
+      toast.success('Trato estornado: o estoque foi devolvido e o histórico atualizado.');
       atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`❌ Não foi possível estornar: ${friendlyFeedError(err)}`);
+      toast.error(`Não foi possível estornar: ${friendlyFeedError(err)}`);
     },
   });
 
@@ -1227,10 +1224,7 @@ export const NutritionManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Nutrição' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Nutrição' }]}
           />
           <h1 className="page-title">Nutrição</h1>
           <p className="page-subtitle">
@@ -1480,18 +1474,8 @@ export const NutritionManagement: React.FC = () => {
               tenantId={activeTenantId as string | null}
               fazendaId={(activeFarmId as string | null) ?? null}
             />
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'flex-end',
-                gap: '12px',
-                marginBottom: '12px',
-              }}
-            >
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+            <div className="tauze-controls-row">
+              <label className="barra-campo">
                 De
                 <DateInput
                   className="tauze-input"
@@ -1501,9 +1485,7 @@ export const NutritionManagement: React.FC = () => {
                   style={{ width: '150px' }}
                 />
               </label>
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+              <label className="barra-campo">
                 Até
                 <DateInput
                   className="tauze-input"
@@ -1514,9 +1496,7 @@ export const NutritionManagement: React.FC = () => {
                   style={{ width: '150px' }}
                 />
               </label>
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+              <label className="barra-campo">
                 Lote
                 <select
                   className="tauze-input"
@@ -1532,9 +1512,7 @@ export const NutritionManagement: React.FC = () => {
                   ))}
                 </select>
               </label>
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+              <label className="barra-campo">
                 Dieta
                 <select
                   className="tauze-input"
@@ -1552,7 +1530,7 @@ export const NutritionManagement: React.FC = () => {
               </label>
               <button
                 type="button"
-                className="icon-btn-secondary"
+                className="icon-btn-secondary com-numero"
                 onClick={() => {
                   setTratosIni(periodoPadraoTratos(hojeISO).ini);
                   setTratosFim(hojeISO);
@@ -1560,13 +1538,10 @@ export const NutritionManagement: React.FC = () => {
                   setTratosDieta('');
                   setSearchTerm('');
                 }}
-                style={{ height: '40px', padding: '0 12px', fontSize: '13px' }}
               >
                 Últimos 7 dias
               </button>
-              <span
-                style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', paddingBottom: '10px' }}
-              >
+              <span className="barra-texto">
                 {concordar(`${tratosTotal.toLocaleString('pt-BR')} trato(s) no período`)}
               </span>
             </div>

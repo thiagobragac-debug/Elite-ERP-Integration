@@ -70,16 +70,13 @@ export function renderMarkdownMinimo(md: string): React.ReactNode[] {
 
 /** Telas com passo a passo próprio; a mais específica vem primeiro. */
 const ARTIGOS: [RegExp, string][] = [
-  [/^\/bovinocultura\/campo/, 'campo'],
-  [/^\/bovinocultura\/pesagem/, 'pesagem'],
-  [/^\/bovinocultura\/sanidade/, 'sanidade'],
-  [/^\/bovinocultura\/nutricao/, 'trato'],
-  [/^\/bovinocultura\/compra/, 'compras'],
-  [/^\/bovinocultura\/(romaneio|embarque)/, 'vendas'],
-  [
-    /^\/(bovinocultura|estoque|financeiro|admin|frota|compras|vendas|mercado|relatorios)(\/|$)/,
-    '$1',
-  ],
+  [/^\/rebanho\/campo/, 'campo'],
+  [/^\/rebanho\/pesagem/, 'pesagem'],
+  [/^\/rebanho\/sanidade/, 'sanidade'],
+  [/^\/rebanho\/nutricao/, 'trato'],
+  [/^\/rebanho\/compra/, 'compras'],
+  [/^\/rebanho\/(romaneio|embarque)/, 'vendas'],
+  [/^\/(rebanho|estoque|financeiro|admin|frota|compras|vendas|mercado|relatorios)(\/|$)/, '$1'],
 ];
 
 /** Artigo de ajuda da rota (public/ajuda/<nome>.md); sem artigo próprio, "inicio". */

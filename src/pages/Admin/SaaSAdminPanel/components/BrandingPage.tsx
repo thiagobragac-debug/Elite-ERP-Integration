@@ -97,7 +97,7 @@ const SidebarPreview: React.FC<{
       {[
         { label: 'Dashboard', active: true },
         { label: 'Financeiro', active: false },
-        { label: 'Bovinocultura', active: false },
+        { label: 'Rebanho', active: false },
         { label: 'Estoque', active: false },
         { label: 'Relatórios', active: false },
       ].map((item, i) => (

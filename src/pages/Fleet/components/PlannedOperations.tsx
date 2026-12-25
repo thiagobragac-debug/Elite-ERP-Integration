@@ -162,7 +162,7 @@ export const PlannedOperations: React.FC = () => {
         plano.
       </p>
       {operacoes.length > 0 ? (
-        <table style={{ width: '100%', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <tbody>
             {operacoes.map((o) => {
               const ph = percentualDoPlano(o.horas_realizadas, o.horas_previstas);

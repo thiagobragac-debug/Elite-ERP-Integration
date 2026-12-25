@@ -38,7 +38,7 @@ describe('conversão alimentar', () => {
   it('com base usa as faixas da fazenda', () => {
     const c = cartaoConversao({ ...base, ca: 7.5, ca_animais: 1 }, limites);
     expect(c.value).toBe('7,50 : 1');
-    expect(c.change).toBe('⚠ Adequado');
+    expect(c.change).toBe('Adequado');
     expect(cartaoConversao({ ...base, ca: 8, ca_animais: 2 }, limites).trend).toBe('down');
   });
   it('explica o que falta em cada caso', () => {

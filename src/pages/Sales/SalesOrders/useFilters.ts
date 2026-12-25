@@ -5,7 +5,11 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { usePersistentState } from '../../../hooks/usePersistentState';
-import type { SalesFilterValues, SalesTabType } from './types';
+import type { SalesFilterValues, SalesOrderStatus, SalesTabType } from './types';
+
+/** Situações que cada aba traz do servidor. */
+export const situacoesDaAba = (aba: SalesTabType): SalesOrderStatus[] =>
+  aba === 'CLOSED' ? ['delivered'] : ['pending', 'canceled'];
 
 export function useFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -17,13 +21,13 @@ export function useFilters() {
     false
   );
 
-  const [filterValues, setFilterValues] = useState<SalesFilterValues>({
+  const [filterValues, gravarFiltros] = useState<SalesFilterValues>({
     status: 'all',
     dateStart: '',
     dateEnd: '',
   });
 
-  const handleTabChange = (tab: SalesTabType) => {
+  const irParaAba = (tab: SalesTabType) => {
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
@@ -32,6 +36,23 @@ export function useFilters() {
       },
       { replace: true }
     );
+  };
+
+  const contradiz = (tab: SalesTabType, status: string) =>
+    status !== 'all' && !situacoesDaAba(tab).includes(status as SalesOrderStatus);
+
+  // A situação do filtro e a aba andam juntas: "Entregues" na aba dos pendentes dava lista vazia.
+  const setFilterValues = (valores: SalesFilterValues) => {
+    gravarFiltros(valores);
+    if (contradiz(activeTab, valores.status)) {
+      irParaAba(valores.status === 'delivered' ? 'CLOSED' : 'OPEN');
+    }
+  };
+  const handleTabChange = (tab: SalesTabType) => {
+    if (contradiz(tab, filterValues.status)) {
+      gravarFiltros((v) => ({ ...v, status: 'all' }));
+    }
+    irParaAba(tab);
   };
 
   return {

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useFarmFilter } from './useFarmFilter';
 import { isValidUUID } from '../utils/validation';
@@ -6,6 +7,12 @@ import { handlers, LEEM_TUDO } from './report-handlers';
 import { withTimeoutResilience, getGenericMockData } from '../utils/resilience';
 
 import { paginarExportacao } from './report-handlers/paginarExportacao';
+import { cartoesFixos } from '../components/Cards/cartaoSemDados';
+import {
+  cartoesDoRelatorio,
+  comHistorico,
+  useHistoricoIndicadores,
+} from './useHistoricoIndicadores';
 
 /** Linhas por arquivo exportado: acima disso o navegador trava ao montar o arquivo. */
 export const LIMITE_EXPORTACAO = 10000;
@@ -75,6 +82,8 @@ interface UseReportOptions {
   page?: number;
   pageSize?: number;
   filters?: Record<string, unknown>;
+  /** false em quem não desenha as barras (visualizador de relatórios): o histórico nem é consultado. */
+  barras?: boolean;
 }
 
 interface UseReportDataReturn {
@@ -126,11 +135,28 @@ export const useReportData = (
       return result;
     },
     enabled: !!reportId && !!activeTenantId,
+    // Falha por tempo não fica guardada: ao reabrir a tela a consulta é refeita
+    staleTime: (q) => (q.state.data?.error ? 0 : 5 * 60 * 1000),
   });
+
+  const falhou = !!error || !!data?.error;
+  // Os 4 cartões da tela ficam no lugar mesmo sem dados ou com a consulta falhando
+  const doRelatorio = data?.stats;
+  const comBarras = !isObjectOptions || (options as UseReportOptions).barras !== false;
+  const cartoes = cartoesDoRelatorio(reportId);
+  // só depois da lista: o histórico não disputa o banco com a abertura da tela
+  const historico = useHistoricoIndicadores(cartoes, comBarras && !isLoading && !falhou);
+  const stats = useMemo(
+    () =>
+      isLoading
+        ? []
+        : comHistorico(cartoesFixos(reportId, doRelatorio, falhou), cartoes, historico),
+    [isLoading, reportId, doRelatorio, falhou, cartoes, historico]
+  );
 
   return {
     data: data?.data || [],
-    stats: data?.stats || [],
+    stats,
     columns: data?.columns || [],
     totalCount: data?.totalCount || 0,
     meta: (data as any)?.meta || {},

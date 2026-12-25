@@ -59,9 +59,16 @@ export const PrimeirosPassos: React.FC = () => {
     staleTime: 60_000,
     queryFn: async () => {
       const t = activeTenantId as string;
-      const [tenantRes, fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
+      const tenantRes = await supabase.from('tenants').select('settings').eq('id', t).maybeSingle();
+      if (tenantRes.error) {
+        throw tenantRes.error;
+      }
+      const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
+      if (settings.primeiros_passos_dispensado === true) {
+        return null; // dispensado: não conta nada
+      }
+      const [fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
         await Promise.all([
-          supabase.from('tenants').select('settings').eq('id', t).maybeSingle(),
           supabase.from('fazendas').select('nome, area_total').eq('tenant_id', t),
           contar('pastos', t, true),
           contar('lotes', t, true),
@@ -71,15 +78,10 @@ export const PrimeirosPassos: React.FC = () => {
           contarSaldosIniciais(t),
           contar('profiles', t, false),
         ]);
-      if (tenantRes.error) {
-        throw tenantRes.error;
-      }
       if (fazendasRes.error) {
         throw fazendasRes.error;
       }
-      const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
       return {
-        dispensado: settings.primeiros_passos_dispensado === true,
         sistema: String(settings.sistema_producao ?? ''),
         lotes,
         passos: montarPassos({
@@ -117,7 +119,7 @@ export const PrimeirosPassos: React.FC = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['primeiros_passos', activeTenantId] }),
   });
 
-  if (!activeTenantId || !podeAdministrar || !data || data.dispensado) {
+  if (!activeTenantId || !podeAdministrar || !data) {
     return null;
   }
   const { passos } = data;

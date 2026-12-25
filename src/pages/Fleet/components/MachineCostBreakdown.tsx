@@ -92,7 +92,7 @@ export const MachineCostBreakdown: React.FC<{ maquinaId: string }> = ({ maquinaI
         Composição do custo por {un}
       </h4>
       {data.uso ? (
-        <table style={{ width: '100%', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <tbody>
             {linhas.map(([nome, v]) => (
               <tr key={nome}>

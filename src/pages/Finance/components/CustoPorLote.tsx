@@ -87,7 +87,7 @@ export const CustoPorLote: React.FC = () => {
           por cabeça aparece aqui.
         </div>
       ) : (
-        <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+        <table className="tabela-quadro">
           <thead>
             <tr style={{ textAlign: 'right', color: 'hsl(var(--text-muted))' }}>
               <th style={{ textAlign: 'left', padding: 6 }}>Lote</th>

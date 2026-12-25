@@ -1,3 +1,4 @@
+import { historicoPorFaixa } from '../../utils/historicoMensal';
 import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
@@ -30,6 +31,7 @@ import { FonteRodape } from './components/FonteRodape';
 import './MarketIntelligenceDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { LoadingSkeleton } from '../../components/Feedback/LoadingSkeleton';
+import { BotaoExportar } from '../../components/DataTable/BotaoExportar';
 
 interface QuoteData {
   date: string;
@@ -71,7 +73,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
   const [versao, setVersao] = useState(0); // sobe quando o cliente lança ou exclui um preço
   const serieDoCliente = verMeus || !fonte.coletaAtiva;
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
@@ -220,6 +221,17 @@ export const MarketIntelligenceDashboard: React.FC = () => {
     sparklineData = filtered.map((d) => ({ value: d.value, label: d.displayDate || d.date }));
   }
 
+  // máxima, mínima e média de cada faixa do período, não a mesma linha da cotação
+  const porFaixa = (calcular: (valores: number[]) => number) =>
+    historicoPorFaixa(
+      data,
+      (d) => d.displayDate || d.date,
+      (faixa) => calcular(faixa.map((d) => d.value))
+    );
+  const maximas = porFaixa((v) => Math.max(...v));
+  const minimas = porFaixa((v) => Math.min(...v));
+  const medias = porFaixa((v) => v.reduce((s, x) => s + x, 0) / v.length);
+
   // preço do cliente entra quando ele lança: intervalo entre lançamentos não é falha de coleta
   const pontosGrafico = quebrarNasLacunas(data, serieDoCliente ? Infinity : undefined);
   const faixas = serieDoCliente ? [] : faixasSemColeta(data.map((d) => d.date));
@@ -245,40 +257,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             justifyContent: 'flex-end',
           }}
         >
-          <select
-            value={indicator}
-            onChange={(e) => setIndicator(e.target.value)}
-            className="market-select-tauze"
-            style={{ minWidth: '220px', maxWidth: '300px' }}
-          >
-            {comSerie(indicadores).map((i) => (
-              <option key={i.id} value={i.id}>
-                {rotuloIndicador(i, !serieDoCliente)}
-              </option>
-            ))}
-          </select>
-
-          {fonte.coletaAtiva && (
-            <select
-              value={verMeus ? 'cliente' : 'principal'}
-              onChange={(e) => setVerMeus(e.target.value === 'cliente')}
-              className="market-select-tauze"
-              aria-label="De quem são os preços"
-              style={{ width: 'auto', flex: 'none' }}
-            >
-              <option value="principal">Indicador CEPEA</option>
-              <option value="cliente">Minhas cotações</option>
-            </select>
-          )}
-
-          <div className="period-selector-tauze">
-            {(['30D', '90D', '6M', '1Y', 'ALL'] as const).map((p) => (
-              <button key={p} className={period === p ? 'active' : ''} onClick={() => setPeriod(p)}>
-                {p === 'ALL' ? 'Tudo' : p}
-              </button>
-            ))}
-          </div>
-
           <button
             className="glass-btn secondary"
             title="Alertas de preço"
@@ -287,34 +265,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             <Bell size={16} />
             Alertas
           </button>
-
-          <div style={{ position: 'relative' }}>
-            <button
-              className="glass-btn secondary"
-              title="Exportar série"
-              disabled={data.length === 0}
-              onClick={() => setExportOpen((v) => !v)}
-            >
-              <Download size={16} />
-              Exportar
-            </button>
-            <div
-              className={`export-menu ${exportOpen ? 'active' : ''}`}
-              style={{ top: '50px', right: '0' }}
-            >
-              {(['csv', 'excel', 'pdf'] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  onClick={() => {
-                    handleExport(fmt);
-                    setExportOpen(false);
-                  }}
-                >
-                  {fmt === 'csv' ? 'CSV' : fmt === 'excel' ? 'Excel (.xlsx)' : 'PDF'}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </header>
 
@@ -340,7 +290,11 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               subtitle={serieDoCliente ? 'Lançada pela sua equipe' : `Fonte: ${fonte.rotulo}`}
               icon={DollarSign}
               color={stats.isEmpty ? '#ef4444' : liveVariation >= 0 ? '#10b981' : '#ef4444'}
-              change={stats.isEmpty ? 'Sem Dados' : `${decimal(Math.abs(liveVariation), 2)}%`}
+              change={
+                stats.isEmpty
+                  ? 'Sem dados'
+                  : `${liveVariation >= 0 ? '+' : '−'}${decimal(Math.abs(liveVariation), 2)}%`
+              }
               trend={stats.isEmpty ? undefined : liveVariation >= 0 ? 'up' : 'down'}
               progress={posicaoNoPeriodo(currentPrice)}
               periodLabel={periodLabel}
@@ -353,7 +307,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               icon={TrendingUp}
               color={stats.isEmpty ? '#ef4444' : '#3b82f6'}
               periodLabel={periodLabel}
-              sparkline={stats.isEmpty ? [] : sparklineData}
+              sparkline={maximas}
             />
             <TauzeStatCard
               label="Mínima no Período"
@@ -362,7 +316,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               icon={TrendingDown}
               color={stats.isEmpty ? '#ef4444' : '#f59e0b'}
               periodLabel={periodLabel}
-              sparkline={stats.isEmpty ? [] : sparklineData}
+              sparkline={minimas}
             />
             <TauzeStatCard
               label="Preço Médio"
@@ -376,10 +330,49 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               color={stats.isEmpty ? '#ef4444' : '#8b5cf6'}
               progress={posicaoNoPeriodo(stats.avg)}
               periodLabel={periodLabel}
-              sparkline={stats.isEmpty ? [] : sparklineData}
+              sparkline={medias}
             />
           </>
         )}
+      </div>
+
+      <div className="tauze-controls-row">
+        <select
+          value={indicator}
+          onChange={(e) => setIndicator(e.target.value)}
+          className="market-select-tauze"
+          aria-label="Indicador"
+          style={{ minWidth: '220px', maxWidth: '300px' }}
+        >
+          {comSerie(indicadores).map((i) => (
+            <option key={i.id} value={i.id}>
+              {rotuloIndicador(i, !serieDoCliente)}
+            </option>
+          ))}
+        </select>
+
+        {fonte.coletaAtiva && (
+          <select
+            value={verMeus ? 'cliente' : 'principal'}
+            onChange={(e) => setVerMeus(e.target.value === 'cliente')}
+            className="market-select-tauze"
+            aria-label="De quem são os preços"
+            style={{ width: 'auto', flex: 'none' }}
+          >
+            <option value="principal">Indicador CEPEA</option>
+            <option value="cliente">Minhas cotações</option>
+          </select>
+        )}
+
+        <div className="period-selector-tauze">
+          {(['30D', '90D', '6M', '1Y', 'ALL'] as const).map((p) => (
+            <button key={p} className={period === p ? 'active' : ''} onClick={() => setPeriod(p)}>
+              {p === 'ALL' ? 'Tudo' : p}
+            </button>
+          ))}
+        </div>
+        <div className="barra-folga" />
+        <BotaoExportar aoExportar={handleExport} desabilitado={data.length === 0} />
       </div>
 
       <div className="admin-intelligence-grid" style={{ gridTemplateColumns: '1fr' }}>

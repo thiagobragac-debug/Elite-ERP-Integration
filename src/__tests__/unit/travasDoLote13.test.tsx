@@ -110,11 +110,11 @@ describe('ajuda (UX-09)', () => {
   it('toda área do menu tem artigo com passo a passo no servidor', () => {
     for (const rota of [
       '/',
-      '/bovinocultura/campo',
-      '/bovinocultura/animal',
-      '/bovinocultura/pesagem',
-      '/bovinocultura/sanidade',
-      '/bovinocultura/nutricao',
+      '/rebanho/campo',
+      '/rebanho/animal',
+      '/rebanho/pesagem',
+      '/rebanho/sanidade',
+      '/rebanho/nutricao',
       '/estoque/insumo',
       '/compras/pedido',
       '/vendas/pedido',

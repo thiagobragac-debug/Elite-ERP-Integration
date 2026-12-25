@@ -14,4 +14,12 @@ describe('mensagem de estoque insuficiente', () => {
     const m = 'NEGATIVE_STOCK_PREVENTION: x. Saldo atual: 12.500000, Quantidade solicitada: 12.75.';
     expect(traduzErroEstoque(m)).toContain('saldo 12,5, solicitado 12,75');
   });
+
+  it('quantidade na recusa de data antiga sai com vírgula', () => {
+    expect(
+      traduzErroEstoque(
+        'SALDO_RETROATIVO: em 22/12/2026 o saldo é 0 e esta saída de 3.8 deixaria o estoque negativo.'
+      )
+    ).toBe('em 22/12/2026 o saldo é 0 e esta saída de 3,8 deixaria o estoque negativo.');
+  });
 });

@@ -9,7 +9,7 @@ import {
 
 /**
  * Busca os parâmetros zootécnicos do tenant, no MESMO lugar em que a aba
- * Configurações > Bovinocultura os salva: fazendas.configuracoes.pecuaria da
+ * Configurações > Rebanho os salva: fazendas.configuracoes.pecuaria da
  * primeira fazenda do tenant (ordenada por created_at, p/ ser determinística).
  * `lidos: false` = a leitura falhou e vieram os padrões do sistema: relatório que os usa precisa avisar.
  */

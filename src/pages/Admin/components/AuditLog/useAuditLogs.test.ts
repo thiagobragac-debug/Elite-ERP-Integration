@@ -30,7 +30,6 @@ describe('useAuditLogs', () => {
           user: '',
           dateStart: '',
           dateEnd: '',
-          severity: 'all',
           search: '',
         },
       })
@@ -81,7 +80,6 @@ describe('useAuditLogs', () => {
           user: '',
           dateStart: '',
           dateEnd: '',
-          severity: 'all',
           search: '',
         },
       })

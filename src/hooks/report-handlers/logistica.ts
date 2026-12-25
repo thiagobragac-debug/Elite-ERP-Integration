@@ -2,14 +2,7 @@ import { quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import { fetchAllRows, lerTudo } from '../../utils/supabasePaging';
 import type { ReportHandler } from '../../types/reports';
-import {
-  todayBR,
-  monthYearBR,
-  fmtDateBR,
-  latestDate,
-  withTimeout,
-  buildSparkline,
-} from '../../utils/report-utils';
+import { todayBR, monthYearBR, fmtDateBR, latestDate, withTimeout } from '../../utils/report-utils';
 import { formatDateBR, hojeMaisDiasBrasilia } from '../../utils/date';
 import {
   descreveIntervalo,
@@ -403,10 +396,10 @@ export const eficienciaDiesel: ReportHandler = async (
         },
         {
           label: 'Método',
-          subtitle: 'Como o consumo é calculado',
+          subtitle: 'Litros ÷ horas (ou km ÷ litros) entre dois tanques cheios',
           sparkline: [],
           value: 'Tanque cheio',
-          change: 'Litros ÷ horas (ou km ÷ litros) entre dois tanques cheios',
+          change: 'Consumo entre dois tanques cheios',
           trend: 'neutral' as const,
         },
       ],

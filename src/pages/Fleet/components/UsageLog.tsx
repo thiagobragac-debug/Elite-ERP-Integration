@@ -168,7 +168,7 @@ export const UsageLog: React.FC = () => {
           >
             Custo de máquinas por pasto e lote
           </div>
-          <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                 <th style={{ padding: '8px 14px' }}>Mês</th>
@@ -204,7 +204,7 @@ export const UsageLog: React.FC = () => {
                         title="O custo da máquina nesses apontamentos ficou fora da soma. Preencha o custo de referência no cadastro da máquina e use Recalcular."
                         style={{ color: '#b45309', marginLeft: '6px' }}
                       >
-                        ⚠ {r.sem_custo} sem custo
+                        {r.sem_custo} sem custo
                       </span>
                     )}
                   </td>
@@ -737,27 +737,16 @@ const ConciliacaoMensal: React.FC<{ linhas: ConciliacaoLinha[] }> = ({ linhas })
         overflow: 'hidden',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '10px',
-          padding: '10px 14px',
-          fontWeight: 800,
-          fontSize: '13px',
-          background: 'hsl(var(--bg-main))',
-        }}
-      >
-        Conciliação do mês: medido pelo medidor × apontado
+      <div className="tauze-controls-row">
+        <strong className="barra-texto">Conciliação do mês: medido pelo medidor × apontado</strong>
         {semDono > 0 && (
           <span style={{ color: '#b45309', fontWeight: 700 }}>
-            {concordar(`⚠ ${semDono} máquina(s) com mais de 10% do uso sem apontamento`)}
+            {concordar(`${semDono} máquina(s) com mais de 10% do uso sem apontamento`)}
           </span>
         )}
         <select
           className="tauze-input"
-          style={{ marginLeft: 'auto', width: 'auto' }}
+          aria-label="Mês"
           value={mesAtivo}
           onChange={(e) => setMes(e.target.value)}
         >
@@ -768,7 +757,7 @@ const ConciliacaoMensal: React.FC<{ linhas: ConciliacaoLinha[] }> = ({ linhas })
           ))}
         </select>
       </div>
-      <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
+      <table className="tabela-quadro">
         <thead>
           <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
             <th style={{ padding: '8px 14px' }}>Máquina</th>
@@ -823,8 +812,9 @@ const ConciliacaoMensal: React.FC<{ linhas: ConciliacaoLinha[] }> = ({ linhas })
       </table>
       <div style={{ padding: '8px 14px', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
         Medido = maior menos menor leitura do mês (abastecimentos, oficina, checklists e
-        apontamentos). Custo real = combustível + oficina + depreciação por uso. A diferença não é
-        rateada sozinha: fica visível para você decidir.
+        apontamentos), sem a leitura marcada como suspeita no checklist. Custo real = combustível +
+        oficina + insumos do estoque + depreciação por uso + operador. A diferença não é rateada
+        sozinha: fica visível para você decidir.
       </div>
     </div>
   );

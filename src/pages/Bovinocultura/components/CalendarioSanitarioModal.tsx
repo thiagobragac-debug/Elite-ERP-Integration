@@ -4,6 +4,7 @@ import { CalendarCheck, CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
+import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -167,6 +168,7 @@ export const CalendarioSanitarioModal: React.FC<{
 
   const foraDoPrazo = pendencias.filter((p) => p.situacao === 'FORA_DO_PRAZO').length;
 
+  const { enviar, ocupado } = useEnvioUnico();
   const agendar = async (g: (typeof grupos)[number]) => {
     if (!activeTenantId) {
       return;
@@ -464,7 +466,8 @@ export const CalendarioSanitarioModal: React.FC<{
                         <button
                           type="button"
                           className="glass-btn secondary"
-                          onClick={() => agendar(g)}
+                          disabled={ocupado('agendar')}
+                          onClick={() => enviar('agendar', () => agendar(g))}
                           title="Cria um manejo pendente para estes animais"
                         >
                           <CalendarPlus size={14} /> Agendar para estes animais
@@ -555,7 +558,8 @@ export const CalendarioSanitarioModal: React.FC<{
                   key={k}
                   type="button"
                   className="glass-btn secondary"
-                  onClick={() => usarModelo(k)}
+                  disabled={ocupado('modelo')}
+                  onClick={() => enviar('modelo', () => usarModelo(k))}
                 >
                   {MODELOS_CALENDARIO[k].rotulo}
                 </button>

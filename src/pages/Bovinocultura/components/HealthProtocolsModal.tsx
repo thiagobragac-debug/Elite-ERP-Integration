@@ -1232,14 +1232,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         borderRadius: '12px',
                       }}
                     >
-                      <table
-                        style={{
-                          width: '100%',
-                          borderCollapse: 'collapse',
-                          tableLayout: 'fixed',
-                          minWidth: '550px',
-                        }}
-                      >
+                      <table className="tabela-quadro">
                         <thead>
                           <tr>
                             <th

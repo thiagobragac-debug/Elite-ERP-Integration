@@ -739,7 +739,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                     { value: 'frota', label: 'Frota (Tratores / Máquinas)' },
                     { value: 'pasto', label: 'Pasto (sal, arame, adubo...)' },
                     { value: 'lavoura', label: 'Lavoura (Talhões / Glebas)' },
-                    { value: 'bovinocultura', label: 'Bovinocultura (Lotes / Animais)' },
+                    { value: 'bovinocultura', label: 'Rebanho (Lotes / Animais)' },
                     { value: 'infra', label: 'Infraestrutura / Manutenção Geral' },
                   ]}
                   placeholder="Para onde vai essa despesa?"
@@ -850,7 +850,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                     className="tauze-label"
                     style={{ color: 'hsl(var(--text-warning))', marginBottom: '8px' }}
                   >
-                    <Hash size={14} /> Destinação na Bovinocultura (Busca Inteligente)
+                    <Hash size={14} /> Destinação no Rebanho (Busca Inteligente)
                   </label>
                   <AsyncSearchableSelect
                     value={
@@ -1224,8 +1224,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             </div>
           )}
 
-          {/* Na saída o custo já aparece no carrinho (custo médio); aqui o preço não é digitado e daria zero. */}
-          {formData.tipo !== 'out' && (
+          {/* Na saída e na transferência o custo já aparece no carrinho (custo médio); aqui o preço não é digitado e daria zero. */}
+          {formData.tipo !== 'out' && formData.tipo !== 'transfer' && (
             <div
               style={{
                 background: 'hsl(var(--bg-main))',

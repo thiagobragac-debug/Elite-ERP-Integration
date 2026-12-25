@@ -53,7 +53,7 @@ BEGIN
     v_res := v_res || E'\n6. motivo curto recusado: FALHA';
   EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\n6. motivo curto recusado: ' || CASE WHEN SQLERRM LIKE 'Informe o motivo%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
   v_res := v_res || E'\n7. escrita direta negada e anon sem execute: ' || CASE WHEN NOT has_table_privilege('authenticated', 'public.notas_saida_devolucoes', 'insert')
-      AND NOT has_function_privilege('anon', 'public.registrar_devolucao_venda(uuid,jsonb,text)', 'execute') THEN 'OK' ELSE 'FALHA' END;
+      AND NOT has_function_privilege('anon', 'public.registrar_devolucao_venda(uuid,jsonb,text,uuid)', 'execute') THEN 'OK' ELSE 'FALHA' END;
   RAISE EXCEPTION E'RESULTADO DO CENARIO PCT-35b DEVOLUCAO:%', v_res;
 END
 $cenario$;

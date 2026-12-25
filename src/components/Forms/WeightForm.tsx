@@ -1,3 +1,4 @@
+import { SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { quantos } from '../../lib/concordar';
@@ -1174,7 +1175,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                           marginTop: '2px',
                                         }}
                                       >
-                                        {a.raca || 'Nelore'}
+                                        {a.raca || SEM_RACA}
                                         {a.categoria ? ` · ${a.categoria}` : ''}
                                       </div>
                                     </div>
@@ -1838,7 +1839,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
               <label
                 className="tauze-label"
                 htmlFor="weight-jejum"
-                title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Bovinocultura).`}
+                title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Rebanho).`}
                 style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
               >
                 <input

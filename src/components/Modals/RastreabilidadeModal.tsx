@@ -156,7 +156,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   // Link interno da ficha (exige login). Não existe página pública de rastreio.
-  const publicLink = `${window.location.origin}/bovinocultura/animal/${animal?.id ?? ''}`;
+  const publicLink = `${window.location.origin}/rebanho/animal/${animal?.id ?? ''}`;
   const qrDataUrl = useQrDataUrl(isOpen && animal ? publicLink : '');
 
   if (!isOpen || !animal) {
@@ -253,6 +253,9 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
 
   const modalContent = (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Rastreabilidade do animal"
       style={{
         position: 'fixed',
         inset: 0,

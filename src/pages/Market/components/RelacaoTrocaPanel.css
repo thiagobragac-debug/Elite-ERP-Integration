@@ -160,22 +160,3 @@
   font-weight: 700;
   cursor: pointer;
 }
-
-.mkt-tabela {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
-}
-
-.mkt-tabela th {
-  padding: 6px 12px 6px 0;
-  text-align: left;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: hsl(var(--text-muted));
-}
-
-.mkt-tabela td {
-  padding: 8px 12px 8px 0;
-  border-top: 1px solid hsl(var(--border));
-}

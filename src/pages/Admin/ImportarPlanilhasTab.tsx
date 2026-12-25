@@ -276,7 +276,7 @@ export const ImportarPlanilhasTab: React.FC = () => {
           )}
           {validacao.linhas.length > 0 && (
             <div style={{ maxHeight: 320, overflow: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 12, textAlign: 'left' }}>
+              <table className="tabela-quadro">
                 <thead>
                   <tr>
                     <th>Linha</th>

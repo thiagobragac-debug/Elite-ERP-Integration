@@ -7,6 +7,7 @@ import { HandCoins, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfigFiscal } from '../../../hooks/useConfigFiscal';
 import { supabase } from '../../../lib/supabase';
+import { valorNaMoeda } from '../../../utils/contratoObjeto';
 import { AvisoCustoOrigem } from './AvisoCustoOrigem';
 import { useTenant } from '../../../contexts/TenantContext';
 import { TIPO_DESTINO_LABEL, formatarDataBR } from '../../../utils/romaneio';
@@ -85,6 +86,7 @@ interface ContratoDoAcerto {
   quantidade: number | null;
   entregue: number;
   falta_fixar: boolean;
+  em_dolar?: boolean;
 }
 
 interface AnimalCarga {
@@ -213,7 +215,24 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
       if (error) {
         throw error;
       }
-      return (rows || []) as ContratoDoAcerto[];
+      const lista = (rows || []) as ContratoDoAcerto[];
+      if (lista.length === 0) {
+        return lista;
+      }
+      // o acerto é em reais: o preço de um contrato em dólar não pode entrar como se fosse real
+      const { data: emDolar, error: erroMoeda } = await supabase
+        .from('contratos')
+        .select('id')
+        .eq('moeda', 'USD')
+        .in(
+          'id',
+          lista.map((c) => c.id)
+        );
+      if (erroMoeda) {
+        throw erroMoeda;
+      }
+      const dolar = new Set((emDolar || []).map((c) => c.id));
+      return lista.map((c) => ({ ...c, em_dolar: dolar.has(c.id) }));
     },
   });
   const contratoEscolhido = contratos.find((c) => c.id === contratoId) || null;
@@ -221,6 +240,12 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
     setContratoId(id);
     const c = contratos.find((x) => x.id === id);
     if (!c || !(Number(c.preco) > 0)) {
+      return;
+    }
+    if (c.em_dolar) {
+      toast(
+        `Contrato em dólar (${valorNaMoeda(Number(c.preco), 'USD')}/${c.unidade}): informe o preço já convertido em reais.`
+      );
       return;
     }
     // o preço do contrato só entra na forma de pagamento em que ele foi combinado
@@ -757,7 +782,9 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               {contratos.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.numero || c.id.slice(0, 8).toUpperCase()}
-                  {c.preco ? ` · ${brl(Number(c.preco))}/${c.unidade}` : ''}
+                  {c.preco
+                    ? ` · ${c.em_dolar ? valorNaMoeda(Number(c.preco), 'USD') : brl(Number(c.preco))}/${c.unidade}`
+                    : ''}
                   {c.quantidade
                     ? ` · faltam ${num(Math.max(0, Number(c.quantidade) - Number(c.entregue)), 0)} ${c.unidade}`
                     : ''}

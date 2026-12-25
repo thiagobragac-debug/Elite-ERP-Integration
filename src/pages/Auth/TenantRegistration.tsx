@@ -9,11 +9,11 @@ import { Tela } from '../Inicio/partes';
 import { BotaoGoogle, Campo, CampoSenha, Recado, TelaAcesso } from './TelaAcesso';
 
 const PASSOS: [string, string][] = [
-  ['Confirme o e-mail', 'Mandamos um link que ativa a conta e abre o sistema.'],
+  ['Crie a conta', 'Nome, e-mail e senha. Se for preciso confirmar o e-mail, avisamos na hora.'],
   ['Cadastre a fazenda', 'Documento, nome e tamanho. O rebanho pode vir da sua planilha.'],
   [
     'Use por 14 dias',
-    'Todos os módulos ficam liberados. Só depois você escolhe um plano, sem fidelidade.',
+    'Todos os módulos, para 1 fazenda, 500 animais e 2 usuários. Só depois você escolhe um plano, sem fidelidade.',
   ],
 ];
 

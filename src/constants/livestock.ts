@@ -179,7 +179,7 @@ export const PLANTAS_DANINHAS_OPTIONS = [
 // ---------------------------------------------------------------------------
 
 // REB-33: adubo químico comum não tem carência de 30 dias (isso é de bula de defensivo): padrão 3 dias,
-// configurável em Configurações > Bovinocultura; a carência de produto (bula) vai em carencia_ate.
+// configurável em Configurações > Rebanho; a carência de produto (bula) vai em carencia_ate.
 export const CARENCIA_QUIMICA_DIAS = 3;
 export const CARENCIA_ATENCAO_DIAS = 90; // dias para alerta de re-adubação
 /** Limite de segurança para a carência informada de um produto (bula). */
@@ -296,6 +296,9 @@ export function pressaoNivel(pct: number): { nivel: PressaoNivel; label: string 
 /** Array para .in('status', ANIMAL_STATUS_ATIVO) — cobre variações históricas */
 export const ANIMAL_STATUS_ATIVO = ['ATIVO', 'Ativo', 'ativo'] as const;
 
+/** O que a tela mostra quando o animal não tem raça informada. Nunca inventar uma raça no lugar. */
+export const SEM_RACA = 'Sem raça';
+
 // ---------------------------------------------------------------------------
 // Constantes zootécnicas — fonte única (não redefinir nos componentes)
 // ---------------------------------------------------------------------------
@@ -351,7 +354,7 @@ export const CAPACIDADE_UA_HA_PADRAO_TXT = CAPACIDADE_UA_HA_PADRAO.toLocaleStrin
 export const GESTACAO_DIAS_PADRAO = 285;
 
 // ---------------------------------------------------------------------------
-// Parâmetros zootécnicos configuráveis (Configurações > Bovinocultura)
+// Parâmetros zootécnicos configuráveis (Configurações > Rebanho)
 // Guardados em fazendas.configuracoes.pecuaria; valores ausentes/inválidos
 // caem nestes padrões.
 // ---------------------------------------------------------------------------
@@ -366,7 +369,7 @@ export type CaLimites = { excelente: number; adequado: number; alto: number };
 
 /**
  * Gestação média por raça (dias) — valores de REFERÊNCIA da literatura,
- * editáveis em Configurações > Bovinocultura. Zebuínos gestam mais que taurinos.
+ * editáveis em Configurações > Rebanho. Zebuínos gestam mais que taurinos.
  */
 export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
   { raca: 'Nelore', dias: 290, grupo: 'Zebuíno' },
@@ -425,7 +428,7 @@ export interface ParametrosPecuaria {
   quebraEmbarquePct: number;
   caLimites: CaLimites;
   gestacaoPorRaca: Record<string, number | string>;
-  /** Limites da classificação automática de categoria (Configurações > Bovinocultura). */
+  /** Limites da classificação automática de categoria (Configurações > Rebanho). */
   pesoBoiGordo: number;
   pesoVaca: number;
   idadeVaca: number;

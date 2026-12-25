@@ -41,6 +41,7 @@ import {
   erroDeRede,
   guardarNoAparelho,
   type MoverPastoAnimaisPayload,
+  type MoverPastoLotePayload,
 } from '../../lib/offlineJobHandlers';
 import { numeroDoCampo } from './PastureManejoForm';
 import { STATUS_OCUPA_PASTO, atualizarStatusPasto, fetchLotacaoPorPasto } from './pastureOccupancy';
@@ -445,7 +446,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
-  // mesmo escopo que o "Preparar para o campo" usa nas chaves
+  // mesmo escopo que o preparo do campo usa nas chaves
   const escopoCampo = isGlobalMode ? 'global' : activeFarmId;
   const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const { user } = useAuth();
@@ -516,14 +517,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     if (res.error) {
       console.error('[PastureRelocateForm] fetchPastures error:', res.error);
     }
-    // REB-45: sem sinal, usa a última cópia guardada no aparelho ("Preparar para o campo" / última abertura).
+    // REB-45: sem sinal, usa a última cópia guardada no aparelho (preparo do campo / última abertura).
     const chave = chaveListaCampo('pastos_form', activeTenantId, activeFarmId);
     const { data, doCache } = await listaComCache<any>(chave, () => Promise.resolve(res));
     if (data && !doCache) {
       setPastures(data);
       return;
     }
-    // sem sinal: vale o que for mais novo entre a última abertura e o "Preparar para o campo"
+    // sem sinal: vale o que for mais novo entre a última abertura e o preparo do campo
     const copia = copiaMaisRecente(
       await cacheGet<any[]>(chave),
       await cacheGet<any[]>(CHAVES_CAMPO.pastos(activeTenantId || '', escopoCampo))
@@ -848,23 +849,30 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     if (!activeTenantId) {
       return false;
     }
-    const payload: MoverPastoAnimaisPayload = {
-      chave: `mover-pasto:${tentativaRef.current}`,
-      tenantId: activeTenantId,
-      animalIds: selectedAnimals,
-      pastoOrigem: sourcePastureId || null,
+    const chave = `mover-pasto:${tentativaRef.current}`;
+    const comum = {
+      chave,
       pastoDestino: targetPastureId,
       data: date,
       motivo,
       alturaSaidaCm: sourcePastureId ? numeroDoCampo(alturaSaida) : null,
       alturaEntradaCm: numeroDoCampo(alturaEntrada),
     };
+    // Lote inteiro vai como lote, igual ao envio com sinal: só assim o pasto do LOTE muda junto.
+    const payload: MoverPastoAnimaisPayload | MoverPastoLotePayload = loteInteiro
+      ? { ...comum, loteId: loteInteiro.id }
+      : {
+          ...comum,
+          tenantId: activeTenantId,
+          animalIds: selectedAnimals,
+          pastoOrigem: sourcePastureId || null,
+        };
     try {
-      await guardarNoAparelho('mover_pasto_animais', {
+      await guardarNoAparelho(loteInteiro ? 'mover_pasto_lote' : 'mover_pasto_animais', {
         tenantId: activeTenantId,
-        chave: payload.chave,
+        chave,
         label: concordar(
-          `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`
+          `Troca de pasto · ${loteInteiro ? `lote ${loteInteiro.nome}, ` : ''}${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`
         ),
         payload,
         sentOnce: true,
@@ -893,7 +901,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       // RPC só: entra inteira ou não entra. A mesma chave nas tentativas desta confirmação evita repetir
       // a movimentação se a rede cair depois de gravar.
       const { data, error } = loteInteiro
-        ? await supabase.rpc('mover_lote_de_pasto', {
+        ? await supabase.rpc('mover_lote_de_pasto_idem', {
+            p_chave: `mover-pasto:${tentativaRef.current}`,
             p_lote_id: loteInteiro.id,
             p_pasto_destino: targetPastureId,
             p_data: date,

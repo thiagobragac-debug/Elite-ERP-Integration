@@ -37,12 +37,14 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useTenant } from '../../contexts/TenantContext';
+import { avisoExportacaoCortada } from '../../hooks/useReportData';
 
 // Import refactored components
 import {
   AuditTimeline,
   AuditFilterModal,
   useAuditLogs,
+  buscarAuditoriaCompleta,
   MODULE_LABELS,
   ACTION_CONFIG,
   getActionConfig,
@@ -66,7 +68,6 @@ export const AuditLog: React.FC = () => {
     user: '',
     dateStart: '',
     dateEnd: '',
-    severity: 'all',
   });
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
   const [dossierViewMode, setDossierViewMode] = useState<'visual' | 'json'>('visual');
@@ -79,20 +80,45 @@ export const AuditLog: React.FC = () => {
   // Pagination
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  const [exportando, setExportando] = useState(false);
 
   // Use refactored hook for data fetching
   const debouncedSearch = useDebounce(searchTerm, 500);
-  const { logs, stats, totalCount, loading, error } = useAuditLogs({
-    page,
-    pageSize,
-    filters: {
-      ...filterValues,
-      search: debouncedSearch,
-    },
-  });
+  const filters = { ...filterValues, search: debouncedSearch };
+  // mudou o filtro: volta à primeira página (a página 5 pode nem existir no resultado novo)
+  const chaveFiltros = JSON.stringify(filters);
+  const [chaveAnterior, setChaveAnterior] = useState(chaveFiltros);
+  if (chaveAnterior !== chaveFiltros) {
+    setChaveAnterior(chaveFiltros);
+    setPage(1);
+  }
+  const queryClient = useQueryClient();
+  const { logs, stats, totalCount, loading, error } = useAuditLogs({ page, pageSize, filters });
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = (logs || []).map((item) => ({
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    if (exportando || !activeTenantId) {
+      return;
+    }
+    setExportando(true);
+    const aviso = toast.loading('Buscando todos os registros do filtro...');
+    const tudo = await buscarAuditoriaCompleta(activeTenantId, filters).catch((e) => {
+      console.error('[AuditLog] exportação:', e);
+      return null;
+    });
+    toast.dismiss(aviso);
+    setExportando(false);
+    if (!tudo || tudo.error) {
+      toast.error('Não foi possível buscar todos os registros. Nada foi exportado; tente de novo.');
+      return;
+    }
+    if (tudo.data.length === 0) {
+      toast.error('Nenhum registro no filtro escolhido.');
+      return;
+    }
+    if ('truncado' in tudo && tudo.truncado) {
+      toast(avisoExportacaoCortada, { duration: 8000 });
+    }
+    const exportData = (tudo.data as unknown as LogEntry[]).map((item) => ({
       Módulo: MODULE_LABELS[item.table_name] || item.table_name,
       Ação: getActionConfig(item.action).label,
       Usuário: item.user_name,
@@ -151,6 +177,29 @@ export const AuditLog: React.FC = () => {
     </div>
   );
 
+  const cartoes = (
+    <div className="next-gen-kpi-grid">
+      {loading
+        ? Array(4)
+            .fill(0)
+            .map((_, i) => <KPISkeleton key={i} />)
+        : stats.map((s: any, i) => (
+            <TauzeStatCard
+              key={i}
+              label={s.label}
+              value={s.value}
+              icon={s.icon}
+              color={s.color}
+              progress={s.progress}
+              change={s.change}
+              periodLabel={s.periodLabel}
+              sparkline={s.sparkline}
+              trend={s.trend}
+            />
+          ))}
+    </div>
+  );
+
   if (aba === 'suporte') {
     return (
       <div className="audit-log-page">
@@ -168,6 +217,7 @@ export const AuditLog: React.FC = () => {
             </p>
           </div>
         </header>
+        {cartoes}
         {seletorAba}
         <SupportAccessTab />
       </div>
@@ -193,36 +243,22 @@ export const AuditLog: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary" disabled={loading}>
+          <button
+            className="glass-btn secondary"
+            disabled={loading}
+            onClick={() =>
+              void queryClient.invalidateQueries({ queryKey: ['report', 'audit-logs'] })
+            }
+          >
             <RefreshCw size={18} className={loading ? 'spin' : ''} />
-            Sincronizar logs
+            Atualizar
           </button>
         </div>
       </header>
 
-      {seletorAba}
+      {cartoes}
 
-      {/* ── KPI Grid padrão ── */}
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats.map((s: any, i) => (
-              <TauzeStatCard
-                key={i}
-                label={s.label}
-                value={s.value}
-                icon={s.icon}
-                color={s.color}
-                progress={s.progress}
-                change={s.change}
-                periodLabel={s.periodLabel}
-                sparkline={s.sparkline}
-                trend={s.trend}
-              />
-            ))}
-      </div>
+      {seletorAba}
 
       {/* ── Controls Row padrão ── */}
       <div className="tauze-controls-row">
@@ -260,7 +296,8 @@ export const AuditLog: React.FC = () => {
           <div className="export-dropdown-container">
             <button
               className="icon-btn-secondary"
-              title="Exportar"
+              title="Exportar tudo que está no filtro"
+              disabled={exportando}
               onClick={() => {
                 const menu = document.getElementById('export-menu-audit');
                 if (menu) {

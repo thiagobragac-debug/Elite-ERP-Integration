@@ -761,7 +761,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       </div>
 
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+        <table className="tabela-quadro">
           <thead>
             <tr>
               <th

@@ -65,7 +65,7 @@ export const PrecoPracaPanel: React.FC = () => {
             <div className="rtp-leitura" style={{ color: '#b45309' }}>
               {preco.fazenda_id
                 ? AVISO_SEM_BASE
-                : 'Escolha uma fazenda no topo da tela para usar o preço da praça dela.'}
+                : 'Escolha uma fazenda no menu para usar o preço da praça dela.'}
             </div>
           )}
         </div>

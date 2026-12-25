@@ -236,10 +236,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
         <FormSection title="Identificação Básica" badge="PASSO 01" marginTop={0} />
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label htmlFor="fazenda-campo-1" className="tauze-label">
               <Map size={14} /> Nome da Fazenda / Unidade
             </label>
             <input
+              id="fazenda-campo-1"
               type="text"
               className="tauze-input"
               placeholder="Ex: Fazenda Santa Maria, Unidade Sul..."
@@ -254,6 +255,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               <Building2 size={14} /> Empresa Responsável
             </label>
             <SearchableSelect
+              ariaLabel="Empresa Responsável"
               value={formData.companyId}
               onChange={(val: any) => setFormData({ ...formData, companyId: val })}
               options={[
@@ -269,10 +271,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
         <FormSection title="Compliance e Registros Oficiais" badge="PASSO 02" marginTop={0} />
         <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label htmlFor="fazenda-campo-2" className="tauze-label">
               <FileText size={14} /> Inscrição Estadual (IE)
             </label>
             <input
+              id="fazenda-campo-2"
               type="text"
               className="tauze-input"
               placeholder="Número da IE..."
@@ -282,11 +285,12 @@ export const FarmForm: React.FC<FarmFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label htmlFor="fazenda-campo-3" className="tauze-label">
               <Hash size={14} /> NIRF
               <span className="nirf-badge">Receita Federal</span>
             </label>
             <input
+              id="fazenda-campo-3"
               type="text"
               className="tauze-input"
               placeholder="Ex: 1234567-8"
@@ -297,7 +301,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label htmlFor="fazenda-campo-4" className="tauze-label">
               <Leaf
                 size={14}
                 style={{ color: formData.situacao_ambiental === 'Regular' ? '#10b981' : '#ef4444' }}
@@ -305,6 +309,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               Cadastro Ambiental (CAR)
             </label>
             <input
+              id="fazenda-campo-4"
               type="text"
               className="tauze-input"
               placeholder="BR-0000..."
@@ -315,7 +320,9 @@ export const FarmForm: React.FC<FarmFormProps> = ({
         </div>
         <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group span-1">
-            <label className="tauze-label">Situação Ambiental (IBAMA)</label>
+            <label htmlFor="fazenda-campo-5" className="tauze-label">
+              Situação Ambiental (IBAMA)
+            </label>
             <div
               style={{
                 display: 'flex',
@@ -331,6 +338,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               }}
             >
               <select
+                id="fazenda-campo-5"
                 className="tauze-input"
                 style={{
                   border: 'none',
@@ -381,10 +389,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
 
             <div className="tauze-input-grid grid-col-3">
               <div className="tauze-field-group">
-                <label className="tauze-label">
+                <label htmlFor="fazenda-campo-6" className="tauze-label">
                   <Landmark size={14} /> Tipo de Exploração
                 </label>
                 <select
+                  id="fazenda-campo-6"
                   className="tauze-input"
                   value={formData.tipo_exploracao ?? '1'}
                   data-testid="tipo-exploracao"
@@ -399,8 +408,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
 
               <div className="tauze-field-group">
-                <label className="tauze-label">Participação do declarante (%)</label>
+                <label htmlFor="fazenda-campo-7" className="tauze-label">
+                  Participação do declarante (%)
+                </label>
                 <input
+                  id="fazenda-campo-7"
                   type="text"
                   inputMode="decimal"
                   className="tauze-input"
@@ -429,10 +441,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
 
               <div className="tauze-field-group">
-                <label className="tauze-label">
+                <label htmlFor="fazenda-campo-8" className="tauze-label">
                   <FileText size={14} /> CAEPF
                 </label>
                 <input
+                  id="fazenda-campo-8"
                   type="text"
                   inputMode="numeric"
                   className="tauze-input"
@@ -489,9 +502,12 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             </label>
             <div className="tauze-input-grid grid-col-3">
               <div className="tauze-field-group">
-                <label className="tauze-label">CEP</label>
+                <label htmlFor="fazenda-campo-9" className="tauze-label">
+                  CEP
+                </label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <input
+                    id="fazenda-campo-9"
                     type="text"
                     inputMode="numeric"
                     className="tauze-input"
@@ -518,8 +534,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 )}
               </div>
               <div className="tauze-field-group span-2">
-                <label className="tauze-label">Endereço (estrada, rodovia, linha...)</label>
+                <label htmlFor="fazenda-campo-10" className="tauze-label">
+                  Endereço (estrada, rodovia, linha...)
+                </label>
                 <input
+                  id="fazenda-campo-10"
                   type="text"
                   className="tauze-input"
                   placeholder="Ex: Rodovia MT-130, km 45"
@@ -528,8 +547,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label">Número</label>
+                <label htmlFor="fazenda-campo-11" className="tauze-label">
+                  Número
+                </label>
                 <input
+                  id="fazenda-campo-11"
                   type="text"
                   className="tauze-input"
                   placeholder="S/N"
@@ -539,8 +561,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label">Complemento</label>
+                <label htmlFor="fazenda-campo-12" className="tauze-label">
+                  Complemento
+                </label>
                 <input
+                  id="fazenda-campo-12"
                   type="text"
                   className="tauze-input"
                   value={formData.complemento ?? ''}
@@ -548,8 +573,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label">Bairro / Distrito</label>
+                <label htmlFor="fazenda-campo-13" className="tauze-label">
+                  Bairro / Distrito
+                </label>
                 <input
+                  id="fazenda-campo-13"
                   type="text"
                   className="tauze-input"
                   value={formData.bairro ?? ''}
@@ -574,10 +602,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
         <FormSection title="Inteligência Agronômica" badge="PASSO 04" marginTop={0} />
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label htmlFor="fazenda-campo-14" className="tauze-label">
               <Maximize size={14} /> Área Total (ha)
             </label>
             <CampoNumero
+              id="fazenda-campo-14"
               casas={2}
               className="tauze-input"
               placeholder="Ex: 1.000,00"
@@ -587,10 +616,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             />
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label">
+            <label htmlFor="fazenda-campo-15" className="tauze-label">
               <Leaf size={14} /> Área Útil / Produtiva (ha)
             </label>
             <CampoNumero
+              id="fazenda-campo-15"
               casas={2}
               className="tauze-input"
               placeholder="Ex: 800,00"
@@ -676,8 +706,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
           <div style={{ padding: '24px' }}>
             <div className="tauze-input-grid grid-col-3">
               <div className="tauze-field-group">
-                <label className="tauze-label">Município</label>
+                <label htmlFor="fazenda-campo-16" className="tauze-label">
+                  Município
+                </label>
                 <input
+                  id="fazenda-campo-16"
                   type="text"
                   className="tauze-input"
                   placeholder="Ex: Jataí"
@@ -687,8 +720,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
 
               <div className="tauze-field-group">
-                <label className="tauze-label">UF</label>
+                <label htmlFor="fazenda-campo-17" className="tauze-label">
+                  UF
+                </label>
                 <input
+                  id="fazenda-campo-17"
                   type="text"
                   className="tauze-input"
                   placeholder="GO"
@@ -699,10 +735,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
 
               <div className="tauze-field-group">
-                <label className="tauze-label">
+                <label htmlFor="fazenda-campo-18" className="tauze-label">
                   <MapPin size={14} /> Exibição da Cidade/UF
                 </label>
                 <input
+                  id="fazenda-campo-18"
                   type="text"
                   className="tauze-input"
                   placeholder="Ex: Jataí - GO"
@@ -733,10 +770,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
           <div style={{ padding: '24px' }}>
             <div className="tauze-input-grid grid-col-1">
               <div className="tauze-field-group">
-                <label className="tauze-label">
+                <label htmlFor="fazenda-campo-19" className="tauze-label">
                   <FileText size={14} /> Observações / Descrição
                 </label>
                 <textarea
+                  id="fazenda-campo-19"
                   className="tauze-input tauze-textarea"
                   placeholder="Breve descrição da atividade principal da unidade..."
                   value={formData.description}
@@ -767,10 +805,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
           <div style={{ padding: '24px' }}>
             <div className="tauze-input-grid grid-col-2">
               <div className="tauze-field-group">
-                <label className="tauze-label">
+                <label htmlFor="fazenda-campo-20" className="tauze-label">
                   <Scale size={14} /> Peso Mín. Abate (kg/cbç)
                 </label>
                 <CampoNumero
+                  id="fazenda-campo-20"
                   className="tauze-input"
                   placeholder="Ex: 500"
                   value={formData.configuracoes.peso_minimo_abate_kg}
@@ -801,10 +840,15 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             </label>
             <div className="tauze-input-grid grid-col-4">
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                <label
+                  htmlFor="fazenda-campo-21"
+                  className="tauze-label"
+                  style={{ fontSize: '11px' }}
+                >
                   Truck
                 </label>
                 <CampoNumero
+                  id="fazenda-campo-21"
                   casas={0}
                   className="tauze-input"
                   placeholder="Ex: 18"
@@ -821,10 +865,15 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                <label
+                  htmlFor="fazenda-campo-22"
+                  className="tauze-label"
+                  style={{ fontSize: '11px' }}
+                >
                   Carreta
                 </label>
                 <CampoNumero
+                  id="fazenda-campo-22"
                   casas={0}
                   className="tauze-input"
                   placeholder="Ex: 25"
@@ -841,10 +890,15 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                <label
+                  htmlFor="fazenda-campo-23"
+                  className="tauze-label"
+                  style={{ fontSize: '11px' }}
+                >
                   Bi-trem
                 </label>
                 <CampoNumero
+                  id="fazenda-campo-23"
                   casas={0}
                   className="tauze-input"
                   placeholder="Ex: 32"
@@ -861,10 +915,15 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                <label
+                  htmlFor="fazenda-campo-24"
+                  className="tauze-label"
+                  style={{ fontSize: '11px' }}
+                >
                   Rodo-trem
                 </label>
                 <CampoNumero
+                  id="fazenda-campo-24"
                   casas={0}
                   className="tauze-input"
                   placeholder="Ex: 45"
