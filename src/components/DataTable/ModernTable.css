@@ -346,7 +346,24 @@
 
 /* Skeleton Loading */
 .skeleton-row td {
-  padding: 20px 24px;
+  padding: 24px;
+}
+
+/* Carregando: os nomes das colunas só aparecem junto com os dados, já na largura certa */
+.modern-table.carregando th {
+  color: transparent;
+  box-shadow: none;
+}
+
+.modern-table.carregando th > * {
+  visibility: hidden;
+}
+
+.espera-linhas {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding: 36px 24px;
 }
 
 .skeleton-line {

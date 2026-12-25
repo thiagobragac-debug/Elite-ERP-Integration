@@ -1338,6 +1338,7 @@ export const FleetManagement: React.FC = () => {
                                 style={{
                                   width: '8px',
                                   height: '8px',
+                                  flexShrink: 0,
                                   borderRadius: '50%',
                                   backgroundColor: m.status === 'active' ? '#10b981' : '#94a3b8',
                                   boxShadow:

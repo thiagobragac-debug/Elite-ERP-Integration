@@ -1933,15 +1933,14 @@ export const LotManagement: React.FC = () => {
         .card-perf-grid strong { font-size: 14px; font-weight: 900; color: hsl(var(--text-main)); }
         .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; }
 
-        .card-alerts { display: flex; gap: 4px; min-width: 0; white-space: nowrap; }
+        .card-alerts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
         .lot-alert {
           display: inline-flex; align-items: center; gap: 4px;
           font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
           min-width: 0; max-width: 100%;
         }
-        .lot-alert > span { overflow: hidden; text-overflow: ellipsis; }
+        .lot-alert > span { min-width: 0; line-height: 1.3; }
         .lot-alert.na-lista { max-width: 170px; border-radius: 8px; text-align: left; }
-        .lot-alert.na-lista > span { white-space: normal; }
         @container tabela (min-width: 1100px) { .lot-alert.na-lista { min-width: 160px; } }
         .lot-alert.more { flex-shrink: 0; }
         .lot-alert svg { flex-shrink: 0; }

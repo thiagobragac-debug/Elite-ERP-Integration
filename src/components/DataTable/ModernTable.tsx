@@ -185,7 +185,10 @@ function ModernTableComponent<T extends { id: string | number }>({
       )}
 
       <div className="table-wrapper">
-        <table className={`modern-table${mobileCards ? ' mobile-cards' : ''}`}>
+        <table
+          className={`modern-table${mobileCards ? ' mobile-cards' : ''}${loading ? ' carregando' : ''}`}
+          aria-busy={loading}
+        >
           <thead>
             <tr>
               {selectable && (
@@ -240,16 +243,10 @@ function ModernTableComponent<T extends { id: string | number }>({
                   .fill(0)
                   .map((_, i) => (
                     <tr key={`skeleton-${i}`} className="skeleton-row">
-                      {columns.map((_, j) => (
-                        <td key={j}>
-                          <div className="skeleton-line" />
-                        </td>
-                      ))}
-                      {actions && (
-                        <td>
-                          <div className="skeleton-line" />
-                        </td>
-                      )}
+                      {/* uma faixa só: colunas vazias têm outra largura e trocavam de lugar ao chegar os dados */}
+                      <td colSpan={columns.length + (selectable ? 1 : 0) + (actions ? 1 : 0)}>
+                        <div className="skeleton-line" />
+                      </td>
                     </tr>
                   ))
               : paginatedData.map((item, _idx) => (

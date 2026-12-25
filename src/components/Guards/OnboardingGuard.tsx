@@ -3,7 +3,7 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { semRede } from '../../lib/contaOffline';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
-import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
+import { TelaDeEspera } from '../Feedback/TelaDeEspera';
 import { useSuperAdmin } from '../../hooks/useSuperAdmin';
 
 interface OnboardingGuardProps {
@@ -16,7 +16,7 @@ export const OnboardingGuard: React.FC<OnboardingGuardProps> = ({ children }) =>
   const { isSuperAdmin, loading: superAdminLoading } = useSuperAdmin();
 
   if (authLoading || tenantLoading || superAdminLoading) {
-    return <LoadingSkeleton variant="card" fullScreen={true} message="Verificando acesso..." />;
+    return <TelaDeEspera />;
   }
 
   // Se não está logado, deixa passar (rotas protegidas já lidam com isso)

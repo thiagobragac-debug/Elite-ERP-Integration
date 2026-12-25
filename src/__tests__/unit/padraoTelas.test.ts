@@ -114,6 +114,28 @@ describe('padrão das telas', () => {
     expect(ler(UNICO_CSS)).toMatch(/--cartao-altura: 226px/);
   });
 
+  it('o cartão de lista cresce com o conteúdo: altura fixa cortava situação, avisos e rodapé', () => {
+    const css = ler(UNICO_CSS);
+    expect(css).toMatch(/\.cartoes-lista \{[^}]*grid-auto-rows: 1fr;/);
+    expect(css).toMatch(/\.cartao-lista \{[^}]*min-height: var\(--cartao-altura\)/);
+    const regra =
+      /([^{}]*\.(?:cartoes-lista|cartao-lista|card-main-content|cartao-novo)(?:[.:][^\s{}]*)?\s*)\{([^}]*)\}/g;
+    const fixas = arquivosDoCodigo('src', /\.(css|tsx)$/).flatMap((a) => {
+      const texto = ler(a);
+      if (!/cartoes-lista|cartao-lista|card-main-content|cartao-novo/.test(texto)) {
+        return [];
+      }
+      return [...texto.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(regra)]
+        .filter(([, , corpo]) =>
+          /(^|[;\s])((max-)?height|grid-auto-rows)\s*:\s*(var|\d+(\.\d+)?(px|rem|em|vh))/.test(
+            corpo
+          )
+        )
+        .map(([, seletor]) => `${a}: ${seletor.trim()}`);
+    });
+    expect(fixas).toEqual([]);
+  });
+
   it('a paginação é sempre o componente Paginacao', () => {
     const proprias = telas.filter(
       (a) => !/Paginacao\.tsx$/.test(a) && /className="(table-pagination|page-btn)/.test(ler(a))
@@ -288,5 +310,17 @@ describe('padrão das telas', () => {
     expect(css).toMatch(/@container tabela \(max-width: 1100px\)/);
     expect(ler(UNICO)).toContain('container: tabela / inline-size');
     expect(ler('src/components/DataTable/ModernTable.tsx')).toContain('mobileCards = true');
+  });
+
+  it('enquanto o módulo abre, a rota mostra a moldura padrão, sem colunas inventadas', () => {
+    const rotas = [
+      ...arquivosDoCodigo('src/routes', /\.tsx$/),
+      ...arquivosDoCodigo('src/components/Guards', /\.tsx$/),
+      'src/App.tsx',
+    ].filter((a) => /<LoadingSkeleton(\s*\/>|[^>]*variant="(table|chart)")/.test(ler(a)));
+    expect(rotas).toEqual([]);
+    expect(ler('src/components/Feedback/EsperaDaTela.tsx')).not.toMatch(
+      /gridTemplateColumns|<t[hd]\b/
+    );
   });
 });

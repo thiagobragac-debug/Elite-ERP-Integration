@@ -394,18 +394,22 @@ export const MarketAdvancedAnalytics: React.FC = () => {
           <div className="barra-campo" style={{ flexShrink: 1 }}>
             <span>Período</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              <DateInput
-                type="date"
-                className="market-select-tauze"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-              <DateInput
-                type="date"
-                className="market-select-tauze"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-              />
+              <div style={{ width: '150px' }}>
+                <DateInput
+                  type="date"
+                  className="market-select-tauze"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </div>
+              <div style={{ width: '150px' }}>
+                <DateInput
+                  type="date"
+                  className="market-select-tauze"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
@@ -415,7 +419,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               flexWrap: 'wrap',
               gap: '12px 16px',
               alignItems: 'center',
-              flex: 1,
+              flex: '1 1 auto',
               justifyContent: 'space-between',
             }}
           >

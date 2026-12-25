@@ -11,7 +11,7 @@ Decidido em 24/12/2026. Vale para todos os módulos, inclusive telas novas. Os 4
    4. barra de filtros, com o botão de exportar no fim;
    5. conteúdo: lista, cartões ou quadro;
    6. paginação.
-2. **Todo cartão de lista tem a mesma medida**, a do cartão de Pastos: 226 px de altura e um terço da largura da tela, com 24 px entre um e outro. Em tela de 1536 px dá 383 × 226.
+2. **Todo cartão de lista tem a mesma medida**, a do cartão de Pastos: no mínimo 226 px de altura e um terço da largura da tela, com 24 px entre um e outro. Quando um cadastro tem mais texto, **todos os cartões da tela crescem juntos** até caber; nada é cortado. Altura fixa é proibida: em 24/12/2026 ela cortou situação, avisos e rodapé em várias telas.
 3. **O conteúdo não muda o cartão.** Nome grande é cortado com "..." e aparece inteiro ao passar o mouse; detalhe em excesso é cortado e fica na ficha.
 4. **Enquanto carrega, o lugar do cartão tem o desenho e a medida do cartão.** A tela não muda de formato quando os dados chegam.
 5. **Nenhum filtro fica fora da barra de filtros.** Período, depósito, ano, "mostrar só...", busca e abas ficam dentro dela, em todas as telas. No cabeçalho só ficam ações: novo, importar e documentos com nome próprio (declaração de rebanho, arquivo do contador). Exportar o que está na tela fica na barra.
@@ -48,7 +48,7 @@ Decidido em 24/12/2026. Vale para todos os módulos, inclusive telas novas. Os 4
 | Barra de filtros          | uma linha: abas, busca, lista ou cartões, filtros e exportar                    |
 | Busca e grupos de botões  | 48 px de altura                                                                 |
 | Cartões por linha         | 3; 2 até 1400 px de tela; 1 até 1100 px                                         |
-| Cartão de lista           | 226 px de altura; coluna do ícone e das ações com 130 px                        |
+| Cartão de lista           | no mínimo 226 px de altura; ícone e ações com 130 px                            |
 | Cartão "Novo ..."         | a mesma medida, sempre o último da grade                                        |
 | Aviso "Nenhum ..."        | a mesma medida, com o texto no centro (`cartao-lista vazio`)                    |
 | Campo dentro da barra     | 44 px de altura, nome à esquerda (`barra-campo`, `barra-marcar`)                |
@@ -133,3 +133,10 @@ A tela pronta para copiar é `src/pages/Bovinocultura/RebanhoEvolucao.tsx`.
 ## Por que a tela mudava sozinha
 
 A barra de filtros tinha 5 definições e cada página trazia a sua. O estilo de uma página continua valendo depois que se sai dela, então o formato dependia da ordem em que as telas eram abertas. Foram retiradas 663 regras repetidas de 30 arquivos. O teste `src/__tests__/unit/padraoTelas.test.ts` reprova quem voltar a criar uma, tela do menu sem o cabeçalho padrão, barra acima dos indicadores, filtro fora da barra, botão de exportar solto, tabela sem o desenho do sistema e link para o endereço antigo.
+
+## Enquanto a tela carrega
+
+- **Entrando no sistema (acesso ainda não conferido):** `TelaDeEspera`, sem desenho de tela.
+- **Módulo abrindo:** `EsperaDaTela` (`src/components/Feedback/EsperaDaTela.tsx`), pela função `S` de `src/routes/carregando.tsx`. Mostra a moldura padrão: cabeçalho, 4 cartões, barra e linhas. Só formulário usa outro desenho.
+- **Tabela esperando os dados:** `ModernTable` com `loading`. Mostra uma faixa por linha, sem nomes nem divisão de colunas.
+- **Regra:** nunca desenhar colunas antes dos dados. Em 24/12/2026 a tela mostrava 4 colunas genéricas, depois as da tabela vazia e por fim as definitivas; parecia defeito.

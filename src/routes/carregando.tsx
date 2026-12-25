@@ -1,6 +1,10 @@
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
+import { EsperaDaTela } from '../components/Feedback/EsperaDaTela';
 
-/** Fallback de Suspense das rotas: esqueleto em tela cheia com a mensagem do módulo. */
-export const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
+/** Espera das rotas enquanto o módulo abre: a moldura padrão da tela; formulário tem desenho próprio. */
+export const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') =>
+  variant === 'form' ? (
+    <LoadingSkeleton variant="form" fullScreen={true} message={msg} />
+  ) : (
+    <EsperaDaTela message={msg} modelo={variant === 'table' ? 'lista' : 'painel'} />
+  );

@@ -27,6 +27,7 @@ import { ScaleProvider } from './contexts/ScaleContext';
 // Feedback
 import { ErrorBoundary } from './components/Feedback/ErrorBoundary';
 import { LoadingSkeleton } from './components/Feedback/LoadingSkeleton';
+import { EsperaDaTela } from './components/Feedback/EsperaDaTela';
 import { TelaDeEspera } from './components/Feedback/TelaDeEspera';
 
 // Guards
@@ -228,7 +229,7 @@ function AppRoutes() {
   return (
     <>
       <CommandPalette isOpen={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} />
-      <React.Suspense fallback={<LoadingSkeleton />}>
+      <React.Suspense fallback={<TelaDeEspera />}>
         <Routes>
           {/* ── Auth routes ────────────────────────────────────────────── */}
           <Route
@@ -239,7 +240,7 @@ function AppRoutes() {
           <Route
             path="/termos"
             element={
-              <React.Suspense fallback={<LoadingSkeleton />}>
+              <React.Suspense fallback={<TelaDeEspera />}>
                 <TermosDeUso />
               </React.Suspense>
             }
@@ -247,7 +248,7 @@ function AppRoutes() {
           <Route
             path="/privacidade"
             element={
-              <React.Suspense fallback={<LoadingSkeleton />}>
+              <React.Suspense fallback={<TelaDeEspera />}>
                 <PoliticaPrivacidade />
               </React.Suspense>
             }
@@ -346,15 +347,7 @@ function AppRoutes() {
               isAuthenticated ? (
                 <MFAGuard>
                   <SuperAdminGuard>
-                    <React.Suspense
-                      fallback={
-                        <LoadingSkeleton
-                          variant="table"
-                          fullScreen={true}
-                          message="Carregando painel SaaS..."
-                        />
-                      }
-                    >
+                    <React.Suspense fallback={<TelaDeEspera />}>
                       <SaaSLayout>
                         <SaaSAdminPanel />
                       </SaaSLayout>
@@ -407,13 +400,7 @@ function AppRoutes() {
                 path="relatorios"
                 element={
                   <React.Suspense
-                    fallback={
-                      <LoadingSkeleton
-                        variant="chart"
-                        fullScreen={true}
-                        message="Carregando relatórios..."
-                      />
-                    }
+                    fallback={<EsperaDaTela modelo="painel" message="Carregando relatórios..." />}
                   >
                     <Reports />
                   </React.Suspense>
@@ -425,13 +412,7 @@ function AppRoutes() {
                 path="painel"
                 element={
                   <React.Suspense
-                    fallback={
-                      <LoadingSkeleton
-                        variant="chart"
-                        fullScreen={true}
-                        message="Carregando painel..."
-                      />
-                    }
+                    fallback={<EsperaDaTela modelo="painel" message="Carregando painel..." />}
                   >
                     <ExecutiveDashboard />
                   </React.Suspense>

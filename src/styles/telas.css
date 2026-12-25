@@ -290,6 +290,19 @@
   }
 }
 
+/* Notebook: abas mais juntas, para a última não ficar pela metade */
+@container barra (min-width: 1000px) and (max-width: 1200px) {
+  .tauze-controls-row > .tauze-tab-group {
+    gap: 2px;
+  }
+
+  .tauze-controls-row .tauze-tab-item,
+  .tauze-controls-row:has(.com-numero) .tauze-tab-item {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+
 @container barra (max-width: 999.98px) {
   .tauze-controls-row > .tauze-tab-group:first-child {
     flex: 1 0 100%;
@@ -471,11 +484,13 @@
   margin-top: 0;
 }
 
-/* ── Cartões de lista: 3 por linha, todos com a medida do cartão de Pastos ── */
+/* ── Cartões de lista: 3 por linha, todos do mesmo tamanho ──
+   A altura é a do cartão com mais conteúdo da tela (1fr em todas as linhas) e nunca menor que a de Pastos.
+   Altura fixa não: cortava situação, avisos e rodapé quando o cadastro tinha mais texto. */
 .cartoes-lista {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: var(--cartao-altura);
+  grid-auto-rows: 1fr;
   gap: var(--cartao-vao);
   width: 100%;
 }
@@ -495,7 +510,7 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  height: var(--cartao-altura);
+  min-height: var(--cartao-altura);
   overflow: hidden;
   padding: 0;
   background: hsl(var(--bg-card));
@@ -626,36 +641,26 @@
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  padding: 12px 16px;
+  padding: 14px 16px;
 }
 
-/* Se faltar altura, quem cede é o texto do alto; ocupação, valores e rodapé ficam sempre inteiros. */
 .cartao-lista .card-main-content > * {
   flex-shrink: 0;
 }
 
-.cartao-lista .card-main-content > .card-header-info {
-  flex-shrink: 1;
-  min-height: 42px;
-  overflow: hidden;
-}
-
-/* com linha de descrição logo abaixo, o nome não reserva a segunda linha */
-.cartao-lista .card-main-content > .card-header-info:has(+ .card-linha) {
-  min-height: 0;
-}
-
+/* Nome longo ocupa a linha e a situação desce, em vez de um espremer o outro */
 .card-header-info {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
 }
 
-.card-header-info > div {
+.card-header-info > * {
   min-width: 0;
+  max-width: 100%;
 }
 
 .card-header-info .title-row {
@@ -671,14 +676,17 @@
   min-width: 0;
   max-width: 100%;
   margin: 0;
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   font-size: 16px;
   font-weight: 800;
   line-height: 1.25;
   color: hsl(var(--text-main));
   letter-spacing: -0.02em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .cartao-lista .meta-row {
@@ -693,21 +701,24 @@
   color: hsl(var(--text-muted));
 }
 
-/* Uma linha de descrição; o texto inteiro aparece ao passar o mouse. */
+/* Descrição em até duas linhas; o texto inteiro aparece ao passar o mouse. */
 .card-linha {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.35;
   color: hsl(var(--text-muted));
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .card-avisos {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
-  overflow: hidden;
 }
 
 /* Observações do cadastro: até 4 linhas; o texto inteiro aparece ao passar o mouse. */
@@ -770,9 +781,8 @@
 
 .meta-item > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 .card-farm-meta {
@@ -784,8 +794,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
+  flex-wrap: wrap;
   min-width: 0;
+}
+
+/* Local, fazenda e pesos passam para a linha de baixo em vez de sair pela lateral */
+.card-footer-meta > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-footer-meta > div:not(.meta-item) {
+  flex-wrap: wrap;
 }
 
 .occ-header {
@@ -846,7 +867,7 @@
   justify-content: center;
   gap: 12px;
   width: 100%;
-  height: var(--cartao-altura);
+  min-height: var(--cartao-altura);
   background: transparent;
   border: 2px dashed hsl(var(--border-strong));
   border-radius: 24px;
@@ -961,11 +982,11 @@
   height: 30px;
 }
 
-/* Lista estreita: os botões passam para duas linhas de três */
+/* Lista estreita com 5 ou 6 botões: duas linhas de três. Até 4, uma linha só. */
 @media (min-width: 769px) {
   @container tabela (max-width: 1100px) {
-    .actions-wrapper,
-    .actions-wrapper > .modern-actions {
+    .actions-wrapper:has(> :nth-child(5)),
+    .actions-wrapper > .modern-actions:has(> :nth-child(5)) {
       flex-wrap: wrap;
       justify-content: center;
       width: max-content;

@@ -1192,7 +1192,7 @@ export const AnimalManagement: React.FC = () => {
               style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
             >
               <span className="main-text" style={{ fontWeight: 600 }}>
-                {item.computedAgeStr}
+                <span style={{ whiteSpace: 'nowrap' }}>{item.computedAgeStr}</span>
                 {item.data_nascimento_estimada ? ' (estimada)' : ''}
               </span>
               <span className="sub-meta">
@@ -1246,6 +1246,7 @@ export const AnimalManagement: React.FC = () => {
                   borderRadius: '6px',
                   fontSize: '11px',
                   fontWeight: 800,
+                  whiteSpace: 'nowrap',
                   background: gain >= 0 ? '#ecfdf5' : '#fef2f2',
                   color: gain >= 0 ? '#10b981' : '#ef4444',
                   border: `1px solid ${gain >= 0 ? '#a7f3d0' : '#fecaca'}`,
