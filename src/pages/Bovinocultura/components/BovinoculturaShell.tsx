@@ -1,6 +1,6 @@
 import { concordar } from '../../../lib/concordar';
 import React, { useEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useTenantFarm } from '../../../contexts/TenantContext';
@@ -11,30 +11,29 @@ import { liberarQuarentenaVencida } from '../PurchaseManagement/utils/quarentena
  *
  * Libera a quarentena vencida ao entrar em QUALQUER tela do módulo. Antes isso só rodava ao abrir
  * Compras ou Animais: quem ia direto para Pesagem, Sanidade ou Embarques via os animais ainda em
- * QUARENTENA dias depois do fim do prazo (e o embarque os recusava).
+ * QUARENTENA dias depois do fim do prazo (e o embarque os recusava). É o único lugar que chama; a função
+ * só vai ao banco uma vez por dia, ou depois de uma gravação que possa mudar a quarentena.
  */
 export const BovinoculturaShell: React.FC = () => {
   const { activeTenantId } = useTenantFarm();
   const queryClient = useQueryClient();
+  const { pathname } = useLocation();
 
   useEffect(() => {
     if (!activeTenantId) {
       return;
     }
-    let cancelado = false;
     liberarQuarentenaVencida(activeTenantId).then((n) => {
-      if (cancelado || n <= 0) {
+      if (n <= 0) {
         return;
       }
       toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animal'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
       queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });
     });
-    return () => {
-      cancelado = true;
-    };
-  }, [activeTenantId, queryClient]);
+  }, [activeTenantId, pathname, queryClient]);
 
   return <Outlet />;
 };

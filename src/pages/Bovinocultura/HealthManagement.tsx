@@ -59,6 +59,7 @@ import {
   toLocalISODate,
 } from '../../utils/zootecnia';
 import { fmtDateBR } from '../../utils/report-utils';
+import { esquecer } from '../../lib/umaVezPorDia';
 import { calcConsumoTotal } from '../../components/Forms/ConsumptionCart';
 
 /** Data 'YYYY-MM-DD' -> dd/mm/aaaa sem deslocamento de fuso; '—' se vazia. */
@@ -221,6 +222,7 @@ export const HealthManagement: React.FC = () => {
       toast.error(`Erro ao excluir registro: ${mensagemErro(err)}`);
     },
     onSuccess: () => {
+      esquecer('quarentena');
       queryClient.invalidateQueries({ queryKey: ['report'] });
       toast.success('Registro sanitário excluído!');
     },
@@ -739,6 +741,7 @@ export const HealthManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
+      esquecer('quarentena'); // manejo de quarentena encerrado libera o animal
       queryClient.invalidateQueries({ queryKey: ['report'] });
       // Invalida o dossie de TODOS os animais afetados (por animal_id ou lote)
       queryClient.invalidateQueries({ queryKey: ['animal_costs'] });

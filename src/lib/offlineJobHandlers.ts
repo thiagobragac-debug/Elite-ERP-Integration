@@ -6,6 +6,7 @@
  */
 import { concordar } from './concordar';
 import { supabase } from './supabase';
+import { esquecer } from './umaVezPorDia';
 import { chunk } from '../utils/supabasePaging';
 import { formatDateBR } from '../utils/date';
 import {
@@ -276,6 +277,7 @@ export const executarManejoSanitario: JobHandler = async (job) => {
       }) as unknown as PromiseLike<ResultadoSupabase>,
       TIMEOUT_ENVIO_MS
     )) as ResultadoSupabase;
+    esquecer('quarentena');
     return falhaDe(res) ?? { type: 'done' };
   } catch (e) {
     return { type: 'retry', reason: msgErro(e), sent: true };

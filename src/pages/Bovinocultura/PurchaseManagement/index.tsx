@@ -1,7 +1,7 @@
 import { historicoNoFimDoMes, historicoPorMes, somar } from '../../../utils/historicoMensal';
 import { decimal, quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -42,7 +42,7 @@ import {
   KG_POR_ARROBA_VIVA,
   quarentenaAte,
 } from './utils/purchaseRules';
-import { liberarQuarentenaVencida } from './utils/quarentena';
+import { esquecer } from '../../../lib/umaVezPorDia';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 
 /** Título da compra com adiantamento compensado: diz o que fazer em vez do texto técnico do banco. */
@@ -132,24 +132,6 @@ export const PurchaseManagement: React.FC = () => {
     },
     enabled: !!activeTenantId,
   });
-
-  // Ao abrir a tela: animais de compras com quarentena vencida voltam a ATIVO.
-  useEffect(() => {
-    if (!activeTenantId) {
-      return;
-    }
-    let cancelado = false;
-    liberarQuarentenaVencida(activeTenantId).then((n) => {
-      if (cancelado || n <= 0) {
-        return;
-      }
-      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
-      queryClient.invalidateQueries({ queryKey: ['report'] });
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [activeTenantId, queryClient]);
 
   const filteredLotes = useMemo(() => {
     return lotes.filter((lote: any) => {
@@ -457,8 +439,11 @@ export const PurchaseManagement: React.FC = () => {
     setIsModalOpen(true);
   };
   const [busyId, setBusyId] = useState<string | null>(null);
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+  const invalidate = () => {
+    // compra com chegada antiga já nasce com a quarentena vencida: a próxima tela confere de novo
+    esquecer('quarentena');
+    return queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+  };
 
   // Valida os efeitos da compra (animais ainda no rebanho + parcelas do Contas a Pagar).
   // Bloqueia se algum animal já saiu do rebanho ou se há parcela paga.
@@ -949,7 +934,7 @@ export const PurchaseManagement: React.FC = () => {
         }}
         onSubmit={() => {
           setIsModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+          invalidate();
         }}
         initialData={selectedLote}
       />

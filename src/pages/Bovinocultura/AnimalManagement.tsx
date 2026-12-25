@@ -89,7 +89,7 @@ import { ImportPesagensModal } from './components/ImportPesagensModal';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
 import { CastracaoDescarteModal, type AcaoCurral } from './components/CastracaoDescarteModal';
 import { QuarentenaModal, type AcaoQuarentena } from './components/QuarentenaModal';
-import { liberarQuarentenaVencida } from './PurchaseManagement/utils/quarentena';
+import { esquecer } from '../../lib/umaVezPorDia';
 import { supabase } from '../../lib/supabase';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { Paginacao } from '../../components/DataTable/Paginacao';
@@ -299,25 +299,6 @@ export const AnimalManagement: React.FC = () => {
   const [pageSizeSalvo, setPageSize] = usePersistentState<number>('AnimalManagement_pageSize', 50);
   const pageSize = (PAGE_SIZES as readonly number[]).includes(pageSizeSalvo) ? pageSizeSalvo : 50;
   const [viewMode, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
-
-  // Ao abrir a tela: animais com quarentena vencida (da compra ou definida à mão) voltam a ATIVO.
-  useEffect(() => {
-    if (!activeTenantId) {
-      return;
-    }
-    let cancelado = false;
-    liberarQuarentenaVencida(activeTenantId).then((n) => {
-      if (cancelado || n <= 0) {
-        return;
-      }
-      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
-      queryClient.invalidateQueries({ queryKey: ['report'] });
-      queryClient.invalidateQueries({ queryKey: ['animal'] });
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [activeTenantId, queryClient]);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -590,6 +571,7 @@ export const AnimalManagement: React.FC = () => {
       return { isUpdate: false, payload };
     },
     onSuccess: (result) => {
+      esquecer('quarentena');
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['animal'] });
       queryClient.invalidateQueries({ queryKey: ['animais-vagas'] });
