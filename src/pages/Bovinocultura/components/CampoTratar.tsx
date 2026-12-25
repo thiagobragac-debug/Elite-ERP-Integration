@@ -16,11 +16,16 @@ import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { hojeBrasilia } from '../../../utils/date';
 import { resumoDaDose } from '../../../utils/dose';
 
+export type Manejo = typeof SANITARIO_VAZIO;
+
 interface Props {
   tenantId: string;
   fazendaPadrao: string;
   animais: { id: string; fazenda_id?: string | null; peso_atual?: number | null }[];
   onFeito: () => void;
+  /** O que foi preenchido, para voltar à escolha dos animais e seguir de onde parou. */
+  rascunho: Manejo | null;
+  onRascunho: (m: Manejo) => void;
   /** Tela larga: quem foi escolhido, à esquerda. */
   children?: React.ReactNode;
 }
@@ -37,15 +42,20 @@ export const CampoTratar: React.FC<Props> = ({
   fazendaPadrao,
   animais,
   onFeito,
+  rascunho,
+  onRascunho,
   children,
 }) => {
   // o produto do dia já vem escolhido no próximo animal, com a dose e o frasco
   const memoria = `manejo:${tenantId}`;
-  const [s, setS] = useState<typeof SANITARIO_VAZIO>(() => ({
+  const [s, setS] = useState<Manejo>(() => ({
     ...SANITARIO_VAZIO,
-    ...lerDeHoje<typeof SANITARIO_VAZIO>(memoria),
+    ...(rascunho ?? lerDeHoje<Manejo>(memoria)),
     ativo: true,
   }));
+  useEffect(() => {
+    onRascunho(s);
+  }, [onRascunho, s]);
   const [produtos, setProdutos] = useState<any[]>([]);
   const [salvando, setSalvando] = useState(false);
   const uuidsRef = useRef(new Map<string, string>());
@@ -106,12 +116,19 @@ export const CampoTratar: React.FC<Props> = ({
 
   const salvar = async () => {
     const data = hojeBrasilia();
-    const erro = erroSanitario(s, data, unidade);
+    // a descrição fica recolhida: em branco, vale o nome do produto
+    const manejo = { ...s, titulo: s.titulo.trim() || s.produto };
+    let erro = s.produto_id ? erroSanitario(manejo, data, unidade) : 'Escolha o produto.';
+    if (!erro && Number(s.carencia_dias) < 0) {
+      erro = 'A carência não pode ser negativa.';
+    }
     if (erro) {
-      toast.error(erro);
+      toast.error(
+        erro.replace(/^Manejo sanitário: (.)/, (_, letra: string) => letra.toUpperCase())
+      );
       return;
     }
-    const grupos = montarItensSanitarios(s, animais, data, fazendaPadrao);
+    const grupos = montarItensSanitarios(manejo, animais, data, fazendaPadrao);
     if (grupos.some((g) => !g.fazendaId)) {
       toast.error('Escolha uma fazenda no menu antes de registrar.');
       return;

@@ -267,6 +267,26 @@ describe('Modo Campo', () => {
       ]);
     });
 
+    it('sem produto diz isso, e voltar para marcar outro animal não perde o que foi preenchido', async () => {
+      listas.dados[chaveProdutos] = [
+        { id: 'p1', nome: 'Vacina Aftosa', unidade: 'ml', carencia_abate_dias: 21 },
+      ];
+      await abrirTarefa('tratar');
+      await tratarUm(/Brinco 20/);
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar em 1 animal' }));
+      expect(aviso.erro).toHaveBeenLastCalledWith('Escolha o produto.');
+      fireEvent.change(screen.getByLabelText('Produto do estoque'), { target: { value: 'p1' } });
+      fireEvent.change(screen.getByLabelText(/^Dose/), { target: { value: '-5 ml' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar em 1 animal' }));
+      expect(aviso.erro).toHaveBeenLastCalledWith(expect.stringMatching(/^A dose não pode/));
+      expect(manejo.feitos).toHaveLength(0);
+      fireEvent.change(screen.getByLabelText(/^Dose/), { target: { value: '5 ml' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+      await tratarUm(/Brinco 30/);
+      expect(screen.getByLabelText(/^Dose/)).toHaveValue('5 ml');
+      expect(screen.getByRole('button', { name: 'Registrar em 2 animais' })).toBeInTheDocument();
+    });
+
     it('trocar o produto apaga a dose do anterior, e sem carência no cadastro avisa', async () => {
       listas.dados[chaveProdutos] = [
         { id: 'p1', nome: 'Vacina Aftosa', unidade: 'ml', carencia_abate_dias: 21 },

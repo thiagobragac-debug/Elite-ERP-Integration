@@ -93,7 +93,15 @@ describe('Cocho no Campo', () => {
     abrir();
     expect(await screen.findByText(/1 de 2 com nota/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Recria.*sem nota/ }));
+    // o segundo toque de um toque duplo no lote cai em cima de uma nota: não grava
     fireEvent.click(await screen.findByRole('button', { name: /Sobra moderada/ }));
+    expect(m.enviar).not.toHaveBeenCalled();
+    await new Promise((r) => {
+      setTimeout(r, 450);
+    });
+    // nem o toque duplo na nota grava duas vezes
+    fireEvent.click(screen.getByRole('button', { name: /Sobra moderada/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Sobra moderada/ }));
     await waitFor(() =>
       expect(m.enviar).toHaveBeenCalledWith(
         'leitura_cocho',
@@ -105,6 +113,16 @@ describe('Cocho no Campo', () => {
     await waitFor(() => expect(voltou).toHaveBeenCalledTimes(1));
     expect(m.enviar).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: /Sobra moderada/ })).toBeNull();
+  });
+
+  it('ao reabrir, a nota dada mostra o ajuste que foi gravado com ela', async () => {
+    const r = await m.rpc();
+    r.data.lotes[1].leitura_do_dia = { nota: 2, ajuste_pct: -12, observacao: 'choveu' };
+    m.rpc.mockResolvedValue(r);
+    abrir();
+    fireEvent.click(await screen.findByRole('button', { name: /Engorda/ }));
+    expect(await screen.findByRole('button', { name: /Sobra moderada.*-12%/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Muita sobra.*-10%/ })).toBeInTheDocument();
   });
 
   it('mostra a nota já dada e só oferece a sobra a quem teve trato', async () => {

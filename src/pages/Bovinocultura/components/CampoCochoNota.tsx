@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
 import { MaisDados } from '../../../components/Campo/MaisDados';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { ajustePorNota, NOTAS_COCHO, type CochoLote } from '../../../utils/cocho';
+import { hojeBrasilia } from '../../../utils/date';
 import { useSalvarNotaCocho } from '../hooks/useSalvarNotaCocho';
+
+const ESPERA_MS = 400;
 
 interface Props {
   lote: CochoLote;
@@ -27,12 +30,49 @@ export const CampoCochoNota: React.FC<Props> = ({ lote, data, tenantId, fazendaI
 
   const nAjuste = Number(ajuste);
   const ajusteOk = ajuste === '' || (nAjuste >= -50 && nAjuste <= 50);
-  const ajusteDa = (nota: number) => (ajuste === '' ? ajustePorNota(nota, ajusteCocho) : nAjuste);
+  const ajusteDa = (nota: number) => {
+    if (ajuste !== '') {
+      return nAjuste;
+    }
+    // a nota já dada mostra (e mantém) o ajuste que foi gravado com ela
+    return dada?.nota === nota ? Number(dada.ajuste_pct) : ajustePorNota(nota, ajusteCocho);
+  };
+
+  // a nota grava num toque: o segundo toque de quem tocou duas vezes no lote, ou na nota, não conta
+  const pronta = useRef(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      pronta.current = true;
+    }, ESPERA_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const enviando = useRef(false);
+  const dar = (nota: number) => {
+    if (enviando.current || !pronta.current) {
+      return;
+    }
+    enviando.current = true;
+    salvar.mutate(
+      { lote, nota, ajustePct: ajusteDa(nota), observacao },
+      {
+        // quem já voltou antes de gravar não é levado de novo
+        onSuccess: onFeito,
+        onError: () => {
+          enviando.current = false;
+        },
+      }
+    );
+  };
 
   return (
     <div className="campo-form campo-painel">
       <div className="campo-ficha">
         <h2 className="campo-quem">{lote.nome}</h2>
+        {data !== hojeBrasilia() && (
+          <p className="campo-aviso" data-atencao>
+            Nota do dia {data.split('-').reverse().join('/')}
+          </p>
+        )}
         <DadosDaFicha
           dados={[
             { nome: 'Cabeças', valor: lote.cabecas.toLocaleString('pt-BR') },
@@ -53,13 +93,7 @@ export const CampoCochoNota: React.FC<Props> = ({ lote, data, tenantId, fazendaI
                 type="button"
                 aria-pressed={dada?.nota === n.nota}
                 disabled={salvar.isPending || !ajusteOk}
-                onClick={() =>
-                  // quem já voltou antes de gravar não é levado de novo
-                  salvar.mutate(
-                    { lote, nota: n.nota, ajustePct: ajusteDa(n.nota), observacao },
-                    { onSuccess: onFeito }
-                  )
-                }
+                onClick={() => dar(n.nota)}
               >
                 <strong>{n.nota}</strong>
                 <span>

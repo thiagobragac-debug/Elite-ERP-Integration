@@ -3,7 +3,7 @@ import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisit
 import { CabecalhoDaTarefa } from '../../components/Campo/MolduraDoCampo';
 import { concordar } from '../../lib/concordar';
 import { pesoDaBusca } from './buscaAnimal';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
@@ -11,7 +11,7 @@ import { usePendenciasDeEnvio } from '../../components/OfflineSync/pendenciasCon
 import { SituacaoDoPreparo } from '../../components/OfflineSync/SituacaoDoPreparo';
 import { CampoPesar } from './components/CampoPesar';
 import { CampoEscolha } from './components/CampoEscolha';
-import { CampoTratar } from './components/CampoTratar';
+import { CampoTratar, type Manejo } from './components/CampoTratar';
 import { CampoNasceu } from './components/CampoNasceu';
 import { CampoApartar } from './components/CampoApartar';
 import { CampoCocho } from './components/CampoCocho';
@@ -106,6 +106,19 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   const varios = tarefa === 'tratar' || tarefa === 'apartar';
   // a página pode ser recarregada na segunda etapa, já sem os escolhidos: volta para a escolha
   const etapa = Number(params.get('etapa') ?? 1);
+  const indoPara = useRef(etapa);
+  const [manejo, setManejo] = useState<Manejo | null>(null);
+  useEffect(() => {
+    indoPara.current = etapa;
+  }, [etapa]);
+  // página recarregada no meio da tarefa: nada está escolhido, então volta de vez para a primeira etapa
+  const [recarregada] = useState(etapa > 1);
+  useEffect(() => {
+    if (recarregada && tarefa) {
+      setParams({ tarefa }, { replace: true, state: { visita } });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir
+  }, []);
   const escolheAnimal = varios || tarefa === 'morreu';
   const naSegunda = escolheAnimal && etapa === 2 && escolhidos.length > 0;
   const escolhe = (tarefa === 'nasceu' && !mae) || (escolheAnimal && !naSegunda);
@@ -256,8 +269,13 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   }
 
   const voltar = () => setParams({}, { replace: true });
-  const irPara = (n: number) =>
-    setParams({ tarefa: String(tarefa), etapa: String(n) }, { state: { visita } });
+  // toque duplo: a segunda ida para a mesma etapa pediria dois toques em Voltar
+  const irPara = (n: number) => {
+    if (indoPara.current !== n) {
+      indoPara.current = n;
+      setParams({ tarefa: String(tarefa), etapa: String(n) }, { state: { visita } });
+    }
+  };
 
   const escolher = (a: AnimalVivo) => {
     if (tarefa === 'nasceu') {
@@ -454,6 +472,8 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             tenantId={activeTenantId}
             fazendaPadrao={activeFarmId ?? ''}
             animais={escolhidos}
+            rascunho={manejo}
+            onRascunho={setManejo}
             onFeito={outrosAnimais}
           >
             <FichaDosEscolhidos animais={escolhidos} lotes={lotes} />

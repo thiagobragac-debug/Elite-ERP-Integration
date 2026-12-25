@@ -107,7 +107,7 @@ Vale para "Vacinar ou tratar", "Mudar de lote", "Morreu" e "Nasceu".
 3. Em "Morreu" e "Nasceu", tocar no animal já segue para a próxima tela.
 4. Em "Vacinar ou tratar" e "Mudar de lote", marque quantos quiser. Com um lote filtrado, **"Marcar os N deste lote"** marca todos de uma vez. O pé da tela mostra quantos estão escolhidos: toque em **"Continuar"**.
 
-A seta no alto volta para a escolha sem perder os marcados.
+A seta no alto volta para a escolha sem perder os marcados. Em "Vacinar ou tratar", o produto e a dose já preenchidos também continuam.
 
 A lista mostra até 30 animais. Passando disso, aparece "Mostrando 30 de N. Digite o brinco para achar o seu."
 
@@ -317,7 +317,7 @@ Onde: **Campo > "Cocho"**.
 | 3    | Muita sobra    | menos 10%                      |
 | 4    | Quase intacto  | menos 10%                      |
 
-Para usar outro ajuste (de menos 50% a mais 50%) ou anotar uma observação, toque em "Mudar" **antes** de tocar na nota.
+Para usar outro ajuste (de menos 50% a mais 50%) ou anotar uma observação, toque em "Mudar" **antes** de tocar na nota. Se o dia não for hoje, a tela da nota mostra a data.
 
 Vale uma nota por lote por dia. Se duas pessoas derem nota, fica a mais recente pela hora do aparelho. Para corrigir, toque de novo no lote.
 
