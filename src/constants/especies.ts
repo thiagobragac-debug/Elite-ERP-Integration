@@ -90,6 +90,14 @@ export const ESPECIE_DO_CADASTRO: { especie_id: EspecieId; aptidao_id: string } 
   aptidao_id: 'corte',
 };
 
+/** O que o cadastro novo grava na criação aberta. A finalidade de criação das outras espécies entra com cada uma. */
+export const cadastroDaEspecie = (
+  especieId?: string | null
+): { especie_id: string; aptidao_id?: string } =>
+  !especieId || especieId === ESPECIE_DO_CADASTRO.especie_id
+    ? ESPECIE_DO_CADASTRO
+    : { especie_id: especieId };
+
 /** Regras da espécie, ou null quando ela não existe: quem chama decide, nunca trata como boi. */
 export const regrasDaEspecie = (especieId?: string | null): RegrasDaEspecie | null =>
   especieId && Object.prototype.hasOwnProperty.call(REGRAS_POR_ESPECIE, especieId)
@@ -127,6 +135,19 @@ export const rendimentoDaEspecie = (daFazendaPct: number, especieId?: string | n
  */
 export const filtroDeEspecie = (especieId?: unknown): { p_especie?: string } =>
   typeof especieId === 'string' && especieId ? { p_especie: especieId } : {};
+
+/** Só o que é da criação aberta. Sem criação escolhida a consulta segue como está: a fazenda só tem gado. */
+export const soDaEspecie = <Q>(consulta: Q, especieId?: unknown, coluna = 'especie_id'): Q =>
+  typeof especieId === 'string' && especieId
+    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (consulta as any).eq(coluna, especieId)
+    : consulta;
+
+/** O mesmo filtro para lista já lida. Dado guardado no aparelho antes de a espécie existir continua na lista. */
+export const daMesmaEspecie =
+  (especieId?: string | null) =>
+  (item: { especie_id?: string | null }): boolean =>
+    !especieId || !item.especie_id || item.especie_id === especieId;
 
 /** Gestação média por raça em cada espécie. */
 export const RACAS_POR_ESPECIE: Record<EspecieId, { raca: string; dias: number }[]> = {

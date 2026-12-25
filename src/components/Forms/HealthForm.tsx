@@ -41,6 +41,7 @@ import { CampoTecnico } from './CampoTecnico';
 import { CasoClinicoBloco, CASO_VAZIO, type CasoClinicoValor } from './CasoClinicoBloco';
 import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
+import { soDaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
 import { lerTudo, fetchAllRows, lerPorIds } from '../../utils/supabasePaging';
@@ -85,7 +86,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   actionId,
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
   const [activeEtapa, setActiveEtapa] = useState('contexto');
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `health_form_${activeTenantId}`,
@@ -238,14 +239,17 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
       // 1. Fetch Animals — BOV-B-11: todas as páginas (o PostgREST corta em 1.000 linhas).
       const animalData = await fetchAllRows<any>((from, to) =>
-        applyFarmFilter(
-          supabase
-            .from('animais')
-            .select('id, brinco, raca, categoria, sexo, peso_atual, data_ultima_pesagem')
-            .eq('tenant_id', activeTenantId)
-            // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
-            .or('status.ilike.ativo,status.ilike.quarentena')
-            .is('deleted_at', null)
+        soDaEspecie(
+          applyFarmFilter(
+            supabase
+              .from('animais')
+              .select('id, brinco, raca, categoria, sexo, peso_atual, data_ultima_pesagem')
+              .eq('tenant_id', activeTenantId)
+              // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
+              .or('status.ilike.ativo,status.ilike.quarentena')
+              .is('deleted_at', null)
+          ),
+          especieId
         )
           .order('id')
           .range(from, to)
@@ -253,12 +257,15 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       setAnimals(animalData);
 
       // 2. Fetch Lots
-      const { data: loteData } = await applyFarmFilter(
-        supabase
-          .from('lotes')
-          .select('id, nome, status')
-          .eq('tenant_id', activeTenantId)
-          .ilike('status', 'ativo')
+      const { data: loteData } = await soDaEspecie(
+        applyFarmFilter(
+          supabase
+            .from('lotes')
+            .select('id, nome, status')
+            .eq('tenant_id', activeTenantId)
+            .ilike('status', 'ativo')
+        ),
+        especieId
       );
       if (loteData) {
         setLots(loteData);

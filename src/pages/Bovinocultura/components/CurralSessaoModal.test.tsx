@@ -9,6 +9,9 @@ vi.mock('../../../lib/offlineJobHandlers', () => ({
   salvarPesagens: (...a: unknown[]) => salvarPesagens(...a),
 }));
 
+const criacao = vi.hoisted(() => ({ especieId: null as string | null }));
+vi.mock('../../../hooks/useCriacao', () => ({ useCriacao: () => criacao }));
+
 const animais: Record<string, Record<string, unknown>> = {
   B1: {
     id: 'a1',

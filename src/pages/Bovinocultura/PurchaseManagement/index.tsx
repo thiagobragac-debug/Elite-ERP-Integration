@@ -4,6 +4,7 @@ import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useMemo } from 'react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { SeletorDeCriacao } from '../components/SeletorDeCriacao';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Breadcrumb } from '../../../components/Navigation/Breadcrumb';
 import {
@@ -677,6 +678,7 @@ export const PurchaseManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       {/* 2. KPI GRID */}
       <div className="next-gen-kpi-grid">

@@ -50,7 +50,7 @@ import {
 export const CompanyManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
-  const { activeFarm, tenant, activeTenantId, userProfile } = useTenant();
+  const { activeFarm, tenant, activeTenantId, userProfile, refreshData } = useTenant();
   const isSaasAdmin = userProfile?.role === 'SAAS_ADMIN';
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as 'companies' | 'farms') || 'companies';
@@ -376,6 +376,10 @@ export const CompanyManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['lcdpr_terceiros'] });
       setIsFarmModalOpen(false);
       setEditingItem(null);
+      if (formData.especies) {
+        // o menu e o seletor do Rebanho seguem a resposta na hora
+        void refreshData();
+      }
     } catch (err: any) {
       console.error(err);
       toast.error(`Não foi possível salvar a fazenda: ${err?.message || 'erro desconhecido'}`);

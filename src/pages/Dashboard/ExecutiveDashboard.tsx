@@ -10,6 +10,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
+import { nomeDaEspecie } from '../../constants/telasPorEspecie';
 import { useExecutiveData } from './hooks/useExecutiveData';
 import { KPI_CATALOGO, KPI_PADRAO, montarKpi, quatroIndicadores } from './kpiCatalog';
 import { salvarMeusIndicadores } from './meusIndicadores';
@@ -74,6 +75,7 @@ export const ExecutiveDashboard: React.FC = () => {
     recarregar,
     podeEstoque,
     podePecuaria,
+    criacaoPrincipal,
     escopoVazio,
   } = useExecutiveData(new Set(emUso.flatMap((k) => k.fontes)));
 
@@ -169,6 +171,8 @@ export const ExecutiveDashboard: React.FC = () => {
           <p className="page-subtitle">
             {nomeFazenda ? `${nomeFazenda} · ` : ''}Visão consolidada da operação e do que precisa
             de atenção hoje.
+            {criacaoPrincipal &&
+              ` Números do rebanho: ${nomeDaEspecie(criacaoPrincipal)}, a criação com mais animais.`}
           </p>
         </div>
         <div className="page-actions">

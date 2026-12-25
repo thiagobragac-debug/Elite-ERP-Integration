@@ -5,7 +5,9 @@ import toast from 'react-hot-toast';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { useTenant } from '../../../contexts/TenantContext';
-import { LEEM_TUDO } from '../../../hooks/report-handlers';
+import { nomeDaEspecie } from '../../../constants/telasPorEspecie';
+import { LEEM_TUDO, SEGUEM_CRIACAO } from '../../../hooks/report-handlers';
+import { useCriacao } from '../../../hooks/useCriacao';
 import { useDebounce } from '../../../hooks/useDebounce';
 import {
   avisoExportacaoCortada,
@@ -54,21 +56,43 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
   onClose,
 }) => {
   const { activeFarmId, activeTenantId, userProfile, refreshProfile } = useTenant();
-  const filtros = report.filtros ?? SEM_FILTROS;
+  const { especies, escolhida } = useCriacao();
+  const escolheCriacao = especies.length > 1 && SEGUEM_CRIACAO.has(report.id);
+  const filtros = React.useMemo(() => {
+    const doRelatorio = report.filtros ?? SEM_FILTROS;
+    return escolheCriacao
+      ? [
+          {
+            id: 'especieId',
+            tipo: 'opcao' as const,
+            rotulo: 'Criação',
+            vazio: 'Todas',
+            opcoes: especies.map((id) => ({ valor: id, rotulo: nomeDaEspecie(id) })),
+          },
+          ...doRelatorio,
+        ]
+      : doRelatorio;
+  }, [report.filtros, escolheCriacao, especies]);
   const comPeriodo = RELATORIOS_COM_PERIODO.has(report.id);
   const exigePeriodo = RELATORIOS_PERIODO_OBRIGATORIO.has(report.id);
   const porData = RELATORIOS_POR_DATA.has(report.id);
   const leTudo = LEEM_TUDO.has(report.id);
 
   const [periodoEscolhido, setPeriodoEscolhido] = React.useState(periodoInicial);
-  const [valores, setValores] = React.useState<ValoresDosFiltros>({});
+  const [valores, setValores] = React.useState<ValoresDosFiltros>(
+    (): ValoresDosFiltros => (escolheCriacao ? { especieId: escolhida } : {})
+  );
+  const mudarValores = (novos: ValoresDosFiltros) =>
+    // o lote escolhido é da criação anterior
+    setValores(novos.especieId === valores.especieId ? novos : { ...novos, lote: '' });
   const [pagina, setPagina] = React.useState(1);
   const [ocupado, setOcupado] = React.useState(false);
   const aplicados = useDebounce(valores, 400);
   const { opcoes, falhou: opcoesFalharam } = useOpcoesDeFiltro(
     filtros,
     activeTenantId,
-    activeFarmId
+    activeFarmId,
+    valores.especieId
   );
 
   const periodoId = periodoEfetivo(periodoEscolhido, exigePeriodo);
@@ -83,12 +107,15 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
         f[k] = v.trim();
       }
     }
+    if (escolheCriacao) {
+      f.especieId = aplicados.especieId ?? '';
+    }
     if (periodo?.dateStart && periodo.dateEnd) {
       f.dateStart = periodo.dateStart;
       f.dateEnd = periodo.dateEnd;
     }
     return f;
-  }, [aplicados, periodo]);
+  }, [aplicados, periodo, escolheCriacao]);
 
   const { data, stats, columns, totalCount, meta, loading, error, refresh } = useReportData(
     report.id,
@@ -120,7 +147,8 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
       const rotulo = opcoes[f.id]?.find((o) => o.valor === v)?.rotulo ?? v;
       return f.tipo === 'busca' ? `busca por "${v}"` : `${f.rotulo}: ${rotulo}`;
     });
-  const temFiltro = Object.keys(filters).length > 0;
+  // o resumo acompanha a criação; os outros filtros, só a lista
+  const temFiltro = Object.keys(filters).some((k) => k !== 'especieId');
   const mostraResumo = !(report.resumoSemFiltro && temFiltro);
 
   React.useEffect(() => {
@@ -290,7 +318,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({
             filtros={filtros}
             opcoes={opcoes}
             valores={valores}
-            onChange={setValores}
+            onChange={mudarValores}
             tipoPeriodo={porData ? 'data' : comPeriodo ? 'intervalo' : 'nenhum'}
             exigePeriodo={exigePeriodo}
             periodo={periodoId}

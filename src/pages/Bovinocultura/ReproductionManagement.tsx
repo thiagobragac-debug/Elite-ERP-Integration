@@ -24,6 +24,7 @@ import { supabase } from '../../lib/supabase';
 import { guardarEventoReprodutivo } from '../../lib/offlineJobHandlers';
 import { classifyError } from '../../lib/offlineJobs';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { SITUACOES_REPRODUTIVAS, ordemDeParto } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
@@ -607,6 +608,7 @@ export const ReproductionManagement: React.FC = () => {
             visao: activeTab === 'PARTOS' ? 'PARTOS' : 'ESTACAO',
             busca: debouncedSearch,
             ...filterValues,
+            especieId: especieId ?? undefined,
           }
         );
         linhas = (todos.data || []) as unknown as ReproductionRecord[];
@@ -1094,6 +1096,7 @@ export const ReproductionManagement: React.FC = () => {
                 )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       {/* KPI Grid — sempre visível */}
       <div className="next-gen-kpi-grid">

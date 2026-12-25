@@ -724,14 +724,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
   const { toggleTheme } = useTheme();
   const { farms, activeFarm, setActiveFarm, tenant } = useTenant();
   const { can } = usePermissions();
-  const { applyFarmFilter, activeTenantId } = useFarmFilter();
+  const { applyFarmFilter, activeTenantId, especieId } = useFarmFilter();
   const [dados, setDados] = useState<ResultadoBusca[]>([]);
   const [buscando, setBuscando] = useState(false);
 
   // UX-04: telas que o menu esconde (perfil ou plano) também somem da paleta.
   const hrefsVisiveis = useMemo(
-    () => hrefsDoMenu(filtrarMenuPorAcesso(menuItems, { can, tenant })),
-    [can, tenant]
+    () => hrefsDoMenu(filtrarMenuPorAcesso(menuItems, { can, tenant, especieId })),
+    [can, tenant, especieId]
   );
   const hrefsDoMenuTodo = useMemo(() => hrefsDoMenu(menuItems), []);
   const comandosPermitidos = useMemo(

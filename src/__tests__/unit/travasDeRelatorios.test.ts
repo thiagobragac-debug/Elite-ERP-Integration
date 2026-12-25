@@ -69,7 +69,7 @@ describe('travas dos relatórios (Lote 11)', () => {
   });
   it('mortalidade do painel usa a data de entrada, não a do cadastro', () => {
     const painel = codigo.find((a) => a.caminho.endsWith('Dashboard/hooks/useExecutiveData.ts'));
-    const bloco = painel?.texto.split("key('mortalidade'")[1].split('taxaMortalidade(')[0];
+    const bloco = painel?.texto.split("keyRebanho('mortalidade'")[1].split('taxaMortalidade(')[0];
     expect(bloco).toContain('data_entrada.lte.');
     expect(bloco).not.toContain(".lte('created_at'");
   });

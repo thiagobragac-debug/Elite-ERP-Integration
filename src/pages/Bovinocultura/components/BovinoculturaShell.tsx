@@ -4,6 +4,9 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { useCriacao } from '../../../hooks/useCriacao';
+import { nomeDaEspecie, telaForaDaEspecie } from '../../../constants/telasPorEspecie';
+import { TelaForaDaCriacao } from './TelaForaDaCriacao';
 import { liberarQuarentenaVencida } from '../PurchaseManagement/utils/quarentena';
 
 /**
@@ -18,6 +21,7 @@ export const BovinoculturaShell: React.FC = () => {
   const { activeTenantId } = useTenantFarm();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
+  const { escolhida } = useCriacao();
 
   useEffect(() => {
     if (!activeTenantId) {
@@ -35,5 +39,6 @@ export const BovinoculturaShell: React.FC = () => {
     });
   }, [activeTenantId, pathname, queryClient]);
 
-  return <Outlet />;
+  const fora = telaForaDaEspecie(pathname, escolhida);
+  return fora ? <TelaForaDaCriacao tela={fora} criacao={nomeDaEspecie(escolhida)} /> : <Outlet />;
 };

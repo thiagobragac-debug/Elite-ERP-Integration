@@ -1,5 +1,5 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { cadastroDaEspecie } from '../../constants/especies';
 import { mensagemErro } from '../../lib/mensagemErro';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -29,6 +29,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { planoParaServidor } from '../../components/Forms/ConfinementExtras';
 import { useReportData } from '../../hooks/useReportData';
@@ -198,6 +199,7 @@ export const ConfinementManagement: React.FC = () => {
     canCreate,
     insertPayload,
     isGlobalMode,
+    especieId,
   } = useFarmFilter();
   const queryClient = useQueryClient();
   const { diasAdaptacao, pctTerminacao } = useParametrosPecuaria();
@@ -434,7 +436,7 @@ export const ConfinementManagement: React.FC = () => {
         : {}),
       ...insertPayload,
       fazenda_id: targetFarmId, // Garantindo o targetFarmId validado
-      ...(editId ? {} : ESPECIE_DO_CADASTRO),
+      ...(editId ? {} : cadastroDaEspecie(especieId)),
     };
 
     if (editId) {
@@ -857,6 +859,7 @@ export const ConfinementManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <div className="next-gen-kpi-grid">
         {loading

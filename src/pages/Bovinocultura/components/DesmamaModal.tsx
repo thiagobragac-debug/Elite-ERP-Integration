@@ -17,7 +17,7 @@ import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { diasEntre } from '../../../utils/estacaoMonta';
 import { pesoDesmamaAjustado } from '../../../utils/desmama';
-import { regrasDoAnimal } from '../../../constants/especies';
+import { regrasDoAnimal, soDaEspecie } from '../../../constants/especies';
 import { numero } from './estacao/tipos';
 import './estacao/Estacao.css';
 import { numeroBr } from '../../../utils/numeroDigitado';
@@ -58,7 +58,7 @@ interface Props {
 }
 
 export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => {
-  const { activeTenantId, activeFarmId: fazendaAberta } = useFarmFilter();
+  const { activeTenantId, activeFarmId: fazendaAberta, especieId } = useFarmFilter();
   const activeFarmId = corrigir?.fazendaId ?? fazendaAberta;
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
@@ -70,16 +70,18 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
   const [linhas, setLinhas] = useState<Record<string, Linha>>({});
 
   const { data: lotes = [] } = useQuery<{ id: string; nome: string }[]>({
-    queryKey: ['desmama_lotes', activeTenantId, activeFarmId],
+    queryKey: ['desmama_lotes', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     enabled: isOpen && !!activeFarmId,
     queryFn: async () => {
-      const { data: rows, error } = await supabase
-        .from('lotes')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId as string)
-        .eq('fazenda_id', activeFarmId as string)
-        .is('deleted_at', null)
-        .order('nome');
+      const { data: rows, error } = await soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId as string)
+          .eq('fazenda_id', activeFarmId as string)
+          .is('deleted_at', null),
+        especieId
+      ).order('nome');
       if (error) {
         throw error;
       }
@@ -92,7 +94,14 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
     isFetching,
     error: erroLista,
   } = useQuery<Bezerro[]>({
-    queryKey: ['desmama_bezerros', activeTenantId, activeFarmId, corrigir?.id ?? loteId, hoje],
+    queryKey: [
+      'desmama_bezerros',
+      activeTenantId,
+      activeFarmId,
+      corrigir?.id ?? loteId,
+      hoje,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: isOpen && !!activeFarmId && (!!corrigir || !!loteId),
     queryFn: () =>
       fetchAllRows<Bezerro>((de, ate) => {
@@ -108,7 +117,10 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
         if (corrigir) {
           return q.eq('id', corrigir.id).order('id').range(de, ate);
         }
-        const doLote = q.gte('data_nascimento', addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje);
+        const doLote = soDaEspecie(q, especieId).gte(
+          'data_nascimento',
+          addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje
+        );
         return (loteId === SEM_LOTE ? doLote.is('lote_id', null) : doLote.eq('lote_id', loteId))
           .order('brinco')
           .order('id')

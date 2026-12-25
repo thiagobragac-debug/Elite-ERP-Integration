@@ -80,6 +80,29 @@ export const handlers: Record<string, ReportHandler> = {
   'fechamento-confinamento': rebanho.fechamentoConfinamento,
 };
 
+/** Telas e relatórios do Rebanho que mostram uma criação por vez. Pastos fica de fora: um pasto recebe todas. */
+export const SEGUEM_CRIACAO = new Set([
+  'sanidade-animal',
+  'confinamento',
+  'reproducao',
+  'dietas',
+  'animais',
+  'lotes',
+  'pesagens',
+  'livestock-overview',
+  '1',
+  '3',
+  '4',
+  '5',
+  'inventario-categoria',
+  'movimentacao-rebanho',
+  'ganho-por-lote',
+  'fechamento-confinamento',
+  'evolucao-desfrute',
+  'desmama',
+  'carencia-vigente',
+]);
+
 /**
  * Relatórios que já leem o conjunto inteiro para somar. O visualizador pede tudo de uma vez e pagina na tela, e a
  * exportação não relê a cada mil linhas; têm também mais tempo para responder.

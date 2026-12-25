@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { daMesmaEspecie } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -223,7 +224,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       // Lotes ativos (destino da apartação e da desmama)
       let qLotes = supabase
         .from('lotes')
-        .select('id, nome')
+        .select('id, nome, especie_id')
         .eq('tenant_id', activeTenantId)
         .eq('status', 'ATIVO')
         .is('deleted_at', null)
@@ -233,7 +234,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       }
       qLotes.then(({ data }) => {
         if (data) {
-          setLotes(data as { id: string; nome: string }[]);
+          // apartação só leva para lote da mesma espécie dos animais marcados
+          setLotes(data.filter(daMesmaEspecie(animals?.[0]?.especie_id)));
         }
       });
     }

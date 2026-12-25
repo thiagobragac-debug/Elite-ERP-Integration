@@ -15,7 +15,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import { soDaEspecie } from '../../../constants/especies';
 import { useTenant } from '../../../contexts/TenantContext';
+import { useCriacao } from '../../../hooks/useCriacao';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -46,6 +48,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
 }) => {
   const { confirm } = useConfirm();
   const { activeFarm, activeTenantId } = useTenant();
+  const { especieId } = useCriacao();
   const { can } = usePermissions();
   const canWrite = can('bovinocultura_sanidade', 'write');
   const canDelete = can('bovinocultura_sanidade', 'delete');
@@ -218,10 +221,10 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       // fetchAllRows: o PostgREST corta em 1000 linhas e o rebanho passa disso.
       const animais = await fetchAllRows<{ id: string; brinco: string; nome: string | null }>(
         (from, to) =>
-          supabase
-            .from('animais')
-            .select('id, brinco, nome')
-            .eq('tenant_id', tenantId)
+          soDaEspecie(
+            supabase.from('animais').select('id, brinco, nome').eq('tenant_id', tenantId),
+            especieId
+          )
             .is('deleted_at', null)
             .in('status', ['ATIVO', 'QUARENTENA'])
             .order('brinco')
@@ -234,10 +237,10 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
 
       const lotes = await fetchAllRows<{ id: string; nome: string }>(
         (from, to) =>
-          supabase
-            .from('lotes')
-            .select('id, nome')
-            .eq('tenant_id', tenantId)
+          soDaEspecie(
+            supabase.from('lotes').select('id, nome').eq('tenant_id', tenantId),
+            especieId
+          )
             .is('deleted_at', null)
             .ilike('status', 'ativo')
             .order('nome')

@@ -2,6 +2,7 @@ import { lerComSinal } from '../../../lib/conexao';
 import React, { useState } from 'react';
 import { ChevronRight, ClipboardCheck, Scale, Wheat } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { soDaEspecie } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { NumerosDeApoio } from '../../../components/Cards/NumerosDeApoio';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
@@ -23,6 +24,8 @@ import type { SobraAlvo } from './SobraTratoModal';
 interface LeituraCochoPanelProps {
   tenantId: string | null;
   fazendaId: string | null;
+  /** Criação aberta na Nutrição. No Campo não vem: quem está no cocho vê todos os lotes. */
+  especieId?: string | null;
   podeEscrever: boolean;
   onSobra: (alvo: SobraAlvo) => void;
   onLancarTrato?: () => void;
@@ -40,7 +43,8 @@ const sinal = (v: number) => (v > 0 ? `+${v}` : `${v}`).replace('.', ',');
 const buscarCochoDia = async (
   tenantId: string,
   fazendaId: string | null,
-  data: string
+  data: string,
+  especieId?: string | null
 ): Promise<CochoDia> => {
   const { data: res, error } = await (supabase as any).rpc('get_cocho_dia', {
     p_tenant_id: tenantId,
@@ -50,7 +54,19 @@ const buscarCochoDia = async (
   if (error) {
     throw error;
   }
-  return res as CochoDia;
+  if (!especieId) {
+    return res as CochoDia;
+  }
+  const { data: daCriacao, error: erroLotes } = await soDaEspecie(
+    supabase.from('lotes').select('id').eq('tenant_id', tenantId),
+    especieId
+  );
+  if (erroLotes) {
+    throw erroLotes;
+  }
+  const ids = new Set((daCriacao ?? []).map((l) => l.id));
+  const dia = res as CochoDia;
+  return { ...dia, lotes: dia.lotes.filter((l) => ids.has(l.lote_id)) };
 };
 
 /** Os lotes do dia no Campo: tocar no lote dá a nota; a sobra do último trato fica logo abaixo. */
@@ -114,6 +130,7 @@ const LotesDoCocho: React.FC<{
 export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
   tenantId,
   fazendaId,
+  especieId,
   podeEscrever,
   onSobra,
   onLancarTrato,
@@ -130,12 +147,15 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['cochoDia', tenantId, fazendaId, data],
+    queryKey: ['cochoDia', tenantId, fazendaId, data, ...(especieId ? [especieId] : [])],
     queryFn: async (): Promise<CochoDia & { doCache?: string }> => {
       // NUT-09: o quadro do dia fica guardado no aparelho; sem sinal abre a última cópia (com a hora dela).
-      const chave = chaveCochoDia(tenantId, fazendaId, data);
+      // o Campo guarda o quadro com todos os lotes: a lista de uma criação só não pode ficar no lugar dele
+      const chave = `${chaveCochoDia(tenantId, fazendaId, data)}${especieId ? `:${especieId}` : ''}`;
       try {
-        const q = await lerComSinal(() => buscarCochoDia(tenantId as string, fazendaId, data));
+        const q = await lerComSinal(() =>
+          buscarCochoDia(tenantId as string, fazendaId, data, especieId)
+        );
         void cacheSet(chave, q);
         return q;
       } catch (e) {

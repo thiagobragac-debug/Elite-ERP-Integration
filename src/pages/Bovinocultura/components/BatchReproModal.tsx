@@ -33,7 +33,7 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
-import { regrasDoAnimal } from '../../../constants/especies';
+import { regrasDoAnimal, soDaEspecie } from '../../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
@@ -99,7 +99,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   tenantId,
   animaisAlerta,
 }) => {
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
   const { diasMinimosPosParto, diasGestacao, idadeMinimaCoberturaMeses } = useParametrosPecuaria();
   // BOV-B-02: uma dose de sêmen e os fármacos aplicados, por matriz, com baixa no estoque.
@@ -138,6 +138,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     if (activeFarmId) {
       q = q.eq('fazenda_id', activeFarmId);
     }
+    q = soDaEspecie(q, especieId);
     void q
       .order('brinco')
       .limit(100)
@@ -152,7 +153,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     return () => {
       cancelado = true;
     };
-  }, [isOpen, tenantId, activeFarmId]);
+  }, [isOpen, tenantId, activeFarmId, especieId]);
   const [inseminador, setInseminador] = useState('');
   const [metodo, setMetodo] = useState('Ultrassonografia');
   const [cadastrarCrias, setCadastrarCrias] = useState(true);
@@ -168,8 +169,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
   const fetchLots = async () => {
     // Buscar todos os lotes da fazenda e filtrar no frontend para evitar problemas com nulos no Supabase
-    const { data } = await applyFarmFilter(
-      supabase.from('lotes').select('id, nome, sexo_permitido, status')
+    const { data } = await soDaEspecie(
+      applyFarmFilter(supabase.from('lotes').select('id, nome, sexo_permitido, status')),
+      especieId
     );
 
     if (data) {

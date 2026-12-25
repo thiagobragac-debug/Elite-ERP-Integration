@@ -1,4 +1,9 @@
-import { arrobasDeCarcaca, rendimentoDaEspecie, vendePorArroba } from '../../constants/especies';
+import {
+  arrobasDeCarcaca,
+  rendimentoDaEspecie,
+  soDaEspecie,
+  vendePorArroba,
+} from '../../constants/especies';
 import { decimal } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -71,7 +76,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   isEditMode = false,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId: criacaoAberta } = useFarmFilter();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
   const fonteMercado = useFonteMercado();
@@ -207,15 +212,18 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     pesoLote && pesoLote.chave === `${formData.lote_id}|${formData.data_inicio}` ? pesoLote : null;
 
   const fetchLots = async () => {
-    const { data } = await applyFarmFilter(
-      supabase
-        .from('lotes')
-        .select('id, nome, especie_id, fazenda_id, fazendas(nome), animais(count)')
-        .eq('tenant_id', activeTenantId)
-        .eq('status', 'ATIVO')
-        // Contagem só de animais vivos (sem vendidos/mortos/abatidos/excluídos).
-        .in('animais.status', ['ATIVO', 'QUARENTENA'])
-        .is('animais.deleted_at', null)
+    const { data } = await soDaEspecie(
+      applyFarmFilter(
+        supabase
+          .from('lotes')
+          .select('id, nome, especie_id, fazenda_id, fazendas(nome), animais(count)')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'ATIVO')
+          // Contagem só de animais vivos (sem vendidos/mortos/abatidos/excluídos).
+          .in('animais.status', ['ATIVO', 'QUARENTENA'])
+          .is('animais.deleted_at', null)
+      ),
+      criacaoAberta
     );
     if (data) {
       setLots(data);

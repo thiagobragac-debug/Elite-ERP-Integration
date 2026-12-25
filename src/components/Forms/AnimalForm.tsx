@@ -1,4 +1,9 @@
-import { arrobasVivas, ESPECIE_DO_CADASTRO, nomeDaCategoria } from '../../constants/especies';
+import {
+  arrobasVivas,
+  cadastroDaEspecie,
+  daMesmaEspecie,
+  nomeDaCategoria,
+} from '../../constants/especies';
 import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback } from 'react';
@@ -8,6 +13,7 @@ import { z } from 'zod';
 import { Beef } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { useRascunho } from '../../hooks/useFormDraft';
+import { useCriacao } from '../../hooks/useCriacao';
 import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { supabase } from '../../lib/supabase';
 import { cacheGet } from '../../lib/offlineCache';
@@ -84,7 +90,7 @@ const animalSchema = z.object({
 
 // ─── Initial State ────────────────────────────────────────────────────────────
 // FIX #1 — moved to a constant so the form is always cleanly reset on open
-const getInitialForm = (tenantSettings?: any) => ({
+const getInitialForm = (tenantSettings?: any, especieId?: string | null) => ({
   brinco: '',
   brinco_eletronico: '076',
   nome: '', // Nome/apelido do animal (opcional)
@@ -128,7 +134,7 @@ const getInitialForm = (tenantSettings?: any) => ({
   // Zootécnica
   categoria: '',
   finalidade: 'Corte',
-  ...ESPECIE_DO_CADASTRO,
+  ...cadastroDaEspecie(especieId),
 });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -155,17 +161,23 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   loading: externalLoading,
 }) => {
   const { activeTenantId, tenant } = useTenant();
+  const { especieId: criacaoAberta } = useCriacao();
   const { pesoBoiGordo, pesoVaca, idadeVaca, carenciaAdubacaoDias } = useParametrosPecuaria();
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
 
   // FIX #1 — useState simples (sem persistência entre sessões)
-  const [formData, setFormData] = useState(() => getInitialForm(tenant?.settings));
+  const [formData, setFormData] = useState(() => getInitialForm(tenant?.settings, criacaoAberta));
+
+  // a lista não traz a espécie de quem está sendo editado: vale a da criação aberta
+  const especieDoAnimal = initialData
+    ? initialData.especie_id || criacaoAberta
+    : formData.especie_id;
 
   // FIX #4 — flag que protege a categoria de ser sobrescrita pelo auto-suggest
   const [categoriaEditadaManualmente, setCategoriaEditadaManualmente] = useState(false);
   // V-18: fêmea adulta sem parto só vira "Vaca" se a pessoa disser que ela já pariu
   const [jaPariu, setJaPariu] = useState(false);
-  const categoriaSemParto = nomeDaCategoria('jovem_femea', initialData?.especie_id) ?? '';
+  const categoriaSemParto = nomeDaCategoria('jovem_femea', especieDoAnimal) ?? '';
 
   // FIX #5 — estado de validação de brinco duplicado
   const [duplicateBrinco, setDuplicateBrinco] = useState(false);
@@ -209,7 +221,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         d.doador
       ),
     aoContinuar: (d) => {
-      setFormData({ ...getInitialForm(tenant?.settings), ...d });
+      setFormData({ ...getInitialForm(tenant?.settings, criacaoAberta), ...d });
       setCategoriaEditadaManualmente(false);
       setDuplicateBrinco(false);
     },
@@ -263,8 +275,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         doador: initialData.doador || '',
         categoria: initialData.categoria || '',
         finalidade: initialData.finalidade || 'Corte',
-        especie_id: initialData.especie_id || ESPECIE_DO_CADASTRO.especie_id,
-        aptidao_id: initialData.aptidao_id || ESPECIE_DO_CADASTRO.aptidao_id,
+        ...cadastroDaEspecie(initialData.especie_id || criacaoAberta),
+        ...(initialData.aptidao_id ? { aptidao_id: initialData.aptidao_id } : {}),
         tipo_parto: initialData.tipo_parto || '',
         tipo_concepcao: initialData.tipo_concepcao || '',
       });
@@ -277,7 +289,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
     // Cadastro novo abre sempre limpo; havendo rascunho, o painel pergunta se é para continuar.
     setFormData({
-      ...getInitialForm(tenant?.settings),
+      ...getInitialForm(tenant?.settings, criacaoAberta),
       ...(nascimentoHoje ? { data_nascimento: getTodayStr(), idade_meses: '0' } : {}),
     });
     setCategoriaEditadaManualmente(false);
@@ -356,14 +368,18 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       const data = await listaDaFazenda('lotes', fazendaId, () =>
         supabase
           .from('lotes')
-          .select('id, nome, pasto_id, status')
+          .select('id, nome, pasto_id, status, especie_id')
           .eq('tenant_id', activeTenantId)
           .eq('fazenda_id', fazendaId)
           .is('deleted_at', null)
           .in('status', ['ATIVO', 'Ativo'])
           .order('nome')
       );
-      setLotes(data.filter((l) => String(l.status).toUpperCase() === 'ATIVO'));
+      setLotes(
+        data
+          .filter((l) => String(l.status).toUpperCase() === 'ATIVO')
+          .filter(daMesmaEspecie(especieDoAnimal))
+      );
     } catch {
       setLotes([]);
     } finally {
@@ -556,14 +572,14 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       finalidade: formData.finalidade,
       castrado: formData.castrado,
       partos: initialData?.numero_partos,
-      especieId: initialData?.especie_id,
+      especieId: especieDoAnimal,
     });
     const semParto = femeaAdultaSemParto(
       formData.sexo,
       months,
       initialData?.numero_partos,
       limitesCategoria,
-      initialData?.especie_id
+      especieDoAnimal
     );
     const suggestedCat =
       calculada === 'N/I' ? '' : semParto && !jaPariu ? categoriaSemParto : calculada;
@@ -785,7 +801,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         finalidade: formData.finalidade,
         castrado: formData.castrado,
         partos: initialData?.numero_partos,
-        especieId: initialData?.especie_id,
+        especieId: especieDoAnimal,
       });
       // Só é manual quando o usuário escolheu (ou já estava assim): categoria velha não trava a regra.
       const categoriaManual =
@@ -799,7 +815,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
               meses,
               initialData?.numero_partos,
               limitesCategoria,
-              initialData?.especie_id
+              especieDoAnimal
             )));
       await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
@@ -815,13 +831,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     const valor = parseFloat(formData.valor_compra);
     const peso = parseFloat(formData.peso_inicial);
     if (!isNaN(valor) && !isNaN(peso) && peso > 0) {
-      const arrobas = arrobasVivas(peso, initialData?.especie_id);
+      const arrobas = arrobasVivas(peso, especieDoAnimal);
       return arrobas === null
         ? null
         : (valor / arrobas).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     }
     return null;
-  }, [formData.valor_compra, formData.peso_inicial, initialData?.especie_id]);
+  }, [formData.valor_compra, formData.peso_inicial, especieDoAnimal]);
 
   // ── FIX #14: Progresso das seções ────────────────────────────────────────
   // CORREÇÃO: s3 não pode usar `origem` como critério — ela sempre tem valor default.
@@ -937,7 +953,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
             parseInt(formData.idade_meses) || calculateIdadeMeses(formData.data_nascimento),
             initialData?.numero_partos,
             limitesCategoria,
-            initialData?.especie_id
+            especieDoAnimal
           )}
           jaPariu={jaPariu}
           categoriaSemParto={categoriaSemParto}

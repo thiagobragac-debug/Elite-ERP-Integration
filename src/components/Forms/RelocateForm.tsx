@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
+import { soDaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -439,7 +440,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
   initialSourceLotId,
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId, isGlobalMode, especieId } = useFarmFilter();
   const { user } = useAuth();
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -476,7 +477,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       )
       .eq('tenant_id', activeTenantId)
       .order('nome');
-    const { data, error } = await applyFarmFilter(baseQuery);
+    const { data, error } = await soDaEspecie(applyFarmFilter(baseQuery), especieId);
     if (error) {
       console.error('[RelocateForm] fetchLots error:', error);
       return;

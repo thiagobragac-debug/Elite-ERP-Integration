@@ -42,6 +42,17 @@ Plano: as telas aparecem quando o plano inclui a parte correspondente do Rebanho
 
 ## Como usar
 
+### Trocar de criação
+
+Hoje só há bovinos, então este seletor não aparece para ninguém. Quando a fazenda tiver mais de uma criação, uma barra abaixo do título mostra o nome de cada uma. Toque para trocar.
+
+- A escolha vale para todas as telas do Rebanho e fica guardada no aparelho, para cada fazenda. Em "Todas as fazendas" aparecem as criações de todas.
+- O menu mostra só as telas que a criação usa. Animal, lote, confinamento e compra novos são gravados na criação aberta.
+- Listas, médias, exportações e a escolha de lote ou de animal nas janelas trazem só a criação aberta. Dietas e estações de monta aparecem em todas.
+- "Importar rebanho" só aparece com bovinos abertos.
+- Pastos não tem o seletor, porque o pasto pode misturar criações. O Campo também não: procure pelo brinco.
+- O que cada fazenda cria é marcado em **Administração > "Empresas & Fazendas"**.
+
 ### Ler o Painel do rebanho
 
 Onde: **Rebanho > "Painel"**, aba "Visão geral". O botão "Sincronizar" recarrega os números. "Gerenciar rebanho" abre a lista de animais.

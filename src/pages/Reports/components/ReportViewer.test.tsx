@@ -1,10 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SEGUEM_CRIACAO } from '../../../hooks/report-handlers';
 import { CATALOGO_RELATORIOS } from '../catalogo';
 import { ReportViewer } from './ReportViewer';
 
-const m = vi.hoisted(() => ({ estado: {} as any, chamadas: [] as any[], refresh: vi.fn() }));
+const m = vi.hoisted(() => ({
+  estado: {} as any,
+  chamadas: [] as any[],
+  refresh: vi.fn(),
+  especies: ['bovino'],
+}));
+vi.mock('../../../hooks/useCriacao', () => ({
+  useCriacao: () => ({
+    especies: m.especies,
+    escolhida: 'ovino',
+    especieId: m.especies.length > 1 ? 'ovino' : null,
+  }),
+}));
 vi.mock('../../../contexts/TenantContext', () => ({
   useTenant: () => ({ activeFarmId: null, activeTenantId: 't', userProfile: null }),
 }));
@@ -42,6 +55,7 @@ describe('visualizador de relatórios (REL-02, REL-03)', () => {
   beforeEach(() => {
     m.estado = {};
     m.chamadas = [];
+    m.especies = ['bovino'];
     m.refresh.mockClear();
   });
   it('falha mostra que não carregou, sem cartões, e não deixa gerar arquivo', () => {
@@ -73,5 +87,20 @@ describe('visualizador de relatórios (REL-02, REL-03)', () => {
     abrir('inventario-categoria', 'custom:2026-01-01:2026-01-31');
     expect(m.chamadas.at(-1).filters.dateEnd).toBe('2026-01-31');
     expect(screen.getByText('Posição em')).toBeInTheDocument();
+  });
+  it('só pergunta a criação na fazenda com mais de uma, e abre na que está em uso', async () => {
+    const id = [...SEGUEM_CRIACAO].find((r) => CATALOGO_RELATORIOS.some((c) => c.id === r))!;
+    const { unmount } = abrir(id);
+    expect(screen.queryByLabelText('Criação')).toBeNull();
+    expect(m.chamadas.at(-1).filters).not.toHaveProperty('especieId');
+    unmount();
+    m.especies = ['bovino', 'ovino'];
+    m.estado = { stats: [cartao] };
+    abrir(id);
+    expect(screen.getByLabelText('Criação')).toHaveValue('ovino');
+    expect(m.chamadas.at(-1).filters.especieId).toBe('ovino');
+    expect(screen.getByText('Total em aberto')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Criação'), { target: { value: '' } });
+    await waitFor(() => expect(m.chamadas.at(-1).filters.especieId).toBe(''));
   });
 });

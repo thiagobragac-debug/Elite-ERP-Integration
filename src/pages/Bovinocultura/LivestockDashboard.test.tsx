@@ -13,6 +13,9 @@ global.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({
     activeFarmId: 'farm-1',

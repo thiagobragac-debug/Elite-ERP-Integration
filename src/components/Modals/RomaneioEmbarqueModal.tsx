@@ -37,7 +37,12 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ComparativoCepea } from '../Market/ComparativoCepea';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
-import { rendimentoDaEspecie, vendePorArroba } from '../../constants/especies';
+import {
+  daMesmaEspecie,
+  rendimentoDaEspecie,
+  soDaEspecie,
+  vendePorArroba,
+} from '../../constants/especies';
 import { KG_VIVO_POR_ARROBA, SEM_RACA, pesoVivoParaArrobas } from '../../constants/livestock';
 import { DateInput } from '../../components/Form/DateInput';
 import {
@@ -345,7 +350,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   initialData,
   preselectLoteId,
 }) => {
-  const { activeFarmId, activeTenantId } = useFarmFilter();
+  const { activeFarmId, activeTenantId, especieId: criacaoAberta } = useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
@@ -401,18 +406,25 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
 
   // ── Fetch lotes ──────────────────────────────────────────────────────────
   const { data: realLotes = [] } = useQuery<Lote[]>({
-    queryKey: ['lotes_embarque', activeFarmId, activeTenantId],
+    queryKey: [
+      'lotes_embarque',
+      activeFarmId,
+      activeTenantId,
+      ...(criacaoAberta ? [criacaoAberta] : []),
+    ],
     queryFn: async () => {
       if (!activeFarmId || !activeTenantId) {
         return [];
       }
-      const { data, error } = await supabase
-        .from('lotes')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId)
-        .eq('fazenda_id', activeFarmId)
-        .eq('tenant_id', activeTenantId)
-        .eq('status', 'ATIVO');
+      const { data, error } = await soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('fazenda_id', activeFarmId)
+          .eq('status', 'ATIVO'),
+        criacaoAberta
+      );
       if (error) {
         throw error;
       }
@@ -427,7 +439,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     isLoading: loadingAnimais,
     error: erroAnimais,
   } = useQuery<Animal[]>({
-    queryKey: ['animais_embarque', activeFarmId, activeTenantId],
+    queryKey: [
+      'animais_embarque',
+      activeFarmId,
+      activeTenantId,
+      ...(criacaoAberta ? [criacaoAberta] : []),
+    ],
     queryFn: async () => {
       if (!activeFarmId || !activeTenantId) {
         return [];
@@ -446,7 +463,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
             .range(de, ate) as any
       );
 
-      return data.map((a: any) => {
+      return data.filter(daMesmaEspecie(criacaoAberta)).map((a: any) => {
         // Sem pesagem nem peso de entrada o peso fica 0 (e o embarque é
         // bloqueado até pesar) — antes assumia 450 kg, inventando peso e valor.
         const peso_atual = Number(a.peso_atual || 0);

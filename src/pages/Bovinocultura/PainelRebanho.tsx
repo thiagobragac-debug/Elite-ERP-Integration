@@ -9,6 +9,7 @@ import { getTodayStr } from '../../utils/date';
 import { LivestockDashboard } from './LivestockDashboard';
 import { RebanhoEvolucao } from './RebanhoEvolucao';
 import { RebanhoIndicadores } from './RebanhoIndicadores';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import type { Periodo } from './components/partesDoPainel';
 
 /** Cada aba mantém a permissão e a exigência de plano que tinha quando era uma tela separada. */
@@ -82,6 +83,7 @@ export const PainelRebanho: React.FC = () => {
         <p className="page-subtitle">{atual.frase}</p>
         <div className="page-actions" ref={setLugarDasAcoes} />
       </header>
+      <SeletorDeCriacao />
 
       {atual.id === 'geral' && <LivestockDashboard {...daAba} />}
       {atual.id === 'evolucao' && <RebanhoEvolucao {...comPeriodo} />}

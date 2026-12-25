@@ -5,7 +5,9 @@ import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { soDaEspecie } from '../../../constants/especies';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { useCriacao } from '../../../hooks/useCriacao';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 
 interface AnimalFilterModalProps {
@@ -22,6 +24,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
   setFilters,
 }) => {
   const { activeTenantId, activeFarmId, isGlobalMode } = useTenantFarm();
+  const { especieId } = useCriacao();
 
   // Raças do cadastro do tenant (antes: lista fixa que não batia com a gravada nos animais)
   const { data: racas = [] } = useQuery({
@@ -41,16 +44,23 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
   });
 
   const { data: lotes = [] } = useQuery({
-    queryKey: ['animal-filter-lotes', activeTenantId, isGlobalMode ? null : activeFarmId],
+    queryKey: [
+      'animal-filter-lotes',
+      activeTenantId,
+      isGlobalMode ? null : activeFarmId,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: isOpen && !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
-      let q = supabase
-        .from('lotes')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .is('deleted_at', null)
-        .order('nome');
+      let q = soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null),
+        especieId
+      ).order('nome');
       if (!isGlobalMode && activeFarmId) {
         q = q.eq('fazenda_id', activeFarmId);
       }

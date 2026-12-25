@@ -39,6 +39,8 @@ import {
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { FreteVinculado } from '../../../../components/Frete/FreteVinculado';
 import { useTenantFarm } from '../../../../contexts/TenantContext';
+import { useCriacao } from '../../../../hooks/useCriacao';
+import { daMesmaEspecie } from '../../../../constants/especies';
 import { supabase } from '../../../../lib/supabase';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
@@ -297,6 +299,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   initialData,
 }) => {
   const { activeTenantId, activeFarmId } = useTenantFarm();
+  const { especieId } = useCriacao();
   // FRO-05: frete de transportadora já lançado na Frota e ligado a esta compra (trava o campo de frete daqui)
   const { data: freteNaFrota = 0 } = useQuery({
     queryKey: ['frota_fretes', 'terceiro_da_compra', initialData?.id],
@@ -646,7 +649,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     // (só Ativo/Pendente recebem animais) é feito na lista exibida.
     supabase
       .from('lotes')
-      .select('id, nome, fazenda_id, status')
+      .select('id, nome, fazenda_id, status, especie_id')
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
       .order('nome')
@@ -727,10 +730,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       lotes.filter(
         (l) =>
           loteAceitaAnimais(l.status) &&
+          daMesmaEspecie(especieId)(l) &&
           (!formData.fazenda_destino_id || l.fazenda_id === formData.fazenda_destino_id) &&
           l.nome?.toLowerCase().includes(loteSearch.toLowerCase())
       ),
-    [lotes, loteSearch, formData.fazenda_destino_id]
+    [lotes, loteSearch, formData.fazenda_destino_id, especieId]
   );
 
   // Edição com animais/contas já gerados: quantidade, valores, NF e fornecedor não mudam.
@@ -1423,6 +1427,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             ...payload,
             id: loteCompraId,
             status: 'PENDENTE',
+            ...(especieId ? { especie_id: especieId } : {}),
             forma_negociacao: formData.forma_negociacao,
             preco_negociado: parseFloat(formData.preco_arroba) || null,
             base_peso:

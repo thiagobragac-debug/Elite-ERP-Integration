@@ -4,6 +4,8 @@ import { Dna, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
+import { soDaEspecie } from '../../../../constants/especies';
+import { useCriacao } from '../../../../hooks/useCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
@@ -19,6 +21,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
   podeEscrever,
   aoMudar,
 }) => {
+  const { especieId } = useCriacao();
   const { confirm } = useConfirm();
   const { relacaoTouroVaca: limite } = useParametrosPecuaria();
   const [aberto, setAberto] = useState(false);
@@ -37,14 +40,17 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
   );
 
   const { data: opcoes } = useQuery({
-    queryKey: ['estacao_touros_opcoes', estacao.fazenda_id],
+    queryKey: ['estacao_touros_opcoes', estacao.fazenda_id, ...(especieId ? [especieId] : [])],
     enabled: aberto,
     queryFn: async () => {
       const [touros, lotes] = await Promise.all([
-        supabase
-          .from('animais')
-          .select('id, brinco, nome, raca, categoria')
-          .eq('fazenda_id', estacao.fazenda_id)
+        soDaEspecie(
+          supabase
+            .from('animais')
+            .select('id, brinco, nome, raca, categoria')
+            .eq('fazenda_id', estacao.fazenda_id),
+          especieId
+        )
           .eq('sexo', 'M')
           .eq('castrado', false)
           .in('status', ['ATIVO', 'QUARENTENA'])
@@ -52,10 +58,10 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
           .is('deleted_at', null)
           .order('brinco')
           .limit(300),
-        supabase
-          .from('lotes')
-          .select('id, nome')
-          .eq('fazenda_id', estacao.fazenda_id)
+        soDaEspecie(
+          supabase.from('lotes').select('id, nome').eq('fazenda_id', estacao.fazenda_id),
+          especieId
+        )
           .is('deleted_at', null)
           .order('nome'),
       ]);

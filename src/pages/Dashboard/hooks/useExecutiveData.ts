@@ -2,6 +2,7 @@ import { descreverPrecoPraca, type PrecoPraca } from '../../../lib/precoPraca';
 import { useMemo } from 'react';
 import { useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { soDaEspecie } from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -153,8 +154,16 @@ export interface HomeData {
 // ── Escopo (tenant / fazenda / visão global) ─────────────────────────────────
 
 function useHomeScope() {
-  const { isGlobalMode, activeFarmId, activeTenantId, farms, applyFarmFilter, applyTenantFilter } =
-    useFarmFilter();
+  const {
+    isGlobalMode,
+    activeFarmId,
+    activeTenantId,
+    farms,
+    applyFarmFilter,
+    applyTenantFilter,
+    especieId,
+    especies = [],
+  } = useFarmFilter();
   const { userProfile } = useTenant();
 
   const temVisaoGlobal = useMemo(() => {
@@ -184,6 +193,8 @@ function useHomeScope() {
     isGlobalMode,
     applyFarmFilter,
     applyTenantFilter,
+    especieId,
+    especies,
   };
 }
 
@@ -245,8 +256,6 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     refetchInterval: () => (economiaDeDados() ? (false as const) : INTERVALO_ATUALIZACAO),
     refetchIntervalInBackground: false,
   };
-  // Dado do rebanho: sem leitura de Pecuária nem se pergunta (o servidor recusaria).
-  const basePecuaria = { ...base, enabled: base.enabled && podePecuaria };
   const key = (nome: string, ...extra: unknown[]) => [
     'home',
     tenantId,
@@ -254,6 +263,44 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     nome,
     ...extra,
   ];
+
+  // Com mais de uma criação, os números do rebanho são os da principal: a que tem mais animais.
+  const variasCriacoes = podePecuaria && sc.especies.length > 1;
+  const principal = useQuery({
+    queryKey: key('criacao_principal', sc.especies.join()),
+    enabled: base.enabled && variasCriacoes,
+    staleTime: 10 * 60_000,
+    retry: 1,
+    queryFn: async () => {
+      const contagens = await Promise.all(
+        sc.especies.map((id) =>
+          soDaEspecie(
+            applyFarmFilter(
+              supabase
+                .from('animais')
+                .select('id', { count: 'exact', head: true })
+                .is('deleted_at', null)
+                .in('status', [...STATUS_REBANHO_VIVO])
+            ),
+            id
+          )
+        )
+      );
+      const cabecas = contagens.map((r) => exigir(r).count ?? 0);
+      return sc.especies[cabecas.indexOf(Math.max(...cabecas))];
+    },
+  });
+  const criacaoPrincipal = variasCriacoes
+    ? (principal.data ?? (principal.isError ? sc.especies[0] : null))
+    : null;
+  const especie = variasCriacoes ? criacaoPrincipal : sc.especieId;
+  const esperandoPrincipal = base.enabled && variasCriacoes && !criacaoPrincipal;
+  // Dado do rebanho: sem leitura de Pecuária nem se pergunta (o servidor recusaria).
+  const basePecuaria = { ...base, enabled: base.enabled && podePecuaria && !esperandoPrincipal };
+  const doRebanho = (consulta: unknown) => soDaEspecie(applyFarmFilter(consulta), especie);
+  const keyRebanho = (nome: string, ...extra: unknown[]) =>
+    key(nome, ...extra, ...(especie ? [especie] : []));
+
   const porEscopo = async <T>(fn: (fazenda: string | null) => Promise<T | null>): Promise<T[]> => {
     const partes = await Promise.all(escopos.map((f) => fn(f)));
     return partes.filter((x) => x !== null) as T[];
@@ -262,9 +309,9 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
   // Rebanho / carência
   const resumo = useConsulta(vez('resumo', DIA), {
     ...basePecuaria,
-    queryKey: key('resumo'),
+    queryKey: keyRebanho('resumo'),
     queryFn: async (): Promise<Resumo | null> => {
-      const partes = await porEscopo((f) => buscarResumo(tenantId!, f ?? undefined));
+      const partes = await porEscopo((f) => buscarResumo(tenantId!, f ?? undefined, especie));
       if (!partes.length) {
         return null;
       }
@@ -285,11 +332,11 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
   // GMD do rebanho (mesma RPC do painel de Bovinocultura) + data da última pesagem
   const gmd = useConsulta(vez('gmd', GRAFICO), {
     ...basePecuaria,
-    queryKey: key('gmd'),
+    queryKey: keyRebanho('gmd'),
     queryFn: async () => {
-      const partes = await porEscopo((f) => buscarGmdCard(tenantId!, f ?? undefined));
+      const partes = await porEscopo((f) => buscarGmdCard(tenantId!, f ?? undefined, especie));
       const ultimas = await Promise.all(
-        escopos.map((f) => buscarUltimaPesagem(tenantId!, f ?? undefined))
+        escopos.map((f) => buscarUltimaPesagem(tenantId!, f ?? undefined, especie))
       );
       const ultimaPesagem = ultimas.filter(Boolean).sort().pop() ?? null;
       const comGmd = partes.filter((g) => g.gmd !== null && g.gmd !== undefined);
@@ -341,9 +388,9 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     ...basePecuaria,
     enabled: basePecuaria.enabled && noTopo.has('prenhez'),
     staleTime: 5 * 60_000,
-    queryKey: key('prenhez'),
+    queryKey: keyRebanho('prenhez'),
     queryFn: async () => {
-      const partes = await porEscopo((f) => calcularPrenhez(tenantId!, f ?? undefined));
+      const partes = await porEscopo((f) => calcularPrenhez(tenantId!, f ?? undefined, especie));
       if (!partes.length) {
         return null;
       }
@@ -359,11 +406,12 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     ...basePecuaria,
     enabled: basePecuaria.enabled && escopos.length > 0,
     staleTime: 5 * 60_000,
-    queryKey: key('agregado', hoje),
+    queryKey: keyRebanho('agregado', hoje),
     queryFn: (): Promise<PainelAgregado | null> =>
       lerPainelAgregado(
         tenantId!,
-        escopos.includes(null) ? null : escopos.filter((f): f is string => !!f)
+        escopos.includes(null) ? null : escopos.filter((f): f is string => !!f),
+        especie
       ),
   });
   const somarAqui = basePecuaria.enabled && agregado.isSuccess && agregado.data === null;
@@ -381,12 +429,12 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     ...basePecuaria,
     enabled: somarAqui,
     staleTime: 5 * 60_000,
-    queryKey: key('pesagens', hoje),
+    queryKey: keyRebanho('pesagens', hoje),
     queryFn: async () => {
       const desde = isoDeDiaNum(diaNum(hoje) - 150);
       const [rows, lotes, currais] = await Promise.all([
         fetchAllRows<any>((a, b) =>
-          applyFarmFilter(
+          doRebanho(
             supabase
               .from('pesagens')
               .select(
@@ -611,11 +659,11 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     ...basePecuaria,
     enabled: basePecuaria.enabled && noTopo.has('mortalidade'),
     staleTime: 10 * 60_000,
-    queryKey: key('mortalidade', hoje),
+    queryKey: keyRebanho('mortalidade', hoje),
     queryFn: async () => {
       const d12 = isoDeDiaNum(diaNum(hoje) - 365);
       const [mortes, inicio, fim] = await Promise.all([
-        applyFarmFilter(
+        doRebanho(
           supabase
             .from('animais')
             .select('id', { count: 'exact', head: true })
@@ -623,7 +671,7 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
             .eq('status', 'MORTO')
             .gte('baixa_data', d12)
         ),
-        applyFarmFilter(
+        doRebanho(
           supabase
             .from('animais')
             .select('id', { count: 'exact', head: true })
@@ -635,7 +683,7 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
             )
             .or(`baixa_data.is.null,baixa_data.gt.${d12}`)
         ),
-        applyFarmFilter(
+        doRebanho(
           supabase
             .from('animais')
             .select('id', { count: 'exact', head: true })
@@ -729,11 +777,11 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     ...basePecuaria,
     enabled: somarAqui,
     staleTime: 10 * 60_000,
-    queryKey: key('grupos_rebanho'),
+    queryKey: keyRebanho('grupos_rebanho'),
     queryFn: async () =>
       agruparRebanho(
         await fetchAllRows<AnimalValor>((a, b) =>
-          applyFarmFilter(
+          doRebanho(
             supabase
               .from('animais')
               .select('categoria, finalidade, peso_atual, peso_inicial')
@@ -883,10 +931,10 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     ...basePecuaria,
     enabled: somarAqui,
     staleTime: 10 * 60_000,
-    queryKey: key('ecc'),
+    queryKey: keyRebanho('ecc'),
     queryFn: async () => {
       const rows = await fetchAllRows<any>((a, b) =>
-        applyFarmFilter(
+        doRebanho(
           supabase
             .from('eventos_reprodutivos')
             .select('animal_id, ecc, data_evento, animais!inner(status, deleted_at)')
@@ -914,9 +962,9 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
   const metaGmd = useConsulta(vez('gmd', GRAFICO), {
     ...basePecuaria,
     staleTime: 10 * 60_000,
-    queryKey: key('meta_gmd'),
+    queryKey: keyRebanho('meta_gmd'),
     queryFn: async () => {
-      const { data, error } = await applyFarmFilter(
+      const { data, error } = await doRebanho(
         supabase
           .from('lotes')
           .select('gmd_alvo, animais(count)')
@@ -997,7 +1045,7 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
   if (precoPraca.data?.valor != null && !falhou.has('categorias')) {
     falhou.delete('valorRebanho');
   }
-  const aguardandoFazenda = !base.enabled;
+  const aguardandoFazenda = !base.enabled || esperandoPrincipal;
   const carregandoFonte = new Set(
     nomes.filter((n) => !falhou.has(n) && (aguardandoFazenda || fontes[n].some((c) => c.isLoading)))
   );
@@ -1065,6 +1113,8 @@ export function useExecutiveData(noTopo: ReadonlySet<FonteHome>) {
     podeFinanceiro,
     podeEstoque,
     podePecuaria,
+    /** só com mais de uma criação: de qual delas são os números do rebanho */
+    criacaoPrincipal,
     escopoVazio: sc.escopos.length === 0,
   };
 }

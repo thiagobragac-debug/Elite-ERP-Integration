@@ -19,6 +19,8 @@ Quem tem acesso:
 - A categoria Governança aparece para quem pode ver o Financeiro ou a Administração.
 - A fazenda escolhida no menu vale para o painel e para quase todos os relatórios.
 
+- Na fazenda com mais de uma criação, os números do rebanho no Início são os da criação com mais animais. O nome dela aparece abaixo do título. Lotação, manejos a fazer e atividades recentes somam todas.
+
 ## Antes de começar
 
 O painel só mostra o que foi lançado. Para ter números confiáveis:
@@ -152,6 +154,8 @@ Atalhos de teclado:
 4. Clique no relatório. Ele abre na tela, com 15 linhas por página.
 5. Dentro dele, ajuste período, busca e filtros próprios.
 6. Leia os avisos do topo, se houver. Eles dizem quando falta alguma informação.
+
+Na fazenda com mais de uma criação, os relatórios do rebanho têm o filtro **"Criação"**, que abre na criação em uso. Em "Todas", as contagens somam tudo e as médias mostram "Escolha uma criação".
 
 A estrela marca como preferido. "Apenas Favoritos" filtra. "Última geração" mostra quando você usou cada um.
 

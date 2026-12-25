@@ -1,4 +1,5 @@
-import { arrobasVivas } from '../../constants/especies';
+import { arrobasVivas, soDaEspecie } from '../../constants/especies';
+import { useCriacao } from '../../hooks/useCriacao';
 import { SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
@@ -144,6 +145,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   actionId,
 }) => {
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
+  const { especieId } = useCriacao();
   const { quebraJejumPct, pesoBoiGordo } = useParametrosPecuaria();
   const [animals, setAnimals] = useState<any[]>([]);
   // Pesagens do animal, da mais recente para a mais antiga; null = ainda não carregou.
@@ -253,7 +255,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           if (!isGlobalMode && activeFarm?.id) {
             q = q.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
           }
-          return q.range(from, to) as any;
+          return soDaEspecie(q, especieId).range(from, to) as any;
         });
       } catch (e: any) {
         toast.error(`Erro ao carregar animais: ${e.message}`);
@@ -282,19 +284,25 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       const today = getTodayStr();
 
       // Contador total
-      const { count } = await supabase
-        .from('pesagens')
-        .select('id', { count: 'exact', head: true })
-        .eq('tenant_id', activeTenantId)
-        .eq('data_pesagem', today);
+      const { count } = await soDaEspecie(
+        supabase
+          .from('pesagens')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('data_pesagem', today),
+        especieId
+      );
       setTodayCount(count || 0);
 
       // Smart Session History: últimos 8 animais pesados hoje com dados do animal
-      const { data: sessionData } = await supabase
-        .from('pesagens')
-        .select('animal_id, peso, animais(brinco, raca, categoria, sexo)')
-        .eq('tenant_id', activeTenantId)
-        .eq('data_pesagem', today)
+      const { data: sessionData } = await soDaEspecie(
+        supabase
+          .from('pesagens')
+          .select('animal_id, peso, animais(brinco, raca, categoria, sexo)')
+          .eq('tenant_id', activeTenantId)
+          .eq('data_pesagem', today),
+        especieId
+      )
         .order('created_at', { ascending: false })
         .limit(8);
 

@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Play, Check, Minus, Plus, Syringe, Trash2, AlertTriangle } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { soDaEspecie } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -85,7 +86,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   animais,
   onSuccess,
 }) => {
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { activeTenantId, activeFarmId, especieId } = useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const podeEscrever = can('bovinocultura_reproducao', 'write');
@@ -219,8 +220,15 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     isOpen && isIA
   );
 
+  // o touro é da criação das fêmeas do protocolo, mesmo aberto por um link com outra criação escolhida
+  const especieDoProtocolo = especieId && (todosParticipantes[0]?.especie_id || especieId);
   const { data: touros = [] } = useQuery<{ id: string; brinco: string }[]>({
-    queryKey: ['protocolo_exec_touros', activeTenantId, protocolo?.fazenda_id],
+    queryKey: [
+      'protocolo_exec_touros',
+      activeTenantId,
+      protocolo?.fazenda_id,
+      ...(especieDoProtocolo ? [especieDoProtocolo] : []),
+    ],
     enabled: !!activeTenantId && isOpen && isIA,
     queryFn: async () => {
       let q = supabase
@@ -236,7 +244,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
       if (protocolo?.fazenda_id) {
         q = q.eq('fazenda_id', protocolo.fazenda_id);
       }
-      const { data, error } = await q;
+      const { data, error } = await soDaEspecie(q, especieDoProtocolo);
       if (error) {
         throw error;
       }

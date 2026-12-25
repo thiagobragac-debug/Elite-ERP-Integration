@@ -1,4 +1,4 @@
-import { vendePorArroba } from '../../constants/especies';
+import { soDaEspecie, vendePorArroba } from '../../constants/especies';
 import { KG_POR_ARROBA, SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
@@ -28,6 +28,7 @@ import {
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData } from '../../hooks/useReportData';
 import { WeightForm } from '../../components/Forms/WeightForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -863,7 +864,8 @@ const friendlyWeightError = (err: any): string => {
 export const WeightManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeFarmId, activeTenantId, applyFarmFilter, insertPayload } = useFarmFilter();
+  const { activeFarmId, activeTenantId, applyFarmFilter, insertPayload, especieId } =
+    useFarmFilter();
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -943,13 +945,13 @@ export const WeightManagement: React.FC = () => {
   }, [activeTenantId]);
 
   const { data: lots = [] } = useQuery({
-    queryKey: ['lotes', activeTenantId, activeFarmId],
+    queryKey: ['lotes', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     queryFn: async () => {
       if (!activeTenantId) {
         return [];
       }
       const query = supabase.from('lotes').select('id, nome, status, especie_id');
-      const { data, error } = await applyFarmFilter(query);
+      const { data, error } = await soDaEspecie(applyFarmFilter(query), especieId);
       if (error) {
         throw error;
       }
@@ -1331,13 +1333,10 @@ export const WeightManagement: React.FC = () => {
       const all: any[] = [];
       const size = 500;
       for (let p = 1; p <= 40; p++) {
-        const res: any = await pesagensHandler(
-          activeTenantId,
-          activeFarmId || undefined,
-          p,
-          size,
-          reportFilters
-        );
+        const res: any = await pesagensHandler(activeTenantId, activeFarmId || undefined, p, size, {
+          ...reportFilters,
+          especieId,
+        });
         const chunkRows: any[] = res.data || [];
         all.push(...chunkRows);
         if (chunkRows.length < size || all.length >= (res.totalCount || 0)) {
@@ -1645,6 +1644,7 @@ export const WeightManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <DicaDePrimeiraVisita tela="pesagem">
         Para um lote inteiro use “Pesagem em massa”. O ganho por dia aparece a partir da segunda

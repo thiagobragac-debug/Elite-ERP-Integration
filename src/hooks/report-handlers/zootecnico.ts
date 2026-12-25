@@ -4,6 +4,8 @@ import type { ReportHandler } from '../../types/reports';
 import { getTodayStr } from '../../utils/date';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { br, cartao, dataDoFiltro, kg, num, semAcento } from './base';
+import { idsDaEspecie } from './bovinocultura';
+import { soDaEspecie } from '../../constants/especies';
 
 // Sem período escolhido: do início do ano até hoje
 function periodo(filters: Record<string, unknown> = {}) {
@@ -31,10 +33,13 @@ export const desmama: ReportHandler = async (
   const busca = semAcento(filters.searchTerm);
   const todas = await fetchAllRows<Record<string, any>>(
     (de, ate) =>
-      supabase
-        .from('animais')
-        .select('brinco, sexo, data_nascimento, data_desmama, peso_desmama, peso_ajustado_205')
-        .match(escopo(tenantId, fazendaId))
+      soDaEspecie(
+        supabase
+          .from('animais')
+          .select('brinco, sexo, data_nascimento, data_desmama, peso_desmama, peso_ajustado_205')
+          .match(escopo(tenantId, fazendaId)),
+        filters.especieId
+      )
         .is('deleted_at', null)
         .gte('data_desmama', inicio)
         .lte('data_desmama', fim)
@@ -91,8 +96,16 @@ export const carenciaVigente: ReportHandler = async (
         })
         .range(de, ate) as any
   );
+  const daEspecie = filters.especieId
+    ? await idsDaEspecie(
+        todas.map((l) => l.animal_id),
+        String(filters.especieId)
+      )
+    : null;
   const linhas = todas.filter(
-    (l) => !busca || semAcento(`${l.brinco} ${l.manejo}`).includes(busca)
+    (l) =>
+      (!daEspecie || daEspecie.has(l.animal_id)) &&
+      (!busca || semAcento(`${l.brinco} ${l.manejo}`).includes(busca))
   );
   linhas.sort((a, b) => String(a.liberacao).localeCompare(String(b.liberacao)));
   return {

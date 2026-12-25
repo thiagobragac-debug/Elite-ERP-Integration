@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { daMesmaEspecie, filtroDeEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
@@ -52,6 +53,7 @@ interface Protocolo {
   protocolo_etapas?: EtapaProtocolo[];
   protocolo_animais?: {
     id: string;
+    especie_id?: string | null;
     status?: string | null;
     resultado_final?: string | null;
     etapa_saida_id?: string | null;
@@ -174,7 +176,7 @@ export const ProtocolManagement: React.FC<{
   const navigate = useNavigate();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
+  const { activeTenantId, activeFarmId, applyFarmFilter, especieId } = useFarmFilter();
   const queryClient = useQueryClient();
   const { responsaveis, revisados, cadastrarResponsavel, revisar } = useRevisoesTecnicas();
   const registrarRevisao = async (templateId: string) => {
@@ -237,9 +239,12 @@ export const ProtocolManagement: React.FC<{
     }
   }, [externalTemplateOpen, onExternalTemplateClose]);
 
+  const protocoloDaCriacao = (p: { protocolo_animais?: { especie_id?: string | null }[] }) =>
+    (p.protocolo_animais ?? []).every(daMesmaEspecie(especieId));
+
   // ── Query principal ───────────────────────────────────────────────────────
   const { data: protocolos = [], isLoading } = useQuery({
-    queryKey: ['protocolos', activeTenantId, activeFarmId],
+    queryKey: ['protocolos', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     enabled: !!activeTenantId,
     queryFn: async () => {
       let query = supabase
@@ -249,6 +254,7 @@ export const ProtocolManagement: React.FC<{
           *,
           template:protocolo_templates(nome),
           protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem, tipo_acao)
+          ${especieId ? ', protocolo_animais(especie_id)' : ''}
         `
         )
         .order('created_at', { ascending: false });
@@ -257,17 +263,24 @@ export const ProtocolManagement: React.FC<{
       if (error) {
         throw error;
       }
-      return (data || []) as Protocolo[];
+      // o protocolo não guarda a espécie: vale a das matrizes, e o que ainda não tem matriz aparece sempre
+      return ((data || []) as unknown as Protocolo[]).filter(protocoloDaCriacao);
     },
   });
 
   // Contagens e taxa de concepção no servidor; sem a função no banco, cai no cálculo local (como era antes).
   const { data: resumo } = useQuery<ResumoProtocolos>({
-    queryKey: ['protocolos_resumo', activeTenantId, activeFarmId],
+    queryKey: [
+      'protocolos_resumo',
+      activeTenantId,
+      activeFarmId,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('protocolos_resumo', {
         p_fazenda_id: activeFarmId || null,
+        ...filtroDeEspecie(especieId),
       });
       if (!error && data) {
         return data as ResumoProtocolos;
@@ -275,14 +288,16 @@ export const ProtocolManagement: React.FC<{
       let query = supabase
         .from('protocolos_reprodutivos')
         .select(
-          'id, status, protocolo_etapas(id, ordem, tipo_acao, status), protocolo_animais(id, status, resultado_final, etapa_saida_id)'
+          'id, status, protocolo_etapas(id, ordem, tipo_acao, status), protocolo_animais(id, especie_id, status, resultado_final, etapa_saida_id)'
         );
       query = applyFarmFilter(query);
       const { data: legado, error: erroLegado } = await query;
       if (erroLegado) {
         throw erroLegado;
       }
-      return resumirProtocolos((legado || []) as unknown as Protocolo[]);
+      return resumirProtocolos(
+        ((legado || []) as unknown as Protocolo[]).filter(protocoloDaCriacao)
+      );
     },
   });
   const qtdAnimais = (p: Protocolo) => resumo?.por_protocolo?.[p.id]?.ativos ?? 0;

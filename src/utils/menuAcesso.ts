@@ -1,5 +1,6 @@
 import { planoTemModulo } from './planModules';
 import { podeAprovarAlgo } from './alcadaAcesso';
+import { telaForaDaEspecie } from '../constants/telasPorEspecie';
 
 type PodeFn = (modulo: string, acao?: 'read' | 'write' | 'approve' | 'delete') => boolean;
 
@@ -47,12 +48,12 @@ export function planoInclui(tenant: TenantDoMenu | null | undefined, modulo: str
   return planoSemRestricao(tenant) || !Array.isArray(modulos) || planoTemModulo(modulos, modulo);
 }
 
-/** Itens do menu que o usuário vê: mesma regra da barra lateral (perfil + plano). */
+/** Itens do menu que o usuário vê: mesma regra da barra lateral (perfil + plano + criação aberta). */
 export function filtrarMenuPorAcesso<T extends ItemMenu>(
   items: T[],
-  ctx: { can: PodeFn; tenant: TenantDoMenu | null | undefined }
+  ctx: { can: PodeFn; tenant: TenantDoMenu | null | undefined; especieId?: string | null }
 ): T[] {
-  const { can, tenant } = ctx;
+  const { can, tenant, especieId } = ctx;
   const planModules = tenant?.plan_details?.modules;
   const restrito = !!tenant && !planoSemRestricao(tenant) && Array.isArray(planModules);
   const checkPermission = (p?: string, anyOf?: string[]) =>
@@ -79,6 +80,7 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
         ...item,
         subItems: item.subItems.filter(
           (sub) =>
+            !telaForaDaEspecie(sub.href, especieId) &&
             checkPermission(sub.permission, sub.anyOf) &&
             checkPermission(sub.tambem) &&
             (!sub.escrita || can(sub.permission ?? '', 'write')) &&

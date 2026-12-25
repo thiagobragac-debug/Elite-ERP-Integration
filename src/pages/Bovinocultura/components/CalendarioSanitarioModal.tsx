@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
+import { filtroDeEspecie } from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -81,7 +82,7 @@ export const CalendarioSanitarioModal: React.FC<{
   onClose: () => void;
   onChange?: () => void;
 }> = ({ isOpen, onClose, onChange }) => {
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { activeTenantId, activeFarmId, especieId } = useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const canWrite = can('bovinocultura_sanidade', 'write');
@@ -97,7 +98,10 @@ export const CalendarioSanitarioModal: React.FC<{
     const db = supabase as any;
     const [it, pe, pr] = await Promise.all([
       db.from('calendario_sanitario').select('*').order('nome'),
-      db.rpc('sanidade_calendario_pendencias', { p_dias_aviso: 30 }),
+      db.rpc('sanidade_calendario_pendencias', {
+        p_dias_aviso: 30,
+        ...filtroDeEspecie(especieId),
+      }),
       lerTudo<any>(
         db
           .from('produtos')
@@ -116,7 +120,7 @@ export const CalendarioSanitarioModal: React.FC<{
     }
     setPendencias(pe.error ? [] : (pe.data ?? []));
     setProdutos(pr.data ?? []);
-  }, []);
+  }, [especieId]);
 
   useEffect(() => {
     if (isOpen) {

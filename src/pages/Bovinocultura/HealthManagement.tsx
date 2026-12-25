@@ -31,6 +31,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -977,7 +978,7 @@ export const HealthManagement: React.FC = () => {
             activeFarmId || undefined,
             pagina,
             BLOCO,
-            serverFilters
+            { ...serverFilters, especieId: especieId ?? undefined }
           );
           const dados = (bloco.data || []) as unknown as HealthRecord[];
           total = Number(bloco.totalCount ?? dados.length);
@@ -1089,6 +1090,7 @@ export const HealthManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <DicaDePrimeiraVisita tela="sanidade">
         Ao lançar um remédio, a carência vem do cadastro do insumo e o animal fica bloqueado para

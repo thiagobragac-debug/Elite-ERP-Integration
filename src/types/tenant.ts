@@ -67,6 +67,8 @@ export interface Farm {
   totalArea: number;
   location: string;
   pesoAbateKg: number;
+  /** Criações que a fazenda tem. A cópia guardada no aparelho antes da etapa 3 vem sem isto: é gado. */
+  especies?: string[];
 }
 
 // ─── Helpers de role ─────────────────────────────────────────────────────────

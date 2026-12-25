@@ -9,6 +9,9 @@ const m = vi.hoisted(() => ({
   pico: 0,
   falhar: '' as string,
   respostas: {} as Record<string, unknown>,
+  especies: ['bovino'],
+  cabecas: {} as Record<string, number>,
+  enviados: {} as Record<string, any>,
 }));
 
 vi.mock('../../../lib/supabase', () => {
@@ -25,7 +28,11 @@ vi.mock('../../../lib/supabase', () => {
       : { data: m.respostas[nome] ?? vazio, error: null, count: 0 };
   };
   const cadeia = (nome: string) => {
-    const ir = responder(nome, []);
+    let especie = '';
+    const ir = async () => {
+      const r = await responder(nome, [])();
+      return { ...r, count: m.cabecas[especie] ?? r.count };
+    };
     const q: any = new Proxy(
       {},
       {
@@ -34,7 +41,10 @@ vi.mock('../../../lib/supabase', () => {
             ? (ok: any, erro: any) => ir().then(ok, erro)
             : k === 'maybeSingle' || k === 'single'
               ? responder(nome, null)
-              : () => q,
+              : (coluna: string, valor: string) => {
+                  especie = coluna === 'especie_id' ? valor : especie;
+                  return q;
+                },
       }
     );
     return q;
@@ -42,9 +52,10 @@ vi.mock('../../../lib/supabase', () => {
   return {
     supabase: {
       from: cadeia,
-      rpc: (nome: string) => ({
-        then: (ok: any, erro: any) => responder(nome, {})().then(ok, erro),
-      }),
+      rpc: (nome: string, args: any) => {
+        m.enviados[nome] = args;
+        return { then: (ok: any, erro: any) => responder(nome, {})().then(ok, erro) };
+      },
     },
   };
 });
@@ -54,6 +65,8 @@ vi.mock('../../../hooks/useFarmFilter', () => ({
     activeFarmId: 'f1',
     activeTenantId: 't1',
     farms: [{ id: 'f1' }],
+    especieId: m.especies.length > 1 ? 'bovino' : null,
+    especies: m.especies,
     applyFarmFilter: (q: unknown) => q,
     applyTenantFilter: (q: unknown) => q,
   }),
@@ -101,6 +114,27 @@ describe('dados do painel de entrada', () => {
     m.pico = 0;
     m.falhar = '';
     m.respostas = {};
+    m.especies = ['bovino'];
+    m.cabecas = {};
+    m.enviados = {};
+  });
+
+  it('só gado: nenhuma pergunta a mais e nenhuma espécie enviada', async () => {
+    const { result } = await abrir(KPI_PADRAO);
+    expect(result.current.criacaoPrincipal).toBeNull();
+    expect(m.enviados.get_dashboard_resumo).not.toHaveProperty('p_especie');
+    expect(m.enviados.get_painel_executivo).not.toHaveProperty('p_especie');
+  });
+
+  it('com mais de uma criação, os números são os da que tem mais animais', async () => {
+    m.especies = ['bovino', 'ovino'];
+    m.cabecas = { bovino: 10, ovino: 200 };
+    const { result } = await abrir(KPI_PADRAO);
+    await waitFor(() => expect(result.current.criacaoPrincipal).toBe('ovino'));
+    await waitFor(() => expect(m.enviados.get_painel_executivo?.p_especie).toBe('ovino'));
+    expect(m.enviados.get_dashboard_resumo.p_especie).toBe('ovino');
+    expect(m.enviados.get_dashboard_gmd.p_especie).toBe('ovino');
+    expect(result.current.data.resumo).not.toBeUndefined();
   });
 
   it('no padrão, não faz conta de indicador que não está na tela', async () => {

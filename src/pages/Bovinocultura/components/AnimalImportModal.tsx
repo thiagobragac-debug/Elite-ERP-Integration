@@ -12,6 +12,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import { ESPECIE_DO_CADASTRO } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { foiTempoEsgotado } from '../../../lib/tempoEsgotado';
 import { useTenantFarm } from '../../../contexts/TenantContext';
@@ -137,6 +138,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
           .from('lotes')
           .select('id, nome, status')
           .eq('tenant_id', activeTenantId)
+          .eq('especie_id', ESPECIE_DO_CADASTRO.especie_id)
           .or(filtroFazenda)
           .is('deleted_at', null)
           .in('status', ['ATIVO', 'PENDENTE', 'Ativo', 'Pendente']),

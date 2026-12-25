@@ -194,16 +194,18 @@ describe('regras por espécie', () => {
     ];
     for (const tela of telas) {
       expect(ler(tela), tela).not.toContain("'bovino'");
-      expect(ler(tela), tela).toContain('ESPECIE_DO_CADASTRO');
+      // lotes iniciais são de gado e o pasto não tem criação; o resto grava a criação aberta no seletor
+      const gadoFixo = /SistemaProducao|Pasture/.test(tela);
+      expect(ler(tela), tela).toContain(gadoFixo ? 'ESPECIE_DO_CADASTRO' : 'cadastroDaEspecie(');
     }
     expect(ler('pages/Bovinocultura/LotManagement.tsx')).toContain(
-      '...(selectedLot ? {} : ESPECIE_DO_CADASTRO)'
+      '...(selectedLot ? {} : cadastroDaEspecie(especieId))'
     );
     expect(ler('pages/Bovinocultura/ConfinementManagement.tsx')).toContain(
-      '...(editId ? {} : ESPECIE_DO_CADASTRO)'
+      '...(editId ? {} : cadastroDaEspecie(especieId))'
     );
-    expect(ler('pages/Bovinocultura/AnimalManagement.tsx')).toMatch(
-      /\.\.\.\(selectedAnimal\s*\?\s*\{\}\s*:\s*\{\s*especie_id:/
+    expect(ler('pages/Bovinocultura/AnimalManagement.tsx')).toContain(
+      '...(selectedAnimal ? {} : cadastroDaEspecie(formData.especie_id || especieId))'
     );
   });
 });

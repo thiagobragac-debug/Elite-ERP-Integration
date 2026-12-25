@@ -12,6 +12,7 @@ import {
   ultimoDepositoPorProduto,
 } from '../../utils/dietaNutricao';
 import { useTenant } from '../../contexts/TenantContext';
+import { soDaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 import { fatorKg } from '../../utils/zootecnia';
@@ -153,7 +154,7 @@ const agoraHHMM = (): string => {
 
 export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, onSubmit }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter, activeFarmId } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId, especieId } = useFarmFilter();
   const { confirm } = useConfirm();
 
   // ─── Step state ────────────────────────────────────────────────────────────
@@ -485,17 +486,20 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         }
       })();
       const [lotesRes, animaisRes, dietasRes, depRes, prodRes] = await Promise.all([
-        applyFarmFilter(
-          supabase
-            .from('lotes')
-            .select('id, nome, capacidade')
-            .eq('tenant_id', activeTenantId)
-            .eq('status', 'ATIVO')
+        soDaEspecie(
+          applyFarmFilter(
+            supabase
+              .from('lotes')
+              .select('id, nome, capacidade')
+              .eq('tenant_id', activeTenantId)
+              .eq('status', 'ATIVO')
+          ),
+          especieId
         ),
         // O PostgREST corta em 1000 linhas: com rebanho maior, lotes grandes apareciam
         // com menos animais (e o trato dividia o custo por um número errado).
         fetchAllRows<any>((a, b) =>
-          (
+          soDaEspecie(
             applyFarmFilter(
               supabase
                 .from('animais')
@@ -507,7 +511,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 .in('status', ['ATIVO', 'QUARENTENA'])
                 .is('deleted_at', null)
                 .order('id', { ascending: true }) as any
-            ) as any
+            ) as any,
+            especieId
           ).range(a, b)
         ).then((data) => ({
           // Compra que ainda não chegou: o animal não está na fazenda para comer.

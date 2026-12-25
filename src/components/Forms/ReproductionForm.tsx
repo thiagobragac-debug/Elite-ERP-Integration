@@ -38,7 +38,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
-import { regrasDoAnimal } from '../../constants/especies';
+import { regrasDoAnimal, soDaEspecie } from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -64,7 +64,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   actionId,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
   const { confirm } = useConfirm();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -97,7 +97,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         );
 
       // BOV-B-07: o sexo é filtrado NO SERVIDOR, antes do limite (senão os machos ocupam a lista).
-      query = applyFarmFilter(query).or(
+      query = soDaEspecie(applyFarmFilter(query), especieId).or(
         'sexo.ilike.f%,sexo.ilike.misto,categoria.ilike.vaca,categoria.ilike.novilha'
       );
 
@@ -374,7 +374,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .is('deleted_at', null)
       .order('data_evento', { ascending: false })
       .limit(200);
-    q = applyFarmFilter(q);
+    q = soDaEspecie(applyFarmFilter(q), especieId);
     q.then(({ data }) => {
       if (!cancelado) {
         const vistos = new Set<string>();
@@ -411,7 +411,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .is('deleted_at', null)
       .order('brinco')
       .limit(100);
-    q = applyFarmFilter(q);
+    q = soDaEspecie(applyFarmFilter(q), especieId);
     q.then(({ data }) => {
       if (!cancelado) {
         setTouros((data as any[]) || []);

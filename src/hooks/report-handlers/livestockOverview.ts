@@ -8,7 +8,12 @@ import { fetchAllRows } from '../../utils/supabasePaging';
 import { capacidadeEfetiva, pressaoDePastejo } from '../../utils/pastagem';
 import { analisarCiclo } from '../../utils/reproducao';
 import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
-import { diasGestacaoPorRaca, filtroDeEspecie } from '../../constants/especies';
+import {
+  daMesmaEspecie,
+  diasGestacaoPorRaca,
+  filtroDeEspecie,
+  soDaEspecie,
+} from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { num } from './base';
 import { cartoesDoPainelRebanho } from './bovinocultura';
@@ -86,17 +91,22 @@ export async function buscarResumo(
   return { cabecas: direta.count || 0, ativos: 0, quarentena: 0, carencia_animais: NaN };
 }
 
-async function buscarFila(tenantId: string, fazendaId?: string) {
+async function buscarFila(tenantId: string, fazendaId?: string, especieId?: string | null) {
   return safe(async () => {
     const { data, error } = await withTimeout(
       applyScope(
         supabase
           .from('sanidade')
-          .select('id, produto, titulo, tipo, data_manejo, animal_id, lotes:lote_id(nome)')
+          .select(
+            especieId
+              ? 'id, produto, titulo, tipo, data_manejo, animal_id, lotes:lote_id(nome, especie_id), animais:animal_id(especie_id)'
+              : 'id, produto, titulo, tipo, data_manejo, animal_id, lotes:lote_id(nome)'
+          )
           .in('status', ['PENDENTE', 'AGENDADO'])
           .is('deleted_at', null)
           .order('data_manejo', { ascending: true })
-          .limit(15),
+          // a espécie vem do animal ou do lote: lê mais e corta depois de separar
+          .limit(especieId ? 300 : 15),
         tenantId,
         fazendaId
       ) as unknown as Promise<any>
@@ -105,10 +115,18 @@ async function buscarFila(tenantId: string, fazendaId?: string) {
       throw new Error(error.message);
     }
     const hoje = parseLocalDate(getTodayStr()) ?? new Date();
-    const itens = (data || []).map((m: any, i: number) => {
+    const um = (x: any) => (Array.isArray(x) ? x[0] : x);
+    const daCriacao = (data || [])
+      .filter((m: any) =>
+        daMesmaEspecie(especieId)({
+          especie_id: um(m.animais)?.especie_id ?? um(m.lotes)?.especie_id,
+        })
+      )
+      .slice(0, 15);
+    const itens = daCriacao.map((m: any, i: number) => {
       const dia = parseLocalDate(m.data_manejo);
       const diff = dia ? Math.round((dia.getTime() - hoje.getTime()) / MS_DIA) : null;
-      const lote = Array.isArray(m.lotes) ? m.lotes[0] : m.lotes;
+      const lote = um(m.lotes);
       const atrasado = diff !== null && diff < 0;
       const data_label =
         diff === null
@@ -156,18 +174,22 @@ export async function buscarLotacao(tenantId: string, fazendaId?: string) {
 
 export async function buscarUltimaPesagem(
   tenantId: string,
-  fazendaId?: string
+  fazendaId?: string,
+  especieId?: string | null
 ): Promise<string | null> {
   // Só pesagens de animais ativos no cadastro (inner join): pesagem de animal excluído não conta.
   const { data, error } = await withTimeout(
-    applyScope(
-      supabase
-        .from('pesagens')
-        .select('data_pesagem, animais!inner(deleted_at)')
-        .is('deleted_at', null)
-        .is('animais.deleted_at', null),
-      tenantId,
-      fazendaId
+    soDaEspecie(
+      applyScope(
+        supabase
+          .from('pesagens')
+          .select('data_pesagem, animais!inner(deleted_at)')
+          .is('deleted_at', null)
+          .is('animais.deleted_at', null),
+        tenantId,
+        fazendaId
+      ),
+      especieId
     )
       .order('data_pesagem', { ascending: false })
       .limit(1) as unknown as Promise<any>
@@ -264,14 +286,23 @@ export async function calcularPrenhez(
 const fmt1 = (n: number) => n.toFixed(1).replace('.', ',');
 
 /** Dia (dd/mm/aaaa) do último manejo realizado nos últimos 60 dias: uma linha, não a lista inteira. */
-async function buscarUltimoManejo(tenantId: string, fazendaId?: string): Promise<string | null> {
+async function buscarUltimoManejo(
+  tenantId: string,
+  fazendaId?: string,
+  especieId?: string | null
+): Promise<string | null> {
   const { data, error } = await withTimeout(
     applyScope(
-      supabase
-        .from('sanidade')
-        .select('data_manejo')
-        .eq('status', 'REALIZADO')
-        .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
+      soDaEspecie(
+        supabase
+          .from('sanidade')
+          // o manejo de lote não guarda a espécie; cada animal tratado guarda
+          .select(especieId ? 'data_manejo, sanidade_animais!inner(especie_id)' : 'data_manejo')
+          .eq('status', 'REALIZADO')
+          .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
+        especieId,
+        'sanidade_animais.especie_id'
+      ),
       tenantId,
       fazendaId
     )
@@ -316,12 +347,12 @@ export const livestockOverview: ReportHandler = async (
     await Promise.all([
       fetchParametrosPecuaria(tenantId).catch(() => null),
       safe(() => buscarResumo(tenantId, fazendaId, especieId), 'resumo'),
-      buscarFila(tenantId, fazendaId),
+      buscarFila(tenantId, fazendaId, especieId),
       safe(() => buscarLotacao(tenantId, fazendaId), 'lotação'),
-      safe(() => buscarUltimaPesagem(tenantId, fazendaId), 'última pesagem'),
+      safe(() => buscarUltimaPesagem(tenantId, fazendaId, especieId), 'última pesagem'),
       safe(() => calcularPrenhez(tenantId, fazendaId, especieId), 'prenhez'),
       safe(() => buscarGmdCard(tenantId, fazendaId, especieId), 'gmd do card'),
-      safe(() => buscarUltimoManejo(tenantId, fazendaId), 'último manejo'),
+      safe(() => buscarUltimoManejo(tenantId, fazendaId, especieId), 'último manejo'),
     ]);
 
   // Nada do rebanho respondeu: é falha de carregamento, não um painel de traços.

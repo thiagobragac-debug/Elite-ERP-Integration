@@ -7,6 +7,8 @@ import {
   AsyncSearchableSelect,
   type Option,
 } from '../../../../components/Forms/AsyncSearchableSelect';
+import { soDaEspecie } from '../../../../constants/especies';
+import { useCriacao } from '../../../../hooks/useCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { exportToExcel } from '../../../../utils/export';
 import { formatDateBR, getTodayStr } from '../../../../utils/date';
@@ -52,6 +54,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
   podeEscrever,
   aoMudar,
 }) => {
+  const { especieId } = useCriacao();
   const hoje = getTodayStr();
   const entradaPadrao =
     hoje < estacao.data_inicio
@@ -90,15 +93,17 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
   const falhadas = linhas.filter((l) => l.situacao === 'FALHADA');
 
   const { data: lotes = [] } = useQuery<{ id: string; nome: string }[]>({
-    queryKey: ['estacao_lotes_femeas', estacao.fazenda_id],
+    queryKey: ['estacao_lotes_femeas', estacao.fazenda_id, ...(especieId ? [especieId] : [])],
     enabled: incluindo,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('lotes')
-        .select('id, nome, sexo_permitido, status')
-        .eq('fazenda_id', estacao.fazenda_id)
-        .is('deleted_at', null)
-        .order('nome');
+      const { data, error } = await soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome, sexo_permitido, status')
+          .eq('fazenda_id', estacao.fazenda_id)
+          .is('deleted_at', null),
+        especieId
+      ).order('nome');
       if (error) {
         throw error;
       }
@@ -110,13 +115,16 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
   });
 
   const buscarMatriz = async (texto: string): Promise<Option[]> => {
-    let q = supabase
-      .from('animais')
-      .select('id, brinco, categoria')
-      .eq('fazenda_id', estacao.fazenda_id)
-      .eq('sexo', 'F')
-      .in('status', ['ATIVO', 'QUARENTENA'])
-      .is('deleted_at', null)
+    let q = soDaEspecie(
+      supabase
+        .from('animais')
+        .select('id, brinco, categoria')
+        .eq('fazenda_id', estacao.fazenda_id)
+        .eq('sexo', 'F')
+        .in('status', ['ATIVO', 'QUARENTENA'])
+        .is('deleted_at', null),
+      especieId
+    )
       .order('brinco')
       .limit(30);
     if (texto.trim()) {

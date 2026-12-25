@@ -1,5 +1,5 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { cadastroDaEspecie } from '../../constants/especies';
 import { quantia } from '../../utils/format';
 import { formatDateBR } from '../../utils/date';
 import { concordar, quantos } from '../../lib/concordar';
@@ -9,6 +9,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -74,7 +75,7 @@ const EMPTY_TAB_TEXT: Record<string, string> = {
 export const LotManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
+  const { activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload, especieId } =
     useFarmFilter();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -515,7 +516,7 @@ export const LotManagement: React.FC = () => {
       gmd_alvo: parseFloat(data.gmd_alvo) || 0,
       peso_alvo: parseFloat(data.peso_alvo) || 0,
       fazenda_id: data.fazenda_id || null,
-      ...(selectedLot ? {} : ESPECIE_DO_CADASTRO),
+      ...(selectedLot ? {} : cadastroDaEspecie(especieId)),
       cor: data.cor || '#6366f1',
       dias_ciclo: parseInt(data.dias_ciclo) || null,
       peso_entrada: parseFloat(data.peso_entrada) || null,
@@ -553,7 +554,7 @@ export const LotManagement: React.FC = () => {
           activeFarmId || undefined,
           1,
           1000,
-          serverFilters
+          { ...serverFilters, especieId: especieId ?? undefined }
         );
         lotsToExport = all.data;
       }
@@ -899,6 +900,7 @@ export const LotManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <div className="next-gen-kpi-grid">
         {loading

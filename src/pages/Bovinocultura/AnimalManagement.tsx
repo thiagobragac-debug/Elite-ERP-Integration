@@ -1,5 +1,5 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { arrobasVivas, ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { arrobasVivas, cadastroDaEspecie, usaMetasDoGado } from '../../constants/especies';
 import './AnimalManagement.css';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
@@ -9,6 +9,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData } from '../../hooks/useReportData';
 import { elegivelAbate, metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
 
@@ -106,6 +107,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { limiteDaEspecie } from '../../constants/telasPorEspecie';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 
@@ -231,6 +233,7 @@ export const AnimalManagement: React.FC = () => {
     applyFarmFilter,
     canCreate,
     insertPayload,
+    especieId,
   } = useFarmFilter();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -390,12 +393,16 @@ export const AnimalManagement: React.FC = () => {
   // Quantos animais estão em carência sanitária de abate (mesma regra da lista/romaneio).
   // Com "apenas animais em dia" ligado (padrão) eles ficam FORA da lista: o chip avisa.
   const { data: carenciaCount = 0 } = useQuery({
-    queryKey: ['animais-carencia', activeTenantId, activeFarmId],
+    queryKey: ['animais-carencia', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
       const { fetchCarenciaAbate } = await carregarHandlersBovino();
-      const r = await fetchCarenciaAbate(activeTenantId as string, activeFarmId || undefined);
+      const r = await fetchCarenciaAbate(
+        activeTenantId as string,
+        activeFarmId || undefined,
+        especieId
+      );
       return r.animalIds.size;
     },
   });
@@ -406,13 +413,13 @@ export const AnimalManagement: React.FC = () => {
   // REB-43: vagas do plano vêm do servidor (animais não excluídos do tenant inteiro), não do total do filtro.
   // São as da criação que o cadastro abre: gado cheio não impede cadastrar outra.
   const { data: vagasPlano } = useQuery({
-    queryKey: ['animais-vagas', activeTenantId],
+    queryKey: ['animais-vagas', activeTenantId, ...(especieId ? [especieId] : [])],
     enabled: !!activeTenantId,
     staleTime: 30_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('fn_animais_vagas', {
         p_tenant_id: activeTenantId as string,
-        p_especie: ESPECIE_DO_CADASTRO.especie_id,
+        p_especie: cadastroDaEspecie(especieId).especie_id,
       });
       if (error) {
         throw error;
@@ -740,12 +747,7 @@ export const AnimalManagement: React.FC = () => {
         ? {}
         : { brinco_eletronico: rfidDigitos.length >= 15 ? formData.brinco_eletronico : null }),
       // só no cadastro: a lista não traz a espécie, e reenviá-la na edição trocaria a do animal
-      ...(selectedAnimal
-        ? {}
-        : {
-            especie_id: formData.especie_id || ESPECIE_DO_CADASTRO.especie_id,
-            aptidao_id: formData.aptidao_id || ESPECIE_DO_CADASTRO.aptidao_id,
-          }),
+      ...(selectedAnimal ? {} : cadastroDaEspecie(formData.especie_id || especieId)),
     };
 
     // A data da pesagem não é coluna de animais: viaja à parte.
@@ -773,7 +775,7 @@ export const AnimalManagement: React.FC = () => {
         activeFarmId || undefined,
         p,
         EXPORT_PAGE_SIZE,
-        serverFilters
+        { ...serverFilters, especieId }
       );
       if (!r.stats || r.stats.length === 0) {
         throw new Error(
@@ -1357,7 +1359,7 @@ export const AnimalManagement: React.FC = () => {
           />
           <div className="titulo-com-selo">
             <h1 className="page-title">Animais</h1>
-            {podeEscrever && <SeloDoLimite />}
+            {podeEscrever && <SeloDoLimite criacao={limiteDaEspecie(especieId)} />}
           </div>
           <p className="page-subtitle">
             Inventário individualizado e controle de ativos biológicos em tempo real.
@@ -1376,7 +1378,8 @@ export const AnimalManagement: React.FC = () => {
               Importar pesagens
             </button>
           )}
-          {podeEscrever && (
+          {/* a planilha cadastra só bovinos por enquanto */}
+          {podeEscrever && usaMetasDoGado(especieId) && (
             <button className="glass-btn secondary" onClick={() => setIsImportOpen(true)}>
               <Upload size={18} />
               Importar rebanho
@@ -1398,6 +1401,7 @@ export const AnimalManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <div className="next-gen-kpi-grid">
         {loading

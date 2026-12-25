@@ -46,6 +46,8 @@ export interface FiltroRelatorio {
   tipo: 'busca' | 'opcao' | 'lote' | 'conta' | 'maquina';
   rotulo: string;
   opcoes?: { valor: string; rotulo: string }[];
+  /** Texto da escolha vazia; sem ele, "Todos". */
+  vazio?: string;
 }
 
 const igual = (valor: string) => ({ valor, rotulo: valor });

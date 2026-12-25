@@ -12,7 +12,12 @@ import {
   PASTURE_STATUS_LABEL,
   capacidadeTotalUA,
 } from '../../constants/livestock';
-import { diasGestacaoPorRaca, filtroDeEspecie, uaFromPeso } from '../../constants/especies';
+import {
+  diasGestacaoPorRaca,
+  filtroDeEspecie,
+  soDaEspecie,
+  uaFromPeso,
+} from '../../constants/especies';
 import {
   computeGmd,
   parseLocalDate,
@@ -30,7 +35,7 @@ import {
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr, hojeMaisDiasBrasilia } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
-import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { fetchAllRows, chunk, lerPorIds } from '../../utils/supabasePaging';
 import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { rotuloTipoManejo, valoresDoTipo } from '../../constants/sanidade';
 import {
@@ -146,6 +151,7 @@ export const sanidadeAnimal: ReportHandler = async (
         p_hoje: toLocalISODate(today),
         p_limit: pageSize,
         p_offset: from,
+        ...filtroDeEspecie(filters.especieId),
       }) as unknown as Promise<any>
     ).then((res: any) => ({
       data: res.data?.rows ?? [],
@@ -164,17 +170,19 @@ export const sanidadeAnimal: ReportHandler = async (
           }) as unknown as Promise<any>
         ),
         withTimeout(
-          supabase
-            .from('animais')
-            .select('id', { count: 'exact', head: true })
-            .match(scope) as unknown as Promise<any>
+          soDaEspecie(
+            supabase.from('animais').select('id', { count: 'exact', head: true }).match(scope),
+            filters.especieId
+          ) as unknown as Promise<any>
         ),
         // Carência de ABATE no rebanho todo (não só na página de 12). Se falhar, o KPI mostra
         // "---" (indisponível) em vez de "0 em carência" — nunca um zero falso.
-        fetchCarenciaAbate(tenantId, fazendaId).catch((e) => {
-          console.error('[sanidade] carência de abate indisponível', e);
-          return null;
-        }),
+        fetchCarenciaAbate(tenantId, fazendaId, filters.especieId as string | undefined).catch(
+          (e) => {
+            console.error('[sanidade] carência de abate indisponível', e);
+            return null;
+          }
+        ),
         // E-05: com calendário cadastrado, a cobertura é a parte dele que está cumprida
         Promise.resolve(
           (supabase as any).rpc('sanidade_cobertura_calendario', {
@@ -723,10 +731,10 @@ export const confinamento: ReportHandler = async (
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
 
     // Buscar confinamentos + animais confinados reais + custo diário real de nutrição
-    let confQuery = supabase
-      .from('confinamento')
-      .select('*, lotes(id, nome)', { count: 'exact' })
-      .match(scope)
+    let confQuery = soDaEspecie(
+      supabase.from('confinamento').select('*, lotes(id, nome)', { count: 'exact' }).match(scope),
+      filters.especieId
+    )
       // Excluídos (soft delete) continuam visíveis pela policy global de tenant
       // (policies permissivas se somam): filtrar aqui, senão voltam como "ativos".
       .is('deleted_at', null);
@@ -755,10 +763,13 @@ export const confinamento: ReportHandler = async (
       // "Currais Ativos" usava o count total (contava encerrados) e "Animais
       // Confinados" só somava a página corrente.
       withTimeout(
-        supabase
-          .from('confinamento')
-          .select('capacidade_animais, data_inicio, lote_id')
-          .match(scope)
+        soDaEspecie(
+          supabase
+            .from('confinamento')
+            .select('capacidade_animais, data_inicio, lote_id')
+            .match(scope),
+          filters.especieId
+        )
           .is('deleted_at', null)
           .neq('status', 'archived') as unknown as Promise<any>
       ),
@@ -1548,6 +1559,21 @@ export const dietas: ReportHandler = async (
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Gestão de Animais
 // ─────────────────────────────────────────────────────────────
+/** Dos animais recebidos, os da espécie. */
+export async function idsDaEspecie(ids: string[], especieId: string): Promise<Set<string>> {
+  const linhas = await lerPorIds<{ id: string }>(
+    ids,
+    (bloco) =>
+      supabase
+        .from('animais')
+        .select('id')
+        .in('id', bloco)
+        .eq('especie_id', especieId)
+        .order('id') as any
+  );
+  return new Set(linhas.map((l) => l.id));
+}
+
 /**
  * Animais VIVOS em carência de ABATE — regra ÚNICA do banco (mesma do romaneio e do confinamento),
  * resolvida pela RPC get_animais_em_carencia: só manejo REALIZADO, vale o maior entre carencia_dias
@@ -1559,7 +1585,8 @@ export const dietas: ReportHandler = async (
  */
 export async function fetchCarenciaAbate(
   tenantId: string,
-  fazendaId?: string | null
+  fazendaId?: string | null,
+  especieId?: string | null
 ): Promise<{ animalIds: Set<string>; loteIds: Set<string> }> {
   const rows = await fetchAllRows<{ animal_id: string }>(
     (from, to) =>
@@ -1570,8 +1597,9 @@ export async function fetchCarenciaAbate(
         })
         .range(from, to) as any
   );
+  const ids = rows.map((r) => r.animal_id);
   return {
-    animalIds: new Set(rows.map((r) => r.animal_id)),
+    animalIds: especieId ? await idsDaEspecie(ids, especieId) : new Set(ids),
     loteIds: new Set<string>(),
   };
 }
@@ -1610,7 +1638,7 @@ export const animais: ReportHandler = async (
     // ── Server-side filters ───────────────────────────────────────────────
     // Mesmos filtros para a consulta da página e para a pré-busca por categoria.
     const aplicarFiltrosBase = (q: any) => {
-      let r = applyScope(q, tenantId, fazendaId);
+      let r = soDaEspecie(applyScope(q, tenantId, fazendaId), filters.especieId);
       // Status filter: normalize case (Ativo = ATIVO)
       // REB-20: abas por grupo de status (lista) — "No rebanho", "Saídas", etc.
       if (Array.isArray(filters.statusList) && (filters.statusList as string[]).length > 0) {
@@ -1737,10 +1765,13 @@ export const animais: ReportHandler = async (
       // REB-39: a busca também procura o nome do animal, o número oficial e o nome do lote
       let loteIds: string[] = [];
       if (term.length >= 2) {
-        const { data: lotesAchados } = await applyScope(
-          supabase.from('lotes').select('id').is('deleted_at', null).ilike('nome', `%${term}%`),
-          tenantId,
-          fazendaId
+        const { data: lotesAchados } = await soDaEspecie(
+          applyScope(
+            supabase.from('lotes').select('id').is('deleted_at', null).ilike('nome', `%${term}%`),
+            tenantId,
+            fazendaId
+          ),
+          filters.especieId
         ).limit(50);
         loteIds = (lotesAchados ?? []).map((l: any) => l.id);
       }
@@ -2049,15 +2080,18 @@ export const lotes: ReportHandler = async (
     // ── 1) Visão geral (todos os lotes do escopo): KPIs e contagem das abas ──────
     const todos: any[] = await fetchAllRows<any>(
       (a, b) =>
-        applyScope(
-          supabase
-            .from('lotes')
-            .select('id, status, capacidade, created_at, data_limite, animais(count)')
-            .is('deleted_at', null)
-            .in('animais.status', ANIMAIS_VIVOS)
-            .is('animais.deleted_at', null),
-          tenantId,
-          fazendaId
+        soDaEspecie(
+          applyScope(
+            supabase
+              .from('lotes')
+              .select('id, status, capacidade, created_at, data_limite, animais(count)')
+              .is('deleted_at', null)
+              .in('animais.status', ANIMAIS_VIVOS)
+              .is('animais.deleted_at', null),
+            tenantId,
+            fazendaId
+          ),
+          filters.especieId
         )
           .order('created_at', { ascending: false })
           .order('id')
@@ -2088,6 +2122,7 @@ export const lotes: ReportHandler = async (
       tenantId,
       fazendaId
     );
+    query = soDaEspecie(query, filters.especieId);
     if (tab === 'ATIVO') {
       query = query.or('status.is.null,status.ilike.ATIVO');
     } else {
@@ -2553,7 +2588,7 @@ async function reproducaoViaPainel(
           count: 'exact',
         })
         .is('deleted_at', null);
-      query = applyScope(query, args.tenantId, args.fazendaId);
+      query = soDaEspecie(applyScope(query, args.tenantId, args.fazendaId), args.especieId);
       if (args.tipoFiltro !== 'all') {
         query = query.eq('tipo_evento', args.tipoFiltro);
       } else {
@@ -2736,7 +2771,7 @@ export const reproducao: ReportHandler = async (
         .select(
           'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(brinco, raca, especie_id, status, deleted_at)'
         );
-      q = applyScope(q, tenantId, fazendaId);
+      q = soDaEspecie(applyScope(q, tenantId, fazendaId), filters.especieId);
       return withTimeout(
         q
           .is('deleted_at', null)
@@ -2851,7 +2886,7 @@ export const reproducao: ReportHandler = async (
           count: 'exact',
         })
         .is('deleted_at', null);
-      query = applyScope(query, tenantId, fazendaId);
+      query = soDaEspecie(applyScope(query, tenantId, fazendaId), filters.especieId);
       if (tipoFiltro !== 'all') {
         query = query.eq('tipo_evento', tipoFiltro);
       } else {
@@ -2995,6 +3030,7 @@ export const pesagens: ReportHandler = async (
     )
       .is('deleted_at', null)
       .is('animais.deleted_at', null);
+    listQuery = soDaEspecie(listQuery, filters.especieId);
     if (search) {
       listQuery = listQuery.ilike('animais.brinco', `%${search}%`);
     }
@@ -3116,12 +3152,15 @@ export const pesagens: ReportHandler = async (
     // Conta só animais com ao menos UMA pesagem válida (embed inner). `peso_atual > 0` também
     // pegava quem só tem o peso de cadastro (fallback do gatilho) e puxava a média para baixo:
     // 60 pesados + 40 sem pesagem davam média/100 em vez de média/60.
-    const { count: animaisAtivosCount } = await applyScope(
-      supabase
-        .from('animais')
-        .select('id, pesagens!inner(id)', { count: 'exact', head: true }) as any,
-      tenantId,
-      fazendaId
+    const { count: animaisAtivosCount } = await soDaEspecie(
+      applyScope(
+        supabase
+          .from('animais')
+          .select('id, pesagens!inner(id)', { count: 'exact', head: true }) as any,
+        tenantId,
+        fazendaId
+      ),
+      filters.especieId
     )
       .eq('status', 'ATIVO')
       .is('deleted_at', null)
@@ -3129,10 +3168,13 @@ export const pesagens: ReportHandler = async (
       .gt('pesagens.peso', 0);
     const animaisAtivos = animaisAtivosCount || 0;
     // Total de ativos (com ou sem pesagem): o peso total só cobre os pesados e isso precisa estar dito
-    const { count: ativosTotalCount } = await applyScope(
-      supabase.from('animais').select('id', { count: 'exact', head: true }) as any,
-      tenantId,
-      fazendaId
+    const { count: ativosTotalCount } = await soDaEspecie(
+      applyScope(
+        supabase.from('animais').select('id', { count: 'exact', head: true }) as any,
+        tenantId,
+        fazendaId
+      ),
+      filters.especieId
     )
       .eq('status', 'ATIVO')
       .is('deleted_at', null);

@@ -8,6 +8,9 @@ import { vi } from 'vitest';
 import { supabase } from '../../lib/supabase';
 
 const mockConfirm = vi.fn().mockResolvedValue(true);
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('../../contexts/ConfirmContext', () => ({
   useConfirm: () => ({ confirm: mockConfirm }),
   ConfirmProvider: ({ children }: any) => <>{children}</>,

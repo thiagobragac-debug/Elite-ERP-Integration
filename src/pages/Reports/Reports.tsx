@@ -21,6 +21,8 @@ import { motion } from 'framer-motion';
 import { ReportViewer } from './components/ReportViewer';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
+import { nomeDaEspecie } from '../../constants/telasPorEspecie';
+import { SEGUEM_CRIACAO } from '../../hooks/report-handlers';
 import { avisoExportacaoCortada, fetchReportForExport } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
 import { planoSemRestricao } from '../../utils/menuAcesso';
@@ -41,7 +43,7 @@ import { registrarGeracao } from './registrarGeracao';
 
 export const Reports: React.FC = () => {
   const { tenant, userProfile, refreshProfile } = useTenant();
-  const { activeFarm, isGlobalMode, activeFarmId, activeTenantId } = useFarmFilter();
+  const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, especieId } = useFarmFilter();
   const { can } = usePermissions();
   const [activeCategory, setActiveCategory] = useState<
     'all' | 'finance' | 'livestock' | 'fleet' | 'supply' | 'sales' | 'gov'
@@ -112,6 +114,7 @@ export const Reports: React.FC = () => {
             periodoEfetivo(selectedPeriod, RELATORIOS_PERIODO_OBRIGATORIO.has(report.id))
           )
         : null;
+      const daCriacao = SEGUEM_CRIACAO.has(report.id) ? especieId : null;
       const {
         data,
         columns,
@@ -120,12 +123,18 @@ export const Reports: React.FC = () => {
       } = await fetchReportForExport(report.id, activeTenantId || '', activeFarmId || undefined, {
         dateStart: periodoRel?.dateStart,
         dateEnd: periodoRel?.dateEnd,
+        ...(daCriacao ? { especieId: daCriacao } : {}),
       });
 
       if (erroDados) {
         toast.error(`Não foi possível gerar o relatório: ${erroDados}`);
       } else if (data && data.length > 0) {
-        exportToBrazilianCSV(data, columns, report.title);
+        exportToBrazilianCSV(
+          data,
+          columns,
+          report.title,
+          daCriacao ? [['Criação', nomeDaEspecie(daCriacao)]] : undefined
+        );
         if (truncado) {
           toast(avisoExportacaoCortada, { duration: 8000 });
         }

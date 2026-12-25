@@ -6,11 +6,12 @@ Decidido em 24/12/2026. Vale para todos os módulos, inclusive telas novas. Os 4
 
 1. **Toda tela de gestão tem a mesma ordem, de cima para baixo:**
    1. caminho ("Rebanho > Evolução do rebanho"), título, uma frase de explicação e, à direita, os botões de ação;
-   2. os 4 indicadores;
-   3. barra com as abas da tela, quando a tela tem partes (Máquinas, Fretes, Pneus...);
-   4. barra de filtros, com o botão de exportar no fim;
-   5. conteúdo: lista, cartões ou quadro;
-   6. paginação.
+   2. seletor de criação (`SeletorDeCriacao`), só nas telas do Rebanho e só com duas criações ou mais;
+   3. os 4 indicadores;
+   4. barra com as abas da tela, quando a tela tem partes (Máquinas, Fretes, Pneus...);
+   5. barra de filtros, com o botão de exportar no fim;
+   6. conteúdo: lista, cartões ou quadro;
+   7. paginação.
 2. **Todo cartão de lista tem a mesma medida em todas as telas:** 226 px de altura e um terço da largura da tela, com 24 px entre um e outro. O conteúdo é que se ajusta: nome em uma linha com a situação ao lado, um aviso (o mais grave, com "+1" para os outros) e o resto na ficha. Em 25/12/2026 o cartão de Lotes tinha 310 px e o de Animais 226 px, porque cada tela crescia até caber. No código a medida é altura mínima, e não fixa: em 24/12/2026 a altura fixa cortou situação, avisos e rodapé. Cartão que passa de 226 px na largura de 1410 px está com conteúdo demais e deve ser enxugado.
 3. **O conteúdo não muda o cartão.** Nome grande é cortado com "..." e aparece inteiro ao passar o mouse; detalhe em excesso é cortado e fica na ficha.
 4. **Enquanto carrega, o lugar do cartão tem o desenho e a medida do cartão.** A tela não muda de formato quando os dados chegam.

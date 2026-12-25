@@ -5,6 +5,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, ScanLine, Trash2, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { daMesmaEspecie } from '../../../constants/especies';
+import { useCriacao } from '../../../hooks/useCriacao';
 import { supabase } from '../../../lib/supabase';
 import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
 import {
@@ -106,6 +108,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
   const ultimo = lidos[lidos.length - 1];
   const manejosValidos = useMemo(() => manejos.filter((m) => m.titulo.trim() !== ''), [manejos]);
 
+  const { especieId } = useCriacao();
   const volta = () => setTimeout(() => campo.current?.focus(), 0);
 
   const ler = async () => {
@@ -117,20 +120,31 @@ export const CurralSessaoModal: React.FC<Props> = ({
     }
     let q = supabase
       .from('animais')
-      .select('id, brinco, sexo, categoria, peso_atual, fazenda_id, status, lotes(nome)')
+      .select(
+        'id, brinco, sexo, categoria, peso_atual, fazenda_id, status, especie_id, lotes(nome)'
+      )
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
       .or(filtroDoBrinco(codigo));
     if (activeFarmId) {
       q = q.eq('fazenda_id', activeFarmId);
     }
-    const { data: achados, error } = await q.limit(20);
+    const { data: lidosDoBanco, error } = await q.limit(20);
     if (error) {
       setAviso({ texto: `Erro ao buscar o brinco ${codigo}: ${error.message}`, erro: true });
       volta();
       return;
     }
-    const achado = escolherPorBrinco((achados ?? []) as unknown as AchadoNoCurral[], {
+    const achados = (lidosDoBanco ?? []).filter(daMesmaEspecie(especieId));
+    if (achados.length === 0 && lidosDoBanco?.length) {
+      setAviso({
+        texto: `Brinco ${codigo} é de outra criação. Troque a criação na tela de Sanidade.`,
+        erro: true,
+      });
+      volta();
+      return;
+    }
+    const achado = escolherPorBrinco(achados as unknown as AchadoNoCurral[], {
       fazendaId: activeFarmId,
     });
     if (achado.tipo === 'nenhum') {
@@ -139,7 +153,7 @@ export const CurralSessaoModal: React.FC<Props> = ({
       return;
     }
     if (achado.tipo === 'ambiguo') {
-      const vivos = ((achados ?? []) as unknown as AchadoNoCurral[]).filter(
+      const vivos = (achados as unknown as AchadoNoCurral[]).filter(
         (x) => !STATUS_SEM_PESAGEM.includes(String(x.status ?? ''))
       );
       setOpcoes(vivos);

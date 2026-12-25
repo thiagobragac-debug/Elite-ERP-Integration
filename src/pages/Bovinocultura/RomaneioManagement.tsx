@@ -26,6 +26,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -71,8 +72,15 @@ const getStatusColor = (status: string) => {
 export default function RomaneioManagement() {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, isGlobalMode, farms } =
-    useFarmFilter();
+  const {
+    activeFarm,
+    activeFarmId,
+    activeTenantId,
+    applyFarmFilter,
+    isGlobalMode,
+    farms,
+    especieId,
+  } = useFarmFilter();
   // ROM-11: no modo "todas as fazendas" a lista é consolidada, com a coluna Fazenda.
   const nomeDaFazenda = (id: string | null | undefined): string =>
     String((farms as Array<{ id: string; name?: string }>).find((f) => f.id === id)?.name || '-');
@@ -127,18 +135,26 @@ export default function RomaneioManagement() {
 
   // Fetch romaneios from database
   const { data: romaneiosList = [], isLoading: loading } = useQuery({
-    queryKey: ['romaneios_list', activeFarmId, activeTenantId, isGlobalMode],
+    queryKey: [
+      'romaneios_list',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       if (!activeTenantId || (!activeFarmId && !isGlobalMode)) {
         return [];
       }
       // Todas as páginas (o servidor corta em 1.000 linhas); ordem estável para não repetir/pular.
-      return await fetchAllRows<any>((from, to) =>
-        applyFarmFilter(supabase.from('romaneios').select('*'))
+      return await fetchAllRows<any>((from, to) => {
+        const lista = applyFarmFilter(supabase.from('romaneios').select('*'));
+        // embarque antigo sem espécie gravada aparece em todas as criações
+        return (especieId ? lista.or(`especie_id.eq.${especieId},especie_id.is.null`) : lista)
           .order('data', { ascending: false })
           .order('id', { ascending: true })
-          .range(from, to)
-      );
+          .range(from, to);
+      });
     },
     enabled: !!activeTenantId && (!!activeFarmId || isGlobalMode),
     staleTime: 10 * 60 * 1000,
@@ -1190,6 +1206,7 @@ export default function RomaneioManagement() {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       {/* ─── KPIs ──────────────────────────────────────────────────────────── */}
       <div className="next-gen-kpi-grid">

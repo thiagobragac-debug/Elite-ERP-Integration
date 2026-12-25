@@ -30,6 +30,7 @@ import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useSidebarAlerts } from '../../hooks/useSidebarAlerts';
 import { useFrotaAlerts } from '../../hooks/useFrotaAlerts';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useCriacao } from '../../hooks/useCriacao';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import './Sidebar.css';
 
@@ -397,11 +398,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     // Helper para checar permissão (agora utiliza a Matriz de CRUD)
     const { can } = usePermissions();
+    const { especieId } = useCriacao();
 
     // Dynamically compute the menu items the user has access to
     const filteredMenuItems = useMemo(
-      () => filtrarMenuPorAcesso(menuItems, { can, tenant }),
-      [tenant, can]
+      () => filtrarMenuPorAcesso(menuItems, { can, tenant, especieId }),
+      [tenant, can, especieId]
     );
 
     // When the user navigates to a new module section, automatically open it

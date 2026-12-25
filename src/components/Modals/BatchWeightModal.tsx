@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { daMesmaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { SearchableSelect } from '../Forms/SearchableSelect';
@@ -117,7 +118,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 }) => {
   const { confirm } = useConfirm();
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
   const { pesoBoiGordo, quebraJejumPct } = useParametrosPecuaria();
   const { state: scaleState } = useScale();
   const [lots, setLots] = useState<any[]>([]);
@@ -270,21 +271,22 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const { data, error } = await applyFarmFilter(
         supabase
           .from('lotes')
-          .select('id, nome')
+          .select('id, nome, especie_id')
           .eq('tenant_id', activeTenantId)
           .eq('status', 'ATIVO')
       );
       if (error) {
         throw error;
       }
-      setLots(data || []);
+      // o aparelho guarda todos os lotes: o Campo usa a mesma lista
+      setLots((data || []).filter(daMesmaEspecie(especieId)));
       cacheSet(chaveCachePesagemLotes(escopoPesagem), data || []);
     } catch (err) {
       console.error('Error fetching lots for batch modal:', err);
       // Sem sinal: usa a última lista de lotes salva neste aparelho.
       const salvo = await cacheGet<any[]>(chaveCachePesagemLotes(escopoPesagem));
       if (salvo) {
-        setLots(salvo.data);
+        setLots(salvo.data.filter(daMesmaEspecie(especieId)));
       }
     } finally {
       setLoadingLots(false);

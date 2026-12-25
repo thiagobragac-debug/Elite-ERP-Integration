@@ -1,4 +1,4 @@
-import { vendePorArroba } from '../../constants/especies';
+import { filtroDeEspecie, soDaEspecie, vendePorArroba } from '../../constants/especies';
 import { decimal, quantia } from '../../utils/format';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
@@ -51,6 +51,7 @@ import { DataTratoModal, type DataTratoAlvo } from './components/DataTratoModal'
 import { enviarTrato, mensagemErroTrato } from '../../lib/enviarTrato';
 import { eficienciaNoAlvo, eficienciaTrato, type CochoDia } from '../../utils/cocho';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData } from '../../hooks/useReportData';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { NutritionFilterModal } from './components/NutritionFilterModal';
@@ -103,7 +104,9 @@ export const NutritionManagement: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
 
   // ── Lotes enriquecidos para o Simulador Nutricional ──────────────────────
-  const [lotesSimulador, setLotesSimulador] = useState<any[]>([]);
+  const [lotesDaTela, setLotesDaTela] = useState<any[]>([]);
+  // o simulador vende em arroba: lote de quem não é vendido assim não entra na lista
+  const lotesSimulador = lotesDaTela.filter((l) => vendePorArroba(l.especie_id));
   useEffect(() => {
     if (!activeFarm?.id) {
       return;
@@ -116,21 +119,22 @@ export const NutritionManagement: React.FC = () => {
             .select('lote_id, nome, num_animais, peso_medio')
             .eq('tenant_id', activeTenantId)
         ),
-        applyFarmFilter(
-          supabase.from('lotes').select('id, especie_id').eq('tenant_id', activeTenantId)
+        soDaEspecie(
+          applyFarmFilter(
+            supabase.from('lotes').select('id, especie_id').eq('tenant_id', activeTenantId)
+          ),
+          especieId
         ),
       ]);
       if (!error && data) {
-        // o simulador vende em arroba: lote de quem não é vendido assim não entra na lista
-        const semArroba = new Set(
-          (especies.data ?? [])
-            .filter((l: any) => !vendePorArroba(l.especie_id))
-            .map((l: any) => l.id)
-        );
-        const porArroba = data.filter((row: any) => !semArroba.has(row.lote_id));
-        setLotesSimulador(
-          porArroba.map((row: any) => ({
+        const especieDoLote = new Map((especies.data ?? []).map((l: any) => [l.id, l.especie_id]));
+        const daCriacao = especieId
+          ? data.filter((row: any) => especieDoLote.has(row.lote_id))
+          : data;
+        setLotesDaTela(
+          daCriacao.map((row: any) => ({
             id: row.lote_id,
+            especie_id: especieDoLote.get(row.lote_id),
             nome: row.nome,
             num_animais: Number(row.num_animais),
             peso_medio: Number(row.peso_medio),
@@ -139,7 +143,7 @@ export const NutritionManagement: React.FC = () => {
       }
     };
     fetchLotes();
-  }, [activeFarm?.id]);
+  }, [activeFarm?.id, especieId]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
@@ -526,6 +530,7 @@ export const NutritionManagement: React.FC = () => {
       p_data_fim: tratosFim || null,
       p_lote_id: tratosLote || null,
       p_offset: offset,
+      ...filtroDeEspecie(especieId),
     });
     if (rpcError) {
       return { error: rpcError, rows: [] as any[], total: 0 };
@@ -568,6 +573,7 @@ export const NutritionManagement: React.FC = () => {
       tratosLote,
       tratosDieta,
       tratosPage,
+      ...(especieId ? [especieId] : []),
     ],
     queryFn: async (): Promise<{ rows: any[]; total: number }> => {
       // Busca (dieta, lote ou brinco), período, lote e dieta são feitos no servidor, sobre todo o histórico.
@@ -595,7 +601,7 @@ export const NutritionManagement: React.FC = () => {
         .order('created_at', { ascending: false })
         .limit(200);
 
-      q = applyFarmFilter(q);
+      q = soDaEspecie(applyFarmFilter(q), especieId);
       const { data, error } = await q;
       if (error) {
         throw error;
@@ -1193,6 +1199,7 @@ export const NutritionManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <DicaDePrimeiraVisita tela="trato">
         Lance os quilos fornecidos por lote: o estoque dos ingredientes baixa junto e o custo vai
@@ -1377,6 +1384,7 @@ export const NutritionManagement: React.FC = () => {
           <LeituraCochoPanel
             tenantId={activeTenantId as string | null}
             fazendaId={(activeFarmId as string | null) ?? null}
+            especieId={especieId}
             podeEscrever={podeEscrever}
             onSobra={setSobraAlvo}
             onLancarTrato={() => setIsFeedModalOpen(true)}
@@ -1442,7 +1450,7 @@ export const NutritionManagement: React.FC = () => {
                   style={{ minWidth: '170px' }}
                 >
                   <option value="">Todos os lotes</option>
-                  {lotesSimulador.map((l: any) => (
+                  {lotesDaTela.map((l: any) => (
                     <option key={l.id} value={l.id}>
                       {l.nome}
                     </option>

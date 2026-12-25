@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useFarmFilter } from './useFarmFilter';
 import { isValidUUID } from '../utils/validation';
-import type { ReportData } from '../types/reports';
-import { handlers, LEEM_TUDO } from './report-handlers';
+import type { ReportData, ReportStat } from '../types/reports';
+import { handlers, LEEM_TUDO, SEGUEM_CRIACAO } from './report-handlers';
 import { withTimeoutResilience, getGenericMockData } from '../utils/resilience';
 
 import { paginarExportacao } from './report-handlers/paginarExportacao';
@@ -19,6 +19,22 @@ export const LIMITE_EXPORTACAO = 10000;
 
 /** Aviso único para os dois caminhos de exportação (lista e visualizador). */
 export const avisoExportacaoCortada = `O arquivo traz só as primeiras ${LIMITE_EXPORTACAO.toLocaleString('pt-BR')} linhas. Reduza o período ou escolha uma fazenda para exportar tudo.`;
+
+const MEDIA = /peso médio|média|gmd|cobertura|custo|diária|desfrute|mortalidade/i;
+
+/** Com todas as criações juntas só contagem e soma têm sentido: média de boi com ovelha não é peso de ninguém. */
+export const semMedias = (stats: ReportStat[]): ReportStat[] =>
+  stats.map((s) =>
+    MEDIA.test(s.label)
+      ? {
+          ...s,
+          value: '---',
+          change: 'Escolha uma criação',
+          subtitle: 'Escolha uma criação',
+          progress: undefined,
+        }
+      : s
+  );
 
 export const fetchReportDataById = async (
   reportId: string,
@@ -44,7 +60,8 @@ export const fetchReportDataById = async (
     const result = await handler(tenantId, fazendaId, page, pageSize, filters);
     return {
       data: result.data || [],
-      stats: result.stats || [],
+      // especieId vazio = a pessoa pediu todas as criações juntas
+      stats: filters.especieId === '' ? semMedias(result.stats || []) : result.stats || [],
       columns: result.columns || [],
       totalCount: result.totalCount || result.data?.length || 0,
       meta: result.meta,
@@ -103,12 +120,17 @@ export const useReportData = (
   options: UseReportOptions | number = 1,
   pageSizeParam = 20
 ): UseReportDataReturn => {
-  const { activeTenantId, activeFarmId, isGlobalMode } = useFarmFilter();
+  const { activeTenantId, activeFarmId, especieId } = useFarmFilter();
 
   const isObjectOptions = typeof options === 'object' && options !== null;
   const page = isObjectOptions ? (options as UseReportOptions).page || 1 : (options as number);
   const pageSize = isObjectOptions ? (options as UseReportOptions).pageSize || 20 : pageSizeParam;
-  const filters = isObjectOptions ? (options as UseReportOptions).filters || {} : {};
+  const daTela = isObjectOptions ? (options as UseReportOptions).filters || {} : {};
+  // As telas do Rebanho seguem a criação aberta sem precisar pedir; quem manda `especieId` decide por si.
+  const filters =
+    especieId && reportId && SEGUEM_CRIACAO.has(reportId) && !('especieId' in daTela)
+      ? { ...daTela, especieId }
+      : daTela;
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: [

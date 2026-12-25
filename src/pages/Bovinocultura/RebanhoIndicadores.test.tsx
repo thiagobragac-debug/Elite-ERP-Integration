@@ -8,6 +8,9 @@ import { PainelRebanho } from './PainelRebanho';
 
 const rpc = vi.fn();
 
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('../../lib/supabase', () => ({
   supabase: { rpc: (...args: unknown[]) => rpc(...args) },
 }));

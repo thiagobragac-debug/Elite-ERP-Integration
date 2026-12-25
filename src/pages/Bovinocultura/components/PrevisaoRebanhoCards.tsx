@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, Scale } from 'lucide-react';
 import { QuadroDoPainel } from './partesDoPainel';
 import { supabase } from '../../../lib/supabase';
+import { soDaEspecie } from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { fetchAllRows } from '../../../utils/supabasePaging';
@@ -18,25 +19,36 @@ import {
 /** Dois quadros da Visão geral (BOV-A-17): o que fica pronto para abate em 30/60/90 dias e quais lotes estão sem pesar. */
 export const PrevisaoRebanhoCards: React.FC = () => {
   const navigate = useNavigate();
-  const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
+  const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter, especieId } =
+    useFarmFilter();
   const { pesoBoiGordo, rendimentoCarcacaPct } = useParametrosPecuaria();
 
   const { data, isError } = useQuery({
-    queryKey: ['report', 'previsao_rebanho', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: [
+      'report',
+      'previsao_rebanho',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId,
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
       const db = supabase as any;
       const animais = await fetchAllRows<AnimalPrevisao>((de, ate) =>
-        (applyFarmFilter as any)(
-          db
-            .from('animais')
-            .select(
-              'raca, especie_id, sexo, data_nascimento, peso_atual, peso_inicial, lote_id, data_ultima_pesagem'
-            )
-            .eq('tenant_id', activeTenantId)
-            .or('status.ilike.ativo,status.ilike.quarentena')
-            .is('deleted_at', null)
+        soDaEspecie(
+          (applyFarmFilter as any)(
+            db
+              .from('animais')
+              .select(
+                'raca, especie_id, sexo, data_nascimento, peso_atual, peso_inicial, lote_id, data_ultima_pesagem'
+              )
+              .eq('tenant_id', activeTenantId)
+              .or('status.ilike.ativo,status.ilike.quarentena')
+              .is('deleted_at', null)
+          ),
+          especieId
         )
           .order('id')
           .range(de, ate)
