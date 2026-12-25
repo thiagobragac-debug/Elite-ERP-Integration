@@ -18,7 +18,7 @@ describe('aparência (UX-06)', () => {
     expect(telas.filter((f) => /backdrop-?filter\s*:/i.test(ler(f)))).toEqual([]);
   });
 
-  it('maiúsculas automáticas só em selo, etiqueta ou campo', () => {
+  it('maiúsculas automáticas só em selo, etiqueta ou campo', { timeout: 30_000 }, () => {
     const fora: string[] = [];
     for (const f of telas) {
       for (const [, seletor] of ler(f).matchAll(

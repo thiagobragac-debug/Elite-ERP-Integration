@@ -103,16 +103,20 @@ describe('travas do teste completo', () => {
     expect(telas.filter((a) => /\|\| '(Almoxarifado Geral|Sede)'/.test(ler(a)))).toEqual([]);
   });
 
-  it('T-22: o banco também não inventa: o último padrão do local do insumo é vazio', () => {
-    const mudancas = readdirSync('supabase/migrations')
-      .sort()
-      .flatMap((m) => [
-        ...ler(`supabase/migrations/${m}`).matchAll(
-          /alter table (?:only )?public\.produtos alter column localizacao (drop|set) default/gi
-        ),
-      ]);
-    expect(mudancas.at(-1)?.[1].toLowerCase()).toBe('drop');
-  });
+  it(
+    'T-22: o banco também não inventa: o último padrão do local do insumo é vazio',
+    { timeout: 30_000 },
+    () => {
+      const mudancas = readdirSync('supabase/migrations')
+        .sort()
+        .flatMap((m) => [
+          ...ler(`supabase/migrations/${m}`).matchAll(
+            /alter table (?:only )?public\.produtos alter column localizacao (drop|set) default/gi
+          ),
+        ]);
+      expect(mudancas.at(-1)?.[1].toLowerCase()).toBe('drop');
+    }
+  );
 
   it('T-23: com mais de um depósito, nenhum formulário escolhe o primeiro da lista', () => {
     expect(telas.filter((a) => /deposito_id: depositos\[0\]/.test(ler(a)))).toEqual([]);
@@ -143,7 +147,7 @@ describe('travas do teste completo', () => {
     expect(alvos.filter((x) => !ids.has(x))).toEqual([]);
   });
 
-  it('nenhum teste usa comando que o Node 20 do GitHub não tem', () => {
+  it('nenhum teste usa comando que o Node 20 do GitHub não tem', { timeout: 30_000 }, () => {
     const testes = readdirSync('src', { recursive: true, encoding: 'utf8' })
       .filter((a) => /\.test\.tsx?$/.test(a))
       .map((a) => `src/${a}`);

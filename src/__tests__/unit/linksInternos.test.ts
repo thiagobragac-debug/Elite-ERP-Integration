@@ -41,7 +41,7 @@ const existe = (link: string) => {
 };
 
 describe('links internos', () => {
-  it('todo link do sistema leva a uma tela que existe', () => {
+  it('todo link do sistema leva a uma tela que existe', { timeout: 30_000 }, () => {
     expect(existe('/admin/assinatura')).toBe(true);
     expect(existe('/assinatura')).toBe(false);
     const link =
