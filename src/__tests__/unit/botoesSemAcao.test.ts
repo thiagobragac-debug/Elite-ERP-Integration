@@ -1,17 +1,16 @@
-import { globSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { arquivosDoCodigo } from '../arquivosDoCodigo';
 
 /**
  * Botão que não faz nada: `<button>` sem ação, fora de formulário e sem repasse de propriedades.
  * Três ficaram anos no painel de Compras porque nenhum teste clicava neles.
  */
-const RAIZ = resolve(__dirname, '../../..');
 const ACOES = /^(on(Click|MouseDown|PointerDown|TouchStart|KeyDown)|form|popoverTarget)$/;
 
 function botoesMortos(arquivo: string): string[] {
-  const texto = readFileSync(resolve(RAIZ, arquivo), 'utf8');
+  const texto = readFileSync(arquivo, 'utf8');
   const fonte = ts.createSourceFile(
     arquivo,
     texto,
@@ -37,7 +36,7 @@ function botoesMortos(arquivo: string): string[] {
         );
         if (!repassa && !age && !envia && !desligado) {
           const linha = fonte.getLineAndCharacterOfPosition(no.getStart()).line + 1;
-          achados.push(`${arquivo.replace(/\\/g, '/')}:${linha}`);
+          achados.push(`${arquivo}:${linha}`);
         }
       }
     }
@@ -49,7 +48,7 @@ function botoesMortos(arquivo: string): string[] {
 
 describe('botões do sistema', () => {
   it('todo botão faz alguma coisa', { timeout: 60_000 }, () => {
-    const arquivos = globSync('src/**/*.tsx', { cwd: RAIZ }).filter((a) => !/\.test\.tsx$/.test(a));
+    const arquivos = arquivosDoCodigo('src', /\.tsx$/);
     expect(arquivos.length).toBeGreaterThan(200);
     expect(arquivos.flatMap(botoesMortos)).toEqual([]);
   });

@@ -142,4 +142,12 @@ describe('travas do teste completo', () => {
     expect(alvos.length).toBeGreaterThan(20);
     expect(alvos.filter((x) => !ids.has(x))).toEqual([]);
   });
+
+  it('nenhum teste usa comando que o Node 20 do GitHub não tem', () => {
+    const testes = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter((a) => /\.test\.tsx?$/.test(a))
+      .map((a) => `src/${a}`);
+    expect(testes.length).toBeGreaterThan(300);
+    expect(testes.filter((a) => /import \{[^}]*\bglobSync\b[^}]*\} from/.test(ler(a)))).toEqual([]);
+  });
 });
