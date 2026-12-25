@@ -23,6 +23,7 @@ interface Props {
   children?: React.ReactNode;
 }
 
+const PESO_MAXIMO_KG = 1500;
 const dataBR = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 
 /** Morreu: a causa num toque. Data, peso, indenização e observação ficam na linha que resume o resto. */
@@ -45,6 +46,13 @@ export const CampoMorreu: React.FC<Props> = ({ tenantId, animal, onFeito, childr
     }
     if (animal.data_nascimento && data < animal.data_nascimento.slice(0, 10)) {
       return `A data não pode ser antes do nascimento (${dataBR(animal.data_nascimento)}).`;
+    }
+    // a mesma faixa do servidor; sem sinal, a recusa só apareceria depois
+    if (peso !== '' && !(Number(peso) > 0 && Number(peso) <= PESO_MAXIMO_KG)) {
+      return `O peso precisa ficar entre 1 e ${quantia(PESO_MAXIMO_KG)} kg.`;
+    }
+    if (Number(valor) < 0) {
+      return 'A indenização não pode ser negativa.';
     }
     if (Number(valor) > 0 && documento.trim().length < 3) {
       return 'Para registrar a indenização, informe o número do laudo ou do B.O.';

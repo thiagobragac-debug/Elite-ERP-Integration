@@ -111,7 +111,9 @@ A seta no alto volta para a escolha sem perder os marcados. Em "Vacinar ou trata
 
 A lista mostra até 30 animais. Passando disso, aparece "Mostrando 30 de N. Digite o brinco para achar o seu."
 
-Aparecem só animais ativos ou em quarentena da fazenda aberta. Animal com baixa ainda esperando sinal some da lista, para ninguém dar baixa duas vezes.
+Aparecem só animais ativos ou em quarentena da fazenda aberta. Animal com baixa ainda esperando sinal some da lista, para ninguém dar baixa duas vezes. Em "Mudar de lote", o animal em quarentena aparece apagado, com o motivo. Mudança de lote ainda esperando sinal já vale na lista.
+
+Tocar duas vezes sem querer não escolhe nada na tela seguinte: o segundo toque é ignorado.
 
 Sem sinal, a tela avisa "Sem sinal: usando a lista guardada em ...", com a data da cópia.
 
@@ -225,7 +227,7 @@ O que grava:
 
 O resultado do parto é "Natimorto" quando todas as crias nasceram mortas, "Distocia" quando houve ajuda e "Normal" nos outros casos.
 
-O que recusa: data futura, peso fora de 1 a 90 kg, brinco repetido e as regras de reprodução do servidor, como dois partos da mesma vaca com intervalo curto demais.
+O que recusa: data futura, peso fora de 1 a 90 kg, brinco repetido ou de outro animal da fazenda, e as regras de reprodução do servidor, como dois partos da mesma vaca com intervalo curto demais.
 
 **Não sabe quem é a mãe?** Toque em "Não sei qual é a mãe: cadastrar só o bezerro". Abre o cadastro de animal. Nesse caso nenhuma vaca recebe o parto.
 
@@ -260,7 +262,7 @@ Onde: **Campo > "Mudar de lote"**.
 
 Grava hoje, com o motivo "Apartação no Modo Campo". Os animais vão também para o pasto do lote de destino.
 
-O que recusa: lote de outra fazenda, lote cheio, sexo que o lote não aceita, lote que exige brinco eletrônico, animal em quarentena. Se todos já estão no lote, avisa "Os animais escolhidos já estão nesse lote."
+O que recusa: lote de outra fazenda, lote cheio, sexo que o lote não aceita, lote que exige brinco eletrônico, animal em quarentena. Se todos já estão no lote, avisa "Os animais escolhidos já estão nesse lote." Quando os animais vêm de lotes diferentes e só parte é aceita, a tela diz quantos foram, e os outros continuam escolhidos.
 
 Como desfazer: na ficha do animal, "Estornar mov. de lote". O pasto não volta sozinho: confira.
 

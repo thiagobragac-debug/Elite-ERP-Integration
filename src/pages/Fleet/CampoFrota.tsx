@@ -11,6 +11,7 @@ import { useTenantProfile } from '../../contexts/TenantContext';
 import { CabecalhoDaTarefa, PeDoCampo } from '../../components/Campo/MolduraDoCampo';
 import { destinoDoCampo, INICIO_DO_CAMPO } from '../../constants/tarefasDoCampo';
 import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
+import { useSemToqueDuplo } from '../../hooks/useSemToqueDuplo';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
@@ -90,6 +91,7 @@ const MaquinasNoCampo: React.FC = () => {
   const inicioDoCampo = destinoDoCampo(useTarefasDoCampo());
   const temInicio = inicioDoCampo === INICIO_DO_CAMPO;
   const [modo, setModo] = useState<Modo>(modoPedido);
+  const semToqueDuplo = useSemToqueDuplo(modo);
   // QR da máquina abre esta tela já com a máquina escolhida
   const [maquina, setMaquina] = useState(params.get('maquina') || '');
   const [litros, setLitros] = useState('');
@@ -561,7 +563,7 @@ const MaquinasNoCampo: React.FC = () => {
   );
 
   return (
-    <div className="campo" data-testid="campo-frota">
+    <div className="campo" data-testid="campo-frota" {...semToqueDuplo}>
       <datalist id="campo-operadores">
         {operadores
           .filter((o) => o.ativo)

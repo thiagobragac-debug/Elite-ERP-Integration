@@ -113,11 +113,11 @@ describe('Modo Campo', () => {
     aviso.erro.mockClear();
   });
 
-  const abrirTarefa = async (tarefa: string) => {
+  const abrirTarefa = async (tarefa: string, do20: object = {}) => {
     conta.tenant = 't1';
     listas.dados[CHAVES_CAMPO.animaisVivos('t1', 'f1')] = [
       { id: 'm1', brinco: '10', brinco_eletronico: '9820001', sexo: 'M', lote_id: 'l1' },
-      { id: 'v1', brinco: '20', brinco_eletronico: '9820002', sexo: 'F', lote_id: 'l1' },
+      { id: 'v1', brinco: '20', brinco_eletronico: '9820002', sexo: 'F', lote_id: 'l1', ...do20 },
       { id: 'v2', brinco: '30', brinco_eletronico: '9820003', sexo: 'F', lote_id: 'l2' },
     ];
     listas.dados[CHAVES_CAMPO.lotes('t1', 'f1')] = [
@@ -312,6 +312,43 @@ describe('Modo Campo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Outro' }));
     fireEvent.click(screen.getByRole('button', { name: 'Mudar 1 animal para Outro' }));
     await waitFor(() => expect(envio.feitos).toHaveLength(1));
+  });
+
+  it('"Mudar de lote": quem está em quarentena aparece com o motivo e não é marcado', async () => {
+    await abrirTarefa('apartar', { status: 'QUARENTENA' });
+    expect(screen.getByRole('button', { name: /Brinco 20.*em quarentena/ })).toBeDisabled();
+    bastao('9820002');
+    expect(aviso.erro).toHaveBeenLastCalledWith(expect.stringMatching(/está em quarentena/));
+    fireEvent.change(screen.getByLabelText('Filtrar por lote'), { target: { value: 'l1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar o animal deste lote' }));
+    expect(screen.getByText('1 escolhido')).toBeInTheDocument();
+  });
+
+  it('"Nasceu": voltar troca a matriz, e brinco de outro animal da fazenda é recusado na hora', async () => {
+    await abrirTarefa('nasceu');
+    fireEvent.click(screen.getByRole('button', { name: /Brinco 20/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Voltar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Brinco 30/ }));
+    expect(await screen.findByText('Matriz 30')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Macho' }));
+    fireEvent.change(screen.getByLabelText(/^Brinco \(/), { target: { value: ' 10 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar nascimento' }));
+    expect(aviso.erro).toHaveBeenLastCalledWith(expect.stringMatching(/brinco 10 já é de outro/));
+    fireEvent.change(screen.getByLabelText(/^Brinco \(/), { target: { value: '11' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar nascimento' }));
+    await waitFor(() => expect(parto.feitos).toHaveLength(1));
+  });
+
+  it('"Morreu": peso fora da faixa é recusado na hora, não some nem vai errado', async () => {
+    await abrirTarefa('morreu');
+    fireEvent.click(screen.getByRole('button', { name: /Brinco 20/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Raio' }));
+    for (const peso of ['-20', '30000']) {
+      fireEvent.change(screen.getByLabelText('Peso estimado (kg)'), { target: { value: peso } });
+      fireEvent.click(screen.getByRole('button', { name: 'Registrar morte' }));
+      expect(aviso.erro).toHaveBeenLastCalledWith('O peso precisa ficar entre 1 e 1.500 kg.');
+    }
+    expect(envio.feitos).toHaveLength(0);
   });
 
   it('"Nasceu": um toque diz o sexo e que nasceu viva', async () => {

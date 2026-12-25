@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
 import { MaisDados } from '../../../components/Campo/MaisDados';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
@@ -6,8 +6,6 @@ import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { ajustePorNota, NOTAS_COCHO, type CochoLote } from '../../../utils/cocho';
 import { hojeBrasilia } from '../../../utils/date';
 import { useSalvarNotaCocho } from '../hooks/useSalvarNotaCocho';
-
-const ESPERA_MS = 400;
 
 interface Props {
   lote: CochoLote;
@@ -38,17 +36,10 @@ export const CampoCochoNota: React.FC<Props> = ({ lote, data, tenantId, fazendaI
     return dada?.nota === nota ? Number(dada.ajuste_pct) : ajustePorNota(nota, ajusteCocho);
   };
 
-  // a nota grava num toque: o segundo toque de quem tocou duas vezes no lote, ou na nota, não conta
-  const pronta = useRef(false);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      pronta.current = true;
-    }, ESPERA_MS);
-    return () => clearTimeout(t);
-  }, []);
+  // a nota grava num toque: o segundo toque na mesma nota não conta
   const enviando = useRef(false);
   const dar = (nota: number) => {
-    if (enviando.current || !pronta.current) {
+    if (enviando.current) {
       return;
     }
     enviando.current = true;

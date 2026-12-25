@@ -23,6 +23,7 @@ import { IconeMoverPasto } from './components/IconesCampo';
 import { ICONES_DAS_TAREFAS } from '../../components/Campo/iconesDasTarefas';
 import { FazendaDoCampo } from '../../components/Campo/FazendaDoCampo';
 import { EsteAparelho } from '../../components/Campo/EsteAparelho';
+import { useSemToqueDuplo } from '../../hooks/useSemToqueDuplo';
 import { useCampoNoAparelho } from '../../hooks/useCampoNoAparelho';
 import { TAREFAS_DO_CAMPO, type TarefaDoCampo } from '../../constants/tarefasDoCampo';
 import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
@@ -35,7 +36,7 @@ import { fmtSalvoEm } from '../../lib/offlineCache';
 import { CHAVES_CAMPO } from '../../lib/modoCampo';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useTenantProfile } from '../../contexts/TenantContext';
-import { comBaixaGuardada, podeTerParido } from '../../lib/modoCampoLista';
+import { comBaixaGuardada, comLoteGuardado, podeTerParido } from '../../lib/modoCampoLista';
 import { comPastoGuardado } from '../../lib/moverPastoCampo';
 import { hojeBrasilia } from '../../utils/date';
 
@@ -106,6 +107,8 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   const varios = tarefa === 'tratar' || tarefa === 'apartar';
   // a página pode ser recarregada na segunda etapa, já sem os escolhidos: volta para a escolha
   const etapa = Number(params.get('etapa') ?? 1);
+  // em Pesar o animal abre num campo de digitar, sem nada para tocar sem querer, e a pressa é a regra
+  const semToqueDuplo = useSemToqueDuplo(tarefa === 'pesar' ? tarefa : `${tarefa}:${etapa}`);
   const indoPara = useRef(etapa);
   const [manejo, setManejo] = useState<Manejo | null>(null);
   useEffect(() => {
@@ -121,10 +124,12 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   }, []);
   const escolheAnimal = varios || tarefa === 'morreu';
   const naSegunda = escolheAnimal && etapa === 2 && escolhidos.length > 0;
-  const escolhe = (tarefa === 'nasceu' && !mae) || (escolheAnimal && !naSegunda);
+  const comMae = tarefa === 'nasceu' && etapa === 2 && mae ? mae : null;
+  const escolhe = (tarefa === 'nasceu' && !comMae) || (escolheAnimal && !naSegunda);
   const [busca, setBusca] = useState('');
   const [loteId, setLoteId] = useState('');
-  const [animais, setAnimais] = useState<AnimalVivo[]>([]);
+  const [lidos, setAnimais] = useState<AnimalVivo[]>([]);
+  const animais = useMemo(() => comLoteGuardado(lidos, jobs), [lidos, jobs]);
   const [lotes, setLotes] = useState<LoteLeve[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -280,6 +285,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   const escolher = (a: AnimalVivo) => {
     if (tarefa === 'nasceu') {
       setMae(a);
+      irPara(2);
       return;
     }
     if (tarefa === 'morreu') {
@@ -291,6 +297,10 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       p.some((x) => x.id === a.id) ? p.filter((x) => x.id !== a.id) : [...p, a]
     );
   };
+
+  /** O servidor só muda de lote quem está ativo: o de quarentena ficava para trás sem aviso. */
+  const impedido = (a: AnimalVivo) =>
+    tarefa === 'apartar' && a.status === 'QUARENTENA' ? 'em quarentena' : null;
 
   /** Bastão termina com Enter: chip ou brinco exato já escolhe o animal. */
   const lerBastao = () => {
@@ -310,7 +320,11 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       }
       return;
     }
-    if (!varios || !escolhidos.some((x) => x.id === exatos[0].id)) {
+    if (impedido(exatos[0])) {
+      toast.error(
+        `O animal ${exatos[0].brinco ?? busca} está em quarentena. Libere a quarentena antes de mudar de lote.`
+      );
+    } else if (!varios || !escolhidos.some((x) => x.id === exatos[0].id)) {
       escolher(exatos[0]);
     }
     setBusca('');
@@ -331,12 +345,14 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
 
   if (tarefa === 'pesar') {
     return (
-      <div className="campo">
+      <div className="campo" {...semToqueDuplo}>
         <CampoPesar
           tenantId={activeTenantId}
           farmId={activeFarmId}
           isGlobalMode={isGlobalMode}
           lotes={lotes}
+          etapa={etapa}
+          onAbrir={() => irPara(2)}
           onVoltar={voltar}
           onSalvo={invalidar}
         />
@@ -346,16 +362,10 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
 
   if (tarefa) {
     return (
-      <div className="campo">
+      <div className="campo" {...semToqueDuplo}>
         <CabecalhoDaTarefa
           titulo={nomeDaTarefa(tarefa)}
-          onVoltar={
-            etapa > 1
-              ? () => navigate(-1)
-              : tarefa === 'nasceu' && mae
-                ? () => setMae(null)
-                : voltar
-          }
+          onVoltar={etapa > 1 ? () => navigate(-1) : voltar}
         >
           {naSegunda && (
             // na tela larga a ficha ao lado já diz quem são
@@ -385,6 +395,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             busca={busca}
             carregando={carregando}
             aviso={aviso}
+            impedido={impedido}
             onLote={setLoteId}
             onBusca={setBusca}
             onLeitura={lerBastao}
@@ -403,13 +414,22 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             )}
           </CampoEscolha>
         )}
-        {tarefa === 'nasceu' && mae && (
+        {comMae && (
           <CampoNasceu
             tenantId={activeTenantId}
             fazendaPadrao={isGlobalMode ? null : activeFarmId}
-            mae={mae}
-            loteDaMae={lotes.find((l) => l.id === mae.lote_id)?.nome}
-            onTrocarMae={() => setMae(null)}
+            mae={comMae}
+            loteDaMae={lotes.find((l) => l.id === comMae.lote_id)?.nome}
+            brincoEmUso={(b) =>
+              animais.some(
+                (a) =>
+                  a.fazenda_id === comMae.fazenda_id &&
+                  String(a.brinco ?? '')
+                    .trim()
+                    .toUpperCase() === b.trim().toUpperCase()
+              )
+            }
+            onTrocarMae={() => navigate(-1)}
             onFeito={() => {
               voltar();
               invalidar();
@@ -484,6 +504,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             tenantId={activeTenantId}
             animais={escolhidos}
             lotes={lotes}
+            onParte={(movidos) => setEscolhidos((p) => p.filter((a) => !movidos.includes(a.id)))}
             onFeito={() => {
               outrosAnimais();
               invalidar();
@@ -497,7 +518,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   }
 
   return (
-    <div className="campo campo-inicio">
+    <div className="campo campo-inicio" {...semToqueDuplo}>
       <div>
         <h1>Campo</h1>
         <SituacaoDoPreparo />

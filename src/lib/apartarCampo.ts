@@ -25,6 +25,20 @@ interface MudancaDeLote {
   motivo: string;
 }
 
+/** Animais de vários lotes vão em mais de um envio: parte foi, e o servidor recusou o resto. */
+export class MudancaParcial extends Error {
+  constructor(
+    readonly movidos: string[],
+    total: number,
+    lote: string,
+    motivo: string
+  ) {
+    super(
+      `${movidos.length} de ${total} animais foram para ${lote}. Os outros continuam onde estavam: ${motivo}`
+    );
+  }
+}
+
 /**
  * Leva os animais para outro lote pelas mesmas funções e pela mesma fila das telas de lote. Devolve
  * 'nada' quando todos já estão no destino; lança o motivo quando o servidor recusa.
@@ -42,6 +56,7 @@ export async function mudarDeLote({
   }
   const userId = (await usuarioAtualId()) ?? '';
   let naFila = false;
+  const movidos: string[] = [];
   for (const g of grupos) {
     const chave = novaChave();
     const ctx = {
@@ -49,8 +64,7 @@ export async function mudarDeLote({
       chave,
       label: concordar(`Mudança de lote · ${g.ids.length} animal(is) para ${destino.nome}`),
     };
-    // eslint-disable-next-line no-await-in-loop
-    const r = await (g.origem
+    const envio = g.origem
       ? enfileirarOuExecutar('remanejar_animais', {
           ...ctx,
           payload: {
@@ -76,8 +90,23 @@ export async function mudarDeLote({
             tenantId,
             userId,
           },
-        }));
-    naFila = naFila || r === 'queued';
+        });
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      naFila = (await envio) === 'queued' || naFila;
+    } catch (e) {
+      if (movidos.length === 0) {
+        throw e;
+      }
+      const total = grupos.reduce((s, x) => s + x.ids.length, 0);
+      throw new MudancaParcial(
+        movidos,
+        total,
+        destino.nome,
+        (e as Error)?.message ?? 'sem resposta'
+      );
+    }
+    movidos.push(...g.ids);
   }
   return naFila ? 'queued' : 'saved';
 }

@@ -23,6 +23,8 @@ interface Props {
   };
   /** Lote da matriz, para conferir quem é. */
   loteDaMae?: string;
+  /** Brinco de animal vivo da mesma fazenda: sem sinal, o servidor só recusaria depois. */
+  brincoEmUso: (brinco: string) => boolean;
   onTrocarMae: () => void;
   onFeito: () => void;
 }
@@ -81,6 +83,7 @@ export const CampoNasceu: React.FC<Props> = ({
   fazendaPadrao,
   mae,
   loteDaMae,
+  brincoEmUso,
   onTrocarMae,
   onFeito,
 }) => {
@@ -102,7 +105,10 @@ export const CampoNasceu: React.FC<Props> = ({
       toast.error('Toque em Macho, Fêmea ou Morta.');
       return;
     }
-    const erro = erroDasCrias(crias, mae.especie_id);
+    const usado = crias.find((c) => c.vivo && c.brinco.trim() && brincoEmUso(c.brinco));
+    const erro =
+      erroDasCrias(crias, mae.especie_id) ??
+      (usado ? `O brinco ${usado.brinco.trim()} já é de outro animal. Confira o número.` : null);
     if (erro) {
       toast.error(erro);
       return;

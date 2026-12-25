@@ -86,6 +86,10 @@ export const DefeitoCampo: React.FC<Props> = ({
       toast.error('Descreva o defeito.');
       return;
     }
+    if (Number(leitura) < 0) {
+      toast.error('A leitura não pode ser negativa.');
+      return;
+    }
     setEnviando(true);
     try {
       const valor = leitura === '' ? null : Number(leitura);

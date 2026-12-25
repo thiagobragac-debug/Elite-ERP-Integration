@@ -93,14 +93,8 @@ describe('Cocho no Campo', () => {
     abrir();
     expect(await screen.findByText(/1 de 2 com nota/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Recria.*sem nota/ }));
-    // o segundo toque de um toque duplo no lote cai em cima de uma nota: não grava
+    // o toque duplo na nota não grava duas vezes
     fireEvent.click(await screen.findByRole('button', { name: /Sobra moderada/ }));
-    expect(m.enviar).not.toHaveBeenCalled();
-    await new Promise((r) => {
-      setTimeout(r, 450);
-    });
-    // nem o toque duplo na nota grava duas vezes
-    fireEvent.click(screen.getByRole('button', { name: /Sobra moderada/ }));
     fireEvent.click(screen.getByRole('button', { name: /Sobra moderada/ }));
     await waitFor(() =>
       expect(m.enviar).toHaveBeenCalledWith(

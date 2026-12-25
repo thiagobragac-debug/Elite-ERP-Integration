@@ -35,6 +35,9 @@ interface Props {
   farmId: string | null;
   isGlobalMode: boolean;
   lotes: { id: string; nome: string }[];
+  /** 1: qual animal; 2: animal aberto. Pelo endereço, o voltar do aparelho fecha o animal sem sair da tarefa. */
+  etapa: number;
+  onAbrir: () => void;
   onVoltar: () => void;
   onSalvo: () => void;
 }
@@ -78,6 +81,8 @@ export const CampoPesar: React.FC<Props> = ({
   farmId,
   isGlobalMode,
   lotes,
+  etapa,
+  onAbrir,
   onVoltar,
   onSalvo,
 }) => {
@@ -218,6 +223,8 @@ export const CampoPesar: React.FC<Props> = ({
   ]);
 
   const abrir = (l: WeightRow, corrigir = false) => {
+    abriu.current = true;
+    onAbrir();
     setAtual(l);
     setLeitura('');
     setCorrigindo(corrigir);
@@ -249,6 +256,21 @@ export const CampoPesar: React.FC<Props> = ({
     setLeitura('');
     setTimeout(() => campoLeitura.current?.focus(), 0);
   };
+
+  // Voltar do aparelho: com um animal aberto, fecha o animal; sem nenhum, sai da tarefa.
+  const abriu = useRef(false);
+  useEffect(() => {
+    if (etapa > 1 || !abriu.current) {
+      return;
+    }
+    abriu.current = false;
+    if (atual) {
+      queueMicrotask(proximo);
+    } else {
+      onVoltar();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando a etapa muda
+  }, [etapa]);
 
   // Peso estável da balança entra sozinho no animal aberto, uma vez por pesagem.
   useEffect(() => {

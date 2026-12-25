@@ -2,6 +2,7 @@ import { concordar } from '../../../lib/concordar';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
+import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { novoId } from '../utils/filaOffline';
 import { enviarApontamento, filaApontamentosOffline } from '../utils/filasFrota';
@@ -232,6 +233,8 @@ export const useUsageLog = () => {
       maquina: opcoes?.maquinas.find((m) => m.id === d.maquina_id),
     });
 
+  // `isPending` só muda depois do clique: o toque duplo gravava dois apontamentos
+  const { enviar } = useEnvioUnico();
   const saveMutation = useMutation({
     mutationFn: async (d: DadosApontamento) => {
       const leituraMotivo = await motivo(d);
@@ -362,7 +365,11 @@ export const useUsageLog = () => {
         ...(d.custo_unitario != null ? { custo_unitario: d.custo_unitario } : {}),
       });
     },
-    saveEntry: saveMutation.mutate,
+    /** O erro já é mostrado pela gravação; aqui só não pode escapar. */
+    saveEntry: (d: DadosApontamento, opcoesDoEnvio?: { onSuccess?: () => void }) =>
+      void enviar('apontamento', () =>
+        saveMutation.mutateAsync(d, opcoesDoEnvio).catch(() => undefined)
+      ),
     isSaving: saveMutation.isPending,
     deleteEntry: deleteMutation.mutate,
   };

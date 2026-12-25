@@ -90,7 +90,7 @@ const animal = (brinco: string, p: object = {}) => ({
   ...p,
 });
 const onVoltar = vi.fn();
-const tela = () => (
+const tela = (etapa = 1) => (
   <MemoryRouter>
     <CampoPesar
       tenantId="t1"
@@ -100,6 +100,8 @@ const tela = () => (
         { id: 'l1', nome: 'Recria' },
         { id: 'l2', nome: 'Engorda' },
       ]}
+      etapa={etapa}
+      onAbrir={vi.fn()}
       onVoltar={onVoltar}
       onSalvo={vi.fn()}
     />
@@ -141,6 +143,25 @@ describe('Campo: pesar um animal por vez', () => {
     pesar('300');
     expect(within(await lado()).getByText('Por pesar: 2')).toBeInTheDocument();
     expect(within(await lado()).queryByRole('button', { name: /205/ })).toBeNull();
+  });
+
+  it('voltar do aparelho fecha o animal aberto; sem animal aberto, sai da tarefa', async () => {
+    const { rerender } = render(tela());
+    await screen.findByText('0 de 3 pesados');
+    ler('101');
+    await screen.findByLabelText('Peso (kg)');
+    rerender(tela(2));
+    rerender(tela(1));
+    expect(await screen.findByLabelText('Brinco ou chip')).toBeInTheDocument();
+    expect(onVoltar).not.toHaveBeenCalled();
+    ler('102');
+    await screen.findByLabelText('Peso (kg)');
+    rerender(tela(2));
+    pesar('300');
+    await screen.findByText('1 de 3 pesados');
+    expect(onVoltar).not.toHaveBeenCalled();
+    rerender(tela(1));
+    expect(onVoltar).toHaveBeenCalledTimes(1);
   });
 
   it('com um peso digitado, os já lançados não abrem: o toque sem querer perderia o peso', async () => {

@@ -26,6 +26,8 @@ interface Props<A extends Animal> {
   busca: string;
   carregando: boolean;
   aviso: string | null;
+  /** Por que o animal não pode ser escolhido nesta tarefa, ou null. */
+  impedido?: (a: A) => string | null;
   onLote: (id: string) => void;
   onBusca: (texto: string) => void;
   /** Enter no campo: é assim que o bastão termina a leitura. */
@@ -48,6 +50,7 @@ export function CampoEscolha<A extends Animal>({
   busca,
   carregando,
   aviso,
+  impedido,
   onLote,
   onBusca,
   onLeitura,
@@ -57,7 +60,7 @@ export function CampoEscolha<A extends Animal>({
   children,
 }: Props<A>) {
   const marcados = new Set(escolhidos.map((a) => a.id));
-  const doLote = loteId && !busca.trim() ? animais : [];
+  const doLote = loteId && !busca.trim() ? animais.filter((a) => !impedido?.(a)) : [];
   const faltaMarcar = doLote.some((a) => !marcados.has(a.id));
   const nomeDoLote = (id?: string | null) => lotes.find((l) => l.id === id)?.nome;
   const detalhe = (a: A) =>
@@ -65,6 +68,7 @@ export function CampoEscolha<A extends Animal>({
       mostrarPrenhez && /prenh/i.test(String(a.situacao_reprodutiva ?? '')) && 'prenha',
       !mostrarPrenhez && (a.sexo === 'M' ? 'macho' : a.sexo === 'F' ? 'fêmea' : ''),
       !loteId && nomeDoLote(a.lote_id),
+      impedido?.(a),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -137,6 +141,7 @@ export function CampoEscolha<A extends Animal>({
               <li key={a.id}>
                 <button
                   type="button"
+                  disabled={!!impedido?.(a)}
                   onClick={() => onEscolher(a)}
                   aria-pressed={varios ? marcados.has(a.id) : undefined}
                 >

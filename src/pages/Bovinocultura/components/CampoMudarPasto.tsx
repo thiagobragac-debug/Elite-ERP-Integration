@@ -298,6 +298,10 @@ export function CampoMudarPasto<A extends AnimalNoPasto>({
       toast.error('A data não pode ser futura.');
       return;
     }
+    if ([alturaSaida, alturaEntrada].some((x) => x !== '' && !(Number(x) > 0))) {
+      toast.error('A altura do capim precisa ser maior que zero.');
+      return;
+    }
     setSalvando(true);
     try {
       const r = await mudarDePasto({

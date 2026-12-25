@@ -5,6 +5,7 @@ const perguntar = vi.fn();
 vi.mock('../../../lib/supabase', () => ({ supabase: { rpc: (...a: unknown[]) => rpc(...a) } }));
 vi.mock('../../../lib/dialogos', () => ({ perguntar: (...a: unknown[]) => perguntar(...a) }));
 
+import { getTodayStr } from '../../../utils/date';
 import { avisoLeituraSemSinal, conferirLeitura, motivoDaLeitura } from './leituraMedidor';
 
 const trator = { tipo_medidor: 'Horímetro', horimetro_atual: 4650 };
@@ -27,6 +28,12 @@ describe('leitura do medidor (FRO-02)', () => {
     ['450 km num dia, sem hodômetro', { uso: 450, maquina: caminhao }, false],
   ])('sem sinal, %s: avisa? %o', (_n, l, avisa) => {
     expect(!!avisoLeituraSemSinal({ ...base, ...l })).toBe(avisa);
+  });
+
+  it('sem sinal, leitura menor que a última é estranha hoje, mas não em dia passado', () => {
+    const l = { ...base, maquina: trator, leitura: 465 };
+    expect(avisoLeituraSemSinal({ ...l, data: getTodayStr() })).toMatch(/menor que a última/);
+    expect(avisoLeituraSemSinal({ ...l, data: '2026-01-10' })).toBeNull();
   });
 
   it('com sinal vale a resposta do servidor', async () => {
