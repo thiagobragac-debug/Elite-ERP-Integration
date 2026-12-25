@@ -15,6 +15,8 @@ interface ZootecnicaSectionProps {
   semParto?: boolean;
   jaPariu?: boolean;
   onJaPariu?: (v: boolean) => void;
+  /** Categoria em que ela fica até o primeiro parto (Novilha, nos bovinos). */
+  categoriaSemParto?: string;
 }
 
 export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
@@ -27,6 +29,7 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   semParto,
   jaPariu,
   onJaPariu,
+  categoriaSemParto,
 }) => {
   return (
     <div className="tauze-input-grid grid-col-2">
@@ -95,9 +98,10 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
               />
               Já pariu antes de entrar no sistema
             </label>
-            {!jaPariu && formData.categoria === 'Novilha' && (
+            {!jaPariu && categoriaSemParto && formData.categoria === categoriaSemParto && (
               <small style={{ color: 'hsl(var(--text-muted))' }}>
-                Sem parto registrado: fica como novilha até o primeiro parto.
+                Sem parto registrado: fica como {categoriaSemParto.toLowerCase()} até o primeiro
+                parto.
               </small>
             )}
           </>

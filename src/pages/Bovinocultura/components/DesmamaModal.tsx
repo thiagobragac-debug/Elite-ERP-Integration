@@ -16,7 +16,8 @@ import { fetchAllRows } from '../../../utils/supabasePaging';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { diasEntre } from '../../../utils/estacaoMonta';
-import { IDADE_DESMAMA_DIAS, pesoDesmamaAjustado } from '../../../utils/desmama';
+import { pesoDesmamaAjustado } from '../../../utils/desmama';
+import { regrasDoAnimal } from '../../../constants/especies';
 import { numero } from './estacao/tipos';
 import './estacao/Estacao.css';
 import { numeroBr } from '../../../utils/numeroDigitado';
@@ -32,6 +33,7 @@ interface Bezerro {
   id: string;
   brinco: string;
   sexo: string | null;
+  especie_id: string | null;
   data_nascimento: string;
   mae_brinco: string | null;
   peso_inicial: number | null;
@@ -97,7 +99,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
         const q = supabase
           .from('animais')
           .select(
-            'id, brinco, sexo, data_nascimento, mae_brinco, peso_inicial, lote_id, data_desmama, peso_desmama'
+            'id, brinco, sexo, especie_id, data_nascimento, mae_brinco, peso_inicial, lote_id, data_desmama, peso_desmama'
           )
           .eq('tenant_id', activeTenantId as string)
           .eq('fazenda_id', activeFarmId as string)
@@ -121,10 +123,15 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
       return linhas[b.id] ?? { marcado: true, peso: gravado };
     }
     const idade = diasEntre(b.data_nascimento, data || hoje);
+    // Fora da idade da espécie o servidor pede confirmação (registrar_desmama).
+    const regra = regrasDoAnimal(b.especie_id);
     return (
       linhas[b.id] ?? {
         marcado:
-          !b.data_desmama && idade >= IDADE_DESMAMA_DIAS.min && idade <= IDADE_DESMAMA_DIAS.max,
+          !b.data_desmama &&
+          !!regra &&
+          idade >= regra.desmamaMinDias &&
+          idade <= regra.desmamaMaxDias,
         peso: '',
       }
     );
@@ -206,11 +213,11 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
       let resp = await chamar(false);
       if (!resp.queued && resp.error?.message?.startsWith('DESMAMA_CONFIRMAR:')) {
         const { error } = resp;
+        const regra = regrasDoAnimal(selecionados[0]?.especie_id);
+        const faixa = regra ? ` (${regra.desmamaMinDias} a ${regra.desmamaMaxDias} dias)` : '';
         const ok = await confirm({
           title: 'Confirmar a desmama destes bezerros?',
-          description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${(
-            error.message ?? ''
-          )
+          description: `Fora da idade usual${faixa} ou já desmamados: ${(error.message ?? '')
             .replace('DESMAMA_CONFIRMAR:', '')
             .trim()}.`,
           confirmText: 'Confirmar',

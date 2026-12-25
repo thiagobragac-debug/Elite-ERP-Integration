@@ -17,7 +17,7 @@ BEGIN
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status) VALUES (t, f, 'ZZE2', 'F', 'ATIVO') RETURNING id INTO b;
   INSERT INTO lotes (tenant_id, fazenda_id, nome, especie_id, aptidao_id) VALUES (t, f, 'ZZ lote equino', 'zz_equino', 'lida') RETURNING id INTO l;
   INSERT INTO zz SELECT 'animal sem informar espécie', especie_id || '/' || aptidao_id, 'bovino/corte' FROM animais WHERE id = b;
-  INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES (t, f, a, 380, current_date - 1);
+  INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES (t, f, a, 380, public.fn_hoje());
   INSERT INTO zz SELECT 'pesagem herda a espécie do animal', especie_id, 'zz_equino' FROM pesagens WHERE animal_id = a;
 
   FOREACH msg IN ARRAY ARRAY['''especie_que_nao_existe''', 'NULL'] LOOP

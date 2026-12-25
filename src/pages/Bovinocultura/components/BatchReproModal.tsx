@@ -33,6 +33,7 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { regrasDoAnimal } from '../../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
@@ -215,7 +216,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 (parte) =>
                   supabase
                     .from('animais')
-                    .select('id, brinco, raca, categoria, fase_atual, aptidao_id, data_nascimento')
+                    .select(
+                      'id, brinco, raca, especie_id, categoria, fase_atual, aptidao_id, data_nascimento'
+                    )
                     .in('id', parte)
                     .eq('sexo', 'F')
                     .eq('tenant_id', tenantId)
@@ -228,7 +231,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
             (from, to) =>
               supabase
                 .from('animais')
-                .select('id, brinco, raca, categoria, fase_atual, aptidao_id, data_nascimento')
+                .select(
+                  'id, brinco, raca, especie_id, categoria, fase_atual, aptidao_id, data_nascimento'
+                )
                 .eq('lote_id', lotId)
                 .ilike('status', 'ativo')
                 .eq('sexo', 'F')
@@ -406,14 +411,17 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
         );
         return;
       }
+      const toqueMax = (a: any) => regrasDoAnimal(a.especie_id)?.toqueMaxDias ?? Infinity;
       const invalida = selectedAnimals.find(
         (a) =>
           a.diagnostico === 'Prenha' &&
           a.dias_gestacao !== '' &&
-          (Number(a.dias_gestacao) < 1 || Number(a.dias_gestacao) > 300)
+          (Number(a.dias_gestacao) < 1 || Number(a.dias_gestacao) > toqueMax(a))
       );
       if (invalida) {
-        toast.error(`Dias de gestação inválidos para o brinco ${invalida.brinco} (1 a 300).`);
+        toast.error(
+          `Dias de gestação inválidos para o brinco ${invalida.brinco} (1 a ${toqueMax(invalida)}).`
+        );
         return;
       }
     }
@@ -422,7 +430,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       const vivas = selectedAnimals.filter(
         (a) => a.condicao_parto !== 'Aborto' && a.condicao_parto !== 'Natimorto'
       );
-      const erro = erroDasCrias(vivas.map((a) => a.cria));
+      const erro = erroDasCrias(
+        vivas.map((a) => a.cria),
+        vivas[0]?.especie_id // um lote tem uma espécie só
+      );
       if (erro) {
         toast.error(erro);
         return;
@@ -441,8 +452,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     }
     const produtos = produtosDoLote(semenDoLote, itensDoLote);
     // Previsão de parto pela raça, como no lançamento individual.
-    const previsaoParto = (animal: any, cobertura: string | null) =>
-      cobertura ? addDaysISO(cobertura, diasGestacao(animal.raca)) : null;
+    const previsaoParto = (animal: any, cobertura: string | null) => {
+      const gestacao = diasGestacao(animal.raca, animal.especie_id);
+      return cobertura && gestacao ? addDaysISO(cobertura, gestacao) : null;
+    };
 
     setLoading(true);
 

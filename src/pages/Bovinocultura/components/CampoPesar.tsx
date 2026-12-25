@@ -339,7 +339,11 @@ export const CampoPesar: React.FC<Props> = ({
       return;
     }
     if (conta.outOfRange) {
-      const l = limitesDePesagem(conta.categoria, conta.isTimeTravelWarning ? 0 : conta.lastWeight);
+      const l = limitesDePesagem(
+        conta.categoria,
+        conta.isTimeTravelWarning ? 0 : conta.lastWeight,
+        conta.especie_id
+      );
       toast.error(
         `${kg(valor)} está fora do esperado para este animal (${kg(l.min)} a ${kg(l.max)}).`
       );

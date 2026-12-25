@@ -312,22 +312,6 @@ export const RENDIMENTO_CARCACA_PADRAO = 52;
 /** 1 UA (Unidade Animal) = 450 kg de peso vivo. */
 export const UA_KG = 450;
 
-/** UA de um animal pelo peso vivo; sem peso, pela categoria (mesmos valores do servidor) ou 1 UA. */
-export function uaFromPeso(peso: unknown, categoria?: string | null): number {
-  const p = typeof peso === 'number' ? peso : parseFloat(String(peso ?? ''));
-  if (Number.isFinite(p) && p > 0) {
-    return p / UA_KG;
-  }
-  const c = (categoria || '').toLowerCase();
-  if (c.startsWith('bezerr')) {
-    return 0.3;
-  }
-  if (c.startsWith('garrote') || c.startsWith('novilh')) {
-    return 0.6;
-  }
-  return c.startsWith('touro') ? 1.25 : 1;
-}
-
 /** Capacidade de suporte total do pasto (UA) = área × UA/ha (padrão se não informado). */
 export function capacidadeTotalUA(area: unknown, capacidadeUaHa: unknown): number {
   const a = parseFloat(String(area ?? ''));
@@ -368,7 +352,7 @@ export const CA_LIMITES_PADRAO = { excelente: 6, adequado: 7.5, alto: 9 } as con
 export type CaLimites = { excelente: number; adequado: number; alto: number };
 
 /**
- * Gestação média por raça (dias) — valores de REFERÊNCIA da literatura,
+ * Gestação média por raça de bovino (dias), igual à tabela `especies_racas` do banco — valores de REFERÊNCIA da literatura,
  * editáveis em Configurações > Rebanho. Zebuínos gestam mais que taurinos.
  */
 export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
@@ -398,30 +382,7 @@ export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
 /** Categoria de estoque do sêmen: o produto guarda a raça do touro doador (produtos.raca_semen). */
 export const CATEGORIAS_SEMEN = /s[eê]men(?!t)/i;
 
-const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-
-/** Dias de gestação para a raça: valor editado pela fazenda > referência da raça > padrão geral. */
-export function diasGestacaoPorRaca(
-  raca?: string | null,
-  overrides?: Record<string, number | string> | null
-): number {
-  if (raca) {
-    const alvo = semAcento(raca);
-    if (overrides) {
-      for (const [k, v] of Object.entries(overrides)) {
-        const n = Number(v);
-        if (semAcento(k) === alvo && n >= 250 && n <= 320) {
-          return n;
-        }
-      }
-    }
-    const ref = RACAS_GESTACAO.find((r) => semAcento(r.raca) === alvo);
-    if (ref) {
-      return ref.dias;
-    }
-  }
-  return GESTACAO_DIAS_PADRAO;
-}
+export const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 export interface ParametrosPecuaria {
   rendimentoCarcacaPct: number;

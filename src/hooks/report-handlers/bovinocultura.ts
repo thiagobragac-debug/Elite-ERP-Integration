@@ -7,13 +7,12 @@ import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
 import { gmdDoPar } from '../../utils/curral';
 import { estacaoDoAno, fatorSeca } from '../../utils/pastagem';
 import {
-  diasGestacaoPorRaca,
   normalizePastureStatus,
   PASTURE_STATUS,
   PASTURE_STATUS_LABEL,
-  uaFromPeso,
   capacidadeTotalUA,
 } from '../../constants/livestock';
+import { diasGestacaoPorRaca, uaFromPeso } from '../../constants/especies';
 import {
   computeGmd,
   parseLocalDate,
@@ -442,9 +441,12 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
           .from('pastos')
           // Lotação vem de animais.pasto_id (mesma fonte do Remanejar/Associar),
           // não de lotes.pasto_id. Pastos excluídos (deleted_at) ficam de fora.
-          .select('*, fazendas(nome), animais(peso_atual, categoria, status, deleted_at)', {
-            count: 'exact',
-          })
+          .select(
+            '*, fazendas(nome), animais(peso_atual, categoria, especie_id, status, deleted_at)',
+            {
+              count: 'exact',
+            }
+          )
           .match(scope)
           .is('deleted_at', null)
           .order('created_at', { ascending: false })
@@ -472,7 +474,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
           !a.deleted_at && ['ATIVO', 'QUARENTENA'].includes(String(a.status || '').toUpperCase())
       );
       const ua = ativos.reduce(
-        (acc: number, a: any) => acc + uaFromPeso(a.peso_atual, a.categoria),
+        (acc: number, a: any) => acc + uaFromPeso(a.peso_atual, a.categoria, a.especie_id),
         0
       );
       return {
@@ -1820,7 +1822,7 @@ export const animais: ReportHandler = async (
             supabase
               .from('vw_animais_metricas_dashboard')
               .select(
-                'id, brinco, raca, brinco_eletronico, sexo, categoria, categoria_manual, castrado, partos, finalidade, peso_atual, peso_inicial, computed_weight, computed_age_months, data_nascimento, created_at'
+                'id, brinco, raca, brinco_eletronico, especie_id, sexo, categoria, categoria_manual, castrado, partos, finalidade, peso_atual, peso_inicial, computed_weight, computed_age_months, data_nascimento, created_at'
               )
           )
             .order('created_at', { ascending: false })
@@ -2834,15 +2836,15 @@ export const reproducao: ReportHandler = async (
     }
 
     const parametros = await fetchParametrosPecuaria(tenantId);
-    const gestacaoDias = (raca?: string | null) =>
-      diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca);
+    const gestacaoDias = (raca?: string | null, especieId?: string | null) =>
+      diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca, especieId);
 
     // ── Histórico completo para ciclo e KPIs ──────────────────────────────
     const historicoBruto = await fetchAllRows<any>((a, b) => {
       let q = supabase
         .from('eventos_reprodutivos')
         .select(
-          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(brinco, raca, status, deleted_at)'
+          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(brinco, raca, especie_id, status, deleted_at)'
         );
       q = applyScope(q, tenantId, fazendaId);
       return withTimeout(
@@ -3092,7 +3094,7 @@ export const pesagens: ReportHandler = async (
     // Filtros que dependem do animal exigem INNER JOIN (senão o PostgREST só "esconde" o embed)
     // INNER sempre: pesagem de animal excluído (soft-delete) e pesagem excluída não aparecem
     // na lista nem no "total de pesagens" (antes apareciam: o banco tinha 0 e a tela, 10).
-    const selectStr = `*, animais!inner(id, brinco, lote_id, raca, sexo, categoria, finalidade, situacao_reprodutiva, data_ultima_pesagem)`;
+    const selectStr = `*, animais!inner(id, brinco, lote_id, raca, especie_id, sexo, categoria, finalidade, situacao_reprodutiva, data_ultima_pesagem)`;
 
     let listQuery: any = applyScope(
       supabase.from('pesagens').select(selectStr, { count: 'exact' }) as any,

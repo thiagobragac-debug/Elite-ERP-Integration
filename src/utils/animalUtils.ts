@@ -1,6 +1,13 @@
 /**
  * Utilitários de domínio da Bovinocultura (Tauze ERP)
  */
+import {
+  CATEGORIAS_POR_ESPECIE,
+  nomeDaCategoria,
+  regrasDoAnimal,
+  usaMetasDoGado,
+  type PapelNoRebanho,
+} from '../constants/especies';
 
 /**
  * Calcula a idade em meses a partir da data de nascimento.
@@ -32,6 +39,7 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
 /**
  * Calcula a categoria zootécnica do animal (sexo, idade, castração, partos e, no macho adulto, peso).
  * Regra do PCT-20 (REB-11); os limites podem ser sobrescritos pelas configurações da fazenda.
+ * Nomes e idades abaixo são os dos bovinos: cada espécie tem os seus em constants/especies.ts.
  *
  * Fêmea: com parto registrado → Vaca; sem parto, acima de `idadeVaca` (padrão 36 meses) → Vaca;
  *   até 12 meses → Bezerra; senão Novilha. O peso NÃO conta: novilha gorda de 14 meses continua novilha.
@@ -46,7 +54,7 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
  * @param pesoAtual - peso do animal em Kg
  * @param idadeMeses - idade do animal em meses (0 = desconhecida)
  * @param config - limites zootécnicos da fazenda (opcional)
- * @param ctx - castrado, nº de partos registrados e finalidade (opcional)
+ * @param ctx - castrado, nº de partos registrados, finalidade e espécie (opcional)
  */
 export interface LimitesCategoria {
   pesoBoiGordo?: number;
@@ -60,42 +68,64 @@ export function calculateAnimalCategory(
   pesoAtual: number,
   idadeMeses: number,
   config?: LimitesCategoria,
-  ctx?: { castrado?: boolean | null; partos?: number | null; finalidade?: string | null }
+  ctx?: {
+    castrado?: boolean | null;
+    partos?: number | null;
+    finalidade?: string | null;
+    especieId?: string | null;
+  }
 ): string {
-  const pesoBoiGordo = config?.pesoBoiGordo || 500;
-  const idadeVaca = config?.idadeVaca || 36;
+  const papel = papelDoAnimal(sexo, pesoAtual, idadeMeses, config, ctx);
+  return (papel && nomeDaCategoria(papel, ctx?.especieId)) || 'N/I';
+}
+
+/** Papel no rebanho (igual a fn_categoria_animal); null quando não dá para saber. */
+function papelDoAnimal(
+  sexo: string,
+  pesoAtual: number,
+  idadeMeses: number,
+  config: LimitesCategoria | undefined,
+  ctx: Parameters<typeof calculateAnimalCategory>[4]
+): PapelNoRebanho | null {
+  const regra = regrasDoAnimal(ctx?.especieId);
+  if (!regra) {
+    return null;
+  }
+  const daFazenda = usaMetasDoGado(ctx?.especieId) ? config : undefined;
+  const pesoTerminado = daFazenda?.pesoBoiGordo || regra.pesoTerminadoKg;
+  const idadeMatriz = daFazenda?.idadeVaca || regra.matrizIdadeMeses;
   const idadeConhecida = idadeMeses > 0;
 
   if (sexo === 'M') {
     if (!idadeConhecida) {
-      return pesoAtual >= pesoBoiGordo ? 'Boi Gordo' : 'N/I';
+      return pesoAtual >= pesoTerminado ? 'terminado' : null;
     }
-    if (idadeMeses <= 12) {
-      return 'Bezerro';
+    if (idadeMeses <= regra.criaMaxMeses) {
+      return 'cria_macho';
     }
-    if (idadeMeses <= 24) {
-      return ctx?.castrado ? 'Novilho' : 'Garrote';
+    if (idadeMeses <= regra.jovemMaxMeses) {
+      return ctx?.castrado ? 'jovem_castrado' : 'jovem_inteiro';
     }
     // Reprodutor inteiro vem ANTES da regra de peso: um touro de 700 kg não é boi gordo.
     if (!ctx?.castrado && ehFinalidadeReproducao(ctx?.finalidade)) {
-      return 'Touro';
+      return 'reprodutor';
     }
-    return pesoAtual >= pesoBoiGordo ? 'Boi Gordo' : 'Boi Magro';
+    return pesoAtual >= pesoTerminado ? 'terminado' : 'magro';
   }
 
   if (sexo === 'F') {
     if ((ctx?.partos ?? 0) > 0) {
-      return 'Vaca';
+      return 'matriz';
     }
     if (!idadeConhecida) {
-      return 'N/I';
+      return null;
     }
-    if (idadeMeses > idadeVaca) {
-      return 'Vaca';
+    if (idadeMeses > idadeMatriz) {
+      return 'matriz';
     }
-    return idadeMeses <= 12 ? 'Bezerra' : 'Novilha';
+    return idadeMeses <= regra.criaMaxMeses ? 'cria_femea' : 'jovem_femea';
   }
-  return 'N/I';
+  return null;
 }
 
 /**
@@ -106,9 +136,12 @@ export function femeaAdultaSemParto(
   sexo: string,
   idadeMeses: number,
   partos: number | null | undefined,
-  config?: LimitesCategoria
+  config?: LimitesCategoria,
+  especieId?: string | null
 ): boolean {
-  return sexo === 'F' && (partos ?? 0) === 0 && idadeMeses > (config?.idadeVaca || 36);
+  const limite =
+    (usaMetasDoGado(especieId) && config?.idadeVaca) || regrasDoAnimal(especieId)?.matrizIdadeMeses;
+  return sexo === 'F' && (partos ?? 0) === 0 && !!limite && idadeMeses > limite;
 }
 
 function ehFinalidadeReproducao(finalidade: unknown): boolean {
@@ -119,15 +152,21 @@ function ehFinalidadeReproducao(finalidade: unknown): boolean {
 
 /** Macho inteiro acima de 24 meses que a regra chama de boi (não é de reprodução): a lista marca "(inteiro)". */
 export function inteiroDeCorte(
-  item: { sexo?: string | null; castrado?: boolean | null; finalidade?: string | null } | null,
+  item: {
+    sexo?: string | null;
+    castrado?: boolean | null;
+    finalidade?: string | null;
+    especie_id?: string | null;
+  } | null,
   categoria: string,
   idadeMeses: number
 ): boolean {
   return (
     item?.sexo === 'M' &&
     !item.castrado &&
-    idadeMeses > 24 &&
-    (categoria === 'Boi Gordo' || categoria === 'Boi Magro') &&
+    idadeMeses > (regrasDoAnimal(item.especie_id)?.jovemMaxMeses ?? Infinity) &&
+    (categoria === nomeDaCategoria('terminado', item.especie_id) ||
+      categoria === nomeDaCategoria('magro', item.especie_id)) &&
     !ehFinalidadeReproducao(item.finalidade)
   );
 }
@@ -163,17 +202,10 @@ export function rotuloEra(era: EraAnimal | null): string {
 }
 
 /** Categorias que a regra automática pode produzir (para busca por categoria). */
-export const CATEGORIAS_CALCULADAS = [
-  'Bezerro',
-  'Bezerra',
-  'Garrote',
-  'Novilho',
-  'Novilha',
-  'Vaca',
-  'Touro',
-  'Boi Gordo',
-  'Boi Magro',
-] as const;
+export const CATEGORIAS_CALCULADAS: string[] = Object.values(CATEGORIAS_POR_ESPECIE)
+  .flat()
+  .filter((c) => c.papel !== 'adulto')
+  .map((c) => c.nome);
 
 /** minúsculas e sem acento — para comparar termo de busca com nome de categoria. */
 export function normalizarTexto(s: unknown): string {
@@ -203,6 +235,7 @@ export function categoriaDoAnimal(
     castrado: item?.castrado,
     partos: item?.partos,
     finalidade: item?.finalidade,
+    especieId: item?.especie_id,
   });
   return calc !== 'N/I' ? calc : (item?.categoria as string) || 'N/I';
 }

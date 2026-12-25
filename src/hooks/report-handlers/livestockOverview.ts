@@ -8,7 +8,7 @@ import { fetchAllRows } from '../../utils/supabasePaging';
 import { capacidadeEfetiva, pressaoDePastejo } from '../../utils/pastagem';
 import { analisarCiclo } from '../../utils/reproducao';
 import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
-import { diasGestacaoPorRaca } from '../../constants/livestock';
+import { diasGestacaoPorRaca } from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { num } from './base';
 import { dashboardOverview } from './bovinocultura';
@@ -208,14 +208,14 @@ export async function calcularPrenhez(tenantId: string, fazendaId?: string) {
     };
   }
   const parametros = await fetchParametrosPecuaria(tenantId);
-  const gestacaoDias = (raca?: string | null) =>
-    diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca);
+  const gestacaoDias = (raca?: string | null, especieId?: string | null) =>
+    diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca, especieId);
   const bruto = await fetchAllRows<any>((a, b) => {
     const q = applyScope(
       supabase
         .from('eventos_reprodutivos')
         .select(
-          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(raca)'
+          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(raca, especie_id)'
         ),
       tenantId,
       fazendaId

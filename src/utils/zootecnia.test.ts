@@ -5,7 +5,6 @@ import {
   classifyVariation,
   computeGmd,
   getCarcassYield,
-  getSlaughterTarget,
   getWeightLimits,
   gmdLevel,
   isFemale,
@@ -23,11 +22,7 @@ describe('zootecnia', () => {
     expect(normalizeBreedKey(undefined)).toBe('');
   });
 
-  it('meta de abate considera raça e sexo, com fallback', () => {
-    expect(getSlaughterTarget('Nelore', 'MACHO')).toBe(480);
-    expect(getSlaughterTarget('Nelore', 'FEMEA')).toBe(420);
-    expect(getSlaughterTarget('Nelore', 'F')).toBe(420);
-    expect(getSlaughterTarget('Raça X', 'M')).toBe(500);
+  it('reconhece fêmea com e sem acento', () => {
     expect(isFemale('Fêmea')).toBe(true);
   });
 

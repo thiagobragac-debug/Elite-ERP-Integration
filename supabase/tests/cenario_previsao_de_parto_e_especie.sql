@@ -24,7 +24,7 @@ BEGIN
       VALUES (t, f, m, 'Palpação', hoje - 50, 'Prenha', 'completed', 50);
     UPDATE eventos_reprodutivos SET data_parto_previsto = NULL WHERE animal_id = m;
     j := public.animal_ficha_reprodutiva(m);
-    INSERT INTO zz VALUES ('ficha: ' || coalesce(r.raca, 'sem raça'), j->>'previsao_parto', (hoje - 100 + public.fn_dias_gestacao(r.raca, t))::text);
+    INSERT INTO zz VALUES ('ficha: ' || coalesce(r.raca, 'sem raça'), j->>'previsao_parto', (hoje - 100 + public.fn_dias_gestacao(r.raca, t, 'bovino'))::text);
     INSERT INTO zz SELECT 'espécie preenchida sem informar: ' || coalesce(r.raca, 'sem raça'), especie_id || '/' || aptidao_id, 'bovino/corte' FROM animais WHERE id = m;
   END LOOP;
 

@@ -39,7 +39,7 @@ export const PrevisaoRebanhoCards: React.FC = () => {
           db
             .from('animais')
             .select(
-              'raca, sexo, data_nascimento, peso_atual, peso_inicial, lote_id, data_ultima_pesagem'
+              'raca, especie_id, sexo, data_nascimento, peso_atual, peso_inicial, lote_id, data_ultima_pesagem'
             )
             .eq('tenant_id', activeTenantId)
             .or('status.ilike.ativo,status.ilike.quarentena')

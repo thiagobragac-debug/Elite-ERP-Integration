@@ -53,9 +53,9 @@ import {
   normalizePastureStatus,
   CAPACIDADE_UA_HA_PADRAO,
   CAPACIDADE_UA_HA_PADRAO_TXT,
-  uaFromPeso,
   capacidadeTotalUA,
 } from '../../constants/livestock';
+import { uaFromPeso } from '../../constants/especies';
 import { hojeBrasilia } from '../../utils/date';
 import { calcAge } from '../../utils/animalUtils';
 
@@ -545,7 +545,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
           (from, to) =>
             supabase
               .from('animais')
-              .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
+              .select(
+                'id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id, especie_id'
+              )
               .eq('tenant_id', activeTenantId)
               .eq('pasto_id', pastureId)
               .in('status', STATUS_OCUPA_PASTO as unknown as string[])
@@ -734,7 +736,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     return doLoteNoPasto.length === sel.length ? { id: loteId, nome: info.nome } : null;
   }, [selectedAnimals, animals, lotesInfo, sourcePastureId]);
 
-  const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual, animal.categoria);
+  const getAnimalUa = (animal: any) =>
+    uaFromPeso(animal.peso_atual, animal.categoria, animal.especie_id);
 
   const selectedUaTotal = useMemo(
     () =>

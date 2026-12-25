@@ -49,6 +49,7 @@ const textoDoPeriodo = (p: { inicio: string; fim: string }) => `${br(p.inicio)} 
 interface AnimalLido extends AnimalDoPeriodo {
   categoria: string | null;
   categoria_manual: boolean | null;
+  especie_id: string | null;
   castrado: boolean | null;
   finalidade: string | null;
   numero_partos: number | null;
@@ -77,7 +78,7 @@ interface AnimalLido extends AnimalDoPeriodo {
 
 const COLUNAS_ANIMAL =
   'id, sexo, data_nascimento, fazenda_id, status, origem, lote_compra_id, baixa_tipo, baixa_data, data_entrada, ' +
-  'created_at, updated_at, categoria, categoria_manual, castrado, finalidade, numero_partos, peso_atual, peso_inicial, ' +
+  'created_at, updated_at, categoria, categoria_manual, especie_id, castrado, finalidade, numero_partos, peso_atual, peso_inicial, ' +
   'baixa_peso_kg, baixa_documento, origem_documento, origem_parceiro_nome, ' +
   'fornecedor:parceiros!animais_fornecedor_id_fkey(nome), ' +
   'compra:lotes_compra!animais_lote_compra_id_fkey(data_chegada, data_compra, gta_numero, gta, nota_fiscal, fornecedor:parceiros!lotes_compra_fornecedor_id_fkey(nome)), ' +
@@ -210,7 +211,12 @@ export const inventarioPorCategoria: ReportHandler = async (
                 peso || Number(a.peso_inicial) || 0,
                 mesesEm(a.data_nascimento, dia) ?? 0,
                 parametros,
-                { castrado: a.castrado, partos: a.numero_partos, finalidade: a.finalidade }
+                {
+                  castrado: a.castrado,
+                  partos: a.numero_partos,
+                  finalidade: a.finalidade,
+                  especieId: a.especie_id,
+                }
               );
         return {
           categoria: calculada && calculada !== 'N/I' ? calculada : a.categoria,

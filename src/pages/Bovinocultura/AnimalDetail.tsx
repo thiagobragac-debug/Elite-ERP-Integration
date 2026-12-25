@@ -648,7 +648,7 @@ export const AnimalDetail: React.FC = () => {
   const carenciaStatus = React.useMemo(() => {
     const ultimoPeso = Number(weights[weights.length - 1]?.peso ?? animal?.peso_inicial ?? 0);
     const meta = animal
-      ? metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo)
+      ? metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo, animal.especie_id)
       : Infinity;
     const ehCorte = !!animal && elegivelAbate(animal);
     return situacaoSanitaria({
@@ -765,7 +765,12 @@ export const AnimalDetail: React.FC = () => {
 
   // Meta de abate: a mesma da lista e da pesagem (Configurações > Rebanho, ajustada por sexo
   // e raça). O peso_abate_kg da fazenda vinha 450 por padrão do banco e anulava essa regra.
-  const targetWeight = metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo);
+  const targetWeight = metaAbateKg(
+    animal.raca,
+    animal.sexo,
+    parametrosPecuaria.pesoBoiGordo,
+    animal.especie_id
+  );
   const metaArrobas = arrobasCarcaca(
     targetWeight,
     parametrosPecuaria.rendimentoCarcacaPct || getCarcassYield(animal.raca)
@@ -774,7 +779,9 @@ export const AnimalDetail: React.FC = () => {
   // Sem GMD positivo (menos de 2 pesagens ou perda de peso) não há projeção: antes o sentinela 999
   // virava "999 dias restantes" e uma data daqui a ~2,7 anos.
   const daysToTarget =
-    realGmd > 0 ? calculateDiasParaAbate(currentWeight, targetWeight, realGmd) : 0;
+    realGmd > 0 && Number.isFinite(targetWeight)
+      ? calculateDiasParaAbate(currentWeight, targetWeight, realGmd)
+      : 0;
   const estimatedDate =
     daysToTarget > 0 ? new Date(now + daysToTarget * 24 * 60 * 60 * 1000) : null;
 
@@ -874,7 +881,7 @@ export const AnimalDetail: React.FC = () => {
 
   return (
     <div className="animal-detail-page animate-slide-up">
-      <header className="cabecalho-da-ficha">
+      <header className="page-header cabecalho-da-ficha">
         <Breadcrumb
           paths={[
             { label: 'Rebanho', href: '/rebanho/dashboard' },
@@ -883,138 +890,121 @@ export const AnimalDetail: React.FC = () => {
           ]}
         />
 
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '16px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: 1, minWidth: 0 }}>
-            <h1 className="page-title">{animal.brinco}</h1>
-            <div className="status-pill active" style={{ flexShrink: 0 }}>
-              {String(animal.status ?? '').replace(/_/g, ' ')}
-              {animal.status === 'QUARENTENA' && animal.quarentena_ate
-                ? ` até ${formatDateBR(animal.quarentena_ate)}`
+        <div className="titulo-com-selo">
+          <h1 className="page-title">{animal.brinco}</h1>
+          <div className="status-pill active" style={{ flexShrink: 0 }}>
+            {String(animal.status ?? '').replace(/_/g, ' ')}
+            {animal.status === 'QUARENTENA' && animal.quarentena_ate
+              ? ` até ${formatDateBR(animal.quarentena_ate)}`
+              : ''}
+          </div>
+          {['MORTO', 'VENDIDO', 'ABATIDO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'].includes(
+            String(animal.status || '').toUpperCase()
+          ) ? (
+            // Animal que saiu do rebanho: "Pronto p/ abate" não faz sentido; mostra a saída.
+            <div
+              className="status-pill"
+              style={{
+                flexShrink: 0,
+                background: 'rgba(100, 116, 139, 0.12)',
+                color: 'hsl(var(--text-main))',
+                border: '1px solid #47556940',
+                fontWeight: 700,
+              }}
+            >
+              {animal.baixa_data
+                ? `Saiu em ${new Date(`${animal.baixa_data}T00:00:00`).toLocaleDateString('pt-BR')}`
+                : 'Fora do rebanho'}
+              {animal.baixa_tipo
+                ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase().replace('transferencia', 'transferência')}`
+                : ''}
+              {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
+              {animal.baixa_peso_kg ? ` · ${quantia(animal.baixa_peso_kg)} kg` : ''}
+              {animal.baixa_valor
+                ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                : ''}
+              {animal.baixa_documento ? ` · doc. ${animal.baixa_documento}` : ''}
+              {temIndenizacaoEsperada(animal)
+                ? animal.baixa_indenizacao_recebida_em
+                  ? ` · indenização recebida ${formatCurrency(Number(animal.baixa_indenizacao_recebida_valor))}`
+                  : ' · indenização a receber'
+                : ''}
+              {animal.data_nascimento
+                ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
                 : ''}
             </div>
-            {['MORTO', 'VENDIDO', 'ABATIDO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'].includes(
-              String(animal.status || '').toUpperCase()
-            ) ? (
-              // Animal que saiu do rebanho: "Pronto p/ abate" não faz sentido; mostra a saída.
-              <div
-                className="status-pill"
-                style={{
-                  flexShrink: 0,
-                  background: 'rgba(100, 116, 139, 0.12)',
-                  color: 'hsl(var(--text-main))',
-                  border: '1px solid #47556940',
-                  fontWeight: 700,
-                }}
-              >
-                {animal.baixa_data
-                  ? `Saiu em ${new Date(`${animal.baixa_data}T00:00:00`).toLocaleDateString('pt-BR')}`
-                  : 'Fora do rebanho'}
-                {animal.baixa_tipo
-                  ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase().replace('transferencia', 'transferência')}`
-                  : ''}
-                {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
-                {animal.baixa_peso_kg ? ` · ${quantia(animal.baixa_peso_kg)} kg` : ''}
-                {animal.baixa_valor
-                  ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
-                  : ''}
-                {animal.baixa_documento ? ` · doc. ${animal.baixa_documento}` : ''}
-                {temIndenizacaoEsperada(animal)
-                  ? animal.baixa_indenizacao_recebida_em
-                    ? ` · indenização recebida ${formatCurrency(Number(animal.baixa_indenizacao_recebida_valor))}`
-                    : ' · indenização a receber'
-                  : ''}
-                {animal.data_nascimento
-                  ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
-                  : ''}
-              </div>
-            ) : (
-              <div
-                className="status-pill"
-                style={{
-                  flexShrink: 0,
-                  background: carenciaStatus.bg,
-                  color: carenciaStatus.color,
-                  border: `1px solid ${carenciaStatus.color}40`,
-                  fontWeight: 700,
-                }}
-              >
-                {carenciaStatus.text}
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '12px', flexShrink: 0 }}>
-            {podeEscrever && (
-              <button
-                className="glass-btn secondary"
-                title="Editar Animal"
-                onClick={() => setIsEditModalOpen(true)}
-                style={{ padding: '8px 12px' }}
-              >
-                <Edit3 size={18} />
-              </button>
-            )}
-            <button
-              className="glass-btn secondary"
-              title="Visualizar Rastreabilidade e Genealogia"
-              onClick={() => setShowRastreabilidade(true)}
-              style={{ padding: '8px 12px' }}
+          ) : (
+            <div
+              className="status-pill"
+              style={{
+                flexShrink: 0,
+                background: carenciaStatus.bg,
+                color: carenciaStatus.color,
+                border: `1px solid ${carenciaStatus.color}40`,
+                fontWeight: 700,
+              }}
             >
-              <QrCode size={18} />
-            </button>
-            <button
-              className="glass-btn secondary"
-              title="Baixar a ficha em PDF"
-              aria-label="Baixar a ficha em PDF"
-              onClick={handleRelatorio}
-              style={{ padding: '8px 12px' }}
-            >
-              <FileText size={18} />
-            </button>
-            {can('financeiro', 'write') && temIndenizacaoEsperada(animal) && (
-              <button className="glass-btn secondary" onClick={() => setIsIndenizacaoOpen(true)}>
-                <HandCoins size={18} />{' '}
-                {animal.baixa_indenizacao_recebida_em
-                  ? 'Desfazer indenização'
-                  : 'Registrar indenização'}
-              </button>
-            )}
-            {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
-              <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
-                <Undo2 size={18} /> Desfazer baixa
-              </button>
-            )}
-            {podeEscrever &&
-              ultimaMov?.lote_destino_id &&
-              animalPodeReceberBaixa(animal.status) && (
-                <button className="glass-btn secondary" onClick={estornarUltimaMov}>
-                  <Undo2 size={18} /> ESTORNAR MOV. DE LOTE
-                </button>
-              )}
-            {podeEscrever && animalPodeReceberBaixa(animal.status) && (
-              <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
-                <Activity size={18} /> Novo manejo
-              </button>
-            )}
-          </div>
+              {carenciaStatus.text}
+            </div>
+          )}
         </div>
 
-        <p
-          style={{
-            color: 'hsl(var(--text-muted))',
-            fontSize: '1rem',
-            margin: 0,
-            fontWeight: 600,
-            marginTop: '8px',
-          }}
-        >
+        <div className="page-actions">
+          {podeEscrever && (
+            <button
+              className="glass-btn secondary"
+              title="Editar Animal"
+              aria-label="Editar Animal"
+              onClick={() => setIsEditModalOpen(true)}
+              style={{ padding: '8px 12px' }}
+            >
+              <Edit3 size={18} />
+            </button>
+          )}
+          <button
+            className="glass-btn secondary"
+            title="Visualizar Rastreabilidade e Genealogia"
+            aria-label="Visualizar Rastreabilidade e Genealogia"
+            onClick={() => setShowRastreabilidade(true)}
+            style={{ padding: '8px 12px' }}
+          >
+            <QrCode size={18} />
+          </button>
+          <button
+            className="glass-btn secondary"
+            title="Baixar a ficha em PDF"
+            aria-label="Baixar a ficha em PDF"
+            onClick={handleRelatorio}
+            style={{ padding: '8px 12px' }}
+          >
+            <FileText size={18} />
+          </button>
+          {can('financeiro', 'write') && temIndenizacaoEsperada(animal) && (
+            <button className="glass-btn secondary" onClick={() => setIsIndenizacaoOpen(true)}>
+              <HandCoins size={18} />{' '}
+              {animal.baixa_indenizacao_recebida_em
+                ? 'Desfazer indenização'
+                : 'Registrar indenização'}
+            </button>
+          )}
+          {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
+            <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
+              <Undo2 size={18} /> Desfazer baixa
+            </button>
+          )}
+          {podeEscrever && ultimaMov?.lote_destino_id && animalPodeReceberBaixa(animal.status) && (
+            <button className="glass-btn secondary" onClick={estornarUltimaMov}>
+              <Undo2 size={18} /> Estornar mov. de lote
+            </button>
+          )}
+          {podeEscrever && animalPodeReceberBaixa(animal.status) && (
+            <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
+              <Activity size={18} /> Novo manejo
+            </button>
+          )}
+        </div>
+
+        <p className="page-subtitle">
           {animal.raca}
           {animal.composicao_racial ? ` (${animal.composicao_racial})` : ''} |{' '}
           {animal.sexo === 'M' ? 'Macho' : 'Fêmea'} | Lote: {animal.lotes?.nome || 'Sem Lote'}

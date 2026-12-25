@@ -238,7 +238,7 @@ Grava hoje, com o motivo "Apartação no Modo Campo". Os animais vão também pa
 
 O que recusa: lote de outra fazenda, lote cheio, sexo que o lote não aceita, lote que exige brinco eletrônico, animal em quarentena. Se todos já estão no lote, avisa "Os animais escolhidos já estão nesse lote."
 
-Como desfazer: na ficha do animal, "ESTORNAR MOV. DE LOTE". O pasto não volta sozinho: confira.
+Como desfazer: na ficha do animal, "Estornar mov. de lote". O pasto não volta sozinho: confira.
 
 ### Mudar de pasto
 
@@ -389,7 +389,7 @@ Os percentuais do cocho, a quebra de jejum e o peso do boi gordo são ajustados 
 | Vacinar ou tratar | Estoque, Sanidade, Embarques  | Baixa do produto, custo no animal, carência que bloqueia o abate | Excluir o manejo em Sanidade                         |
 | Nasceu            | Reprodução, Rebanho           | Matriz deixa de ser prenha, cria entra no rebanho                | Corrigir ou excluir o parto em Reprodução            |
 | Morreu            | Rebanho, Lotes, Financeiro    | Sai do rebanho, custo vira perda, indenização fica prevista      | "Desfazer baixa" na ficha                            |
-| Mudar de lote     | Lotes, Pastos                 | Ocupação dos dois lotes e pasto dos animais                      | "ESTORNAR MOV. DE LOTE" na ficha (o pasto não volta) |
+| Mudar de lote     | Lotes, Pastos                 | Ocupação dos dois lotes e pasto dos animais                      | "Estornar mov. de lote" na ficha (o pasto não volta) |
 | Mudar de pasto    | Pastos                        | Lotação, dias de ocupação e de descanso, altura do capim         | Fazer a mudança de volta                             |
 | Nota de cocho     | Nutrição                      | Previsto do próximo trato                                        | "Corrigir nota do cocho"                             |
 | Sobra             | Nutrição                      | Consumo do lote. O custo não muda                                | Deixar o campo vazio                                 |

@@ -9921,6 +9921,7 @@ export type Database = {
           data_ultima_pesagem: string | null;
           deleted_at: string | null;
           em_carencia_abate: boolean | null;
+          especie_id: string | null;
           fase_atual: string | null;
           fazenda_id: string | null;
           finalidade: string | null;
@@ -11052,7 +11053,7 @@ export type Database = {
         }[];
       };
       fn_dias_gestacao: {
-        Args: { p_raca: string; p_tenant: string };
+        Args: { p_especie: string; p_raca: string; p_tenant: string };
         Returns: number;
       };
       fn_dose_para_estoque: {

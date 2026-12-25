@@ -1,6 +1,8 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { quantia } from '../../../utils/format';
 import { numeroBr } from '../../../utils/numeroDigitado';
+import { regrasDoAnimal } from '../../../constants/especies';
 
 export interface CriaParto {
   /** Preenchido quando a cria já está no rebanho (edição do parto). */
@@ -13,16 +15,17 @@ export interface CriaParto {
 
 export const novaCria = (): CriaParto => ({ vivo: true, sexo: 'Macho', brinco: '', peso: '' });
 
-/** Primeiro erro das crias informadas, ou null. */
-export function erroDasCrias(crias: CriaParto[]): string | null {
+/** Primeiro erro das crias informadas, ou null. O peso aceito é o da espécie da matriz. */
+export function erroDasCrias(crias: CriaParto[], especieId?: string | null): string | null {
+  const pesoMax = regrasDoAnimal(especieId)?.pesoNascerMaxKg ?? Infinity;
   const brincos = new Set<string>();
   for (const c of crias) {
     if (!c.vivo) {
       continue;
     }
     const peso = numeroBr(c.peso);
-    if (c.peso.trim() && !(peso > 0 && peso <= 90)) {
-      return 'Peso ao nascer deve estar entre 1 e 90 kg.';
+    if (c.peso.trim() && !(peso > 0 && peso <= pesoMax)) {
+      return `Peso ao nascer deve estar entre 1 e ${quantia(pesoMax)} kg.`;
     }
     const b = c.brinco.trim().toUpperCase();
     if (b && brincos.has(b)) {

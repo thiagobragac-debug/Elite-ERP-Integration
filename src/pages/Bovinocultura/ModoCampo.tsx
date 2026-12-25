@@ -55,6 +55,7 @@ interface AnimalVivo {
   pasto_id?: string | null;
   sexo?: string | null;
   situacao_reprodutiva?: string | null;
+  especie_id?: string | null;
   peso_atual?: number | null;
 }
 interface LoteLeve {
@@ -157,7 +158,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
                 supabase
                   .from('animais')
                   .select(
-                    'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, sexo, situacao_reprodutiva, peso_atual'
+                    'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, especie_id, sexo, situacao_reprodutiva, peso_atual'
                   )
                   .eq('tenant_id', activeTenantId)
                   .in('status', ['ATIVO', 'QUARENTENA'])

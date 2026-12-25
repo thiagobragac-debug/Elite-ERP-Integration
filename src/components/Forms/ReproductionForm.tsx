@@ -38,6 +38,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
+import { regrasDoAnimal } from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -72,6 +73,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const [idadeMesesAnimal, setIdadeMesesAnimal] = useState<number | null>(null);
   const [pesoAnimal, setPesoAnimal] = useState<number | null>(null);
   const [racaAnimal, setRacaAnimal] = useState<string | null>(null);
+  const [especieAnimal, setEspecieAnimal] = useState<string | null>(null);
+  const regra = regrasDoAnimal(especieAnimal);
   const [faseAnimal, setFaseAnimal] = useState<string | null>(null);
   const [rotuloAnimal, setRotuloAnimal] = useState<string | undefined>(undefined);
   // Histórico recente da matriz (concluídos, não excluídos) p/ avisos de manejo.
@@ -467,6 +470,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     if (!formData.animal_id || !activeTenantId) {
       queueMicrotask(() => {
         setRacaAnimal(null);
+        setEspecieAnimal(null);
         setFaseAnimal(null);
         setHistoricoAnimal([]);
       });
@@ -475,7 +479,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     supabase
       .from('animais')
-      .select('brinco, raca, fase_atual, aptidao_id, data_nascimento, peso_atual')
+      .select('brinco, raca, especie_id, fase_atual, aptidao_id, data_nascimento, peso_atual')
       .eq('tenant_id', activeTenantId)
       .eq('id', formData.animal_id)
       .maybeSingle()
@@ -484,6 +488,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           return;
         }
         setRacaAnimal(data?.raca ?? null);
+        setEspecieAnimal(data?.especie_id ?? null);
         setRotuloAnimal(
           data?.brinco ? `${data.brinco} - ${data.raca || 'Sem Raça Especificada'}` : undefined
         );
@@ -559,14 +564,14 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       formData.tipo_evento === 'Parto' &&
       formData.resultado !== 'Aborto' &&
       formData.resultado !== 'Natimorto';
-    const erroCria = comCria ? erroDasCrias(crias) : null;
+    const erroCria = comCria ? erroDasCrias(crias, especieAnimal) : null;
     if (erroCria) {
       toast.error(erroCria);
       return;
     }
 
     // Validar com Zod
-    const result = reproductionEventSchema.safeParse(formData);
+    const result = reproductionEventSchema(regra?.toqueMaxDias ?? Infinity).safeParse(formData);
 
     if (!result.success) {
       // Exibir o primeiro erro encontrado
@@ -611,7 +616,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         formData.tipo_evento === 'Palpação' &&
         formData.resultado_diagnostico === 'Prenha' &&
         !(parseInt(formData.dias_gestacao) > 0) &&
-        (diasCobertura === null || diasCobertura > 330)
+        (diasCobertura === null || diasCobertura > (regra?.coberturaAtePartoMaxDias ?? 0))
       ) {
         toast.error(
           'Esta matriz não tem cobertura registrada. Informe os dias de gestação vistos no toque para calcular o parto previsto.'
@@ -692,6 +697,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     const toISO = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+    const gestacao = diasGestacao(racaAnimal, especieAnimal);
     if (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') {
       // Diagnóstico de gestação: ultrassom a partir de ~30 d; toque retal só ~60 d.
       const prevToque = new Date(year, month - 1, day);
@@ -700,17 +706,19 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       prevLabel = 'Diagnóstico (ultrassom) a partir de';
 
       // Parto esperado se já nascer desta cobertura (referência para o manejo).
-      const prevParto = new Date(year, month - 1, day);
-      prevParto.setDate(prevParto.getDate() + diasGestacao(racaAnimal));
-      prevPartoISO = toISO(prevParto);
+      if (gestacao) {
+        const prevParto = new Date(year, month - 1, day);
+        prevParto.setDate(prevParto.getDate() + gestacao);
+        prevPartoISO = toISO(prevParto);
+      }
     } else if (formData.tipo_evento === 'Palpação' && formData.resultado_diagnostico === 'Prenha') {
       const diasG = parseInt(formData.dias_gestacao) || 0;
-      if (diasG > 0) {
+      if (diasG > 0 && gestacao) {
         // Parto = data DO DIAGNÓSTICO + (gestação da raça − dias já gestados).
         // Antes partia de HOJE, então um toque lançado retroativamente saía com
         // previsão errada (e diferente da exibida na lista).
         const prevParto = new Date(year, month - 1, day);
-        const diasFaltantes = diasGestacao(racaAnimal) - diasG;
+        const diasFaltantes = gestacao - diasG;
         prevParto.setDate(prevParto.getDate() + diasFaltantes);
         prevDataStr = prevParto.toLocaleDateString('pt-BR');
         prevPartoISO = toISO(prevParto);
@@ -1380,7 +1388,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                               casas={0}
                               className="tauze-input"
                               min={1}
-                              max={300}
+                              max={regra?.toqueMaxDias}
                               placeholder="Ex: 45"
                               value={formData.dias_gestacao}
                               onChange={(e) =>

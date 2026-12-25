@@ -7,7 +7,8 @@
  */
 import { supabase } from '../../lib/supabase';
 import { chunk, fetchAllRows } from '../../utils/supabasePaging';
-import { PASTURE_STATUS, uaFromPeso } from '../../constants/livestock';
+import { uaFromPeso } from '../../constants/especies';
+import { PASTURE_STATUS } from '../../constants/livestock';
 
 /** Status de animal que ocupa pasto (QUARENTENA também pasta). */
 export const STATUS_OCUPA_PASTO = ['ATIVO', 'QUARENTENA'] as const;
@@ -30,11 +31,12 @@ export async function fetchLotacaoPorPasto(
       pasto_id: string;
       peso_atual: number | null;
       categoria?: string | null;
+      especie_id?: string | null;
     }>(
       (from, to) =>
         supabase
           .from('animais')
-          .select('pasto_id, peso_atual, categoria')
+          .select('pasto_id, peso_atual, categoria, especie_id')
           .eq('tenant_id', tenantId)
           .in('pasto_id', ids)
           .in('status', STATUS_OCUPA_PASTO as unknown as string[])
@@ -43,7 +45,8 @@ export async function fetchLotacaoPorPasto(
           .range(from, to) as any
     );
     linhas.forEach((row) => {
-      ua[row.pasto_id] = (ua[row.pasto_id] || 0) + uaFromPeso(row.peso_atual, row.categoria);
+      ua[row.pasto_id] =
+        (ua[row.pasto_id] || 0) + uaFromPeso(row.peso_atual, row.categoria, row.especie_id);
       cabecas[row.pasto_id] = (cabecas[row.pasto_id] || 0) + 1;
     });
   }

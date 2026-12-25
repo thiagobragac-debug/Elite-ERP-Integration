@@ -89,8 +89,10 @@ interface WeightRecord {
 const LotPerformanceView: React.FC<{
   tenantId: string;
   lotId: string;
+  /** Espécie do lote escolhido; sem lote, a do cadastro. */
+  especieId?: string | null;
   fazendaId?: string | null;
-}> = ({ tenantId, lotId, fazendaId }) => {
+}> = ({ tenantId, lotId, especieId, fazendaId }) => {
   const { pesoBoiGordo } = useParametrosPecuaria();
   // ── Preço da @ (R$/@ de CARCAÇA): por tenant, persistido no localStorage ──
   const priceKey = arrobaPriceStorageKey(tenantId);
@@ -255,7 +257,7 @@ const LotPerformanceView: React.FC<{
     : 'Raça padrão';
   const carcassYield = getCarcassYield(rawDominantBreed);
   // Meta pela raça dominante (macho). O banco não devolve o sexo agregado do lote.
-  const targetWeight = metaAbateKg(rawDominantBreed, 'M', pesoBoiGordo);
+  const targetWeight = metaAbateKg(rawDominantBreed, 'M', pesoBoiGordo, especieId);
 
   // @ de CARCAÇA = peso vivo × rendimento da raça ÷ 15 (o preço da @ de mercado é de carcaça)
   const avgArroba = arrobasCarcaca(avgWeight, carcassYield);
@@ -933,7 +935,7 @@ export const WeightManagement: React.FC = () => {
       if (!activeTenantId) {
         return [];
       }
-      const query = supabase.from('lotes').select('id, nome, status');
+      const query = supabase.from('lotes').select('id, nome, status, especie_id');
       const { data, error } = await applyFarmFilter(query);
       if (error) {
         throw error;
@@ -1512,7 +1514,12 @@ export const WeightManagement: React.FC = () => {
         accessor: (item: any) => {
           const peso = Number(item.peso);
           // Mesma meta da lista de animais e do dossiê (Configurações, por sexo e raça)
-          const targetWeight = metaAbateKg(item.animais?.raca, item.animais?.sexo, pesoBoiGordo);
+          const targetWeight = metaAbateKg(
+            item.animais?.raca,
+            item.animais?.sexo,
+            pesoBoiGordo,
+            item.animais?.especie_id
+          );
           if (item.animais && !elegivelAbate(item.animais)) {
             return <div style={{ textAlign: 'center' }}>—</div>;
           }
@@ -1878,6 +1885,7 @@ export const WeightManagement: React.FC = () => {
           <LotPerformanceView
             tenantId={activeTenantId || ''}
             lotId={selectedLotId}
+            especieId={(lots as any[]).find((l) => l.id === selectedLotId)?.especie_id}
             fazendaId={activeFarmId}
           />
         ) : (

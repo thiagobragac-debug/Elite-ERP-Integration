@@ -8,7 +8,7 @@ import { erroDasCrias, novaCria, type CriaParto } from './CriasDoParto';
 interface Props {
   tenantId: string;
   fazendaPadrao: string | null;
-  mae: { id: string; brinco?: string; fazenda_id?: string | null };
+  mae: { id: string; brinco?: string; fazenda_id?: string | null; especie_id?: string | null };
   onTrocarMae: () => void;
   onFeito: () => void;
 }
@@ -87,7 +87,7 @@ export const CampoNasceu: React.FC<Props> = ({
       toast.error('Marque se a cria é macho ou fêmea.');
       return;
     }
-    const erro = erroDasCrias(crias);
+    const erro = erroDasCrias(crias, mae.especie_id);
     if (erro) {
       toast.error(erro);
       return;

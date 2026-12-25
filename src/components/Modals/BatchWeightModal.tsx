@@ -916,7 +916,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const lista = foraDaFaixa
         .slice(0, 5)
         .map((r) => {
-          const l = limitesDePesagem(r.categoria, r.lastWeight);
+          const l = limitesDePesagem(r.categoria, r.lastWeight, r.especie_id);
           return `#${r.brinco} (${quantia(r.newWeight)} kg; esperado ${l.min}–${l.max})`;
         })
         .join(', ');
@@ -2342,14 +2342,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               {
                                 limitesDePesagem(
                                   row.categoria,
-                                  row.isTimeTravelWarning ? 0 : row.lastWeight
+                                  row.isTimeTravelWarning ? 0 : row.lastWeight,
+                                  row.especie_id
                                 ).min
                               }{' '}
                               e{' '}
                               {
                                 limitesDePesagem(
                                   row.categoria,
-                                  row.isTimeTravelWarning ? 0 : row.lastWeight
+                                  row.isTimeTravelWarning ? 0 : row.lastWeight,
+                                  row.especie_id
                                 ).max
                               }{' '}
                               kg
@@ -2475,7 +2477,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           </span>
                         ) : row.outOfRange ? (
                           <span
-                            title={`Faixa esperada para ${row.categoria || 'a categoria'}: ${limitesDePesagem(row.categoria, row.lastWeight).min}–${limitesDePesagem(row.categoria, row.lastWeight).max} kg`}
+                            title={`Faixa esperada para ${row.categoria || 'a categoria'}: ${limitesDePesagem(row.categoria, row.lastWeight, row.especie_id).min}–${limitesDePesagem(row.categoria, row.lastWeight, row.especie_id).max} kg`}
                             style={{
                               fontSize: '11px',
                               fontWeight: 700,

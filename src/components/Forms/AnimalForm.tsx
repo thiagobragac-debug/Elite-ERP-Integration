@@ -1,4 +1,4 @@
-import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { ESPECIE_DO_CADASTRO, nomeDaCategoria } from '../../constants/especies';
 import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback } from 'react';
@@ -165,6 +165,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   const [categoriaEditadaManualmente, setCategoriaEditadaManualmente] = useState(false);
   // V-18: fêmea adulta sem parto só vira "Vaca" se a pessoa disser que ela já pariu
   const [jaPariu, setJaPariu] = useState(false);
+  const categoriaSemParto = nomeDaCategoria('jovem_femea', initialData?.especie_id) ?? '';
 
   // FIX #5 — estado de validação de brinco duplicado
   const [duplicateBrinco, setDuplicateBrinco] = useState(false);
@@ -269,7 +270,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       });
       // REB-22: só protege a categoria quando ela foi mesmo definida à mão (senão a regra segue valendo)
       setCategoriaEditadaManualmente(!!initialData.categoria_manual);
-      setJaPariu(initialData.categoria === 'Vaca');
+      setJaPariu(initialData.categoria === nomeDaCategoria('matriz', initialData.especie_id));
       setDuplicateBrinco(false);
       return;
     }
@@ -555,14 +556,17 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       finalidade: formData.finalidade,
       castrado: formData.castrado,
       partos: initialData?.numero_partos,
+      especieId: initialData?.especie_id,
     });
     const semParto = femeaAdultaSemParto(
       formData.sexo,
       months,
       initialData?.numero_partos,
-      limitesCategoria
+      limitesCategoria,
+      initialData?.especie_id
     );
-    const suggestedCat = calculada === 'N/I' ? '' : semParto && !jaPariu ? 'Novilha' : calculada;
+    const suggestedCat =
+      calculada === 'N/I' ? '' : semParto && !jaPariu ? categoriaSemParto : calculada;
 
     if (suggestedCat && suggestedCat !== formData.categoria) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- categoria sugerida a partir de idade/sexo/peso (campo derivado)
@@ -781,6 +785,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         finalidade: formData.finalidade,
         castrado: formData.castrado,
         partos: initialData?.numero_partos,
+        especieId: initialData?.especie_id,
       });
       // Só é manual quando o usuário escolheu (ou já estava assim): categoria velha não trava a regra.
       const categoriaManual =
@@ -788,12 +793,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         formData.categoria !== regra &&
         (categoriaEditadaManualmente ||
           // V-18: a idade diz "Vaca"; sem parto fica Novilha até o primeiro parto (o servidor promove)
-          (formData.categoria === 'Novilha' &&
+          (formData.categoria === categoriaSemParto &&
             femeaAdultaSemParto(
               formData.sexo,
               meses,
               initialData?.numero_partos,
-              limitesCategoria
+              limitesCategoria,
+              initialData?.especie_id
             )));
       await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
@@ -928,9 +934,11 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
             formData.sexo,
             parseInt(formData.idade_meses) || calculateIdadeMeses(formData.data_nascimento),
             initialData?.numero_partos,
-            limitesCategoria
+            limitesCategoria,
+            initialData?.especie_id
           )}
           jaPariu={jaPariu}
+          categoriaSemParto={categoriaSemParto}
           onJaPariu={(v) => {
             setJaPariu(v);
             setCategoriaEditadaManualmente(false);

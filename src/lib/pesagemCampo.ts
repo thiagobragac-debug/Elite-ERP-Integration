@@ -36,6 +36,7 @@ export interface WeightRow {
   raca?: string | null;
   sexo?: string | null;
   categoria?: string | null;
+  especie_id?: string | null;
   finalidade?: string | null;
   situacao_reprodutiva?: string | null;
   /** Lote em que o animal está agora (origem do remanejamento da sessão de curral). */
@@ -60,7 +61,7 @@ export interface WeightRow {
 }
 
 export const COLUNAS_ANIMAL_PESAGEM =
-  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada, finalidade, situacao_reprodutiva';
+  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, especie_id, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada, finalidade, situacao_reprodutiva';
 
 export interface EscopoPesagem {
   tenantId: string;
@@ -236,6 +237,7 @@ export async function montarLinhasPesagem(
       raca: a.raca,
       sexo: a.sexo,
       categoria: a.categoria,
+      especie_id: a.especie_id,
       finalidade: a.finalidade ?? null,
       situacao_reprodutiva: a.situacao_reprodutiva ?? null,
     };

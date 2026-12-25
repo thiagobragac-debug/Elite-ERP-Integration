@@ -26,7 +26,7 @@ const projecaoAbate = (
   }
   const dias = projectDaysToTarget(
     peso,
-    metaAbateKg(item.raca, item.sexo, pesoBoiGordo),
+    metaAbateKg(item.raca, item.sexo, pesoBoiGordo, item.especie_id),
     Number(item.computed_gmd)
   );
   if (dias == null) {
@@ -141,6 +141,7 @@ interface Animal {
   computed_days_on_farm?: number;
   computed_dias_abate?: number;
   data_estimada_abate?: string;
+  especie_id?: string | null;
   [key: string]: unknown;
 }
 
@@ -1133,7 +1134,8 @@ export const AnimalManagement: React.FC = () => {
                 {/* REB-27: "PRONTO" só para animal elegível ao abate, no rebanho, fora de quarentena e acima da meta */}
                 {statusDoAnimal(item.status) === 'ATIVO' &&
                   elegivelAbate({ ...item, categoria: item.computedCategory }) &&
-                  item.computedWeight >= metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
+                  item.computedWeight >=
+                    metaAbateKg(item.raca, item.sexo, pesoBoiGordo, item.especie_id) && (
                     <span
                       className="status-pill warning"
                       style={{ fontSize: '9px', padding: '2px 6px' }}
@@ -1723,7 +1725,7 @@ export const AnimalManagement: React.FC = () => {
 
                   let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)
                   // REB-44: faixas proporcionais à meta de abate (antes 350/450 kg fixos)
-                  const metaCard = metaAbateKg(a.raca, a.sexo, pesoBoiGordo) || 1;
+                  const metaCard = metaAbateKg(a.raca, a.sexo, pesoBoiGordo, a.especie_id) || 1;
                   if (currentWeight >= metaCard * 0.7 && currentWeight <= metaCard * 0.9) {
                     progressGradient = 'linear-gradient(90deg, #6366f1, #3b82f6)'; // Recria
                   } else if (currentWeight > metaCard * 0.9) {

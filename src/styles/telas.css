@@ -1228,11 +1228,13 @@
   z-index: 1;
 }
 
-.cabecalho-da-ficha {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: var(--tela-vao);
+/* Ficha: os selos ao lado do nome quebram linha; os botões só com ícone não esticam */
+.cabecalho-da-ficha > .titulo-com-selo {
+  flex-wrap: wrap;
+}
+
+.layout .cabecalho-da-ficha > .page-actions > button {
+  flex: 0 1 auto;
 }
 
 /* Barra só com as abas da tela: usa a largura toda */

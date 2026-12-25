@@ -243,7 +243,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           let q = supabase
             .from('animais')
             .select(
-              'id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento, data_entrada'
+              'id, brinco, peso_inicial, peso_atual, created_at, raca, especie_id, categoria, sexo, data_nascimento, data_entrada'
             )
             .eq('tenant_id', activeTenantId)
             // Animais excluídos (soft-delete) não podem receber pesagem.
@@ -465,7 +465,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
+    const limits = limitesDePesagem(
+      animalSelected?.categoria,
+      Number(lastWeighing?.peso) || null,
+      animalSelected?.especie_id
+    );
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
         `⚠️ Peso ${quantia(pesoNum)} kg fora do intervalo esperado para esta categoria (${limits.min}–${quantia(limits.max)} kg). Verifique o valor.`
@@ -637,7 +641,12 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const isMildWarning = variationLevel === 'warn';
 
   // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
-  const slaughterTarget = metaAbateKg(animalSelected?.raca, animalSelected?.sexo, pesoBoiGordo);
+  const slaughterTarget = metaAbateKg(
+    animalSelected?.raca,
+    animalSelected?.sexo,
+    pesoBoiGordo,
+    animalSelected?.especie_id
+  );
   const carcassYield = getCarcassYield(animalSelected?.raca);
   const isSlaughterTargetReached = hasWeight && newWeightVal >= slaughterTarget;
   // Arrobas de peso vivo (informativo): pesoVivo / 30

@@ -58,7 +58,7 @@ export function calcularPesagem(row: WeightRow, c: CondicaoDaPesagem): WeightRow
   const lastDay = row.lastDate ? String(row.lastDate).split('T')[0] : null;
   const isTimeTravel = !!lastDay && !!date && date < lastDay;
   // Pesagem antiga (histórico) não é comparada com o peso de uma data posterior.
-  const limits = limitesDePesagem(row.categoria, isTimeTravel ? 0 : row.lastWeight);
+  const limits = limitesDePesagem(row.categoria, isTimeTravel ? 0 : row.lastWeight, row.especie_id);
   const hasLast = row.lastWeight > 0;
   const diff = hasLast ? w - row.lastWeight : 0;
   // REB-34: par que mistura peso cheio e peso em jejum → converte o cheio (GMD "ajustado").
@@ -80,7 +80,7 @@ export function calcularPesagem(row: WeightRow, c: CondicaoDaPesagem): WeightRow
   const variation =
     hasLast && !isTimeTravel ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
   // Meta de abate: a mesma da lista e do dossiê (Configurações, ajustada por sexo e raça)
-  const target = metaAbateKg(row.raca, row.sexo, c.pesoBoiGordo);
+  const target = metaAbateKg(row.raca, row.sexo, c.pesoBoiGordo, row.especie_id);
   const days = projectDaysToTarget(w, target, gmdVal);
 
   return {

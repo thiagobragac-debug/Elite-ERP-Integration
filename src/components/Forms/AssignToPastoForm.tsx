@@ -69,8 +69,8 @@ import {
   pressaoNivel,
   CAPACIDADE_UA_HA_PADRAO,
   CAPACIDADE_UA_HA_PADRAO_TXT,
-  uaFromPeso,
 } from '../../constants/livestock';
+import { uaFromPeso } from '../../constants/especies';
 import './AnimalPicker.css';
 import { hojeBrasilia } from '../../utils/date';
 import { calcAge } from '../../utils/animalUtils';
@@ -85,8 +85,8 @@ function animalLabel(a: { brinco?: string | null; id: string }): string {
   return 'Sem brinco';
 }
 
-function getUa(pesoAtual: number | null | undefined): number {
-  return uaFromPeso(pesoAtual);
+function getUa(a: Pick<UnassignedAnimal, 'peso_atual' | 'categoria' | 'especie_id'>): number {
+  return uaFromPeso(a.peso_atual, a.categoria, a.especie_id);
 }
 
 function todayIso() {
@@ -117,6 +117,7 @@ interface UnassignedAnimal {
   sexo?: string | null;
   peso_atual?: number | null;
   data_nascimento?: string | null;
+  especie_id?: string | null;
 }
 
 interface AssignToPastoFormProps {
@@ -604,7 +605,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
           applyFarmFilter(
             supabase
               .from('animais')
-              .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id')
+              .select(
+                'id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id, especie_id'
+              )
               .eq('tenant_id', activeTenantId)
               .in('status', STATUS_OCUPA_PASTO as unknown as string[])
               .is('deleted_at', null)
@@ -709,7 +712,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   const selectedAddingUa = useMemo(() => {
     return selectedIds.reduce((acc, id) => {
       const a = animals.find((x) => x.id === id);
-      return acc + (a ? getUa(a.peso_atual) : 1);
+      return acc + (a ? getUa(a) : 1);
     }, 0);
   }, [selectedIds, animals]);
 
@@ -1336,7 +1339,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                 <div className="picker-list-adv">
                   {filteredAnimals.map((animal) => {
                     const isSelected = selectedIds.includes(animal.id);
-                    const ua = getUa(animal.peso_atual);
+                    const ua = getUa(animal);
                     const semBrinco = !animal.brinco || !animal.brinco.trim();
                     return (
                       <div

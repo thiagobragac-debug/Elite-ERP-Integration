@@ -7,6 +7,7 @@
  * As regras de validação espelham as da RPC (que continua sendo a palavra final).
  */
 import { RFID_DIGITOS, normalizarRfid } from './sisbov';
+import { categoriasDaEspecie, type PapelNoRebanho } from '../constants/especies';
 import { CATEGORIAS_CALCULADAS, normalizarTexto } from './animalUtils';
 
 export const IMPORT_COLUMNS = [
@@ -111,16 +112,14 @@ const ALIASES: Record<string, ImportColumn> = {
   situacao: 'status',
 };
 
-const CATEGORIAS_FEMININAS = ['bezerra', 'novilha', 'vaca'];
-const CATEGORIAS_MASCULINAS = [
-  'bezerro',
-  'garrote',
-  'novilho',
-  'touro',
-  'boi',
-  'boi gordo',
-  'boi magro',
-];
+const PAPEIS_DE_FEMEA: PapelNoRebanho[] = ['cria_femea', 'jovem_femea', 'matriz'];
+/** A planilha ainda cadastra só a criação padrão. */
+const categoriasDoSexo = (femea: boolean) =>
+  categoriasDaEspecie()
+    .filter((c) => PAPEIS_DE_FEMEA.includes(c.papel) === femea)
+    .map((c) => normalizarTexto(c.nome));
+const CATEGORIAS_FEMININAS = categoriasDoSexo(true);
+const CATEGORIAS_MASCULINAS = categoriasDoSexo(false);
 
 export function normalizarCabecalho(h: unknown): string {
   return normalizarTexto(h)

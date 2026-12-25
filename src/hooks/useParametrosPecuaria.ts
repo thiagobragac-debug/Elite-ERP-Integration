@@ -1,11 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useFarmFilter } from './useFarmFilter';
-import {
-  resolverParametrosPecuaria,
-  diasGestacaoPorRaca,
-  type ParametrosPecuaria,
-} from '../constants/livestock';
+import { resolverParametrosPecuaria, type ParametrosPecuaria } from '../constants/livestock';
+import { diasGestacaoPorRaca } from '../constants/especies';
 
 /**
  * Busca os parâmetros zootécnicos do tenant, no MESMO lugar em que a aba
@@ -46,7 +43,8 @@ export function useParametrosPecuaria() {
 
   return {
     ...parametros,
-    /** Dias de gestação para a raça informada, respeitando os ajustes da fazenda. */
-    diasGestacao: (raca?: string | null) => diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca),
+    /** Dias de gestação para a raça e a espécie, respeitando os ajustes da fazenda; null = espécie desconhecida. */
+    diasGestacao: (raca?: string | null, especieId?: string | null) =>
+      diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca, especieId),
   };
 }

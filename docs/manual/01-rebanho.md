@@ -174,7 +174,7 @@ Correções que ficam na ficha:
 
 - **"Desfazer baixa"**: só para baixa lançada à mão (venda se desfaz no romaneio). Motivo com 5 letras ou mais. É recusado se a indenização já foi recebida.
 - **"Registrar indenização"**: quando o dinheiro entrar, com laudo ou B.O. Só aí vira receita. "Desfazer indenização" volta atrás.
-- **"ESTORNAR MOV. DE LOTE"**: desfaz a última troca de lote. O pasto não volta sozinho.
+- **"Estornar mov. de lote"**: desfaz a última troca de lote. O pasto não volta sozinho.
 
 ### Criar e acompanhar um lote
 
@@ -401,7 +401,7 @@ Exemplo: 300 para 450 kg a 52%: (234 menos 144) ÷ 15 = 6 arrobas. R$ 900 ÷ 6 =
 | Manejo de pasto com produto      | Estoque, Custos                 | Saída do depósito e custo no pasto                            | "Estornar manejo"                 |
 | Manejo de pasto com máquina      | Frota                           | Horas de uso                                                  | "Estornar manejo"                 |
 | Reforma com serviço de terceiros | Financeiro                      | Conta a pagar                                                 | "Desfazer etapa", se não foi paga |
-| Troca de lote                    | Nutrição, Custos                | A partir da data, o animal divide o custo do novo lote        | "ESTORNAR MOV. DE LOTE"           |
+| Troca de lote                    | Nutrição, Custos                | A partir da data, o animal divide o custo do novo lote        | "Estornar mov. de lote"           |
 | Fechar o mês                     | Sanidade, Reprodução, Embarques | Trava lançamentos daquele mês                                 | "Reabrir", com motivo             |
 
 O que o Rebanho **recebe**:
