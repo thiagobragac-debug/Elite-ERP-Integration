@@ -33,6 +33,7 @@ import { LeadsTab } from './SaaSAdminPanel/components/LeadsTab';
 import { BrandingPage } from './SaaSAdminPanel/components/BrandingPage';
 import { LoginSettingsPage } from './SaaSAdminPanel/components/LoginSettingsPage';
 import { BroadcastPage } from './SaaSAdminPanel/components/BroadcastPage';
+import { CriacoesPage } from './SaaSAdminPanel/components/CriacoesPage';
 
 import './SaaSAdminPanel/SaaSAdminPanel.css';
 
@@ -219,6 +220,7 @@ export const SaaSAdminPanel: React.FC = () => {
           {activeTab === 'landing' && <LandingPageSettings key="landing" />}
           {activeTab === 'login-settings' && <LoginSettingsPage key="login-settings" />}
           {activeTab === 'broadcast' && <BroadcastPage key="broadcast" />}
+          {activeTab === 'criacoes' && <CriacoesPage key="criacoes" tenantsList={tenantsList} />}
           {activeTab === 'health' && <HealthTab key="health" {...saasState} />}
           {activeTab === 'leads' && (
             <LeadsTab

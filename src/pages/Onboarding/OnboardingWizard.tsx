@@ -10,6 +10,13 @@ import { fetchCNPJ } from '../../utils/brasilApi';
 import toast from 'react-hot-toast';
 import { TERMS_VERSION } from '../../lib/legal';
 import { CampoNumero } from '../../components/Form/CampoNumero';
+import { OQueVoceCria } from '../../components/Forms/OQueVoceCria';
+import { useEspeciesParaEscolher } from '../../hooks/useEspeciesParaEscolher';
+import {
+  especiesDaFazenda,
+  especiesParaGravar,
+  temOQuePerguntar,
+} from '../../utils/especiesDaFazenda';
 
 export const OnboardingWizard = () => {
   const { user } = useAuth();
@@ -28,6 +35,8 @@ export const OnboardingWizard = () => {
   // Farm State
   const [farmName, setFarmName] = useState('');
   const [hectares, setHectares] = useState('');
+  const opcoesDeCriacao = useEspeciesParaEscolher(null, !!user);
+  const [cria, setCria] = useState(especiesDaFazenda);
 
   // SAAS-14: quem entra pelo Google não passou pela tela de cadastro, então ainda não aceitou os termos.
   const [aceitouAntes, setAceitouAntes] = useState(true);
@@ -102,6 +111,11 @@ export const OnboardingWizard = () => {
       toast.error('Nome da Fazenda é obrigatório.');
       return;
     }
+    const especies = especiesParaGravar(opcoesDeCriacao, cria);
+    if (especies?.length === 0) {
+      toast.error('Marque pelo menos uma criação.');
+      return;
+    }
     if (!aceitouAntes && !aceitaTermos) {
       toast.error('Para concluir, aceite os Termos de Uso e a Política de Privacidade.');
       return;
@@ -117,6 +131,7 @@ export const OnboardingWizard = () => {
         p_telefone: telefone,
         p_farm_name: farmName,
         p_tamanho_hectares: Number(hectares) || 0,
+        ...(especies ? { p_especies: especies } : {}),
       });
 
       if (error) {
@@ -581,6 +596,16 @@ export const OnboardingWizard = () => {
                   className="onboarding-input onboarding-input-no-icon"
                 />
               </div>
+              {temOQuePerguntar(opcoesDeCriacao) && (
+                <div style={{ marginBottom: 32, color: '#fff' }}>
+                  <OQueVoceCria
+                    opcoes={opcoesDeCriacao}
+                    primeiroAcesso
+                    marcadas={cria}
+                    aoMudar={setCria}
+                  />
+                </div>
+              )}
               {!aceitouAntes && (
                 <label
                   style={{

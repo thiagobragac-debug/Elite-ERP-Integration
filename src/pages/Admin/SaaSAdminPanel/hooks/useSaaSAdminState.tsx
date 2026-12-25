@@ -3,6 +3,7 @@ import { concordar } from '../../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Globe,
+  Layers,
   Activity,
   Shield,
   Users,
@@ -59,6 +60,7 @@ type SaaSAdminTab =
   | 'landing'
   | 'login-settings'
   | 'broadcast'
+  | 'criacoes'
   | 'leads'
   | 'analytics';
 
@@ -139,6 +141,8 @@ export const useSaaSAdminState = () => {
       setActiveTab('login-settings');
     } else if (path.includes('broadcast')) {
       setActiveTab('broadcast');
+    } else if (path.includes('criacoes')) {
+      setActiveTab('criacoes');
     } else if (path.includes('settings')) {
       setActiveTab('settings');
     } else if (path.includes('campaigns')) {
@@ -214,6 +218,11 @@ export const useSaaSAdminState = () => {
       title: 'Tela de Login',
       subtitle: 'Personalize título, subtítulo e os KPIs ilustrativos exibidos na tela de acesso.',
       icon: Shield,
+    },
+    criacoes: {
+      title: 'Criações',
+      subtitle: 'Quem já pode marcar cada criação em "O que você cria?".',
+      icon: Layers,
     },
     broadcast: {
       title: 'Comunicados Globais',

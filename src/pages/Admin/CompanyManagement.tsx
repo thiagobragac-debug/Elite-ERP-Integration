@@ -337,6 +337,8 @@ export const CompanyManagement: React.FC = () => {
             : Number(formData.area_util),
         observacoes: String(formData.description ?? '').trim() || null,
         configuracoes,
+        // só vai quando a pergunta "O que você cria?" apareceu
+        ...(formData.especies ? { especies: formData.especies } : {}),
         // LCDPR (registro 0040): colunas da migration 20261209110000. Em fazenda nova só vai o que
         // foi preenchido e difere do padrão do banco (exploração 1, participação 100).
         ...montarCamposOpcionais(

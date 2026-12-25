@@ -8,6 +8,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { fazendaFoiConfigurada, montarPassos } from './passosDeImplantacao';
 import { SistemaProducao } from './SistemaProducao';
 import { filaDoPainel } from '../../lib/filaDeConsultas';
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { especiesDaFazenda } from '../../utils/especiesDaFazenda';
 
 type TabelaContada = 'pastos' | 'lotes' | 'animais' | 'contas_bancarias' | 'depositos' | 'profiles';
 
@@ -76,7 +78,8 @@ export const PrimeirosPassos: React.FC = () => {
         }
         const [fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
           await Promise.all([
-            supabase.from('fazendas').select('nome, area_total').eq('tenant_id', t),
+            // tudo: `especies` só existe depois da migration da etapa 3 das criações
+            supabase.from('fazendas').select('*').eq('tenant_id', t),
             contar('pastos', t, true),
             contar('lotes', t, true),
             contar('animais', t, true),
@@ -90,6 +93,9 @@ export const PrimeirosPassos: React.FC = () => {
         }
         return {
           sistema: String(settings.sistema_producao ?? ''),
+          cria: (fazendasRes.data ?? []).flatMap((f: { especies?: unknown }) =>
+            especiesDaFazenda(f.especies)
+          ),
           lotes,
           passos: montarPassos({
             fazendaConfigurada: fazendaFoiConfigurada(fazendasRes.data ?? []),
@@ -194,7 +200,14 @@ export const PrimeirosPassos: React.FC = () => {
           }}
         />
       </div>
-      <SistemaProducao tenantId={activeTenantId} atual={data.sistema} semLotes={data.lotes === 0} />
+      {data.cria.includes(ESPECIE_DO_CADASTRO.especie_id) && (
+        <SistemaProducao
+          tenantId={activeTenantId}
+          atual={data.sistema}
+          semLotes={data.lotes === 0}
+          soGado={data.cria.every((e) => e === ESPECIE_DO_CADASTRO.especie_id)}
+        />
+      )}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {passos.map((p) => {
           const atual = p.id === proximo?.id;

@@ -66,7 +66,7 @@ Esta tela aparece quando a conta ainda não tem empresa. É o caso de quem entro
 
 1. "CPF ou CNPJ (opcional)" e telefone. Com CNPJ, o sistema busca a razão social.
 2. Razão social ou nome completo e, se tiver, nome fantasia.
-3. Nome da primeira fazenda e tamanho em hectares.
+3. Nome da primeira fazenda e tamanho em hectares. Se houver mais de uma criação disponível, marque em "O que você cria nesta fazenda?" tudo o que tiver. Hoje só há bovinos, então a pergunta não aparece.
 4. Aceite os termos, se ainda não aceitou, e clique em "Concluir Setup".
 
 **Recebeu convite de uma empresa?** Ele aparece no alto desta tela. Clique em "Aceitar" e não preencha o resto, para não criar uma empresa sem querer.
@@ -255,18 +255,20 @@ Até a data, use "Desistir da exclusão". Depois dela, os dados e os logins são
 
 Área só da equipe dona do sistema. Cliente não entra. Exige verificação em duas etapas sempre.
 
-| Grupo          | Telas                                                                                                |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| Painel         | "Analytics & BI", "Saúde do Sistema"                                                                 |
-| CRM & Clientes | "Leads de Vendas" (contatos do site), "Gestão de Tenants" (empresas clientes)                        |
-| Financeiro     | "Monitor de Assinaturas", "Planos & Faturamento", "Catálogo de Add-ons", "Campanhas & Promoções"     |
-| Configurações  | "Identidade Visual", "Tela de Login", "Landing Page", "Gateways de Pagamento", "Comunicados Globais" |
+| Grupo          | Telas                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Painel         | "Analytics & BI", "Saúde do Sistema"                                                                             |
+| CRM & Clientes | "Leads de Vendas" (contatos do site), "Gestão de Tenants" (empresas clientes)                                    |
+| Financeiro     | "Monitor de Assinaturas", "Planos & Faturamento", "Catálogo de Add-ons", "Campanhas & Promoções"                 |
+| Configurações  | "Identidade Visual", "Tela de Login", "Landing Page", "Gateways de Pagamento", "Comunicados Globais", "Criações" |
 
 **Limite de cada criação.** Em "Planos & Faturamento", ao criar ou editar um plano, "Qtd. de Bovinos" é o limite do gado. Em "Animais das Outras Criações", escolha para cada uma "Não incluída", "Com limite" (e o número) ou "Sem limite". Plano sem limite de bovinos deixa todas sem limite.
 
 **Pacote de animais.** Em "Catálogo de Add-ons", o pacote pergunta a criação e aumenta só o limite dela. "À venda" desligado guarda o pacote sem mostrar aos clientes; quem já contratou continua com ele. Pacote já contratado não troca de criação: crie outro.
 
 **Uso do cliente.** Em "Gestão de Tenants", "Uso de Recursos" mostra os animais. Com mais de uma criação, mostra cada uma.
+
+**Criações.** Em "Configurações > Criações", a situação diz quem pode marcar cada uma em "O que você cria nesta fazenda?": "Guardada" (ninguém), "Em teste" (só as contas de teste da lista) ou "Lançada" (todos). Bovinos está sempre lançada. Antes de lançar, informe o limite dela em cada plano. Tirar uma criação do ar não afeta a fazenda que já a tem.
 
 Para ver os dados de um cliente, a equipe precisa abrir um acesso de suporte com motivo e prazo. O cliente vê esse acesso em **Administração > Logs de Auditoria**, aba "Acessos do suporte".
 

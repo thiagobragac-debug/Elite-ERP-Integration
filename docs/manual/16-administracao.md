@@ -167,7 +167,7 @@ Se aparecer "Atenção: Nenhuma Empresa Matriz Detectada", clique em "Sincroniza
 Aba "Fazendas & Unidades", botão "Nova fazenda".
 
 1. **Obrigatórios:** "Nome da Fazenda / Unidade" e "Área Total (ha)".
-2. Ligue à "Empresa Responsável".
+2. Ligue à "Empresa Responsável". Havendo mais de uma criação disponível, marque em "O que você cria nesta fazenda?" tudo o que ela tem. Hoje só há bovinos, então a pergunta não aparece.
 3. Preencha "Inscrição Estadual (IE)" e "NIRF". O NIRF é obrigatório para quem entrega o LCDPR.
 4. Preencha o "Cadastro Ambiental (CAR)" e a "Situação Ambiental (IBAMA)", se tiver.
 5. Quem entrega LCDPR abre "Dados para o LCDPR (opcional)": tipo de exploração, participação do declarante, CAEPF e endereço do imóvel.
@@ -176,7 +176,7 @@ Aba "Fazendas & Unidades", botão "Nova fazenda".
 8. Em "Configurações Operacionais & Logística", informe o peso mínimo de abate e quantas cabeças cabem em cada tipo de caminhão. Os embarques usam esses números.
 9. Clique em "Salvar Fazenda".
 
-**O sistema recusa:** área útil maior que a total, CAEPF com número de dígitos errado, CEP errado, código do IBGE que não confere, participação fora de 0 a 100% e número do endereço com mais de 6 caracteres.
+**O sistema recusa:** área útil maior que a total, CAEPF com número de dígitos errado, CEP errado, código do IBGE que não confere, participação fora de 0 a 100%, número do endereço com mais de 6 caracteres, fazenda sem nenhuma criação e desmarcar uma criação que ainda tem animal no rebanho ou a chegar.
 
 O plano limita o número de fazendas.
 

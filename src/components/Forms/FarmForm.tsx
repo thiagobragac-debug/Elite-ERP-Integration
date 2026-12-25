@@ -37,6 +37,9 @@ import { erroAreaUtil } from '../../utils/limitesZootecnicos';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { FormSection } from './UI/FormSection';
+import { OQueVoceCria } from './OQueVoceCria';
+import { useEspeciesParaEscolher } from '../../hooks/useEspeciesParaEscolher';
+import { especiesDaFazenda, especiesParaGravar } from '../../utils/especiesDaFazenda';
 
 interface FarmFormProps {
   isOpen: boolean;
@@ -54,8 +57,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
   actionId,
 }) => {
   const { companies, activeTenantId } = useTenant();
+  const opcoesDeCriacao = useEspeciesParaEscolher(activeTenantId, isOpen && !!activeTenantId);
   const INITIAL_FORM = {
     name: '',
+    especies: especiesDaFazenda(),
     registrationNumber: '',
     nirf: '',
     car: '',
@@ -122,6 +127,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
     }
     setFormData({
       name: initialData.nome || initialData.name || '',
+      especies: especiesDaFazenda(initialData.especies),
       registrationNumber: initialData.ie_produtor || initialData.registrationNumber || '',
       nirf: initialData.nirf || '',
       car: initialData.car || '',
@@ -187,7 +193,9 @@ export const FarmForm: React.FC<FarmFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const especies = especiesParaGravar(opcoesDeCriacao, formData.especies ?? especiesDaFazenda());
     const erros = [
+      especies?.length === 0 ? 'Marque pelo menos uma criação em "O que você cria".' : null,
       erroAreaUtil(formData.totalArea, formData.area_util),
       validarCAEPF(formData.lcdpr_caepf),
       validarCEP(formData.cep),
@@ -203,7 +211,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
     }
     setLoading(true);
     try {
-      await onSubmit(formData);
+      await onSubmit({ ...formData, especies });
       clearDraft();
     } catch (err) {
       console.error('Error in FarmForm handleSubmit:', err);
@@ -265,6 +273,11 @@ export const FarmForm: React.FC<FarmFormProps> = ({
             />
           </div>
         </div>
+        <OQueVoceCria
+          opcoes={opcoesDeCriacao}
+          marcadas={formData.especies ?? especiesDaFazenda()}
+          aoMudar={(especies) => setFormData((prev) => ({ ...prev, especies }))}
+        />
       </section>
 
       <section className="tauze-form-section">
