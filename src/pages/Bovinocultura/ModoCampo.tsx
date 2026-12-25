@@ -7,7 +7,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Fuel, Syringe, Tractor, Wheat } from 'lucide-react';
 import { usePendenciasDeEnvio } from '../../components/OfflineSync/pendenciasContexto';
 import { SituacaoDoPreparo } from '../../components/OfflineSync/SituacaoDoPreparo';
 import { CampoPesar } from './components/CampoPesar';
@@ -16,19 +15,16 @@ import { CampoTratar } from './components/CampoTratar';
 import { CampoNasceu } from './components/CampoNasceu';
 import { CampoApartar } from './components/CampoApartar';
 import { CampoCocho } from './components/CampoCocho';
-import {
-  IconeBalancaGado,
-  IconeBezerro,
-  IconeCocho,
-  IconeMoverPasto,
-  IconeObito,
-  IconePorteira,
-} from './components/IconesCampo';
-import {
-  TAREFAS_DO_CAMPO,
-  type IdTarefaDoCampo,
-  type TarefaDoCampo,
-} from '../../constants/tarefasDoCampo';
+import { CampoMorreu } from './components/CampoMorreu';
+import { CampoMudarPasto } from './components/CampoMudarPasto';
+import { FichaDosEscolhidos } from './components/FichaDosEscolhidos';
+import { CampoTrato } from './components/CampoTrato';
+import { IconeMoverPasto } from './components/IconesCampo';
+import { ICONES_DAS_TAREFAS } from '../../components/Campo/iconesDasTarefas';
+import { FazendaDoCampo } from '../../components/Campo/FazendaDoCampo';
+import { EsteAparelho } from '../../components/Campo/EsteAparelho';
+import { useCampoNoAparelho } from '../../hooks/useCampoNoAparelho';
+import { TAREFAS_DO_CAMPO, type TarefaDoCampo } from '../../constants/tarefasDoCampo';
 import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useOfflineJobs } from '../../contexts/OfflineJobsContext';
@@ -37,11 +33,10 @@ import { fetchAllRows } from '../../utils/supabasePaging';
 import { listaComCache } from '../../lib/listaComCache';
 import { fmtSalvoEm } from '../../lib/offlineCache';
 import { CHAVES_CAMPO } from '../../lib/modoCampo';
-import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
-import { AnimalBaixaModal } from './components/AnimalBaixaModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useTenantProfile } from '../../contexts/TenantContext';
 import { comBaixaGuardada, podeTerParido } from '../../lib/modoCampoLista';
+import { comPastoGuardado } from '../../lib/moverPastoCampo';
 import { hojeBrasilia } from '../../utils/date';
 
 interface AnimalVivo {
@@ -56,29 +51,28 @@ interface AnimalVivo {
   sexo?: string | null;
   situacao_reprodutiva?: string | null;
   especie_id?: string | null;
+  categoria?: string | null;
   peso_atual?: number | null;
 }
 interface LoteLeve {
   id: string;
   nome: string;
+  pasto_id?: string | null;
 }
 
-/** Tarefas feitas nesta tela; "mover" abre o painel de sempre, e as outras têm tela própria. */
-const NA_TELA = ['pesar', 'nasceu', 'morreu', 'tratar', 'apartar', 'cocho'] as const;
+/** Tarefas feitas aqui, cada uma com a sua tela (as de máquina ficam em CampoFrota). */
+const NA_TELA = [
+  'pesar',
+  'nasceu',
+  'morreu',
+  'tratar',
+  'apartar',
+  'mover',
+  'trato',
+  'cocho',
+] as const;
 type Tarefa = (typeof NA_TELA)[number];
 
-const ICONES: Record<IdTarefaDoCampo, React.ComponentType<{ size?: number }>> = {
-  pesar: IconeBalancaGado,
-  tratar: Syringe,
-  apartar: IconePorteira,
-  mover: IconeMoverPasto,
-  nasceu: IconeBezerro,
-  morreu: IconeObito,
-  trato: Wheat,
-  cocho: IconeCocho,
-  abastecer: Fuel,
-  maquina: Tractor,
-};
 const nomeDaTarefa = (id: Tarefa) => TAREFAS_DO_CAMPO.find((t) => t.id === id)?.title ?? '';
 
 /**
@@ -101,19 +95,20 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   const { jobs } = useOfflineJobs();
   const { semSinal } = usePendenciasDeEnvio();
   const tarefas = useTarefasDoCampo();
+  const { soCampo } = useCampoNoAparelho();
   const { userProfile } = useTenantProfile();
 
   const [params, setParams] = useSearchParams();
   const pedida = params.get('tarefa');
-  const mover = pedida === 'mover';
   const tarefa = NA_TELA.find((t) => t === pedida) ?? null;
   const [escolhidos, setEscolhidos] = useState<AnimalVivo[]>([]);
   const [mae, setMae] = useState<AnimalVivo | null>(null);
   const varios = tarefa === 'tratar' || tarefa === 'apartar';
   // a página pode ser recarregada na segunda etapa, já sem os escolhidos: volta para a escolha
-  const naSegunda = varios && params.get('etapa') === '2' && escolhidos.length > 0;
-  const escolhe = (tarefa === 'nasceu' && !mae) || tarefa === 'morreu' || (varios && !naSegunda);
-  const [baixa, setBaixa] = useState<AnimalVivo[]>([]);
+  const etapa = Number(params.get('etapa') ?? 1);
+  const escolheAnimal = varios || tarefa === 'morreu';
+  const naSegunda = escolheAnimal && etapa === 2 && escolhidos.length > 0;
+  const escolhe = (tarefa === 'nasceu' && !mae) || (escolheAnimal && !naSegunda);
   const [busca, setBusca] = useState('');
   const [loteId, setLoteId] = useState('');
   const [animais, setAnimais] = useState<AnimalVivo[]>([]);
@@ -158,7 +153,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
                 supabase
                   .from('animais')
                   .select(
-                    'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, especie_id, sexo, situacao_reprodutiva, peso_atual'
+                    'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, especie_id, categoria, sexo, situacao_reprodutiva, peso_atual'
                   )
                   .eq('tenant_id', activeTenantId)
                   .in('status', ['ATIVO', 'QUARENTENA'])
@@ -192,13 +187,13 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   }, [activeTenantId, escopo, applyFarmFilter]);
 
   useEffect(() => {
-    if (escolhe) {
+    if (escolhe || tarefa === 'mover') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- carga ao abrir a escolha do animal
       void carregarLista();
     }
-  }, [escolhe, carregarLista, semSinal]);
+  }, [escolhe, tarefa, carregarLista, semSinal]);
 
-  const usaLotes = escolhe || varios || tarefa === 'pesar';
+  const usaLotes = escolhe || varios || tarefa === 'pesar' || tarefa === 'mover';
   useEffect(() => {
     if (usaLotes) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- carga ao abrir a tarefa
@@ -224,6 +219,15 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
     }
     return doLote;
   }, [animais, loteId, tarefa, jobs]);
+
+  /** Mudar de pasto conta com as baixas e as trocas que ainda estão neste aparelho. */
+  const nosPastos = useMemo(() => {
+    const baixados = comBaixaGuardada(jobs);
+    return comPastoGuardado(
+      animais.filter((a) => !baixados.has(a.id)),
+      jobs
+    );
+  }, [animais, jobs]);
 
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
@@ -252,6 +256,8 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   }
 
   const voltar = () => setParams({}, { replace: true });
+  const irPara = (n: number) =>
+    setParams({ tarefa: String(tarefa), etapa: String(n) }, { state: { visita } });
 
   const escolher = (a: AnimalVivo) => {
     if (tarefa === 'nasceu') {
@@ -259,7 +265,8 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       return;
     }
     if (tarefa === 'morreu') {
-      setBaixa([a]);
+      setEscolhidos([a]);
+      irPara(2);
       return;
     }
     setEscolhidos((p) =>
@@ -285,7 +292,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       }
       return;
     }
-    if (!escolhidos.some((x) => x.id === exatos[0].id)) {
+    if (!varios || !escolhidos.some((x) => x.id === exatos[0].id)) {
       escolher(exatos[0]);
     }
     setBusca('');
@@ -296,8 +303,6 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       queryClient.invalidateQueries({ queryKey: [k] })
     );
   };
-
-  const continuar = () => setParams({ tarefa: String(tarefa), etapa: '2' }, { state: { visita } });
 
   if (tarefa === 'pesar') {
     return (
@@ -320,18 +325,22 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
         <CabecalhoDaTarefa
           titulo={nomeDaTarefa(tarefa)}
           onVoltar={
-            naSegunda
+            etapa > 1
               ? () => navigate(-1)
               : tarefa === 'nasceu' && mae
                 ? () => setMae(null)
                 : voltar
           }
         >
-          {naSegunda &&
-            `${concordar(`${escolhidos.length} animal(is)`)}: ${escolhidos
-              .slice(0, 5)
-              .map((a) => a.brinco ?? '—')
-              .join(', ')}${escolhidos.length > 5 ? '…' : ''}`}
+          {naSegunda && (
+            // na tela larga a ficha ao lado já diz quem são
+            <span className="campo-so-celular">
+              {`${concordar(`${escolhidos.length} animal(is)`)}: ${escolhidos
+                .slice(0, 5)
+                .map((a) => a.brinco ?? '—')
+                .join(', ')}${escolhidos.length > 5 ? '…' : ''}`}
+            </span>
+          )}
         </CabecalhoDaTarefa>
         {escolhe && (
           <CampoEscolha
@@ -345,7 +354,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             varios={varios}
             mostrarPrenhez={tarefa === 'nasceu'}
             animais={filtrados}
-            escolhidos={escolhidos}
+            escolhidos={varios ? escolhidos : []}
             lotes={lotes}
             loteId={loteId}
             busca={busca}
@@ -356,7 +365,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             onLeitura={lerBastao}
             onEscolher={escolher}
             onEscolhidos={setEscolhidos}
-            onContinuar={continuar}
+            onContinuar={() => irPara(2)}
           >
             {tarefa === 'nasceu' && (
               <button
@@ -374,11 +383,54 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             tenantId={activeTenantId}
             fazendaPadrao={isGlobalMode ? null : activeFarmId}
             mae={mae}
+            loteDaMae={lotes.find((l) => l.id === mae.lote_id)?.nome}
             onTrocarMae={() => setMae(null)}
             onFeito={() => {
               voltar();
               invalidar();
             }}
+          />
+        )}
+        {naSegunda && tarefa === 'morreu' && (
+          <CampoMorreu
+            tenantId={activeTenantId}
+            animal={escolhidos[0]}
+            onFeito={() => {
+              voltar();
+              invalidar();
+            }}
+          >
+            <FichaDosEscolhidos animais={escolhidos} lotes={lotes} />
+          </CampoMorreu>
+        )}
+        {tarefa === 'mover' && (
+          <CampoMudarPasto
+            tenantId={activeTenantId}
+            escopo={escopo}
+            applyFarmFilter={applyFarmFilter}
+            animais={nosPastos}
+            lotes={lotes}
+            carregando={carregando}
+            aviso={aviso}
+            semSinal={semSinal}
+            etapa={etapa}
+            onEtapa={irPara}
+            onVoltar={() => navigate(-1)}
+            onFeito={() => {
+              voltar();
+              invalidar();
+            }}
+          />
+        )}
+        {tarefa === 'trato' && (
+          <CampoTrato
+            tenantId={activeTenantId}
+            fazendaId={isGlobalMode ? null : activeFarmId}
+            applyFarmFilter={applyFarmFilter}
+            semSinal={semSinal}
+            etapa={etapa}
+            onEtapa={irPara}
+            onLancado={() => setParams({ tarefa: 'trato' }, { replace: true, state: { visita } })}
           />
         )}
         {tarefa === 'cocho' && (
@@ -390,7 +442,9 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             fazendaPadrao={activeFarmId ?? ''}
             animais={escolhidos}
             onFeito={voltar}
-          />
+          >
+            <FichaDosEscolhidos animais={escolhidos} lotes={lotes} />
+          </CampoTratar>
         )}
         {naSegunda && tarefa === 'apartar' && (
           <CampoApartar
@@ -401,50 +455,32 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
               voltar();
               invalidar();
             }}
-          />
+          >
+            <FichaDosEscolhidos animais={escolhidos} lotes={lotes} />
+          </CampoApartar>
         )}
-        <AnimalBaixaModal
-          isOpen={baixa.length > 0}
-          onClose={() => setBaixa([])}
-          animals={baixa}
-          activeTenantId={activeTenantId}
-          onSuccess={(n) => {
-            toast.success(
-              concordar(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`)
-            );
-            setBaixa([]);
-            voltar();
-            invalidar();
-          }}
-        />
       </div>
     );
   }
 
   return (
-    <div className="campo">
+    <div className="campo campo-inicio">
       <div>
         <h1>Campo</h1>
         <SituacaoDoPreparo />
       </div>
+      {soCampo && <FazendaDoCampo />}
       <ListaDeTarefas tarefas={tarefas} />
       <DicaDePrimeiraVisita tela="campo">
         Com sinal, o sistema guarda sozinho os dados da fazenda neste aparelho. Antes de sair da
         sede, confira no alto desta tela se aparece “Pronto sem sinal”.
       </DicaDePrimeiraVisita>
-      <PastureRelocateForm
-        isOpen={mover}
-        onClose={voltar}
-        onSubmit={() => {
-          invalidar();
-          voltar();
-        }}
-      />
+      <EsteAparelho />
     </div>
   );
 };
 
-/** Todas as tarefas numa tela só, agrupadas pelo lugar onde acontecem. */
+/** Todas as tarefas numa tela só, em botões grandes. */
 const ListaDeTarefas: React.FC<{ tarefas: TarefaDoCampo[] }> = ({ tarefas }) => {
   if (tarefas.length === 0) {
     return (
@@ -454,32 +490,19 @@ const ListaDeTarefas: React.FC<{ tarefas: TarefaDoCampo[] }> = ({ tarefas }) => 
     );
   }
   return (
-    <>
-      {[...new Set(tarefas.map((t) => t.grupo))].map((grupo) => {
-        const doGrupo = tarefas.filter((t) => t.grupo === grupo);
-        const meias = doGrupo.filter((t) => t.meia);
+    <ul className="campo-tarefas">
+      {tarefas.map((t) => {
+        const Icone = ICONES_DAS_TAREFAS[t.id];
         return (
-          <section key={grupo} className="campo-grupo">
-            <h2>{grupo}</h2>
-            <ul className="campo-tarefas">
-              {doGrupo.map((t) => {
-                const Icone = ICONES[t.id];
-                // sobrou uma sem par (perfil ou plano esconde a outra): ela ocupa a linha inteira
-                const semPar = meias.length % 2 === 1 && t === meias[meias.length - 1];
-                return (
-                  <li key={t.id} data-meia={(t.meia && !semPar) || undefined}>
-                    <Link to={t.href}>
-                      <Icone size={26} />
-                      {t.title}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <li key={t.id}>
+            <Link to={t.href}>
+              <Icone size={34} />
+              {t.title}
+            </Link>
+          </li>
         );
       })}
-    </>
+    </ul>
   );
 };
 

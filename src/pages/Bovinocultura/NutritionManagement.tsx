@@ -48,7 +48,7 @@ import { NutricaoPorLote } from './components/NutricaoPorLote';
 import { LeituraCochoPanel } from './components/LeituraCochoPanel';
 import { SobraTratoModal, type SobraAlvo } from './components/SobraTratoModal';
 import { DataTratoModal, type DataTratoAlvo } from './components/DataTratoModal';
-import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { enviarTrato, mensagemErroTrato } from '../../lib/enviarTrato';
 import { eficienciaNoAlvo, eficienciaTrato, type CochoDia } from '../../utils/cocho';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
@@ -79,30 +79,10 @@ interface Diet {
 
 /** Traduz as exceções do servidor (trigger de estoque e RPC de trato) para o usuário. */
 /** Hash curto e estável (djb2) para amarrar a chave de idempotência ao conteúdo do trato. */
-const hashTexto = (s: string): string => {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) {
-    h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  }
-  return (h >>> 0).toString(36);
-};
-
 const novoId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-
-const friendlyFeedError = (err: any): string => {
-  const msg: string = err?.message || String(err || '');
-  if (msg.includes('NEGATIVE_STOCK_PREVENTION')) {
-    const m = msg.match(/Saldo atual:\s*([\d.,-]+).*Quantidade solicitada:\s*([\d.,-]+)/);
-    return m
-      ? `Estoque insuficiente no depósito selecionado (saldo ${m[1]}, necessário ${m[2]}). Ajuste a quantidade ou escolha outro depósito.`
-      : 'Estoque insuficiente no depósito selecionado.';
-  }
-  // Saldo na data, mês fechado, insumo vencido, depósito em contagem...: tira o código técnico.
-  return traduzErroEstoque(msg);
-};
 
 export const NutritionManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -175,29 +155,7 @@ export const NutritionManagement: React.FC = () => {
     );
   };
   const [isModalOpen, setIsModalOpen] = useState(false);
-  // ?lancar=1: quem vem do Campo já chega com o lançamento aberto e, ao terminar, volta para lá
-  const pediuTrato = searchParams.get('lancar') === '1';
-  const [isFeedModalOpen, setIsFeedModalOpen] = useState(pediuTrato);
-  const pediuDoCampo = pediuTrato && searchParams.get('de') === 'campo';
-  const [veioDoCampo, setVeioDoCampo] = useState(pediuDoCampo);
-  // o atalho do menu também vale com esta tela já aberta
-  const [pedidoVisto, setPedidoVisto] = useState(pediuTrato);
-  if (pediuTrato !== pedidoVisto) {
-    setPedidoVisto(pediuTrato);
-    if (pediuTrato) {
-      setIsFeedModalOpen(true);
-      setVeioDoCampo(pediuDoCampo);
-    }
-  }
-  // usado uma vez: fica fora do endereço para recarregar ou voltar não reabrirem o formulário
-  useEffect(() => {
-    if (searchParams.has('lancar')) {
-      const resto = new URLSearchParams(searchParams);
-      resto.delete('lancar');
-      resto.delete('de');
-      setSearchParams(resto, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
+  const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [selectedDiet, setSelectedDiet] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -328,10 +286,6 @@ export const NutritionManagement: React.FC = () => {
   const fecharTrato = () => {
     feedAttemptRef.current = null;
     setIsFeedModalOpen(false);
-    if (veioDoCampo) {
-      setVeioDoCampo(false);
-      navigate('/rebanho/campo', { replace: true });
-    }
   };
 
   const saveFeedMutation = useMutation({
@@ -339,66 +293,17 @@ export const NutritionManagement: React.FC = () => {
       if (!feedAttemptRef.current) {
         feedAttemptRef.current = novoId();
       }
-      const idempotencyKey = `${feedAttemptRef.current}:${hashTexto(JSON.stringify(payloads))}`;
-
-      const guardar = async (sentOnce: boolean, motivo: string) => {
-        await guardarTratoNutricao(payloads, {
-          tenantId: activeTenantId as string,
-          fazendaId: (activeFarmId as string | null) ?? null,
-          chave: idempotencyKey,
-          sentOnce,
-          motivo,
-        });
-        return { queued: true } as {
-          duplicado?: boolean;
-          tratos?: string[];
-          queued?: boolean;
-          aviso_duplicado?: { lote_id: string; numero_trato: number }[];
-        };
-      };
-
-      // Aparelho sabidamente sem rede: guarda direto, sem esperar o envio falhar.
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return guardar(false, 'Sem conexão');
-      }
-
-      // RPC transacional (ACID): tudo ou nada.
-      const enviar = (itens: any[]) =>
-        (supabase as any).rpc('apply_nutrition_feed', {
-          p_payload: itens,
-          p_tenant_id: activeTenantId,
-          p_fazenda_id: activeFarmId,
-          p_idempotency_key: idempotencyKey,
-        });
-      let { data, error, status } = await enviar(payloads);
-
-      // BOV-B-16: o servidor barra consumo implausível (% do peso vivo); com confirmação, grava o desvio.
-      if (error && String(error.message).includes('confirme o desvio')) {
-        const ok = await confirm({
-          title: 'Trato fora do esperado',
-          description: error.message,
-          confirmText: 'Lançar mesmo assim',
-        });
-        if (ok) {
-          ({ data, error, status } = await enviar(
-            payloads.map((p) => ({ ...p, confirmar_desvio: true, confirmar_ms: true }))
-          ));
-        }
-      }
-
-      if (error) {
-        // Rede ou sessão: não perde o trato; a chave de idempotência impede baixar o estoque 2x.
-        if (classifyError(error, status) !== 'rejected') {
-          return guardar(true, 'Sem conexão com o servidor');
-        }
-        throw error;
-      }
-      return data as {
-        duplicado?: boolean;
-        tratos?: string[];
-        queued?: boolean;
-        aviso_duplicado?: { lote_id: string; numero_trato: number }[];
-      } | null;
+      return enviarTrato(payloads, {
+        tenantId: activeTenantId as string,
+        fazendaId: (activeFarmId as string | null) ?? null,
+        tentativa: feedAttemptRef.current,
+        confirmarDesvio: (mensagem) =>
+          confirm({
+            title: 'Trato fora do esperado',
+            description: mensagem,
+            confirmText: 'Lançar mesmo assim',
+          }),
+      });
     },
     onSuccess: (result) => {
       fecharTrato();
@@ -424,7 +329,7 @@ export const NutritionManagement: React.FC = () => {
       atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`Erro ao lançar trato: ${friendlyFeedError(err)}`);
+      toast.error(`Erro ao lançar trato: ${mensagemErroTrato(err)}`);
     },
   });
 
@@ -877,7 +782,7 @@ export const NutritionManagement: React.FC = () => {
       atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`Não foi possível estornar: ${friendlyFeedError(err)}`);
+      toast.error(`Não foi possível estornar: ${mensagemErroTrato(err)}`);
     },
   });
 
@@ -927,7 +832,7 @@ export const NutritionManagement: React.FC = () => {
       atualizarTratos();
     },
     onError: (err: any) =>
-      toast.error(`Não foi possível salvar a sobra: ${friendlyFeedError(err)}`),
+      toast.error(`Não foi possível salvar a sobra: ${mensagemErroTrato(err)}`),
   });
 
   // ── Data do trato (leva a saída de estoque e o custo para a nova data) ──
@@ -954,7 +859,7 @@ export const NutritionManagement: React.FC = () => {
       );
       atualizarTratos();
     },
-    onError: (err: any) => toast.error(`Não foi possível mudar a data: ${friendlyFeedError(err)}`),
+    onError: (err: any) => toast.error(`Não foi possível mudar a data: ${mensagemErroTrato(err)}`),
   });
 
   const tableColumns = [

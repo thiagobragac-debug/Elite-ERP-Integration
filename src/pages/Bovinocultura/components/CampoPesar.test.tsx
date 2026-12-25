@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hojeBrasilia } from '../../../utils/date';
@@ -128,6 +128,36 @@ describe('Campo: pesar um animal por vez', () => {
     m.mudar.mockResolvedValue('saved');
     m.confirmar.mockResolvedValue(true);
     m.balanca = { status: 'DISCONNECTED', stableSeq: 0, stableWeight: null, currentWeight: null };
+  });
+
+  it('tela larga: a lista de quem falta dá lugar ao peso, e volta depois de salvar', async () => {
+    render(tela());
+    const lado = () => screen.findByRole('complementary', { name: 'Animais que faltam pesar' });
+    expect(within(await lado()).getByText('Por pesar: 3')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Brinco ou chip'), { target: { value: '20' } });
+    expect(within(await lado()).getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(within(await lado()).getByRole('button', { name: /205/ }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+    pesar('300');
+    expect(within(await lado()).getByText('Por pesar: 2')).toBeInTheDocument();
+    expect(within(await lado()).queryByRole('button', { name: /205/ })).toBeNull();
+  });
+
+  it('com um peso digitado, os já lançados não abrem: o toque sem querer perderia o peso', async () => {
+    render(tela());
+    await screen.findByText('0 de 3 pesados');
+    ler('101');
+    await screen.findByLabelText('Peso (kg)');
+    pesar('312');
+    await screen.findByText('1 de 3 pesados');
+    ler('102');
+    const corrigir = await screen.findByRole('button', { name: 'Corrigir' });
+    expect(corrigir).toBeEnabled();
+    fireEvent.change(await screen.findByLabelText('Peso (kg)'), { target: { value: '300' } });
+    expect(corrigir).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('Peso (kg)'));
+    expect(await screen.findByText(/Último lançado: brinco 102/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Corrigir' })).toHaveLength(2);
   });
 
   it('lê o brinco, mostra o ganho, grava e já espera o próximo', async () => {

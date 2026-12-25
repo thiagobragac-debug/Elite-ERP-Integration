@@ -14,9 +14,13 @@ import { useMetaDaRotaPublica } from './hooks/useMetaDaRotaPublica';
 
 // Contexts
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { TenantProvider, useTenantCore } from './contexts/TenantContext';
+import { TenantProvider, useTenantCore, useTenantFarm } from './contexts/TenantContext';
 import { usePermissions } from './hooks/usePermissions';
 import { ehPerfilDeCampo } from './utils/menuAcesso';
+import { destinoDoCampo } from './constants/tarefasDoCampo';
+import { useTarefasDoCampo } from './hooks/useTarefasDoCampo';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { APARELHO_DE_MAO, lerEntrada } from './lib/entradaDoAparelho';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { CepeaProvider } from './contexts/CepeaContext';
 import { OfflineJobsProvider } from './contexts/OfflineJobsContext';
@@ -116,6 +120,9 @@ function RootIndex() {
   const { isSuperAdmin, loading } = useSuperAdmin();
   const { loading: lendoConta } = useTenantCore();
   const { can } = usePermissions();
+  const { farms } = useTenantFarm();
+  const tarefas = useTarefasDoCampo();
+  const deMao = useMediaQuery(APARELHO_DE_MAO);
   const uid = user?.id;
   // lido uma vez ao entrar: depois de apagado, uma nova renderização não pode mandar para o painel
   const [destino] = React.useState(() => (uid ? lerDestino(uid) : null));
@@ -143,7 +150,12 @@ function RootIndex() {
   if (isSuperAdmin) {
     return <Navigate to="/select-role" replace />;
   }
-  return <Navigate to={ehPerfilDeCampo(can) ? '/rebanho/campo' : '/painel'} replace />;
+  // celular e tablet abrem no Campo para quem lança nele, até a pessoa pedir o sistema completo; o
+  // computador, só depois de "Usar só o Campo neste computador"
+  const entrada = lerEntrada() ?? (deMao ? 'campo' : 'completo');
+  const noAparelho = entrada === 'campo' && farms.length > 0 && tarefas.length > 0;
+  const inicio = ehPerfilDeCampo(can) || noAparelho ? destinoDoCampo(tarefas) : '/painel';
+  return <Navigate to={inicio} replace />;
 }
 
 // ── AppContent ────────────────────────────────────────────────────────────────

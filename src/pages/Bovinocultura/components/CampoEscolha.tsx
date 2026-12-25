@@ -70,89 +70,94 @@ export function CampoEscolha<A extends Animal>({
       .join(' · ');
 
   return (
-    <div className="campo-form">
-      <label>
-        {pergunta}
-        <input
-          className="tauze-input"
-          inputMode="search"
-          autoComplete="off"
-          placeholder="Digite o brinco ou leia o chip"
-          value={busca}
-          autoFocus
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              onLeitura();
-            }
-          }}
-          onChange={(e) => onBusca(e.target.value)}
-          aria-label="Brinco do animal"
-        />
-      </label>
-      {lotes.length > 0 && (
-        <select
-          className="tauze-input"
-          value={loteId}
-          onChange={(e) => onLote(e.target.value)}
-          aria-label="Filtrar por lote"
-        >
-          <option value="">Todos os lotes</option>
-          {lotes.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.nome}
-            </option>
-          ))}
-        </select>
-      )}
-      {varios && doLote.length > 0 && (
-        <button
-          type="button"
-          className="campo-link"
-          onClick={() => {
-            const ids = new Set(doLote.map((a) => a.id));
-            const outros = escolhidos.filter((a) => !ids.has(a.id));
-            onEscolhidos(faltaMarcar ? [...outros, ...doLote] : outros);
-          }}
-        >
-          {faltaMarcar ? 'Marcar' : 'Desmarcar'}{' '}
-          {doLote.length === 1 ? 'o animal deste lote' : `os ${doLote.length} deste lote`}
-        </button>
-      )}
-      {aviso && (
-        <p role="status" className="campo-aviso" data-atencao>
-          {aviso}
-        </p>
-      )}
-      {carregando && animais.length === 0 && <p className="campo-aviso">Carregando animais…</p>}
-      {!carregando && animais.length === 0 && !aviso && (
-        <p className="campo-aviso">Nenhum animal encontrado.</p>
-      )}
-      {animais.length > 0 && (
-        <ul className="campo-animais">
-          {animais.slice(0, MAX_NA_LISTA).map((a) => (
-            <li key={a.id}>
-              <button
-                type="button"
-                onClick={() => onEscolher(a)}
-                aria-pressed={varios ? marcados.has(a.id) : undefined}
-              >
-                {varios && (marcados.has(a.id) ? <CheckSquare size={22} /> : <Square size={22} />)}
-                Brinco {a.brinco ?? '—'}
-                <small>{detalhe(a)}</small>
-                {!varios && <ChevronRight size={18} aria-hidden="true" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {animais.length > MAX_NA_LISTA && (
-        <p className="campo-aviso">
-          Mostrando {MAX_NA_LISTA} de {animais.length.toLocaleString('pt-BR')}. Digite o brinco para
-          achar o seu.
-        </p>
-      )}
-      {children}
+    <div className="campo-form campo-painel" data-escolha>
+      <div className="campo-ficha">
+        <label>
+          {pergunta}
+          <input
+            className="tauze-input"
+            inputMode="search"
+            autoComplete="off"
+            placeholder="Digite o brinco ou leia o chip"
+            value={busca}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onLeitura();
+              }
+            }}
+            onChange={(e) => onBusca(e.target.value)}
+            aria-label="Brinco do animal"
+          />
+        </label>
+        {lotes.length > 0 && (
+          <select
+            className="tauze-input"
+            value={loteId}
+            onChange={(e) => onLote(e.target.value)}
+            aria-label="Filtrar por lote"
+          >
+            <option value="">Todos os lotes</option>
+            {lotes.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.nome}
+              </option>
+            ))}
+          </select>
+        )}
+        {varios && doLote.length > 0 && (
+          <button
+            type="button"
+            className="campo-link"
+            onClick={() => {
+              const ids = new Set(doLote.map((a) => a.id));
+              const outros = escolhidos.filter((a) => !ids.has(a.id));
+              onEscolhidos(faltaMarcar ? [...outros, ...doLote] : outros);
+            }}
+          >
+            {faltaMarcar ? 'Marcar' : 'Desmarcar'}{' '}
+            {doLote.length === 1 ? 'o animal deste lote' : `os ${doLote.length} deste lote`}
+          </button>
+        )}
+        {aviso && (
+          <p role="status" className="campo-aviso" data-atencao>
+            {aviso}
+          </p>
+        )}
+        {carregando && animais.length === 0 && <p className="campo-aviso">Carregando animais…</p>}
+        {!carregando && animais.length === 0 && !aviso && (
+          <p className="campo-aviso">Nenhum animal encontrado.</p>
+        )}
+      </div>
+      <div className="campo-lado">
+        {animais.length > 0 && (
+          <ul className="campo-animais">
+            {animais.slice(0, MAX_NA_LISTA).map((a) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => onEscolher(a)}
+                  aria-pressed={varios ? marcados.has(a.id) : undefined}
+                >
+                  {varios &&
+                    (marcados.has(a.id) ? <CheckSquare size={22} /> : <Square size={22} />)}
+                  <span className="campo-brinco">Brinco {a.brinco ?? '—'}</span>
+                  <small>{detalhe(a)}</small>
+                  {!varios && <ChevronRight size={18} aria-hidden="true" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {animais.length > MAX_NA_LISTA && (
+          <p className="campo-aviso">
+            Mostrando {MAX_NA_LISTA} de {animais.length.toLocaleString('pt-BR')}. Digite o brinco
+            para achar o seu.
+          </p>
+        )}
+        {children}
+      </div>
       {varios && (
         <PeDoCampo>
           <div className="campo-pe-escolha" role="status">

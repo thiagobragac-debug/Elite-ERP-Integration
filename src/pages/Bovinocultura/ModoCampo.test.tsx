@@ -63,11 +63,18 @@ vi.mock('../../contexts/OfflineJobsContext', () => ({
   useOfflineJobs: () => ({ jobs: fila.jobs, pendingCount: 0, rejectedCount: 0, syncing: false }),
 }));
 vi.mock('./components/CampoPesar', () => ({ CampoPesar: () => <div>pesar um a um</div> }));
-vi.mock('../../components/Forms/PastureRelocateForm', () => ({ PastureRelocateForm: () => null }));
+vi.mock('../../components/Campo/EsteAparelho', () => ({ EsteAparelho: () => null }));
 vi.mock('../../components/OfflineSync/SituacaoDoPreparo', () => ({
   SituacaoDoPreparo: () => null,
 }));
-vi.mock('./components/AnimalBaixaModal', () => ({ AnimalBaixaModal: () => null }));
+const envio = vi.hoisted(() => ({ feitos: [] as any[] }));
+vi.mock('../../lib/offlineJobHandlers', async (orig) => ({
+  ...(await orig<object>()),
+  enfileirarOuExecutar: async (kind: string, ctx: any) => {
+    envio.feitos.push({ kind, ...ctx });
+    return 'saved';
+  },
+}));
 
 const abrir = () =>
   render(
@@ -86,6 +93,7 @@ describe('Modo Campo', () => {
     fila.jobs = [];
     listas.dados = {};
     listas.buscas = [];
+    envio.feitos = [];
     aviso.erro.mockClear();
   });
 
@@ -180,7 +188,104 @@ describe('Modo Campo', () => {
     expect(await screen.findByText('Nenhum escolhido')).toBeInTheDocument();
   });
 
-  it('o início mostra as dez tarefas numa tela, agrupadas', () => {
+  it('"Morreu": toca no animal, toca na causa e registra', async () => {
+    await abrirTarefa('morreu');
+    fireEvent.click(screen.getByRole('button', { name: /Brinco 20/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Registrar morte' }));
+    expect(aviso.erro).toHaveBeenLastCalledWith('Escolha a causa.');
+    fireEvent.click(screen.getByRole('button', { name: 'Raio' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar morte' }));
+    await waitFor(() => expect(envio.feitos).toHaveLength(1));
+    expect(envio.feitos[0]).toMatchObject({
+      kind: 'baixar_animais',
+      payload: { animalIds: ['v1'], tipo: 'MORTE', causa: 'Raio', valor: null, pesoKg: null },
+    });
+    expect(envio.feitos[0].payload.chave).toBe(envio.feitos[0].chave);
+  });
+
+  describe('Mudar de pasto', () => {
+    const abrirPastos = async () => {
+      conta.tenant = 't1';
+      const animal = (id: string, lote_id: string, pasto_id: string) => ({
+        id,
+        brinco: id,
+        lote_id,
+        pasto_id,
+        peso_atual: 450,
+      });
+      listas.dados[CHAVES_CAMPO.animaisVivos('t1', 'f1')] = [
+        animal('a1', 'l1', 'p1'),
+        animal('a2', 'l1', 'p1'),
+        animal('a3', 'l2', 'p1'),
+        animal('a4', 'l3', 'p2'),
+      ];
+      listas.dados[CHAVES_CAMPO.lotes('t1', 'f1')] = [
+        { id: 'l1', nome: 'Matrizes', pasto_id: 'p1' },
+        { id: 'l2', nome: 'Bois', pasto_id: 'p9' },
+      ];
+      const hoje = new Date().toISOString().slice(0, 10);
+      listas.dados[CHAVES_CAMPO.pastos('t1', 'f1')] = [
+        { id: 'p1', nome: 'Brejo', fazenda_id: 'f1', status: 'grazing' },
+        { id: 'p2', nome: 'Sede', fazenda_id: 'f1', status: 'grazing', area: 2, capacidade_ua: 1 },
+        { id: 'p3', nome: 'Obra', fazenda_id: 'f1', status: 'em_reforma' },
+        { id: 'p4', nome: 'Adubado', fazenda_id: 'f1', data_ultima_fertilizacao: hoje },
+        { id: 'p5', nome: 'Longe', fazenda_id: 'f2', status: 'resting' },
+      ];
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={['/campo?tarefa=mover']}>
+            <ModoCampo />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /Brejo/ }));
+      await screen.findByText(/Para qual pasto vão/);
+    };
+
+    it('não oferece pasto em reforma, em carência nem de outra fazenda', async () => {
+      await abrirPastos();
+      expect(screen.getByRole('button', { name: /Obra/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Adubado.*carência/ })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: /Longe|Brejo/ })).toBeNull();
+      expect(screen.getByRole('button', { name: /Sede/ })).toBeEnabled();
+    });
+
+    it('o lote inteiro leva o pasto do lote junto; o pasto inteiro vai por animal', async () => {
+      await abrirPastos();
+      fireEvent.click(screen.getByRole('button', { name: /Sede/ }));
+      expect(await screen.findByText(/passar da capacidade/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText('Quem vai?'), { target: { value: 'l1' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Mudar 2 animais' }));
+      await waitFor(() => expect(envio.feitos).toHaveLength(1));
+      expect(envio.feitos[0]).toMatchObject({
+        kind: 'mover_pasto_lote',
+        payload: {
+          loteId: 'l1',
+          pastoDestino: 'p2',
+          motivo: 'Rotação de Pastejo',
+          origemDescanso: false,
+        },
+      });
+    });
+
+    it('todos os animais do pasto, de lotes diferentes', async () => {
+      await abrirPastos();
+      fireEvent.click(screen.getByRole('button', { name: /Sede/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Mudar 3 animais' }));
+      await waitFor(() => expect(envio.feitos).toHaveLength(1));
+      expect(envio.feitos[0]).toMatchObject({
+        kind: 'mover_pasto_animais',
+        payload: {
+          animalIds: ['a1', 'a2', 'a3'],
+          pastoOrigem: 'p1',
+          pastoDestino: 'p2',
+          origemDescanso: true,
+        },
+      });
+    });
+  });
+
+  it('o início mostra as dez tarefas numa tela', () => {
     conta.tenant = 't1';
     abrir();
     expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual([
@@ -194,11 +299,6 @@ describe('Modo Campo', () => {
       'Cocho',
       'Abastecer',
       'Uso e defeito',
-    ]);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
-      'No curral',
-      'No pasto',
-      'Trato e máquina',
     ]);
   });
 

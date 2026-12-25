@@ -147,6 +147,9 @@ O Campo (`/rebanho/campo` e `/frota/campo`) é usado em pé, com uma mão e às 
 
 - uma decisão por tela: a tarefa, os animais e depois o que fazer com eles;
 - `CabecalhoDaTarefa`: seta de voltar, nome da tarefa e aviso de sinal;
-- `PeDoCampo`: o botão principal, sempre no pé, acima do teclado; no celular ele ocupa o lugar da barra de baixo;
+- `PeDoCampo`: o botão principal, sempre no pé, acima do teclado; com o Campo em tela cheia ele ocupa o lugar da barra de baixo;
+- cada tarefa tem a sua tela: nenhuma abre o painel lateral (`SidePanel`) das telas de gestão, mas a gravação é a mesma função e a mesma fila;
+- celular, tablet e o computador marcado como "só o Campo" mostram o Campo em tela cheia (`useCampoNoAparelho`), sem menu e sem barra de cima;
+- em tela larga (900 px ou mais) a tarefa usa o painel de balança, escolhido em 25/12/2026 (`campo-painel`, até 1.280 px): `campo-ficha` à esquerda diz quem está sendo lançado, `campo-acao` à direita tem o que se preenche, com o botão embaixo; na escolha, a busca fica à esquerda e a lista (`campo-lado`) à direita; no celular, uma coluna e o botão fixo no pé;
 - campos com 50 px de altura ou mais e letra de 17 px;
 - nome, endereço e permissão de cada tarefa saem só de `src/constants/tarefasDoCampo.ts`.

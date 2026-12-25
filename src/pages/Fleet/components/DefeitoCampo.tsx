@@ -130,9 +130,9 @@ export const DefeitoCampo: React.FC<Props> = ({
           onChange={(e) => setLeitura(e.target.value)}
         />
       </label>
-      <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 16 }}>
-        <input type="checkbox" checked={parada} onChange={(e) => setParada(e.target.checked)} />
-        <span>A máquina está parada</span>
+      <label className="campo-marcar">
+        <input type="checkbox" checked={parada} onChange={(e) => setParada(e.target.checked)} />A
+        máquina está parada
       </label>
       <PeDoCampo>
         <button className="primary-btn" onClick={enviar} disabled={enviando}>

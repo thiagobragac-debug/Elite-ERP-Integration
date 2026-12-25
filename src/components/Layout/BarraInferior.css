@@ -1,77 +1,77 @@
+/* A barra só existe na tela no celular e no Campo em tela cheia: quem decide é o Layout. */
 .barra-inferior {
-  display: none;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 9980; /* abaixo da gaveta e dos painéis, que têm os próprios botões */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--bg-card));
 }
 
-@media (max-width: 767px) {
-  .barra-inferior {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 9980; /* abaixo da gaveta e dos painéis, que têm os próprios botões */
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    padding-bottom: env(safe-area-inset-bottom);
-    border-top: 1px solid hsl(var(--border));
-    background: hsl(var(--bg-card));
-  }
+/* "Sistema completo" cabe numa linha: cada botão com a largura do próprio nome */
+.barra-inferior[data-so-campo] {
+  grid-auto-columns: auto;
+}
 
-  .barra-inferior > * {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    min-width: 0;
-    min-height: 58px;
-    border: 0;
-    background: none;
-    color: hsl(var(--text-muted));
-    font: inherit;
-    font-size: 11px;
-    font-weight: 700;
-    text-decoration: none;
-    cursor: pointer;
-  }
+.barra-inferior > * {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 58px;
+  border: 0;
+  background: none;
+  color: hsl(var(--text-muted));
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
 
-  .barra-inferior > [aria-current='page'],
-  .barra-inferior > [aria-expanded='true'] {
-    color: hsl(var(--brand));
-  }
+.barra-inferior > [aria-current='page'],
+.barra-inferior > [aria-expanded='true'] {
+  color: hsl(var(--brand));
+}
 
-  .barra-inferior-conta {
-    position: absolute;
-    top: 5px;
-    left: calc(50% + 6px);
-    min-width: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background: #b45309;
-    color: #fff;
-    font-size: 11px;
-    line-height: 18px;
-    text-align: center;
-  }
+.barra-inferior-conta {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #b45309;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
 
-  .barra-inferior-conta[data-recusado] {
-    background: #b91c1c;
-  }
+.barra-inferior-conta[data-recusado] {
+  background: #b91c1c;
+}
 
-  /* o fim da página e os avisos não ficam atrás da barra */
-  .layout .page-container {
-    padding-bottom: calc(150px + env(safe-area-inset-bottom));
-  }
+/* o fim da página e os avisos não ficam atrás da barra */
+.com-barra .layout .page-container {
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+}
 
-  .pendencias-envio {
-    right: 12px;
-    bottom: calc(68px + env(safe-area-inset-bottom));
-  }
+.com-barra .pendencias-envio {
+  right: 12px;
+  bottom: calc(68px + env(safe-area-inset-bottom));
+}
 
-  .avisos-do-sistema {
-    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
-  }
+.com-barra .avisos-do-sistema {
+  bottom: calc(72px + env(safe-area-inset-bottom)) !important;
+}
 
-  .kiosk-mode .barra-inferior {
-    display: none;
-  }
+.kiosk-mode .barra-inferior {
+  display: none;
 }

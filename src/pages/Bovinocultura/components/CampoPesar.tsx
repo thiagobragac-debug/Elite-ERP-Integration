@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
 import { CabecalhoDaTarefa, PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -49,6 +50,8 @@ interface Lancado {
 
 const AJUSTES_VAZIOS: Ajustes = { data: '', tipo: 'ROTINA', emJejum: false, faixas: [] };
 const MAX_SUGESTOES = 6;
+const MAX_AO_LADO = 40;
+const MAX_LANCADOS = 4;
 const kg = (v: number) => `${quantia(v)} kg`;
 /** Peso da balança do jeito que o campo recebe, com uma casa. */
 const pesoDaBalanca = (v: number) => String(Math.round(v * 10) / 10);
@@ -436,8 +439,17 @@ export const CampoPesar: React.FC<Props> = ({
           .filter((l) => l.brinco.toLowerCase().includes(leitura.trim().toLowerCase()))
           .slice(0, MAX_SUGESTOES)
       : [];
-  const ultimo = lancados[0];
+  // tela larga: quem falta fica ao lado, e o que se digita filtra a lista
+  const procurado = atual ? '' : leitura.trim().toLowerCase();
+  const faltam = linhas.filter(
+    (l) =>
+      pesoNoDia(l) === null &&
+      l.animal_id !== atual?.animal_id &&
+      l.brinco.toLowerCase().includes(procurado)
+  );
   const valeConta = !!conta && parsePeso(peso) > 0;
+  const temGanho = valeConta && conta.lastWeight > 0 && !conta.isTimeTravelWarning;
+  const tom = temGanho && conta.evolucao < 0 ? 'atencao' : 'bom';
   const faixasAtivas = ajustes.faixas.filter(faixaValida).length;
   const resumoAjustes = [
     data === hoje ? 'Hoje' : dataBR(data),
@@ -453,7 +465,8 @@ export const CampoPesar: React.FC<Props> = ({
           : `${loteId ? `${nomeDoLote(loteId) ?? 'Lote'}, ` : ''}${pesados} de ${linhas.length} pesados`}
       </CabecalhoDaTarefa>
       <form
-        className="campo-form"
+        className="campo-form campo-painel"
+        data-escolha={!atual || undefined}
         onSubmit={(e) => {
           e.preventDefault();
           void (atual ? (pesando ? salvar() : proximo()) : procurar());
@@ -461,143 +474,211 @@ export const CampoPesar: React.FC<Props> = ({
       >
         {!atual && (
           <>
-            <label>
-              Lote
-              <select
-                className="tauze-input"
-                value={loteId}
-                onChange={(e) => setLoteId(e.target.value)}
-              >
-                <option value="">Todos os lotes</option>
-                {lotes.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Brinco ou chip
-              <input
-                ref={campoLeitura}
-                className="tauze-input"
-                inputMode="search"
-                autoComplete="off"
-                autoFocus
-                placeholder="Digite o brinco ou leia o chip"
-                value={leitura}
-                onChange={(e) => setLeitura(e.target.value)}
-              />
-            </label>
-            {aviso && (
-              <p role="status" className="campo-aviso" data-atencao>
-                {aviso}
-              </p>
-            )}
-            {sugestoes.length > 0 && (
-              <ul className="campo-animais">
-                {sugestoes.map((l) => (
-                  <li key={l.animal_id}>
-                    <button type="button" onClick={() => abrir(l)}>
-                      Brinco {l.brinco}
-                      <small>
-                        {pesoNoDia(l) !== null ? 'já pesado' : l.lastWeight > 0 && kg(l.lastWeight)}
-                      </small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <div className="campo-ficha">
+              <label>
+                Lote
+                <select
+                  className="tauze-input"
+                  value={loteId}
+                  onChange={(e) => setLoteId(e.target.value)}
+                >
+                  <option value="">Todos os lotes</option>
+                  {lotes.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Brinco ou chip
+                <input
+                  ref={campoLeitura}
+                  className="tauze-input"
+                  inputMode="search"
+                  autoComplete="off"
+                  autoFocus
+                  placeholder="Digite o brinco ou leia o chip"
+                  value={leitura}
+                  onChange={(e) => setLeitura(e.target.value)}
+                />
+              </label>
+              {aviso && (
+                <p role="status" className="campo-aviso" data-atencao>
+                  {aviso}
+                </p>
+              )}
+              {sugestoes.length > 0 && (
+                <ul className="campo-animais campo-sugestoes">
+                  {sugestoes.map((l) => (
+                    <li key={l.animal_id}>
+                      <button type="button" onClick={() => abrir(l)}>
+                        Brinco {l.brinco}
+                        <small>
+                          {pesoNoDia(l) !== null
+                            ? 'já pesado'
+                            : l.lastWeight > 0 && kg(l.lastWeight)}
+                        </small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {linhas.length > 0 && (
+              <aside className="campo-lado campo-so-largo" aria-label="Animais que faltam pesar">
+                <h2 className="campo-pergunta">
+                  {faltam.length === 0
+                    ? 'Nenhum animal por pesar aqui'
+                    : `Por pesar: ${faltam.length.toLocaleString('pt-BR')}`}
+                </h2>
+                <ul className="campo-animais">
+                  {faltam.slice(0, MAX_AO_LADO).map((l) => (
+                    <li key={l.animal_id}>
+                      <button type="button" onClick={() => abrir(l)}>
+                        {l.brinco}
+                        <small>{l.lastWeight > 0 ? kg(l.lastWeight) : 'primeira pesagem'}</small>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {faltam.length > MAX_AO_LADO && (
+                  <p className="campo-aviso">Digite o brinco para achar os outros.</p>
+                )}
+              </aside>
             )}
           </>
         )}
         {atual && (
           <>
-            <div className="campo-animal">
-              <div>
-                Brinco {atual.brinco}
-                <small>
-                  {[
-                    [atual.raca, atual.sexo === 'M' ? 'macho' : atual.sexo === 'F' ? 'fêmea' : '']
-                      .filter(Boolean)
-                      .join(', '),
-                    atual.lastWeight > 0
-                      ? `último ${kg(atual.lastWeight)}${atual.lastDate ? ` em ${dataBR(diaDe(atual.lastDate) as string)}` : ''}`
-                      : 'primeira pesagem',
-                    loteId && atual.lote_id !== loteId
-                      ? `é do lote ${nomeDoLote(atual.lote_id) ?? 'sem nome aqui'}`
-                      : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </div>
-              <button type="button" className="campo-link" onClick={proximo}>
-                Trocar
-              </button>
-            </div>
-            {pesando ? (
-              <>
-                <label>
-                  Peso (kg)
-                  <CampoNumero
-                    ref={campoPeso}
-                    casas={1}
-                    className="tauze-input campo-peso"
-                    value={peso}
-                    onChange={(e) => {
-                      setPeso(e.target.value);
-                      setOrigem('MANUAL');
-                    }}
-                  />
-                </label>
-                <p className="campo-ganho" role="status">
-                  {valeConta && conta.lastWeight > 0 && !conta.isTimeTravelWarning
-                    ? `${comSinal(conta.evolucao)} kg${conta.hasGmd ? `, ${decimal(conta.gmd, 2)} kg por dia` : ''}${conta.gmdAjustado ? ' (ajustado pelo jejum)' : ''}`
-                    : balanca.status === 'CONNECTED' && !valeConta
-                      ? balanca.currentWeight !== null
-                        ? `Balança: ${quantia(balanca.currentWeight, 1)} kg, esperando parar`
-                        : 'Balança ligada, esperando o peso'
-                      : ''}
-                </p>
-              </>
-            ) : (
-              <div className="campo-linha">
+            <div className="campo-ficha">
+              <div className="campo-animal">
                 <div>
-                  Já pesado em {dataBR(data)}: <strong>{kg(jaTem as number)}</strong>
+                  Brinco {atual.brinco}
+                  <small>
+                    {[
+                      [atual.raca, atual.sexo === 'M' ? 'macho' : atual.sexo === 'F' ? 'fêmea' : '']
+                        .filter(Boolean)
+                        .join(', '),
+                      loteId && atual.lote_id !== loteId
+                        ? `é do lote ${nomeDoLote(atual.lote_id) ?? 'sem nome aqui'}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    <span className="campo-so-celular">
+                      {atual.lastWeight > 0
+                        ? ` · último ${kg(atual.lastWeight)}${atual.lastDate ? ` em ${dataBR(diaDe(atual.lastDate) as string)}` : ''}`
+                        : ' · primeira pesagem'}
+                    </span>
+                  </small>
                 </div>
-                <button type="button" className="campo-link" onClick={() => abrir(atual, true)}>
-                  Corrigir
+                <button type="button" className="campo-link" onClick={proximo}>
+                  Trocar
                 </button>
               </div>
-            )}
+              <DadosDaFicha
+                dados={[
+                  {
+                    nome: 'Último peso',
+                    valor: atual.lastWeight > 0 ? kg(atual.lastWeight) : 'primeira pesagem',
+                  },
+                  !!atual.lastDate && {
+                    nome: 'Pesado em',
+                    valor: dataBR(diaDe(atual.lastDate) as string),
+                  },
+                  pesando &&
+                    atual.lastWeight > 0 && {
+                      nome: 'Ganho',
+                      valor: temGanho ? `${comSinal(conta.evolucao)} kg` : '—',
+                      tom: temGanho ? tom : undefined,
+                    },
+                  pesando &&
+                    atual.lastWeight > 0 && {
+                      nome: conta?.gmdAjustado ? 'Por dia, ajustado pelo jejum' : 'Por dia',
+                      valor: temGanho && conta.hasGmd ? `${decimal(conta.gmd, 2)} kg` : '—',
+                      tom: temGanho && conta.hasGmd ? tom : undefined,
+                    },
+                ]}
+              />
+            </div>
+            <div className="campo-acao" data-numero>
+              {pesando ? (
+                <>
+                  <label>
+                    Peso (kg)
+                    <CampoNumero
+                      ref={campoPeso}
+                      casas={1}
+                      className="tauze-input campo-peso"
+                      value={peso}
+                      onChange={(e) => {
+                        setPeso(e.target.value);
+                        setOrigem('MANUAL');
+                      }}
+                    />
+                  </label>
+                  <p className="campo-ganho" data-na-ficha={temGanho || undefined} role="status">
+                    {temGanho
+                      ? `${comSinal(conta.evolucao)} kg${conta.hasGmd ? `, ${decimal(conta.gmd, 2)} kg por dia` : ''}${conta.gmdAjustado ? ' (ajustado pelo jejum)' : ''}`
+                      : balanca.status === 'CONNECTED' && !valeConta
+                        ? balanca.currentWeight !== null
+                          ? `Balança: ${quantia(balanca.currentWeight, 1)} kg, esperando parar`
+                          : 'Balança ligada, esperando o peso'
+                        : ''}
+                  </p>
+                </>
+              ) : (
+                <div className="campo-linha">
+                  <div>
+                    Já pesado em {dataBR(data)}: <strong>{kg(jaTem as number)}</strong>
+                  </div>
+                  <button type="button" className="campo-link" onClick={() => abrir(atual, true)}>
+                    Corrigir
+                  </button>
+                </div>
+              )}
+            </div>
           </>
         )}
-        {ultimo && !corrigindo && (
-          <div className="campo-linha" role="status">
-            <div>
-              Último lançado: brinco {ultimo.linha.brinco}, <strong>{kg(ultimo.peso)}</strong>
-              <small>
-                {[ultimo.destino === 'queued' ? 'guardado no aparelho' : 'gravado', ultimo.lote]
-                  .filter(Boolean)
-                  .join(', ')}
-              </small>
-            </div>
-            {ultimo.data === data && ultimo.linha.animal_id !== atual?.animal_id && (
-              <button
-                type="button"
-                className="campo-link"
-                onClick={() => abrir(ultimo.linha, true)}
+        <div className="campo-rodape">
+          {!corrigindo &&
+            lancados.slice(0, MAX_LANCADOS).map((x, i) => (
+              // no celular só o último aparece; na tela larga, os anteriores vêm ao lado
+              <div
+                key={`${x.linha.animal_id}:${x.data}`}
+                className="campo-linha"
+                data-anterior={i > 0 || undefined}
+                role={i === 0 ? 'status' : undefined}
               >
-                Corrigir
-              </button>
-            )}
+                <div>
+                  {i === 0 ? 'Último lançado: brinco' : 'Brinco'} {x.linha.brinco},{' '}
+                  <strong>{kg(x.peso)}</strong>
+                  <small>
+                    {[x.destino === 'queued' ? 'guardado no aparelho' : 'gravado', x.lote]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </small>
+                </div>
+                {/* com um peso digitado, tocar aqui sem querer o perderia */}
+                {x.data === data && x.linha.animal_id !== atual?.animal_id && (
+                  <button
+                    type="button"
+                    className="campo-link"
+                    disabled={salvando || (pesando && peso !== '')}
+                    onClick={() => abrir(x.linha, true)}
+                  >
+                    Corrigir
+                  </button>
+                )}
+              </div>
+            ))}
+          <div className="campo-linha campo-ajustes">
+            <div>{resumoAjustes}</div>
+            <button type="button" className="campo-link" onClick={() => setAjustando(true)}>
+              Ajustes
+            </button>
           </div>
-        )}
-        <div className="campo-linha">
-          <div>{resumoAjustes}</div>
-          <button type="button" className="campo-link" onClick={() => setAjustando(true)}>
-            Ajustes
-          </button>
         </div>
         <PeDoCampo>
           <button type="submit" className="primary-btn" disabled={salvando || procurando}>

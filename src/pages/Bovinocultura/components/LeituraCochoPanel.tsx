@@ -32,6 +32,7 @@ interface LeituraCochoPanelProps {
 
 const kg = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
 const dataBR = (iso: string) => iso.split('-').reverse().join('/');
+const corrida: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: '16px' };
 const sinal = (v: number) => (v > 0 ? `+${v}` : `${v}`).replace('.', ',');
 
 const buscarCochoDia = async (
@@ -67,10 +68,14 @@ const LotesDoCocho: React.FC<{
       texto =
         'Os lotes deste dia não carregaram. Sem sinal, só abre o dia que já está guardado neste aparelho.';
     }
-    return <p className="campo-aviso">{texto}</p>;
+    return (
+      <div className="campo-lado">
+        <p className="campo-aviso">{texto}</p>
+      </div>
+    );
   }
   return (
-    <>
+    <div className="campo-lado">
       <p className="campo-aviso" role="status">
         {lidos} de {lotes.length} com nota. Toque no lote para dar a nota.
       </p>
@@ -99,7 +104,7 @@ const LotesDoCocho: React.FC<{
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 };
 
@@ -242,47 +247,53 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
     });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="tauze-controls-row">
-        <label className="barra-campo">
-          Dia
-          <DateInput
-            className="tauze-input"
-            value={data}
-            max={hoje}
-            onChange={(e) => e.target.value && setData(e.target.value)}
-            style={{ width: '160px' }}
-          />
-        </label>
-        {confinados.length > 0 && confinados.length < todos.length && (
-          <label className="barra-marcar">
-            <input
-              type="checkbox"
-              checked={soConfinados}
-              onChange={(e) => setSoConfinados(e.target.checked)}
+    <div
+      className={emCampo ? 'campo-corrida campo-painel' : undefined}
+      style={emCampo ? undefined : corrida}
+      data-escolha={emCampo || undefined}
+    >
+      {/* no Campo em tela larga: o dia e o filtro à esquerda, os lotes à direita */}
+      <div className={emCampo ? 'campo-ficha' : undefined} style={emCampo ? undefined : corrida}>
+        <div className="tauze-controls-row">
+          <label className="barra-campo">
+            Dia
+            <DateInput
+              className="tauze-input"
+              value={data}
+              max={hoje}
+              onChange={(e) => e.target.value && setData(e.target.value)}
+              style={{ width: '160px' }}
             />
-            Só lotes confinados
           </label>
+          {confinados.length > 0 && confinados.length < todos.length && (
+            <label className="barra-marcar">
+              <input
+                type="checkbox"
+                checked={soConfinados}
+                onChange={(e) => setSoConfinados(e.target.checked)}
+              />
+              Só lotes confinados
+            </label>
+          )}
+        </div>
+
+        {quadro?.doCache && (
+          <div
+            role="status"
+            style={{
+              padding: '10px 14px',
+              borderRadius: '10px',
+              border: '1px solid hsl(var(--border))',
+              background: 'hsl(var(--bg-card))',
+              fontSize: '13px',
+              color: 'hsl(var(--text-main))',
+            }}
+          >
+            Sem sinal: mostrando os dados de {fmtSalvoEm(quadro.doCache)}. A nota e a sobra que você
+            registrar ficam guardadas neste aparelho e sobem sozinhas quando o sinal voltar.
+          </div>
         )}
       </div>
-
-      {quadro?.doCache && (
-        <div
-          role="status"
-          style={{
-            padding: '10px 14px',
-            borderRadius: '10px',
-            border: '1px solid hsl(var(--border))',
-            background: 'hsl(var(--bg-card))',
-            fontSize: '13px',
-            color: 'hsl(var(--text-main))',
-          }}
-        >
-          Sem sinal: mostrando os dados de {fmtSalvoEm(quadro.doCache)}. A nota e a sobra que você
-          registrar ficam guardadas neste aparelho e sobem sozinhas quando o sinal voltar.
-        </div>
-      )}
-
       {emCampo ? (
         <LotesDoCocho
           lotes={lotes}

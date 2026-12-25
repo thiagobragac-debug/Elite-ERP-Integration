@@ -4,27 +4,44 @@
 
 O Campo é a parte do sistema feita para o celular, no curral e no pasto. Cada tela pede uma decisão por vez, o botão principal fica sempre no pé e tudo continua funcionando sem sinal. O que for lançado sem internet fica guardado no aparelho e sobe sozinho quando o sinal volta.
 
-No computador, **Campo** é uma linha do menu. No celular, é um botão da barra de baixo, ao lado de **Pendências** e **Menu** (quem também cuida do escritório vê ainda o **Início**). Os dois abrem a mesma tela, com todas as tarefas:
+No **celular** e no **tablet**, o sistema já abre no Campo para quem pode lançar nele. A tela fica só com os botões das tarefas, sem o menu e sem a barra de cima. No **computador**, o sistema abre como sempre, e **Campo** é uma linha do menu. Uma janela pequena no computador não muda isso: o que conta é a tela ser de toque.
 
-| Grupo           | Tarefa              | Endereço                              | Para que serve                               |
-| --------------- | ------------------- | ------------------------------------- | -------------------------------------------- |
-| No curral       | "Pesar"             | `/rebanho/campo?tarefa=pesar`         | Pesagem de um animal por vez                 |
-| No curral       | "Vacinar ou tratar" | `/rebanho/campo?tarefa=tratar`        | Vacina, vermífugo ou tratamento              |
-| No curral       | "Mudar de lote"     | `/rebanho/campo?tarefa=apartar`       | Troca de lote                                |
-| No pasto        | "Mudar de pasto"    | `/rebanho/campo?tarefa=mover`         | Troca de pasto                               |
-| No pasto        | "Nasceu"            | `/rebanho/campo?tarefa=nasceu`        | Parto e cadastro da cria                     |
-| No pasto        | "Morreu"            | `/rebanho/campo?tarefa=morreu`        | Morte e outras baixas                        |
-| Trato e máquina | "Trato"             | `/rebanho/nutricao?lancar=1&de=campo` | Abre a tela Nutrição já no lançamento        |
-| Trato e máquina | "Cocho"             | `/rebanho/campo?tarefa=cocho`         | Nota e sobra do cocho                        |
-| Trato e máquina | "Abastecer"         | `/frota/campo?tarefa=abastecer`       | Abastecimento (manual da Frota)              |
-| Trato e máquina | "Uso e defeito"     | `/frota/campo?tarefa=maquina`         | Uso da máquina, aviso de defeito e checklist |
+**Só o Campo no computador:** no pé do início do Campo, toque em **"Usar só o Campo neste computador"**. Serve para uma operação (um dia de pesagem) ou para um terminal fixo no curral, na balança ou na cantina. O computador passa a abrir no Campo, em tela cheia, até alguém tocar em "Sistema completo". Num terminal usado por várias pessoas:
+
+- entre com uma conta de perfil de campo (Capataz / Vaqueiro). "Sistema completo" continua na barra, e o que limita o acesso é o perfil, não o botão;
+- o nome de quem está lançando aparece no pé do início, com **"Trocar de pessoa"**, que sai da conta para a outra pessoa entrar.
+
+Com o Campo em tela cheia, a barra de baixo tem:
+
+- **"Campo"**: volta ao início, com todas as tarefas.
+- **"Pendências"**: o que ainda não subiu.
+- **"Tela clara"** ou **"Tela escura"**: a clara se lê melhor no sol.
+- **"Sistema completo"**: no celular e no tablet, abre o resto do sistema, com o menu. No computador, o menu volta e você continua no início do Campo. O aparelho lembra a escolha e passa a abrir assim. Para voltar a abrir no Campo, toque em "Campo" (no computador, em "Usar só o Campo neste computador").
+
+Quem tem mais de uma fazenda escolhe a fazenda no início do Campo, acima dos botões.
+
+No **tablet deitado** e no computador, as tarefas ficam à esquerda da que está aberta. Dá para trocar sem voltar ao início. Se houver algo preenchido e não registrado, o sistema pergunta antes de trocar. Girar o aparelho não apaga o que foi digitado. A tarefa ocupa a tela em duas metades: à esquerda, quem está sendo lançado e os números dele; à direita, o que se preenche e o botão. Na hora de escolher o animal, o lote ou o pasto, a lista fica à direita.
+
+Em "Pesar", a lista mostra os animais que ainda faltam: tocar em um deles já abre o peso. O peso aparece em letra grande, para ler de longe, com o último peso, o ganho e o ganho por dia ao lado. Embaixo ficam os últimos lançados, cada um com "Corrigir" (até quatro, conforme a largura da tela). Com um peso digitado e ainda não salvo, "Corrigir" espera, para um toque sem querer não apagar o peso.
+
+As tarefas:
+
+| Tarefa              | Endereço                        | Para que serve                               |
+| ------------------- | ------------------------------- | -------------------------------------------- |
+| "Pesar"             | `/rebanho/campo?tarefa=pesar`   | Pesagem de um animal por vez                 |
+| "Vacinar ou tratar" | `/rebanho/campo?tarefa=tratar`  | Vacina, vermífugo ou tratamento              |
+| "Mudar de lote"     | `/rebanho/campo?tarefa=apartar` | Troca de lote                                |
+| "Mudar de pasto"    | `/rebanho/campo?tarefa=mover`   | Troca de pasto                               |
+| "Nasceu"            | `/rebanho/campo?tarefa=nasceu`  | Parto e cadastro da cria                     |
+| "Morreu"            | `/rebanho/campo?tarefa=morreu`  | Morte                                        |
+| "Trato"             | `/rebanho/campo?tarefa=trato`   | Trato de um lote por vez                     |
+| "Cocho"             | `/rebanho/campo?tarefa=cocho`   | Nota e sobra do cocho                        |
+| "Abastecer"         | `/frota/campo?tarefa=abastecer` | Abastecimento (manual da Frota)              |
+| "Uso e defeito"     | `/frota/campo?tarefa=maquina`   | Uso da máquina, aviso de defeito e checklist |
 
 A tarefa tem o mesmo nome no menu, na busca e nesta tela.
 
-Duas tarefas de curral ficam fora do Campo, mas estão neste manual:
-
-- **Trato**: tela **Rebanho > Nutrição**.
-- **"Sessão de curral"**: botão na tela **Rebanho > Sanidade**.
+Uma tarefa de curral fica fora do Campo, mas está neste manual: **"Sessão de curral"**, botão na tela **Rebanho > Sanidade**.
 
 Quem tem acesso:
 
@@ -36,7 +53,7 @@ Quem tem acesso:
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no menu. Sem fazenda aberta, a tela mostra "Nenhuma fazenda aberta".
+1. **Fazenda** escolhida, no menu ou no início do Campo. Sem fazenda aberta, a tela mostra "Nenhuma fazenda aberta".
 2. **Animais** cadastrados, com brinco. Animal sem brinco, ou com brinco de um só caractere, não aparece na pesagem.
 3. **Lotes** e **pastos** cadastrados.
 4. **Produtos** com saldo em **depósito** da mesma fazenda, para vacina, remédio e ração.
@@ -211,18 +228,19 @@ Como corrigir: abra a ficha da matriz ou **Rebanho > Reprodução** e edite o pa
 
 ### Morreu
 
-Onde: **Campo > "Morreu"**. Escolha o animal e abre "Registrar baixa".
+Onde: **Campo > "Morreu"**.
 
-1. Tipo: "Morte", "Abate interno (consumo na fazenda)", "Roubo / extravio" ou "Doação".
-2. "Data da baixa".
-3. "Causa": obrigatória na morte.
-4. "Peso (kg)": obrigatório no abate interno.
-5. "Indenização (R$)" e "Nº do laudo / B.O.": quando houver seguro ou indenização a receber. O laudo é obrigatório se houver valor.
-6. Toque em "Confirmar baixa".
+1. Toque no animal.
+2. "Causa": toque em uma das nove. É obrigatória.
+3. "Dia": "Hoje", "Ontem" ou "Outra data".
+4. Se quiser, abra "Outros dados (opcional)": "Peso estimado (kg)", "Indenização (R$)", "Nº do laudo ou B.O." e "Observação". O laudo é obrigatório se houver indenização.
+5. Toque em "Registrar morte".
 
-O animal sai do rebanho, do lote e do pasto. O custo dele vira perda do lote na morte e no roubo.
+Roubo, abate interno e doação são registrados na tela **Rebanho > Animais**, em "Registrar baixa". Há um atalho no pé desta tela.
 
-O que recusa: data futura, data antes do nascimento ou do último registro do animal, e abate interno de animal em carência. O abate interno é feito um animal por vez.
+O animal sai do rebanho, do lote e do pasto. O custo dele vira perda do lote.
+
+O que recusa: data futura e data antes do nascimento ou do último registro do animal.
 
 Como desfazer: abra a ficha do animal e use "Desfazer baixa", com o motivo. O animal volta para o lote e o pasto de antes, se eles ainda aceitarem.
 
@@ -242,34 +260,41 @@ Como desfazer: na ficha do animal, "Estornar mov. de lote". O pasto não volta s
 
 ### Mudar de pasto
 
-Onde: **Campo > "Mudar de pasto"**. Abre o painel "Mudar de pasto".
+Onde: **Campo > "Mudar de pasto"**.
 
-1. "Pasto de Origem" e "Pasto de Destino".
-2. "Data do Remanejamento" e "Motivo do Remanejamento".
-3. Opcional: altura do capim na saída e na entrada, em centímetros.
-4. Marque os animais, ou "Marcar todos".
-5. Confira o medidor "Pressão de Pastejo Pós-Transferência".
-6. Toque em "Revisar (N)" e confirme. Se o botão estiver apagado, o que falta aparece escrito ao lado dele.
+1. "De qual pasto eles saem?": toque no pasto. Só aparecem os que têm animais, com o número de cabeças.
+2. "Para qual pasto vão?": toque no destino. Pasto em reforma ou em carência aparece apagado, com o motivo ao lado.
+3. "Quem vai?": já vem "Todos". Dá para escolher um lote ou "Escolher animais".
+4. "Motivo" e "Dia" já vêm preenchidos com "Rotação de Pastejo" e hoje. Mude se precisar.
+5. Se o pasto de origem for ficar vazio, "Deixar … em descanso" já vem marcado. Desmarque se não quiser.
+6. Opcional: "Altura do capim", na saída e na entrada, em centímetros.
+7. Toque em "Mudar N animais".
 
 Regras:
 
-- Pasto em reforma ou em carência de produto: recusa.
-- Pasto em descanso: pergunta antes. Se confirmar, ele passa a "Em Pastejo".
-- Pasto superlotado: só avisa.
-- Se a origem ficar vazia, o sistema oferece "Colocar em descanso".
-- Marcando o lote inteiro, com sinal, o pasto do lote também muda.
+- Pasto em descanso: a tela avisa. Ao receber os animais, ele passa a "Em Pastejo".
+- Acima da capacidade: a tela avisa quantas UA o pasto vai ter e quantas comporta. Não impede.
+- Indo o lote inteiro, e só ele, o pasto do cadastro do lote também muda.
+- Só aparecem pastos da mesma fazenda. De uma fazenda para outra, use a tela **Rebanho > Pastos**.
 
-**Sem sinal, com o lote inteiro:** os animais e o pasto do cadastro do lote mudam juntos quando o sinal volta. Sem sinal, a tela não avalia a lotação nem se o pasto de destino está em reforma.
+**Sem sinal:** a troca fica guardada e a lista já mostra os animais no pasto novo. Reforma, carência e lotação são conferidas pela última cópia guardada no aparelho.
 
 ### Trato
 
-Onde: **Campo > "Trato"**. Abre a planilha de trato da Nutrição. Ao lançar ou cancelar, você volta para o Campo.
+Onde: **Campo > "Trato"**.
 
-O lançamento completo, com fórmula e rateio, está no manual de Nutrição. No campo, o que muda é:
+1. "Qual lote?": toque no lote. Ao lado do nome aparece qual trato é o próximo e os quilos previstos.
+2. "Quilos no cocho": digite o que foi para o cocho, ou toque em "Usar o previsto".
+3. "Dieta": já vem a do lote, pelo plano do confinamento ou, sem plano, pelo último trato. Se trocar, a tela lembra qual é a de hoje.
+4. "Sai do depósito": o aparelho lembra o último usado.
+5. Se precisar, abra "Tratos no dia e observação".
+6. Toque em "Lançar trato". A tela volta para os lotes, para o próximo.
 
+O trato é sempre o de hoje, na hora em que a tela foi aberta. Para outro dia, vários lotes numa planilha, trato por animal ou insumos em depósitos diferentes, use **Rebanho > Nutrição**. A fórmula e o rateio do custo estão no manual de Nutrição.
+
+- Mais de 30% de diferença do previsto, ou matéria seca acima do que o animal come: a tela pede para conferir os quilos.
+- Falta de insumo no depósito: com sinal, a tela não deixa lançar e diz o que falta. Sem sinal, ela avisa pelo saldo guardado e deixa lançar. Se faltar mesmo quando o trato subir, ele aparece como recusado nas pendências.
 - Sem sinal, o trato fica guardado no aparelho e sobe depois. Não duplica, mesmo que seja enviado duas vezes.
-- Um trato fora do previsto normalmente pede confirmação. Sem sinal, o sistema aceita sozinho e grava o motivo "lançado sem sinal".
-- Se faltar estoque quando o trato subir, ele aparece como recusado nas pendências.
 
 ### Nota de cocho e sobra
 

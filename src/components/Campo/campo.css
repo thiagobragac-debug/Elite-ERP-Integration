@@ -16,71 +16,143 @@
   line-height: 1.2;
 }
 
-/* ── Início: tarefas agrupadas pelo lugar onde acontecem ── */
-.campo-grupo h2 {
-  margin: 0 0 6px;
-  color: hsl(var(--text-muted));
-  font-size: 13px;
-  font-weight: 600;
+/* ── Início: um botão grande por tarefa ── */
+.campo-inicio {
+  max-width: 900px;
 }
 
 .campo-tarefas {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  overflow: hidden;
+  /* duas colunas no celular; no tablet entram quantas couberem */
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, calc(50% - 5px)), 1fr));
+  gap: 10px;
   margin: 0;
   padding: 0;
-  border: 1px solid hsl(var(--border));
-  border-radius: 12px;
-  /* a linha entre as tarefas é o fundo aparecendo no vão */
-  background: hsl(var(--border));
   list-style: none;
-}
-
-.campo-tarefas > li {
-  grid-column: 1 / -1;
-  background: hsl(var(--bg-card));
-}
-
-.campo-tarefas > li[data-meia] {
-  grid-column: auto;
 }
 
 .campo-tarefas a,
 .campo-tarefas button {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 8px 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 96px;
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
   color: inherit;
+  font: inherit;
   font-size: 17px;
   font-weight: 600;
-  text-decoration: none;
-}
-
-.campo-tarefas > li[data-meia] a {
-  font-size: 16px;
-}
-
-.campo-tarefas button {
-  width: 100%;
-  border: 0;
-  background: none;
-  font-family: inherit;
+  line-height: 1.25;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .campo-tarefas button:active,
 .campo-tarefas a:active {
+  border-color: hsl(var(--brand));
   background: hsl(var(--brand) / 0.1);
 }
 
 .campo-tarefas svg {
   flex-shrink: 0;
   color: hsl(var(--brand));
+}
+
+@media (min-width: 768px) and (min-height: 600px) {
+  .campo-tarefas a,
+  .campo-tarefas button {
+    min-height: 124px;
+  }
+}
+
+/* ── Celular e tablet: o Campo ocupa o aparelho inteiro ── */
+.layout.so-campo .main-content {
+  width: 100%;
+  margin-left: 0;
+}
+
+.layout.so-campo .page-container {
+  padding-top: calc(16px + env(safe-area-inset-top));
+}
+
+/* tela larga: tarefas numa coluna fixa à esquerda, a que está aberta à direita */
+.campo-ao-lado {
+  position: fixed;
+  inset: 0 auto var(--campo-atalhos) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--campo-coluna);
+  padding: 16px 12px;
+  overflow-y: auto;
+  border-right: 1px solid hsl(var(--border));
+  background: hsl(var(--bg-card));
+}
+
+.campo-ao-lado a {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.campo-ao-lado svg {
+  flex-shrink: 0;
+  color: hsl(var(--brand));
+}
+
+.campo-ao-lado a:hover {
+  background: hsl(var(--brand) / 0.06);
+}
+
+.campo-ao-lado a:active,
+.campo-ao-lado a[aria-current] {
+  background: hsl(var(--brand) / 0.12);
+}
+
+.layout.com-tarefas-ao-lado {
+  --campo-coluna: 248px;
+  --campo-atalhos: 112px;
+}
+
+.layout.com-tarefas-ao-lado .main-content {
+  width: calc(100% - var(--campo-coluna));
+  margin-left: var(--campo-coluna);
+}
+
+.com-barra .layout.com-tarefas-ao-lado .page-container {
+  padding-bottom: 24px;
+}
+
+/* a barra de atalhos vira o pé da coluna, dois a dois, e não some com o botão da tarefa */
+.layout.com-tarefas-ao-lado .barra-inferior {
+  right: auto;
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: 1fr 1fr;
+  width: var(--campo-coluna);
+  height: var(--campo-atalhos);
+  padding: 0 12px;
+  border-right: 1px solid hsl(var(--border));
+}
+
+.layout.com-tarefas-ao-lado .barra-inferior > * {
+  min-height: 0;
 }
 
 /* ── Situação do aparelho: uma linha que abre os detalhes ── */
@@ -285,6 +357,7 @@
   text-overflow: ellipsis;
 }
 
+.campo-marcar,
 .campo-form label.campo-marcar {
   display: flex;
   align-items: center;
@@ -403,6 +476,59 @@ a.campo-link {
   font-size: 15px;
 }
 
+.campo-brinco {
+  white-space: nowrap;
+}
+
+.campo-animais svg {
+  flex-shrink: 0;
+}
+
+.campo-animais button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.campo-pergunta {
+  margin: 0;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.campo-resumo {
+  margin: 0;
+  font-size: 17px;
+}
+
+/* escolha de um toque */
+.campo-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.campo-opcoes button {
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--bg-card));
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.campo-opcoes button[aria-pressed='true'] {
+  border-color: hsl(var(--brand));
+  background: hsl(var(--brand));
+  color: #fff;
+}
+
 /* ── Pesar ── */
 .campo-animal {
   display: flex;
@@ -475,16 +601,424 @@ a.campo-link {
   grid-column: 1 / -1;
 }
 
-@media (max-width: 767px) {
-  .campo-com-pe .barra-inferior {
+/* com a barra de atalhos na tela (celular, ou Campo no tablet), o pé da tarefa ocupa o lugar dela */
+.campo-com-pe .barra-inferior {
+  display: none;
+}
+
+.com-barra .campo-pe {
+  position: fixed;
+  inset: auto 0 var(--campo-teclado, 0);
+  z-index: 9970; /* abaixo da gaveta e dos painéis */
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: hsl(var(--bg-card));
+}
+
+/* partes uma embaixo da outra */
+.campo-corrida {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── Painel da tarefa. No celular é uma coluna só, na ordem do código; em tela larga vira o painel de
+   balança: quem está sendo lançado à esquerda, o que se lança à direita, o que já foi embaixo ── */
+.campo-ficha,
+.campo-acao,
+.campo-lado,
+.campo-rodape {
+  display: contents;
+}
+
+.campo-so-largo,
+.campo-dados,
+.campo-linha[data-anterior] {
+  display: none;
+}
+
+.campo-quem {
+  margin: 0;
+  font-family: inherit;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: normal;
+}
+
+@media (min-width: 900px) {
+  .campo:not(.campo-inicio) {
+    gap: 20px;
+    max-width: 1280px;
+    padding: 20px 28px 14px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 16px;
+    background: hsl(var(--bg-card));
+  }
+
+  .campo-so-celular {
     display: none;
   }
 
-  .campo-pe {
-    position: fixed;
-    inset: auto 0 var(--campo-teclado, 0);
-    z-index: 9970; /* abaixo da gaveta e dos painéis */
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  .campo-form,
+  .campo-acao {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 18px 24px;
+  }
+
+  .campo-form > *,
+  .campo-acao > *,
+  .campo-form details[open] > summary {
+    grid-column: 1 / -1;
+  }
+
+  .campo-form > label:not(.campo-marcar),
+  .campo-acao > label:not(.campo-marcar) {
+    grid-column: auto;
+  }
+
+  .campo-form details[open] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 24px;
+  }
+
+  .campo-form details .campo-dois {
+    grid-column: 1 / -1;
+    gap: 24px;
+  }
+
+  /* campo sozinho usa a largura toda */
+  .campo-acao > label:only-child {
+    grid-column: 1 / -1;
+  }
+
+  /* menu das máquinas dentro do quadro */
+  .campo:not(.campo-inicio) .campo-tarefas {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    padding-bottom: 14px;
+  }
+
+  .campo-link {
+    min-height: 32px;
+  }
+
+  .campo-animais {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px;
+    border: 0;
+    background: none;
+  }
+
+  .campo-animais > li,
+  .campo-animais > li + li {
+    overflow: hidden;
+    border: 1px solid hsl(var(--border));
+    border-radius: 10px;
+    background: hsl(var(--bg-main));
+  }
+
+  .campo-animais button:only-child {
+    height: 100%;
+  }
+
+  .campo-animais small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .campo-animais button:enabled:hover,
+  .campo-opcoes button:not([aria-pressed='true']):hover {
+    background: hsl(var(--brand) / 0.08);
+  }
+
+  .campo-pe,
+  .com-barra .campo-pe {
+    position: sticky;
+    inset: auto auto var(--campo-teclado, 0);
+    z-index: 60;
+    padding: 14px 0;
+    border-top: 0;
     background: hsl(var(--bg-card));
+  }
+
+  .campo-pe > div {
+    max-width: none;
+    margin: 0;
+  }
+
+  .campo-pe .primary-btn {
+    flex: 0 1 360px;
+  }
+
+  /* o painel: duas metades, com a linha entre elas de cima a baixo */
+  .campo-painel {
+    --painel: clamp(380px, calc(100dvh - 270px), 760px);
+
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: 1fr auto auto;
+    gap: 0;
+    min-height: var(--painel);
+    margin-top: -4px;
+    border-top: 1px solid hsl(var(--border));
+  }
+
+  .so-campo .campo-painel {
+    --painel: clamp(380px, calc(100dvh - 140px), 760px);
+  }
+
+  /* Pesar tem a faixa dos últimos lançados embaixo: abrir um animal não muda a altura do quadro */
+  .campo-painel:has(> .campo-rodape) {
+    --rodape: 52px;
+  }
+
+  .campo-painel > .campo-ficha {
+    display: flex;
+    flex-direction: column;
+    grid-row: 1 / 3;
+    grid-column: 1;
+    gap: 16px;
+    padding: 20px 28px 20px 0;
+  }
+
+  .campo-painel > .campo-acao,
+  .campo-painel > .campo-lado,
+  .campo-painel > .campo-pe {
+    grid-column: 2;
+    align-self: stretch;
+    padding-left: 28px;
+    border-left: 1px solid hsl(var(--border));
+  }
+
+  .campo-painel > .campo-acao {
+    grid-row: 1;
+    align-content: start;
+    padding-top: 20px;
+  }
+
+  .campo-painel > .campo-pe {
+    grid-row: 2;
+  }
+
+  .campo-painel .campo-pe .primary-btn {
+    flex: 1;
+    min-height: 62px;
+    font-size: 19px;
+  }
+
+  /* escolher: a busca e o botão à esquerda, a lista inteira à direita */
+  .campo-painel[data-escolha] {
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .campo-painel[data-escolha] > .campo-ficha {
+    grid-row: 1;
+  }
+
+  .campo-painel[data-escolha] > .campo-pe {
+    grid-row: 2;
+    grid-column: 1;
+    align-self: start;
+    padding: 0 28px 20px 0;
+    border-left: 0;
+  }
+
+  .campo-painel[data-escolha] > .campo-pe > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .campo-painel[data-escolha] .campo-pe .primary-btn {
+    flex: none;
+  }
+
+  .campo-painel > .campo-lado {
+    display: flex;
+    flex-direction: column;
+    grid-row: 1 / 3;
+    gap: 12px;
+    /* a lista rola por dentro: a busca e o botão não saem da tela */
+    max-height: calc(var(--painel) - var(--rodape, 0px));
+    padding-top: 20px;
+    padding-bottom: 14px;
+    overflow-y: auto;
+  }
+
+  .campo-painel .campo-sugestoes {
+    display: none;
+  }
+
+  /* trato: a dieta e o depósito ficam embaixo da ficha, e os quilos à direita */
+  .campo-painel[data-com-mais] {
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .campo-painel[data-com-mais] > .campo-ficha {
+    grid-row: 1;
+    padding-bottom: 0;
+  }
+
+  .campo-painel[data-com-mais] > .campo-mais {
+    grid-row: 2 / 4;
+    padding-bottom: 20px;
+  }
+
+  .campo-painel[data-com-mais] > .campo-acao {
+    grid-row: 1 / 3;
+  }
+
+  .campo-painel[data-com-mais] > .campo-pe {
+    grid-row: 3;
+  }
+
+  /* quem é, em letra grande, e os números dele */
+  .campo-ficha > .campo-so-largo {
+    display: block;
+  }
+
+  .campo-ficha .campo-animal {
+    align-items: flex-start;
+  }
+
+  .campo-ficha .campo-animal > div {
+    font-size: 28px;
+    line-height: 1.2;
+  }
+
+  .campo-ficha .campo-animal small {
+    margin-top: 6px;
+    font-size: 15px;
+  }
+
+  .campo-ficha .campo-resumo {
+    font-size: 22px;
+    line-height: 1.35;
+  }
+
+  .campo-ficha .campo-pergunta {
+    font-size: 22px;
+    line-height: 1.3;
+  }
+
+  .campo-dados {
+    display: block;
+    margin: 0;
+    font-size: 16px;
+  }
+
+  .campo-dados > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+  }
+
+  .campo-dados > div + div {
+    border-top: 1px solid hsl(var(--border));
+  }
+
+  .campo-dados dt {
+    color: hsl(var(--text-muted));
+  }
+
+  .campo-dados dd {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: right;
+  }
+
+  .campo-dados dd[data-tom='bom'] {
+    color: hsl(var(--brand));
+  }
+
+  .campo-dados dd[data-tom='atencao'] {
+    color: #b45309;
+  }
+
+  [data-theme='dark'] .campo-dados dd[data-tom='atencao'] {
+    color: #fbbf24;
+  }
+
+  /* o número da vez, para ler de longe */
+  .campo-painel > .campo-acao[data-numero] {
+    align-content: center;
+    padding-bottom: 12px;
+  }
+
+  .campo-acao[data-numero] > * {
+    grid-column: 1 / -1;
+  }
+
+  .campo-acao[data-numero] > label {
+    grid-column: 1 / -1;
+    font-size: 16px;
+    text-align: center;
+  }
+
+  .campo-acao[data-numero] > .campo-link,
+  .campo-acao[data-numero] > .campo-ganho {
+    justify-self: center;
+  }
+
+  .campo-acao .tauze-input.campo-peso {
+    height: auto;
+    min-height: 0;
+    margin-top: 10px;
+    padding: 12px 16px;
+    font-size: clamp(72px, 9vw, 128px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  /* o ganho já está na ficha, ao lado */
+  .campo-ganho[data-na-ficha] {
+    display: none;
+  }
+
+  .campo-rodape {
+    display: flex;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 28px;
+    margin: 0 -28px -14px;
+    min-height: 66px;
+    padding: 8px 28px;
+    border-top: 1px solid hsl(var(--border));
+    border-radius: 0 0 15px 15px;
+    background: hsl(var(--bg-main));
+  }
+
+  .campo-rodape .campo-linha {
+    display: flex;
+    flex-shrink: 0;
+    gap: 14px;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .campo-rodape .campo-ajustes {
+    margin-left: auto;
+  }
+}
+
+/* sem largura para quatro, ficam só os mais recentes */
+@media (min-width: 900px) and (max-width: 1500px) {
+  .campo-rodape .campo-linha:nth-child(n + 3):not(.campo-ajustes) {
+    display: none;
+  }
+}
+@media (min-width: 900px) and (max-width: 1200px) {
+  .campo-rodape .campo-linha:nth-child(n + 2):not(.campo-ajustes) {
+    display: none;
   }
 }

@@ -72,7 +72,7 @@ describe('AvisoDeLeitura', () => {
 
   it('está na moldura do sistema: vale para todas as telas', () => {
     expect(readFileSync('src/components/Layout/Layout.tsx', 'utf8')).toMatch(
-      /<AvisoDeLeitura \/>[\s\S]{0,120}<Outlet \/>/
+      /<AvisoDeLeitura \/>[\s\S]{0,500}<Outlet \/>/
     );
   });
 });

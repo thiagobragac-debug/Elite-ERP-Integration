@@ -21,9 +21,6 @@ export interface TarefaDoCampo {
   permission: string;
   /** "Módulo:Tela" no plano contratado. */
   plano: string;
-  grupo: 'No curral' | 'No pasto' | 'Trato e máquina';
-  /** Nome curto: divide a linha com a tarefa vizinha. */
-  meia?: boolean;
 }
 
 export const INICIO_DO_CAMPO = '/rebanho/campo';
@@ -36,7 +33,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=pesar`,
     permission: 'bovinocultura_pesagem',
     plano: 'Bovinocultura:Pesagens & GMD',
-    grupo: 'No curral',
   },
   {
     id: 'tratar',
@@ -44,7 +40,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=tratar`,
     permission: 'bovinocultura_sanidade',
     plano: 'Bovinocultura:Sanidade',
-    grupo: 'No curral',
   },
   {
     id: 'apartar',
@@ -52,7 +47,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=apartar`,
     permission: 'bovinocultura_lotes',
     plano: 'Bovinocultura:Lotes',
-    grupo: 'No curral',
   },
   {
     id: 'mover',
@@ -60,7 +54,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=mover`,
     permission: 'bovinocultura_pastos',
     plano: 'Bovinocultura:Pastos',
-    grupo: 'No pasto',
   },
   {
     id: 'nasceu',
@@ -68,8 +61,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=nasceu`,
     permission: 'bovinocultura_animais',
     plano: 'Bovinocultura:Animais',
-    grupo: 'No pasto',
-    meia: true,
   },
   {
     id: 'morreu',
@@ -77,17 +68,13 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=morreu`,
     permission: 'bovinocultura_animais',
     plano: 'Bovinocultura:Animais',
-    grupo: 'No pasto',
-    meia: true,
   },
   {
     id: 'trato',
     title: 'Trato',
-    href: '/rebanho/nutricao?lancar=1&de=campo',
+    href: `${INICIO_DO_CAMPO}?tarefa=trato`,
     permission: 'bovinocultura_nutricao',
     plano: 'Bovinocultura:Nutrição',
-    grupo: 'Trato e máquina',
-    meia: true,
   },
   {
     id: 'cocho',
@@ -95,8 +82,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${INICIO_DO_CAMPO}?tarefa=cocho`,
     permission: 'bovinocultura_nutricao',
     plano: 'Bovinocultura:Nutrição',
-    grupo: 'Trato e máquina',
-    meia: true,
   },
   {
     id: 'abastecer',
@@ -104,8 +89,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${MAQUINAS_NO_CAMPO}?tarefa=abastecer`,
     permission: 'frota_abastecimento',
     plano: 'Máquina & Frota:Abastecimentos',
-    grupo: 'Trato e máquina',
-    meia: true,
   },
   {
     id: 'maquina',
@@ -113,8 +96,6 @@ export const TAREFAS_DO_CAMPO: TarefaDoCampo[] = [
     href: `${MAQUINAS_NO_CAMPO}?tarefa=maquina`,
     permission: 'frota_apontamentos',
     plano: 'Máquina & Frota:Máquinas no campo',
-    grupo: 'Trato e máquina',
-    meia: true,
   },
 ];
 

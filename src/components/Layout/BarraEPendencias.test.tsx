@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PendenciasDeEnvio, PendenciasDeEnvioProvider } from '../OfflineSync/PendenciasDeEnvio';
 import { BarraInferior } from './BarraInferior';
+import { lerEntrada } from '../../lib/entradaDoAparelho';
 
 const m = vi.hoisted(() => ({
   semSinal: false,
@@ -31,6 +32,9 @@ vi.mock('../../contexts/ConfirmContext', () => ({
 }));
 vi.mock('../../contexts/TenantContext', () => ({ useTenantCore: () => ({ tenant: null }) }));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: m.pode }) }));
+vi.mock('../../contexts/ThemeContext', () => ({
+  useTheme: () => ({ theme: 'dark', toggleTheme: vi.fn() }),
+}));
 
 const job = (p: object = {}) => ({
   id: 'j1',
@@ -51,12 +55,12 @@ const daFrota = (p: object = {}) => ({
   ...p,
 });
 
-const abrir = (rota = '/painel') =>
+const abrir = (rota = '/painel', soCampo = false) =>
   render(
     <MemoryRouter initialEntries={[rota]}>
       <PendenciasDeEnvioProvider>
         <PendenciasDeEnvio />
-        <BarraInferior onAbrirMenu={vi.fn()} menuAberto={false} />
+        <BarraInferior onAbrirMenu={vi.fn()} menuAberto={false} soCampo={soCampo} />
       </PendenciasDeEnvioProvider>
     </MemoryRouter>
   );
@@ -134,6 +138,39 @@ describe('barra inferior do celular (UX-04)', () => {
     abrir();
     expect(nomes()).toEqual(['Campo', 'Pendências', 'Menu']);
     expect(screen.getByRole('link', { name: 'Campo' })).toHaveAttribute('href', '/rebanho/campo');
+  });
+
+  it('com o Campo na tela inteira, "Sistema completo" é a saída e o aparelho lembra a escolha', () => {
+    localStorage.clear();
+    m.pode = () => true;
+    // computador: o menu volta, e a pessoa continua no Campo
+    const noComputador = abrir('/rebanho/campo', true);
+    expect(screen.getByRole('link', { name: 'Sistema completo' })).toHaveAttribute(
+      'href',
+      '/rebanho/campo'
+    );
+    noComputador.unmount();
+    const original = window.matchMedia;
+    window.matchMedia = () =>
+      ({
+        matches: true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList;
+    const { unmount } = abrir('/rebanho/campo', true);
+    expect(nomes()).toEqual(['Campo', 'Pendências', 'Tela clara', 'Sistema completo']);
+    const sair = screen.getByRole('link', { name: 'Sistema completo' });
+    expect(sair).toHaveAttribute('href', '/painel');
+    fireEvent.click(sair);
+    expect(lerEntrada()).toBe('completo');
+    unmount();
+    m.pode = capataz;
+    abrir('/rebanho/campo', true);
+    expect(screen.getByRole('link', { name: 'Sistema completo' })).toHaveAttribute(
+      'href',
+      '/rebanho/animal'
+    );
+    window.matchMedia = original;
   });
 
   it('dono da fazenda continua com o Início', () => {

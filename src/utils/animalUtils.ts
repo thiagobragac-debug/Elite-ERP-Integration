@@ -267,6 +267,18 @@ export const TIPOS_BAIXA = [
   { id: 'DOACAO', label: 'Doação', status: 'VENDIDO' },
 ] as const;
 
+export const CAUSAS_MORTE = [
+  'Doença / enfermidade',
+  'Acidente',
+  'Picada de cobra',
+  'Raio',
+  'Intoxicação',
+  'Problema no parto',
+  'Timpanismo',
+  'Predador',
+  'Causa desconhecida',
+];
+
 export type TipoBaixa = (typeof TIPOS_BAIXA)[number]['id'];
 
 /** Baixas manuais que `rpc_estornar_baixa` desfaz (venda e abate de romaneio se desfazem pelo romaneio). */

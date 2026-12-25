@@ -10,10 +10,12 @@ interface Props {
   animais: { id: string; lote_id?: string | null }[];
   lotes: { id: string; nome: string }[];
   onFeito: () => void;
+  /** Tela larga: quem foi escolhido, à esquerda. */
+  children?: React.ReactNode;
 }
 
 /** Mudar de lote: os animais escolhidos vão para outro lote (mesmas funções e fila das telas de lote). */
-export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeito }) => {
+export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeito, children }) => {
   const [destinoId, setDestinoId] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -51,27 +53,30 @@ export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeit
 
   return (
     <form
-      className="campo-form"
+      className="campo-form campo-painel"
       onSubmit={(e) => {
         e.preventDefault();
         void salvar();
       }}
     >
-      <label>
-        Para qual lote?
-        <select
-          className="tauze-input"
-          value={destinoId}
-          onChange={(e) => setDestinoId(e.target.value)}
-        >
-          <option value="">Escolha o lote</option>
-          {lotes.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.nome}
-            </option>
-          ))}
-        </select>
-      </label>
+      {children}
+      <div className="campo-acao">
+        <label>
+          Para qual lote?
+          <select
+            className="tauze-input"
+            value={destinoId}
+            onChange={(e) => setDestinoId(e.target.value)}
+          >
+            <option value="">Escolha o lote</option>
+            {lotes.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <PeDoCampo>
         <button type="submit" className="primary-btn" disabled={salvando}>
           {salvando ? 'Salvando…' : concordar(`Mudar ${animais.length} animal(is)`)}

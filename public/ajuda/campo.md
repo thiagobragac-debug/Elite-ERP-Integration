@@ -1,10 +1,12 @@
 # Campo
 
-Feito para o celular, no curral ou no pasto. Uma decisão por tela, com o botão principal sempre no pé.
+Feito para o curral e o pasto. Uma decisão por tela, com o botão principal sempre no pé.
+
+No celular e no tablet, o sistema já abre no Campo. Para o resto, toque em **Sistema completo**. No computador, use **Usar só o Campo neste computador**, no pé do início do Campo, para deixar um terminal no curral ou na balança.
 
 ## Antes de sair da sede
 
-1. Com internet, entre em **Campo** pela barra de baixo.
+1. Com internet, abra o **Campo**.
 2. Confira a linha abaixo do título: **Pronto sem sinal** quer dizer que os animais, lotes e pastos já estão no aparelho. Tocar nela mostra os detalhes e **Atualizar agora**.
 
 ## Fazer um lançamento
@@ -17,10 +19,21 @@ Feito para o celular, no curral ou no pasto. Uma decisão por tela, com o botão
 
 1. Leia o chip ou digite o brinco e toque em **Continuar**.
 2. Digite o peso e toque em **Salvar e próximo**.
-3. Errou? Toque em **Corrigir**, ao lado do último lançado.
+3. Errou? Toque em **Corrigir**, ao lado do último lançado. No computador e no tablet deitado, os lançados antes dele também aparecem embaixo.
 4. Data, jejum, apartação por peso e balança ficam em **Ajustes**.
 
 Para lançar muitos pesos de uma vez, use **Rebanho > Pesagens & GMD**.
+
+## Trato
+
+1. Toque no lote.
+2. Digite os quilos ou toque em **Usar o previsto**.
+3. Confira a dieta e o depósito e toque em **Lançar trato**.
+
+## Mudar de pasto
+
+1. Toque no pasto de onde saem e no pasto para onde vão.
+2. Confira quem vai e toque em **Mudar**.
 
 ## Se ficar sem sinal
 

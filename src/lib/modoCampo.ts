@@ -9,6 +9,7 @@ import { lerTudo, fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
 import { listasFrotaCampo } from './listasFrotaCampo';
+import { LISTAS_DO_TRATO } from './tratoCampo';
 import { chaveCochoDia } from './cochoOffline';
 import { hojeBrasilia } from '../utils/date';
 import {
@@ -240,6 +241,20 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       quantidade: 0,
       erro: String((e as Error)?.message ?? e),
     });
+  }
+
+  // 2d) Trato: dietas, a dieta de cada lote e o plano do confinamento
+  for (const [lista, l] of [
+    ['Dietas', LISTAS_DO_TRATO.dietas],
+    ['Dieta de cada lote', LISTAS_DO_TRATO.lotes],
+    ['Plano de dietas', LISTAS_DO_TRATO.planos],
+  ] as const) {
+    out.push(
+      // eslint-disable-next-line no-await-in-loop
+      await baixarLista('Trato (nutrição)', lista, l.chave(t, farmId), () =>
+        l.buscar(t, applyFarmFilter)
+      )
+    );
   }
 
   // 3) Abastecimento: mesmas listas e chaves do formulário (FuelForm)
