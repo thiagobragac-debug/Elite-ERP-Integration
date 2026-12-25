@@ -6,8 +6,8 @@
  * @ = 15 kg de carcaça. Rendimento de saída = parâmetro `rendimentoCarcaca` (padrão 52%); o de entrada é 4 p.p. menor.
  */
 
-const KG_POR_ARROBA_CARCACA = 15;
-const DIFERENCA_RENDIMENTO_ENTRADA_PP = 4;
+import { KG_POR_ARROBA } from '../constants/livestock';
+import { DIFERENCA_RENDIMENTO_ENTRADA_PP } from './zootecnia';
 
 /** Formato devolvido por `resultado_lote()` (campos monetários e de @ chegam como número ou texto numérico). */
 export interface ResultadoLote {
@@ -67,8 +67,7 @@ export function arrobasGanhas(
   }
   const rendEntrada = rendimentoSaidaPct - DIFERENCA_RENDIMENTO_ENTRADA_PP;
   return (
-    (pesoSaidaKg * (rendimentoSaidaPct / 100) - pesoEntradaKg * (rendEntrada / 100)) /
-    KG_POR_ARROBA_CARCACA
+    (pesoSaidaKg * (rendimentoSaidaPct / 100) - pesoEntradaKg * (rendEntrada / 100)) / KG_POR_ARROBA
   );
 }
 

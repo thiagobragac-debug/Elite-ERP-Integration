@@ -8,7 +8,7 @@ import { fetchAllRows } from '../../utils/supabasePaging';
 import { capacidadeEfetiva, pressaoDePastejo } from '../../utils/pastagem';
 import { analisarCiclo } from '../../utils/reproducao';
 import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
-import { diasGestacaoPorRaca } from '../../constants/especies';
+import { diasGestacaoPorRaca, filtroDeEspecie } from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { num } from './base';
 import { cartoesDoPainelRebanho } from './bovinocultura';
@@ -47,11 +47,16 @@ const MS_DIA = 86_400_000;
  * As funções buscar* lançam o erro (PNL-03): quem chama decide. O Painel mostra "não foi possível carregar"; o painel
  * da Bovinocultura usa `safe` e segue com o que houver. Devolver null no erro fazia a falha virar "sem dado".
  */
-export async function buscarResumo(tenantId: string, fazendaId?: string): Promise<Resumo | null> {
+export async function buscarResumo(
+  tenantId: string,
+  fazendaId?: string,
+  especieId?: string | null
+): Promise<Resumo | null> {
   const { data, error } = await withTimeout(
     supabase.rpc('get_dashboard_resumo', {
       p_tenant_id: tenantId,
       p_fazenda_id: fazendaId ?? null,
+      ...filtroDeEspecie(especieId),
     }) as unknown as Promise<any>
   );
   if (!error && data) {
@@ -63,13 +68,14 @@ export async function buscarResumo(tenantId: string, fazendaId?: string): Promis
       throw new Error(error.message);
     }
   }
+  const vivos = supabase
+    .from('animais')
+    .select('id', { count: 'exact', head: true })
+    .is('deleted_at', null)
+    .in('status', [...STATUS_REBANHO_VIVO]);
   const direta = await withTimeout(
     applyScope(
-      supabase
-        .from('animais')
-        .select('id', { count: 'exact', head: true })
-        .is('deleted_at', null)
-        .in('status', [...STATUS_REBANHO_VIVO]),
+      especieId ? vivos.eq('especie_id', especieId) : vivos,
       tenantId,
       fazendaId
     ) as unknown as Promise<any>
@@ -173,12 +179,17 @@ export async function buscarUltimaPesagem(
 }
 
 /** GMD do rebanho = ganho total ÷ dias-animal (RPC get_dashboard_gmd). */
-export async function buscarGmdCard(tenantId: string, fazendaId?: string) {
+export async function buscarGmdCard(
+  tenantId: string,
+  fazendaId?: string,
+  especieId?: string | null
+) {
   const { data, error } = await withTimeout(
     supabase.rpc('get_dashboard_gmd', {
       p_tenant_id: tenantId,
       p_fazenda_id: fazendaId ?? null,
       p_dias: 30,
+      ...filtroDeEspecie(especieId),
     }) as unknown as Promise<any>
   );
   if (error) {
@@ -187,7 +198,11 @@ export async function buscarGmdCard(tenantId: string, fazendaId?: string) {
   return data as { gmd: number | null; animais: number; intervalos: number } | null;
 }
 
-export async function calcularPrenhez(tenantId: string, fazendaId?: string) {
+export async function calcularPrenhez(
+  tenantId: string,
+  fazendaId?: string,
+  especieId?: string | null
+) {
   // PNL-05: a mesma conta da tela de Reprodução, feita no servidor; sem ela, lê o histórico e calcula aqui.
   const { data: painel, error: erroPainel } = await withTimeout(
     supabase.rpc('reproducao_painel', {
@@ -197,6 +212,7 @@ export async function calcularPrenhez(tenantId: string, fazendaId?: string) {
       p_limite: 0,
       p_offset: 0,
       p_event_ids: [],
+      ...filtroDeEspecie(especieId),
     }) as unknown as Promise<any>
   );
   if (!erroPainel && painel) {
@@ -230,10 +246,11 @@ export async function calcularPrenhez(tenantId: string, fazendaId?: string) {
         .range(a, b) as unknown as Promise<any>
     );
   });
-  const historico = bruto.map((e: any) => ({
+  const todos = bruto.map((e: any) => ({
     ...e,
     animais: Array.isArray(e.animais) ? e.animais[0] : e.animais,
   }));
+  const historico = especieId ? todos.filter((e) => e.animais?.especie_id === especieId) : todos;
   const analise = analisarCiclo(historico, gestacaoDias, getTodayStr());
   const prenhas = analise.ativas.length;
   const diagnosticadas = prenhas + analise.vazias;
@@ -269,11 +286,16 @@ async function buscarUltimoManejo(tenantId: string, fazendaId?: string): Promise
 }
 
 /** Ganho pela conta antiga: só serve de reserva quando a conta nova (get_dashboard_gmd) não respondeu. */
-async function buscarGmdAntigo(tenantId: string, fazendaId?: string): Promise<number> {
+async function buscarGmdAntigo(
+  tenantId: string,
+  fazendaId?: string,
+  especieId?: string | null
+): Promise<number> {
   const { data, error } = await withTimeout(
     supabase.rpc('calculate_herd_gmd', {
       p_tenant_id: tenantId,
       p_fazenda_id: fazendaId,
+      ...filtroDeEspecie(especieId),
     }) as unknown as Promise<any>
   );
   if (error) {
@@ -282,16 +304,23 @@ async function buscarGmdAntigo(tenantId: string, fazendaId?: string): Promise<nu
   return Number(data || 0);
 }
 
-export const livestockOverview: ReportHandler = async (tenantId, fazendaId) => {
+export const livestockOverview: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  _page,
+  _pageSize,
+  filters = {}
+) => {
+  const especieId = filters.especieId as string | null | undefined;
   const [parametros, resumo, fila, lotacao, ultimaPesagem, prenhez, gmdCard, ultimoManejo] =
     await Promise.all([
       fetchParametrosPecuaria(tenantId).catch(() => null),
-      safe(() => buscarResumo(tenantId, fazendaId), 'resumo'),
+      safe(() => buscarResumo(tenantId, fazendaId, especieId), 'resumo'),
       buscarFila(tenantId, fazendaId),
       safe(() => buscarLotacao(tenantId, fazendaId), 'lotação'),
       safe(() => buscarUltimaPesagem(tenantId, fazendaId), 'última pesagem'),
-      safe(() => calcularPrenhez(tenantId, fazendaId), 'prenhez'),
-      safe(() => buscarGmdCard(tenantId, fazendaId), 'gmd do card'),
+      safe(() => calcularPrenhez(tenantId, fazendaId, especieId), 'prenhez'),
+      safe(() => buscarGmdCard(tenantId, fazendaId, especieId), 'gmd do card'),
       safe(() => buscarUltimoManejo(tenantId, fazendaId), 'último manejo'),
     ]);
 
@@ -307,7 +336,7 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId) => {
       (gmdCard.gmd === null && !!ultimaPesagem));
   const gmdAntigo = contaNovaBasta
     ? null
-    : await safe(() => buscarGmdAntigo(tenantId, fazendaId), 'gmd antigo');
+    : await safe(() => buscarGmdAntigo(tenantId, fazendaId, especieId), 'gmd antigo');
   const pesouNosUltimos30 =
     !!ultimaPesagem && String(ultimaPesagem).slice(0, 10) >= hojeMaisDiasBrasilia(-30);
   const base = {

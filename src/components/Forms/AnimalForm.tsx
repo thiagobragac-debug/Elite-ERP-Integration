@@ -1,4 +1,4 @@
-import { ESPECIE_DO_CADASTRO, nomeDaCategoria } from '../../constants/especies';
+import { arrobasVivas, ESPECIE_DO_CADASTRO, nomeDaCategoria } from '../../constants/especies';
 import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useMemo, useCallback } from 'react';
@@ -810,16 +810,18 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     }
   };
 
-  // ── FIX #6: Cálculo correto — 1 arroba bovina = 15kg (peso vivo) ─────────
+  // R$/@ viva: 30 kg de peso vivo
   const custoArroba = useMemo(() => {
     const valor = parseFloat(formData.valor_compra);
     const peso = parseFloat(formData.peso_inicial);
     if (!isNaN(valor) && !isNaN(peso) && peso > 0) {
-      const arrobas = peso / 30; // R$/@ viva: 1 @ = 30 kg de peso vivo (carcaça seria 15 kg)
-      return (valor / arrobas).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      const arrobas = arrobasVivas(peso, initialData?.especie_id);
+      return arrobas === null
+        ? null
+        : (valor / arrobas).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     }
     return null;
-  }, [formData.valor_compra, formData.peso_inicial]);
+  }, [formData.valor_compra, formData.peso_inicial, initialData?.especie_id]);
 
   // ── FIX #14: Progresso das seções ────────────────────────────────────────
   // CORREÇÃO: s3 não pode usar `origem` como critério — ela sempre tem valor default.

@@ -1,3 +1,4 @@
+import { arrobasVivas } from '../../constants/especies';
 import { SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
@@ -39,11 +40,9 @@ import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { TIPOS_PESAGEM, gmdDoPar, textoGmdAjustado } from '../../utils/curral';
 import {
   FILTRO_ANIMAL_PESAVEL,
-  arrobasCarcaca,
   classifyVariation,
   computeGmd,
   daysBetween,
-  getCarcassYield,
   metaAbateKg,
   limitesDePesagem,
   gmdLevel,
@@ -640,19 +639,16 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const isTypoWarning = variationLevel === 'confirm';
   const isMildWarning = variationLevel === 'warn';
 
-  // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
+  // Meta e arrobas vêm do módulo zootécnico compartilhado
   const slaughterTarget = metaAbateKg(
     animalSelected?.raca,
     animalSelected?.sexo,
     pesoBoiGordo,
     animalSelected?.especie_id
   );
-  const carcassYield = getCarcassYield(animalSelected?.raca);
   const isSlaughterTargetReached = hasWeight && newWeightVal >= slaughterTarget;
-  // Arrobas de peso vivo (informativo): pesoVivo / 30
-  const arrobasVivo = hasWeight ? newWeightVal / 30 : 0;
-  // Arrobas de carcaça (base de negócio): pesoVivo × rendimento% / 15
-  const arrobasCarcacaVal = hasWeight ? arrobasCarcaca(newWeightVal, carcassYield) : 0;
+  // Arrobas de peso vivo (informativo)
+  const arrobasVivo = hasWeight ? arrobasVivas(newWeightVal, animalSelected?.especie_id) : null;
 
   const lastDateStr = lastWeighing?.data_pesagem;
   const currDateObj = parseLocalDate(formData.data_pesagem) ?? new Date();
@@ -1236,7 +1232,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     transition: 'border-color 0.2s, box-shadow 0.2s',
                   }}
                 />
-                {hasWeight && (
+                {arrobasVivo !== null && (
                   <div
                     className="animate-fade-in"
                     style={{

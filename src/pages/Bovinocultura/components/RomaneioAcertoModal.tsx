@@ -1,3 +1,5 @@
+import { vendePorArroba } from '../../../constants/especies';
+import { KG_VIVO_POR_ARROBA } from '../../../constants/livestock';
 import { lerTudo } from '../../../utils/supabasePaging';
 import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -13,6 +15,7 @@ import { useTenant } from '../../../contexts/TenantContext';
 import { TIPO_DESTINO_LABEL, formatarDataBR } from '../../../utils/romaneio';
 import {
   BASE_ACERTO_LABEL,
+  basesDoAcerto,
   BASE_FUNRURAL_LABEL,
   PRECO_ACERTO_LABEL,
   baseDoFunrural,
@@ -111,7 +114,6 @@ interface RomaneioAcertoModalProps {
 }
 
 const STATUS_FINAL: Record<string, string> = { ABATE: 'ABATIDO', VENDA: 'VENDIDO' };
-const BASES: BaseAcerto[] = ['CARCACA', 'CATEGORIA', 'ANIMAL', 'PESO_VIVO', 'CABECA', 'VALOR'];
 
 const hojeISO = () => {
   const d = new Date();
@@ -138,7 +140,9 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const jaAcertado = !!romaneio.acerto_data;
   const [base, setBase] = useState<BaseAcerto>(
     (romaneio.acerto_base as BaseAcerto) ||
-      (romaneio.tipo_destino === 'ABATE' ? 'CARCACA' : 'PESO_VIVO')
+      (romaneio.tipo_destino === 'ABATE' && vendePorArroba(romaneio.especie_id)
+        ? 'CARCACA'
+        : 'PESO_VIVO')
   );
   const [data, setData] = useState<string>(romaneio.acerto_data || hojeISO());
   const [vencimento, setVencimento] = useState<string>(romaneio.acerto_vencimento || '');
@@ -468,6 +472,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
 
   const entradaBase = {
     base,
+    especieId: romaneio.especie_id,
     animais,
     pesoEmbarqueKg,
     pesoCarcacaKg: carcacaNum,
@@ -804,7 +809,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
         <div style={campo}>
           <span style={rotulo}>Como o comprador pagou</span>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {BASES.map((b) => (
+            {basesDoAcerto(romaneio.especie_id).map((b) => (
               <button
                 key={b}
                 type="button"
@@ -1062,7 +1067,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               {resultado.arrobas !== null && (
                 <span style={ajuda}>
                   {num(resultado.arrobas, 2)} @ vivas (30 kg)
-                  {precoNum ? ` · ${brl(precoNum * 30)}/@ viva` : ''}
+                  {precoNum ? ` · ${brl(precoNum * KG_VIVO_POR_ARROBA)}/@ viva` : ''}
                 </span>
               )}
             </div>

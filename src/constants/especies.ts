@@ -1,6 +1,7 @@
 import {
   GESTACAO_DIAS_PADRAO,
   KG_POR_ARROBA,
+  KG_VIVO_POR_ARROBA,
   RACAS_GESTACAO,
   RENDIMENTO_CARCACA_PADRAO,
   semAcento,
@@ -101,6 +102,31 @@ export const regrasDaEspecie = (especieId?: string | null): RegrasDaEspecie | nu
  */
 export const regrasDoAnimal = (especieId?: string | null): RegrasDaEspecie | null =>
   regrasDaEspecie(especieId || ESPECIE_DO_CADASTRO.especie_id);
+
+/** false também para a espécie que esta versão não conhece: ela nunca entra em conta de arroba. */
+export const vendePorArroba = (especieId?: string | null): boolean =>
+  regrasDoAnimal(especieId)?.vendePorArroba ?? false;
+
+/** Arrobas de uma carcaça (kg), ou null quando a espécie não é vendida por arroba. */
+export const arrobasDeCarcaca = (carcacaKg: number, especieId?: string | null): number | null =>
+  vendePorArroba(especieId) ? carcacaKg / KG_POR_ARROBA : null;
+
+/** "@ viva" (30 kg de peso vivo), ou null quando a espécie não é vendida por arroba. */
+export const arrobasVivas = (pesoVivoKg: number, especieId?: string | null): number | null =>
+  vendePorArroba(especieId) ? pesoVivoKg / KG_VIVO_POR_ARROBA : null;
+
+/** Rendimento de carcaça (%): o configurado na fazenda é do gado; as outras espécies usam o da tabela. */
+export const rendimentoDaEspecie = (daFazendaPct: number, especieId?: string | null): number =>
+  usaMetasDoGado(especieId)
+    ? daFazendaPct
+    : (regrasDoAnimal(especieId)?.rendimentoPadraoPct ?? daFazendaPct);
+
+/**
+ * Filtro de espécie das médias da fazenda. Sem espécie escolhida o parâmetro nem é enviado: a função soma todas,
+ * e a tela funciona também no banco que ainda não o conhece.
+ */
+export const filtroDeEspecie = (especieId?: unknown): { p_especie?: string } =>
+  typeof especieId === 'string' && especieId ? { p_especie: especieId } : {};
 
 /** Gestação média por raça em cada espécie. */
 export const RACAS_POR_ESPECIE: Record<EspecieId, { raca: string; dias: number }[]> = {

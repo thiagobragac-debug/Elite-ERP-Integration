@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { avisosDoPasto, erroAreaUtil, errosDasMetas, gmdAltoDemais } from './limitesZootecnicos';
+import { REGRAS_POR_ESPECIE } from '../constants/especies';
+import {
+  avisosDoPasto,
+  erroAreaUtil,
+  errosDasMetas as errosDasMetasDaEspecie,
+  gmdAltoDemais,
+  type MetasDoLote,
+} from './limitesZootecnicos';
+
+const errosDasMetas = (m: MetasDoLote) => errosDasMetasDaEspecie(m, REGRAS_POR_ESPECIE.bovino);
 
 const bom = {
   peso_entrada: '300',

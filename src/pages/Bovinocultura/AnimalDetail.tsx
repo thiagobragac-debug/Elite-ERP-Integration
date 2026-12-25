@@ -1,3 +1,4 @@
+import { rendimentoDaEspecie, vendePorArroba } from '../../constants/especies';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
@@ -771,10 +772,12 @@ export const AnimalDetail: React.FC = () => {
     parametrosPecuaria.pesoBoiGordo,
     animal.especie_id
   );
-  const metaArrobas = arrobasCarcaca(
-    targetWeight,
-    parametrosPecuaria.rendimentoCarcacaPct || getCarcassYield(animal.raca)
+  const rendimentoCarcaca = rendimentoDaEspecie(
+    parametrosPecuaria.rendimentoCarcacaPct || getCarcassYield(animal.raca),
+    animal.especie_id
   );
+  const porArroba = vendePorArroba(animal.especie_id);
+  const metaArrobas = arrobasCarcaca(targetWeight, rendimentoCarcaca);
   const remainingWeight = Math.max(0, targetWeight - currentWeight);
   // Sem GMD positivo (menos de 2 pesagens ou perda de peso) não há projeção: antes o sentinela 999
   // virava "999 dias restantes" e uma data daqui a ~2,7 anos.
@@ -1070,7 +1073,7 @@ export const AnimalDetail: React.FC = () => {
                 : 'Requer 2+ pesagens com ganho de peso'
           }
           trend="neutral"
-          periodLabel={`Meta: ${formatNumber(targetWeight)}kg (${formatNumber(metaArrobas)}@ carcaça)`}
+          periodLabel={`Meta: ${formatNumber(targetWeight)}kg${porArroba ? ` (${formatNumber(metaArrobas)}@ carcaça)` : ''}`}
           sparkline={projectionSparkline}
           interpolate={false}
         />
@@ -1397,37 +1400,39 @@ export const AnimalDetail: React.FC = () => {
                   </span>
                 </div>
 
-                <div
-                  className="info-item"
-                  style={{
-                    background: 'rgba(245, 158, 11, 0.05)',
-                    padding: '12px',
-                    borderRadius: '12px',
-                    border: '1px solid rgba(245, 158, 11, 0.1)',
-                  }}
-                >
-                  <label
+                {porArroba && (
+                  <div
+                    className="info-item"
                     style={{
-                      color: '#fcd34d',
-                      fontWeight: 800,
-                      fontSize: '10px',
-                      display: 'block',
-                      marginBottom: '4px',
+                      background: 'rgba(245, 158, 11, 0.05)',
+                      padding: '12px',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(245, 158, 11, 0.1)',
                     }}
                   >
-                    Custo / @ Produzida
-                  </label>
-                  <span style={{ color: '#fbbf24', fontSize: '16px', fontWeight: 900 }}>
-                    <AnimatedNumber
-                      value={calculateCustoArrobaProduzida(
-                        custoDossie.total - custoDossie.aquisicao,
-                        (animal.peso_atual || 0) - (animal.peso_inicial || 0),
-                        parametrosPecuaria.rendimentoCarcacaPct
-                      )}
-                      isCurrency={true}
-                    />
-                  </span>
-                </div>
+                    <label
+                      style={{
+                        color: '#fcd34d',
+                        fontWeight: 800,
+                        fontSize: '10px',
+                        display: 'block',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      Custo / @ Produzida
+                    </label>
+                    <span style={{ color: '#fbbf24', fontSize: '16px', fontWeight: 900 }}>
+                      <AnimatedNumber
+                        value={calculateCustoArrobaProduzida(
+                          custoDossie.total - custoDossie.aquisicao,
+                          (animal.peso_atual || 0) - (animal.peso_inicial || 0),
+                          rendimentoCarcaca
+                        )}
+                        isCurrency={true}
+                      />
+                    </span>
+                  </div>
+                )}
 
                 <div
                   className="info-item"

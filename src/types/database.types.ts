@@ -10728,7 +10728,7 @@ export type Database = {
         Returns: Json;
       };
       calculate_herd_gmd: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: number;
       };
       calculate_lotes_gmd: {
@@ -11293,7 +11293,7 @@ export type Database = {
         }[];
       };
       get_animal_stats: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
       get_animal_timeline: {
@@ -11321,7 +11321,7 @@ export type Database = {
         }[];
       };
       get_dashboard_carencia_animais: {
-        Args: { p_fazenda_id?: string; p_limite?: number; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_limite?: number; p_tenant_id: string };
         Returns: Json;
       };
       get_dashboard_custeio: {
@@ -11335,11 +11335,11 @@ export type Database = {
         Returns: Json;
       };
       get_dashboard_gmd: {
-        Args: { p_dias?: number; p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_dias?: number; p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
       get_dashboard_resumo: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
       get_dashboard_silo: {
@@ -11378,11 +11378,11 @@ export type Database = {
         }[];
       };
       get_herd_total_weight: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: number;
       };
       get_herd_weekly_performance: {
-        Args: { p_days?: number; p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_days?: number; p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
       get_inventory_dashboard_stats: {
@@ -11419,7 +11419,7 @@ export type Database = {
       };
       get_my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string };
       get_nutricao_indicadores: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
       get_paddock_lotation_summary: {
@@ -11453,7 +11453,7 @@ export type Database = {
         Returns: Json;
       };
       get_sanitary_coverage: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Args: { p_especie?: string; p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
       get_stock_coverage: {

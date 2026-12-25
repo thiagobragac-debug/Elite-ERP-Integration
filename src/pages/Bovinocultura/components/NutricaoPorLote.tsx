@@ -1,6 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { filtroDeEspecie } from '../../../constants/especies';
 
 interface LinhaLote {
   lote_id: string;
@@ -15,19 +16,25 @@ interface LinhaLote {
 interface Props {
   tenantId: string | null;
   fazendaId: string | null;
+  especieId?: string | null;
 }
 
 const brl = (v: number | null | undefined) =>
   v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /** NUT-10: o que o dono olha na nutrição — quanto custa a diária por cabeça e a @ que está colocando, por lote. */
-export const NutricaoPorLote: React.FC<Props> = ({ tenantId, fazendaId }) => {
+export const NutricaoPorLote: React.FC<Props> = ({ tenantId, fazendaId, especieId }) => {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['nutricaoPorLote', tenantId, fazendaId],
+    queryKey: ['nutricaoPorLote', tenantId, fazendaId, ...(especieId ? [especieId] : [])],
     queryFn: async () => {
       const { data: res, error: err } = await (supabase as any).rpc(
         'get_nutricao_indicadores_lote',
-        { p_tenant_id: tenantId, p_fazenda_id: fazendaId, p_dias: 30 }
+        {
+          p_tenant_id: tenantId,
+          p_fazenda_id: fazendaId,
+          p_dias: 30,
+          ...filtroDeEspecie(especieId),
+        }
       );
       if (err) {
         throw err;

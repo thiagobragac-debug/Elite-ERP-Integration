@@ -1,4 +1,5 @@
-import { SEM_RACA } from '../../constants/livestock';
+import { vendePorArroba } from '../../constants/especies';
+import { KG_POR_ARROBA, SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
@@ -261,6 +262,8 @@ const LotPerformanceView: React.FC<{
 
   // @ de CARCAÇA = peso vivo × rendimento da raça ÷ 15 (o preço da @ de mercado é de carcaça)
   const avgArroba = arrobasCarcaca(avgWeight, carcassYield);
+  // quem não é vendido por arroba fica sem os cartões de @ e de valor
+  const porArroba = vendePorArroba(especieId);
   // Valor comercial: apenas se preço configurado
   const estimatedValuePerHead = arrobaPrice ? avgArroba * arrobaPrice : null;
   const totalLotValue = estimatedValuePerHead ? estimatedValuePerHead * count : null;
@@ -279,7 +282,13 @@ const LotPerformanceView: React.FC<{
       className="animate-scale-up"
     >
       {/* Dynamic Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${porArroba ? 4 : 2}, 1fr)`,
+          gap: '20px',
+        }}
+      >
         {/* Card 1: GMD Médio */}
         <div
           style={{
@@ -384,129 +393,152 @@ const LotPerformanceView: React.FC<{
           </div>
         </div>
 
-        {/* Card 2: Peso Estimado em @ */}
-        <div
-          style={{
-            background:
-              'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
-            border: '1.5px solid hsl(var(--border) / 0.5)',
-            borderRadius: '16px',
-            padding: '20px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            minHeight: '120px',
-          }}
-        >
-          <div>
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Arrobas de Carcaça por Cabeça (@)
-            </span>
+        {porArroba && (
+          <>
+            {/* Card 2: Peso Estimado em @ */}
             <div
               style={{
-                fontSize: '26px',
-                fontWeight: 900,
-                color: 'hsl(var(--brand))',
-                marginTop: '8px',
+                background:
+                  'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
+                border: '1.5px solid hsl(var(--border) / 0.5)',
+                borderRadius: '16px',
+                padding: '20px',
                 display: 'flex',
-                alignItems: 'baseline',
-                gap: '4px',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                minHeight: '120px',
               }}
             >
-              {decimal(avgArroba, 1)}
-              <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--brand))' }}>
-                @
-              </span>
-            </div>
-          </div>
-          <div style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
-            Peso médio {avgWeight.toFixed(0)} kg × rendimento {carcassYield}% ({breedLabel}) ÷ 15
-          </div>
-        </div>
-
-        {/* Card 3: Valor Comercial Estimado */}
-        <div
-          style={{
-            background:
-              'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
-            border: '1.5px solid hsl(var(--border) / 0.5)',
-            borderRadius: '16px',
-            padding: '20px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            minHeight: '120px',
-          }}
-        >
-          <div>
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Valor Comercial do Lote
-            </span>
-            <div
-              style={{
-                fontSize: totalLotValue ? '22px' : '15px',
-                fontWeight: 900,
-                color: totalLotValue ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
-                marginTop: '8px',
-              }}
-            >
-              {totalLotValue
-                ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                : 'Defina o preço da @ de carcaça'}
-            </div>
-          </div>
-          {/* Editor de preço da arroba */}
-          <div className="arroba-price-editor">
-            {editingPrice ? (
-              <>
-                <span>R$/@ =</span>
-                <CampoNumero
-                  className="arroba-price-input"
-                  value={priceInput}
-                  onChange={(e) => setPriceInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handlePriceConfirm();
-                    }
-                    if (e.key === 'Escape') {
-                      setEditingPrice(false);
-                    }
-                  }}
-                  autoFocus
-                  min={1}
-                  placeholder="ex: 290"
-                />
-                <button
-                  onClick={handlePriceConfirm}
+              <div>
+                <span
                   style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'hsl(142 71% 45%)',
+                    fontSize: '11px',
                     fontWeight: 800,
-                    fontSize: '12px',
+                    color: 'hsl(var(--text-muted))',
                   }}
                 >
-                  OK
-                </button>
-                {cepea?.valorNum ? (
+                  Arrobas de Carcaça por Cabeça (@)
+                </span>
+                <div
+                  style={{
+                    fontSize: '26px',
+                    fontWeight: 900,
+                    color: 'hsl(var(--brand))',
+                    marginTop: '8px',
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    gap: '4px',
+                  }}
+                >
+                  {decimal(avgArroba, 1)}
+                  <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--brand))' }}>
+                    @
+                  </span>
+                </div>
+              </div>
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
+                Peso médio {avgWeight.toFixed(0)} kg × rendimento {carcassYield}% ({breedLabel}) ÷{' '}
+                {KG_POR_ARROBA}
+              </div>
+            </div>
+
+            {/* Card 3: Valor Comercial Estimado */}
+            <div
+              style={{
+                background:
+                  'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
+                border: '1.5px solid hsl(var(--border) / 0.5)',
+                borderRadius: '16px',
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                minHeight: '120px',
+              }}
+            >
+              <div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 800,
+                    color: 'hsl(var(--text-muted))',
+                  }}
+                >
+                  Valor Comercial do Lote
+                </span>
+                <div
+                  style={{
+                    fontSize: totalLotValue ? '22px' : '15px',
+                    fontWeight: 900,
+                    color: totalLotValue ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
+                    marginTop: '8px',
+                  }}
+                >
+                  {totalLotValue
+                    ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : 'Defina o preço da @ de carcaça'}
+                </div>
+              </div>
+              {/* Editor de preço da arroba */}
+              <div className="arroba-price-editor">
+                {editingPrice ? (
+                  <>
+                    <span>R$/@ =</span>
+                    <CampoNumero
+                      className="arroba-price-input"
+                      value={priceInput}
+                      onChange={(e) => setPriceInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          handlePriceConfirm();
+                        }
+                        if (e.key === 'Escape') {
+                          setEditingPrice(false);
+                        }
+                      }}
+                      autoFocus
+                      min={1}
+                      placeholder="ex: 290"
+                    />
+                    <button
+                      onClick={handlePriceConfirm}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'hsl(142 71% 45%)',
+                        fontWeight: 800,
+                        fontSize: '12px',
+                      }}
+                    >
+                      OK
+                    </button>
+                    {cepea?.valorNum ? (
+                      <button
+                        type="button"
+                        title={`Usar a cotação (${fonteMercado.rotulo}) de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
+                        onClick={() => {
+                          setPriceInput(String(cepea.valorNum));
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          color: 'hsl(var(--brand))',
+                          fontWeight: 700,
+                          fontSize: '11px',
+                        }}
+                      >
+                        {fonteMercado.rotuloCurto} {cepea.valor}
+                        {sufixoCotacaoVelha(cepea.isoDate)}
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
                   <button
-                    type="button"
-                    title={`Usar a cotação (${fonteMercado.rotulo}) de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
                     onClick={() => {
-                      setPriceInput(String(cepea.valorNum));
+                      setEditingPrice(true);
+                      setPriceInput(String(arrobaPrice ?? ''));
                     }}
                     style={{
                       background: 'none',
@@ -515,39 +547,20 @@ const LotPerformanceView: React.FC<{
                       color: 'hsl(var(--brand))',
                       fontWeight: 700,
                       fontSize: '11px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
                     }}
                   >
-                    {fonteMercado.rotuloCurto} {cepea.valor}
-                    {sufixoCotacaoVelha(cepea.isoDate)}
+                    {arrobaPrice
+                      ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)`
+                      : 'Definir preço da @'}
                   </button>
-                ) : null}
-              </>
-            ) : (
-              <button
-                onClick={() => {
-                  setEditingPrice(true);
-                  setPriceInput(String(arrobaPrice ?? ''));
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'hsl(var(--brand))',
-                  fontWeight: 700,
-                  fontSize: '11px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                {arrobaPrice
-                  ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)`
-                  : 'Definir preço da @'}
-              </button>
-            )}
-          </div>
-        </div>
-
+                )}
+              </div>
+            </div>
+          </>
+        )}
         {/* Card 4: Projeção de Abate */}
         <div
           style={{

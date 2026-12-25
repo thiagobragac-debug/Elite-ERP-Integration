@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca, rendimentoDaEspecie } from '../constants/especies';
 import { metaAbateKg, projectDaysToTarget } from './zootecnia';
 import { getTodayStr } from './date';
 
@@ -80,7 +81,11 @@ export function preverRebanho(p: {
     for (const f of faixas) {
       if (dias <= f.dias) {
         f.cabecas += 1;
-        f.arrobas += (Math.max(peso, meta) * p.rendimentoPct) / 100 / 15;
+        f.arrobas +=
+          arrobasDeCarcaca(
+            (Math.max(peso, meta) * rendimentoDaEspecie(p.rendimentoPct, a.especie_id)) / 100,
+            a.especie_id
+          ) ?? 0;
       }
     }
   }

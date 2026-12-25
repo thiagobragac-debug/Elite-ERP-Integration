@@ -1,3 +1,4 @@
+import { vendePorArroba } from '../constants/especies';
 /**
  * Conta de uma pesagem (GMD, variação, arrobas, faixa e projeção de abate). A pesagem em massa e o Pesar
  * do Campo usam esta mesma função, para o mesmo peso nunca dar dois resultados.
@@ -94,7 +95,8 @@ export function calcularPesagem(row: WeightRow, c: CondicaoDaPesagem): WeightRow
     isTimeTravelWarning: isTimeTravel,
     dateError,
     outOfRange: w < limits.min || w > limits.max,
-    arrobas: arrobasCarcaca(w, getCarcassYield(row.raca)),
+    // 0 = não mostra: quem não é vendido por arroba fica só com o peso
+    arrobas: vendePorArroba(row.especie_id) ? arrobasCarcaca(w, getCarcassYield(row.raca)) : 0,
     diasParaAbate: days,
     isAbate: days === 0 && elegivelAbate(row),
   };

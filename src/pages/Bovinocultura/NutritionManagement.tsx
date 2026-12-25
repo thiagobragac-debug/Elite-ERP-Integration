@@ -1,3 +1,4 @@
+import { vendePorArroba } from '../../constants/especies';
 import { decimal, quantia } from '../../utils/format';
 import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
@@ -108,8 +109,15 @@ export const NutritionManagement: React.FC = () => {
   const { can } = usePermissions();
   // Lançar trato baixa estoque e Nova dieta grava formulação: exigem escrita (igual a Sanidade/Confinamento).
   const podeEscrever = can('bovinocultura_nutricao', 'write');
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
-    useFarmFilter();
+  const {
+    activeFarm,
+    activeFarmId,
+    activeTenantId,
+    especieId,
+    applyFarmFilter,
+    canCreate,
+    insertPayload,
+  } = useFarmFilter();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
@@ -121,15 +129,27 @@ export const NutritionManagement: React.FC = () => {
       return;
     }
     const fetchLotes = async () => {
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('vw_lotes_simulador')
-          .select('lote_id, nome, num_animais, peso_medio')
-          .eq('tenant_id', activeTenantId)
-      );
+      const [{ data, error }, especies] = await Promise.all([
+        applyFarmFilter(
+          supabase
+            .from('vw_lotes_simulador')
+            .select('lote_id, nome, num_animais, peso_medio')
+            .eq('tenant_id', activeTenantId)
+        ),
+        applyFarmFilter(
+          supabase.from('lotes').select('id, especie_id').eq('tenant_id', activeTenantId)
+        ),
+      ]);
       if (!error && data) {
+        // o simulador vende em arroba: lote de quem não é vendido assim não entra na lista
+        const semArroba = new Set(
+          (especies.data ?? [])
+            .filter((l: any) => !vendePorArroba(l.especie_id))
+            .map((l: any) => l.id)
+        );
+        const porArroba = data.filter((row: any) => !semArroba.has(row.lote_id));
         setLotesSimulador(
-          data.map((row: any) => ({
+          porArroba.map((row: any) => ({
             id: row.lote_id,
             nome: row.nome,
             num_animais: Number(row.num_animais),
@@ -1484,6 +1504,7 @@ export const NutritionManagement: React.FC = () => {
             <NutricaoPorLote
               tenantId={activeTenantId as string | null}
               fazendaId={(activeFarmId as string | null) ?? null}
+              especieId={especieId}
             />
             <div className="tauze-controls-row">
               <label className="barra-campo">

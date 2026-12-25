@@ -1,3 +1,4 @@
+import { KG_VIVO_POR_ARROBA } from '../../../../constants/livestock';
 /**
  * Regras de negócio puras da compra de animais (sem acesso a banco/React).
  * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
@@ -59,7 +60,7 @@ export const custoTotalAquisicao = (c: CustoInput): number => {
 };
 
 /** Arroba viva = 30 kg de peso vivo (convenção já adotada nesta tela). */
-export const KG_POR_ARROBA_VIVA = 30;
+export const KG_POR_ARROBA_VIVA = KG_VIVO_POR_ARROBA;
 
 export interface ParcelaCompra {
   descricao: string;

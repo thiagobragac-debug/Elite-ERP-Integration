@@ -1,5 +1,5 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { arrobasVivas, ESPECIE_DO_CADASTRO } from '../../constants/especies';
 import './AnimalManagement.css';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
@@ -807,7 +807,13 @@ export const AnimalManagement: React.FC = () => {
         const pesoAtual = Number(
           item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
         );
-        const arrobas = pesoAtual > 0 ? Number((pesoAtual / 30).toFixed(2)) : 'Sem pesagem';
+        const vivas = arrobasVivas(pesoAtual, item.especie_id);
+        const arrobas =
+          vivas === null
+            ? 'Não se aplica'
+            : pesoAtual > 0
+              ? Number(vivas.toFixed(2))
+              : 'Sem pesagem';
         const idadeMeses = Number(
           item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
         );

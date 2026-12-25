@@ -100,6 +100,7 @@ export const ReproductionManagement: React.FC = () => {
     activeTenantId,
     activeFarmId,
     isGlobalMode,
+    especieId,
     applyFarmFilter,
     canCreate,
     insertPayload,
@@ -1199,7 +1200,7 @@ export const ReproductionManagement: React.FC = () => {
 
       <CarenciaLeiteAviso tenantId={activeTenantId} />
 
-      <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
+      <ConcepcaoPorPainel fazendaId={activeFarmId || null} especieId={especieId} />
 
       {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
 

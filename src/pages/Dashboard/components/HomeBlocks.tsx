@@ -242,11 +242,11 @@ export const RebanhoPorCategoria: React.FC<{
             </thead>
             <tbody>
               {d.categorias.map((l) => (
-                <tr key={l.categoria}>
+                <tr key={`${l.especieId}|${l.categoria}`}>
                   <th scope="row">{l.categoria}</th>
                   <td>{fmtNum(l.cabecas)}</td>
                   <td>{l.pesoMedio === null ? 'sem peso' : `${fmtNum(l.pesoMedio)} kg`}</td>
-                  <td>{l.comPeso > 0 ? fmtNum(l.arrobas) : '---'}</td>
+                  <td>{l.arrobas > 0 ? fmtNum(l.arrobas) : '---'}</td>
                 </tr>
               ))}
             </tbody>

@@ -219,6 +219,7 @@ export const inventarioPorCategoria: ReportHandler = async (
                 }
               );
         return {
+          especie_id: a.especie_id,
           categoria: calculada && calculada !== 'N/I' ? calculada : a.categoria,
           finalidade: a.finalidade,
           peso_atual: peso,

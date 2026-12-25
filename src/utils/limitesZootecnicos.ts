@@ -18,6 +18,16 @@ const num = (v: unknown): number => {
 };
 const br = (n: number, casas = 1) => n.toLocaleString('pt-BR', { maximumFractionDigits: casas });
 
+/** Faixas da espécie do lote; os nomes são os de RegrasDaEspecie, para passar a regra direto. */
+interface FaixasDoLote {
+  vendePorArroba: boolean;
+  kgPorArroba: number;
+  rendimentoMinPct: number;
+  rendimentoMaxPct: number;
+  gmdMinKg: number;
+  gmdMaxKg: number;
+}
+
 export interface MetasDoLote {
   peso_entrada?: unknown;
   peso_alvo?: unknown;
@@ -27,7 +37,8 @@ export interface MetasDoLote {
 }
 
 /** Problemas que impedem salvar o lote. Zero ou vazio = não informado. */
-export function errosDasMetas(m: MetasDoLote): string[] {
+export function errosDasMetas(m: MetasDoLote, faixas: FaixasDoLote): string[] {
+  const { gmdMinKg, gmdMaxKg, rendimentoMinPct, rendimentoMaxPct } = faixas;
   const entrada = num(m.peso_entrada);
   const saida = num(m.peso_alvo);
   const gmd = num(m.gmd_alvo);
@@ -49,26 +60,26 @@ export function errosDasMetas(m: MetasDoLote): string[] {
       );
     }
   }
-  if (gmd > 0 && (gmd < GMD_MIN || gmd > GMD_MAX)) {
+  if (gmd > 0 && (gmd < gmdMinKg || gmd > gmdMaxKg)) {
     erros.push(
-      `GMD alvo de ${br(gmd, 3)} kg/dia fora do possível: use de ${br(GMD_MIN, 2)} a ${br(GMD_MAX)}.`
+      `GMD alvo de ${br(gmd, 3)} kg/dia fora do possível: use de ${br(gmdMinKg, 2)} a ${br(gmdMaxKg)}.`
     );
   }
-  const rendOk = rend >= RENDIMENTO_MIN && rend <= RENDIMENTO_MAX;
+  const rendOk = rend >= rendimentoMinPct && rend <= rendimentoMaxPct;
   if (rend > 0 && !rendOk) {
     erros.push(
-      `Rendimento de carcaça de ${br(rend)}% fora do possível: use de ${RENDIMENTO_MIN} a ${RENDIMENTO_MAX}%.`
+      `Rendimento de carcaça de ${br(rend)}% fora do possível: use de ${br(rendimentoMinPct)} a ${br(rendimentoMaxPct)}%.`
     );
   }
-  if (arrobas > 0 && saida > 0 && (rend === 0 || rendOk)) {
-    const arrobasCom = (pct: number) => (saida * pct) / 100 / 15;
-    const min = arrobasCom(rend || RENDIMENTO_MIN) * (1 - TOLERANCIA_CARCACA);
-    const max = arrobasCom(rend || RENDIMENTO_MAX) * (1 + TOLERANCIA_CARCACA);
+  if (faixas.vendePorArroba && arrobas > 0 && saida > 0 && (rend === 0 || rendOk)) {
+    const arrobasCom = (pct: number) => (saida * pct) / 100 / faixas.kgPorArroba;
+    const min = arrobasCom(rend || rendimentoMinPct) * (1 - TOLERANCIA_CARCACA);
+    const max = arrobasCom(rend || rendimentoMaxPct) * (1 + TOLERANCIA_CARCACA);
     if (arrobas < min || arrobas > max) {
       erros.push(
         rend > 0
           ? `Carcaça de ${br(arrobas)} @ não combina com ${br(saida)} kg a ${br(rend)}%: o esperado é perto de ${br(arrobasCom(rend))} @.`
-          : `Carcaça de ${br(arrobas)} @ não combina com ${br(saida)} kg: o esperado fica entre ${br(arrobasCom(RENDIMENTO_MIN))} e ${br(arrobasCom(RENDIMENTO_MAX))} @.`
+          : `Carcaça de ${br(arrobas)} @ não combina com ${br(saida)} kg: o esperado fica entre ${br(arrobasCom(rendimentoMinPct))} e ${br(arrobasCom(rendimentoMaxPct))} @.`
       );
     }
   }

@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca, rendimentoDaEspecie, vendePorArroba } from '../../../constants/especies';
 import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -480,13 +481,18 @@ export const FreightForm: React.FC<FormProps> = ({
   const origens = tipo === 'COMPRA' ? opcoes.compras : tipo === 'VENDA' ? opcoes.romaneios : [];
   const origemDoc = origens.find((o) => o.id === origemDocId) || null;
   const freteNaCompra = tipo === 'COMPRA' && !!origemDoc?.freteNaCompra;
+  const especieId =
+    origemDoc?.especie_id ?? opcoes.lotes.find((l: any) => l.id === loteId)?.especie_id;
   // prévia do total: o servidor refaz a conta (a arroba usa o rendimento de carcaça da fazenda)
   const qtdBase =
     base === 'KM'
       ? Number(km)
       : base === 'CABECA'
         ? Number(cabecas)
-        : (Number(peso) * (rendimentoCarcacaPct / 100)) / 15;
+        : (arrobasDeCarcaca(
+            Number(peso) * (rendimentoDaEspecie(rendimentoCarcacaPct, especieId) / 100),
+            especieId
+          ) ?? 0);
   const totalTerceiro =
     base === 'VIAGEM' ? Number(valorTerc) || 0 : Math.round(qtdBase * Number(unitario) * 100) / 100;
 
@@ -535,7 +541,9 @@ export const FreightForm: React.FC<FormProps> = ({
           ? 'Informe os km rodados.'
           : base === 'CABECA'
             ? 'Informe quantas cabeças foram transportadas.'
-            : 'Informe o peso da carga para calcular as arrobas.'
+            : vendePorArroba(especieId)
+              ? 'Informe o peso da carga para calcular as arrobas.'
+              : 'Estes animais não são vendidos por arroba. Cobre por viagem, km ou cabeça.'
       );
       return;
     }
@@ -843,7 +851,9 @@ export const FreightForm: React.FC<FormProps> = ({
               <SearchableSelect
                 value={base}
                 onChange={(v: any) => setBase(v)}
-                options={BASES_COBRANCA}
+                options={BASES_COBRANCA.filter(
+                  (b) => b.value !== 'ARROBA' || vendePorArroba(especieId)
+                )}
               />
             </div>
             {base === 'VIAGEM' ? (

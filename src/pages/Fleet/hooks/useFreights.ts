@@ -20,6 +20,7 @@ export const BASES_COBRANCA: { value: BaseCobranca; label: string }[] = [
 /** Compra ou embarque a que o frete pode ser ligado (PCT-16). */
 export interface OrigemFrete {
   id: string;
+  especie_id?: string | null;
   rotulo: string;
   cabecas: number | null;
   lote_id: string | null;
@@ -208,7 +209,7 @@ export const useFreights = () => {
       m = applyFarmFilter(m);
       let l = supabase
         .from('lotes')
-        .select('id, nome, status')
+        .select('id, nome, status, especie_id')
         .eq('tenant_id', activeTenantId)
         .order('nome');
       l = applyFarmFilter(l);
@@ -233,7 +234,7 @@ export const useFreights = () => {
       c = applyFarmFilter(c);
       let r = supabase
         .from('romaneios')
-        .select('id, codigo, data, destino, comprador, animais_qtd, gta_numero, status')
+        .select('id, codigo, data, destino, comprador, animais_qtd, gta_numero, status, especie_id')
         .eq('tenant_id', activeTenantId)
         .gte('data', corte)
         .order('data', { ascending: false })
@@ -272,6 +273,7 @@ export const useFreights = () => {
           .map(
             (x): OrigemFrete => ({
               id: x.id,
+              especie_id: x.especie_id,
               rotulo: `${x.codigo} · ${dataBR(x.data)} · ${x.comprador || x.destino || ''} · ${x.animais_qtd} cab.`,
               cabecas: x.animais_qtd,
               lote_id: null,

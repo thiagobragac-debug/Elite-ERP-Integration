@@ -12,7 +12,7 @@ import {
   PASTURE_STATUS_LABEL,
   capacidadeTotalUA,
 } from '../../constants/livestock';
-import { diasGestacaoPorRaca, uaFromPeso } from '../../constants/especies';
+import { diasGestacaoPorRaca, filtroDeEspecie, uaFromPeso } from '../../constants/especies';
 import {
   computeGmd,
   parseLocalDate,
@@ -160,6 +160,7 @@ export const sanidadeAnimal: ReportHandler = async (
           supabase.rpc('get_sanitary_coverage', {
             p_tenant_id: tenantId,
             p_fazenda_id: fazendaId,
+            ...filtroDeEspecie(filters.especieId),
           }) as unknown as Promise<any>
         ),
         withTimeout(
@@ -178,6 +179,7 @@ export const sanidadeAnimal: ReportHandler = async (
         Promise.resolve(
           (supabase as any).rpc('sanidade_cobertura_calendario', {
             p_fazenda_id: fazendaId || null,
+            ...filtroDeEspecie(filters.especieId),
           })
         )
           .then((r: any) => ({ dados: r?.data, falhou: !!r?.error }))
@@ -746,6 +748,7 @@ export const confinamento: ReportHandler = async (
         supabase.rpc('calculate_herd_gmd', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
+          ...filtroDeEspecie(filters.especieId),
         }) as unknown as Promise<any>
       ),
       // Todos os currais ATIVOS da unidade (sem paginação) para os KPIs: antes
@@ -1449,6 +1452,7 @@ export const dietas: ReportHandler = async (
         p_tenant_id: tenantId,
         p_fazenda_id: fazendaId ?? null,
         p_dias: 30,
+        ...filtroDeEspecie(filters?.especieId),
       }) as Promise<any>
     )
       .then((r: any) =>
@@ -1460,6 +1464,7 @@ export const dietas: ReportHandler = async (
         (supabase as any).rpc('get_nutricao_indicadores', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId ?? null,
+          ...filtroDeEspecie(filters?.especieId),
         }) as Promise<any>
       )
         .then((r: any) => {
@@ -1777,12 +1782,14 @@ export const animais: ReportHandler = async (
         supabase.rpc('get_animal_stats', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
+          ...filtroDeEspecie(filters.especieId),
         }) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('calculate_herd_gmd', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
+          ...filtroDeEspecie(filters.especieId),
         }) as unknown as Promise<any>
       ),
     ]);
@@ -2466,6 +2473,7 @@ async function reproducaoViaPainel(
   args: {
     tenantId: string;
     fazendaId?: string | null;
+    especieId?: string | null;
     visao: 'PARTOS' | 'ESTACAO';
     busca: string;
     nearParto: boolean;
@@ -2491,6 +2499,7 @@ async function reproducaoViaPainel(
         p_limite: pagina ? args.pageSize : 0,
         p_offset: pagina ? args.from : 0,
         p_event_ids: eventIds,
+        ...filtroDeEspecie(args.especieId),
       }) as unknown as Promise<any>
     );
     if (error || !data) {
@@ -2700,6 +2709,7 @@ export const reproducao: ReportHandler = async (
       {
         tenantId,
         fazendaId,
+        especieId: filters.especieId,
         visao,
         busca,
         nearParto,
@@ -2930,6 +2940,8 @@ export interface PesagensFilters {
   dateEnd?: string;
   /** Somente animais cuja ÚLTIMA pesagem foi há pelo menos N dias. */
   daysSinceLastWeighing?: number;
+  /** Só as médias do topo: a lista ganha o filtro com o seletor (etapa 3). */
+  especieId?: string | null;
 }
 
 export const pesagens: ReportHandler = async (
@@ -3025,12 +3037,14 @@ export const pesagens: ReportHandler = async (
         supabase.rpc('calculate_herd_gmd', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
+          ...filtroDeEspecie(filters.especieId),
         }) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('get_herd_total_weight', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
+          ...filtroDeEspecie(filters.especieId),
         }) as unknown as Promise<any>
       ),
     ]);

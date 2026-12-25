@@ -2,6 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { filtroDeEspecie } from '../../../constants/especies';
 
 interface PainelSanidade {
   atrasados?: number;
@@ -32,10 +33,18 @@ const moeda = (v: number | null | undefined) =>
  * SAN-16: planejado x realizado (atrasados, próximos 7 dias) e custo por cabeça no mês, direto do servidor
  * (função sanidade_painel). Some em silêncio se a função ainda não existir no banco.
  */
-export const SanidadePainelResumo: React.FC<{ fazendaId?: string | null }> = ({ fazendaId }) => {
+export const SanidadePainelResumo: React.FC<{
+  fazendaId?: string | null;
+  especieId?: string | null;
+}> = ({ fazendaId, especieId }) => {
   const { activeTenantId } = useTenantFarm();
   const { data } = useQuery({
-    queryKey: ['sanidade_painel', activeTenantId, fazendaId ?? null],
+    queryKey: [
+      'sanidade_painel',
+      activeTenantId,
+      fazendaId ?? null,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
@@ -44,12 +53,17 @@ export const SanidadePainelResumo: React.FC<{ fazendaId?: string | null }> = ({ 
           n: string,
           a: Record<string, unknown>
         ) => PromiseLike<{ data: unknown; error: unknown }>
-      )('sanidade_painel', { p_fazenda_id: fazendaId ?? null });
+      )('sanidade_painel', { p_fazenda_id: fazendaId ?? null, ...filtroDeEspecie(especieId) });
       return error ? null : ((res ?? null) as PainelSanidade | null);
     },
   });
   const { data: cobertura } = useQuery({
-    queryKey: ['sanidade_cobertura_item', activeTenantId, fazendaId ?? null],
+    queryKey: [
+      'sanidade_cobertura_item',
+      activeTenantId,
+      fazendaId ?? null,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
@@ -58,7 +72,10 @@ export const SanidadePainelResumo: React.FC<{ fazendaId?: string | null }> = ({ 
           n: string,
           a: Record<string, unknown>
         ) => PromiseLike<{ data: unknown; error: unknown }>
-      )('sanidade_cobertura_por_item', { p_fazenda_id: fazendaId ?? null });
+      )('sanidade_cobertura_por_item', {
+        p_fazenda_id: fazendaId ?? null,
+        ...filtroDeEspecie(especieId),
+      });
       return error ? null : ((res ?? null) as ItemCobertura[] | null);
     },
   });

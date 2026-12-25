@@ -1,3 +1,4 @@
+import { rendimentoDaEspecie, vendePorArroba } from '../../../constants/especies';
 import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -216,11 +217,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
 
     // Parâmetro configurável (antes lia activeFarm.rendimento_carcaca, campo
     // que nunca é preenchido, e caía sempre em 52).
-    const rendimentoCarcaca = rendimentoCarcacaPct;
+    const rendimentoCarcaca = rendimentoDaEspecie(rendimentoCarcacaPct, selectedPen.especie_id);
     // Arrobas Produzidas (ganho em @ de carcaça): carcaça de saída − carcaça de entrada, cada uma
     // com o seu rendimento. Antes: ganho de peso vivo × rendimento médio (subestimava ~25%).
     const arrobasProduzidas =
-      pesoSaida > 0 && !semPesoEntrada
+      pesoSaida > 0 && !semPesoEntrada && vendePorArroba(selectedPen.especie_id)
         ? arrobasProduzidasPorAnimal(pesoEntrada, pesoSaida, rendimentoCarcaca) * cabecas
         : 0;
 

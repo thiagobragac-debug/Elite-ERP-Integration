@@ -306,6 +306,9 @@ export const SEM_RACA = 'Sem raça';
 /** 1 arroba = 15 kg de CARCAÇA (unidade oficial do mercado de boi gordo). */
 export const KG_POR_ARROBA = 15;
 
+/** "@ viva" de mercado: 30 kg de peso vivo (metade vira carcaça). */
+export const KG_VIVO_POR_ARROBA = KG_POR_ARROBA * 2;
+
 /** Rendimento de carcaça padrão (%) p/ converter peso vivo em carcaça. Zebuíno terminado: 50–54%. */
 export const RENDIMENTO_CARCACA_PADRAO = 52;
 
@@ -527,7 +530,7 @@ export function pesoVivoParaArrobas(
     return 0;
   }
   if (base === 'viva') {
-    return pesoVivoKg / (KG_POR_ARROBA * 2);
+    return pesoVivoKg / KG_VIVO_POR_ARROBA;
   }
   const rend = rendimentoCarcacaPct > 0 ? rendimentoCarcacaPct : RENDIMENTO_CARCACA_PADRAO;
   return (pesoVivoKg * (rend / 100)) / KG_POR_ARROBA;

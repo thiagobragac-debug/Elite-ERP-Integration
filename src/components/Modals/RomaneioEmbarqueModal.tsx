@@ -37,7 +37,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ComparativoCepea } from '../Market/ComparativoCepea';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
-import { SEM_RACA, pesoVivoParaArrobas } from '../../constants/livestock';
+import { rendimentoDaEspecie, vendePorArroba } from '../../constants/especies';
+import { KG_VIVO_POR_ARROBA, SEM_RACA, pesoVivoParaArrobas } from '../../constants/livestock';
 import { DateInput } from '../../components/Form/DateInput';
 import {
   CAPACIDADE_VEICULO_PADRAO,
@@ -57,6 +58,7 @@ import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 
 interface Animal {
   id: string;
+  especie_id?: string | null;
   brinco: string;
   raca: string;
   peso_atual: number;
@@ -191,9 +193,10 @@ const AnimalCard: React.FC<{
   animal: Animal;
   onAdd: (animal: Animal) => void;
   bloqueiaCarencia: boolean;
-  arrobasDe: (kg: number) => number;
+  /** null = não é vendido por arroba */
+  arrobasDe: (a: { peso_atual: number; especie_id?: string | null }) => number | null;
 }> = ({ animal, onAdd, bloqueiaCarencia, arrobasDe }) => {
-  const arrobas = decimal(arrobasDe(animal.peso_atual), 1);
+  const arrobas = arrobasDe(animal);
   const bloqueado = !!animal.em_carencia && bloqueiaCarencia;
   return (
     <div
@@ -297,7 +300,11 @@ const AnimalCard: React.FC<{
           <div style={{ fontWeight: 900, fontSize: '13px', color: '#10b981' }}>
             {animal.peso_atual.toLocaleString('pt-BR')} kg
           </div>
-          <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>{arrobas} @</div>
+          {arrobas !== null && (
+            <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+              {decimal(arrobas, 1)} @
+            </div>
+          )}
         </div>
         {!bloqueado && (
           <div
@@ -457,6 +464,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
 
         return {
           id: a.id,
+          especie_id: a.especie_id,
           brinco: a.brinco,
           raca: a.raca || SEM_RACA,
           sexo: a.sexo,
@@ -530,8 +538,16 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   //  - VENDA/TRANSFERÊNCIA (animal vivo): "@ viva" (30 kg) sobre o peso da balança
   //    da fazenda, sem quebra nem rendimento.
   // Quebra e rendimento são configuráveis em Configurações > Rebanho.
-  const { rendimentoCarcacaPct, quebraEmbarquePct, vendaVivaCarenciaBloqueia } =
-    useParametrosPecuaria();
+  const {
+    rendimentoCarcacaPct: rendimentoDoGado,
+    quebraEmbarquePct,
+    vendaVivaCarenciaBloqueia,
+  } = useParametrosPecuaria();
+  // o romaneio leva uma espécie só (trava do banco)
+  const especieId = animaisSelecionados[0]?.especie_id;
+  const porArroba = vendePorArroba(especieId);
+  const rendimentoCarcacaPct = rendimentoDaEspecie(rendimentoDoGado, especieId);
+  const formaDaVenda: FormaNegociacao = !porArroba && formaPreco === 'ARROBA' ? 'KG' : formaPreco;
   const carga = useMemo(() => {
     const preco = parseFloat(formData.preco_por_arroba) || 0;
     const abate = formData.tipo_destino === 'ABATE';
@@ -561,7 +577,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     const categoriaIncompleta = usaCategoria && !porCategoria.completo;
     const precoEfetivo = usaCategoria ? (categoriaIncompleta ? 0 : porCategoria.precoMedio) : preco;
     // Venda sem preço por categoria: o valor sai da forma combinada; o R$/@ equivalente é o que o servidor grava.
-    const forma: FormaNegociacao = abate || transferencia || usaCategoria ? 'ARROBA' : formaPreco;
+    const forma: FormaNegociacao = abate || transferencia || usaCategoria ? 'ARROBA' : formaDaVenda;
     const valorPorForma =
       forma === 'TOTAL'
         ? preco
@@ -594,7 +610,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     animaisSelecionados,
     formData.preco_por_arroba,
     formData.tipo_destino,
-    formaPreco,
+    formaDaVenda,
     usarPrecoCategoria,
     precosCategoria,
     quebraEmbarquePct,
@@ -631,10 +647,16 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       ? formData.fazenda_destino_id || null
       : null;
   // @ por animal na MESMA base do total (carcaça no abate; viva nos demais).
-  const arrobasDe = (kg: number) =>
-    carga.abate
-      ? pesoVivoParaArrobas(kg * (1 - quebraEmbarquePct / 100), 'carcaca', rendimentoCarcacaPct)
-      : pesoVivoParaArrobas(kg, 'viva');
+  const arrobasDe = (a: { peso_atual: number; especie_id?: string | null }) =>
+    !vendePorArroba(a.especie_id)
+      ? null
+      : carga.abate
+        ? pesoVivoParaArrobas(
+            a.peso_atual * (1 - quebraEmbarquePct / 100),
+            'carcaca',
+            rendimentoDaEspecie(rendimentoDoGado, a.especie_id)
+          )
+        : pesoVivoParaArrobas(a.peso_atual, 'viva');
 
   const animaisDisponiveis = useMemo(() => {
     return realAnimais.filter((a) => {
@@ -1155,7 +1177,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               sexo: a.sexo,
               categoria: a.categoria,
               peso_kg: a.peso_atual,
-              arrobas: decimal(arrobasDe(a.peso_atual), 1),
+              arrobas: decimal(arrobasDe(a) ?? 0, 1),
               lote: a.lote_nome || null,
               em_carencia: a.em_carencia || false,
             })),
@@ -2217,7 +2239,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         ) : (
                           <>
                             {animaisSelecionados.map((animal, idx) => {
-                              const arrobas = decimal(arrobasDe(animal.peso_atual), 1);
+                              const arrobas = arrobasDe(animal);
                               return (
                                 <div
                                   key={animal.id}
@@ -2311,7 +2333,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                           color: 'hsl(var(--text-muted))',
                                         }}
                                       >
-                                        {arrobas} @{animal.peso_balanca ? ' · balança' : ''}
+                                        {[
+                                          arrobas === null ? '' : `${decimal(arrobas, 1)} @`,
+                                          animal.peso_balanca ? 'balança' : '',
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' · ')}
                                       </div>
                                     </div>
                                     <button
@@ -2395,7 +2422,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                       color: 'hsl(var(--brand))',
                                     }}
                                   >
-                                    {arrobasTotal} @
+                                    {porArroba ? `${arrobasTotal} @` : '---'}
                                   </div>
                                 </div>
                                 <div>
@@ -2431,7 +2458,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                   >
                                     {carga.transferencia
                                       ? 'Valor Est. (transferência)'
-                                      : `Valor Est. (R$ ${carga.preco.toLocaleString('pt-BR')}/@)`}
+                                      : porArroba
+                                        ? `Valor Est. (R$ ${carga.preco.toLocaleString('pt-BR')}/@)`
+                                        : 'Valor Est.'}
                                   </div>
                                   <div
                                     style={{
@@ -2570,7 +2599,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           }}
                         >
                           Arrobas:{' '}
-                          <strong style={{ color: 'hsl(var(--brand))' }}>{arrobasTotal} @</strong>
+                          <strong style={{ color: 'hsl(var(--brand))' }}>
+                            {porArroba ? `${arrobasTotal} @` : '---'}
+                          </strong>
                         </div>
                       </>
                     )}
@@ -3000,20 +3031,21 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         <label className="tauze-label">
                           <Scale size={13} />{' '}
                           {formData.tipo_destino === 'VENDA' && !carga.usaCategoria
-                            ? rotuloDoPreco(formaPreco)
+                            ? rotuloDoPreco(formaDaVenda)
                             : 'Preço por Arroba (R$/@)'}
                         </label>
                         {formData.tipo_destino === 'VENDA' && !isEdit && !carga.usaCategoria && (
                           <div
                             style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}
                           >
-                            {(['ARROBA', 'KG', 'CABECA', 'TOTAL'] as FormaNegociacao[]).map(
-                              (fp) => (
+                            {(['ARROBA', 'KG', 'CABECA', 'TOTAL'] as FormaNegociacao[])
+                              .filter((fp) => fp !== 'ARROBA' || porArroba)
+                              .map((fp) => (
                                 <button
                                   key={fp}
                                   type="button"
                                   className="glass-btn secondary"
-                                  aria-pressed={formaPreco === fp}
+                                  aria-pressed={formaDaVenda === fp}
                                   onClick={() => setFormaPreco(fp)}
                                   style={{
                                     padding: '4px 10px',
@@ -3021,21 +3053,22 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                     fontSize: 12,
                                     border: '1px solid var(--border-color, #334155)',
                                     background:
-                                      formaPreco === fp ? 'var(--primary, #16a34a)' : 'transparent',
-                                    color: formaPreco === fp ? '#fff' : 'inherit',
+                                      formaDaVenda === fp
+                                        ? 'var(--primary, #16a34a)'
+                                        : 'transparent',
+                                    color: formaDaVenda === fp ? '#fff' : 'inherit',
                                   }}
                                 >
                                   {FORMA_NEGOCIACAO_LABEL[fp]}
                                 </button>
-                              )
-                            )}
+                              ))}
                           </div>
                         )}
                         <CampoMoeda
                           className="tauze-input"
                           min="0"
                           placeholder={
-                            formData.tipo_destino === 'VENDA' && formaPreco !== 'ARROBA'
+                            formData.tipo_destino === 'VENDA' && formaDaVenda !== 'ARROBA'
                               ? 'Preço combinado'
                               : 'Preço combinado (R$/@)'
                           }
@@ -3137,8 +3170,10 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                 : carga.abate
                                   ? `@ de carcaça · rend. ${rendimentoCarcacaPct}% · quebra ${quebraEmbarquePct}% (≈ ${Math.round(carga.pesoEntrega).toLocaleString('pt-BR')} kg na entrega)`
                                   : carga.forma === 'ARROBA'
-                                    ? '@ viva (30 kg) sobre o peso da balança da fazenda'
-                                    : `equivale a R$ ${decimal(carga.preco, 2)}/@ viva (${arrobasTotal} @)`}
+                                    ? `@ viva (${KG_VIVO_POR_ARROBA} kg) sobre o peso da balança da fazenda`
+                                    : porArroba
+                                      ? `equivale a R$ ${decimal(carga.preco, 2)}/@ viva (${arrobasTotal} @)`
+                                      : 'Sobre o peso da balança da fazenda'}
                             </span>
                           </>
                         )}

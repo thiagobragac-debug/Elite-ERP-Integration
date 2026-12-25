@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca, rendimentoDaEspecie, vendePorArroba } from '../../constants/especies';
 import { decimal } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -209,7 +210,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const { data } = await applyFarmFilter(
       supabase
         .from('lotes')
-        .select('id, nome, fazenda_id, fazendas(nome), animais(count)')
+        .select('id, nome, especie_id, fazenda_id, fazendas(nome), animais(count)')
         .eq('tenant_id', activeTenantId)
         .eq('status', 'ATIVO')
         // Contagem só de animais vivos (sem vendidos/mortos/abatidos/excluídos).
@@ -315,10 +316,13 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const cotacaoArroba = cotacaoCepea ?? 250;
 
     const pesoFinal = pesoEntrada + gmd * dof;
-    // Rendimento configurável (Configurações > Rebanho); antes fixo em 52%.
-    const rendimentoCarcaca = rendimentoCarcacaPct / 100;
+    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
+    const especieId = loteSel?.especie_id ?? initialData?.especie_id;
+    // Rendimento configurável (Configurações > Rebanho) para o gado; outra espécie usa o dela.
+    const rendimentoCarcaca = rendimentoDaEspecie(rendimentoCarcacaPct, especieId) / 100;
 
-    const arrobas = (pesoFinal * rendimentoCarcaca) / 15;
+    // null = não é vendido por arroba: a previsão fica só no peso e na data
+    const arrobas = arrobasDeCarcaca(pesoFinal * rendimentoCarcaca, especieId);
     // Carcaça de saída − carcaça de entrada (rendimento de entrada menor): ver zootecnia.ts
     const ganhoArrobasPorAnimal = arrobasProduzidasPorAnimal(
       pesoEntrada,
@@ -326,7 +330,6 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       rendimentoCarcaca * 100
     );
     // Lote x capacidade: o lote é a fonte da verdade do número de animais.
-    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
     const noLote = Number(loteSel?.animais?.[0]?.count ?? 0);
     const arrobasGanhosLote = ganhoArrobasPorAnimal * (noLote || capacidade);
     const receitaBruta = arrobasGanhosLote * cotacaoArroba;
@@ -844,32 +847,35 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         <div>
                           Peso de Saída (Média):{' '}
                           <strong>
-                            {decimal(predicao.pesoFinal, 1)} kg ({decimal(predicao.arrobas, 1)} @)
+                            {decimal(predicao.pesoFinal, 1)} kg
+                            {predicao.arrobas !== null && ` (${decimal(predicao.arrobas, 1)} @)`}
                           </strong>
                           <br />
                           Previsão de Saída: <strong>{predicao.dataSaidaStr}</strong>
                         </div>
-                        <div>
-                          Total Ganho Lote:{' '}
-                          <strong>+{decimal(predicao.arrobasGanhosLote, 1)} @</strong>
-                          <br />
-                          Receita do ganho (R${' '}
-                          {predicao.cotacaoArroba.toLocaleString('pt-BR', {
-                            minimumFractionDigits: 2,
-                          })}
-                          /@
-                          {cotacaoCepea
-                            ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
-                            : ' fixa, sem cotação'}
-                          ):{' '}
-                          <strong style={{ color: '#10b981' }}>
-                            R${' '}
-                            {predicao.receitaBruta.toLocaleString('pt-BR', {
+                        {predicao.arrobas !== null && (
+                          <div>
+                            Total Ganho Lote:{' '}
+                            <strong>+{decimal(predicao.arrobasGanhosLote, 1)} @</strong>
+                            <br />
+                            Receita do ganho (R${' '}
+                            {predicao.cotacaoArroba.toLocaleString('pt-BR', {
                               minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
                             })}
-                          </strong>
-                        </div>
+                            /@
+                            {cotacaoCepea
+                              ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
+                              : ' fixa, sem cotação'}
+                            ):{' '}
+                            <strong style={{ color: '#10b981' }}>
+                              R${' '}
+                              {predicao.receitaBruta.toLocaleString('pt-BR', {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
+                            </strong>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

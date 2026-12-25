@@ -7,6 +7,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { filtroDeEspecie } from '../../constants/especies';
 import { getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
@@ -90,19 +91,27 @@ const dataBR = (iso: string) => iso.split('-').reverse().join('/');
  * arrobas produzidas por hectare e idade/peso de quem saiu por venda ou abate.
  */
 export const RebanhoIndicadores: React.FC = () => {
-  const { activeFarmId, activeTenantId } = useFarmFilter();
+  const { activeFarmId, activeTenantId, especieId } = useFarmFilter();
   const [ini, setIni] = useState(primeiroDiaDoAno());
   const [fim, setFim] = useState(getTodayStr());
 
   const periodoOk = !!ini && !!fim && ini <= fim;
   const { data, isLoading, error } = useQuery({
-    queryKey: ['rebanho_indicadores', activeTenantId, activeFarmId, ini, fim],
+    queryKey: [
+      'rebanho_indicadores',
+      activeTenantId,
+      activeFarmId,
+      ini,
+      fim,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId && periodoOk,
     queryFn: async () => {
       const { data: r, error: e } = await supabase.rpc('rebanho_indicadores', {
         p_fazenda_id: (activeFarmId || null) as any,
         p_ini: ini,
         p_fim: fim,
+        ...filtroDeEspecie(especieId),
       });
       if (e) {
         throw e;

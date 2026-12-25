@@ -38,6 +38,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
 import { PrevisaoRebanhoCards } from './components/PrevisaoRebanhoCards';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { filtroDeEspecie } from '../../constants/especies';
 
 // Último dia bloqueado = `liberacao` (inclusive); devolve dd/mm/aaaa do dia seguinte, o 1º dia livre.
 const primeiroDiaLivre = (iso: string): string => {
@@ -57,7 +58,7 @@ export const LivestockDashboard: React.FC = () => {
     | undefined;
   const atrasados = Number((meta as any)?.atrasados || 0);
 
-  const { activeFarmId, activeTenantId, isGlobalMode } = useFarmFilter();
+  const { activeFarmId, activeTenantId, isGlobalMode, especieId } = useFarmFilter();
   const { tenant } = useTenant();
   const queryClient = useQueryClient();
   const [chartPeriod, setChartPeriod] = useState<30 | 90>(30);
@@ -92,11 +93,18 @@ export const LivestockDashboard: React.FC = () => {
     isLoading: carenciaCarregando,
     isError: carenciaErro,
   } = useQuery({
-    queryKey: ['dashboard_carencia_animais', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: [
+      'dashboard_carencia_animais',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_carencia_animais', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -154,13 +162,21 @@ export const LivestockDashboard: React.FC = () => {
 
   // Query 3: Weekly GMD calculation (Now using Server-Side RPC)
   const { data: performanceData = [], isError: graficoErro } = useQuery({
-    queryKey: ['weekly_gmd_performance', activeFarmId, activeTenantId, isGlobalMode, chartPeriod],
+    queryKey: [
+      'weekly_gmd_performance',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      chartPeriod,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       const farmParam = isGlobalMode ? null : activeFarmId;
       const { data, error } = await supabase.rpc('get_herd_weekly_performance', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: farmParam,
         p_days: chartPeriod,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;

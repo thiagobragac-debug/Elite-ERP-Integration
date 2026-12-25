@@ -4,6 +4,7 @@
  * Espelha public.registrar_acerto_romaneio (migração 20261210140000): a tela usa estas contas só
  * para mostrar a prévia; quem grava e decide o valor é o servidor.
  */
+import { arrobasVivas, vendePorArroba } from '../constants/especies';
 import { ARROBA_CARCACA_KG } from './zootecnia';
 
 export type BaseAcerto = 'CARCACA' | 'PESO_VIVO' | 'CABECA' | 'VALOR' | 'CATEGORIA' | 'ANIMAL';
@@ -51,11 +52,15 @@ export const PRECO_ACERTO_LABEL: Record<BaseAcerto, string> = {
 /** Faixa de rendimento de carcaça aceita pelo servidor (%). Fora dela é erro de digitação. */
 const RENDIMENTO_PLAUSIVEL = { min: 35, max: 70 } as const;
 
-/** "@ viva" de mercado: 30 kg de peso vivo. */
-const ARROBA_VIVA_KG = ARROBA_CARCACA_KG * 2;
+/** Formas de acerto que o banco aceita: quem não é vendido por arroba fica sem as três de carcaça. */
+export const basesDoAcerto = (especieId?: string | null): BaseAcerto[] =>
+  vendePorArroba(especieId)
+    ? ['CARCACA', 'CATEGORIA', 'ANIMAL', 'PESO_VIVO', 'CABECA', 'VALOR']
+    : ['PESO_VIVO', 'CABECA', 'VALOR'];
 
 interface EntradaAcerto {
   base: BaseAcerto;
+  especieId?: string | null;
   /** Animais que chegaram vivos (vendidos/abatidos). */
   animais: number;
   /** Soma do peso de embarque dos animais vivos (kg). 0 quando o romaneio não tem peso por animal. */
@@ -180,7 +185,7 @@ export function calcularAcerto(e: EntradaAcerto): ResultadoAcerto {
       erro = 'Peso vivo incompatível com a quantidade de animais.';
     }
     if (vivo > 0) {
-      arrobas = vivo / ARROBA_VIVA_KG;
+      arrobas = arrobasVivas(vivo, e.especieId);
       bruto = centavos(vivo * preco);
     }
   } else if (e.base === 'CATEGORIA') {

@@ -18,11 +18,11 @@ import {
   usaMetasDoGado,
   type EspecieId,
 } from '../constants/especies';
-import { semAcento } from '../constants/livestock';
+import { KG_POR_ARROBA, semAcento } from '../constants/livestock';
 import { numeroBr } from './numeroDigitado';
 
 /** Peso (kg) de uma arroba de carcaça. */
-export const ARROBA_CARCACA_KG = 15;
+export const ARROBA_CARCACA_KG = KG_POR_ARROBA;
 
 // ── Raça / sexo ─────────────────────────────────────────────────────────────
 

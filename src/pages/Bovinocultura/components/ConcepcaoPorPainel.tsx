@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { avisoDoBrinco, buscarAnimalPorBrinco } from '../../../lib/animalPorBrinco';
+import { filtroDeEspecie } from '../../../constants/especies';
 
 type Dimensao = 'touro' | 'partida' | 'inseminador' | 'protocolo';
 const DIMENSOES: Array<{ id: Dimensao; rotulo: string }> = [
@@ -33,7 +34,10 @@ const rpc = (n: string, a: Record<string, unknown>) => (supabase.rpc as unknown 
  * REP-12: taxa de concepção por touro, partida de sêmen, inseminador ou protocolo (RPC reproducao_concepcao_por),
  * e o lançamento do exame andrológico do touro (RPC andrologico_registrar). Some se a função ainda não existir no banco.
  */
-export const ConcepcaoPorPainel: React.FC<{ fazendaId?: string | null }> = ({ fazendaId }) => {
+export const ConcepcaoPorPainel: React.FC<{
+  fazendaId?: string | null;
+  especieId?: string | null;
+}> = ({ fazendaId, especieId }) => {
   const { activeTenantId } = useTenantFarm();
   const queryClient = useQueryClient();
   const [aberto, setAberto] = useState(false);
@@ -42,13 +46,20 @@ export const ConcepcaoPorPainel: React.FC<{ fazendaId?: string | null }> = ({ fa
   const [salvando, setSalvando] = useState(false);
 
   const { data, error } = useQuery({
-    queryKey: ['reproducao_concepcao_por', activeTenantId, fazendaId ?? null, dim],
+    queryKey: [
+      'reproducao_concepcao_por',
+      activeTenantId,
+      fazendaId ?? null,
+      dim,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId && aberto,
     staleTime: 60_000,
     queryFn: async () => {
       const { data: res, error: e } = await rpc('reproducao_concepcao_por', {
         p_dimensao: dim,
         p_fazenda_id: fazendaId ?? null,
+        ...filtroDeEspecie(especieId),
       });
       if (e) {
         throw new Error(e.message);

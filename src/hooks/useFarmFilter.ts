@@ -14,6 +14,8 @@ interface FarmFilterReturn {
   activeFarmId: string | null;
   activeTenantId: string | null;
   activeFarm: Farm | null;
+  /** Espécie escolhida para as médias; null soma todas. O seletor chega na etapa 3 das criações. */
+  especieId: string | null;
   farms: Array<{ id: string }>;
   canCreate: boolean;
   insertPayload: {
@@ -133,6 +135,7 @@ export const useFarmFilter = (): FarmFilterReturn => {
     activeFarmId,
     activeTenantId,
     activeFarm,
+    especieId: null,
     farms,
     canCreate,
     insertPayload,

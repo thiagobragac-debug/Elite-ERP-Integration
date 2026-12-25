@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca } from '../../../constants/especies';
 import { decimal } from '../../../utils/format';
 import { quantos } from '../../../lib/concordar';
 import React from 'react';
@@ -72,6 +73,10 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
   romaneio,
   onDownloadPDF,
 }) => {
+  const arrobasCarcacaReal = arrobasDeCarcaca(
+    Number(romaneio?.peso_carcaca_kg) || 0,
+    romaneio?.especie_id
+  );
   // Linha do tempo (gravada pelo trigger do banco a cada mudança de status).
   const { data: historico = [] } = useQuery({
     queryKey: ['romaneio_historico', romaneio?.id],
@@ -510,11 +515,9 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                     {Number(romaneio.peso_carcaca_kg).toLocaleString('pt-BR', {
                       maximumFractionDigits: 1,
                     })}{' '}
-                    kg (
-                    {(Number(romaneio.peso_carcaca_kg) / 15).toLocaleString('pt-BR', {
-                      maximumFractionDigits: 2,
-                    })}{' '}
-                    @)
+                    kg
+                    {arrobasCarcacaReal !== null &&
+                      ` (${arrobasCarcacaReal.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} @)`}
                     {romaneio.rendimento_real_pct
                       ? ` · rendimento real ${Number(romaneio.rendimento_real_pct).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
                       : ''}

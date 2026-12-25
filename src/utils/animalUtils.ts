@@ -1,3 +1,4 @@
+import { KG_POR_ARROBA } from '../constants/livestock';
 /**
  * Utilitários de domínio da Bovinocultura (Tauze ERP)
  */
@@ -372,7 +373,7 @@ export function calculateCustoArrobaProduzida(
 
   // Exemplo: se rendimento = 50%, multiplicador = 0.5. Arroba padrão = 15kg carcaça.
   // 1 Arroba (15kg) / 0.5 = 30kg de peso vivo para gerar 1 Arroba.
-  const kgVivoPorArroba = 15 / (rendimentoCarcaca / 100);
+  const kgVivoPorArroba = KG_POR_ARROBA / (rendimentoCarcaca / 100);
   const arrobasPuxadas = pesoGanhoKg / kgVivoPorArroba;
 
   return Number((custoTotal / arrobasPuxadas).toFixed(2));

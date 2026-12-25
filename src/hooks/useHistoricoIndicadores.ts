@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useFarmFilter } from './useFarmFilter';
+import { filtroDeEspecie } from '../constants/especies';
 import { CARTOES_DA_TELA, type CartaoDaTela } from '../constants/cartoesDaTela';
 import { montarHistorico, ultimosMeses, type PontoDoHistorico } from '../utils/historicoMensal';
 
@@ -13,13 +14,21 @@ export type HistoricoDosIndicadores = Record<string, PontoDoHistorico[]>;
 
 const areaDe = (chave: string) => chave.split('.')[0];
 
-const lerArea = async (area: string, fazendaId: string | null): Promise<HistoricoDaArea> => {
+const lerArea = async (
+  area: string,
+  fazendaId: string | null,
+  especieId?: string | null
+): Promise<HistoricoDaArea> => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rpc = supabase.rpc.bind(supabase) as any;
   const { data, error } =
     area === 'admin'
       ? await rpc('indicadores_historico_admin')
-      : await rpc('indicadores_historico', { p_area: area, p_fazenda_id: fazendaId });
+      : await rpc('indicadores_historico', {
+          p_area: area,
+          p_fazenda_id: fazendaId,
+          ...filtroDeEspecie(especieId),
+        });
   if (error) {
     throw error;
   }
@@ -62,15 +71,22 @@ export const comHistorico = <T extends object>(
  * chegam em seguida. Se ela falhar, o cartão continua com o número e o lugar das barras apagado.
  */
 export const useHistoricoIndicadores = (cartoes: CartaoDaTela[], ligado = true) => {
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { activeTenantId, activeFarmId, especieId } = useFarmFilter();
   const areas = [...new Set(cartoes.flatMap((c) => (c.historico ? [areaDe(c.historico)] : [])))];
 
   const nomes = areas.join();
 
   return useQueries({
     queries: areas.map((area) => ({
-      queryKey: ['report', 'barras', area, activeTenantId, activeFarmId],
-      queryFn: () => lerArea(area, activeFarmId || null),
+      queryKey: [
+        'report',
+        'barras',
+        area,
+        activeTenantId,
+        activeFarmId,
+        ...(especieId ? [especieId] : []),
+      ],
+      queryFn: () => lerArea(area, activeFarmId || null, especieId),
       enabled: ligado && !!activeTenantId,
       staleTime: 5 * 60 * 1000,
       retry: false,

@@ -92,8 +92,15 @@ interface HealthRecord {
 }
 
 export const HealthManagement: React.FC = () => {
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
-    useFarmFilter();
+  const {
+    activeFarm,
+    activeFarmId,
+    activeTenantId,
+    especieId,
+    applyFarmFilter,
+    canCreate,
+    insertPayload,
+  } = useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const navigate = useNavigate();
@@ -1083,7 +1090,7 @@ export const HealthManagement: React.FC = () => {
         </div>
       </header>
 
-      <SanidadePainelResumo fazendaId={activeFarmId || null} />
+      <SanidadePainelResumo fazendaId={activeFarmId || null} especieId={especieId} />
 
       <DicaDePrimeiraVisita tela="sanidade">
         Ao lançar um remédio, a carência vem do cadastro do insumo e o animal fica bloqueado para

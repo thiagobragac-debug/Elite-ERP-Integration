@@ -14,6 +14,7 @@ import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { TableSkeleton } from '../../components/Feedback/Skeleton';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { filtroDeEspecie } from '../../constants/especies';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
@@ -73,7 +74,7 @@ const rotuloSexo = (s: string) => (s === 'M' ? 'Machos' : s === 'F' ? 'Fêmeas' 
  * por sexo e era. É o mesmo cálculo que o fechamento do mês usa (rebanho_fechar_periodo).
  */
 export const RebanhoEvolucao: React.FC = () => {
-  const { activeFarmId, activeTenantId } = useFarmFilter();
+  const { activeFarmId, activeTenantId, especieId } = useFarmFilter();
   const [ini, setIni] = useState(primeiroDiaDoMes());
   const [fim, setFim] = useState(getTodayStr());
 
@@ -116,13 +117,21 @@ export const RebanhoEvolucao: React.FC = () => {
 
   const periodoOk = !!ini && !!fim && ini <= fim;
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['rebanho_evolucao', activeTenantId, activeFarmId, ini, fim],
+    queryKey: [
+      'rebanho_evolucao',
+      activeTenantId,
+      activeFarmId,
+      ini,
+      fim,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId && periodoOk,
     queryFn: async () => {
       const { data: r, error: e } = await supabase.rpc('rebanho_evolucao', {
         p_fazenda_id: (activeFarmId || null) as any,
         p_ini: ini,
         p_fim: fim,
+        ...filtroDeEspecie(especieId),
       });
       if (e) {
         throw e;
