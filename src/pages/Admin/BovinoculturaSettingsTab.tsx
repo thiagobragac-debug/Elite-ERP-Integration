@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Info } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -282,26 +281,6 @@ export const BovinoculturaSettingsTab: React.FC<{
     >
       <div
         style={{
-          display: 'flex',
-          gap: '12px',
-          padding: '14px 16px',
-          background: 'hsl(var(--bg-card))',
-          border: '1px solid hsl(var(--border))',
-          borderRadius: '8px',
-          color: 'hsl(var(--text-muted))',
-        }}
-      >
-        <Info size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
-        <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5 }}>
-          O rendimento de carcaça vale para os <strong>novos</strong> cálculos de arrobas produzidas
-          (check-out do confinamento e simulações); ciclos já encerrados mantêm os valores gravados.
-          Os limites de peso e idade abaixo ficam guardados na fazenda, mas a classificação
-          automática de categoria ainda usa os limites padrão do sistema.
-        </p>
-      </div>
-
-      <div
-        style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
           gap: '24px',
@@ -346,7 +325,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               }}
             >
               Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa
-              aceita: 40 a 65%)
+              aceita: 40 a 65%) Vale para os próximos cálculos; ciclo já encerrado mantém o valor
+              gravado.
             </span>
           </div>
           <div className="tauze-input-group" style={{ marginTop: 16 }}>

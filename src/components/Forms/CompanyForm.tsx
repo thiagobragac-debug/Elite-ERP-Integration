@@ -545,16 +545,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
 
           {lcdprOpen && (
             <div style={{ padding: '24px' }}>
-              <div className="tauze-field-group full-width" style={{ marginBottom: '16px' }}>
-                <div className="tauze-form-info-box">
-                  <p>
-                    Quando a empresa possui <strong>CNPJ</strong>, o Livro Caixa Digital do Produtor
-                    Rural (LCDPR) é declarado em nome do <strong>sócio produtor rural</strong>{' '}
-                    (pessoa física).
-                  </p>
-                </div>
-              </div>
-
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group span-1">
                   <label className="tauze-label">
@@ -570,6 +560,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                       setFormData({ ...formData, socio_cpf: maskCPF(e.target.value) })
                     }
                   />
+                  <p className="dica-do-formulario">
+                    Empresa com CNPJ entrega o Livro Caixa Digital (LCDPR) no nome do sócio produtor
+                    rural.
+                  </p>
                 </div>
 
                 <div className="tauze-field-group span-1">
@@ -679,15 +673,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
 
           {contadorOpen && (
             <div style={{ padding: '24px' }}>
-              <div className="tauze-field-group full-width" style={{ marginBottom: '16px' }}>
-                <div className="tauze-form-info-box">
-                  <p>
-                    Os dados do contador são vinculados à <strong>Matriz</strong> e aplicados
-                    automaticamente a todas as filiais na geração do arquivo LCDPR (Registro 9999).
-                  </p>
-                </div>
-              </div>
-
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group span-1">
                   <label className="tauze-label">
@@ -703,6 +688,9 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                       setFormData({ ...formData, contador_cpf: maskCPF(e.target.value) })
                     }
                   />
+                  <p className="dica-do-formulario">
+                    Fica na Matriz e vale para todas as filiais no arquivo do LCDPR (Registro 9999).
+                  </p>
                 </div>
 
                 <div className="tauze-field-group span-1">

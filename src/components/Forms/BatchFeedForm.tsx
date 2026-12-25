@@ -1479,7 +1479,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     >
                       {selectedDeposito.de_terceiros
                         ? `Atenção: este insumo é de ${selectedDeposito.proprietario_nome || 'outro dono'}. A baixa sai do estoque dele e o trato não entra no custo dos animais.`
-                        : 'A baixa de estoque será realizada neste depósito.'}
+                        : 'Os ingredientes saem deste depósito, e o custo do trato vai para os animais do lote.'}
                     </span>
                   )}
                 </div>

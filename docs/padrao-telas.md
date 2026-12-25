@@ -78,6 +78,16 @@ Início, Campo, Administração, Mercado, Rebanho, Máquinas, Estoque, Compras, 
 - **Marcar linhas abre a barra de seleção**, a mesma em toda lista: flutua no pé da página, e o cabeçalho não muda. O modelo é o de Contas a Pagar, escolhido pelo usuário em 25/12/2026: círculo verde com o total, nome do que foi marcado, "Cancelar" e a ação principal em verde, à direita. Quando a tela tem outras ações, elas ficam no menu "Mais ações"; nunca uma fileira de botões. "Selecionar todos do filtro" é um link ao lado do nome. No código: `BarraDeSelecao` (`src/components/DataTable/BarraDeSelecao.tsx`), depois da lista.
 - A coluna Ações tem a mesma cor do resto da linha, no título e no corpo. Em 25/12/2026 ela tinha fundo branco fixo e parecia destacada de propósito.
 
+## Dicas
+
+Decidido pelo usuário em 25/12/2026. Vale para todos os módulos, inclusive telas novas.
+
+- Nenhuma tela tem faixa de dica entre o título e os indicadores. Foram recusadas a faixa, a linha no cabeçalho e o balão.
+- A dica é uma frase dentro do formulário, na hora de usar: classe `dica-do-formulario`, logo abaixo do campo a que se refere. Sem caixa, sem fundo e sem ícone.
+- Atalho para outra ação, como "É um lote inteiro? Abrir pesagem em massa", fica no canto direito da linha do título da seção, para não empurrar os campos. Some quando a pessoa começa a preencher.
+- Explicação mais longa vai para a ajuda da tela (`public/ajuda`), que abre no "?" do topo.
+- Aviso não é dica: erro, dado que não carregou, cotação atrasada e bloqueio continuam visíveis na tela.
+
 ## Como fazer
 
 ```tsx

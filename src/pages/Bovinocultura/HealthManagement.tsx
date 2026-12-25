@@ -1,7 +1,6 @@
 import { VermesPainel } from './components/VermesPainel';
 import { temControleDeVermes } from '../../constants/especies';
 import { mensagemErro } from '../../lib/mensagemErro';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -1137,11 +1136,6 @@ export const HealthManagement: React.FC = () => {
         </div>
       </header>
       <SeletorDeCriacao />
-
-      <DicaDePrimeiraVisita tela="sanidade">
-        Ao lançar um remédio, a carência vem do cadastro do insumo e o animal fica bloqueado para
-        abate até a data certa.
-      </DicaDePrimeiraVisita>
 
       {naAbaVermes ? (
         <VermesPainel

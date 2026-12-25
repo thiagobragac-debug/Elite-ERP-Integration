@@ -1673,6 +1673,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           >
             <input
               type="checkbox"
+              style={{ width: 'auto' }}
               checked={emJejumSessao}
               disabled={isSubmitting}
               onChange={(e) => setEmJejumSessao(e.target.checked)}

@@ -1,6 +1,5 @@
 import { filtroDeEspecie, soDaEspecie, vendePorArroba } from '../../constants/especies';
 import { decimal, quantia } from '../../utils/format';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -1200,11 +1199,6 @@ export const NutritionManagement: React.FC = () => {
         </div>
       </header>
       <SeletorDeCriacao />
-
-      <DicaDePrimeiraVisita tela="trato">
-        Lance os quilos fornecidos por lote: o estoque dos ingredientes baixa junto e o custo vai
-        para os animais.
-      </DicaDePrimeiraVisita>
 
       <div className="next-gen-kpi-grid">
         {loading

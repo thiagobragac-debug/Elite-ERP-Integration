@@ -393,13 +393,6 @@ export const FarmForm: React.FC<FarmFormProps> = ({
 
         {lcdprOpen && (
           <div style={{ padding: '24px' }}>
-            <div className="tauze-form-info-box" style={{ marginBottom: 16 }}>
-              <p>
-                Só é necessário para quem entrega o <strong>Livro Caixa Digital (LCDPR)</strong>.
-                Deixe em branco se não usa. O CAFIR/NIRF e a Inscrição Estadual ficam no Passo 02.
-              </p>
-            </div>
-
             <div className="tauze-input-grid grid-col-3">
               <div className="tauze-field-group">
                 <label htmlFor="fazenda-campo-6" className="tauze-label">
@@ -489,16 +482,19 @@ export const FarmForm: React.FC<FarmFormProps> = ({
               </div>
             </div>
 
+            <p className="dica-do-formulario">
+              Deixe em branco se não entrega o Livro Caixa Digital (LCDPR). O CAFIR/NIRF e a
+              Inscrição Estadual ficam no Passo 02.
+            </p>
+
             {(Number(formData.tipo_exploracao) !== 1 ||
               (Number.isFinite(Number(String(formData.participacao_pct).replace(',', '.'))) &&
                 Number(String(formData.participacao_pct).replace(',', '.')) < 100)) && (
-              <div className="tauze-form-info-box" style={{ marginTop: 16 }}>
-                <p>
-                  Exploração não individual ou participação menor que 100%: cadastre os{' '}
-                  <strong>terceiros</strong> (condôminos, arrendadores, parceiros, comodantes) na
-                  aba <strong>Terceiros</strong> da página LCDPR, no menu Financeiro.
-                </p>
-              </div>
+              <p className="dica-do-formulario">
+                Exploração não individual ou participação menor que 100%: cadastre os{' '}
+                <strong>terceiros</strong> (condôminos, arrendadores, parceiros, comodantes) na aba{' '}
+                <strong>Terceiros</strong> da página LCDPR, no menu Financeiro.
+              </p>
             )}
 
             <label

@@ -1371,28 +1371,6 @@ select {
   color: hsl(var(--brand));
 }
 
-.tauze-form-info-box {
-  padding: 16px;
-  background: hsl(var(--bg-main));
-  border-radius: var(--radius-md);
-  border: 1px solid hsl(var(--border));
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  margin-top: 8px;
-}
-
-.tauze-form-info-box p {
-  font-size: 0.8125rem;
-  color: hsl(var(--text-muted));
-  margin: 0;
-  line-height: 1.5;
-}
-
-.tauze-form-info-box strong {
-  color: hsl(var(--text-main));
-}
-
 .tauze-permissions-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -2603,38 +2581,37 @@ input[type='number'] {
   padding: 8px 14px;
 }
 
-/* Dica da primeira visita (UX-09) */
-.dica-primeira-visita {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid hsl(var(--border));
-  border-left: 4px solid hsl(var(--brand));
-  border-radius: 10px;
-  background: hsl(var(--bg-card));
-  font-size: 14px;
+/* Dica curta ao lado do campo a que se refere; no alto da tela não há faixa de dica */
+.dica-do-formulario {
+  margin: 4px 0 0;
+  color: hsl(var(--text-muted));
+  font-size: 12px;
+  line-height: 1.5;
 }
 
-.dica-primeira-visita > svg {
-  flex-shrink: 0;
+.tauze-section-header > .dica-do-formulario {
+  margin: 0 0 0 auto;
+}
+
+@media (max-width: 640px) {
+  .tauze-section-header:has(> .dica-do-formulario) {
+    flex-wrap: wrap;
+  }
+
+  .tauze-section-header > .dica-do-formulario {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}
+
+.dica-do-formulario button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
   color: hsl(var(--brand));
-}
-
-.dica-primeira-visita > p {
-  flex: 1 1 240px;
-  margin: 0;
-}
-
-.dica-primeira-visita > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dica-primeira-visita .secondary-btn {
-  min-height: 44px;
-  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

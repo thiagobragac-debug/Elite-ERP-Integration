@@ -57,6 +57,8 @@ interface WeightFormProps {
   onClose: () => void;
   /** Deve REJEITAR (throw) quando o salvamento falhar, para o painel não fechar nem apagar o rascunho. */
   onSubmit: (data: any) => void | Promise<unknown>;
+  /** Troca este formulário pela pesagem em massa. */
+  onPesarLote?: () => void;
   initialData?: any;
   loading?: boolean;
   actionId?: number;
@@ -141,6 +143,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   isOpen,
   onClose,
   onSubmit,
+  onPesarLote,
   initialData,
   actionId,
 }) => {
@@ -787,6 +790,19 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           <div className="tauze-section-header">
             <div className="tauze-section-badge">SEÇÃO 01</div>
             <h4 className="tauze-section-title">Dados da Pesagem</h4>
+            {/* some quando a pessoa começa a preencher: trocar de janela perderia o digitado */}
+            {onPesarLote &&
+              !initialData &&
+              !animalSelected &&
+              !formData.peso &&
+              !formData.observacao && (
+                <p className="dica-do-formulario">
+                  É um lote inteiro?{' '}
+                  <button type="button" onClick={onPesarLote}>
+                    Abrir pesagem em massa
+                  </button>
+                </p>
+              )}
           </div>
 
           <div className="tauze-input-grid" style={{ gridTemplateColumns: '3fr 2fr 1.5fr' }}>
@@ -1319,7 +1335,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
                   {historico.length > 0
                     ? 'Este animal não tem pesagem antes desta data: não há com o que comparar.'
-                    : 'Primeira pesagem deste animal.'}
+                    : 'Primeira pesagem deste animal: o ganho por dia aparece a partir da segunda.'}
                 </span>
               )}
             </div>
@@ -1858,6 +1874,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 <input
                   id="weight-jejum"
                   type="checkbox"
+                  style={{ width: 'auto' }}
                   checked={!!formData.em_jejum}
                   onChange={(e) => setFormData({ ...formData, em_jejum: e.target.checked })}
                 />

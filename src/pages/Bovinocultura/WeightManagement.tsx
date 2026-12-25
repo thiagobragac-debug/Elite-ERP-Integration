@@ -2,7 +2,6 @@ import { soDaEspecie, vendePorArroba } from '../../constants/especies';
 import { KG_POR_ARROBA, SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -1646,11 +1645,6 @@ export const WeightManagement: React.FC = () => {
       </header>
       <SeletorDeCriacao />
 
-      <DicaDePrimeiraVisita tela="pesagem">
-        Para um lote inteiro use “Pesagem em massa”. O ganho por dia aparece a partir da segunda
-        pesagem do animal.
-      </DicaDePrimeiraVisita>
-
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
@@ -1971,6 +1965,10 @@ export const WeightManagement: React.FC = () => {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
+        onPesarLote={() => {
+          setIsModalOpen(false);
+          setIsBatchModalOpen(true);
+        }}
         initialData={selectedWeight}
       />
 

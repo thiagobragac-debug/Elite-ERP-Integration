@@ -2050,6 +2050,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                           setFormData({ ...formData, carencia_abate_dias: e.target.value })
                         }
                       />
+                      <p className="dica-do-formulario">
+                        Vem do cadastro do insumo. O animal fica bloqueado para abate até o fim do
+                        prazo.
+                      </p>
                       {limitingProductInfo?.abate && (
                         <span
                           style={{

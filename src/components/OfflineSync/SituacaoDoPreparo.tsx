@@ -110,6 +110,7 @@ export const SituacaoDoPreparo: React.FC = () => {
       </summary>
       <div>
         <p>{textoDoPreparo(preparo, preparando, semSinal)}</p>
+        <p>Antes de sair da sede, confira se a linha acima diz “Pronto sem sinal”.</p>
         <p>O que você registrar sem sinal fica guardado no aparelho e é enviado sozinho depois.</p>
         {!preparando && falhas.length > 0 && (
           <>

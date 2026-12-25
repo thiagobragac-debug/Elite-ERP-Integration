@@ -1,5 +1,4 @@
 import { lerComSinal } from '../../lib/conexao';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { CabecalhoDaTarefa } from '../../components/Campo/MolduraDoCampo';
 import { concordar } from '../../lib/concordar';
 import { pesoDaBusca } from './buscaAnimal';
@@ -580,10 +579,6 @@ const Tarefas: React.FC<{ visita: string; daLista?: FiltroDeHoje }> = ({ visita,
       </div>
       {soCampo && <FazendaDoCampo />}
       <HojeETarefas tarefas={tarefas} />
-      <DicaDePrimeiraVisita tela="campo">
-        Com sinal, o sistema guarda sozinho os dados da fazenda neste aparelho. Antes de sair da
-        sede, confira no alto desta tela se aparece “Pronto sem sinal”.
-      </DicaDePrimeiraVisita>
       <EsteAparelho />
     </div>
   );
