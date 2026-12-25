@@ -15,8 +15,13 @@ vi.mock('../../lib/supabase', () => ({
   supabase: { rpc: (...args: unknown[]) => rpc(...args) },
 }));
 
+let especieAberta: string | null = null;
 vi.mock('../../hooks/useFarmFilter', () => ({
-  useFarmFilter: () => ({ activeFarmId: 'farm-1', activeTenantId: 'tenant-1' }),
+  useFarmFilter: () => ({
+    activeFarmId: 'farm-1',
+    activeTenantId: 'tenant-1',
+    especieId: especieAberta,
+  }),
 }));
 
 let negadas: string[] = [];
@@ -100,6 +105,15 @@ describe('Painel do rebanho, aba Indicadores', () => {
     expect(screen.getByRole('button', { name: /Declaração de rebanho/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled();
   }, 20_000);
+
+  it('com a tropa aberta não fala em arroba e mostra quantos animais há', async () => {
+    especieAberta = 'equino';
+    rpc.mockResolvedValue({ data: indicadores, error: null });
+    const { container } = renderizar();
+    expect(await screen.findByText('Animais no rebanho')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/arroba|@/i);
+    especieAberta = null;
+  });
 
   it('mantém a exportação desabilitada enquanto não há dados', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'Acesso Negado' } });

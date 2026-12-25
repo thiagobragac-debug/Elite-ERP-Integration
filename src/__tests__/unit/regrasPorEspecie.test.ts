@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  camposDaTropa,
   CATEGORIAS_POR_ESPECIE,
   diasGestacaoPorRaca,
   ESPECIE_DO_CADASTRO,
@@ -10,18 +11,39 @@ import {
   REGRAS_POR_ESPECIE,
   regrasDaEspecie,
   regrasDoAnimal,
+  soQuemReproduz,
+  temAbate,
+  TIPOS_POR_ESPECIE,
   uaFromPeso,
 } from '../../constants/especies';
 import { calculateAnimalCategory, femeaAdultaSemParto } from '../../utils/animalUtils';
+import { limiteDaEspecie } from '../../constants/telasPorEspecie';
 import { limitesDePesagem, metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
 
 const MIGRATIONS = join(process.cwd(), 'supabase/migrations');
+const PROPOSTAS = join(process.cwd(), 'supabase/propostas');
+
+/** O SQL das criações, em ordem: o que já está em migrations e o que ainda é proposta. */
+const sqlDoBanco = (): string[] =>
+  [MIGRATIONS, PROPOSTAS]
+    .filter((pasta) => existsSync(pasta))
+    .flatMap((pasta) => readdirSync(pasta).map((nome) => ({ nome, caminho: join(pasta, nome) })))
+    .filter((a) => a.nome.endsWith('.sql'))
+    .sort((a, b) => a.nome.localeCompare(b.nome))
+    .map((a) => readFileSync(a.caminho, 'utf8'));
+
+/** Linhas inseridas numa tabela de criações, com os valores separados por "|". */
+const linhasInseridas = (tabela: string, linha: RegExp): string[] =>
+  sqlDoBanco().flatMap((sql) =>
+    [...sql.matchAll(new RegExp(`insert into public\\.${tabela} [^;]+;`, 'gi'))].flatMap((bloco) =>
+      [...bloco[0].matchAll(linha)].map((m) => m.slice(1).join('|'))
+    )
+  );
 
 /** Linhas de `especies` como o banco as grava, lidas dos INSERTs e dos UPDATEs das migrations. */
 const especiesDoBanco = (): Record<string, Record<string, string>> => {
   const linhas: Record<string, Record<string, string>> = {};
-  for (const arquivo of readdirSync(MIGRATIONS).sort()) {
-    const sql = readFileSync(join(MIGRATIONS, arquivo), 'utf8');
+  for (const sql of sqlDoBanco()) {
     for (const m of sql.matchAll(
       /insert into public\.especies \(([^)]+)\) values \(([^)]+)\);/gi
     )) {
@@ -74,18 +96,25 @@ describe('regras por espécie', () => {
           peso_terminado_kg: String(r.pesoTerminadoKg),
           peso_terminado_femea_kg: String(r.pesoTerminadoFemeaKg),
           peso_sem_pesagem_kg: String(r.pesoSemPesagemKg),
+          idade_min_cobertura_meses: String(r.idadeMinCoberturaMeses),
+          dias_min_pos_parto: String(r.diasMinPosParto),
         },
       ])
     );
-    expect(especiesDoBanco()).toEqual(telas);
+    const doBanco = Object.fromEntries(
+      Object.entries(especiesDoBanco()).map(([id, linha]) => {
+        const { criacao_limite: limite, ...numeros } = linha;
+        if (limite) {
+          expect(limite).toBe(limiteDaEspecie(id));
+        }
+        return [id, numeros];
+      })
+    );
+    expect(doBanco).toEqual(telas);
   });
 
   it('telas e banco têm a mesma gestação por raça', () => {
-    const sql = readFileSync(join(MIGRATIONS, '20270509130000_reproducao_por_especie.sql'), 'utf8');
-    const inicio = sql.indexOf('insert into public.especies_racas');
-    const doBanco = [
-      ...sql.slice(inicio, sql.indexOf(';', inicio)).matchAll(/\('(\w+)', '([^']+)', (\d+)\)/g),
-    ].map((m) => `${m[1]}|${m[2]}|${m[3]}`);
+    const doBanco = linhasInseridas('especies_racas', /\('(\w+)', '([^']+)', (\d+)\)/g);
     const dasTelas = Object.entries(RACAS_POR_ESPECIE).flatMap(([id, racas]) =>
       racas.map((r) => `${id}|${r.raca}|${r.dias}`)
     );
@@ -94,35 +123,94 @@ describe('regras por espécie', () => {
   });
 
   it('telas e banco têm as mesmas categorias e metas por raça', () => {
-    const sql = readFileSync(
-      join(MIGRATIONS, '20270509140000_categoria_peso_e_ua_por_especie.sql'),
-      'utf8'
+    const categorias = linhasInseridas(
+      'especies_categorias',
+      /\('(\w+)', '(\w+)', '([^']+)', '([^']+)', ([\d.]+)\)/g
     );
-    const trecho = (de: string) => {
-      const i = sql.indexOf(de);
-      return sql.slice(i, sql.indexOf(';', i));
-    };
-    const categorias = [
-      ...trecho('insert into public.especies_categorias').matchAll(
-        /\('(\w+)', '(\w+)', '([^']+)', '([^']+)', ([\d.]+)\)/g
-      ),
-    ].map((m) => m.slice(1).join('|'));
     expect(categorias.length).toBeGreaterThan(0);
     expect(categorias).toEqual(
       Object.entries(CATEGORIAS_POR_ESPECIE).flatMap(([id, lista]) =>
         lista.map((c) => [id, c.papel, c.nome, c.reconhece, c.uaSemPesagem].join('|'))
       )
     );
+    const sql = readFileSync(
+      join(MIGRATIONS, '20270509140000_categoria_peso_e_ua_por_especie.sql'),
+      'utf8'
+    );
+    const de = sql.indexOf('update public.especies_racas r set');
     const metas = [
-      ...trecho('update public.especies_racas r set').matchAll(
-        /\('(\w+)', '([^']+)', (\d+), (\d+)\)/g
-      ),
+      ...sql.slice(de, sql.indexOf(';', de)).matchAll(/\('(\w+)', '([^']+)', (\d+), (\d+)\)/g),
     ].map((m) => m.slice(1).join('|'));
     expect(metas).toEqual(
       Object.entries(METAS_POR_RACA).flatMap(([id, racas]) =>
         Object.entries(racas).map(([raca, m]) => [id, raca, m.macho, m.femea].join('|'))
       )
     );
+  });
+
+  it('telas e banco têm os mesmos tipos de animal', () => {
+    const doBanco = linhasInseridas(
+      'especies_tipos',
+      /\('(\w+)', '(\w+)', '([^']+)', (null|'\w+'), (null|'\w+'), (true|false)\)/g
+    );
+    const nulo = (v?: string) => (v ? `'${v}'` : 'null');
+    expect(doBanco).toEqual(
+      Object.entries(TIPOS_POR_ESPECIE).flatMap(([id, tipos]) =>
+        tipos.map((x) =>
+          [id, x.id, x.nome, nulo(x.categoriaMacho), nulo(x.categoriaFemea), x.reproduz].join('|')
+        )
+      )
+    );
+  });
+
+  it('tropa: categoria por idade, sexo, função e tipo, sem peso de abate', () => {
+    const cat = (sexo: string, meses: number, ctx: object = {}) =>
+      calculateAnimalCategory(
+        sexo,
+        900,
+        meses,
+        { pesoBoiGordo: 450 },
+        {
+          especieId: 'equino',
+          ...ctx,
+        }
+      );
+    expect([cat('M', 6), cat('F', 6), cat('M', 30), cat('F', 30)]).toEqual([
+      'Potro',
+      'Potra',
+      'Potro',
+      'Potra',
+    ]);
+    expect(cat('F', 60)).toBe('Égua');
+    expect(cat('M', 60, { castrado: true })).toBe('Cavalo');
+    expect(cat('M', 60, { finalidade: 'Reprodução' })).toBe('Garanhão');
+    expect([cat('M', 60, { tipoId: 'muar' }), cat('F', 6, { tipoId: 'muar' })]).toEqual([
+      'Burro',
+      'Mula',
+    ]);
+    expect(cat('F', 60, { tipoId: 'jumento' })).toBe('Jumenta');
+    // égua sem parto é égua; vaca sem parto é novilha
+    expect(femeaAdultaSemParto('F', 60, 0, undefined, 'equino')).toBe(false);
+    expect(femeaAdultaSemParto('F', 60, 0, undefined, 'bovino')).toBe(true);
+    expect(metaAbateKg('Quarto de Milha', 'M', 500, 'equino')).toBe(Infinity);
+    expect([temAbate('bovino'), temAbate('equino'), temAbate('zz')]).toEqual([true, false, false]);
+    expect(diasGestacaoPorRaca('Jumento Pêga', null, 'equino')).toBe(365);
+    expect(diasGestacaoPorRaca('Sem raça definida', null, 'equino')).toBe(340);
+  });
+
+  it('só a tropa grava tipo, função e registro, e só ela esconde quem não reproduz', () => {
+    expect(camposDaTropa({ tipo_id: '', funcao: 'Lida' })).toEqual({});
+    expect(camposDaTropa({ tipo_id: 'muar', funcao: '', responsavel: ' Zé ' })).toEqual({
+      tipo_id: 'muar',
+      funcao: null,
+      registro_associacao: null,
+      responsavel: 'Zé',
+    });
+    const consulta = { not: vi.fn(() => 'filtrada') };
+    expect(soQuemReproduz(consulta, null)).toBe(consulta);
+    expect(soQuemReproduz(consulta, 'bovino')).toBe(consulta);
+    expect(soQuemReproduz(consulta, 'equino')).toBe('filtrada');
+    expect(consulta.not).toHaveBeenCalledWith('tipo_id', 'in', '(muar)');
   });
 
   it('UA: peso vivo, categoria e peso presumido, com os valores de sempre', () => {
@@ -144,13 +232,13 @@ describe('regras por espécie', () => {
   });
 
   it('espécie desconhecida fica sem categoria, sem meta de peso e sem projeção', () => {
-    const ctx = { especieId: 'equino', partos: 2 };
+    const ctx = { especieId: 'zz_nova', partos: 2 };
     expect(calculateAnimalCategory('M', 600, 40, { pesoBoiGordo: 450 }, ctx)).toBe('N/I');
     expect(calculateAnimalCategory('F', 400, 60, undefined, ctx)).toBe('N/I');
-    expect(femeaAdultaSemParto('F', 60, 0, undefined, 'equino')).toBe(false);
-    expect(metaAbateKg('Nelore', 'M', 500, 'equino')).toBe(Infinity);
-    expect(projectDaysToTarget(450, metaAbateKg('Nelore', 'M', 500, 'equino'), 1)).toBeNull();
-    expect(limitesDePesagem('Bezerro', null, 'equino')).toEqual({ min: 5, max: 1500 });
+    expect(femeaAdultaSemParto('F', 60, 0, undefined, 'zz_nova')).toBe(false);
+    expect(metaAbateKg('Nelore', 'M', 500, 'zz_nova')).toBe(Infinity);
+    expect(projectDaysToTarget(450, metaAbateKg('Nelore', 'M', 500, 'zz_nova'), 1)).toBeNull();
+    expect(limitesDePesagem('Bezerro', null, 'zz_nova')).toEqual({ min: 5, max: 1500 });
   });
 
   it('a regra de categoria não escreve nome de gado no código', () => {
@@ -170,14 +258,14 @@ describe('regras por espécie', () => {
     expect(diasGestacaoPorRaca('Nelore', { nelore: 295 }, 'bovino')).toBe(295);
     expect(diasGestacaoPorRaca('Nelore', { nelore: 400 }, 'bovino')).toBe(290);
     expect(diasGestacaoPorRaca('Raça nova', null, 'bovino')).toBe(285);
-    expect(diasGestacaoPorRaca('Nelore', { nelore: 295 }, 'equino')).toBeNull();
+    expect(diasGestacaoPorRaca('Nelore', { nelore: 295 }, 'zz_nova')).toBeNull();
     expect(regrasDoAnimal(undefined)).toBe(REGRAS_POR_ESPECIE.bovino);
-    expect(regrasDoAnimal('equino')).toBeNull();
+    expect(regrasDoAnimal('zz_nova')).toBeNull();
   });
 
   it('espécie desconhecida não vira boi', () => {
     expect(regrasDaEspecie('bovino')).toBe(REGRAS_POR_ESPECIE.bovino);
-    for (const id of ['equino', '', null, undefined, 'toString']) {
+    for (const id of ['zz_nova', '', null, undefined, 'toString']) {
       expect(regrasDaEspecie(id)).toBeNull();
     }
     expect(regrasDaEspecie(ESPECIE_DO_CADASTRO.especie_id)).not.toBeNull();

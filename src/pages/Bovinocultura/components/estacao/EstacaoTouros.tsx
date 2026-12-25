@@ -54,7 +54,9 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
           .eq('sexo', 'M')
           .eq('castrado', false)
           .in('status', ['ATIVO', 'QUARENTENA'])
-          .or('categoria.ilike.Touro%,categoria.ilike.Reprodutor%,finalidade.ilike.reprod%')
+          .or(
+            'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,finalidade.ilike.reprod%'
+          )
           .is('deleted_at', null)
           .order('brinco')
           .limit(300),

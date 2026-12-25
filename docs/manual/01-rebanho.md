@@ -50,7 +50,20 @@ Hoje só há bovinos, então este seletor não aparece para ninguém. Quando a f
 - O menu mostra só as telas que a criação usa. Animal, lote, confinamento e compra novos são gravados na criação aberta.
 - Listas, médias, exportações e a escolha de lote ou de animal nas janelas trazem só a criação aberta. Dietas e estações de monta aparecem em todas.
 - "Importar rebanho" só aparece com bovinos abertos.
-- Pastos não tem o seletor, porque o pasto pode misturar criações. O Campo também não: procure pelo brinco.
+- Pastos não tem o seletor, porque o pasto pode misturar criações. O Campo também não: procure pelo brinco ou pelo nome.
+
+### Tropa: cavalos, muares e jumentos
+
+Ainda não está aberta a clientes. Com a Tropa escolhida no seletor:
+
+- O cadastro pede o **nome**. "Marca ou número" e peso são opcionais. Sem marca, o animal aparece nas listas pelo nome em maiúsculas, e dois animais vivos da mesma fazenda não podem ter o mesmo.
+- **Tipo**: cavalo ou égua, burro ou mula, jumento ou jumenta. A categoria sai do tipo, da idade e do sexo: Potro, Potra, Égua, Cavalo, Garanhão, Burro, Mula, Jumento, Jumenta. Garanhão é o macho inteiro com a função "Reprodução".
+- **Função**, **peão responsável** e **registro na associação** ficam no cadastro e na ficha.
+- Burro e mula não entram em cobertura nem podem ser mãe ou pai. A cria de égua com jumento já nasce como burro ou mula.
+- Sem peso lançado, a ficha mostra "Não pesado". No Painel e nos Indicadores não aparecem arrobas nem previsão de abate; no lugar das arrobas há "Animais no rebanho".
+- Não há arroba, previsão de abate, lote, pesagem em massa, nutrição nem confinamento.
+- Em Sanidade há dois manejos a mais: "Casqueamento / ferrageamento" e "Dentes". O calendário sanitário é separado do gado e tem um modelo próprio, que entra desativado para o veterinário revisar.
+- Na cobertura, a idade mínima é de 24 meses e o descanso depois do parto é de 5 dias. Os mínimos das Configurações valem só para o gado.
 - O que cada fazenda cria é marcado em **Administração > "Empresas & Fazendas"**.
 
 ### Ler o Painel do rebanho

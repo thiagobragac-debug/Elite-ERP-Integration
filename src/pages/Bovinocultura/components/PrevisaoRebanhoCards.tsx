@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CalendarClock, Scale } from 'lucide-react';
 import { QuadroDoPainel } from './partesDoPainel';
 import { supabase } from '../../../lib/supabase';
-import { soDaEspecie } from '../../../constants/especies';
+import { soDaEspecie, temAbate } from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { fetchAllRows } from '../../../utils/supabasePaging';
@@ -32,7 +32,7 @@ export const PrevisaoRebanhoCards: React.FC = () => {
       isGlobalMode,
       ...(especieId ? [especieId] : []),
     ],
-    enabled: !!activeTenantId,
+    enabled: !!activeTenantId && temAbate(especieId),
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
       const db = supabase as any;
@@ -78,6 +78,11 @@ export const PrevisaoRebanhoCards: React.FC = () => {
       };
     },
   });
+
+  // a tropa não tem abate nem lote: os dois quadros não dizem nada dela
+  if (!temAbate(especieId)) {
+    return null;
+  }
 
   const previsao = data
     ? preverRebanho({

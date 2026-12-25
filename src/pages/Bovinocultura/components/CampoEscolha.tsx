@@ -2,12 +2,15 @@ import React from 'react';
 import { CheckSquare, ChevronRight, Square } from 'lucide-react';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { concordar } from '../../../lib/concordar';
+import { regrasDoAnimal } from '../../../constants/especies';
 
 const MAX_NA_LISTA = 30;
 
 interface Animal {
   id: string;
   brinco?: string;
+  nome?: string | null;
+  especie_id?: string | null;
   sexo?: string | null;
   lote_id?: string | null;
   situacao_reprodutiva?: string | null;
@@ -147,7 +150,11 @@ export function CampoEscolha<A extends Animal>({
                 >
                   {varios &&
                     (marcados.has(a.id) ? <CheckSquare size={22} /> : <Square size={22} />)}
-                  <span className="campo-brinco">Brinco {a.brinco ?? '—'}</span>
+                  <span className="campo-brinco">
+                    {regrasDoAnimal(a.especie_id)?.identificaPeloNome
+                      ? [...new Set([a.nome?.toUpperCase(), a.brinco])].filter(Boolean).join(' · ')
+                      : `Brinco ${a.brinco ?? '—'}`}
+                  </span>
                   <small>{detalhe(a)}</small>
                   {!varios && <ChevronRight size={18} aria-hidden="true" />}
                 </button>

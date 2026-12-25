@@ -38,7 +38,12 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
-import { regrasDoAnimal, soDaEspecie } from '../../constants/especies';
+import {
+  regrasDoAnimal,
+  soDaEspecie,
+  soQuemReproduz,
+  usaMetasDoGado,
+} from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -65,6 +70,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
   const { applyFarmFilter, especieId } = useFarmFilter();
+  const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
+  const nomeDoMacho = peloNome ? 'reprodutor' : 'touro';
   const { confirm } = useConfirm();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -88,7 +95,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       // (minúsculas) nunca excluía ninguém e animais que já saíram apareciam na lista.
       let query = supabase
         .from('animais')
-        .select('id, brinco, raca, sexo, categoria, fase_atual')
+        .select('id, brinco, nome, raca, sexo, categoria, fase_atual')
         .eq('tenant_id', activeTenantId)
         .not(
           'status',
@@ -97,12 +104,17 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         );
 
       // BOV-B-07: o sexo é filtrado NO SERVIDOR, antes do limite (senão os machos ocupam a lista).
-      query = soDaEspecie(applyFarmFilter(query), especieId).or(
+      query = soQuemReproduz(soDaEspecie(applyFarmFilter(query), especieId), especieId).or(
         'sexo.ilike.f%,sexo.ilike.misto,categoria.ilike.vaca,categoria.ilike.novilha'
       );
 
       if (inputValue) {
-        query = query.ilike('brinco', `%${inputValue}%`);
+        const termo = inputValue.replace(/[,()%*\\:"']/g, ' ').trim();
+        // cavalo é achado pelo nome ou pela marca
+        query =
+          peloNome && termo
+            ? query.or(`brinco.ilike.%${termo}%,nome.ilike.%${termo}%`)
+            : query.ilike('brinco', `%${inputValue}%`);
       }
 
       const { data, error } = await query.order('brinco').limit(50);
@@ -113,7 +125,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       if (data) {
         return data.map((a) => ({
           value: a.id,
-          label: `${a.brinco} - ${a.raca || 'Sem Raça Especificada'}`,
+          label: `${a.brinco}${peloNome && a.nome && a.nome.trim().toUpperCase() !== a.brinco ? ` (${a.nome})` : ''} - ${a.raca || 'Sem Raça Especificada'}`,
         }));
       }
       return [];
@@ -626,10 +638,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
 
       if (formData.tipo_evento === 'Parto' && comCria) {
         // Menos de ~200 dias não é parto de bovino (aborto tardio ou natimorto: usar o resultado correto).
-        if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < 200) {
+        const minimoDias = usaMetasDoGado(especieAnimal) ? 200 : (regra?.partoMinDias ?? 0);
+        if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < minimoDias) {
           toast.error(
             concordar(
-              `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+              `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: a gestação dura cerca de ${diasGestacao(racaAnimal, especieAnimal) ?? 285} dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
             )
           );
           return;
@@ -1079,7 +1092,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       selectedLabel={rotuloAnimal}
                       loadOptions={loadAnimais}
                       defaultOptions={true}
-                      placeholder="Busque pelo brinco ou ID..."
+                      placeholder={
+                        peloNome
+                          ? 'Busque pelo nome ou pela marca...'
+                          : 'Busque pelo brinco ou ID...'
+                      }
                     />
                   </div>
                   {formData.tipo_evento !== 'Secagem' && (
@@ -1283,12 +1300,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       )}
                       <div className="tauze-field-group">
                         <label className="tauze-label">
-                          <Hash size={14} /> Nome do Touro (Reprodutor)
+                          <Hash size={14} />{' '}
+                          {peloNome ? 'Nome do Reprodutor' : 'Nome do Touro (Reprodutor)'}
                         </label>
                         <input
                           className="tauze-input"
                           type="text"
-                          placeholder="Escolha um touro cadastrado ou digite o do sêmen..."
+                          placeholder={`Escolha um ${nomeDoMacho} cadastrado ou digite o do sêmen...`}
                           list="repro-touros"
                           value={formData.touro}
                           onChange={(e) =>
@@ -1315,7 +1333,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                         )}
                         {touros.length === 0 && (
                           <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                            Nenhum touro cadastrado na fazenda; digite o nome do touro do sêmen.
+                            Nenhum {nomeDoMacho} cadastrado na fazenda; digite o nome do{' '}
+                            {nomeDoMacho} do sêmen.
                           </span>
                         )}
                       </div>

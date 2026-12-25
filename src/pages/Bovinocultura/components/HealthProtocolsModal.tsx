@@ -24,7 +24,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { fetchAllRows } from '../../../utils/supabasePaging';
 import { CampoLoteFrasco } from '../../../components/Forms/CampoLoteFrasco';
-import { TIPOS_MANEJO } from '../../../constants/sanidade';
+import { tiposDeManejo } from '../../../constants/sanidade';
 import {
   carenciaValida,
   primeiroProblemaDoProtocolo,
@@ -1384,7 +1384,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                   }}
                                 >
                                   <option value="">Natureza: pela categoria</option>
-                                  {TIPOS_MANEJO.map((t) => (
+                                  {tiposDeManejo(especieId).map((t) => (
                                     <option key={t.value} value={t.value}>
                                       {t.label}
                                     </option>

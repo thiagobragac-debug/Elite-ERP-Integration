@@ -7,7 +7,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { filtroDeEspecie } from '../../constants/especies';
+import { filtroDeEspecie, vendePorArroba } from '../../constants/especies';
 import { getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
@@ -96,6 +96,7 @@ export const RebanhoIndicadores: React.FC<AbaComPeriodoProps> = ({
   aoMudarPeriodo,
 }) => {
   const { activeFarmId, activeTenantId, especieId } = useFarmFilter();
+  const porArroba = vendePorArroba(especieId);
   const { ini, fim } = periodo;
 
   const periodoOk = !!ini && !!fim && ini <= fim;
@@ -178,16 +179,20 @@ export const RebanhoIndicadores: React.FC<AbaComPeriodoProps> = ({
         num(data.lotacao.ua_por_ha, 2),
         `${num(data.lotacao.area_ha, 1)} ha de pasto`
       ),
-      i(
-        'Arrobas produzidas',
-        'Total',
-        num(data.arrobas.total, 1),
-        `rendimento de carcaça ${data.rendimento_carcaca_pct}%`
-      ),
-      i('Arrobas perdidas', 'Por morte', num(data.arrobas.perdidas_morte ?? 0, 1)),
-      i('Arrobas perdidas', 'Por roubo e doação', num(data.arrobas.perdidas_outras ?? 0, 1)),
-      i('Arrobas produzidas', 'Por hectare', num(data.arrobas.por_ha, 2)),
-      i('Arrobas produzidas', 'Por hectare por ano', num(data.arrobas.por_ha_ano, 2)),
+      ...(porArroba
+        ? [
+            i(
+              'Arrobas produzidas',
+              'Total',
+              num(data.arrobas.total, 1),
+              `rendimento de carcaça ${data.rendimento_carcaca_pct}%`
+            ),
+            i('Arrobas perdidas', 'Por morte', num(data.arrobas.perdidas_morte ?? 0, 1)),
+            i('Arrobas perdidas', 'Por roubo e doação', num(data.arrobas.perdidas_outras ?? 0, 1)),
+            i('Arrobas produzidas', 'Por hectare', num(data.arrobas.por_ha, 2)),
+            i('Arrobas produzidas', 'Por hectare por ano', num(data.arrobas.por_ha_ano, 2)),
+          ]
+        : []),
       i(
         'Vendas e abates',
         'Idade média (meses)',
@@ -196,7 +201,7 @@ export const RebanhoIndicadores: React.FC<AbaComPeriodoProps> = ({
       ),
       i('Vendas e abates', 'Peso médio (kg)', num(data.saidas_comerciais.peso_medio_kg, 1)),
     ];
-  }, [data]);
+  }, [data, porArroba]);
 
   const nome = `indicadores_rebanho_${ini}_${fim}`;
   const semDados = linhasExport.length === 0;
@@ -233,7 +238,12 @@ export const RebanhoIndicadores: React.FC<AbaComPeriodoProps> = ({
 
       {!data && (
         <CartoesSemDados
-          rotulos={['Mortalidade', 'Desfrute', 'Lotação média', 'Arrobas produzidas']}
+          rotulos={[
+            'Mortalidade',
+            'Desfrute',
+            'Lotação média',
+            porArroba ? 'Arrobas produzidas' : 'Animais no rebanho',
+          ]}
           carregando={isLoading}
           falhou={!!error}
         />
@@ -273,12 +283,16 @@ export const RebanhoIndicadores: React.FC<AbaComPeriodoProps> = ({
               periodLabel="No período"
             />
             <TauzeStatCard
-              label="Arrobas produzidas"
-              value={`${num(data.arrobas.total, 1)} @`}
-              subtitle={`Rendimento de carcaça de ${data.rendimento_carcaca_pct}%`}
+              label={porArroba ? 'Arrobas produzidas' : 'Animais no rebanho'}
+              value={porArroba ? `${num(data.arrobas.total, 1)} @` : String(data.estoque.total)}
+              subtitle={
+                porArroba
+                  ? `Rendimento de carcaça de ${data.rendimento_carcaca_pct}%`
+                  : `Em ${dataBR(fim)}`
+              }
               icon={TrendingUp}
               color="#10b981"
-              periodLabel="No período"
+              periodLabel={porArroba ? 'No período' : 'No fim do período'}
             />
           </div>
         </>
@@ -333,22 +347,26 @@ export const RebanhoIndicadores: React.FC<AbaComPeriodoProps> = ({
               <NumerosDeApoio
                 titulo="Outros números do período"
                 itens={[
-                  {
-                    rotulo: 'Arrobas por hectare por ano',
-                    valor:
-                      data.arrobas.por_ha_ano === null
-                        ? SEM_DADOS
-                        : `${num(data.arrobas.por_ha_ano, 2)} @/ha/ano`,
-                    detalhe:
-                      data.arrobas.por_ha === null
-                        ? 'Cadastre a área dos pastos'
-                        : `${num(data.arrobas.por_ha, 2)} @/ha no período de ${data.dias} dias`,
-                  },
-                  {
-                    rotulo: 'Arrobas perdidas',
-                    valor: `${num(Number(data.arrobas.perdidas_morte ?? 0) + Number(data.arrobas.perdidas_outras ?? 0), 1)} @`,
-                    detalhe: `${num(Number(data.arrobas.perdidas_morte ?? 0), 1)} @ por morte · ${num(Number(data.arrobas.perdidas_outras ?? 0), 1)} @ por roubo e doação (não entram na produção)`,
-                  },
+                  ...(porArroba
+                    ? [
+                        {
+                          rotulo: 'Arrobas por hectare por ano',
+                          valor:
+                            data.arrobas.por_ha_ano === null
+                              ? SEM_DADOS
+                              : `${num(data.arrobas.por_ha_ano, 2)} @/ha/ano`,
+                          detalhe:
+                            data.arrobas.por_ha === null
+                              ? 'Cadastre a área dos pastos'
+                              : `${num(data.arrobas.por_ha, 2)} @/ha no período de ${data.dias} dias`,
+                        },
+                        {
+                          rotulo: 'Arrobas perdidas',
+                          valor: `${num(Number(data.arrobas.perdidas_morte ?? 0) + Number(data.arrobas.perdidas_outras ?? 0), 1)} @`,
+                          detalhe: `${num(Number(data.arrobas.perdidas_morte ?? 0), 1)} @ por morte · ${num(Number(data.arrobas.perdidas_outras ?? 0), 1)} @ por roubo e doação (não entram na produção)`,
+                        },
+                      ]
+                    : []),
                   {
                     rotulo: 'Idade e peso de venda e abate',
                     valor:

@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { regrasDoAnimal } from '../../constants/especies';
+import { telaForaDaEspecie } from '../../constants/telasPorEspecie';
 import { guardarEventoReprodutivo } from '../../lib/offlineJobHandlers';
 import { classifyError } from '../../lib/offlineJobs';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -106,6 +108,9 @@ export const ReproductionManagement: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
+  const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
+  // criação sem lotes (tropa) lança um animal por vez
+  const comLotes = !telaForaDaEspecie('/rebanho/lote', especieId);
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -795,7 +800,7 @@ export const ReproductionManagement: React.FC = () => {
     } else {
       toast.error(
         r
-          ? (avisoDoBrinco(item.id_cria, r, 'Bezerro') as string)
+          ? (avisoDoBrinco(item.id_cria, r, peloNome ? 'Animal' : 'Bezerro') as string)
           : 'Não foi possível procurar o brinco. Confira a internet e tente de novo.'
       );
     }
@@ -915,7 +920,7 @@ export const ReproductionManagement: React.FC = () => {
 
   const columns = [
     {
-      header: 'Matriz / Brinco',
+      header: peloNome ? 'Matriz' : 'Matriz / Brinco',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
@@ -976,7 +981,7 @@ export const ReproductionManagement: React.FC = () => {
                 color: 'hsl(var(--text-muted))',
               }}
             >
-              Touro: {item.touro}
+              {peloNome ? 'Reprodutor' : 'Touro'}: {item.touro}
             </span>
           )}
         </div>
@@ -1044,6 +1049,7 @@ export const ReproductionManagement: React.FC = () => {
         <div className="page-actions">
           {activeTab !== 'PROTOCOLOS' &&
             activeTab !== 'TEMPLATES' &&
+            comLotes &&
             can('bovinocultura_reproducao', 'write') && (
               <button className="glass-btn secondary" onClick={() => setIsDesmamaOpen(true)}>
                 <Scale size={18} />
@@ -1052,6 +1058,7 @@ export const ReproductionManagement: React.FC = () => {
             )}
           {activeTab !== 'PROTOCOLOS' &&
             activeTab !== 'TEMPLATES' &&
+            comLotes &&
             can('bovinocultura_reproducao', 'write') && (
               <button
                 className="glass-btn secondary"
@@ -1138,7 +1145,9 @@ export const ReproductionManagement: React.FC = () => {
             placeholder={
               activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES'
                 ? 'Buscar protocolo ou template...'
-                : 'Buscar pelo brinco da matriz...'
+                : peloNome
+                  ? 'Buscar pelo nome ou pela marca da matriz...'
+                  : 'Buscar pelo brinco da matriz...'
             }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}

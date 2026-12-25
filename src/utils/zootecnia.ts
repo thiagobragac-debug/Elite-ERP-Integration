@@ -14,6 +14,7 @@ import {
   categoriasDaEspecie,
   ESPECIE_DO_CADASTRO,
   METAS_POR_RACA,
+  temAbate,
   regrasDoAnimal,
   usaMetasDoGado,
   type EspecieId,
@@ -355,7 +356,7 @@ export const metaAbateKg = (
   especieId?: string | null
 ): number => {
   const regra = regrasDoAnimal(especieId);
-  if (!regra) {
+  if (!regra || !temAbate(especieId)) {
     return Infinity;
   }
   const base =

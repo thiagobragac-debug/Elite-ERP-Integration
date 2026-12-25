@@ -211,5 +211,6 @@ describe('FILTRO_CATEGORIA_TOURO', () => {
     expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Touro%');
     expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Reprodutor%');
     expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.is.null');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Garanhão%');
   });
 });

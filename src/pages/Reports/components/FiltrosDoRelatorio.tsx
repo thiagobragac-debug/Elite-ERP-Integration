@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { DateInput } from '../../../components/Form/DateInput';
 import { soDaEspecie } from '../../../constants/especies';
+import { soDaTropa } from '../../../constants/sanidade';
 import { supabase } from '../../../lib/supabase';
 import { getTodayStr } from '../../../utils/date';
 import { lerTudo } from '../../../utils/supabasePaging';
@@ -85,7 +86,7 @@ export function useOpcoesDeFiltro(
   const opcoes: Record<string, Opcao[]> = { ...data };
   for (const f of filtros) {
     if (f.opcoes) {
-      opcoes[f.id] = f.opcoes;
+      opcoes[f.id] = f.opcoes.filter((o) => !soDaTropa(o.valor) || especieId === 'equino');
     }
   }
   return { opcoes, falhou: isError };

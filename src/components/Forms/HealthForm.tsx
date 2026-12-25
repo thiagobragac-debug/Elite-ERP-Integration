@@ -2,7 +2,12 @@ import { SEM_RACA } from '../../constants/livestock';
 import { decimal } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
-import { TIPOS_MANEJO_FORM, criaReforco, normalizarTipoManejo } from '../../constants/sanidade';
+import {
+  criaReforco,
+  ehProcedimento,
+  normalizarTipoManejo,
+  tiposDeManejoForm,
+} from '../../constants/sanidade';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import {
   addDaysISO,
@@ -87,6 +92,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, especieId } = useFarmFilter();
+  const tiposDoForm = tiposDeManejoForm(especieId);
   const [activeEtapa, setActiveEtapa] = useState('contexto');
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `health_form_${activeTenantId}`,
@@ -565,7 +571,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     e.preventDefault();
 
     const isAplicacaoDone =
-      initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
+      initialData || ehProcedimento(formData.tipo) ? !!formData.produto : itensValidos.length > 0;
 
     if (!isAplicacaoDone) {
       showValidationAlert(
@@ -853,7 +859,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   const isContextoDone =
     !!formData.titulo.trim() && (!!formData.animal_id || !!formData.lote_id || qtdSelecao > 0);
   const isAplicacaoDone =
-    initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
+    initialData || ehProcedimento(formData.tipo) ? !!formData.produto : itensValidos.length > 0;
   const isRegrasDone = !!formData.status;
 
   const blocoServico = (
@@ -1096,7 +1102,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         ...prev,
                         titulo: prev.titulo?.trim() ? prev.titulo : item.nome,
                         tipo:
-                          item.tipo && TIPOS_MANEJO_FORM.some((t) => t.value === item.tipo)
+                          item.tipo && tiposDoForm.some((t) => t.value === item.tipo)
                             ? item.tipo
                             : prev.tipo,
                       }));
@@ -1113,7 +1119,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   <SearchableSelect
                     value={formData.tipo}
                     onChange={(val: any) => setFormData({ ...formData, tipo: val })}
-                    options={TIPOS_MANEJO_FORM.map((t) => ({ value: t.value, label: t.label }))}
+                    options={tiposDoForm.map((t) => ({ value: t.value, label: t.label }))}
                   />
                 </div>
 
@@ -1660,7 +1666,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
           {activeEtapa === 'aplicacao' && (
             <div className="animate-slide-up">
-              {formData.tipo === 'cirurgia' ? (
+              {ehProcedimento(formData.tipo) ? (
                 /* ── CIRURGIA: campos do procedimento + carrinho de insumos cirúrgicos ── */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   {/* Descrição e responsável */}
@@ -1672,7 +1678,13 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <input
                         className="tauze-input"
                         type="text"
-                        placeholder="Ex: Castração Inguinal"
+                        placeholder={
+                          formData.tipo === 'casco'
+                            ? 'Ex: Casqueamento e ferradura nova'
+                            : formData.tipo === 'dentes'
+                              ? 'Ex: Grosagem dos dentes'
+                              : 'Ex: Castração Inguinal'
+                        }
                         value={formData.produto}
                         onChange={(e) => setFormData({ ...formData, produto: e.target.value })}
                       />
@@ -1710,7 +1722,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     items={produtosAplicados}
                     onChange={setProdutosAplicados}
                     title="Insumos do Procedimento"
-                    subtitle="Anestésicos, material de sutura, antissépticos e outros insumos consumidos na cirurgia."
+                    subtitle="Anestésicos, material de sutura, antissépticos e outros insumos consumidos no procedimento."
                     showHealthFields={true}
                     filterModule="bovinocultura_sanidade"
                   />
@@ -2023,7 +2035,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   </div>
                 )}
 
-                {formData.tipo !== 'cirurgia' && (
+                {!ehProcedimento(formData.tipo) && (
                   <>
                     <div className="tauze-field-group">
                       <label className="tauze-label">
@@ -2101,7 +2113,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   />
                 </div>
 
-                {!initialData && formData.tipo !== 'cirurgia' && (
+                {!initialData && !ehProcedimento(formData.tipo) && (
                   <>
                     <div className="tauze-field-group">
                       <label className="tauze-label">

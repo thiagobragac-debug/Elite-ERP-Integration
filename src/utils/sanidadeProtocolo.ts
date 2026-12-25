@@ -69,11 +69,117 @@ interface ModeloCalendarioItem {
 export const OBS_MODELO = 'Sugestão — revisar com o veterinário antes de ativar.';
 
 export const MODELOS_CALENDARIO: Record<
-  'cria' | 'recria' | 'engorda',
-  { rotulo: string; itens: ModeloCalendarioItem[] }
+  'cria' | 'recria' | 'engorda' | 'tropa',
+  { rotulo: string; especie: string; itens: ModeloCalendarioItem[] }
 > = {
+  tropa: {
+    rotulo: 'Tropa (cavalos, muares e jumentos)',
+    especie: 'equino',
+    itens: [
+      {
+        nome: 'Raiva — anual',
+        titulo_busca: 'raiva',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 4,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Tétano e encefalomielite — anual',
+        titulo_busca: 'encefalo',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 4,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Influenza equina — a cada 6 meses',
+        titulo_busca: 'influenza',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 4,
+        idade_max_meses: null,
+        intervalo_dias: 180,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Garrotilho — anual',
+        titulo_busca: 'garrotilho',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 4,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Vermifugação — a cada 3 meses',
+        titulo_busca: 'vermif',
+        tipo: 'vermifugo',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 2,
+        idade_max_meses: null,
+        intervalo_dias: 90,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Exame de anemia infecciosa (AIE) — transporte',
+        titulo_busca: 'anemia infecciosa',
+        tipo: 'exame',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 6,
+        idade_max_meses: null,
+        intervalo_dias: 60,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Exame de mormo — transporte',
+        titulo_busca: 'mormo',
+        tipo: 'exame',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 6,
+        idade_max_meses: null,
+        intervalo_dias: 60,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Casqueamento e ferrageamento',
+        titulo_busca: 'casque',
+        tipo: 'casco',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 6,
+        idade_max_meses: null,
+        intervalo_dias: 45,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Dentes — revisão anual',
+        titulo_busca: 'dente',
+        tipo: 'dentes',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 24,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+    ],
+  },
   cria: {
     rotulo: 'Cria (bezerros e matrizes)',
+    especie: 'bovino',
     itens: [
       {
         nome: 'Clostridioses — bezerros',
@@ -123,6 +229,7 @@ export const MODELOS_CALENDARIO: Record<
   },
   recria: {
     rotulo: 'Recria',
+    especie: 'bovino',
     itens: [
       {
         nome: 'Vermifugação estratégica — recria',
@@ -161,6 +268,7 @@ export const MODELOS_CALENDARIO: Record<
   },
   engorda: {
     rotulo: 'Engorda / confinamento',
+    especie: 'bovino',
     itens: [
       {
         nome: 'Vermifugação na entrada',

@@ -5,8 +5,22 @@ export const TIPOS_MANEJO = [
   { value: 'medicamento', label: 'Medicamento (tratamento)' },
   { value: 'exame', label: 'Exame' },
   { value: 'cirurgia', label: 'Cirurgia / procedimento' },
+  { value: 'casco', label: 'Casqueamento / ferrageamento' },
+  { value: 'dentes', label: 'Dentes' },
   { value: 'outro', label: 'Outro' },
 ] as const;
+
+/** Manejos que só fazem sentido na tropa: não aparecem para quem está no gado. */
+const SO_DA_TROPA: readonly string[] = ['casco', 'dentes'];
+
+export const soDaTropa = (tipo: string): boolean => SO_DA_TROPA.includes(tipo);
+
+export const tiposDeManejo = (especieId?: string | null) =>
+  TIPOS_MANEJO.filter((t) => especieId === 'equino' || !soDaTropa(t.value));
+
+/** Serviço feito no animal, sem carrinho de insumos: o formulário pede a descrição e o custo. */
+export const ehProcedimento = (tipo?: string | null): boolean =>
+  ['cirurgia', 'casco', 'dentes'].includes(String(tipo ?? '').toLowerCase());
 
 type TipoManejo = (typeof TIPOS_MANEJO)[number]['value'];
 
@@ -32,6 +46,11 @@ export const rotuloTipoManejo = (valor?: string | null): string =>
 export const TIPOS_MANEJO_FORM = TIPOS_MANEJO.filter((t) =>
   ['vacina', 'vermifugo', 'medicamento', 'cirurgia'].includes(t.value)
 );
+
+export const tiposDeManejoForm = (especieId?: string | null) =>
+  tiposDeManejo(especieId).filter(
+    (t) => TIPOS_MANEJO_FORM.includes(t) || (especieId === 'equino' && ehProcedimento(t.value))
+  );
 
 /**
  * Valores antigos que o banco ainda guarda para a mesma natureza (SAN-11).

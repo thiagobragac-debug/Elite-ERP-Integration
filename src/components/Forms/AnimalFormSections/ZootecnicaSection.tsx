@@ -17,7 +17,12 @@ interface ZootecnicaSectionProps {
   onJaPariu?: (v: boolean) => void;
   /** Categoria em que ela fica até o primeiro parto (Novilha, nos bovinos). */
   categoriaSemParto?: string;
+  /** Tropa: função, peão responsável e registro no lugar da finalidade do gado. */
+  camposDaTropa?: boolean;
 }
+
+/** Função do animal de tropa. "Reprodução" é a que faz do macho inteiro um garanhão. */
+const FUNCOES_DA_TROPA = ['Lida', 'Passeio', 'Esporte', 'Tração', 'Reprodução'];
 
 export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   formData,
@@ -30,6 +35,7 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   jaPariu,
   onJaPariu,
   categoriaSemParto,
+  camposDaTropa = false,
 }) => {
   return (
     <div className="tauze-input-grid grid-col-2">
@@ -108,24 +114,79 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
         )}
       </div>
 
-      <div className="tauze-field-group">
-        <label className="tauze-label">
-          <Beef size={14} /> Finalidade
-        </label>
-        <SearchableSelect
-          value={formData.finalidade}
-          onChange={(val: any) => setFormData({ ...formData, finalidade: val })}
-          options={[
-            { value: '', label: 'Selecionar...' },
-            { value: 'Corte', label: 'Corte' },
-            { value: 'Leite', label: 'Leite' },
-            { value: 'Reprodução', label: 'Reprodução' },
-            { value: 'Trabalho', label: 'Trabalho / Tração' },
-            { value: 'Exposição', label: 'Exposição / Show' },
-            { value: 'Descarte', label: 'Descarte' },
-          ]}
-        />
-      </div>
+      {camposDaTropa ? (
+        <>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="animal-funcao">
+              Função
+            </label>
+            <select
+              id="animal-funcao"
+              className="tauze-input"
+              value={formData.funcao}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  funcao: e.target.value,
+                  finalidade: e.target.value === 'Reprodução' ? 'Reprodução' : 'Trabalho',
+                })
+              }
+            >
+              <option value="">Selecionar...</option>
+              {FUNCOES_DA_TROPA.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="animal-responsavel">
+              Peão responsável (opcional)
+            </label>
+            <input
+              id="animal-responsavel"
+              className="tauze-input"
+              type="text"
+              maxLength={120}
+              value={formData.responsavel}
+              onChange={(e) => setFormData({ ...formData, responsavel: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="animal-registro">
+              Registro na associação (opcional)
+            </label>
+            <input
+              id="animal-registro"
+              className="tauze-input"
+              type="text"
+              maxLength={60}
+              value={formData.registro_associacao}
+              onChange={(e) => setFormData({ ...formData, registro_associacao: e.target.value })}
+            />
+          </div>
+        </>
+      ) : (
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <Beef size={14} /> Finalidade
+          </label>
+          <SearchableSelect
+            value={formData.finalidade}
+            onChange={(val: any) => setFormData({ ...formData, finalidade: val })}
+            options={[
+              { value: '', label: 'Selecionar...' },
+              { value: 'Corte', label: 'Corte' },
+              { value: 'Leite', label: 'Leite' },
+              { value: 'Reprodução', label: 'Reprodução' },
+              { value: 'Trabalho', label: 'Trabalho / Tração' },
+              { value: 'Exposição', label: 'Exposição / Show' },
+              { value: 'Descarte', label: 'Descarte' },
+            ]}
+          />
+        </div>
+      )}
 
       {formData.sexo === 'M' && (
         <>

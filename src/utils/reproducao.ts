@@ -415,11 +415,11 @@ export function taxaPrenhezSobreExpostas(
 }
 
 /**
- * Filtro PostgREST dos reprodutores sugeridos no formulário: categoria Touro/Reprodutor ou
+ * Filtro PostgREST dos reprodutores sugeridos no formulário: categoria Touro/Reprodutor (Garanhão e Jumento na tropa) ou
  * categoria ainda não preenchida (cadastro incompleto de macho não pode sumir da lista).
  */
 export const FILTRO_CATEGORIA_TOURO =
-  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.is.null';
+  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,categoria.is.null';
 
 /** BOV-B-02: o servidor prefixa "Matriz <brinco>: " quando uma matriz barra o lançamento em lote. */
 export function matrizQueBarrou(mensagem: string): string | null {

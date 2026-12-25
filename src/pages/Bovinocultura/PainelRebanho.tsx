@@ -31,7 +31,7 @@ const ABAS = [
   {
     id: 'indicadores',
     rotulo: 'Indicadores',
-    frase: 'Mortalidade, desfrute, lotação e arrobas produzidas no período.',
+    frase: 'Mortalidade, desfrute, lotação e produção no período.',
     permissao: 'bovinocultura_dashboard',
     plano: 'Bovinocultura:Intelligence Hub',
   },

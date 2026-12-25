@@ -44,6 +44,8 @@ interface LocationSectionProps {
    * valida o destino e grava o histórico de movimentação.
    */
   isEdit?: boolean;
+  /** Criação sem lotes (tropa): o animal fica na fazenda e no pasto. */
+  semLote?: boolean;
 }
 
 export const LocationSection: React.FC<LocationSectionProps> = ({
@@ -58,6 +60,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
   pastoOriginalId,
   fazendaTravada = false,
   isEdit = false,
+  semLote = false,
 }) => {
   const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const pastoSelecionado = pastos.find((p) => String(p.id) === String(formData.pasto_id));
@@ -92,39 +95,43 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
         )}
       </div>
 
-      <div className="tauze-field-group">
-        <label className="tauze-label">
-          <Award size={14} /> Lote de Destino (Opcional)
-        </label>
-        <SearchableSelect
-          value={formData.lote_id}
-          onChange={(val: any) => {
-            const selectedLote = lotes.find((l) => String(l.id) === String(val));
-            setFormData({
-              ...formData,
-              lote_id: val,
-              pasto_id: selectedLote?.pasto_id ? String(selectedLote.pasto_id) : formData.pasto_id,
-            });
-          }}
-          disabled={isEdit || !formData.fazenda_id || loadingLotes}
-          options={[
-            {
-              value: '',
-              label: !formData.fazenda_id
-                ? 'Selecione a fazenda'
-                : loadingLotes
-                  ? 'Carregando lotes...'
-                  : 'Sem lote definido',
-            },
-            ...lotes.map((l) => ({ value: String(l.id), label: l.nome })),
-          ]}
-        />
-        {isEdit && (
-          <span style={{ fontSize: '11px', marginTop: '4px', color: 'hsl(var(--text-muted))' }}>
-            Para mudar, use Remanejar (Lotes).
-          </span>
-        )}
-      </div>
+      {!semLote && (
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <Award size={14} /> Lote de Destino (Opcional)
+          </label>
+          <SearchableSelect
+            value={formData.lote_id}
+            onChange={(val: any) => {
+              const selectedLote = lotes.find((l) => String(l.id) === String(val));
+              setFormData({
+                ...formData,
+                lote_id: val,
+                pasto_id: selectedLote?.pasto_id
+                  ? String(selectedLote.pasto_id)
+                  : formData.pasto_id,
+              });
+            }}
+            disabled={isEdit || !formData.fazenda_id || loadingLotes}
+            options={[
+              {
+                value: '',
+                label: !formData.fazenda_id
+                  ? 'Selecione a fazenda'
+                  : loadingLotes
+                    ? 'Carregando lotes...'
+                    : 'Sem lote definido',
+              },
+              ...lotes.map((l) => ({ value: String(l.id), label: l.nome })),
+            ]}
+          />
+          {isEdit && (
+            <span style={{ fontSize: '11px', marginTop: '4px', color: 'hsl(var(--text-muted))' }}>
+              Para mudar, use Remanejar (Lotes).
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="tauze-field-group">
         <label className="tauze-label">

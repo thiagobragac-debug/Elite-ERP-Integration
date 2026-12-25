@@ -6,6 +6,8 @@ import {
   CATEGORIAS_POR_ESPECIE,
   nomeDaCategoria,
   regrasDoAnimal,
+  temAbate,
+  tiposDaEspecie,
   usaMetasDoGado,
   type PapelNoRebanho,
 } from '../constants/especies';
@@ -74,8 +76,15 @@ export function calculateAnimalCategory(
     partos?: number | null;
     finalidade?: string | null;
     especieId?: string | null;
+    tipoId?: string | null;
   }
 ): string {
+  // burro, mula e jumento têm o mesmo nome em qualquer idade
+  const tipo = tiposDaEspecie(ctx?.especieId).find((t) => t.id === ctx?.tipoId);
+  const doTipo = sexo === 'M' ? tipo?.categoriaMacho : sexo === 'F' ? tipo?.categoriaFemea : null;
+  if (doTipo) {
+    return doTipo;
+  }
   const papel = papelDoAnimal(sexo, pesoAtual, idadeMeses, config, ctx);
   return (papel && nomeDaCategoria(papel, ctx?.especieId)) || 'N/I';
 }
@@ -93,7 +102,9 @@ function papelDoAnimal(
     return null;
   }
   const daFazenda = usaMetasDoGado(ctx?.especieId) ? config : undefined;
-  const pesoTerminado = daFazenda?.pesoBoiGordo || regra.pesoTerminadoKg;
+  const pesoTerminado = temAbate(ctx?.especieId)
+    ? daFazenda?.pesoBoiGordo || regra.pesoTerminadoKg
+    : Infinity;
   const idadeMatriz = daFazenda?.idadeVaca || regra.matrizIdadeMeses;
   const idadeConhecida = idadeMeses > 0;
 
@@ -142,6 +153,9 @@ export function femeaAdultaSemParto(
 ): boolean {
   const limite =
     (usaMetasDoGado(especieId) && config?.idadeVaca) || regrasDoAnimal(especieId)?.matrizIdadeMeses;
+  if (!regrasDoAnimal(especieId)?.matrizSoComParto) {
+    return false;
+  }
   return sexo === 'F' && (partos ?? 0) === 0 && !!limite && idadeMeses > limite;
 }
 

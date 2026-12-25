@@ -9,6 +9,8 @@ interface Props {
   unidade: UnidadeValor;
   onChange: (preco: number | null, unidade: UnidadeValor) => void;
   ajuda: string;
+  /** false na criação que não se vende por arroba. */
+  comArroba?: boolean;
 }
 
 /** Preço em R$ por cabeça ou R$ por @ viva (30 kg). */
@@ -19,6 +21,7 @@ export const CampoValorImplantacao: React.FC<Props> = ({
   unidade,
   onChange,
   ajuda,
+  comArroba = true,
 }) => (
   <div className="tauze-field-group">
     <label className="tauze-label" htmlFor={id}>
@@ -40,7 +43,7 @@ export const CampoValorImplantacao: React.FC<Props> = ({
         onChange={(e) => onChange(preco, e.target.value as UnidadeValor)}
       >
         <option value="CAB">por cabeça</option>
-        <option value="ARROBA">por @ viva</option>
+        {comArroba && <option value="ARROBA">por @ viva</option>}
       </select>
     </div>
     <small style={{ color: 'hsl(var(--text-muted))' }}>{ajuda}</small>

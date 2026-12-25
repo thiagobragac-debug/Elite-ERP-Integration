@@ -5,6 +5,7 @@ import { SearchableSelect } from '../SearchableSelect';
 import { DIAS_QUARENTENA_PADRAO, somarDias } from '../../../utils/quarentena';
 import { getTodayStr } from '../../../utils/date';
 import { CampoNumero } from '../../Form/CampoNumero';
+import type { TipoDaEspecie } from '../../../constants/especies';
 
 interface BasicInfoSectionProps {
   formData: any;
@@ -18,6 +19,9 @@ interface BasicInfoSectionProps {
   racas: any[];
   handleRacaChange: (val: string) => void;
   isEdit?: boolean;
+  /** Tropa: o nome identifica o animal, e marca ou número é opcional. */
+  peloNome?: boolean;
+  tipos?: TipoDaEspecie[];
 }
 
 export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
@@ -32,18 +36,52 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
   racas,
   handleRacaChange,
   isEdit = false,
+  peloNome = false,
+  tipos = [],
 }) => {
   return (
     <>
-      <div className="tauze-input-grid grid-col-3">
+      {tipos.length > 0 && (
         <div className="tauze-field-group">
           <label className="tauze-label">
-            <Hash size={14} /> Brinco Visual (Manejo)
+            <Tag size={14} /> Tipo
+          </label>
+          <div
+            className="tauze-form-radio-group"
+            role="radiogroup"
+            aria-label="Tipo do animal"
+            style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))' }}
+          >
+            {tipos.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="radio"
+                aria-checked={formData.tipo_id === t.id}
+                className={`tauze-form-radio-item ${formData.tipo_id === t.id ? 'active' : ''}`}
+                onClick={() => setFormData({ ...formData, tipo_id: t.id })}
+              >
+                {t.nome}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="tauze-input-grid grid-col-3">
+        <div className="tauze-field-group" style={peloNome ? { order: 1 } : undefined}>
+          <label className="tauze-label" htmlFor="animal-brinco">
+            <Hash size={14} /> {peloNome ? 'Marca ou número' : 'Brinco Visual (Manejo)'}
+            {peloNome && (
+              <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}>
+                (Opcional)
+              </span>
+            )}
           </label>
           <input
+            id="animal-brinco"
             className={`tauze-input${duplicateBrinco ? ' tauze-input-error' : ''}`}
             type="text"
-            placeholder="Ex: 1234-A"
+            placeholder={peloNome ? 'Ex: 27' : 'Ex: 1234-A'}
             value={formData.brinco}
             onChange={(e) => {
               setFormData({ ...formData, brinco: e.target.value.toUpperCase() });
@@ -52,9 +90,9 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
               }
             }}
             onBlur={handleBrincoBlur}
-            required
+            required={!peloNome}
           />
-          {duplicateBrinco && (
+          {duplicateBrinco && !peloNome && (
             <span className="tauze-field-error">
               ⚠ Já existe um animal vivo com este brinco nesta fazenda
             </span>
@@ -62,24 +100,39 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
         </div>
 
         <div className="tauze-field-group">
-          <label className="tauze-label">
+          <label className="tauze-label" htmlFor="animal-nome">
             <Info size={14} /> Nome do Animal
-            <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}>
-              (Opcional)
-            </span>
+            {!peloNome && (
+              <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}>
+                (Opcional)
+              </span>
+            )}
           </label>
           <input
-            className="tauze-input"
+            id="animal-nome"
+            className={`tauze-input${peloNome && duplicateBrinco ? ' tauze-input-error' : ''}`}
             type="text"
             placeholder="Ex: Maverick, Estrela..."
             value={formData.nome}
-            onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
+            onChange={(e) => {
+              setFormData({ ...formData, nome: e.target.value });
+              if (peloNome && duplicateBrinco) {
+                setDuplicateBrinco(false);
+              }
+            }}
+            onBlur={peloNome ? handleBrincoBlur : undefined}
+            required={peloNome}
           />
+          {duplicateBrinco && peloNome && (
+            <span className="tauze-field-error">
+              ⚠ Já existe um animal vivo com este nome ou marca nesta fazenda
+            </span>
+          )}
         </div>
 
-        <div className="tauze-field-group">
+        <div className="tauze-field-group" style={peloNome ? { order: 2 } : undefined}>
           <label className="tauze-label">
-            <CircleDot size={14} /> Brinco Eletrônico (RFID)
+            <CircleDot size={14} /> {peloNome ? 'Chip (15 dígitos)' : 'Brinco Eletrônico (RFID)'}
           </label>
           <div
             className="tauze-input"
@@ -334,7 +387,7 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
           <input
             className="tauze-input"
             type="text"
-            placeholder="Ex: Branco, Manchado"
+            placeholder={peloNome ? 'Ex: Alazã, Tordilha, Baia' : 'Ex: Branco, Manchado'}
             value={formData.pelagem}
             onChange={(e) => setFormData({ ...formData, pelagem: e.target.value })}
           />
@@ -342,7 +395,7 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
 
         <div className="tauze-field-group">
           <label className="tauze-label">
-            <Scale size={14} /> Peso de Entrada (kg)
+            <Scale size={14} /> Peso de Entrada (kg){peloNome && ' — opcional'}
             {isEdit && (
               <span
                 style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}

@@ -49,9 +49,16 @@ export interface RegrasDaEspecie {
   pesoTerminadoFemeaKg: number;
   /** Peso presumido, na conta de UA, de quem nunca foi pesado. */
   pesoSemPesagemKg: number;
+  /** Idade mínima da fêmea para cobrir e descanso mínimo depois do parto. No gado valem as configurações. */
+  idadeMinCoberturaMeses: number;
+  diasMinPosParto: number;
+  /** O animal é conhecido pelo nome; brinco ou marca é opcional. */
+  identificaPeloNome: boolean;
+  /** Fêmea adulta só vira matriz com parto lançado (vaca). Égua é égua mesmo sem parto. */
+  matrizSoComParto: boolean;
 }
 
-export type EspecieId = 'bovino';
+export type EspecieId = 'bovino' | 'equino';
 
 export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
   bovino: {
@@ -81,6 +88,45 @@ export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
     pesoTerminadoKg: 500,
     pesoTerminadoFemeaKg: 440,
     pesoSemPesagemKg: 450,
+    idadeMinCoberturaMeses: 14,
+    diasMinPosParto: 30,
+    identificaPeloNome: false,
+    matrizSoComParto: true,
+  },
+  // Os prazos de gestação cobrem égua (340 dias) e jumenta (365, pela raça).
+  equino: {
+    nome: 'Tropa',
+    vendePorArroba: false,
+    kgPorArroba: KG_POR_ARROBA,
+    rendimentoPadraoPct: 50,
+    rendimentoMinPct: 40,
+    rendimentoMaxPct: 60,
+    gestacaoPadraoDias: 340,
+    gestacaoMinDias: 310,
+    gestacaoMaxDias: 390,
+    coberturaAtePartoMaxDias: 400,
+    intervaloEntrePartosMinDias: 300,
+    partoMinDias: 300,
+    toqueMaxDias: 390,
+    pesoNascerMaxKg: 90,
+    desmamaMinDias: 120,
+    desmamaMaxDias: 365,
+    gmdMinKg: 0.05,
+    gmdMaxKg: 2,
+    pesoMinKg: 20,
+    pesoMaxKg: 1200,
+    criaMaxMeses: 12,
+    jovemMaxMeses: 36,
+    matrizIdadeMeses: 36,
+    // sem categoria "terminado" estes dois não são usados: cavalo não tem peso de abate
+    pesoTerminadoKg: 500,
+    pesoTerminadoFemeaKg: 440,
+    pesoSemPesagemKg: 400,
+    // a égua entra no cio do potro uma semana depois de parir
+    idadeMinCoberturaMeses: 24,
+    diasMinPosParto: 5,
+    identificaPeloNome: true,
+    matrizSoComParto: false,
   },
 };
 
@@ -90,13 +136,24 @@ export const ESPECIE_DO_CADASTRO: { especie_id: EspecieId; aptidao_id: string } 
   aptidao_id: 'corte',
 };
 
-/** O que o cadastro novo grava na criação aberta. A finalidade de criação das outras espécies entra com cada uma. */
+/** Finalidade de criação gravada no cadastro de cada espécie. */
+const APTIDAO_POR_ESPECIE: Record<EspecieId, string> = {
+  bovino: ESPECIE_DO_CADASTRO.aptidao_id,
+  equino: 'lida',
+};
+
+/** O que o cadastro novo grava na criação aberta. */
 export const cadastroDaEspecie = (
   especieId?: string | null
 ): { especie_id: string; aptidao_id?: string } =>
   !especieId || especieId === ESPECIE_DO_CADASTRO.especie_id
     ? ESPECIE_DO_CADASTRO
-    : { especie_id: especieId };
+    : {
+        especie_id: especieId,
+        ...(regrasDaEspecie(especieId)
+          ? { aptidao_id: APTIDAO_POR_ESPECIE[especieId as EspecieId] }
+          : {}),
+      };
 
 /** Regras da espécie, ou null quando ela não existe: quem chama decide, nunca trata como boi. */
 export const regrasDaEspecie = (especieId?: string | null): RegrasDaEspecie | null =>
@@ -152,6 +209,82 @@ export const daMesmaEspecie =
 /** Gestação média por raça em cada espécie. */
 export const RACAS_POR_ESPECIE: Record<EspecieId, { raca: string; dias: number }[]> = {
   bovino: RACAS_GESTACAO,
+  equino: [
+    { raca: 'Quarto de Milha', dias: 340 },
+    { raca: 'Mangalarga Marchador', dias: 340 },
+    { raca: 'Mangalarga', dias: 340 },
+    { raca: 'Campolina', dias: 340 },
+    { raca: 'Crioulo', dias: 340 },
+    { raca: 'Pantaneiro', dias: 340 },
+    { raca: 'Nordestino', dias: 340 },
+    { raca: 'Puro-Sangue Inglês', dias: 340 },
+    { raca: 'Árabe', dias: 340 },
+    { raca: 'Appaloosa', dias: 340 },
+    { raca: 'Paint Horse', dias: 340 },
+    { raca: 'Lusitano', dias: 340 },
+    { raca: 'Jumento Pêga', dias: 365 },
+    { raca: 'Jumento Nordestino', dias: 365 },
+    { raca: 'Jumento Paulista', dias: 365 },
+  ],
+};
+
+export interface TipoDaEspecie {
+  id: string;
+  nome: string;
+  /** Nome da categoria em qualquer idade; sem ele vale a categoria por idade e sexo. */
+  categoriaMacho?: string;
+  categoriaFemea?: string;
+  /** false: não entra em cobertura, parto nem como mãe ou pai. */
+  reproduz: boolean;
+}
+
+/** Tipos de animal dentro da espécie. Igual a `especies_tipos`. */
+export const TIPOS_POR_ESPECIE: Partial<Record<EspecieId, TipoDaEspecie[]>> = {
+  equino: [
+    { id: 'cavalo', nome: 'Cavalo ou égua', reproduz: true },
+    {
+      id: 'muar',
+      nome: 'Burro ou mula',
+      categoriaMacho: 'Burro',
+      categoriaFemea: 'Mula',
+      reproduz: false,
+    },
+    {
+      id: 'jumento',
+      nome: 'Jumento ou jumenta',
+      categoriaMacho: 'Jumento',
+      categoriaFemea: 'Jumenta',
+      reproduz: true,
+    },
+  ],
+};
+
+export const tiposDaEspecie = (especieId?: string | null): TipoDaEspecie[] =>
+  TIPOS_POR_ESPECIE[especieId as EspecieId] ?? [];
+
+/** Campos que só a espécie com tipos grava. Nas outras nada é enviado. */
+export const camposDaTropa = (d: {
+  tipo_id?: string | null;
+  funcao?: string | null;
+  registro_associacao?: string | null;
+  responsavel?: string | null;
+}): Record<string, string | null> =>
+  d.tipo_id
+    ? {
+        tipo_id: d.tipo_id,
+        funcao: d.funcao || null,
+        registro_associacao: d.registro_associacao?.trim() || null,
+        responsavel: d.responsavel?.trim() || null,
+      }
+    : {};
+
+/** Só quem pode reproduzir. Na espécie sem tipos a consulta segue como está. */
+export const soQuemReproduz = <Q>(consulta: Q, especieId?: string | null): Q => {
+  const estereis = tiposDaEspecie(especieId).filter((t) => !t.reproduz);
+  return estereis.length
+    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (consulta as any).not('tipo_id', 'in', `(${estereis.map((t) => t.id).join(',')})`)
+    : consulta;
 };
 
 /**
@@ -268,6 +401,16 @@ export const CATEGORIAS_POR_ESPECIE: Record<EspecieId, CategoriaDaEspecie[]> = {
       pesoKg: { min: 200, max: 900 },
     },
   ],
+  equino: [
+    { papel: 'cria_macho', nome: 'Potro', reconhece: '^potro', uaSemPesagem: 0.5 },
+    { papel: 'cria_femea', nome: 'Potra', reconhece: '^potra', uaSemPesagem: 0.5 },
+    { papel: 'jovem_inteiro', nome: 'Potro', reconhece: '^potro', uaSemPesagem: 0.5 },
+    { papel: 'jovem_castrado', nome: 'Potro', reconhece: '^potro', uaSemPesagem: 0.5 },
+    { papel: 'jovem_femea', nome: 'Potra', reconhece: '^potra', uaSemPesagem: 0.5 },
+    { papel: 'matriz', nome: 'Égua', reconhece: '^[eé]gua', uaSemPesagem: 0.9 },
+    { papel: 'reprodutor', nome: 'Garanhão', reconhece: '^garanh', uaSemPesagem: 1 },
+    { papel: 'magro', nome: 'Cavalo', reconhece: '^cavalo', uaSemPesagem: 0.9 },
+  ],
 };
 
 /** Meta de peso (kg) por raça e sexo. Igual às colunas de `especies_racas`; sem a raça vale a da espécie. */
@@ -284,6 +427,7 @@ export const METAS_POR_RACA: Record<EspecieId, Record<string, { macho: number; f
     Guzerá: { macho: 480, femea: 410 },
     Girolando: { macho: 450, femea: 380 },
   },
+  equino: {},
 };
 
 /** Peso do boi gordo e idade de vaca das Configurações são do gado; as outras espécies usam o padrão da tabela. */
@@ -295,6 +439,10 @@ export const categoriasDaEspecie = (especieId?: string | null): CategoriaDaEspec
   const especie = especieId || ESPECIE_DO_CADASTRO.especie_id;
   return regrasDaEspecie(especie) ? CATEGORIAS_POR_ESPECIE[especie as EspecieId] : [];
 };
+
+/** false: a espécie não tem peso de abate, e a tela não mostra previsão nem "pronto". */
+export const temAbate = (especieId?: string | null): boolean =>
+  categoriasDaEspecie(especieId).some((c) => c.papel === 'terminado');
 
 export const nomeDaCategoria = (papel: PapelNoRebanho, especieId?: string | null): string | null =>
   categoriasDaEspecie(especieId).find((c) => c.papel === papel)?.nome ?? null;

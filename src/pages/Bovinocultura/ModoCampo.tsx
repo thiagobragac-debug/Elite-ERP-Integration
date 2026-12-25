@@ -43,6 +43,7 @@ import { hojeBrasilia } from '../../utils/date';
 interface AnimalVivo {
   id: string;
   brinco?: string;
+  nome?: string | null;
   brinco_eletronico?: string | null;
   status?: string;
   data_nascimento?: string | null;
@@ -171,7 +172,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
                 supabase
                   .from('animais')
                   .select(
-                    'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, especie_id, categoria, sexo, situacao_reprodutiva, peso_atual'
+                    'id, brinco, nome, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, especie_id, categoria, sexo, situacao_reprodutiva, peso_atual'
                   )
                   .eq('tenant_id', activeTenantId)
                   .in('status', ['ATIVO', 'QUARENTENA'])

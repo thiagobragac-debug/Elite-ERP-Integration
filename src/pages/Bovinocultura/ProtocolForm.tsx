@@ -22,7 +22,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
-import { soDaEspecie } from '../../constants/especies';
+import { soDaEspecie, soQuemReproduz } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
@@ -309,7 +309,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
         .eq('status', 'ATIVO')
         .is('deleted_at', null);
       // REP-14: a busca individual respeita a fazenda selecionada (protocolo é de uma fazenda só).
-      q = soDaEspecie(applyFarmFilter(q), especieId);
+      q = soQuemReproduz(soDaEspecie(applyFarmFilter(q), especieId), especieId);
       if (termoBusca) {
         // vírgula, parênteses e curingas quebram a sintaxe do filtro .or() do PostgREST
         const t = termoBusca.replace(/[,()%*\\:"']/g, ' ').trim();

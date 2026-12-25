@@ -1,5 +1,6 @@
 import React from 'react';
-import { TIPOS_MANEJO } from '../../../constants/sanidade';
+import { tiposDeManejo } from '../../../constants/sanidade';
+import { useCriacao } from '../../../hooks/useCriacao';
 import {
   X,
   Filter,
@@ -27,6 +28,7 @@ export const HealthFilterModal: React.FC<HealthFilterModalProps> = ({
   filters,
   setFilters,
 }) => {
+  const { especieId } = useCriacao();
   if (!isOpen) {
     return null;
   }
@@ -34,7 +36,7 @@ export const HealthFilterModal: React.FC<HealthFilterModalProps> = ({
   const typeOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
     // Naturezas vêm da fonte única (SAN-11); o id segue em maiúsculas por compatibilidade com o filtro.
-    ...TIPOS_MANEJO.map((t) => ({
+    ...tiposDeManejo(especieId).map((t) => ({
       id: t.value.toUpperCase(),
       label: t.label,
       icon: t.value === 'vacina' ? ShieldCheck : t.value === 'cirurgia' ? Clock : Activity,

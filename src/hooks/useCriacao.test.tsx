@@ -53,11 +53,9 @@ describe('criação aberta no Rebanho', () => {
     const { result, rerender } = renderHook(() => useCriacao());
     render(<SeletorDeCriacao />);
     expect(result.current.especieId).toBe('bovino');
-    fireEvent.click(screen.getByRole('button', { name: 'Equino' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tropa' }));
     expect(result.current.especieId).toBe('equino');
-    expect(screen.getByRole('button', { name: 'Equino' }).getAttribute('aria-pressed')).toBe(
-      'true'
-    );
+    expect(screen.getByRole('button', { name: 'Tropa' }).getAttribute('aria-pressed')).toBe('true');
 
     abrir(fazenda('f2', ['bovino', 'equino']));
     rerender();
@@ -124,7 +122,8 @@ describe('menu e cadastros pela criação aberta', () => {
 
   it('cadastro e limite seguem a criação; sem escolha, gado de corte', () => {
     expect(cadastroDaEspecie(null)).toEqual({ especie_id: 'bovino', aptidao_id: 'corte' });
-    expect(cadastroDaEspecie('equino')).toEqual({ especie_id: 'equino' });
+    expect(cadastroDaEspecie('equino')).toEqual({ especie_id: 'equino', aptidao_id: 'lida' });
+    expect(cadastroDaEspecie('zz_nova')).toEqual({ especie_id: 'zz_nova' });
     expect([limiteDaEspecie(null), limiteDaEspecie('equino')]).toEqual(['bovinos', 'tropa']);
   });
 });

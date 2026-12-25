@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   TIPOS_MANEJO,
   TIPOS_MANEJO_FORM,
+  ehProcedimento,
+  tiposDeManejoForm,
   criaReforco,
   normalizarTipoManejo,
   rotuloTipoManejo,
@@ -49,5 +51,17 @@ describe('criaReforco: o campo só aparece onde o reforço nasce (G19)', () => {
     expect(criaReforco('vacina', 'PENDENTE', 'PENDENTE')).toBe(false);
     expect(criaReforco('vacina', 'REALIZADO', 'REALIZADO')).toBe(false);
     expect(criaReforco('vermifugo', 'REALIZADO')).toBe(false);
+  });
+});
+
+describe('manejos da tropa', () => {
+  it('casco e dentes só aparecem na tropa, e são serviço sem carrinho obrigatório', () => {
+    const nomes = (e?: string | null) => tiposDeManejoForm(e).map((t) => t.value);
+    expect(nomes(null)).toEqual(TIPOS_MANEJO_FORM.map((t) => t.value));
+    expect(nomes('bovino')).not.toContain('casco');
+    expect(nomes('equino')).toEqual(expect.arrayContaining(['vacina', 'casco', 'dentes']));
+    expect([ehProcedimento('CASCO'), ehProcedimento('cirurgia'), ehProcedimento('vacina')]).toEqual(
+      [true, true, false]
+    );
   });
 });

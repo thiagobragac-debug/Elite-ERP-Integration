@@ -1,8 +1,14 @@
 import {
   arrobasVivas,
   cadastroDaEspecie,
+  categoriasDaEspecie,
   daMesmaEspecie,
   nomeDaCategoria,
+  RACAS_POR_ESPECIE,
+  regrasDoAnimal,
+  tiposDaEspecie,
+  usaMetasDoGado,
+  type EspecieId,
 } from '../../constants/especies';
 import { lerTudo } from '../../utils/supabasePaging';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -34,6 +40,7 @@ import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/Loca
 import { OriginSection } from './AnimalFormSections/OriginSection';
 import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
 import { SectionBadge } from './SectionBadge';
+import { telaForaDaEspecie } from '../../constants/telasPorEspecie';
 import { textoDeNumero } from '../../utils/numeroDoTexto';
 import { buscarAnimalPorBrinco } from '../../lib/animalPorBrinco';
 
@@ -62,7 +69,7 @@ const formatRFID = (value: string) => {
 
 // ─── Zod Schema para Validação de Regras de Negócio ──────────────────────────
 const animalSchema = z.object({
-  brinco: z.string().min(1, 'A Identificação (Brinco) é obrigatória.'),
+  brinco: z.string().min(1, 'A identificação do animal é obrigatória.'),
   sexo: z.enum(['M', 'F'], { error: 'O Sexo é obrigatório.' }),
   peso_inicial: z.coerce
     .number()
@@ -133,9 +140,23 @@ const getInitialForm = (tenantSettings?: any, especieId?: string | null) => ({
   tipo_concepcao: '',
   // Zootécnica
   categoria: '',
-  finalidade: 'Corte',
+  finalidade: usaMetasDoGado(especieId) ? 'Corte' : '',
+  // Tropa
+  tipo_id: tiposDaEspecie(especieId)[0]?.id ?? '',
+  funcao: '',
+  registro_associacao: '',
+  responsavel: '',
   ...cadastroDaEspecie(especieId),
 });
+
+/** Cavalo é conhecido pelo nome: sem marca, o nome maiúsculo é o que identifica o animal nas listas. */
+const identificacaoDe = (d: { brinco?: string; nome?: string; especie_id?: string | null }) =>
+  String(d.brinco ?? '').trim() ||
+  (regrasDoAnimal(d.especie_id)?.identificaPeloNome
+    ? String(d.nome ?? '')
+        .trim()
+        .toUpperCase()
+    : '');
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface AnimalFormProps {
@@ -172,6 +193,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   const especieDoAnimal = initialData
     ? initialData.especie_id || criacaoAberta
     : formData.especie_id;
+
+  const peloNome = !!regrasDoAnimal(especieDoAnimal)?.identificaPeloNome;
 
   // FIX #4 — flag que protege a categoria de ser sobrescrita pelo auto-suggest
   const [categoriaEditadaManualmente, setCategoriaEditadaManualmente] = useState(false);
@@ -237,7 +260,14 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       // ── EDICAO: sempre carregar dados do banco, nunca do draft
       // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega os dados do animal ao abrir o formulário de edição
       setFormData({
-        brinco: initialData.brinco || '',
+        // quem não tem marca guarda o próprio nome na identificação: o campo da marca abre vazio
+        brinco:
+          identificacaoDe({
+            nome: initialData.nome,
+            especie_id: initialData.especie_id || criacaoAberta,
+          }) === initialData.brinco
+            ? ''
+            : initialData.brinco || '',
         brinco_eletronico: initialData.brinco_eletronico
           ? formatRFID(initialData.brinco_eletronico)
           : '076',
@@ -274,7 +304,16 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         valor_compra: initialData.valor_compra ? textoDeNumero(initialData.valor_compra) : '',
         doador: initialData.doador || '',
         categoria: initialData.categoria || '',
-        finalidade: initialData.finalidade || 'Corte',
+        finalidade:
+          initialData.finalidade ||
+          (usaMetasDoGado(initialData.especie_id || criacaoAberta) ? 'Corte' : ''),
+        tipo_id:
+          initialData.tipo_id ||
+          tiposDaEspecie(initialData.especie_id || criacaoAberta)[0]?.id ||
+          '',
+        funcao: initialData.funcao || '',
+        registro_associacao: initialData.registro_associacao || '',
+        responsavel: initialData.responsavel || '',
         ...cadastroDaEspecie(initialData.especie_id || criacaoAberta),
         ...(initialData.aptidao_id ? { aptidao_id: initialData.aptidao_id } : {}),
         tipo_parto: initialData.tipo_parto || '',
@@ -391,6 +430,14 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (!activeTenantId) {
       return;
     }
+    // a lista de raças da empresa é do gado; as outras criações usam a da espécie
+    if (!usaMetasDoGado(especieDoAnimal)) {
+      setRacas([
+        ...(RACAS_POR_ESPECIE[especieDoAnimal as EspecieId] ?? []).map((r) => ({ nome: r.raca })),
+        { nome: 'Sem raça definida' },
+      ]);
+      return;
+    }
     const { data } = await listaComCache<any>(chaveListaCampo('animal_racas', activeTenantId), () =>
       supabase
         .from('categorias_sistema')
@@ -442,6 +489,14 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (!activeTenantId) {
       return;
     }
+    if (!usaMetasDoGado(especieDoAnimal)) {
+      const nomes = [
+        ...categoriasDaEspecie(especieDoAnimal).map((c) => c.nome),
+        ...tiposDaEspecie(especieDoAnimal).flatMap((t) => [t.categoriaMacho, t.categoriaFemea]),
+      ];
+      setCategorias([...new Set(nomes)].filter(Boolean).map((nome) => ({ nome })));
+      return;
+    }
     const { data } = await supabase
       .from('categorias_sistema')
       .select('id, nome')
@@ -463,7 +518,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       fetchCategorias();
       fetchFornecedores();
     }
-  }, [isOpen, activeTenantId]);
+  }, [isOpen, activeTenantId, especieDoAnimal]);
 
   // ── Carregar pastos/lotes ao selecionar fazenda ───────────────────────────
   React.useEffect(() => {
@@ -573,6 +628,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       castrado: formData.castrado,
       partos: initialData?.numero_partos,
       especieId: especieDoAnimal,
+      tipoId: formData.tipo_id,
     });
     const semParto = femeaAdultaSemParto(
       formData.sexo,
@@ -596,6 +652,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     formData.peso_inicial,
     formData.finalidade,
     formData.castrado,
+    formData.tipo_id,
     categoriaEditadaManualmente,
     jaPariu,
     pesoBoiGordo,
@@ -621,7 +678,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   // ── FIX #16: Criação de raça com toast informativo ────────────────────────
   const handleRacaChange = async (val: string) => {
     setFormData({ ...formData, raca: val });
-    if (val && !racas.find((r) => r.nome === val)) {
+    if (val && usaMetasDoGado(especieDoAnimal) && !racas.find((r) => r.nome === val)) {
       try {
         await supabase.from('categorias_sistema').insert({
           tenant_id: activeTenantId,
@@ -642,7 +699,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   const handleCategoriaChange = async (val: string) => {
     setCategoriaEditadaManualmente(true);
     setFormData({ ...formData, categoria: val });
-    if (val && !categorias.find((c) => c.nome === val)) {
+    if (val && usaMetasDoGado(especieDoAnimal) && !categorias.find((c) => c.nome === val)) {
       try {
         await supabase.from('categorias_sistema').insert({
           tenant_id: activeTenantId,
@@ -662,9 +719,10 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   // ── FIX #5: Validação de brinco duplicado no onBlur ──────────────────────
   // Mesma regra do banco (ux_animais_brinco_rebanho_vivo): o número só está ocupado se for de um
   // animal vivo da mesma fazenda. Quem já saiu (ou está sendo corrigido depois da saída) não conta.
+  const identificacao = identificacaoDe({ ...formData, especie_id: especieDoAnimal });
   const brincoEmUso = async (): Promise<boolean> => {
     if (
-      !formData.brinco?.trim() ||
+      !identificacao ||
       !activeTenantId ||
       !formData.fazenda_id ||
       (initialData?.id && !animalNoRebanho(initialData.status))
@@ -679,7 +737,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         .eq('fazenda_id', formData.fazenda_id)
         .in('status', [...STATUS_REBANHO_VIVO])
         .is('deleted_at', null)
-        .ilike('brinco', formData.brinco.trim().replace(/[\\%_]/g, '\\$&'));
+        .ilike('brinco', identificacao.replace(/[\\%_]/g, '\\$&'));
 
       // Em edição: excluir o próprio animal da verificação
       if (initialData?.id) {
@@ -700,7 +758,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
   // Trocou a fazenda: o mesmo número pode estar livre numa e ocupado na outra.
   React.useEffect(() => {
-    if (!isOpen || !formData.brinco?.trim() || !formData.fazenda_id) {
+    if (!isOpen || !identificacao || !formData.fazenda_id) {
       return;
     }
     let cancelado = false;
@@ -720,7 +778,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     e.preventDefault();
     if (duplicateBrinco) {
       toast.error(
-        'Já existe um animal vivo com este brinco nesta fazenda. Verifique o número antes de continuar.'
+        peloNome
+          ? 'Já existe um animal vivo com este nome ou marca nesta fazenda. Use outro antes de continuar.'
+          : 'Já existe um animal vivo com este brinco nesta fazenda. Verifique o número antes de continuar.'
       );
       return;
     }
@@ -766,7 +826,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     }
 
     // Validação de Regras de Negócio via Zod
-    const parsed = animalSchema.safeParse(formData);
+    const dados = { ...formData, brinco: identificacao };
+    const parsed = animalSchema.safeParse(dados);
     if (!parsed.success) {
       const issues = parsed.error?.issues || (parsed.error as any)?.errors;
       if (issues && issues.length > 0) {
@@ -802,6 +863,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         castrado: formData.castrado,
         partos: initialData?.numero_partos,
         especieId: especieDoAnimal,
+        tipoId: formData.tipo_id,
       });
       // Só é manual quando o usuário escolheu (ou já estava assim): categoria velha não trava a regra.
       const categoriaManual =
@@ -817,7 +879,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
               limitesCategoria,
               especieDoAnimal
             )));
-      await onSubmit({ ...formData, categoria_manual: categoriaManual });
+      await onSubmit({ ...dados, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
     } catch {
       // REB-23: o erro já foi mostrado por quem salvou; o rascunho fica para o usuário corrigir e reenviar
@@ -850,12 +912,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     const s3Doacao = formData.origem === 'Doação' && !!formData.doador;
 
     return {
-      s1: !!(formData.brinco && formData.sexo && formData.peso_inicial),
+      // cavalo não precisa de peso
+      s1: !!(identificacao && formData.sexo && (peloNome || formData.peso_inicial)),
       s2: !!formData.fazenda_id,
       s3: s3Nascido || s3Comprado || s3Doacao,
-      s4: !!(formData.categoria && formData.finalidade),
+      s4: !!(formData.categoria && (formData.finalidade || formData.funcao)),
     };
-  }, [formData]);
+  }, [formData, identificacao, peloNome]);
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
@@ -892,6 +955,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           racas={racas}
           handleRacaChange={handleRacaChange}
           isEdit={!!initialData}
+          peloNome={peloNome}
+          tipos={tiposDaEspecie(especieDoAnimal)}
         />
       </section>
 
@@ -912,6 +977,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           loadingPastos={loadingPastos}
           pastoOriginalId={initialData?.pasto_id}
           fazendaTravada={!!initialData?.fazenda_id}
+          semLote={!!telaForaDaEspecie('/rebanho/lote', especieDoAnimal)}
           isEdit={!!initialData}
         />
       </section>
@@ -928,6 +994,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           custoArroba={custoArroba}
           fornecedores={fornecedores}
           buscarGenitor={buscarGenitor}
+          peloNome={peloNome}
         />
       </section>
 
@@ -937,7 +1004,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       <section className="tauze-form-section">
         <SectionBadge
           step="PASSO 04"
-          label="Classificação Zootécnica"
+          label={peloNome ? 'Função e Categoria' : 'Classificação Zootécnica'}
           complete={sectionProgress.s4}
         />
 
@@ -961,6 +1028,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
             setJaPariu(v);
             setCategoriaEditadaManualmente(false);
           }}
+          camposDaTropa={peloNome}
         />
       </section>
     </SidePanel>

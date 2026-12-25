@@ -20,7 +20,7 @@ import { agruparRebanho, rebanhoPorCategoria, valorDoRebanho } from '../../utils
 /** Duas espécies de mentira: uma vendida por quilo, outra por arroba com rendimento próprio. */
 const deMentira = (id: string, r: Partial<RegrasDaEspecie>) => {
   Object.assign(REGRAS_POR_ESPECIE, { [id]: { ...REGRAS_POR_ESPECIE.bovino, ...r } });
-  Object.assign(CATEGORIAS_POR_ESPECIE, { [id]: [] });
+  Object.assign(CATEGORIAS_POR_ESPECIE, { [id]: CATEGORIAS_POR_ESPECIE.bovino });
   Object.assign(METAS_POR_RACA, { [id]: {} });
 };
 beforeAll(() => {

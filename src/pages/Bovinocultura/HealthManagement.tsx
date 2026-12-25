@@ -46,7 +46,12 @@ import { HealthProtocolsModal } from './components/HealthProtocolsModal';
 import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { CasosClinicosModal } from './components/CasosClinicosModal';
 import { ReservasReceitasModal } from './components/ReservasReceitasModal';
-import { criaReforco, normalizarTipoManejo, tipoPadraoDaCategoria } from '../../constants/sanidade';
+import {
+  criaReforco,
+  ehProcedimento,
+  normalizarTipoManejo,
+  tipoPadraoDaCategoria,
+} from '../../constants/sanidade';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
@@ -918,7 +923,7 @@ export const HealthManagement: React.FC = () => {
           // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
           // (campo "produto" do formulário) não pode se perder.
           observacao:
-            data.tipo === 'cirurgia' && data.produto
+            ehProcedimento(data.tipo) && data.produto
               ? `Procedimento: ${data.produto}${data.observacao ? ` — ${data.observacao}` : ''}`
               : data.observacao,
           status: data.status,

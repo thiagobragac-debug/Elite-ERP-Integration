@@ -7,7 +7,7 @@ import {
   AsyncSearchableSelect,
   type Option,
 } from '../../../../components/Forms/AsyncSearchableSelect';
-import { soDaEspecie } from '../../../../constants/especies';
+import { soDaEspecie, soQuemReproduz } from '../../../../constants/especies';
 import { useCriacao } from '../../../../hooks/useCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { exportToExcel } from '../../../../utils/export';
@@ -127,6 +127,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
     )
       .order('brinco')
       .limit(30);
+    q = soQuemReproduz(q, especieId);
     if (texto.trim()) {
       q = q.ilike('brinco', `%${texto.trim().replace(/[%,()]/g, '')}%`);
     }

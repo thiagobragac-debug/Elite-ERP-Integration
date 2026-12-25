@@ -44,8 +44,16 @@ describe('SAN-05 — natureza do manejo', () => {
 });
 
 describe('D-08 — modelos de calendário', () => {
-  it('são 3 (cria, recria, engorda) e nenhum item é obrigatório por padrão', () => {
-    expect(Object.keys(MODELOS_CALENDARIO)).toEqual(['cria', 'recria', 'engorda']);
+  it('gado tem 3 (cria, recria, engorda), a tropa tem o dela, e nenhum item é obrigatório por padrão', () => {
+    const de = (especie: string) =>
+      Object.entries(MODELOS_CALENDARIO)
+        .filter(([, m]) => m.especie === especie)
+        .map(([k]) => k);
+    expect(de('bovino')).toEqual(['cria', 'recria', 'engorda']);
+    expect(de('equino')).toEqual(['tropa']);
+    expect(MODELOS_CALENDARIO.tropa.itens.map((i) => i.tipo)).toEqual(
+      expect.arrayContaining(['vacina', 'exame', 'casco', 'dentes'])
+    );
     for (const m of Object.values(MODELOS_CALENDARIO)) {
       expect(m.itens.length).toBeGreaterThan(0);
       expect(m.itens.every((i) => i.obrigatoria === false)).toBe(true);

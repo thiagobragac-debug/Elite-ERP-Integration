@@ -1,4 +1,11 @@
-import { rendimentoDaEspecie, vendePorArroba } from '../../constants/especies';
+import {
+  camposDaTropa,
+  regrasDoAnimal,
+  rendimentoDaEspecie,
+  temAbate,
+  tiposDaEspecie,
+  vendePorArroba,
+} from '../../constants/especies';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
@@ -549,6 +556,7 @@ export const AnimalDetail: React.FC = () => {
       tipo_concepcao: formData.tipo_concepcao || null,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
+      ...camposDaTropa(formData),
       nome: String(formData.nome || '').trim() || null,
       data_nascimento_estimada: !!formData.data_nascimento_estimada && !!formData.data_nascimento,
       fornecedor_id: formData.fornecedor_id || null,
@@ -777,6 +785,21 @@ export const AnimalDetail: React.FC = () => {
     animal.especie_id
   );
   const porArroba = vendePorArroba(animal.especie_id);
+  const peloNome = !!regrasDoAnimal(animal.especie_id)?.identificaPeloNome;
+  // a tropa é chamada pelo nome, e o peso dela é opcional
+  const chamado = (peloNome && animal.nome) || animal.brinco;
+  const semPeso = peloNome && !currentWeight;
+  const tipoDoAnimal = tiposDaEspecie(animal.especie_id).find((t) => t.id === animal.tipo_id);
+  const dadosDaTropa: [string, string | null | undefined][] = peloNome
+    ? [
+        ['Tipo', tipoDoAnimal?.nome],
+        ['Categoria', animal.categoria],
+        ['Função', animal.funcao],
+        ['Peão responsável', animal.responsavel],
+        ['Pelagem', animal.pelagem],
+        ['Registro na associação', animal.registro_associacao],
+      ]
+    : [];
   const metaArrobas = arrobasCarcaca(targetWeight, rendimentoCarcaca);
   const remainingWeight = Math.max(0, targetWeight - currentWeight);
   // Sem GMD positivo (menos de 2 pesagens ou perda de peso) não há projeção: antes o sentinela 999
@@ -828,7 +851,7 @@ export const AnimalDetail: React.FC = () => {
     ]);
     const meses = animal.data_nascimento ? calculateIdadeMeses(animal.data_nascimento) : null;
     const pdf = await montarRelatorioPdf({
-      titulo: `Ficha do animal ${animal.brinco}`,
+      titulo: `Ficha do animal ${chamado}`,
       empresa: emitenteAtual(),
       fazenda,
       periodo: `Posição em ${formatDateBR(hojeBrasilia())}`,
@@ -849,7 +872,7 @@ export const AnimalDetail: React.FC = () => {
         { rotulo: 'Mãe', valor: animal.mae_brinco || 'Não informada' },
         { rotulo: 'Origem', valor: animal.origem || 'Não informada' },
         { rotulo: 'Peso de entrada', valor: kg(animal.peso_inicial, 1) },
-        { rotulo: 'Peso atual', valor: kg(currentWeight, 1) },
+        { rotulo: 'Peso atual', valor: semPeso ? 'Não pesado' : kg(currentWeight, 1) },
         {
           rotulo: 'GMD entre pesagens',
           valor:
@@ -871,7 +894,7 @@ export const AnimalDetail: React.FC = () => {
       usuario: userProfile?.full_name || userProfile?.email,
       emitidoEm: new Date(),
     });
-    baixarArquivo(pdf, `Ficha_${String(animal.brinco).replace(/[^\w-]+/g, '_')}.pdf`);
+    baixarArquivo(pdf, `Ficha_${String(chamado).replace(/[^\w-]+/g, '_')}.pdf`);
   };
 
   const handleRelatorio = () => {
@@ -894,7 +917,7 @@ export const AnimalDetail: React.FC = () => {
         />
 
         <div className="titulo-com-selo">
-          <h1 className="page-title">{animal.brinco}</h1>
+          <h1 className="page-title">{chamado}</h1>
           <div className="status-pill active" style={{ flexShrink: 0 }}>
             {String(animal.status ?? '').replace(/_/g, ' ')}
             {animal.status === 'QUARENTENA' && animal.quarentena_ate
@@ -1010,18 +1033,23 @@ export const AnimalDetail: React.FC = () => {
         <p className="page-subtitle">
           {animal.raca}
           {animal.composicao_racial ? ` (${animal.composicao_racial})` : ''} |{' '}
-          {animal.sexo === 'M' ? 'Macho' : 'Fêmea'} | Lote: {animal.lotes?.nome || 'Sem Lote'}
+          {animal.sexo === 'M' ? 'Macho' : 'Fêmea'}
+          {peloNome ? '' : ` | Lote: ${animal.lotes?.nome || 'Sem Lote'}`}
         </p>
       </header>
 
       <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Peso Atual"
-          value={`${quantia(currentWeight)} kg`}
+          value={semPeso ? 'Não pesado' : `${quantia(currentWeight)} kg`}
           icon={Scale}
           color="#3b82f6"
-          progress={Math.min(100, (currentWeight / targetWeight) * 100)}
-          change={`${formatNumber(currentWeight - animal.peso_inicial)}kg desde a entrada`}
+          progress={semPeso ? 0 : Math.min(100, (currentWeight / targetWeight) * 100)}
+          change={
+            semPeso
+              ? 'Peso opcional'
+              : `${formatNumber(currentWeight - animal.peso_inicial)}kg desde a entrada`
+          }
           trend="neutral"
           periodLabel="Última Pesagem"
           sparkline={weightHistory}
@@ -1047,36 +1075,38 @@ export const AnimalDetail: React.FC = () => {
           sparkline={gmdHistory}
           interpolate={false}
         />
-        <TauzeStatCard
-          label="Previsão de Abate"
-          value={
-            currentWeight >= targetWeight
-              ? 'Meta Atingida'
-              : estimatedDate
-                ? estimatedDate.toLocaleDateString()
-                : 'Sem Dados'
-          }
-          icon={Calendar}
-          color="#8b5cf6"
-          progress={
-            currentWeight >= targetWeight
-              ? 100
-              : daysToTarget > 0
-                ? Math.max(10, Math.min(95, 100 - daysToTarget / 15))
-                : 0
-          }
-          change={
-            currentWeight >= targetWeight && elegivelAbate(animal)
-              ? 'Pronto para Abate'
-              : daysToTarget > 0
-                ? quantos(daysToTarget, 'dia restante', 'dias restantes')
-                : 'Requer 2+ pesagens com ganho de peso'
-          }
-          trend="neutral"
-          periodLabel={`Meta: ${formatNumber(targetWeight)}kg${porArroba ? ` (${formatNumber(metaArrobas)}@ carcaça)` : ''}`}
-          sparkline={projectionSparkline}
-          interpolate={false}
-        />
+        {temAbate(animal.especie_id) && (
+          <TauzeStatCard
+            label="Previsão de Abate"
+            value={
+              currentWeight >= targetWeight
+                ? 'Meta Atingida'
+                : estimatedDate
+                  ? estimatedDate.toLocaleDateString()
+                  : 'Sem Dados'
+            }
+            icon={Calendar}
+            color="#8b5cf6"
+            progress={
+              currentWeight >= targetWeight
+                ? 100
+                : daysToTarget > 0
+                  ? Math.max(10, Math.min(95, 100 - daysToTarget / 15))
+                  : 0
+            }
+            change={
+              currentWeight >= targetWeight && elegivelAbate(animal)
+                ? 'Pronto para Abate'
+                : daysToTarget > 0
+                  ? quantos(daysToTarget, 'dia restante', 'dias restantes')
+                  : 'Requer 2+ pesagens com ganho de peso'
+            }
+            trend="neutral"
+            periodLabel={`Meta: ${formatNumber(targetWeight)}kg${porArroba ? ` (${formatNumber(metaArrobas)}@ carcaça)` : ''}`}
+            sparkline={projectionSparkline}
+            interpolate={false}
+          />
+        )}
         <TauzeStatCard
           label="Segurança Sanitária"
           value={carenciaStatus.valor.charAt(0) + carenciaStatus.valor.slice(1).toLowerCase()}
@@ -1525,12 +1555,18 @@ export const AnimalDetail: React.FC = () => {
                 <label>Raça</label>
                 <span>{animal.raca}</span>
               </div>
+              {dadosDaTropa.map(([rotulo, valor]) => (
+                <div className="info-item" key={rotulo}>
+                  <label>{rotulo}</label>
+                  <span>{valor || '—'}</span>
+                </div>
+              ))}
               <div className="info-item">
                 <label>Origem</label>
                 <span>{animal.origem || 'Própria'}</span>
               </div>
               <div className="info-item">
-                <label>Pai (Brinco)</label>
+                <label>{peloNome ? 'Pai' : 'Pai (Brinco)'}</label>
                 <span>
                   <BrincoComLink
                     brinco={animal.pai_brinco}
@@ -1541,7 +1577,7 @@ export const AnimalDetail: React.FC = () => {
                 </span>
               </div>
               <div className="info-item">
-                <label>Mãe (Brinco)</label>
+                <label>{peloNome ? 'Mãe' : 'Mãe (Brinco)'}</label>
                 <span>
                   <BrincoComLink
                     brinco={animal.mae_brinco}

@@ -34,7 +34,7 @@ import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PrevisaoRebanhoCards } from './components/PrevisaoRebanhoCards';
 import { AcoesDaAba, QuadroDoPainel, type AbaDoPainelProps } from './components/partesDoPainel';
-import { filtroDeEspecie } from '../../constants/especies';
+import { filtroDeEspecie, vendePorArroba } from '../../constants/especies';
 
 // Último dia bloqueado = `liberacao` (inclusive); devolve dd/mm/aaaa do dia seguinte, o 1º dia livre.
 const primeiroDiaLivre = (iso: string): string => {
@@ -331,83 +331,84 @@ export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasA
   // Pesagens ou Sanidade e deixaria um lugar vazio.
   const valorOuEspera = (v: number | null) =>
     v !== null ? fmtReais(v) : custeioCarregando ? '...' : '---';
-  const cartoesDeCusto = !mostrarCusto
-    ? []
-    : [
-        {
-          label: custeio?.base_engorda
-            ? 'Custo da @ em estoque, engorda (carcaça)'
-            : 'Custo da @ em estoque (carcaça)',
-          value: valorOuEspera(custoArroba),
-          icon: TrendingUp,
-          color: '#6366f1',
-          isEmpty: custoArroba === null,
-          subtitle: custeioErro
-            ? 'Cálculo indisponível no momento'
-            : custeio?.custo_cabeca_cria != null
-              ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
-              : baseCusteio,
-          change:
-            custoArroba !== null
-              ? (textoPerdas ?? 'Compra, nutrição, sanidade e máquinas')
-              : 'Sem custo registrado',
-          periodLabel: 'Custo registrado',
-        },
-        {
-          label: custeio?.principal_sem_perdas
-            ? 'Custo da @ produzida (sem perdas)'
-            : 'Custo da @ produzida (com perdas)',
-          value: valorOuEspera(custoArrobaProduzida),
-          icon: TrendingUp,
-          color: '#0ea5e9',
-          isEmpty: custoArrobaProduzida === null,
-          subtitle: custeioErro
-            ? 'Cálculo indisponível no momento'
-            : custoCabecaDia !== null
-              ? concordar(
-                  `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
-                )
-              : 'Lotes com animais e pesagem de entrada',
-          change:
-            custoArrobaProduzida !== null
-              ? 'Custo sem a compra ÷ @ ganhas'
-              : 'Sem @ produzida ainda',
-          periodLabel: 'Produzida',
-        },
-        ...(custoJanela?.sem_permissao
-          ? []
-          : [
-              {
-                label: 'Custo da @ produzida (90 dias)',
-                value:
-                  custoJanela?.custo_arroba_produzida != null
-                    ? fmtReais(custoJanela.custo_arroba_produzida)
-                    : '---',
-                icon: TrendingUp,
-                color: '#0ea5e9',
-                isEmpty: custoJanela?.custo_arroba_produzida == null,
-                subtitle: custoJanela
-                  ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
-                  : 'Pesagens dos últimos 90 dias',
-                change: 'Custos do período ÷ @ ganhas',
-                periodLabel: '90 dias',
-              },
-            ]),
-        {
-          label: 'Margem Est. (Cab)',
-          value: valorOuEspera(margemCabeca),
-          icon: Activity,
-          color: margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981',
-          isEmpty: margemCabeca === null,
-          subtitle: custeioErro
-            ? 'Cálculo indisponível no momento'
-            : precoArroba === null
-              ? `Sem ${fonteMercado.rotuloCurto} para estimar`
-              : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`,
-          change: margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo',
-          periodLabel: 'Estimativa',
-        },
-      ];
+  const cartoesDeCusto =
+    !mostrarCusto || !vendePorArroba(especieId)
+      ? []
+      : [
+          {
+            label: custeio?.base_engorda
+              ? 'Custo da @ em estoque, engorda (carcaça)'
+              : 'Custo da @ em estoque (carcaça)',
+            value: valorOuEspera(custoArroba),
+            icon: TrendingUp,
+            color: '#6366f1',
+            isEmpty: custoArroba === null,
+            subtitle: custeioErro
+              ? 'Cálculo indisponível no momento'
+              : custeio?.custo_cabeca_cria != null
+                ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
+                : baseCusteio,
+            change:
+              custoArroba !== null
+                ? (textoPerdas ?? 'Compra, nutrição, sanidade e máquinas')
+                : 'Sem custo registrado',
+            periodLabel: 'Custo registrado',
+          },
+          {
+            label: custeio?.principal_sem_perdas
+              ? 'Custo da @ produzida (sem perdas)'
+              : 'Custo da @ produzida (com perdas)',
+            value: valorOuEspera(custoArrobaProduzida),
+            icon: TrendingUp,
+            color: '#0ea5e9',
+            isEmpty: custoArrobaProduzida === null,
+            subtitle: custeioErro
+              ? 'Cálculo indisponível no momento'
+              : custoCabecaDia !== null
+                ? concordar(
+                    `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
+                  )
+                : 'Lotes com animais e pesagem de entrada',
+            change:
+              custoArrobaProduzida !== null
+                ? 'Custo sem a compra ÷ @ ganhas'
+                : 'Sem @ produzida ainda',
+            periodLabel: 'Produzida',
+          },
+          ...(custoJanela?.sem_permissao
+            ? []
+            : [
+                {
+                  label: 'Custo da @ produzida (90 dias)',
+                  value:
+                    custoJanela?.custo_arroba_produzida != null
+                      ? fmtReais(custoJanela.custo_arroba_produzida)
+                      : '---',
+                  icon: TrendingUp,
+                  color: '#0ea5e9',
+                  isEmpty: custoJanela?.custo_arroba_produzida == null,
+                  subtitle: custoJanela
+                    ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
+                    : 'Pesagens dos últimos 90 dias',
+                  change: 'Custos do período ÷ @ ganhas',
+                  periodLabel: '90 dias',
+                },
+              ]),
+          {
+            label: 'Margem Est. (Cab)',
+            value: valorOuEspera(margemCabeca),
+            icon: Activity,
+            color: margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981',
+            isEmpty: margemCabeca === null,
+            subtitle: custeioErro
+              ? 'Cálculo indisponível no momento'
+              : precoArroba === null
+                ? `Sem ${fonteMercado.rotuloCurto} para estimar`
+                : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`,
+            change: margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo',
+            periodLabel: 'Estimativa',
+          },
+        ];
   const cartoesDoRebanho = (stats ?? [])
     .filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
     .slice(0, 4);

@@ -1,5 +1,12 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
-import { arrobasVivas, cadastroDaEspecie, usaMetasDoGado } from '../../constants/especies';
+import {
+  arrobasVivas,
+  cadastroDaEspecie,
+  camposDaTropa,
+  regrasDoAnimal,
+  temAbate,
+  usaMetasDoGado,
+} from '../../constants/especies';
 import './AnimalManagement.css';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
@@ -107,7 +114,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { limiteDaEspecie } from '../../constants/telasPorEspecie';
+import { limiteDaEspecie, telaForaDaEspecie } from '../../constants/telasPorEspecie';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 
@@ -235,6 +242,9 @@ export const AnimalManagement: React.FC = () => {
     insertPayload,
     especieId,
   } = useFarmFilter();
+  // tropa: o nome identifica o animal, e a tela não fala de abate
+  const peloNome = !!regrasDoAnimal(cadastroDaEspecie(especieId).especie_id)?.identificaPeloNome;
+  const comAbate = temAbate(cadastroDaEspecie(especieId).especie_id);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
@@ -743,6 +753,7 @@ export const AnimalManagement: React.FC = () => {
       valor_venda: parseFloat(formData.valor_venda) || 0,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
+      ...camposDaTropa(formData),
       ...(chipTrocado
         ? {}
         : { brinco_eletronico: rfidDigitos.length >= 15 ? formData.brinco_eletronico : null }),
@@ -1129,207 +1140,221 @@ export const AnimalManagement: React.FC = () => {
   }, []);
 
   const tableColumns = useMemo(
-    () => [
-      {
-        header: 'Brinco / Identificação',
-        sortKey: 'brinco',
-        accessor: (item: any) => {
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span className="main-text" style={{ fontWeight: 800 }}>
-                  {item.brinco}
-                </span>
-                {item.brinco_provisorio && (
-                  <span
-                    className="status-pill pending"
-                    title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
-                    style={{ fontSize: '9px', padding: '2px 6px' }}
-                  >
-                    Provisório
+    () =>
+      [
+        {
+          header: peloNome ? 'Nome / Identificação' : 'Brinco / Identificação',
+          sortKey: 'brinco',
+          accessor: (item: any) => {
+            return (
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span className="main-text" style={{ fontWeight: 800 }}>
+                    {item.brinco}
                   </span>
-                )}
-                {item.nome && (
-                  <span className="sub-meta" style={{ fontWeight: 600 }}>
-                    {item.nome}
-                  </span>
-                )}
-                {/* REB-27: "PRONTO" só para animal elegível ao abate, no rebanho, fora de quarentena e acima da meta */}
-                {statusDoAnimal(item.status) === 'ATIVO' &&
-                  elegivelAbate({ ...item, categoria: item.computedCategory }) &&
-                  item.computedWeight >=
-                    metaAbateKg(item.raca, item.sexo, pesoBoiGordo, item.especie_id) && (
+                  {item.brinco_provisorio && (
                     <span
-                      className="status-pill warning"
+                      className="status-pill pending"
+                      title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
                       style={{ fontSize: '9px', padding: '2px 6px' }}
                     >
-                      Pronto
+                      Provisório
                     </span>
                   )}
+                  {item.nome && item.nome.trim().toUpperCase() !== item.brinco && (
+                    <span className="sub-meta" style={{ fontWeight: 600 }}>
+                      {item.nome}
+                    </span>
+                  )}
+                  {/* REB-27: "PRONTO" só para animal elegível ao abate, no rebanho, fora de quarentena e acima da meta */}
+                  {statusDoAnimal(item.status) === 'ATIVO' &&
+                    elegivelAbate({ ...item, categoria: item.computedCategory }) &&
+                    item.computedWeight >=
+                      metaAbateKg(item.raca, item.sexo, pesoBoiGordo, item.especie_id) && (
+                      <span
+                        className="status-pill warning"
+                        style={{ fontSize: '9px', padding: '2px 6px' }}
+                      >
+                        Pronto
+                      </span>
+                    )}
+                </div>
+                <span className="sub-meta">
+                  {item.raca} • {item.computedCategory} • {item.computedEra}
+                  {item.emDescarte && ' • DESCARTE'}
+                  {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
+                </span>
               </div>
-              <span className="sub-meta">
-                {item.raca} • {item.computedCategory} • {item.computedEra}
-                {item.emDescarte && ' • DESCARTE'}
-                {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
-              </span>
-            </div>
-          );
+            );
+          },
+          align: 'left' as const,
         },
-        align: 'left' as const,
-      },
-      {
-        header: 'Lote / Pasto',
-        accessor: (item: any) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            <span className="main-text" style={{ fontWeight: 600 }}>
-              Lote: {item.lote || 'Sem lote'}
-            </span>
-            <span className="sub-meta">Pasto: {item.pasto || 'Sem pasto'}</span>
-            <span className="sub-meta">Origem: {item.origem || 'Interna'}</span>
-          </div>
-        ),
-        align: 'left' as const,
-      },
-      {
-        header: 'Idade & Ciclo',
-        sortKey: 'idade',
-        accessor: (item: any) => {
-          return (
+        {
+          header: 'Lote / Pasto',
+          accessor: (item: any) => (
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
             >
               <span className="main-text" style={{ fontWeight: 600 }}>
-                <span style={{ whiteSpace: 'nowrap' }}>{item.computedAgeStr}</span>
-                {item.data_nascimento_estimada ? ' (estimada)' : ''}
+                Lote: {item.lote || 'Sem lote'}
               </span>
-              <span className="sub-meta">
-                {quantos(item.computedDaysOnFarm, 'dia', 'dias')} na fazenda
-              </span>
+              <span className="sub-meta">Pasto: {item.pasto || 'Sem pasto'}</span>
+              <span className="sub-meta">Origem: {item.origem || 'Interna'}</span>
             </div>
-          );
+          ),
+          align: 'left' as const,
         },
-        align: 'left' as const,
-      },
-      {
-        header: 'Peso Atual',
-        sortKey: 'peso',
-        accessor: (item: any) => {
-          const weight = item.computedWeight;
-          const semPesagem = weight === 0;
-          return (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                color: semPesagem ? '#94a3b8' : 'hsl(var(--text-main))',
-                fontWeight: semPesagem ? 500 : 800,
-                fontStyle: semPesagem ? 'italic' : 'normal',
-              }}
-            >
-              <Scale size={14} color={semPesagem ? '#cbd5e1' : '#6366f1'} />
-              <span style={{ whiteSpace: 'nowrap' }}>
-                {semPesagem ? 'Sem pesagem' : `${quantia(weight)} kg`}
-              </span>
-            </div>
-          );
-        },
-        align: 'center' as const,
-      },
-      {
-        header: 'Ganho de Peso / GMD',
-        sortKey: 'gmd',
-        accessor: (item: any) => {
-          const gain = item.computed_gain || item.computedGain || 0;
-          const gmd = item.computed_gmd || 0;
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
-            >
-              <span
-                style={{
-                  padding: '2px 8px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  whiteSpace: 'nowrap',
-                  background: gain >= 0 ? '#ecfdf5' : '#fef2f2',
-                  color: gain >= 0 ? '#10b981' : '#ef4444',
-                  border: `1px solid ${gain >= 0 ? '#a7f3d0' : '#fecaca'}`,
-                }}
-              >
-                {gain >= 0 ? '+' : ''}
-                {decimal(gain, 1)} kg
-              </span>
-              <span
-                style={{ fontSize: '9px', color: '#64748b' }}
-                title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
-              >
-                {item.gmd_dias
-                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${decimal(gmd, 2)}kg/d`
-                  : 'GMD: sem base'}
-              </span>
-            </div>
-          );
-        },
-        align: 'center' as const,
-      },
-      {
-        header: 'Projeção Abate',
-        accessor: (item: any) => {
-          const projecao = projecaoAbate(item, pesoBoiGordo);
-          if (!projecao) {
+        {
+          header: 'Idade & Ciclo',
+          sortKey: 'idade',
+          accessor: (item: any) => {
             return (
-              <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12px' }}>N/D</span>
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
+              >
+                <span className="main-text" style={{ fontWeight: 600 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>{item.computedAgeStr}</span>
+                  {item.data_nascimento_estimada ? ' (estimada)' : ''}
+                </span>
+                <span className="sub-meta">
+                  {quantos(item.computedDaysOnFarm, 'dia', 'dias')} na fazenda
+                </span>
+              </div>
             );
-          }
-          const isReady = projecao.dias <= 0;
-          return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span
+          },
+          align: 'left' as const,
+        },
+        {
+          header: 'Peso Atual',
+          sortKey: 'peso',
+          accessor: (item: any) => {
+            const weight = item.computedWeight;
+            const semPesagem = weight === 0;
+            return (
+              <div
                 style={{
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  background: isReady ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-                  color: isReady ? '#10b981' : '#f59e0b',
-                  border: `1px solid ${isReady ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  color: semPesagem ? '#94a3b8' : 'hsl(var(--text-main))',
+                  fontWeight: semPesagem ? 500 : 800,
+                  fontStyle: semPesagem ? 'italic' : 'normal',
                 }}
               >
-                {isReady ? 'Pronto' : formatDateBR(projecao.data)}
-              </span>
-            </div>
-          );
-        },
-        align: 'center' as const,
-      },
-      {
-        header: 'Status',
-        accessor: (item: any) => {
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
-            >
-              <span className={`status-pill ${statusPillClass(item.status)}`}>
-                {statusRotulo(item.status)}
-              </span>
-              {item.baixa_data && (
-                <span className="sub-meta">
-                  {String(item.baixa_data).slice(0, 10).split('-').reverse().join('/')}
-                  {item.baixa_tipo ? ` • ${String(item.baixa_tipo).toLowerCase()}` : ''}
+                <Scale size={14} color={semPesagem ? '#cbd5e1' : '#6366f1'} />
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {semPesagem ? 'Sem pesagem' : `${quantia(weight)} kg`}
                 </span>
-              )}
-            </div>
-          );
+              </div>
+            );
+          },
+          align: 'center' as const,
         },
-        align: 'center' as const,
-      },
-    ],
-    [pesoBoiGordo]
+        {
+          header: 'Ganho de Peso / GMD',
+          sortKey: 'gmd',
+          accessor: (item: any) => {
+            const gain = item.computed_gain || item.computedGain || 0;
+            const gmd = item.computed_gmd || 0;
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '2px',
+                }}
+              >
+                <span
+                  style={{
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                    background: gain >= 0 ? '#ecfdf5' : '#fef2f2',
+                    color: gain >= 0 ? '#10b981' : '#ef4444',
+                    border: `1px solid ${gain >= 0 ? '#a7f3d0' : '#fecaca'}`,
+                  }}
+                >
+                  {gain >= 0 ? '+' : ''}
+                  {decimal(gain, 1)} kg
+                </span>
+                <span
+                  style={{ fontSize: '9px', color: '#64748b' }}
+                  title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
+                >
+                  {item.gmd_dias
+                    ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${decimal(gmd, 2)}kg/d`
+                    : 'GMD: sem base'}
+                </span>
+              </div>
+            );
+          },
+          align: 'center' as const,
+        },
+        {
+          soComAbate: true,
+          header: 'Projeção Abate',
+          accessor: (item: any) => {
+            const projecao = projecaoAbate(item, pesoBoiGordo);
+            if (!projecao) {
+              return (
+                <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12px' }}>N/D</span>
+              );
+            }
+            const isReady = projecao.dias <= 0;
+            return (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <span
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    background: isReady ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                    color: isReady ? '#10b981' : '#f59e0b',
+                    border: `1px solid ${isReady ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
+                  }}
+                >
+                  {isReady ? 'Pronto' : formatDateBR(projecao.data)}
+                </span>
+              </div>
+            );
+          },
+          align: 'center' as const,
+        },
+        {
+          header: 'Status',
+          accessor: (item: any) => {
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '2px',
+                }}
+              >
+                <span className={`status-pill ${statusPillClass(item.status)}`}>
+                  {statusRotulo(item.status)}
+                </span>
+                {item.baixa_data && (
+                  <span className="sub-meta">
+                    {String(item.baixa_data).slice(0, 10).split('-').reverse().join('/')}
+                    {item.baixa_tipo ? ` • ${String(item.baixa_tipo).toLowerCase()}` : ''}
+                  </span>
+                )}
+              </div>
+            );
+          },
+          align: 'center' as const,
+        },
+      ].filter((c) => comAbate || !('soComAbate' in c)),
+    [pesoBoiGordo, peloNome, comAbate]
   );
   const isAdvancedFilterActive = useMemo(() => {
     return (
@@ -1366,13 +1391,13 @@ export const AnimalManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {podeEscrever && (
+          {podeEscrever && comAbate && (
             <button className="glass-btn secondary" onClick={() => setShowRomaneio(true)}>
               <Truck size={18} />
               Romaneio
             </button>
           )}
-          {podeEscrever && (
+          {podeEscrever && !telaForaDaEspecie('/rebanho/pesagem', especieId) && (
             <button className="glass-btn secondary" onClick={() => setIsImportPesagensOpen(true)}>
               <Scale size={18} />
               Importar pesagens
