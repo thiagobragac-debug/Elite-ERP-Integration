@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { analytics } from './analytics';
 import { fetchQueObservaOSinal } from './conexao';
+import { criarFilaDeRede } from './filaDeRede';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -19,7 +20,8 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },
-  global: { fetch: fetchQueObservaOSinal },
+  // a fila fica por fora: o tempo de espera na vez não conta como demora do servidor
+  global: { fetch: criarFilaDeRede(fetchQueObservaOSinal) },
 });
 
 /**

@@ -28,9 +28,9 @@ import {
   type IndicadoresNutricao,
 } from '../../utils/indicadoresNutricao';
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
-import { getTodayStr, hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
+import { getTodayStr, hojeMaisDiasBrasilia } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
-import { fetchAllRows, chunk, lerTudo } from '../../utils/supabasePaging';
+import { fetchAllRows, chunk } from '../../utils/supabasePaging';
 import { aplicarCustoAtual } from '../../utils/dietaCustoAtual';
 import { rotuloTipoManejo, valoresDoTipo } from '../../constants/sanidade';
 import {
@@ -1193,218 +1193,103 @@ export const confinamento: ReportHandler = async (
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Dashboard Overview (KPIs + Fila Operacional)
 // ─────────────────────────────────────────────────────────────
-export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
-  try {
-    const today = hojeBrasilia();
-
-    const [resumoRes, gmdRes, healthRes, lotacaoRes, pesagensRes, manejosPendentesRes] =
-      await Promise.all([
-        // Rebanho NA fazenda (ATIVO + QUARENTENA, sem excluídos/vendidos/abatidos) e
-        // animais em carência de ABATE — regra única no servidor (mesma do romaneio).
-        withTimeout(
-          supabase.rpc('get_dashboard_resumo', {
-            p_tenant_id: tenantId,
-            p_fazenda_id: fazendaId ?? null,
-          }) as unknown as Promise<any>
-        ),
-        withTimeout(
-          supabase.rpc('calculate_herd_gmd', {
-            p_tenant_id: tenantId,
-            p_fazenda_id: fazendaId,
-          }) as unknown as Promise<any>
-        ),
-        withTimeout(
-          lerTudo<any>(
-            applyScope(
-              supabase
-                .from('sanidade')
-                .select(
-                  'data_manejo, carencia_dias, carencia_abate_dias, carencia_leite_dias, status'
-                )
-                .eq('status', 'REALIZADO')
-                .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
-              tenantId,
-              fazendaId
-            ).order('id')
-          ) as Promise<any>
-        ),
-        withTimeout(
-          supabase.rpc('get_paddock_lotation_summary', {
-            p_tenant_id: tenantId,
-            p_fazenda_id: fazendaId,
-          }) as unknown as Promise<any>
-        ),
-        withTimeout(
-          applyScope(
-            supabase
-              .from('pesagens')
-              .select('peso, data_pesagem')
-              .gte('data_pesagem', hojeMaisDiasBrasilia(-30)),
-            tenantId,
-            fazendaId
-          ) as unknown as Promise<any>
-        ),
-        // Manejos agendados reais (status PENDENTE ou AGENDADO com data >= hoje)
-        withTimeout(
-          applyScope(
-            supabase
-              .from('sanidade')
-              .select('id, produto, titulo, lotes:lote_id(nome), data_manejo, tipo')
-              .in('status', ['PENDENTE', 'AGENDADO'])
-              .gte('data_manejo', today)
-              .order('data_manejo', { ascending: true })
-              .limit(10),
-            tenantId,
-            fazendaId
-          ) as unknown as Promise<any>
-        ),
-      ]);
-
-    // Se a RPC ainda não existe no banco (migration 20261206160000 não aplicada) ou falhou,
-    // o estoque cai para a contagem direta COM os filtros certos e a carência fica
-    // indisponível ("---") — nunca mais um número inflado sem aviso.
-    let resumo: {
-      cabecas: number;
-      ativos: number;
-      quarentena: number;
-      carencia_animais: number;
-    } | null = resumoRes.error || !resumoRes.data ? null : resumoRes.data;
-    if (!resumo) {
-      console.warn(
-        '[dashboardOverview] get_dashboard_resumo indisponível:',
-        resumoRes.error?.message
-      );
-      const fallback = await withTimeout(
-        applyScope(
-          supabase
-            .from('animais')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-            .in('status', ['ATIVO', 'QUARENTENA']),
-          tenantId,
-          fazendaId
-        ) as unknown as Promise<any>
-      );
-      resumo = fallback.error
-        ? null
-        : { cabecas: fallback.count || 0, ativos: 0, quarentena: 0, carencia_animais: NaN };
-    }
-    const carenciaDisponivel = !!resumo && Number.isFinite(Number(resumo.carencia_animais));
-    const activeWithdrawals = carenciaDisponivel ? Number(resumo!.carencia_animais) : 0;
-    const animalCount = Number(resumo?.cabecas || 0);
-    const quarentenaCount = Number(resumo?.quarentena || 0);
-    const gmdGlobal = Number(gmdRes.data || 0);
-    const avgLotation = Number(lotacaoRes.data?.media_lotacao || 0);
-
-    const _lastWeighDateOv =
-      pesagensRes.data?.length > 0 ? latestDate(pesagensRes.data, 'data_pesagem') : null;
-    const _lastHealthDateOv =
-      healthRes.data?.length > 0 ? latestDate(healthRes.data, 'data_manejo') : null;
-
-    // Fila operacional: manejos agendados reais
-    const manejosPendentes = (manejosPendentesRes.data || []).map((m: any, i: number) => {
-      const dataManejo = m.data_manejo ? new Date(m.data_manejo) : null;
-      const diffDays = dataManejo
-        ? Math.ceil((dataManejo.getTime() - new Date().getTime()) / 86400000)
-        : null;
-      const lote = Array.isArray(m.lotes) ? m.lotes[0] : m.lotes;
-      return {
-        id: m.id || String(i),
-        type: m.tipo || 'MANEJO',
-        title: m.produto || m.titulo || 'Manejo Agendado',
-        target: lote?.nome || 'Rebanho Geral',
-        date: dataManejo
-          ? diffDays === 0
-            ? 'Hoje'
-            : diffDays === 1
-              ? 'Amanhã'
-              : `em ${quantos(diffDays, 'dia', 'dias')}`
-          : '---',
-        priority: diffDays !== null && diffDays <= 1 ? 'high' : 'medium',
-      };
-    });
-
-    return {
-      data: manejosPendentes,
-      stats: [
-        {
-          label: 'Rebanho (cabeças)',
-          subtitle: `Inventário em ${todayBR()}`,
-          value: animalCount > 0 ? `${animalCount.toLocaleString('pt-BR')} Cabeças` : '---',
-          change:
-            animalCount > 0
-              ? quarentenaCount > 0
-                ? `${quarentenaCount} em quarentena`
-                : 'Na fazenda agora'
-              : 'Sem animais',
-          trend: 'neutral' as const,
-          icon: Beef,
-          color: '#10b981',
-          periodLabel: 'Total em Pátio',
-        },
-        {
-          label: 'GMD Médio (Rebanho)',
-          subtitle: _lastWeighDateOv
-            ? `Última pesagem em ${_lastWeighDateOv}`
-            : gmdGlobal !== 0
-              ? 'Média do histórico'
-              : 'Sem pesagens registradas',
-          value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
-          change:
-            gmdGlobal < 0
-              ? 'Rebanho perdendo peso'
-              : gmdGlobal > 0
-                ? 'Média do rebanho'
-                : 'Sem pesagens',
-          trend:
-            gmdGlobal > 0
-              ? ('up' as const)
-              : gmdGlobal < 0
-                ? ('down' as const)
-                : ('neutral' as const),
-          icon: TrendingUp,
-          color: '#3b82f6',
-          periodLabel: 'Calculado de pesagens',
-        },
-        {
-          label: 'Taxa de Lotação',
-          subtitle: `Verificado em ${todayBR()}`,
-          value: avgLotation > 0 ? `${num(avgLotation, 2, 2)} UA/ha` : '---',
-          change: avgLotation > 0 ? 'Unidades animal por hectare' : 'Sem dados de pasto',
-          trend: 'neutral' as const,
-          icon: MapIcon,
-          color: '#f59e0b',
-          periodLabel: 'Capacidade Suporte',
-        },
-        {
-          label: 'Animais em Carência',
-          subtitle: _lastHealthDateOv
-            ? `Último manejo em ${_lastHealthDateOv}`
-            : `Status em ${todayBR()}`,
-          value: carenciaDisponivel ? String(activeWithdrawals) : '---',
-          change: !carenciaDisponivel
-            ? 'Indisponível'
-            : activeWithdrawals > 0
-              ? 'Abate bloqueado'
-              : 'Todos liberados',
-          trend: !carenciaDisponivel
-            ? ('neutral' as const)
-            : activeWithdrawals > 0
-              ? ('down' as const)
-              : ('up' as const),
-          icon: Activity,
-          color: !carenciaDisponivel ? '#94a3b8' : activeWithdrawals > 0 ? '#ef4444' : '#10b981',
-          periodLabel: 'Carência de abate',
-        },
-      ],
-      columns: [],
-      totalCount: manejosPendentes.length,
-    };
-  } catch (error) {
-    console.error('[dashboardOverview] Critical Failure:', error);
-    return { data: [], stats: [], columns: [], totalCount: 0, error: FALHA_AO_CARREGAR };
-  }
+/** O que o painel do rebanho já leu. Os quatro cartões saem daqui, sem nova consulta. */
+export type DadosDoPainelRebanho = {
+  /** Rebanho na fazenda e animais em carência de abate (get_dashboard_resumo); null = não respondeu. */
+  resumo: { cabecas: number; ativos: number; quarentena: number; carencia_animais: number } | null;
+  /** Ganho pela conta antiga (calculate_herd_gmd): só é pedido quando a conta nova não respondeu. */
+  gmdGlobal: number;
+  mediaLotacao: number;
+  /** Já em dd/mm/aaaa; null = sem pesagem nos últimos 30 dias. */
+  ultimaPesagem30d: string | null;
+  /** Já em dd/mm/aaaa; null = sem manejo realizado nos últimos 60 dias. */
+  ultimoManejo60d: string | null;
 };
+
+/**
+ * Cartões do painel do rebanho. Antes isto era um relatório próprio, que consultava o banco e era refeito logo
+ * depois por `livestockOverview`: resumo, lotação, fila e pesagens eram pedidos duas vezes, a segunda só depois
+ * de a primeira leva terminar.
+ */
+export function cartoesDoPainelRebanho(d: DadosDoPainelRebanho) {
+  const { resumo } = d;
+  const carenciaDisponivel = !!resumo && Number.isFinite(Number(resumo.carencia_animais));
+  const activeWithdrawals = carenciaDisponivel ? Number(resumo!.carencia_animais) : 0;
+  const animalCount = Number(resumo?.cabecas || 0);
+  const quarentenaCount = Number(resumo?.quarentena || 0);
+  const { gmdGlobal } = d;
+  const avgLotation = d.mediaLotacao;
+  const _lastWeighDateOv = d.ultimaPesagem30d;
+  const _lastHealthDateOv = d.ultimoManejo60d;
+
+  return [
+    {
+      label: 'Rebanho (cabeças)',
+      subtitle: `Inventário em ${todayBR()}`,
+      value: animalCount > 0 ? `${animalCount.toLocaleString('pt-BR')} Cabeças` : '---',
+      change:
+        animalCount > 0
+          ? quarentenaCount > 0
+            ? `${quarentenaCount} em quarentena`
+            : 'Na fazenda agora'
+          : 'Sem animais',
+      trend: 'neutral' as const,
+      icon: Beef,
+      color: '#10b981',
+      periodLabel: 'Total em Pátio',
+    },
+    {
+      label: 'GMD Médio (Rebanho)',
+      subtitle: _lastWeighDateOv
+        ? `Última pesagem em ${_lastWeighDateOv}`
+        : gmdGlobal !== 0
+          ? 'Média do histórico'
+          : 'Sem pesagens registradas',
+      value: gmdGlobal !== 0 ? `${num(gmdGlobal, 3, 3)} kg/dia` : '---',
+      change:
+        gmdGlobal < 0
+          ? 'Rebanho perdendo peso'
+          : gmdGlobal > 0
+            ? 'Média do rebanho'
+            : 'Sem pesagens',
+      trend:
+        gmdGlobal > 0 ? ('up' as const) : gmdGlobal < 0 ? ('down' as const) : ('neutral' as const),
+      icon: TrendingUp,
+      color: '#3b82f6',
+      periodLabel: 'Calculado de pesagens',
+    },
+    {
+      label: 'Taxa de Lotação',
+      subtitle: `Verificado em ${todayBR()}`,
+      value: avgLotation > 0 ? `${num(avgLotation, 2, 2)} UA/ha` : '---',
+      change: avgLotation > 0 ? 'Unidades animal por hectare' : 'Sem dados de pasto',
+      trend: 'neutral' as const,
+      icon: MapIcon,
+      color: '#f59e0b',
+      periodLabel: 'Capacidade Suporte',
+    },
+    {
+      label: 'Animais em Carência',
+      subtitle: _lastHealthDateOv
+        ? `Último manejo em ${_lastHealthDateOv}`
+        : `Status em ${todayBR()}`,
+      value: carenciaDisponivel ? String(activeWithdrawals) : '---',
+      change: !carenciaDisponivel
+        ? 'Indisponível'
+        : activeWithdrawals > 0
+          ? 'Abate bloqueado'
+          : 'Todos liberados',
+      trend: !carenciaDisponivel
+        ? ('neutral' as const)
+        : activeWithdrawals > 0
+          ? ('down' as const)
+          : ('up' as const),
+      icon: Activity,
+      color: !carenciaDisponivel ? '#94a3b8' : activeWithdrawals > 0 ? '#ef4444' : '#10b981',
+      periodLabel: 'Carência de abate',
+    },
+  ];
+}
 
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Gestão de Dietas

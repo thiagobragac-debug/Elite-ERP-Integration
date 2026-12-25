@@ -1,8 +1,8 @@
 import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
-import { applyScope, withTimeout, fmtDateBR } from '../../utils/report-utils';
-import { getTodayStr } from '../../utils/date';
+import { applyScope, withTimeout, fmtDateBR, FALHA_AO_CARREGAR } from '../../utils/report-utils';
+import { getTodayStr, hojeMaisDiasBrasilia } from '../../utils/date';
 import { parseLocalDate } from '../../utils/zootecnia';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { capacidadeEfetiva, pressaoDePastejo } from '../../utils/pastagem';
@@ -11,12 +11,13 @@ import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
 import { diasGestacaoPorRaca } from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { num } from './base';
-import { dashboardOverview } from './bovinocultura';
+import { cartoesDoPainelRebanho } from './bovinocultura';
 
 /**
  * Dashboard de Bovinocultura (Painel do rebanho) — regras de negócio dos KPIs.
  *
- * Envolve `dashboardOverview` (que segue sendo a base) e corrige o que ele errava:
+ * Uma leva só de consultas: cada informação é pedida uma vez e os cartões são montados com o que veio
+ * (`cartoesDoPainelRebanho`). Regras que valem aqui:
  *  - Rebanho (cabeças) / Animais em Carência → RPC `get_dashboard_resumo` (só animais NA
  *    fazenda; carência de ABATE por animal, mesma regra do embarque no romaneio).
  *    Sem a RPC, estoque cai p/ contagem direta correta e a carência fica "indisponível".
@@ -245,21 +246,80 @@ export async function calcularPrenhez(tenantId: string, fazendaId?: string) {
 
 const fmt1 = (n: number) => n.toFixed(1).replace('.', ',');
 
-export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...rest) => {
-  const base = await dashboardOverview(tenantId, fazendaId, ...rest);
-  if (!base.stats?.length) {
-    return base;
+/** Dia (dd/mm/aaaa) do último manejo realizado nos últimos 60 dias: uma linha, não a lista inteira. */
+async function buscarUltimoManejo(tenantId: string, fazendaId?: string): Promise<string | null> {
+  const { data, error } = await withTimeout(
+    applyScope(
+      supabase
+        .from('sanidade')
+        .select('data_manejo')
+        .eq('status', 'REALIZADO')
+        .gte('data_manejo', hojeMaisDiasBrasilia(-60)),
+      tenantId,
+      fazendaId
+    )
+      .order('data_manejo', { ascending: false })
+      .limit(1) as unknown as Promise<any>
+  );
+  if (error) {
+    throw new Error(error.message);
+  }
+  const dia = data?.[0]?.data_manejo as string | undefined;
+  return dia ? fmtDateBR(dia) : null;
+}
+
+/** Ganho pela conta antiga: só serve de reserva quando a conta nova (get_dashboard_gmd) não respondeu. */
+async function buscarGmdAntigo(tenantId: string, fazendaId?: string): Promise<number> {
+  const { data, error } = await withTimeout(
+    supabase.rpc('calculate_herd_gmd', {
+      p_tenant_id: tenantId,
+      p_fazenda_id: fazendaId,
+    }) as unknown as Promise<any>
+  );
+  if (error) {
+    throw new Error(error.message);
+  }
+  return Number(data || 0);
+}
+
+export const livestockOverview: ReportHandler = async (tenantId, fazendaId) => {
+  const [parametros, resumo, fila, lotacao, ultimaPesagem, prenhez, gmdCard, ultimoManejo] =
+    await Promise.all([
+      fetchParametrosPecuaria(tenantId).catch(() => null),
+      safe(() => buscarResumo(tenantId, fazendaId), 'resumo'),
+      buscarFila(tenantId, fazendaId),
+      safe(() => buscarLotacao(tenantId, fazendaId), 'lotação'),
+      safe(() => buscarUltimaPesagem(tenantId, fazendaId), 'última pesagem'),
+      safe(() => calcularPrenhez(tenantId, fazendaId), 'prenhez'),
+      safe(() => buscarGmdCard(tenantId, fazendaId), 'gmd do card'),
+      safe(() => buscarUltimoManejo(tenantId, fazendaId), 'último manejo'),
+    ]);
+
+  // Nada do rebanho respondeu: é falha de carregamento, não um painel de traços.
+  if (!resumo && !lotacao && !gmdCard) {
+    return { data: [], stats: [], columns: [], totalCount: 0, error: FALHA_AO_CARREGAR };
   }
 
-  const parametros = await fetchParametrosPecuaria(tenantId).catch(() => null);
-  const [resumo, fila, lotacao, ultimaPesagem, prenhez, gmdCard] = await Promise.all([
-    safe(() => buscarResumo(tenantId, fazendaId), 'resumo'),
-    buscarFila(tenantId, fazendaId),
-    safe(() => buscarLotacao(tenantId, fazendaId), 'lotação'),
-    safe(() => buscarUltimaPesagem(tenantId, fazendaId), 'última pesagem'),
-    safe(() => calcularPrenhez(tenantId, fazendaId), 'prenhez'),
-    safe(() => buscarGmdCard(tenantId, fazendaId), 'gmd do card'),
-  ]);
+  // a conta nova respondeu (com valor, ou sem valor mas com a data da última pesagem): a antiga não é pedida
+  const contaNovaBasta =
+    !!gmdCard &&
+    ((gmdCard.gmd !== null && gmdCard.gmd !== undefined) ||
+      (gmdCard.gmd === null && !!ultimaPesagem));
+  const gmdAntigo = contaNovaBasta
+    ? null
+    : await safe(() => buscarGmdAntigo(tenantId, fazendaId), 'gmd antigo');
+  const pesouNosUltimos30 =
+    !!ultimaPesagem && String(ultimaPesagem).slice(0, 10) >= hojeMaisDiasBrasilia(-30);
+  const base = {
+    stats: cartoesDoPainelRebanho({
+      resumo,
+      gmdGlobal: gmdAntigo ?? 0,
+      mediaLotacao: Number(lotacao?.media_lotacao || 0),
+      ultimaPesagem30d: pesouNosUltimos30 ? fmtDateBR(ultimaPesagem as string) : null,
+      ultimoManejo60d: ultimoManejo,
+    }),
+    columns: [],
+  };
 
   const stats = base.stats.map((s: any) => {
     if (s.label === 'Rebanho (cabeças)' && resumo) {
@@ -356,11 +416,10 @@ export const livestockOverview: ReportHandler = async (tenantId, fazendaId, ...r
 
   return {
     ...base,
-    data: fila ?? base.data,
-    totalCount: fila ? fila.length : base.totalCount,
+    data: fila ?? [],
+    totalCount: fila ? fila.length : 0,
     stats,
     meta: {
-      ...((base as any).meta || {}),
       atrasados: fila ? fila.filter((f: any) => f.overdue).length : 0,
       prenhez: prenhez
         ? {
