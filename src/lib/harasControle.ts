@@ -3,7 +3,13 @@ import { supabase } from './supabase';
 import { chaveListaCampo, listaComCache } from './listaComCache';
 import { enfileirarOuExecutar, type ControleDaEguaPayload } from './offlineJobHandlers';
 import type { OfflineJob } from './offlineJobs';
-import { diaCurto, cobriuAgora, type Acompanhamento, type DadosDoControle } from '../utils/haras';
+import {
+  diaCurto,
+  cobriuAgora,
+  FRESCO,
+  type Acompanhamento,
+  type DadosDoControle,
+} from '../utils/haras';
 import { hojeBrasilia } from '../utils/date';
 
 export const chaveDoAcompanhamento = (tenantId: string, fazendaId: string | null): string =>
@@ -35,6 +41,8 @@ export const salvarControleDaEgua = (p: {
   const { dados } = p;
   // na ovulação o folículo já se rompeu: a medida que ficou no campo não vale
   const mm = dados.ovulou ? null : Number(dados.foliculo) || null;
+  const doEstoque = dados.feito === 'inseminou' && !!dados.semen && dados.semen !== FRESCO;
+  const [produto, deposito] = doEstoque ? dados.semen.split('|') : [];
   const comGaranhao = cobriuAgora(dados.feito) || !!dados.garanhaoNome.trim();
   return enfileirarOuExecutar<ControleDaEguaPayload>('haras_controle', {
     tenantId: p.tenantId,
@@ -52,6 +60,13 @@ export const salvarControleDaEgua = (p: {
         garanhao_id: comGaranhao ? dados.garanhaoId || null : null,
         garanhao_nome: comGaranhao ? dados.garanhaoNome.trim() : null,
         observacao: p.observacao?.trim() || null,
+        ...(produto
+          ? {
+              semen_produto_id: produto,
+              semen_deposito_id: deposito,
+              semen_doses: Number(dados.doses) || 1,
+            }
+          : {}),
       },
     },
   });

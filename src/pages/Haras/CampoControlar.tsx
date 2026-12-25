@@ -14,7 +14,6 @@ import {
 import { novaChave } from '../../lib/offlineJobHandlers';
 import { fmtSalvoEm } from '../../lib/offlineCache';
 import { hojeBrasilia, somarDiasData } from '../../utils/date';
-import { mensagemAmigavel } from '../../utils/erros';
 import {
   diaCurto,
   erroDoControle,
@@ -24,7 +23,9 @@ import {
   type DadosDoControle,
   type EguaAcompanhada,
   type GaranhaoDoHaras,
+  type SemenEmEstoque,
 } from '../../utils/haras';
+import { erroDoHaras } from './erroDoHaras';
 import { CamposDoControle, controleEmBranco } from './CamposDoControle';
 
 interface Props {
@@ -106,7 +107,7 @@ export const CampoControlar: React.FC<Props> = ({
   const jaFoi = (e: EguaAcompanhada) => feitas.includes(e.id) || guardadas.has(e.id);
   const paraHoje = (e: EguaAcompanhada) => {
     const p = passoDaEgua(e, hoje);
-    return e.ativa && !!p?.paraHoje && p.acao !== 'ultrassom';
+    return e.ativa && !!p?.paraHoje && p.acao !== 'ultrassom' && p.acao !== 'coletar';
   };
   const deHoje = eguas.filter(paraHoje);
   const faltam = deHoje.filter((e) => !jaFoi(e));
@@ -143,6 +144,7 @@ export const CampoControlar: React.FC<Props> = ({
           tenantId={tenantId}
           egua={egua}
           garanhoes={lista?.garanhoes ?? []}
+          semens={lista?.semens}
           posicao={posicao >= 0 ? `${posicao + 1} de ${deHoje.length}` : null}
           temProxima={faltam.some((e) => e.id !== egua.id)}
           onGravou={() => gravou(egua.id)}
@@ -239,10 +241,11 @@ const Controle: React.FC<{
   tenantId: string;
   egua: EguaAcompanhada;
   garanhoes: GaranhaoDoHaras[];
+  semens?: SemenEmEstoque[];
   posicao: string | null;
   temProxima: boolean;
   onGravou: () => void;
-}> = ({ tenantId, egua, garanhoes, posicao, temProxima, onGravou }) => {
+}> = ({ tenantId, egua, garanhoes, semens, posicao, temProxima, onGravou }) => {
   const hoje = hojeBrasilia();
   const [dados, setDados] = useState<DadosDoControle>(() => controleEmBranco(egua));
   const [dia, setDia] = useState(hoje);
@@ -253,7 +256,7 @@ const Controle: React.FC<{
     const erro =
       !dia || dia > hoje
         ? 'Confira o dia: a data não pode ficar vazia nem ser futura.'
-        : erroDoControle(dados);
+        : erroDoControle(dados, semens);
     if (erro) {
       toast.error(erro);
       return;
@@ -268,7 +271,7 @@ const Controle: React.FC<{
       );
       onGravou();
     } catch (e) {
-      toast.error(mensagemAmigavel(e), { duration: 9000 });
+      toast.error(erroDoHaras(e), { duration: 9000 });
       setSalvando(false);
     }
   };
@@ -288,6 +291,7 @@ const Controle: React.FC<{
         <CamposDoControle
           egua={egua}
           garanhoes={garanhoes}
+          semens={semens}
           dados={dados}
           aoMudar={(mudou) => setDados((d) => ({ ...d, ...mudou }))}
         />

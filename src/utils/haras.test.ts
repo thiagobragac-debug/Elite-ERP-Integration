@@ -5,11 +5,14 @@ import { camposDaTropa } from '../constants/especies';
 import { LINHAS_DO_CAMPO } from '../constants/tarefasDoCampo';
 import {
   diaCurto,
-  erroDoControle,
   harasContratado,
   idadeEmTexto,
   papelDoCavalo,
+  aptidaoDaReceptora,
+  avisoParaConfirmar,
+  erroDoControle,
   passoDaEgua,
+  seloDoEmbriao,
   passoDaPrenhez,
   textoDoControle,
   usoDoCavalo,
@@ -234,5 +237,98 @@ describe('reprodução do Haras', () => {
     expect(campo({ modules: null })).toBe(false);
     expect(campo(comHaras)).toBe(true);
     expect(campo(comHaras, (m) => m !== 'haras')).toBe(false);
+  });
+});
+
+describe('embriões e sêmen do Haras', () => {
+  const hoje = '2026-12-25';
+  const r = (muda: object) => ({
+    id: 'r',
+    nome: 'Lua',
+    data_nascimento: '2019-10-01',
+    prenhe: false,
+    ovulacao: '2026-12-19',
+    cobertura_data: null,
+    ...muda,
+  });
+
+  it('doadora: coleta no 7º ou 8º dia; passou, vai para o ultrassom', () => {
+    const e = {
+      passo: 'coletar' as const,
+      passo_data: '2026-12-25',
+      passo_ate: '2026-12-26',
+      ovulacao: '2026-12-18',
+    };
+    expect(passoDaEgua(e, '2026-12-24')).toMatchObject({
+      texto: 'Coletar amanhã',
+      paraHoje: false,
+    });
+    expect(passoDaEgua(e, hoje)).toMatchObject({ texto: 'Coletar até 26/12', paraHoje: true });
+    expect(passoDaEgua(e, '2026-12-26')).toMatchObject({ texto: 'Coletar hoje', acao: 'coletar' });
+    expect(passoDaEgua(e, '2026-12-27')).toMatchObject({
+      texto: 'Ultrassom 01/01',
+      acao: 'ultrassom',
+    });
+  });
+
+  it('receptora: pronta do 4º ao 8º dia, com 30 meses', () => {
+    const selo = (muda: object) => aptidaoDaReceptora(r(muda), hoje);
+    expect(selo({})).toEqual({
+      nivel: 'pronta',
+      selo: 'Indicada',
+      detalhe: '7 anos · ovulou há 6 dias',
+    });
+    expect(selo({ ovulacao: '2026-12-21' }).nivel).toBe('pronta');
+    expect(selo({ ovulacao: '2026-12-17' }).nivel).toBe('pronta');
+    expect(selo({ ovulacao: '2026-12-22' }).selo).toBe('Falta 1 dia');
+    expect(selo({ ovulacao: hoje }).selo).toBe('Faltam 4 dias');
+    expect(selo({ ovulacao: '2026-12-16' }).selo).toBe('Passou do dia');
+    expect(selo({ ovulacao: null }).selo).toBe('Sem ovulação');
+    expect(selo({ data_nascimento: '2024-06-26' }).selo).toBe('Menos de 30 meses');
+    expect(selo({ data_nascimento: '2024-06-25' }).nivel).toBe('pronta');
+    expect(selo({ cobertura_data: hoje })).toMatchObject({ nivel: 'nao', selo: 'Ocupada' });
+    expect(selo({ prenhe: true })).toMatchObject({ nivel: 'nao', selo: 'Prenhe' });
+  });
+
+  it('embrião transferido mostra o dia do ultrassom', () => {
+    const e = { situacao: 'aguardando' as const, ultrassom_em: '2027-01-01' };
+    expect(seloDoEmbriao(e, hoje)).toEqual({ texto: 'Ultrassom 01/01', tom: 'info' });
+    expect(seloDoEmbriao(e, '2027-01-03')).toEqual({
+      texto: 'Ultrassom desde 01/01',
+      tom: 'danger',
+    });
+  });
+
+  it('inseminou: só pede o sêmen se o garanhão tem dose guardada', () => {
+    const c = {
+      foliculo: '40',
+      edema: '' as const,
+      ovulou: false,
+      feito: 'inseminou' as const,
+      garanhaoId: 'g1',
+      garanhaoNome: 'Trovão',
+      semen: '',
+      doses: '1',
+    };
+    const s = {
+      produto_id: 'p',
+      nome: 'Sêmen Trovão',
+      garanhao_id: 'g1',
+      garanhao_nome: 'Trovão',
+      deposito_id: 'd',
+      deposito: 'Botijão',
+      doses: 2,
+    };
+    expect(erroDoControle(c)).toBeNull();
+    expect(erroDoControle(c, [{ ...s, garanhao_id: 'g2', garanhao_nome: 'Vento' }])).toBeNull();
+    expect(erroDoControle(c, [s])).toMatch(/fresco ou do estoque/);
+    expect(erroDoControle({ ...c, semen: 'fresco' }, [s])).toBeNull();
+    expect(erroDoControle({ ...c, semen: 'p|d', doses: '3' }, [s])).toMatch(/há 2 em Botijão/);
+    expect(erroDoControle({ ...c, semen: 'p|d', doses: '2' }, [s])).toBeNull();
+  });
+
+  it('aviso do servidor vira pergunta; recusa não', () => {
+    expect(avisoParaConfirmar('CONFIRMAR: Lua ovulou há 3 dias.')).toBe('Lua ovulou há 3 dias.');
+    expect(avisoParaConfirmar('Lua já está prenhe.')).toBeNull();
   });
 });

@@ -1,11 +1,25 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
 import { buscarAcompanhamento } from '../../lib/harasControle';
-import type { AchadosDoControle, EguaPrenhe } from '../../utils/haras';
+import type {
+  AchadosDoControle,
+  EguaPrenhe,
+  EmbrioesDoHaras,
+  SemenDoHaras,
+} from '../../utils/haras';
 
 /** Tudo da reprodução do Haras começa por 'haras': quem grava manda reler de uma vez. */
 export const CHAVE_DO_HARAS = 'haras';
+
+/** O que muda no resto do sistema quando a reprodução muda: listas, ficha e números. */
+export const useRelerReproducao = () => {
+  const queryClient = useQueryClient();
+  return () =>
+    [CHAVE_DO_HARAS, 'animal', 'animal_ficha_reprodutiva', 'report', 'estacao_monta_fatos'].forEach(
+      (k) => void queryClient.invalidateQueries({ queryKey: [k] })
+    );
+};
 
 export interface MesDaEstacao {
   /** "2026-12" */
@@ -62,6 +76,40 @@ export const useResumoDaEstacao = () => {
         throw error;
       }
       return data as unknown as ResumoDaEstacao;
+    },
+  });
+};
+
+export const useEmbrioes = (ligado = true) => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  return useQuery({
+    queryKey: [CHAVE_DO_HARAS, 'embrioes', activeTenantId, activeFarmId],
+    enabled: ligado && !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('haras_embrioes', {
+        p_fazenda: activeFarmId || null,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as unknown as EmbrioesDoHaras;
+    },
+  });
+};
+
+export const useSemen = (ligado = true) => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  return useQuery({
+    queryKey: [CHAVE_DO_HARAS, 'semen', activeTenantId, activeFarmId],
+    enabled: ligado && !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('haras_semen', {
+        p_fazenda: activeFarmId || null,
+      });
+      if (error) {
+        throw error;
+      }
+      return (data ?? []) as unknown as SemenDoHaras[];
     },
   });
 };

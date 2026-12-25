@@ -755,6 +755,9 @@ export interface ControleDaEguaPayload {
     garanhao_id: string | null;
     garanhao_nome: string | null;
     observacao: string | null;
+    semen_produto_id?: string | null;
+    semen_deposito_id?: string | null;
+    semen_doses?: number | null;
   };
 }
 

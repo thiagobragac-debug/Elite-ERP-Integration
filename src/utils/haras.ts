@@ -142,10 +142,13 @@ export interface EguaAcompanhada {
   feito: FeitoNoControle | null;
   ovulacao: string | null;
   cobertura_data: string | null;
+  cobertura_metodo: string | null;
+  /** De onde conta a prenhez: a ovulação, a cobertura ou, na receptora, a idade do embrião. */
+  dia_zero: string | null;
   garanhao_id: string | null;
   garanhao_nome: string | null;
   cria_muar: boolean;
-  passo: 'inseminar' | 'controlar' | 'ultrassom' | 'receptora' | null;
+  passo: 'inseminar' | 'controlar' | 'coletar' | 'ultrassom' | 'receptora' | null;
   passo_data: string | null;
   passo_ate: string | null;
   /** false: sem controle recente, fica fora da lista até alguém voltar a controlar. */
@@ -158,9 +161,22 @@ export interface GaranhaoDoHaras {
   tipo_id: string | null;
 }
 
+/** Doses de um garanhão num depósito. */
+export interface SemenEmEstoque {
+  produto_id: string;
+  nome: string;
+  garanhao_id: string | null;
+  garanhao_nome: string | null;
+  deposito_id: string;
+  deposito: string;
+  doses: number;
+}
+
 export interface Acompanhamento {
   eguas: EguaAcompanhada[];
   garanhoes: GaranhaoDoHaras[];
+  /** Falta na lista guardada no celular antes desta versão. */
+  semens?: SemenEmEstoque[];
 }
 
 export interface EguaPrenhe {
@@ -170,6 +186,9 @@ export interface EguaPrenhe {
   raca: string | null;
   papel: PapelNoPlantel;
   garanhao_nome: string | null;
+  /** Na receptora: o código do embrião e a doadora. */
+  embriao: string | null;
+  doadora_nome: string | null;
   cria_muar: boolean;
   ultimo_exame: string | null;
   gemeos: boolean;
@@ -202,12 +221,19 @@ export interface PassoDaEgua {
   texto: string;
   tom: 'warning' | 'danger' | 'info' | 'active' | 'neutral';
   /** O que o botão da linha abre. */
-  acao: 'inseminar' | 'controlar' | 'ultrassom';
+  acao: 'inseminar' | 'controlar' | 'coletar' | 'ultrassom';
   /** Entra em "para hoje": é hoje ou já passou. */
   paraHoje: boolean;
 }
 
-const NOME_DO_PASSO = { inseminar: 'Inseminar', controlar: 'Controlar', ultrassom: 'Ultrassom' };
+const NOME_DO_PASSO = {
+  inseminar: 'Inseminar',
+  controlar: 'Controlar',
+  coletar: 'Coletar',
+  ultrassom: 'Ultrassom',
+};
+/** Doadora que passou do dia da coleta vira égua coberta: ultrassom no 14º dia. */
+const DIAS_ATE_O_ULTRASSOM = 14;
 /** Receptora que não recebeu embrião: o próximo cio vem daí. */
 const DIAS_ATE_O_PROXIMO_CIO = 16;
 
@@ -234,6 +260,20 @@ export const passoDaEgua = (
     }
     passo = 'controlar';
     data = somarDiasData(e.ovulacao ?? data, DIAS_ATE_O_PROXIMO_CIO);
+  }
+  if (passo === 'coletar') {
+    if (e.passo_ate && hoje <= e.passo_ate && hoje >= data) {
+      return {
+        texto: hoje === e.passo_ate ? 'Coletar hoje' : `Coletar até ${diaCurto(e.passo_ate, hoje)}`,
+        tom: 'warning',
+        acao: 'coletar',
+        paraHoje: true,
+      };
+    }
+    if (e.passo_ate && hoje > e.passo_ate) {
+      passo = 'ultrassom';
+      data = somarDiasData(e.ovulacao ?? data, DIAS_ATE_O_ULTRASSOM);
+    }
   }
   const faltam = diasEntre(hoje, data);
   return {
@@ -313,10 +353,33 @@ export interface DadosDoControle {
   feito: FeitoNoControle;
   garanhaoId: string;
   garanhaoNome: string;
+  /** De onde saiu o sêmen: '' ainda não disse; FRESCO; ou a chave de `chaveDoSemen`. */
+  semen: string;
+  doses: string;
 }
 
+export const FRESCO = 'fresco';
+export const chaveDoSemen = (s: SemenEmEstoque): string => `${s.produto_id}|${s.deposito_id}`;
+
+/** As doses guardadas que servem para o garanhão escolhido. Sêmen sem garanhão no cadastro serve para qualquer um. */
+export const semensDoGaranhao = (
+  semens: SemenEmEstoque[] | undefined,
+  c: Pick<DadosDoControle, 'garanhaoId' | 'garanhaoNome'>
+): SemenEmEstoque[] => {
+  const nome = c.garanhaoNome.trim().toLowerCase();
+  return nome
+    ? (semens ?? []).filter(
+        (s) =>
+          !s.garanhao_nome ||
+          (s.garanhao_id && c.garanhaoId
+            ? s.garanhao_id === c.garanhaoId
+            : s.garanhao_nome.toLowerCase() === nome)
+      )
+    : [];
+};
+
 /** O que falta para gravar, ou null. As mesmas regras de haras_controle_salvar: sem sinal, o servidor só recusaria depois. */
-export const erroDoControle = (c: DadosDoControle): string | null => {
+export const erroDoControle = (c: DadosDoControle, semens?: SemenEmEstoque[]): string | null => {
   const mm = c.foliculo ? Number(c.foliculo) : null;
   if (mm !== null && !(mm >= FOLICULO_MIN && mm <= FOLICULO_MAX)) {
     return `Confira o folículo: de ${FOLICULO_MIN} a ${FOLICULO_MAX} mm.`;
@@ -324,7 +387,192 @@ export const erroDoControle = (c: DadosDoControle): string | null => {
   if (cobriuAgora(c.feito) && !c.garanhaoNome.trim()) {
     return 'Escolha o garanhão da cobertura.';
   }
+  const guardados = c.feito === 'inseminou' ? semensDoGaranhao(semens, c) : [];
+  if (guardados.length > 0) {
+    const usado = guardados.find((s) => chaveDoSemen(s) === c.semen);
+    if (!usado && c.semen !== FRESCO) {
+      return 'Informe de onde saiu o sêmen: fresco ou do estoque.';
+    }
+    if (usado && !(Number(c.doses) >= 1 && Number(c.doses) <= usado.doses)) {
+      return `Confira as doses: há ${usado.doses.toLocaleString('pt-BR')} em ${usado.deposito}.`;
+    }
+  }
   return mm === null && !c.edema && !c.ovulou && c.feito === 'nada'
     ? 'Informe o folículo, o útero, a ovulação ou o que foi feito.'
     : null;
 };
+
+// ─── Embriões ────────────────────────────────────────────────────────────────
+
+export type SituacaoDoEmbriao =
+  | 'sem_embriao'
+  | 'disponivel'
+  | 'congelado'
+  | 'descartado'
+  | 'aguardando'
+  | 'confirmada'
+  | 'vazia'
+  | 'perdida'
+  | 'nasceu';
+
+/** Uma linha por embrião; a coleta sem embrião também aparece, com `id` e `codigo` vazios. */
+export interface EmbriaoDaEstacao {
+  id: string | null;
+  coleta_id: string;
+  codigo: string | null;
+  coletado_em: string;
+  coleta_vet: string | null;
+  doadora_id: string;
+  doadora_nome: string;
+  doadora_registro: string;
+  garanhao_nome: string;
+  garanhao_registro: string | null;
+  congelado_em: string | null;
+  transferido_em: string | null;
+  transferencia_vet: string | null;
+  receptora_id: string | null;
+  receptora_nome: string | null;
+  receptora_registro: string | null;
+  /** Dia do primeiro ultrassom da receptora. */
+  ultrassom_em: string | null;
+  parto_previsto: string | null;
+  situacao: SituacaoDoEmbriao;
+}
+
+export interface Receptora {
+  id: string;
+  nome: string;
+  data_nascimento: string | null;
+  prenhe: boolean;
+  ovulacao: string | null;
+  cobertura_data: string | null;
+}
+
+export interface EmbrioesDoHaras {
+  embrioes: EmbriaoDaEstacao[];
+  receptoras: Receptora[];
+  resumo: {
+    coletas: number;
+    com_embriao: number;
+    transferidos: number;
+    congelados: number;
+    examinados: number;
+    confirmados: number;
+  };
+  serie: { mes: string; coletas: number }[];
+}
+
+export const paraTransferir = (e: Pick<EmbriaoDaEstacao, 'situacao'>): boolean =>
+  e.situacao === 'disponivel' || e.situacao === 'congelado';
+
+export const seloDoEmbriao = (
+  e: Pick<EmbriaoDaEstacao, 'situacao' | 'ultrassom_em'>,
+  hoje: string
+): { texto: string; tom: PassoDaEgua['tom'] } => {
+  switch (e.situacao) {
+    case 'sem_embriao':
+      return { texto: 'Sem embrião', tom: 'neutral' };
+    case 'disponivel':
+      return { texto: 'A transferir', tom: 'warning' };
+    case 'congelado':
+      return { texto: 'Congelado', tom: 'info' };
+    case 'descartado':
+      return { texto: 'Descartado', tom: 'neutral' };
+    case 'confirmada':
+      return { texto: 'Confirmada', tom: 'active' };
+    case 'nasceu':
+      return { texto: 'Nasceu', tom: 'active' };
+    case 'vazia':
+      return { texto: 'Vazia', tom: 'danger' };
+    case 'perdida':
+      return { texto: 'Perdida', tom: 'danger' };
+    default:
+      return e.ultrassom_em
+        ? {
+            texto: `Ultrassom ${quando(e.ultrassom_em, hoje)}`,
+            tom: e.ultrassom_em < hoje ? 'danger' : e.ultrassom_em === hoje ? 'warning' : 'info',
+          }
+        : { texto: 'Aguarda ultrassom', tom: 'info' };
+  }
+};
+
+const MESES_DA_RECEPTORA = 30;
+const PRONTA_DE = 4;
+const PRONTA_ATE = 8;
+
+const mesesNoDia = (nascimento: string, dia: string): number => {
+  const [a1, m1, d1] = nascimento.split('-').map(Number);
+  const [a2, m2, d2] = dia.split('-').map(Number);
+  return (a2 - a1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+};
+const dias = (n: number) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
+
+export interface AptidaoDaReceptora {
+  /** 'pronta'; 'aviso' pode transferir confirmando; 'nao' não recebe. */
+  nivel: 'pronta' | 'aviso' | 'nao';
+  selo: string;
+  /** "7 anos · ovulou há 6 dias" */
+  detalhe: string;
+}
+
+/** A receptora serve neste dia? As mesmas regras de haras_embriao_transferir. */
+export const aptidaoDaReceptora = (r: Receptora, dia: string): AptidaoDaReceptora => {
+  const meses = r.data_nascimento ? mesesNoDia(r.data_nascimento, dia) : null;
+  const desde = r.ovulacao ? diasEntre(r.ovulacao, dia) : null;
+  const detalhe = [
+    meses !== null && idadeEmTexto(meses),
+    r.prenhe
+      ? 'prenhe'
+      : r.cobertura_data
+        ? 'espera o ultrassom'
+        : desde === null
+          ? 'sem ovulação lançada'
+          : desde < 0
+            ? 'ovulou depois deste dia'
+            : desde === 0
+              ? 'ovulou neste dia'
+              : `ovulou há ${dias(desde)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (r.prenhe || r.cobertura_data) {
+    return { nivel: 'nao', selo: r.prenhe ? 'Prenhe' : 'Ocupada', detalhe };
+  }
+  if (meses !== null && meses < MESES_DA_RECEPTORA) {
+    return { nivel: 'aviso', selo: `Menos de ${MESES_DA_RECEPTORA} meses`, detalhe };
+  }
+  if (desde === null) {
+    return { nivel: 'aviso', selo: 'Sem ovulação', detalhe };
+  }
+  if (desde < PRONTA_DE) {
+    const faltam = PRONTA_DE - Math.max(desde, 0);
+    return {
+      nivel: 'aviso',
+      selo: `${faltam === 1 ? 'Falta' : 'Faltam'} ${dias(faltam)}`,
+      detalhe,
+    };
+  }
+  return desde > PRONTA_ATE
+    ? { nivel: 'aviso', selo: 'Passou do dia', detalhe }
+    : { nivel: 'pronta', selo: 'Indicada', detalhe };
+};
+
+// ─── Sêmen ───────────────────────────────────────────────────────────────────
+
+export interface SemenDoHaras {
+  id: string;
+  nome: string;
+  estocavel: boolean;
+  garanhao_id: string | null;
+  garanhao_nome: string | null;
+  doses: number;
+  depositos: { id: string; nome: string; doses: number }[];
+  /** Inseminações na estação, quantas já têm resultado e quantas deram prenhez ou embrião. */
+  usos: number;
+  com_resultado: number;
+  acertos: number;
+}
+
+/** O servidor pede confirmação começando a mensagem assim; o resto é o texto para a pessoa. */
+export const avisoParaConfirmar = (mensagem: string): string | null =>
+  mensagem.match(/CONFIRMAR: ([\s\S]*)$/)?.[1] ?? null;

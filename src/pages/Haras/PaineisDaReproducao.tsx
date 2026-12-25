@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { ClipboardCheck, HeartPulse } from 'lucide-react';
 import { SidePanel } from '../../components/Layout/SidePanel';
-import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -11,89 +9,26 @@ import { supabase } from '../../lib/supabase';
 import { salvarControleDaEgua } from '../../lib/harasControle';
 import { novaChave } from '../../lib/offlineJobHandlers';
 import { getTodayStr } from '../../utils/date';
-import { mensagemAmigavel } from '../../utils/erros';
 import {
   diaCurto,
   diasEntre,
   erroDoControle,
   textoDoControle,
   type DadosDoControle,
+  type SemenDoHaras,
 } from '../../utils/haras';
+import { erroDoHaras } from './erroDoHaras';
 import { CamposDoControle, controleEmBranco, Opcoes } from './CamposDoControle';
-import { CHAVE_DO_HARAS, useAcompanhamento, usePrenhezes } from './useReproducaoDoHaras';
+import { Dia, EscolhaDaEgua, Observacao } from './CamposDosPaineis';
+import { PainelDaColeta, PainelDaTransferencia } from './PaineisDoEmbriao';
+import { PainelDoSemen } from './PainelDoSemen';
+import { useAcompanhamento, usePrenhezes, useRelerReproducao } from './useReproducaoDoHaras';
 
 /** Sem `eguaId` a pessoa escolhe a égua no próprio painel. */
-export type PainelDaReproducao = { tipo: 'controle' | 'ultrassom'; eguaId?: string };
-
-/** O que muda no resto do sistema quando a reprodução muda: listas, ficha e números. */
-export const useRelerReproducao = () => {
-  const queryClient = useQueryClient();
-  return () =>
-    [CHAVE_DO_HARAS, 'animal', 'animal_ficha_reprodutiva', 'report', 'estacao_monta_fatos'].forEach(
-      (k) => void queryClient.invalidateQueries({ queryKey: [k] })
-    );
-};
-
-const EscolhaDaEgua: React.FC<{
-  eguas: { id: string; nome: string }[];
-  valor: string;
-  aoMudar: (id: string) => void;
-}> = ({ eguas, valor, aoMudar }) => (
-  <div className="tauze-field-group">
-    <label className="tauze-label" htmlFor="painel-egua">
-      Égua
-    </label>
-    <select
-      id="painel-egua"
-      className="tauze-input"
-      value={valor}
-      onChange={(e) => aoMudar(e.target.value)}
-    >
-      <option value="">Escolha</option>
-      {[...eguas]
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-        .map((e) => (
-          <option key={e.id} value={e.id}>
-            {e.nome}
-          </option>
-        ))}
-    </select>
-  </div>
-);
-
-const Dia: React.FC<{ valor: string; aoMudar: (dia: string) => void }> = ({ valor, aoMudar }) => (
-  <div className="tauze-field-group">
-    <label className="tauze-label" htmlFor="painel-dia">
-      Dia
-    </label>
-    <DateInput
-      id="painel-dia"
-      className="tauze-input"
-      value={valor}
-      max={getTodayStr()}
-      onChange={(e) => aoMudar(e.target.value)}
-    />
-  </div>
-);
-
-const Observacao: React.FC<{ valor: string; aoMudar: (texto: string) => void }> = ({
-  valor,
-  aoMudar,
-}) => (
-  <div>
-    <label className="tauze-label" htmlFor="painel-observacao">
-      Observação (opcional)
-    </label>
-    <textarea
-      id="painel-observacao"
-      className="tauze-input"
-      rows={2}
-      maxLength={500}
-      value={valor}
-      onChange={(e) => aoMudar(e.target.value)}
-    />
-  </div>
-);
+export type PainelDaReproducao =
+  | { tipo: 'controle' | 'ultrassom' | 'coleta'; eguaId?: string }
+  | { tipo: 'transferencia'; embriaoId: string }
+  | { tipo: 'semen'; semen?: SemenDoHaras };
 
 const PainelDoControle: React.FC<{ eguaId?: string; aoFechar: () => void }> = ({
   eguaId,
@@ -118,7 +53,7 @@ const PainelDoControle: React.FC<{ eguaId?: string; aoFechar: () => void }> = ({
       ? 'Escolha a égua.'
       : !dia || dia > hoje
         ? 'Confira o dia: a data não pode ficar vazia nem ser futura.'
-        : erroDoControle(dados);
+        : erroDoControle(dados, data?.semens);
     if (erro || !egua) {
       toast.error(erro);
       return;
@@ -141,7 +76,7 @@ const PainelDoControle: React.FC<{ eguaId?: string; aoFechar: () => void }> = ({
       reler();
       aoFechar();
     } catch (e) {
-      toast.error(mensagemAmigavel(e), { duration: 9000 });
+      toast.error(erroDoHaras(e), { duration: 9000 });
     } finally {
       setSalvando(false);
     }
@@ -177,6 +112,7 @@ const PainelDoControle: React.FC<{ eguaId?: string; aoFechar: () => void }> = ({
                   ...d,
                   garanhaoId: e?.garanhao_id ?? '',
                   garanhaoNome: e?.garanhao_nome ?? '',
+                  semen: '',
                 }));
               }}
             />
@@ -193,6 +129,7 @@ const PainelDoControle: React.FC<{ eguaId?: string; aoFechar: () => void }> = ({
           key={id}
           egua={egua}
           garanhoes={data?.garanhoes ?? []}
+          semens={data?.semens}
           dados={dados}
           aoMudar={(mudou) => setDados((d) => ({ ...d, ...mudou }))}
           planejaGaranhao
@@ -228,9 +165,11 @@ const PainelDoUltrassom: React.FC<{ eguaId?: string; aoFechar: () => void }> = (
   const nome = vazia?.nome ?? prenhe?.nome;
   const contaDe = prenhe
     ? { dia: prenhe.dia_zero, de: 'do início da prenhez' }
-    : vazia?.ovulacao
-      ? { dia: vazia.ovulacao, de: 'da ovulação' }
-      : { dia: vazia?.cobertura_data ?? null, de: 'da cobertura' };
+    : vazia?.cobertura_metodo === 'TE'
+      ? { dia: vazia.dia_zero, de: 'da prenhez, pela idade do embrião' }
+      : vazia?.ovulacao
+        ? { dia: vazia.ovulacao, de: 'da ovulação' }
+        : { dia: vazia?.cobertura_data ?? null, de: 'da cobertura' };
 
   const salvar = async (forcar = false) => {
     const erro = !nome
@@ -284,7 +223,7 @@ const PainelDoUltrassom: React.FC<{ eguaId?: string; aoFechar: () => void }> = (
       }
       return;
     }
-    toast.error(mensagemAmigavel(error), { duration: 9000 });
+    toast.error(erroDoHaras(error), { duration: 9000 });
   };
 
   return (
@@ -357,9 +296,19 @@ const PainelDoUltrassom: React.FC<{ eguaId?: string; aoFechar: () => void }> = (
 export const PaineisDaReproducao: React.FC<{
   painel: PainelDaReproducao | null;
   aoFechar: () => void;
-}> = ({ painel, aoFechar }) =>
-  painel?.tipo === 'controle' ? (
-    <PainelDoControle eguaId={painel.eguaId} aoFechar={aoFechar} />
-  ) : painel?.tipo === 'ultrassom' ? (
-    <PainelDoUltrassom eguaId={painel.eguaId} aoFechar={aoFechar} />
-  ) : null;
+}> = ({ painel, aoFechar }) => {
+  switch (painel?.tipo) {
+    case 'controle':
+      return <PainelDoControle eguaId={painel.eguaId} aoFechar={aoFechar} />;
+    case 'ultrassom':
+      return <PainelDoUltrassom eguaId={painel.eguaId} aoFechar={aoFechar} />;
+    case 'coleta':
+      return <PainelDaColeta eguaId={painel.eguaId} aoFechar={aoFechar} />;
+    case 'transferencia':
+      return <PainelDaTransferencia embriaoId={painel.embriaoId} aoFechar={aoFechar} />;
+    case 'semen':
+      return <PainelDoSemen semen={painel.semen} aoFechar={aoFechar} />;
+    default:
+      return null;
+  }
+};

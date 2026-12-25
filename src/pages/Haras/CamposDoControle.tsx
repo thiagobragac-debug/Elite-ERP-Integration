@@ -1,15 +1,19 @@
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
 import {
+  chaveDoSemen,
   cobriuAgora,
   FOLICULO_MAX,
   FOLICULO_MIN,
+  FRESCO,
   NOME_DO_FEITO,
+  semensDoGaranhao,
   type DadosDoControle,
   type EdemaDoUtero,
   type EguaAcompanhada,
   type FeitoNoControle,
   type GaranhaoDoHaras,
+  type SemenEmEstoque,
 } from '../../utils/haras';
 
 /** Botões lado a lado, uma escolha só: servem no computador e no celular. */
@@ -57,11 +61,14 @@ export const controleEmBranco = (egua?: EguaAcompanhada | null): DadosDoControle
   feito: 'nada',
   garanhaoId: egua?.garanhao_id ?? '',
   garanhaoNome: egua?.garanhao_nome ?? '',
+  semen: '',
+  doses: '1',
 });
 
 interface Props {
   egua: EguaAcompanhada | null;
   garanhoes: GaranhaoDoHaras[];
+  semens?: SemenEmEstoque[];
   dados: DadosDoControle;
   aoMudar: (mudou: Partial<DadosDoControle>) => void;
   /** No computador o garanhão pode ser planejado antes; no Campo só aparece na hora de cobrir. */
@@ -72,11 +79,13 @@ interface Props {
 export const CamposDoControle: React.FC<Props> = ({
   egua,
   garanhoes,
+  semens,
   dados,
   aoMudar,
   planejaGaranhao = false,
 }) => {
   const cobre = cobriuAgora(dados.feito);
+  const guardados = dados.feito === 'inseminou' ? semensDoGaranhao(semens, dados) : [];
   const passo = (soma: number) => {
     const atual = Number(dados.foliculo) || 0;
     const novo = atual ? atual + soma : egua?.foliculo_mm || PRIMEIRA_MEDIDA;
@@ -146,14 +155,58 @@ export const CamposDoControle: React.FC<Props> = ({
           garanhoes={garanhoes}
           id={dados.garanhaoId}
           nome={dados.garanhaoNome}
-          aoMudar={(garanhaoId, garanhaoNome) => aoMudar({ garanhaoId, garanhaoNome })}
+          aoMudar={(garanhaoId, garanhaoNome) => aoMudar({ garanhaoId, garanhaoNome, semen: '' })}
         />
+      )}
+      {guardados.length > 0 && (
+        <div className="tauze-input-grid grid-col-2">
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="controle-semen">
+              Sêmen usado
+            </label>
+            <select
+              id="controle-semen"
+              className="tauze-input"
+              value={dados.semen}
+              onChange={(e) => aoMudar({ semen: e.target.value })}
+            >
+              <option value="">Escolha</option>
+              <option value={FRESCO}>Fresco, sem baixa no estoque</option>
+              {guardados.map((s) => (
+                <option key={chaveDoSemen(s)} value={chaveDoSemen(s)}>
+                  {[
+                    !s.garanhao_nome && s.nome,
+                    s.deposito,
+                    `${s.doses.toLocaleString('pt-BR')} ${s.doses === 1 ? 'dose' : 'doses'}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </option>
+              ))}
+            </select>
+          </div>
+          {dados.semen && dados.semen !== FRESCO && (
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="controle-doses">
+                Doses usadas
+              </label>
+              <input
+                id="controle-doses"
+                className="tauze-input"
+                inputMode="numeric"
+                maxLength={2}
+                value={dados.doses}
+                onChange={(e) => aoMudar({ doses: e.target.value.replace(/\D/g, '') })}
+              />
+            </div>
+          )}
+        </div>
       )}
     </>
   );
 };
 
-const CampoDoGaranhao: React.FC<{
+export const CampoDoGaranhao: React.FC<{
   rotulo: string;
   tipoDaEgua: string | null;
   garanhoes: GaranhaoDoHaras[];

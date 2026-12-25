@@ -51,13 +51,13 @@ import {
   abaDaReproducao,
   AbasDaReproducao,
   IndicadoresDaReproducao,
+  RESUMO_DA_ABA,
 } from '../Haras/PecasDaReproducao';
+import { ListaDeEmbrioes } from '../Haras/ListaDeEmbrioes';
+import { ListaDoSemen } from '../Haras/ListaDoSemen';
 import { ListasDaReproducao } from '../Haras/ListasDaReproducao';
-import {
-  PaineisDaReproducao,
-  useRelerReproducao,
-  type PainelDaReproducao,
-} from '../Haras/PaineisDaReproducao';
+import { PaineisDaReproducao, type PainelDaReproducao } from '../Haras/PaineisDaReproducao';
+import { useRelerReproducao } from '../Haras/useReproducaoDoHaras';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { ProtocolManagement } from './ProtocolManagement';
@@ -1081,8 +1081,9 @@ export const ReproductionManagement: React.FC = () => {
           <Breadcrumb paths={[{ label: area.nome, href: area.inicio }, { label: 'Reprodução' }]} />
           <h1 className="page-title">Reprodução</h1>
           <p className="page-subtitle">
-            {area.haras
-              ? 'Cada égua mostra o próximo passo. O sistema calcula o dia a partir da ovulação.'
+            {abaHaras
+              ? (RESUMO_DA_ABA[abaHaras] ??
+                'Cada égua mostra o próximo passo. O sistema calcula o dia a partir da ovulação.')
               : 'Controle de biotecnologias, diagnóstico de gestação e monitoramento de parição em tempo real.'}
           </p>
         </div>
@@ -1111,61 +1112,74 @@ export const ReproductionManagement: React.FC = () => {
               </button>
             )}
 
-          {area.haras
-            ? podeNoHaras && (
-                <>
-                  <button
-                    className="glass-btn secondary"
-                    onClick={() => abrirPreenchido({ tipo_evento: 'Monta' })}
-                  >
-                    Nova cobertura
-                  </button>
-                  <button
-                    className="primary-btn"
-                    onClick={() => setPainelDoHaras({ tipo: 'controle' })}
-                  >
-                    <Plus size={18} />
-                    Lançar controle
-                  </button>
-                </>
+          {abaHaras === 'EMBRIOES' || abaHaras === 'SEMEN'
+            ? podeNoHaras &&
+              (abaHaras === 'EMBRIOES' || can('logistica', 'write')) && (
+                <button
+                  className="primary-btn"
+                  onClick={() =>
+                    setPainelDoHaras({ tipo: abaHaras === 'EMBRIOES' ? 'coleta' : 'semen' })
+                  }
+                >
+                  <Plus size={18} />
+                  {abaHaras === 'EMBRIOES' ? 'Nova coleta' : 'Guardar sêmen'}
+                </button>
               )
-            : activeTab === 'TEMPLATES'
-              ? can('bovinocultura_reproducao', 'write') && (
-                  <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
-                    <Plus size={18} />
-                    Novo template
-                  </button>
-                )
-              : activeTab === 'PROTOCOLOS'
-                ? can('bovinocultura_reproducao', 'write') && (
+            : area.haras
+              ? podeNoHaras && (
+                  <>
+                    <button
+                      className="glass-btn secondary"
+                      onClick={() => abrirPreenchido({ tipo_evento: 'Monta' })}
+                    >
+                      Nova cobertura
+                    </button>
                     <button
                       className="primary-btn"
-                      disabled={!canCreate}
-                      title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
-                      onClick={() => setIsProtocolModalOpen(true)}
+                      onClick={() => setPainelDoHaras({ tipo: 'controle' })}
                     >
                       <Plus size={18} />
-                      Novo protocolo
+                      Lançar controle
+                    </button>
+                  </>
+                )
+              : activeTab === 'TEMPLATES'
+                ? can('bovinocultura_reproducao', 'write') && (
+                    <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
+                      <Plus size={18} />
+                      Novo template
                     </button>
                   )
-                : can('bovinocultura_reproducao', 'write') && (
-                    <button
-                      className="primary-btn"
-                      disabled={!canCreate}
-                      title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
-                      onClick={handleOpenCreate}
-                    >
-                      <Plus size={18} />
-                      Novo registro
-                    </button>
-                  )}
+                : activeTab === 'PROTOCOLOS'
+                  ? can('bovinocultura_reproducao', 'write') && (
+                      <button
+                        className="primary-btn"
+                        disabled={!canCreate}
+                        title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                        onClick={() => setIsProtocolModalOpen(true)}
+                      >
+                        <Plus size={18} />
+                        Novo protocolo
+                      </button>
+                    )
+                  : can('bovinocultura_reproducao', 'write') && (
+                      <button
+                        className="primary-btn"
+                        disabled={!canCreate}
+                        title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                        onClick={handleOpenCreate}
+                      >
+                        <Plus size={18} />
+                        Novo registro
+                      </button>
+                    )}
         </div>
       </header>
       <SeletorDeCriacao />
 
       {/* KPI Grid — sempre visível */}
-      {area.haras ? (
-        <IndicadoresDaReproducao />
+      {abaHaras ? (
+        <IndicadoresDaReproducao aba={abaHaras} />
       ) : (
         <div className="next-gen-kpi-grid">
           {loading
@@ -1176,7 +1190,25 @@ export const ReproductionManagement: React.FC = () => {
         </div>
       )}
 
-      {abaHaras && abaHaras !== 'ESTACAO' && (
+      {abaHaras === 'EMBRIOES' && (
+        <ListaDeEmbrioes
+          aoMudarAba={setActiveTab}
+          busca={searchTerm}
+          aoBuscar={setSearchTerm}
+          podeLancar={podeNoHaras}
+          aoAbrirPainel={setPainelDoHaras}
+        />
+      )}
+      {abaHaras === 'SEMEN' && (
+        <ListaDoSemen
+          aoMudarAba={setActiveTab}
+          busca={searchTerm}
+          aoBuscar={setSearchTerm}
+          podeGuardar={podeNoHaras && can('logistica', 'write')}
+          aoAbrirPainel={setPainelDoHaras}
+        />
+      )}
+      {(abaHaras === 'ACOMPANHAMENTO' || abaHaras === 'PRENHEZES') && (
         <ListasDaReproducao
           aba={abaHaras}
           aoMudarAba={setActiveTab}

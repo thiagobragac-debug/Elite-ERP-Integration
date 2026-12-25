@@ -7,7 +7,6 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { fichaDoAnimal } from '../../lib/criacaoDaRota';
 import { formatDateBR, getTodayStr } from '../../utils/date';
-import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import {
   diaCurto,
   diasEntre,
@@ -18,16 +17,11 @@ import {
   type EguaAcompanhada,
   type EguaPrenhe,
 } from '../../utils/haras';
-import { AbasDaReproducao, type AbaDaReproducao } from './PecasDaReproducao';
+import { exportarLista } from './exportarLista';
+import { AbasDaReproducao, Celula, Selo, type AbaDaReproducao } from './PecasDaReproducao';
 import type { PainelDaReproducao } from './PaineisDaReproducao';
 import { useAcompanhamento, usePrenhezes } from './useReproducaoDoHaras';
 
-const Celula: React.FC<{ principal: React.ReactNode; apoio?: string }> = ({ principal, apoio }) => (
-  <div className="haras-celula">
-    <span>{principal}</span>
-    {apoio && <span className="sub-meta">{apoio}</span>}
-  </div>
-);
 const NomeDaEgua: React.FC<{ egua: Pick<EguaAcompanhada, 'id' | 'nome' | 'papel'> }> = ({
   egua,
 }) => (
@@ -40,10 +34,6 @@ const NomeDaEgua: React.FC<{ egua: Pick<EguaAcompanhada, 'id' | 'nome' | 'papel'
     apoio={nomeDoPapel(egua.papel, 'F')}
   />
 );
-const Selo: React.FC<{ texto: string; tom: string }> = ({ texto, tom }) => (
-  <span className={`status-pill selo-do-haras ${tom}`}>{texto}</span>
-);
-
 const ultimoControle = (e: EguaAcompanhada, hoje: string) => {
   if (!e.controle_data) {
     return { principal: 'Sem controle', apoio: undefined };
@@ -55,16 +45,29 @@ const garanhaoOuUso = (e: EguaAcompanhada, hoje: string) => {
   if (e.papel === 'receptora' && !e.cobertura_data) {
     return { principal: 'Receber embrião', apoio: undefined };
   }
+  if (e.cobertura_metodo === 'TE' && e.cobertura_data) {
+    return {
+      principal: 'Recebeu embrião',
+      apoio: [`em ${diaCurto(e.cobertura_data, hoje)}`, e.garanhao_nome]
+        .filter(Boolean)
+        .join(' · '),
+    };
+  }
   const apoio = [
     e.cobertura_data && `coberta em ${diaCurto(e.cobertura_data, hoje)}`,
     e.cria_muar && 'cria será muar',
   ].filter(Boolean);
   return { principal: e.garanhao_nome || 'Não escolhido', apoio: apoio.join(' · ') || undefined };
 };
-const NOME_DA_ACAO = { inseminar: 'Inseminar', controlar: 'Controlar', ultrassom: 'Diagnosticar' };
+const NOME_DA_ACAO = {
+  inseminar: 'Inseminar',
+  controlar: 'Controlar',
+  coletar: 'Coletar',
+  ultrassom: 'Diagnosticar',
+};
 
 interface Props {
-  aba: Exclude<AbaDaReproducao, 'ESTACAO'>;
+  aba: 'ACOMPANHAMENTO' | 'PRENHEZES';
   aoMudarAba: (aba: AbaDaReproducao) => void;
   busca: string;
   aoBuscar: (texto: string) => void;
@@ -104,7 +107,9 @@ export const ListasDaReproducao: React.FC<Props> = ({
   const prenhes = useMemo(
     () =>
       (prenhezes.data ?? []).filter((p) =>
-        [p.nome, p.brinco, p.garanhao_nome].some((t) => t?.toLowerCase().includes(termo))
+        [p.nome, p.brinco, p.garanhao_nome, p.doadora_nome, p.embriao].some((t) =>
+          t?.toLowerCase().includes(termo)
+        )
       ),
     [prenhezes.data, termo]
   );
@@ -132,6 +137,8 @@ export const ListasDaReproducao: React.FC<Props> = ({
           Identificacao: p.brinco,
           Papel: nomeDoPapel(p.papel, 'F'),
           Garanhao: p.garanhao_nome || '',
+          Embriao: p.embriao || '',
+          Doadora: p.doadora_nome || '',
           Dias_de_prenhez: p.dia_zero ? diasEntre(p.dia_zero, hoje) : '',
           Ultimo_exame: p.ultimo_exame ? formatDateBR(p.ultimo_exame) : '',
           Parto_previsto: p.parto_previsto ? formatDateBR(p.parto_previsto) : '',
@@ -139,13 +146,7 @@ export const ListasDaReproducao: React.FC<Props> = ({
         }));
     const titulo = noAcompanhamento ? 'Acompanhamento das éguas' : 'Éguas prenhes';
     const arquivo = noAcompanhamento ? 'acompanhamento_eguas' : 'eguas_prenhes';
-    if (formato === 'csv') {
-      exportToCSV(linhas, arquivo);
-    } else if (formato === 'excel') {
-      exportToExcel(linhas, arquivo);
-    } else {
-      exportToPDF(linhas, arquivo, titulo);
-    }
+    exportarLista(formato, linhas, arquivo, titulo);
   };
 
   const cumprir = (e: EguaAcompanhada) => {
@@ -153,7 +154,10 @@ export const ListasDaReproducao: React.FC<Props> = ({
     if (acao === 'inseminar') {
       aoInseminar(e);
     } else {
-      aoAbrirPainel({ tipo: acao === 'ultrassom' ? 'ultrassom' : 'controle', eguaId: e.id });
+      aoAbrirPainel({
+        tipo: acao === 'ultrassom' ? 'ultrassom' : acao === 'coletar' ? 'coleta' : 'controle',
+        eguaId: e.id,
+      });
     }
   };
 
@@ -286,7 +290,14 @@ export const ListasDaReproducao: React.FC<Props> = ({
                 accessor: (p) => (
                   <Celula
                     principal={p.garanhao_nome || 'Não informado'}
-                    apoio={p.cria_muar ? 'cria será muar' : undefined}
+                    apoio={
+                      [
+                        p.doadora_nome && `embrião de ${p.doadora_nome}`,
+                        p.cria_muar && 'cria será muar',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
                   />
                 ),
               },

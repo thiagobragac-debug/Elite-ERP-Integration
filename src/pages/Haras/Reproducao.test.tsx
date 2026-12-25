@@ -134,7 +134,7 @@ beforeEach(() => {
 
 describe('Reprodução do Haras', () => {
   it('os quatro números da reprodução', async () => {
-    comTudo(<IndicadoresDaReproducao />);
+    comTudo(<IndicadoresDaReproducao aba="ACOMPANHAMENTO" />);
     expect(await screen.findByText('de 4 em acompanhamento')).toBeInTheDocument();
     expect(screen.getByText('61%')).toBeInTheDocument();
     expect(screen.getByText('11 prenhes de 18 cobertas')).toBeInTheDocument();

@@ -7,10 +7,13 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { supabase } from '../../lib/supabase';
 import { formatDateBR } from '../../utils/date';
-import { mensagemAmigavel } from '../../utils/erros';
 import { textoDoControle } from '../../utils/haras';
-import { useRelerReproducao } from './PaineisDaReproducao';
-import { useControlesDaEgua, type ControleGravado } from './useReproducaoDoHaras';
+import { erroDoHaras } from './erroDoHaras';
+import {
+  useControlesDaEgua,
+  useRelerReproducao,
+  type ControleGravado,
+} from './useReproducaoDoHaras';
 
 /** Controles da égua na ficha. Lançou errado: apaga e lança de novo. */
 export const ControlesDaEgua: React.FC<{ animalId: string }> = ({ animalId }) => {
@@ -36,7 +39,7 @@ export const ControlesDaEgua: React.FC<{ animalId: string }> = ({ animalId }) =>
     const { error } = await supabase.rpc('haras_controle_excluir', { p_id: c.id });
     setApagando(null);
     if (error) {
-      toast.error(mensagemAmigavel(error));
+      toast.error(erroDoHaras(error));
       return;
     }
     toast.success('Controle excluído.');

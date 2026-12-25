@@ -15,6 +15,7 @@ export const CONSULTAS_POR_CADASTRO = {
     'req_depositos',
     'transferencias_depositos',
     'ficha_depositos',
+    'haras_depositos',
     'protocolo_exec_depositos',
     'audit_deposito_nome',
     'estoque_repro',

@@ -1658,3 +1658,48 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* escolha da receptora: uma embaixo da outra, com o selo que diz se está pronta */
+.haras-receptoras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.haras-receptoras legend {
+  margin-bottom: 6px;
+}
+.haras-receptoras label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  cursor: pointer;
+}
+.haras-receptoras label > .haras-celula {
+  flex: 1;
+  min-width: 0;
+}
+.haras-receptoras label:has(input:checked) {
+  border-color: hsl(var(--brand));
+}
+.haras-receptoras label[data-fora] {
+  opacity: 0.6;
+  cursor: default;
+}
+.haras-receptoras input[type='radio'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+/* botão com texto e ícones na mesma linha da tabela */
+.actions-wrapper:has(.haras-acao) {
+  align-items: center;
+}
