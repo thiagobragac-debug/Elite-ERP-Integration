@@ -133,6 +133,29 @@ describe('Modo Campo', () => {
     );
     await screen.findByRole('button', { name: /Brinco 20/ });
   };
+  it('aberta por "O que fazer hoje": só os animais da linha, e todos num toque', async () => {
+    conta.tenant = 't1';
+    listas.dados[CHAVES_CAMPO.animaisVivos('t1', 'f1')] = [
+      { id: 'v1', brinco: '20', sexo: 'F', lote_id: 'l1' },
+      { id: 'v2', brinco: '30', sexo: 'F', lote_id: 'l1' },
+    ];
+    const hoje = { titulo: 'Aftosa', ids: ['v2'], item: { id: 'i1', nome: 'Aftosa' } };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter
+          initialEntries={[{ pathname: '/campo', search: '?tarefa=tratar', state: { hoje } }]}
+        >
+          <ModoCampo />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    await screen.findByRole('button', { name: /Brinco 30/ });
+    expect(screen.queryByRole('button', { name: /Brinco 20/ })).toBeNull();
+    expect(screen.getByText('Aftosa: 1 animal na lista de hoje.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos os animais' }));
+    expect(await screen.findByRole('button', { name: /Brinco 20/ })).toBeInTheDocument();
+  });
+
   const bastao = (chip: string) => {
     const campo = screen.getByLabelText('Brinco do animal');
     fireEvent.change(campo, { target: { value: chip } });

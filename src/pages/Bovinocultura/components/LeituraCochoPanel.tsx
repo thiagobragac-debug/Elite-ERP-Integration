@@ -1,4 +1,5 @@
 import { lerComSinal } from '../../../lib/conexao';
+import { lotesDaNota } from '../../../lib/hojeNoCampo';
 import React, { useState } from 'react';
 import { ChevronRight, ClipboardCheck, Scale, Wheat } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -92,13 +93,15 @@ const LotesDoCocho: React.FC<{
       </div>
     );
   }
+  // quem ainda está sem nota vem primeiro
+  const porDar = [...lotes].sort((a, b) => Number(!!a.leitura_do_dia) - Number(!!b.leitura_do_dia));
   return (
     <div className="campo-lado">
       <p className="campo-aviso" role="status">
         {lidos} de {lotes.length} com nota. Toque no lote para dar a nota.
       </p>
       <ul className="campo-animais">
-        {lotes.map((l) => (
+        {porDar.map((l) => (
           <li key={l.lote_id}>
             <button type="button" onClick={() => onNota(l)}>
               {l.nome}
@@ -171,7 +174,9 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
   });
 
   const todos = quadro?.lotes ?? [];
-  const confinados = todos.filter((l) => l.confinado);
+  // no Campo vale a mesma regra de "O que fazer hoje": o lote cobrado lá tem de aparecer aqui
+  const daNota = emCampo ? lotesDaNota(todos) : [];
+  const confinados = daNota.length > 0 ? daNota : todos.filter((l) => l.confinado);
   // Sem nenhum confinamento aberto, mostra todos em vez de uma tela vazia.
   const filtraConfinados = soConfinados && confinados.length > 0;
   const lotes = filtraConfinados ? confinados : todos;
@@ -295,7 +300,7 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
                 checked={soConfinados}
                 onChange={(e) => setSoConfinados(e.target.checked)}
               />
-              Só lotes confinados
+              {confinados.every((l) => l.confinado) ? 'Só lotes confinados' : 'Só lotes com nota'}
             </label>
           )}
         </div>

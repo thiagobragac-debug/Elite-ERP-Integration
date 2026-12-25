@@ -12,6 +12,7 @@ import { buscarAcompanhamento, chaveDoAcompanhamento } from './harasControle';
 import { listasFrotaCampo } from './listasFrotaCampo';
 import { LISTAS_DO_TRATO } from './tratoCampo';
 import { chaveCochoDia } from './cochoOffline';
+import { LISTAS_DE_HOJE } from './hojeNoCampo';
 import { hojeBrasilia } from '../utils/date';
 import {
   buscarHistoricoAbastecimento,
@@ -375,6 +376,23 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         .order('nome')
     )
   );
+
+  // "O que fazer hoje": o que o quadro do cocho, acima, não traz
+  const deHoje = {
+    tenantId: t,
+    fazendaId: isGlobalMode ? null : farmId,
+    filtro: applyFarmFilter,
+  };
+  for (const [lista, l] of [
+    ['Vacinas do calendário', LISTAS_DE_HOJE.vacinas],
+    ['Partos previstos', LISTAS_DE_HOJE.partos],
+    ['Checklists das máquinas', LISTAS_DE_HOJE.checklists],
+  ] as const) {
+    out.push(
+      // eslint-disable-next-line no-await-in-loop
+      await baixarLista('O que fazer hoje', lista, l.chave(deHoje), () => l.buscar(deHoje))
+    );
+  }
 
   if (ctx.haras) {
     const fazendaDasEguas = isGlobalMode ? null : farmId;

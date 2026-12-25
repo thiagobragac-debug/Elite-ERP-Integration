@@ -26,6 +26,8 @@ interface Props {
   /** O que foi preenchido, para voltar à escolha dos animais e seguir de onde parou. */
   rascunho: Manejo | null;
   onRascunho: (m: Manejo) => void;
+  /** Veio da lista do dia: o manejo conta para este item do calendário sanitário. */
+  doCalendario?: { id: string; nome: string; produto_id: string | null };
   /** Tela larga: quem foi escolhido, à esquerda. */
   children?: React.ReactNode;
 }
@@ -36,6 +38,17 @@ const TIPOS: Record<string, string> = {
   tratamento: 'Tratamento',
 };
 
+/** O cadastro do produto diz o nome, o tipo e a carência; falta a dose. */
+const comProduto = (prod: any): Manejo => ({
+  ...SANITARIO_VAZIO,
+  ativo: true,
+  produto_id: prod.id,
+  produto: prod.nome ?? '',
+  titulo: prod.nome ?? '',
+  tipo: tipoPeloProduto(`${prod.nome ?? ''} ${prod.categorias_sistema?.nome ?? ''}`),
+  carencia_dias: String(prod.carencia_abate_dias ?? 0),
+});
+
 /** Vacinar/tratar os animais escolhidos; sem sinal fica na fila como o manejo de sempre. */
 export const CampoTratar: React.FC<Props> = ({
   tenantId,
@@ -44,10 +57,13 @@ export const CampoTratar: React.FC<Props> = ({
   onFeito,
   rascunho,
   onRascunho,
+  doCalendario,
   children,
 }) => {
   // o produto do dia já vem escolhido no próximo animal, com a dose e o frasco
-  const memoria = `manejo:${tenantId}`;
+  const memoria = `manejo:${tenantId}${doCalendario ? `:${doCalendario.id}` : ''}`;
+  const [conta, setConta] = useState(true);
+  const item = conta ? doCalendario : undefined;
   const [s, setS] = useState<Manejo>(() => ({
     ...SANITARIO_VAZIO,
     ...(rascunho ?? lerDeHoje<Manejo>(memoria)),
@@ -60,6 +76,7 @@ export const CampoTratar: React.FC<Props> = ({
   const [salvando, setSalvando] = useState(false);
   const uuidsRef = useRef(new Map<string, string>());
 
+  const produtoDoItem = doCalendario?.produto_id;
   useEffect(() => {
     void listaComCache<any>(
       chaveListaCampo('carrinho_produtos', tenantId, 'bovinocultura_sanidade', 'consumption'),
@@ -68,13 +85,16 @@ export const CampoTratar: React.FC<Props> = ({
       const lista = r.data ?? [];
       setProdutos(lista);
       // o lembrado saiu do estoque ou do cadastro: escolhe de novo
-      setS((p) =>
-        p.produto_id && !lista.some((x) => x.id === p.produto_id)
-          ? { ...SANITARIO_VAZIO, ativo: true }
-          : p
-      );
+      setS((p) => {
+        if (p.produto_id && !lista.some((x) => x.id === p.produto_id)) {
+          return { ...SANITARIO_VAZIO, ativo: true };
+        }
+        // o calendário já diz qual é o produto
+        const doItem = lista.find((x) => x.id === produtoDoItem);
+        return !p.produto_id && doItem ? comProduto(doItem) : p;
+      });
     });
-  }, [tenantId]);
+  }, [tenantId, produtoDoItem]);
 
   const produto = produtos.find((p) => p.id === s.produto_id);
   const unidade = produto?.unidade as string | undefined;
@@ -94,17 +114,8 @@ export const CampoTratar: React.FC<Props> = ({
   /** Outro produto: dose e frasco eram do anterior; o resto vem do cadastro. */
   const escolherProduto = (id: string) => {
     const prod = produtos.find((x) => x.id === id);
-    const nome = prod?.nome ?? '';
     setLembrado(false);
-    setS({
-      ...SANITARIO_VAZIO,
-      ativo: true,
-      produto_id: id,
-      produto: nome,
-      titulo: nome,
-      tipo: tipoPeloProduto(`${nome} ${prod?.categorias_sistema?.nome ?? ''}`),
-      carencia_dias: String(prod?.carencia_abate_dias ?? 0),
-    });
+    setS(prod ? comProduto(prod) : { ...SANITARIO_VAZIO, ativo: true });
   };
   const resumo = s.produto_id
     ? resumoDaDose(
@@ -140,7 +151,11 @@ export const CampoTratar: React.FC<Props> = ({
         // eslint-disable-next-line no-await-in-loop
         const r = await salvarManejoSanitario(
           comUuidEstavel(
-            g.itens.map((i) => ({ ...i, observacao: 'Lançado no Campo' })),
+            g.itens.map((i) => ({
+              ...i,
+              observacao: 'Lançado no Campo',
+              ...(item ? { calendario_item_id: item.id, origem: 'CALENDARIO' } : {}),
+            })),
             g.fazendaId,
             uuidsRef.current
           ),
@@ -187,6 +202,12 @@ export const CampoTratar: React.FC<Props> = ({
     >
       {children}
       <div className="campo-acao">
+        {doCalendario && (
+          <label className="campo-marcar">
+            <input type="checkbox" checked={conta} onChange={(e) => setConta(e.target.checked)} />
+            <span>É a dose de {doCalendario.nome} do calendário</span>
+          </label>
+        )}
         <label>
           Produto do estoque
           <select

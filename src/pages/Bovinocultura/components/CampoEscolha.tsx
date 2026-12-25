@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckSquare, ChevronRight, Square } from 'lucide-react';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
-import { concordar } from '../../../lib/concordar';
+import { concordar, quantos } from '../../../lib/concordar';
 import { regrasDoAnimal } from '../../../constants/especies';
 
 const MAX_NA_LISTA = 30;
@@ -31,6 +31,9 @@ interface Props<A extends Animal> {
   aviso: string | null;
   /** Por que o animal não pode ser escolhido nesta tarefa, ou null. */
   impedido?: (a: A) => string | null;
+  /** Lista aberta por "O que fazer hoje": só os animais daquela linha. */
+  filtro?: { titulo: string; ids: string[] } | null;
+  onTirarFiltro?: () => void;
   onLote: (id: string) => void;
   onBusca: (texto: string) => void;
   /** Enter no campo: é assim que o bastão termina a leitura. */
@@ -54,6 +57,8 @@ export function CampoEscolha<A extends Animal>({
   carregando,
   aviso,
   impedido,
+  filtro,
+  onTirarFiltro,
   onLote,
   onBusca,
   onLeitura,
@@ -63,7 +68,7 @@ export function CampoEscolha<A extends Animal>({
   children,
 }: Props<A>) {
   const marcados = new Set(escolhidos.map((a) => a.id));
-  const doLote = loteId && !busca.trim() ? animais.filter((a) => !impedido?.(a)) : [];
+  const doLote = (loteId || filtro) && !busca.trim() ? animais.filter((a) => !impedido?.(a)) : [];
   const faltaMarcar = doLote.some((a) => !marcados.has(a.id));
   const nomeDoLote = (id?: string | null) => lotes.find((l) => l.id === id)?.nome;
   const detalhe = (a: A) =>
@@ -124,7 +129,18 @@ export function CampoEscolha<A extends Animal>({
             }}
           >
             {faltaMarcar ? 'Marcar' : 'Desmarcar'}{' '}
-            {doLote.length === 1 ? 'o animal deste lote' : `os ${doLote.length} deste lote`}
+            {doLote.length === 1 ? 'o animal' : `os ${doLote.length}`}{' '}
+            {loteId ? 'deste lote' : 'desta lista'}
+          </button>
+        )}
+        {filtro && (
+          <p className="campo-aviso">
+            {filtro.titulo}: {quantos(filtro.ids.length, 'animal', 'animais')} na lista de hoje.
+          </p>
+        )}
+        {filtro && (
+          <button type="button" className="campo-link" onClick={onTirarFiltro}>
+            Mostrar todos os animais
           </button>
         )}
         {aviso && (

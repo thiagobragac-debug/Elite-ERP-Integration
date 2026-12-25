@@ -75,8 +75,8 @@ export const OfflineJobsProvider: React.FC<{ children: React.ReactNode }> = ({ c
           );
           // Sem isto o histórico de tratos seguia sem o trato enviado (cache de 10 min) e dava a
           // impressão de que ele se perdeu.
-          ['report', 'tratosHistory', 'cochoDia', 'insumosList', 'haras'].forEach((k) =>
-            queryClient.invalidateQueries({ queryKey: [k] })
+          ['report', 'tratosHistory', 'cochoDia', 'campoHoje', 'insumosList', 'haras'].forEach(
+            (k) => queryClient.invalidateQueries({ queryKey: [k] })
           );
         }
         if (r.rejected > 0) {

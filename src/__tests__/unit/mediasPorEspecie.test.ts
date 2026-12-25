@@ -119,6 +119,8 @@ describe('médias da fazenda por espécie', () => {
     const SEM_FILTRO = new Set([
       'LoteDetalhesModal.tsx:sanidade_painel',
       'relatoriosRebanho.ts:rebanho_evolucao',
+      // a lista do dia do Campo avisa os partos de todas as criações da fazenda
+      'hojeNoCampo.ts:reproducao_painel',
     ]);
     const faltam: string[] = [];
     let achadas = 0;

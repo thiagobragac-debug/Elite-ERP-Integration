@@ -11,6 +11,7 @@ import { useOfflineJobs } from '../../../contexts/OfflineJobsContext';
 import { buscarDepositosDoCarrinho, buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
 import { lerQuadroDoTrato } from '../../../lib/cochoOffline';
 import { enviarTrato, mensagemErroTrato } from '../../../lib/enviarTrato';
+import { faltaTratar, lotesDoTrato } from '../../../lib/hojeNoCampo';
 import { chaveListaCampo, listaComCache } from '../../../lib/listaComCache';
 import { fmtSalvoEm } from '../../../lib/offlineCache';
 import { novaChave } from '../../../lib/offlineJobHandlers';
@@ -118,7 +119,11 @@ export const CampoTrato: React.FC<Props> = ({
       ? depositos[0].id
       : '';
 
-  const lotes = (quadro?.lotes ?? []).filter((l) => l.cabecas > 0);
+  // quem ainda não recebeu o trato de hoje vem primeiro; lote só de pasto fica depois
+  const porTratar = new Set(lotesDoTrato(quadro?.lotes ?? []).filter(faltaTratar));
+  const lotes = (quadro?.lotes ?? [])
+    .filter((l) => l.cabecas > 0)
+    .sort((a, b) => Number(porTratar.has(b)) - Number(porTratar.has(a)));
   const lote = lotes.find((l) => l.lote_id === loteId);
   const dietaDo = (l: CochoLote) => {
     const id = dietaDeHoje(

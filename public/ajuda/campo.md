@@ -9,6 +9,15 @@ No celular e no tablet, o sistema já abre no Campo. Para o resto, toque em **Si
 1. Com internet, abra o **Campo**.
 2. Confira a linha abaixo do título: **Pronto sem sinal** quer dizer que os animais, lotes e pastos já estão no aparelho. Tocar nela mostra os detalhes e **Atualizar agora**.
 
+## O que fazer hoje
+
+A lista no início do Campo mostra o que falta no dia: trato, nota de cocho, vacina do calendário, vaca perto de parir e checklist de máquina. O que está atrasado fica no alto, em vermelho.
+
+1. Toque na linha. A tarefa já abre com os animais ou os lotes dela.
+2. Faça o lançamento. A linha some sozinha quando não falta mais nada.
+
+Vacina só aparece se o calendário sanitário da fazenda estiver preenchido.
+
 ## Fazer um lançamento
 
 1. Toque na tarefa.

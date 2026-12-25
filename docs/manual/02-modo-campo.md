@@ -4,7 +4,7 @@
 
 O Campo é a parte do sistema feita para o celular, no curral e no pasto. Cada tela pede uma decisão por vez, o botão principal fica sempre no pé e tudo continua funcionando sem sinal. O que for lançado sem internet fica guardado no aparelho e sobe sozinho quando o sinal volta.
 
-No **celular** e no **tablet**, o sistema já abre no Campo para quem pode lançar nele. A tela fica só com os botões das tarefas, sem o menu e sem a barra de cima. No **computador**, o sistema abre como sempre, e **Campo** é uma linha do menu. Uma janela pequena no computador não muda isso: o que conta é a tela ser de toque.
+No **celular** e no **tablet**, o sistema já abre no Campo para quem pode lançar nele. A tela fica só com a lista do dia e os botões das tarefas, sem o menu e sem a barra de cima. No **computador**, o sistema abre como sempre, e **Campo** é uma linha do menu. Uma janela pequena no computador não muda isso: o que conta é a tela ser de toque.
 
 **Só o Campo no computador:** no pé do início do Campo, toque em **"Usar só o Campo neste computador"**. Serve para uma operação (um dia de pesagem) ou para um terminal fixo no curral, na balança ou na cantina. O computador passa a abrir no Campo, em tela cheia, até alguém tocar em "Sistema completo". Num terminal usado por várias pessoas:
 
@@ -23,6 +23,8 @@ Quem tem mais de uma fazenda escolhe a fazenda no início do Campo, acima dos bo
 No **tablet deitado** e no computador, as tarefas ficam à esquerda da que está aberta. Dá para trocar sem voltar ao início. Se houver algo preenchido e não registrado, o sistema pergunta antes de trocar. Girar o aparelho não apaga o que foi digitado. A tarefa ocupa a tela em duas metades: à esquerda, quem está sendo lançado e os números dele; à direita, o que se preenche e o botão. Na hora de escolher o animal, o lote ou o pasto, a lista fica à direita.
 
 Em "Pesar", a lista mostra os animais que ainda faltam: tocar em um deles já abre o peso. O peso aparece em letra grande, para ler de longe, com o último peso, o ganho e o ganho por dia ao lado. Embaixo ficam os últimos lançados, cada um com "Corrigir" (até quatro, conforme a largura da tela). Com um peso digitado e ainda não salvo, "Corrigir" espera, para um toque sem querer não apagar o peso.
+
+O início do Campo tem duas partes: **"O que fazer hoje"**, com o que falta fazer no dia, e **"Todas as tarefas"**, com os botões. No celular uma fica embaixo da outra; na tela larga, lado a lado.
 
 As tarefas:
 
@@ -62,13 +64,33 @@ Quem tem acesso:
 
 ## Como usar
 
+### O que fazer hoje
+
+Ninguém preenche esta lista: ela sai do que já está no sistema, e a linha some quando o lançamento é feito. Tocar na linha abre a tarefa já com os animais ou os lotes dela. O que passou do dia fica no alto, em vermelho.
+
+| Linha                      | Quando aparece                                                                                                                                                        | Quando sai                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Vacina, vermífugo ou exame | O item do calendário sanitário venceu, está marcado para hoje ou nunca foi aplicado em animal que já devia ter recebido. Item de campanha só entra no mês da campanha | A dose é registrada em todos os animais   |
+| "Perto de parir"           | Faltam até 7 dias para o parto previsto, ou a data passou há até 30 dias                                                                                              | O parto é lançado, ou a vaca recebe baixa |
+| "Trato"                    | Lote tratado nos últimos 3 dias que ainda não recebeu todos os tratos de hoje. A conta usa o número de tratos do último dia                                           | Todos os tratos do dia são lançados       |
+| "Cocho"                    | Lote que recebeu nota nos últimos dias e está sem a de hoje. Se a fazenda dá nota, os outros lotes confinados também entram                                           | A nota é dada                             |
+| "Checklist"                | Máquina com checklist nos últimos 7 dias e sem o de hoje. Máquina quebrada, em manutenção ou inativa não entra                                                        | O checklist é feito                       |
+
+- Fazenda que não usa cocho, checklist ou calendário sanitário não é cobrada disso.
+- Cada pessoa vê só as linhas do que ela pode lançar.
+- Aberta pela lista, a tarefa mostra só os animais daquela linha. **"Mostrar todos os animais"** abre os outros.
+- Numa vacina do calendário, o produto já vem escolhido quando o item tem produto, e "É a dose de … do calendário" vem marcado. Desmarque se estiver aplicando outra coisa; assim a linha continua na lista.
+- "Já feito hoje" conta tratos, notas, checklists e animais vacinados ou tratados.
+- "Tudo feito por hoje" só aparece quando o sistema conferiu todos os assuntos. Se algum não respondeu, a tela diz "Não deu para conferir" e qual.
+- Sem sinal, vale a cópia guardada no aparelho, com o dia e a hora dela, já descontado o que foi lançado nele. O que outra pessoa lançou em outro aparelho só aparece quando o sinal volta.
+
 ### Dados guardados no aparelho
 
 Não há botão obrigatório. Com sinal, o sistema guarda sozinho os dados da fazenda aberta e renova a cópia a cada 4 horas, na virada do dia e quando o sinal volta.
 
 Onde isso acontece: no celular e no tablet, para quem é do campo (Capataz / Vaqueiro) e em qualquer computador em que o Campo já foi aberto.
 
-O que fica no aparelho: lotes, pastos, animais vivos, animais por lote para pesar, raças, produtos, depósitos, saldos, quadro do cocho do dia e listas da frota.
+O que fica no aparelho: lotes, pastos, animais vivos, animais por lote para pesar, raças, produtos, depósitos, saldos, quadro do cocho do dia, listas da frota e a lista "O que fazer hoje".
 
 Antes de sair da sede, abra **Campo** e confira a linha logo abaixo do título:
 

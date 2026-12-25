@@ -21,6 +21,9 @@ import { FichaDosEscolhidos } from './components/FichaDosEscolhidos';
 import { CampoTrato } from './components/CampoTrato';
 import { CampoControlar } from '../Haras/CampoControlar';
 import { IconeMoverPasto } from './components/IconesCampo';
+import { OQueFazerHoje } from '../../components/Campo/OQueFazerHoje';
+import { useHojeNoCampo } from '../../hooks/useHojeNoCampo';
+import type { FiltroDeHoje } from '../../lib/hojeNoCampo';
 import { ICONES_DAS_TAREFAS } from '../../components/Campo/iconesDasTarefas';
 import { FazendaDoCampo } from '../../components/Campo/FazendaDoCampo';
 import { EsteAparelho } from '../../components/Campo/EsteAparelho';
@@ -88,11 +91,11 @@ export const ModoCampo: React.FC = () => {
   // cada visita começa limpa: o animal escolhido em "Nasceu" não pode ir para "Morreu". A segunda etapa
   // da mesma tarefa leva a visita junto, para não perder os escolhidos.
   const { key, state } = useLocation();
-  const visita = (state as { visita?: string } | null)?.visita ?? key;
-  return <Tarefas key={visita} visita={visita} />;
+  const { visita = key, hoje } = (state ?? {}) as { visita?: string; hoje?: FiltroDeHoje };
+  return <Tarefas key={visita} visita={visita} daLista={hoje} />;
 };
 
-const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
+const Tarefas: React.FC<{ visita: string; daLista?: FiltroDeHoje }> = ({ visita, daLista }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
@@ -130,7 +133,11 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
   const comMae = tarefa === 'nasceu' && etapa === 2 && mae ? mae : null;
   const escolhe = (tarefa === 'nasceu' && !comMae) || (escolheAnimal && !naSegunda);
   const [busca, setBusca] = useState('');
-  const [loteId, setLoteId] = useState('');
+  // aberta por uma linha de "O que fazer hoje": só os animais dela, já no lote quando é um só
+  const [filtro, setFiltro] = useState<FiltroDeHoje | null>(daLista ?? null);
+  // continua valendo com todos os animais à mostra: a dose dada a quem não estava na lista também conta
+  const [itemDoDia] = useState(daLista?.item);
+  const [loteId, setLoteId] = useState(daLista?.loteId ?? '');
   const [lidos, setAnimais] = useState<AnimalVivo[]>([]);
   const animais = useMemo(() => comLoteGuardado(lidos, jobs), [lidos, jobs]);
   const [lotes, setLotes] = useState<LoteLeve[]>([]);
@@ -227,8 +234,10 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
     const ehPrenha = (a: AnimalVivo) => /prenh/i.test(String(a.situacao_reprodutiva ?? ''));
     const baixados = comBaixaGuardada(jobs);
     const hoje = hojeBrasilia();
+    const doDia = filtro && new Set(filtro.ids);
     const doLote = animais.filter(
       (a) =>
+        (!doDia || doDia.has(a.id)) &&
         (!loteId || a.lote_id === loteId) &&
         !baixados.has(a.id) &&
         // lista antiga do aparelho pode não ter o sexo: mostra, e o servidor confere
@@ -239,7 +248,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       doLote.sort((x, y) => Number(ehPrenha(y)) - Number(ehPrenha(x)));
     }
     return doLote;
-  }, [animais, loteId, tarefa, jobs]);
+  }, [animais, loteId, tarefa, jobs, filtro]);
 
   /** Mudar de pasto conta com as baixas e as trocas que ainda estão neste aparelho. */
   const nosPastos = useMemo(() => {
@@ -313,11 +322,13 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
       const fora = t ? animais.find((a) => pesoDaBusca(a, t) === 3) : undefined;
       if (exatos.length === 0 && fora) {
         toast.error(
-          loteId && fora.lote_id !== loteId
-            ? `O animal ${fora.brinco ?? busca} é de outro lote. Escolha "Todos os lotes" para usar.`
-            : comBaixaGuardada(jobs).has(fora.id)
-              ? `O animal ${fora.brinco ?? busca} já teve a baixa registrada neste aparelho.`
-              : `O animal ${fora.brinco ?? busca} não pode ser a mãe: é macho ou novo demais.`
+          filtro && !filtro.ids.includes(fora.id)
+            ? `O animal ${fora.brinco ?? busca} não está nesta lista. Toque em "Mostrar todos os animais" para usar.`
+            : loteId && fora.lote_id !== loteId
+              ? `O animal ${fora.brinco ?? busca} é de outro lote. Escolha "Todos os lotes" para usar.`
+              : comBaixaGuardada(jobs).has(fora.id)
+                ? `O animal ${fora.brinco ?? busca} já teve a baixa registrada neste aparelho.`
+                : `O animal ${fora.brinco ?? busca} não pode ser a mãe: é macho ou novo demais.`
         );
         setBusca('');
       }
@@ -335,15 +346,27 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
 
   /** Vacinar e mudar de lote costumam vir em sequência: fica na tarefa, no mesmo lote, sem ninguém marcado. */
   const outrosAnimais = () => {
+    const faltam = filtro?.ids.filter((id) => !escolhidos.some((a) => a.id === id));
+    if (filtro && faltam?.length === 0) {
+      // acabou a linha do dia: volta para ver a próxima
+      voltar();
+      return;
+    }
+    setFiltro(filtro && { ...filtro, ids: faltam ?? [] });
     setEscolhidos([]);
     setBusca('');
     setParams({ tarefa: String(tarefa) }, { replace: true, state: { visita } });
   };
 
+  // já busca agora, para a linha feita não estar lá quando a pessoa voltar ao início
+  const atualizarHoje = () =>
+    void queryClient.invalidateQueries({ queryKey: ['campoHoje'], refetchType: 'all' });
+
   const invalidar = () => {
     ['report', 'pesagens', 'animais'].forEach((k) =>
       queryClient.invalidateQueries({ queryKey: [k] })
     );
+    atualizarHoje();
   };
 
   if (tarefa === 'pesar') {
@@ -419,6 +442,11 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             carregando={carregando}
             aviso={aviso}
             impedido={impedido}
+            filtro={filtro}
+            onTirarFiltro={() => {
+              setFiltro(null);
+              setLoteId('');
+            }}
             onLote={setLoteId}
             onBusca={setBusca}
             onLeitura={lerBastao}
@@ -517,7 +545,11 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
             animais={escolhidos}
             rascunho={manejo}
             onRascunho={setManejo}
-            onFeito={outrosAnimais}
+            doCalendario={itemDoDia}
+            onFeito={() => {
+              outrosAnimais();
+              atualizarHoje();
+            }}
           >
             <FichaDosEscolhidos animais={escolhidos} lotes={lotes} />
           </CampoTratar>
@@ -547,12 +579,31 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
         <SituacaoDoPreparo />
       </div>
       {soCampo && <FazendaDoCampo />}
-      <ListaDeTarefas tarefas={tarefas} />
+      <HojeETarefas tarefas={tarefas} />
       <DicaDePrimeiraVisita tela="campo">
         Com sinal, o sistema guarda sozinho os dados da fazenda neste aparelho. Antes de sair da
         sede, confira no alto desta tela se aparece “Pronto sem sinal”.
       </DicaDePrimeiraVisita>
       <EsteAparelho />
+    </div>
+  );
+};
+
+/** A lista do dia e todas as tarefas: uma embaixo da outra no celular, lado a lado na tela larga. */
+const HojeETarefas: React.FC<{ tarefas: TarefaDoCampo[] }> = ({ tarefas }) => {
+  const hoje = useHojeNoCampo();
+  // a lista chega e empurra os botões: o toque que já ia para um deles não pode cair em outro
+  const semToqueErrado = useSemToqueDuplo(`${hoje.carregando}:${hoje.linhas.length}`);
+  if (!hoje.usa) {
+    return <ListaDeTarefas tarefas={tarefas} />;
+  }
+  return (
+    <div className="campo-hoje-e-tarefas" {...semToqueErrado}>
+      <OQueFazerHoje {...hoje} />
+      <section className="campo-todas">
+        <h2>Todas as tarefas</h2>
+        <ListaDeTarefas tarefas={tarefas} />
+      </section>
     </div>
   );
 };
@@ -573,7 +624,7 @@ const ListaDeTarefas: React.FC<{ tarefas: TarefaDoCampo[] }> = ({ tarefas }) => 
         return (
           <li key={t.id}>
             <Link to={t.href}>
-              <Icone size={34} />
+              <Icone size={28} />
               {t.title}
             </Link>
           </li>

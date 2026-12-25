@@ -34,6 +34,7 @@ describe('OfflineJobsProvider', () => {
       'report',
       'tratosHistory',
       'cochoDia',
+      'campoHoje',
       'insumosList',
       'haras',
     ]);
