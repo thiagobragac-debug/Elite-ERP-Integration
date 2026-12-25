@@ -5,7 +5,12 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
-import { ESPECIE_DO_CADASTRO, filtroDeEspecie, soDaEspecie } from '../../../constants/especies';
+import {
+  ESPECIE_DO_CADASTRO,
+  filtroDeEspecie,
+  soDaEspecie,
+  nomeDaCategoria,
+} from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
@@ -651,7 +656,7 @@ export const CalendarioSanitarioModal: React.FC<{
                   id="cal-cat"
                   className="tauze-input"
                   value={form.categoria}
-                  placeholder="Ex.: Bezerro"
+                  placeholder={`Ex.: ${nomeDaCategoria('cria_macho', especieId) ?? 'Bezerro'}`}
                   onChange={(e) => setForm({ ...form, categoria: e.target.value })}
                 />
               </div>

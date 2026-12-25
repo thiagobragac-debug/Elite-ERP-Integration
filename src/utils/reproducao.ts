@@ -419,7 +419,7 @@ export function taxaPrenhezSobreExpostas(
  * categoria ainda não preenchida (cadastro incompleto de macho não pode sumir da lista).
  */
 export const FILTRO_CATEGORIA_TOURO =
-  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,categoria.is.null';
+  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,categoria.eq.Carneiro,categoria.eq.Bode,categoria.is.null';
 
 /** BOV-B-02: o servidor prefixa "Matriz <brinco>: " quando uma matriz barra o lançamento em lote. */
 export function matrizQueBarrou(mensagem: string): string | null {

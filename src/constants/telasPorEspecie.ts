@@ -8,6 +8,8 @@ const TELAS_QUE_NAO_USA: Record<string, Record<string, string>> = {
     '/rebanho/nutricao': 'Nutrição',
     '/rebanho/confinamento': 'Confinamento',
   },
+  ovino: { '/rebanho/confinamento': 'Confinamento' },
+  caprino: { '/rebanho/confinamento': 'Confinamento' },
 };
 
 /** Limite do plano em que a espécie conta. Igual a `especies.criacao_limite`. */

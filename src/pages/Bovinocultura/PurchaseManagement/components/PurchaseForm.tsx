@@ -1032,7 +1032,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     // ── Pré-validações da entrada dos animais (antes de gravar QUALQUER coisa) ──
     let gridRows: GridAnimal[] = [];
     if (!isEdit) {
-      const erroEntrada = validarEntradaAnimais(formData);
+      const erroEntrada = validarEntradaAnimais({ ...formData, especie_id: especieId });
       if (erroEntrada) {
         avisarErro(erroEntrada);
         return;

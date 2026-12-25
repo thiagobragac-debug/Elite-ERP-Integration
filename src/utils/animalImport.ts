@@ -13,6 +13,7 @@ import {
   usaMetasDoGado,
   type EspecieId,
   type PapelNoRebanho,
+  pesagemMinKg,
 } from '../constants/especies';
 import { normalizarTexto } from './animalUtils';
 
@@ -55,7 +56,6 @@ export const IMPORT_MIN_BLOCK_SIZE = 5;
 export const IMPORT_MAX_ROWS = 10000;
 export const IMPORT_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-const PESO_IMPORT_MIN_KG = 5;
 const PESO_IMPORT_MAX_KG = 1500;
 const BRINCO_MAX = 40;
 const ANO_MIN = 1950;
@@ -655,9 +655,11 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       erros.push('Peso inválido (use número, ex.: 412,5).');
     } else if (
       peso.value !== null &&
-      (peso.value < PESO_IMPORT_MIN_KG || peso.value > PESO_IMPORT_MAX_KG)
+      (peso.value < pesagemMinKg(ctx.especieId) || peso.value > PESO_IMPORT_MAX_KG)
     ) {
-      erros.push(`Peso fora da faixa aceita (${PESO_IMPORT_MIN_KG} a ${PESO_IMPORT_MAX_KG} kg).`);
+      erros.push(
+        `Peso fora da faixa aceita (${String(pesagemMinKg(ctx.especieId)).replace('.', ',')} a ${PESO_IMPORT_MAX_KG} kg).`
+      );
     }
 
     const dataPes = parseData(celula(cels, 'data_pesagem'), anoAtual);

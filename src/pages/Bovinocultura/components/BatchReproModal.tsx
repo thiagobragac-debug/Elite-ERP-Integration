@@ -33,7 +33,7 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
-import { regrasDoAnimal, soDaEspecie } from '../../../constants/especies';
+import { regrasDoAnimal, soDaEspecie, palavraDoPapel } from '../../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
@@ -100,6 +100,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   animaisAlerta,
 }) => {
   const { applyFarmFilter, especieId } = useFarmFilter();
+  const macho = palavraDoPapel('reprodutor', especieId).replace(/^./, (l) => l.toUpperCase());
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
   const { diasMinimosPosParto, diasGestacao, idadeMinimaCoberturaMeses } = useParametrosPecuaria();
   // BOV-B-02: uma dose de sêmen e os fármacos aplicados, por matriz, com baixa no estoque.
@@ -829,7 +830,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     <div className="tauze-field-group">
                       <label className="tauze-label">
                         <Hash size={14} />{' '}
-                        {eventType === 'IATF' ? 'Touro do sêmen' : 'Touro (reprodutor)'}
+                        {eventType === 'IATF' ? `${macho} do sêmen` : `${macho} (reprodutor)`}
                       </label>
                       <input
                         className="tauze-input"

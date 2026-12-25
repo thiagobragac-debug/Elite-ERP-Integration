@@ -10,7 +10,7 @@ import {
   type FatoMatriz,
   type Razao,
 } from '../../../../utils/estacaoMonta';
-import { nomeDaCategoria } from '../../../../constants/especies';
+import { nomeDaCategoria, palavraDoPapel, regrasDoAnimal } from '../../../../constants/especies';
 import { useCriacao } from '../../../../hooks/useCriacao';
 import { gestacaoLimiteDaEstacao, numero, pct, type AbaEstacaoProps } from './tipos';
 
@@ -51,6 +51,13 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
   const { especieId } = useCriacao();
   const gestacaoLimite = gestacaoLimiteDaEstacao(especieId);
   const matriz = (nomeDaCategoria('matriz', especieId) ?? 'matriz').toLowerCase();
+  const macho = palavraDoPapel('reprodutor', especieId);
+  const nomeDaQuebra = (q?: { id: Quebra; rotulo: string }) =>
+    q?.id === 'touro' ? `${macho.charAt(0).toUpperCase()}${macho.slice(1)} da IATF` : q?.rotulo;
+  const cria = palavraDoPapel('cria_macho', especieId);
+  const jovem = palavraDoPapel('jovem_femea', especieId);
+  const jovens = palavraDoPapel('jovem_femea', especieId, true);
+  const ajusteDias = regrasDoAnimal(especieId)?.desmamaAjusteDias ?? 205;
   const falhadas = useMemo(
     () => falhadasDaEstacao(fatos.matrizes, hoje > estacao.data_fim),
     [fatos.matrizes, estacao.data_fim, hoje]
@@ -90,7 +97,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         },
         {
           rotulo: 'Taxa de prenhez',
-          o_que: `${r.prenhasIatf} de IATF e ${r.prenhasTouro} de touro`,
+          o_que: `${r.prenhasIatf} de IATF e ${r.prenhasTouro} de ${macho}`,
           valor: pct(r.prenhez.valor),
           conta: conta(r.prenhez, 'prenha|prenhas', 'exposta|expostas'),
           meta: estacao.meta_prenhez_pct,
@@ -138,10 +145,10 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           atual: r.desmama.valor,
         },
         {
-          rotulo: `Bezerro desmamado por ${matriz} exposta`,
+          rotulo: `${cria.charAt(0).toUpperCase()}${cria.slice(1)} desmamado por ${matriz} exposta`,
           o_que:
             r.kg205PorExposta.valor !== null
-              ? `Ajustado a 205 dias: ${numero(r.kg205PorExposta.valor, 1, ' kg')}${
+              ? `Ajustado a ${ajusteDias} dias: ${numero(r.kg205PorExposta.valor, 1, ' kg')}${
                   r.desmamadasSemPeso > 0
                     ? ` · ${qtd(r.desmamadasSemPeso, 'desmamado sem peso|desmamados sem peso')}`
                     : ''
@@ -160,9 +167,9 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           rotulo: 'Idade ao primeiro parto',
           o_que: r.idadePrimeiroParto
             ? `Média: ${numero(r.idadePrimeiroParto.media, 1, ' meses')}`
-            : 'Só novilhas com data de nascimento real',
+            : `Só ${jovens} com data de nascimento real`,
           valor: numero(r.idadePrimeiroParto?.mediana ?? null, 1, ' meses'),
-          conta: `mediana de ${qtd(r.idadePrimeiroParto?.amostra ?? 0, 'novilha|novilhas')}`,
+          conta: `mediana de ${qtd(r.idadePrimeiroParto?.amostra ?? 0, `${jovem}|${jovens}`)}`,
         },
       ],
     },
@@ -263,7 +270,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           >
             {QUEBRAS.map((q) => (
               <option key={q.id} value={q.id}>
-                {q.rotulo}
+                {nomeDaQuebra(q)}
               </option>
             ))}
           </select>
@@ -276,7 +283,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
-                <th>{QUEBRAS.find((q) => q.id === quebra)?.rotulo}</th>
+                <th>{nomeDaQuebra(QUEBRAS.find((q) => q.id === quebra))}</th>
                 {porMatriz ? (
                   <>
                     <th className="num">Expostas</th>

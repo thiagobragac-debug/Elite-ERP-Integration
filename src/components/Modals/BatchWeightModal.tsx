@@ -850,7 +850,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       nomeLote,
       confirmarDesmama: (mensagem) =>
         confirm({
-          title: 'Confirmar a desmama destes bezerros?',
+          title: 'Confirmar a desmama destes animais?',
           description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${mensagem}.`,
           confirmText: 'Confirmar',
           cancelText: 'Voltar',

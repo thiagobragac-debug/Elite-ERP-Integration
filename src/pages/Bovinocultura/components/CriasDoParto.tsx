@@ -2,7 +2,7 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { quantia } from '../../../utils/format';
 import { numeroBr } from '../../../utils/numeroDigitado';
-import { regrasDoAnimal } from '../../../constants/especies';
+import { regrasDoAnimal, temControleDeVermes, usaMetasDoGado } from '../../../constants/especies';
 
 export interface CriaParto {
   /** Preenchido quando a cria já está no rebanho (edição do parto). */
@@ -15,6 +15,10 @@ export interface CriaParto {
 
 export const novaCria = (): CriaParto => ({ vivo: true, sexo: 'Macho', brinco: '', peso: '' });
 
+/** Ovelha e cabra chegam a quatro crias no mesmo parto (o máximo que o servidor aceita). */
+export const maximoDeCrias = (especieId?: string | null): number =>
+  temControleDeVermes(especieId) ? 4 : 3;
+
 /** Primeiro erro das crias informadas, ou null. O peso aceito é o da espécie da matriz. */
 export function erroDasCrias(crias: CriaParto[], especieId?: string | null): string | null {
   const pesoMax = regrasDoAnimal(especieId)?.pesoNascerMaxKg ?? Infinity;
@@ -24,8 +28,11 @@ export function erroDasCrias(crias: CriaParto[], especieId?: string | null): str
       continue;
     }
     const peso = numeroBr(c.peso);
-    if (c.peso.trim() && !(peso > 0 && peso <= pesoMax)) {
-      return `Peso ao nascer deve estar entre 1 e ${quantia(pesoMax)} kg.`;
+    if (
+      c.peso.trim() &&
+      !(peso >= (temControleDeVermes(especieId) ? 0.5 : 0.001) && peso <= pesoMax)
+    ) {
+      return `Peso ao nascer deve estar entre ${temControleDeVermes(especieId) ? '0,5' : '1'} e ${quantia(pesoMax)} kg.`;
     }
     const b = c.brinco.trim().toUpperCase();
     if (b && brincos.has(b)) {
@@ -51,11 +58,20 @@ interface Props {
   onChange: (crias: CriaParto[]) => void;
   cadastrar: boolean;
   onCadastrar: (v: boolean) => void;
+  /** Espécie da mãe: muda quantas crias cabem e o peso de exemplo. */
+  especieId?: string | null;
 }
 
-export const CriasDoParto: React.FC<Props> = ({ crias, onChange, cadastrar, onCadastrar }) => {
+export const CriasDoParto: React.FC<Props> = ({
+  crias,
+  onChange,
+  cadastrar,
+  onCadastrar,
+  especieId,
+}) => {
   const upd = (i: number, patch: Partial<CriaParto>) =>
     onChange(crias.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+  const miudos = temControleDeVermes(especieId);
   const jaCadastradas = crias.some((c) => c.animal_id);
 
   return (
@@ -124,7 +140,7 @@ export const CriasDoParto: React.FC<Props> = ({ crias, onChange, cadastrar, onCa
               id={`cria-peso-${i}`}
               className="tauze-input"
               inputMode="decimal"
-              placeholder="Ex.: 32"
+              placeholder={miudos ? 'Ex.: 3,5' : 'Ex.: 32'}
               disabled={!c.vivo}
               value={c.peso}
               onChange={(e) => upd(i, { peso: e.target.value })}
@@ -146,7 +162,7 @@ export const CriasDoParto: React.FC<Props> = ({ crias, onChange, cadastrar, onCa
         </div>
       ))}
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        {crias.length < 3 && (
+        {crias.length < maximoDeCrias(especieId) && (
           <button
             type="button"
             className="secondary-btn"
@@ -177,7 +193,7 @@ export const CriasDoParto: React.FC<Props> = ({ crias, onChange, cadastrar, onCa
       </div>
       <span style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
         {cadastrar || jaCadastradas
-          ? 'Entra no lote da mãe, com pai e raça pela cobertura. Sem brinco recebe um provisório (BZ-mãe-ano) para trocar na marcação.'
+          ? `Entra no lote da mãe, com pai e raça pela cobertura. Sem brinco recebe um provisório (${usaMetasDoGado(especieId) ? 'BZ' : 'CRIA'}-mãe-ano) para trocar na marcação.`
           : 'O parto conta nos indicadores, mas a cria não entra no rebanho.'}
       </span>
     </div>

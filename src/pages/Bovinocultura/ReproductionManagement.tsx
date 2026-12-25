@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
-import { regrasDoAnimal } from '../../constants/especies';
+import { regrasDoAnimal, palavraDoPapel } from '../../constants/especies';
 import { telaForaDaEspecie } from '../../constants/telasPorEspecie';
 import { guardarEventoReprodutivo } from '../../lib/offlineJobHandlers';
 import { classifyError } from '../../lib/offlineJobs';
@@ -585,7 +585,7 @@ export const ReproductionManagement: React.FC = () => {
           item.tipo_evento === 'Parto' && item.id_cria
             ? ' A cria sai do rebanho junto, se ainda não tiver pesagem nem manejo.'
             : item.tipo_evento === 'Desmama'
-              ? ` O bezerro ${item.id_cria ?? ''} volta a constar como não desmamado.`
+              ? ` A cria ${item.id_cria ?? ''} volta a constar como não desmamada.`
               : ''
         }`,
       confirmText: 'Excluir',
@@ -800,7 +800,7 @@ export const ReproductionManagement: React.FC = () => {
     } else {
       toast.error(
         r
-          ? (avisoDoBrinco(item.id_cria, r, peloNome ? 'Animal' : 'Bezerro') as string)
+          ? (avisoDoBrinco(item.id_cria, r, 'Animal') as string)
           : 'Não foi possível procurar o brinco. Confira a internet e tente de novo.'
       );
     }
@@ -981,7 +981,10 @@ export const ReproductionManagement: React.FC = () => {
                 color: 'hsl(var(--text-muted))',
               }}
             >
-              {peloNome ? 'Reprodutor' : 'Touro'}: {item.touro}
+              {palavraDoPapel('reprodutor', peloNome ? null : especieId) === 'touro' && !peloNome
+                ? 'Touro'
+                : 'Reprodutor'}
+              : {item.touro}
             </span>
           )}
         </div>

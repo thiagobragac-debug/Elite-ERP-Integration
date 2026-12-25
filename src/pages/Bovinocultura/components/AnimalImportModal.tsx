@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -19,6 +20,7 @@ import {
   soDaEspecie,
   usaMetasDoGado,
   type EspecieId,
+  pesagemMinKg,
 } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { foiTempoEsgotado } from '../../../lib/tempoEsgotado';
@@ -608,7 +610,10 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
               <div style={{ color: 'hsl(var(--text-muted))' }}>{IMPORT_COLUMNS.join(' · ')}</div>
               <ul style={{ margin: '8px 0 10px 16px', padding: 0 }}>
                 <li>Obrigatórias: brinco, sexo (M ou F) e raça.</li>
-                <li>Datas no formato DD/MM/AAAA. Peso em kg (5 a 1500).</li>
+                <li>
+                  Datas no formato DD/MM/AAAA. Peso em kg ({quantia(pesagemMinKg(especieId))} a
+                  1500).
+                </li>
                 <li>
                   Lote e pasto pelo nome já cadastrado. Categoria é opcional: o sistema calcula por
                   idade, sexo e peso e ela acompanha o crescimento do animal.

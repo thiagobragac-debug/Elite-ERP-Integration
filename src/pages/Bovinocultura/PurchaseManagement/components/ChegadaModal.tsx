@@ -1,3 +1,5 @@
+import { useCriacao } from '../../../../hooks/useCriacao';
+import { pesagemMinKg } from '../../../../constants/especies';
 import { concordar } from '../../../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -23,6 +25,7 @@ import {
   QUEBRA_ESPERADA,
   BASE_PESO_LABEL,
   type BasePeso,
+  pesoNaFaixa,
 } from '../utils/purchaseRules';
 import { CampoNumero } from '../../../../components/Form/CampoNumero';
 
@@ -65,6 +68,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
   onConfirm,
 }) => {
   const [dataChegada, setDataChegada] = useState('');
+  const { especieId } = useCriacao();
   const [modo, setModo] = useState<'total' | 'medio'>('total');
   const [peso, setPeso] = useState('');
   const [pastoId, setPastoId] = useState('');
@@ -161,7 +165,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       }
       return novo;
     });
-  const mediaForaFaixa = mediaChegada !== null && (mediaChegada < 5 || mediaChegada > 1500);
+  const mediaForaFaixa = mediaChegada !== null && !pesoNaFaixa(mediaChegada, especieId);
   // PCT-18 (VIVO-02): ganho de peso ou perda acima de 10% quase sempre é erro de digitação ou de balança
   const pesoSuspeito = quebraPedeConfirmacao(quebra?.quebraPct) && !mediaForaFaixa;
   // PCT-18 (CPA-02): valor final pela base de peso combinada e/ou morte por conta do vendedor
@@ -414,7 +418,8 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
           {mediaForaFaixa && (
             <span style={{ color: '#ef4444', fontSize: '12px', fontWeight: 600 }}>
               Média de {mediaChegada?.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg por
-              cabeça fora da faixa aceita (5 a 1500 kg). Confira o peso e se é total ou médio.
+              cabeça fora da faixa aceita ({pesagemMinKg(especieId)} a 1500 kg). Confira o peso e se
+              é total ou médio.
             </span>
           )}
           {quebra && quebra.quebraPct > QUEBRA_ALERTA_PCT && !mediaForaFaixa && (

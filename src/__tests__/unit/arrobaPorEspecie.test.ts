@@ -55,8 +55,8 @@ describe('arroba e carcaça por espécie', () => {
     expect(rendimentoDaEspecie(54, 'zz_arroba')).toBe(48);
   });
 
-  it('acerto: sem carcaça para quem não vende por arroba; o valor por quilo não muda', () => {
-    expect(basesDoAcerto('zz_quilo')).toEqual(['PESO_VIVO', 'CABECA', 'VALOR']);
+  it('acerto: por quilo, com a carcaça só no total do lote; o valor por quilo não muda', () => {
+    expect(basesDoAcerto('zz_quilo')).toEqual(['CARCACA', 'PESO_VIVO', 'CABECA', 'VALOR']);
     expect(basesDoAcerto()).toHaveLength(6);
     const vivo = { base: 'PESO_VIVO', animais: 10, pesoEmbarqueKg: 0, pesoVivoKg: 450, preco: 12 };
     const gado = calcularAcerto({ ...vivo, base: 'PESO_VIVO' });

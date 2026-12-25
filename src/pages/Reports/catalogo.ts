@@ -228,7 +228,7 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     filtros: [{ id: 'searchTerm', tipo: 'busca', rotulo: 'Brinco' }],
     title: 'Desmama',
     icon: Activity,
-    desc: 'Bezerros desmamados no período, com peso à desmama e ajustado aos 205 dias.',
+    desc: 'Crias desmamadas no período, com o peso à desmama e o peso ajustado à idade padrão da criação.',
     tags: ['Zootécnico'],
   },
   {

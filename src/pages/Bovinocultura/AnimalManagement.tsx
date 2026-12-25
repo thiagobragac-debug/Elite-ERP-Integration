@@ -5,8 +5,8 @@ import {
   camposDaTropa,
   regrasDoAnimal,
   temAbate,
+  pesagemMinKg,
 } from '../../constants/especies';
-import './AnimalManagement.css';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -656,12 +656,15 @@ export const AnimalManagement: React.FC = () => {
     }
     // REB-40: peso de entrada é opcional, mas quando informado precisa ser plausível
     const pesoInformado = parseFloat(String(formData.peso_inicial).replace(',', '.'));
+    const pesoMinimo = pesagemMinKg(
+      selectedAnimal?.especie_id || cadastroDaEspecie(formData.especie_id || especieId).especie_id
+    );
     if (
       Number.isFinite(pesoInformado) &&
       pesoInformado !== 0 &&
-      (pesoInformado < 5 || pesoInformado > 1500)
+      (pesoInformado < pesoMinimo || pesoInformado > 1500)
     ) {
-      const m = 'O peso de entrada deve ficar entre 5 e 1500 kg (ou deixe em branco).';
+      const m = `O peso de entrada deve ficar entre ${quantia(pesoMinimo)} e 1500 kg (ou deixe em branco).`;
       showValidationAlert(m);
       throw new Error(m);
     }
@@ -2121,6 +2124,7 @@ export const AnimalManagement: React.FC = () => {
         onClose={() => setIsImportPesagensOpen(false)}
         activeTenantId={activeTenantId || ''}
         activeFarmId={activeFarmId || null}
+        especieId={especieId}
       />
       <AnimalImportModal
         isOpen={isImportOpen}

@@ -7,7 +7,7 @@ import {
   AsyncSearchableSelect,
   type Option,
 } from '../../../../components/Forms/AsyncSearchableSelect';
-import { soDaEspecie, soQuemReproduz } from '../../../../constants/especies';
+import { soDaEspecie, soQuemReproduz, palavraDoPapel } from '../../../../constants/especies';
 import { useCriacao } from '../../../../hooks/useCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { exportToExcel } from '../../../../utils/export';
@@ -33,14 +33,15 @@ const PILULA: Record<SituacaoMatriz, string> = {
   FORA: 'stopped',
 };
 
-const origemDaPrenhez = (f: FatoMatriz) => {
+const origemDaPrenhez = (f: FatoMatriz, especieId?: string | null) => {
   if (!f.toque_prenha_data && !f.parto_data) {
     return '';
   }
   if (f.prenhez_tipo === 'IATF') {
     return `IATF${f.prenhez_touro ? ` · ${f.prenhez_touro}` : ''}`;
   }
-  return f.prenhez_touro ? `Touro ${f.prenhez_touro}` : 'Touro (monta não vista)';
+  const macho = palavraDoPapel('reprodutor', especieId).replace(/^./, (l) => l.toUpperCase());
+  return f.prenhez_touro ? `${macho} ${f.prenhez_touro}` : `${macho} (monta não vista)`;
 };
 
 interface Recusa {
@@ -254,8 +255,9 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
 
       {linhas.length === 0 ? (
         <p className="estacao-aviso">
-          Nenhuma matriz na estação. Inclua os lotes postos com touro; quem recebe IATF ou monta
-          dentro do período entra sozinha.
+          Nenhuma matriz na estação. Inclua os lotes postos com{' '}
+          {palavraDoPapel('reprodutor', especieId)}; quem recebe IATF ou monta dentro do período
+          entra sozinha.
         </p>
       ) : (
         <div className="estacao-rolagem">
@@ -289,7 +291,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
                   </td>
                   <td className="num">{f.inseminacoes.length || '—'}</td>
                   <td>{f.toque ? `${f.toque} · ${formatDateBR(f.toque_data)}` : '—'}</td>
-                  <td>{origemDaPrenhez(f) || '—'}</td>
+                  <td>{origemDaPrenhez(f, especieId) || '—'}</td>
                   <td>
                     <span className={`status-pill ${PILULA[situacao]}`}>
                       {ROTULO_SITUACAO[situacao]}
@@ -412,8 +414,8 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
             />
           </div>
           <p className="estacao-aviso">
-            Prenhas e novilhas abaixo da idade ou do peso mínimo ficam de fora. Matriz parida com
-            bezerro ao pé entra normalmente.
+            Prenhas e {palavraDoPapel('jovem_femea', especieId, true)} abaixo da idade ou do peso
+            mínimo ficam de fora. Matriz parida com cria ao pé entra normalmente.
           </p>
           {recusadas.length > 0 && (
             <div>

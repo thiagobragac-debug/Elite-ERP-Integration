@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { avisoDoBrinco, buscarAnimalPorBrinco } from '../../../lib/animalPorBrinco';
-import { filtroDeEspecie } from '../../../constants/especies';
+import { filtroDeEspecie, palavraDoPapel } from '../../../constants/especies';
 
 type Dimensao = 'touro' | 'partida' | 'inseminador' | 'protocolo';
 const DIMENSOES: Array<{ id: Dimensao; rotulo: string }> = [
@@ -41,6 +41,7 @@ export const ConcepcaoPorPainel: React.FC<{
   const { activeTenantId } = useTenantFarm();
   const queryClient = useQueryClient();
   const [aberto, setAberto] = useState(false);
+  const macho = palavraDoPapel('reprodutor', especieId);
   const [dim, setDim] = useState<Dimensao>('touro');
   const [exame, setExame] = useState({ brinco: '', data: '', resultado: 'APTO', vet: '' });
   const [salvando, setSalvando] = useState(false);
@@ -71,7 +72,7 @@ export const ConcepcaoPorPainel: React.FC<{
   const lancarExame = async () => {
     const brinco = exame.brinco.trim();
     if (!brinco || !exame.data) {
-      toast.error('Informe o brinco do touro e a data do exame.');
+      toast.error(`Informe o brinco do ${macho} e a data do exame.`);
       return;
     }
     setSalvando(true);
@@ -82,7 +83,7 @@ export const ConcepcaoPorPainel: React.FC<{
         sexo: 'M',
       });
       if (touro.tipo !== 'achado') {
-        toast.error(avisoDoBrinco(brinco, touro, 'Touro') as string);
+        toast.error(avisoDoBrinco(brinco, touro, 'Reprodutor') as string);
         return;
       }
       const { error: e2 } = await rpc('andrologico_registrar', {
@@ -106,7 +107,7 @@ export const ConcepcaoPorPainel: React.FC<{
   return (
     <div data-testid="concepcao-por-painel" style={{ margin: '0 0 14px' }}>
       <button type="button" className="secondary-btn" onClick={() => setAberto(!aberto)}>
-        {aberto ? 'Ocultar' : 'Concepção por touro, partida, inseminador e protocolo'}
+        {aberto ? 'Ocultar' : `Concepção por ${macho}, partida, inseminador e protocolo`}
       </button>
       {aberto && (
         <div
@@ -125,7 +126,7 @@ export const ConcepcaoPorPainel: React.FC<{
                 className={`tauze-tab-item ${dim === d.id ? 'active' : ''}`}
                 onClick={() => setDim(d.id)}
               >
-                {d.rotulo}
+                {d.id === 'touro' ? macho.replace(/^./, (l) => l.toUpperCase()) : d.rotulo}
               </button>
             ))}
           </div>
@@ -164,12 +165,12 @@ export const ConcepcaoPorPainel: React.FC<{
           </div>
 
           <div style={{ marginTop: 12, fontWeight: 800, fontSize: 13 }}>
-            Exame andrológico do touro
+            Exame andrológico do {macho}
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
             <input
               className="tauze-input"
-              placeholder="Brinco do touro"
+              placeholder={`Brinco do ${macho}`}
               value={exame.brinco}
               onChange={(e) => setExame({ ...exame, brinco: e.target.value })}
               style={{ maxWidth: 160 }}
@@ -210,7 +211,7 @@ export const ConcepcaoPorPainel: React.FC<{
             </button>
           </div>
           <div style={{ fontSize: 11, marginTop: 4 }}>
-            Validade padrão de 12 meses. O formulário de IATF/Monta avisa quando o touro não tem
+            Validade padrão de 12 meses. O formulário de IATF/Monta avisa quando o {macho} não tem
             exame válido.
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { pesoNascerTeto } from '../../utils/desmama';
 import {
   camposDaTropa,
   regrasDoAnimal,
@@ -5,6 +6,7 @@ import {
   temAbate,
   tiposDaEspecie,
   vendePorArroba,
+  palavraDoPapel,
 } from '../../constants/especies';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
@@ -332,13 +334,14 @@ export const AnimalDetail: React.FC = () => {
     }));
   }, [weights]);
 
-  // Peso ajustado aos 205 dias: só com nascimento REAL (a data estimada de animal comprado não
-  // serve de idade) e uma pesagem na janela de desmama; usa a pesagem mais próxima dos 205 dias.
+  // Peso ajustado na idade de desmama da espécie (gado: 205 dias): só com nascimento REAL (a data estimada de animal comprado não
+  // serve de idade) e uma pesagem na janela de desmama; usa a pesagem mais próxima dessa idade.
   const desmama205 = React.useMemo(() => {
     const nasc = parseLocalDate(animal?.data_nascimento);
     if (!nasc || !weights.length) {
       return null;
     }
+    const ajuste = regrasDoAnimal(animal?.especie_id)?.desmamaAjusteDias ?? 205;
     let melhor: { peso: number; idade: number; ajustado: number } | null = null;
     // REB-34: a pesagem marcada como DESMAMA vale mais que a mais próxima dos 205 dias
     const marcadas = (weights as any[]).filter((w) => w.tipo === 'DESMAMA');
@@ -349,16 +352,20 @@ export const AnimalDetail: React.FC = () => {
       }
       const idade = Math.round((dia.getTime() - nasc.getTime()) / 86400000);
       const nascer =
-        Number(animal?.peso_inicial) > 0 && Number(animal?.peso_inicial) < 60
+        Number(animal?.peso_inicial) > 0 &&
+        Number(animal?.peso_inicial) < pesoNascerTeto(animal?.especie_id)
           ? Number(animal?.peso_inicial)
           : null;
-      const ajustado = pesoAjustado205(Number(w.peso), idade, nascer);
-      if (ajustado != null && (!melhor || Math.abs(idade - 205) < Math.abs(melhor.idade - 205))) {
+      const ajustado = pesoAjustado205(Number(w.peso), idade, nascer, animal?.especie_id);
+      if (
+        ajustado != null &&
+        (!melhor || Math.abs(idade - ajuste) < Math.abs(melhor.idade - ajuste))
+      ) {
         melhor = { peso: Number(w.peso), idade, ajustado };
       }
     }
     return melhor;
-  }, [weights, animal?.data_nascimento, animal?.peso_inicial]);
+  }, [weights, animal?.data_nascimento, animal?.peso_inicial, animal?.especie_id]);
 
   // REB-24: filhos desta matriz (vínculo por mae_id), com peso ajustado aos 205 dias quando houver
   const { data: filhos = [] } = useQuery({
@@ -786,6 +793,8 @@ export const AnimalDetail: React.FC = () => {
   );
   const porArroba = vendePorArroba(animal.especie_id);
   const peloNome = !!regrasDoAnimal(animal.especie_id)?.identificaPeloNome;
+  const nomeDoPai = peloNome ? 'reprodutor' : palavraDoPapel('reprodutor', animal.especie_id);
+  const diasDesmama = regrasDoAnimal(animal.especie_id)?.desmamaAjusteDias ?? 205;
   // a tropa é chamada pelo nome, e o peso dela é opcional
   const chamado = (peloNome && animal.nome) || animal.brinco;
   const semPeso = peloNome && !currentWeight;
@@ -1128,14 +1137,16 @@ export const AnimalDetail: React.FC = () => {
                 animal.peso_desmama ? ` com ${formatNumber(Number(animal.peso_desmama))} kg` : ''
               }${
                 animal.peso_ajustado_205
-                  ? ` (ajustado a 205 dias: ${formatNumber(Number(animal.peso_ajustado_205))} kg${
-                      animal.peso_ajustado_estimado ? ', com 30 kg ao nascer estimados' : ''
+                  ? ` (ajustado a ${diasDesmama} dias: ${formatNumber(Number(animal.peso_ajustado_205))} kg${
+                      animal.peso_ajustado_estimado
+                        ? `, com ${quantia(regrasDoAnimal(animal.especie_id)?.pesoNascerPresumidoKg ?? 30)} kg ao nascer estimados`
+                        : ''
                     })`
                   : ''
               }.`,
             animal.brinco_provisorio && 'Brinco provisório: troque na marcação.',
             animal.raca_a_confirmar &&
-              'Raça a confirmar: nem o touro nem o sêmen usados têm raça cadastrada (informe a raça do touro no rebanho ou a raça do sêmen no cadastro do produto).',
+              `Raça a confirmar: nem o ${nomeDoPai} nem o sêmen usados têm raça cadastrada (informe a raça do ${nomeDoPai} no rebanho ou a raça do sêmen no cadastro do produto).`,
           ]
             .filter(Boolean)
             .join(' ')}
@@ -1149,9 +1160,9 @@ export const AnimalDetail: React.FC = () => {
             fontSize: 13,
             color: 'hsl(var(--text-muted))',
           }}
-          title="((peso − peso ao nascer) ÷ idade) × 205 + peso ao nascer. Permite comparar bezerros pesados em idades diferentes."
+          title={`((peso − peso ao nascer) ÷ idade) × ${diasDesmama} + peso ao nascer. Permite comparar crias pesadas em idades diferentes.`}
         >
-          Peso ajustado aos 205 dias:{' '}
+          Peso ajustado aos {diasDesmama} dias:{' '}
           <strong style={{ color: 'hsl(var(--text-primary))' }}>
             {formatNumber(desmama205.ajustado)} kg
           </strong>{' '}

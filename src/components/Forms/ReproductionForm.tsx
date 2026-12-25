@@ -43,6 +43,7 @@ import {
   soDaEspecie,
   soQuemReproduz,
   usaMetasDoGado,
+  palavraDoPapel,
 } from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
@@ -71,7 +72,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const { activeFarm, activeTenantId } = useTenant();
   const { applyFarmFilter, especieId } = useFarmFilter();
   const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
-  const nomeDoMacho = peloNome ? 'reprodutor' : 'touro';
+  const nomeDoMacho = peloNome ? 'reprodutor' : palavraDoPapel('reprodutor', especieId);
   const { confirm } = useConfirm();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1301,7 +1302,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       <div className="tauze-field-group">
                         <label className="tauze-label">
                           <Hash size={14} />{' '}
-                          {peloNome ? 'Nome do Reprodutor' : 'Nome do Touro (Reprodutor)'}
+                          {peloNome ? 'Nome do Reprodutor' : `Nome do ${nomeDoMacho} (Reprodutor)`}
                         </label>
                         <input
                           className="tauze-input"
@@ -1503,6 +1504,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           {(!initialData?.id || criasCarregadas) && (
                             <CriasDoParto
                               crias={crias}
+                              especieId={especieAnimal}
                               onChange={(v) => setFormData({ ...formData, crias: v })}
                               cadastrar={formData.cadastrar_crias !== false}
                               onCadastrar={(v) => setFormData({ ...formData, cadastrar_crias: v })}

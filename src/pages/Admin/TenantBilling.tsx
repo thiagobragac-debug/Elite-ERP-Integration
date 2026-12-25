@@ -1,7 +1,8 @@
+import { faltaMarcarCriacao } from '../../utils/especiesDaFazenda';
 import { formatDateBR } from '../../utils/date';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   TrendingUp,
   Check,
@@ -68,7 +69,7 @@ const corDoTom = (tom: 'ok' | 'aviso' | 'erro') =>
   tom === 'ok' ? '#10b981' : tom === 'aviso' ? '#f59e0b' : '#ef4444';
 
 export const TenantBilling: React.FC = () => {
-  const { tenant } = useTenant();
+  const { tenant, farms } = useTenant();
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -1459,6 +1460,16 @@ export const TenantBilling: React.FC = () => {
                           >
                             {addon.description}
                           </p>
+                          {['ativo', 'cancelado'].includes(situacao) &&
+                            faltaMarcarCriacao(
+                              addon.metadata?.criacao,
+                              farms?.map((f: any) => f.especies)
+                            ) && (
+                              <p style={{ fontSize: '13px', marginBottom: '16px' }}>
+                                Falta um passo: diga em qual fazenda você cria estes animais.{' '}
+                                <Link to="/admin/config">Abrir Fazendas</Link>
+                              </p>
+                            )}
                           <div
                             style={{
                               display: 'flex',

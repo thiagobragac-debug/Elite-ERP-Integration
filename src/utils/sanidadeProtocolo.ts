@@ -69,9 +69,60 @@ interface ModeloCalendarioItem {
 export const OBS_MODELO = 'Sugestão — revisar com o veterinário antes de ativar.';
 
 export const MODELOS_CALENDARIO: Record<
-  'cria' | 'recria' | 'engorda' | 'tropa',
+  'cria' | 'recria' | 'engorda' | 'tropa' | 'miudos',
   { rotulo: string; especies: string[]; itens: ModeloCalendarioItem[] }
 > = {
+  // Vermífugo fica de fora: em ovinos e caprinos ele vai pela nota de anemia (Vermes e anemia), não por data.
+  miudos: {
+    rotulo: 'Ovinos e caprinos',
+    especies: ['ovino', 'caprino'],
+    itens: [
+      {
+        nome: 'Clostridioses — filhotes',
+        titulo_busca: 'clostrid',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 2,
+        idade_max_meses: 6,
+        intervalo_dias: 30,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Clostridioses — reforço anual',
+        titulo_busca: 'clostrid',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 7,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Linfadenite (mal-do-caroço) — anual',
+        titulo_busca: 'linfadenite',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 3,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+      {
+        nome: 'Raiva — anual, onde há risco',
+        titulo_busca: 'raiva',
+        tipo: 'vacina',
+        categoria: null,
+        sexo: null,
+        idade_min_meses: 4,
+        idade_max_meses: null,
+        intervalo_dias: 365,
+        obrigatoria: false,
+      },
+    ],
+  },
   tropa: {
     rotulo: 'Tropa (cavalos, muares e jumentos)',
     especies: ['equino'],

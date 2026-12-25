@@ -78,6 +78,32 @@ Ainda não estão abertos a clientes. Só búfalo de corte; leite não. Com os B
 - **Calendário sanitário**: os modelos de cria, recria e engorda são os do gado, mas os itens são separados. Entram desativados para o veterinário revisar.
 - A venda sai por **romaneio de embarque**, como a do gado.
 
+### Ovinos e caprinos
+
+Ainda não estão abertos a clientes. São duas criações separadas no seletor e um só limite de cabeças, que soma as duas. As telas são as mesmas do gado, com estas diferenças:
+
+- **Categorias de ovinos**: Cordeiro, Cordeira, Borrego, Borrega, Ovelha, Carneiro, Capão e Ovino Gordo.
+- **Categorias de caprinos**: Cabrito, Cabrita, Bodete, Marrã, Cabra, Bode, Capão e Caprino Gordo.
+- **Parto**: aceita até quatro crias de uma vez, cada uma com sexo, brinco e peso. O parto é previsto para 150 dias depois da cobertura.
+- **Peso**: aceita a partir de 0,5 kg. A balança por Bluetooth só lê a partir de 5 kg; abaixo disso, digite.
+- **Desmama**: o peso é ajustado para 90 dias de idade, e não 205.
+- **Venda**: não há arroba. No acerto do romaneio, escolha quilo de carcaça, quilo vivo, por cabeça ou valor fechado. A nota sai em quilos.
+- **Confinamento**: não existe para estas criações nesta versão.
+- **Calendário sanitário**: o modelo é próprio e entra desativado para o veterinário revisar. Ele não tem vermífugo, que vai pela nota de anemia.
+
+#### Controlar vermes e anemia
+
+1. Em **Rebanho > Sanidade**, abra a aba "Vermes e anemia".
+2. Toque em "Avaliar lote" e escolha o lote e a data.
+3. Compare a cor de dentro da pálpebra com o cartão e dê a nota de 1 (vermelha) a 5 (branca). Se fez exame de fezes, informe os ovos por grama.
+4. Toque em "Gravar notas". Quem recebeu nota 3, 4 ou 5 já fica marcado.
+5. Na barra do pé da página, toque em "Vermifugar". Se houver fêmea prenhe entre os marcados, a barra avisa para conferir a bula.
+
+- Depois da dose, o animal sai de "Para vermifugar" sozinho.
+- A avaliação vale 30 dias. Depois disso o animal volta para "Sem avaliação".
+- "Avaliar descarte" mostra quem teve três notas de 3 a 5, ou oito doses, em seis meses.
+- A avaliação precisa de sinal. Ela ainda não está no Campo.
+
 ### Ler o Painel do rebanho
 
 Onde: **Rebanho > "Painel"**, aba "Visão geral". O botão "Sincronizar" recarrega os números. "Gerenciar rebanho" abre a lista de animais.

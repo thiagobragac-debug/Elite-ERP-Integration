@@ -5,7 +5,13 @@ import { KG_VIVO_POR_ARROBA } from '../../../../constants/livestock';
  */
 
 import { decimal, quantia } from '../../../../utils/format';
-import { categoriasDaEspecie, nomeDaCategoria } from '../../../../constants/especies';
+import {
+  categoriasDaEspecie,
+  nomeDaCategoria,
+  pesagemMinKg,
+  temControleDeVermes,
+  type PapelNoRebanho,
+} from '../../../../constants/especies';
 import { concordar, quantos } from '../../../../lib/concordar';
 import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 
@@ -372,10 +378,10 @@ export const validarCompra = (f: {
 // ─────────────────────────────────────────────────────────────
 
 /** Faixa de peso aceita pelo banco (CHECK chk_pesagens_peso_faixa). */
-export const PESO_MIN_KG = 5;
 export const PESO_MAX_KG = 1500;
 
-export const pesoNaFaixa = (kg: number): boolean => kg >= PESO_MIN_KG && kg <= PESO_MAX_KG;
+export const pesoNaFaixa = (kg: number, especieId?: string | null): boolean =>
+  kg >= pesagemMinKg(especieId) && kg <= PESO_MAX_KG;
 
 /**
  * Status enviado na compra. O servidor (rpc_registrar_compra_animais) grava A_CHEGAR enquanto a carga não chega
@@ -487,9 +493,11 @@ export const validarEntradaAnimais = (f: {
   qtd_castrados?: string;
   animais_grid: LinhaGrid[];
   peso_total_kg: string;
+  especie_id?: string | null;
 }): ValidacaoCompra | null => {
   const qtd = parseInt(f.quantidade_cabecas) || 0;
   const etapa = 'desmembramento' as const;
+  const minimo = quantia(pesagemMinKg(f.especie_id));
 
   if (f.desm_mode === 'excel') {
     return {
@@ -509,10 +517,10 @@ export const validarEntradaAnimais = (f: {
       return { etapa, mensagem: 'Os castrados não podem passar da quantidade de machos.' };
     }
     const peso = num(f.peso_total_kg);
-    if (peso > 0 && !pesoNaFaixa(peso / qtd)) {
+    if (peso > 0 && !pesoNaFaixa(peso / qtd, f.especie_id)) {
       return {
         etapa,
-        mensagem: `Peso médio de ${decimal(peso / qtd, 1)} kg por cabeça fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
+        mensagem: `Peso médio de ${decimal(peso / qtd, 1)} kg por cabeça fora da faixa aceita (${minimo} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
       };
     }
     return null;
@@ -550,11 +558,13 @@ export const validarEntradaAnimais = (f: {
     if (pesoInvalido) {
       return { etapa, mensagem: `Peso inválido para o brinco ${pesoInvalido.brinco.trim()}.` };
     }
-    const pesoForaFaixa = linhas.find((a) => a.peso && !pesoNaFaixa(parseFloat(a.peso)));
+    const pesoForaFaixa = linhas.find(
+      (a) => a.peso && !pesoNaFaixa(parseFloat(a.peso), f.especie_id)
+    );
     if (pesoForaFaixa) {
       return {
         etapa,
-        mensagem: `Peso de ${quantia(pesoForaFaixa.peso)} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg).`,
+        mensagem: `Peso de ${quantia(pesoForaFaixa.peso)} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${minimo} a ${PESO_MAX_KG} kg).`,
       };
     }
   }
@@ -701,20 +711,53 @@ export const categoriasDaCompra = (
 ): { valor: string; rotulo: string }[] => {
   const matriz = nomeDaCategoria('matriz', especieId) ?? '';
   const adulto = nomeDaCategoria('adulto', especieId);
-  const opcoes = adulto
-    ? [
-        ['Bezerro', '0–12m'],
-        ['Novilha', '13–24m'],
-        ['Garrote', '13–24m'],
-        [adulto, '25–36m'],
-        [matriz, '> 36m'],
-        ['Touro', '> 36m'],
-      ].map(([valor, faixa]) => ({ valor, rotulo: `${valor} (${faixa})` }))
-    : [...new Set(categoriasDaEspecie(especieId).map((c) => c.nome))].map((nome) => ({
-        valor: nome,
-        rotulo: nome,
-      }));
+  const opcoes =
+    adulto && !temControleDeVermes(especieId)
+      ? [
+          ['Bezerro', '0–12m'],
+          ['Novilha', '13–24m'],
+          ['Garrote', '13–24m'],
+          [adulto, '25–36m'],
+          [matriz, '> 36m'],
+          ['Touro', '> 36m'],
+        ].map(([valor, faixa]) => ({ valor, rotulo: `${valor} (${faixa})` }))
+      : [...new Set(categoriasDaEspecie(especieId).map((c) => c.nome))].map((nome) => ({
+          valor: nome,
+          rotulo: nome,
+        }));
   return [...opcoes, { valor: 'Misto', rotulo: 'Misto' }];
+};
+
+/** Ovinos e caprinos: a categoria escolhida, trocada pela do outro sexo quando ela não serve. */
+const categoriaNoOutroSexo = (
+  categoria: string,
+  sexo: string,
+  especieId?: string | null
+): string => {
+  const papeis = categoriasDaEspecie(especieId)
+    .filter((c) => c.nome === categoria)
+    .map((c) => c.papel);
+  const tem = (...p: PapelNoRebanho[]) => papeis.some((x) => p.includes(x));
+  const nome = (p: PapelNoRebanho) => nomeDaCategoria(p, especieId) ?? categoria;
+  if (sexo === 'F') {
+    return tem('cria_macho')
+      ? nome('cria_femea')
+      : tem('jovem_inteiro', 'jovem_castrado')
+        ? nome('jovem_femea')
+        : tem('reprodutor', 'adulto')
+          ? nome('matriz')
+          : categoria;
+  }
+  if (sexo === 'M') {
+    return tem('cria_femea')
+      ? nome('cria_macho')
+      : tem('jovem_femea')
+        ? nome('jovem_inteiro')
+        : tem('matriz')
+          ? nome('adulto')
+          : categoria;
+  }
+  return categoria;
 };
 
 /**
@@ -732,6 +775,9 @@ export const categoriaDoAnimalComprado = (
     return null;
   }
   const s = String(sexo || '').toUpperCase();
+  if (temControleDeVermes(especieId)) {
+    return categoriaNoOutroSexo(cat, s, especieId);
+  }
   if (s === 'F') {
     return cat === 'Touro' ? nomeDaCategoria('matriz', especieId) : (CATEGORIA_FEMEA[cat] ?? cat);
   }
@@ -847,8 +893,32 @@ export const ratearCustoPorAnimal = (
 
 // ── Compra rápida (V-13) ──────────────────────────────────────────────────────
 
-const SO_MACHOS = ['Garrote', 'Boi', 'Touro', 'Búfalo', 'Cavalo', 'Garanhão'];
-const SO_FEMEAS = ['Novilha', 'Vaca', 'Búfala', 'Égua', 'Potra'];
+const SO_MACHOS = [
+  'Garrote',
+  'Boi',
+  'Touro',
+  'Búfalo',
+  'Cavalo',
+  'Garanhão',
+  'Borrego',
+  'Carneiro',
+  'Bodete',
+  'Bode',
+  'Capão',
+];
+const SO_FEMEAS = [
+  'Novilha',
+  'Vaca',
+  'Búfala',
+  'Égua',
+  'Potra',
+  'Cordeira',
+  'Borrega',
+  'Ovelha',
+  'Cabrita',
+  'Marrã',
+  'Cabra',
+];
 
 type SexoDaRapida = {
   quantidade_cabecas: string;

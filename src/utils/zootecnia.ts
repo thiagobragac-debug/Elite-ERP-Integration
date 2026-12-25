@@ -18,6 +18,8 @@ import {
   regrasDoAnimal,
   usaMetasDoGado,
   type EspecieId,
+  nomeDaCategoria,
+  temControleDeVermes,
 } from '../constants/especies';
 import { KG_POR_ARROBA, semAcento } from '../constants/livestock';
 import { numeroBr } from './numeroDigitado';
@@ -439,28 +441,30 @@ export const PESO_NASCER_PADRAO_KG = 30;
 /**
  * Peso ajustado aos 205 dias: ((Pdesmama − Pnascer) ÷ idade) × 205 + Pnascer.
  * É o que permite comparar bezerros pesados em idades diferentes (e a base do ranking de
- * matrizes e touros). Devolve null fora da janela de desmama ou com dados inválidos.
+ * matrizes e touros). Outra espécie usa a idade, a janela e o peso ao nascer dela. Devolve null fora da janela de desmama ou com dados inválidos.
  */
 export const pesoAjustado205 = (
   pesoNoDiaKg: number,
   idadeDias: number,
-  pesoNascerKg?: number | null
+  pesoNascerKg?: number | null,
+  especieId?: string | null
 ): number | null => {
-  if (
-    !(pesoNoDiaKg > 0) ||
-    !(idadeDias >= JANELA_DESMAMA_DIAS.min) ||
-    idadeDias > JANELA_DESMAMA_DIAS.max
-  ) {
+  const regra = usaMetasDoGado(especieId) ? null : regrasDoAnimal(especieId);
+  const janela = regra
+    ? { min: regra.desmamaMinDias, max: regra.desmamaMaxDias }
+    : JANELA_DESMAMA_DIAS;
+  if (!(pesoNoDiaKg > 0) || !(idadeDias >= janela.min) || idadeDias > janela.max) {
     return null;
   }
   const nascer =
     Number(pesoNascerKg) > 0 && Number(pesoNascerKg) < pesoNoDiaKg
       ? Number(pesoNascerKg)
-      : PESO_NASCER_PADRAO_KG;
+      : (regra?.pesoNascerPresumidoKg ?? PESO_NASCER_PADRAO_KG);
   if (nascer >= pesoNoDiaKg) {
     return null;
   }
-  return ((pesoNoDiaKg - nascer) / idadeDias) * IDADE_AJUSTE_DESMAMA_DIAS + nascer;
+  const ajuste = regra?.desmamaAjusteDias ?? IDADE_AJUSTE_DESMAMA_DIAS;
+  return ((pesoNoDiaKg - nascer) / idadeDias) * ajuste + nascer;
 };
 
 /**
@@ -472,10 +476,16 @@ export const elegivelAbate = (a: {
   categoria?: string | null;
   finalidade?: string | null;
   situacao_reprodutiva?: string | null;
+  especie_id?: string | null;
 }): boolean => {
   const categoria = String(a.categoria ?? '');
   const finalidade = String(a.finalidade ?? '');
-  if (/^bezerr|^touro/i.test(categoria) || /repro|leite|matriz/i.test(finalidade)) {
+  const reprodutor = nomeDaCategoria('reprodutor', a.especie_id);
+  // Cordeiro e cabrito vão para o abate; carneiro e bode de cobertura não.
+  const fora = temControleDeVermes(a.especie_id)
+    ? categoria === reprodutor
+    : /^bezerr|^touro/i.test(categoria);
+  if (fora || /repro|leite|matriz/i.test(finalidade)) {
     return false;
   }
   if (String(a.situacao_reprodutiva ?? '').toUpperCase() === 'PRENHA') {

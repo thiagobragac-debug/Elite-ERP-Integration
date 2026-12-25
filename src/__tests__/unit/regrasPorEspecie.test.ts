@@ -44,7 +44,14 @@ const linhasInseridas = (tabela: string, linha: RegExp): string[] =>
 /** Linhas de `especies` como o banco as grava, lidas dos INSERTs e dos UPDATEs das migrations. */
 const especiesDoBanco = (): Record<string, Record<string, string>> => {
   const linhas: Record<string, Record<string, string>> = {};
+  // Coluna criada depois das primeiras criações: elas ficam com o valor padrão (o do gado).
+  const padroes: Record<string, string> = {};
   for (const sql of sqlDoBanco()) {
+    for (const tabela of sql.matchAll(/alter table public\.especies\s([^;]+);/gi)) {
+      for (const c of tabela[1].matchAll(/add column (\w+) [\w ]+ default ([\d.]+)/gi)) {
+        padroes[c[1]] = c[2];
+      }
+    }
     for (const m of sql.matchAll(
       /insert into public\.especies \(([^)]+)\) values \(([^)]+)\);/gi
     )) {
@@ -61,7 +68,9 @@ const especiesDoBanco = (): Record<string, Record<string, string>> => {
       }
     }
   }
-  return linhas;
+  return Object.fromEntries(
+    Object.entries(linhas).map(([id, linha]) => [id, { ...padroes, ...linha }])
+  );
 };
 
 describe('regras por espécie', () => {
@@ -99,6 +108,11 @@ describe('regras por espécie', () => {
           peso_sem_pesagem_kg: String(r.pesoSemPesagemKg),
           idade_min_cobertura_meses: String(r.idadeMinCoberturaMeses),
           dias_min_pos_parto: String(r.diasMinPosParto),
+          pesagem_min_kg: String(r.pesagemMinKg),
+          desmama_peso_min_kg: String(r.desmamaPesoMinKg),
+          desmama_peso_max_kg: String(r.desmamaPesoMaxKg),
+          desmama_ajuste_dias: String(r.desmamaAjusteDias),
+          peso_nascer_presumido_kg: String(r.pesoNascerPresumidoKg),
         },
       ])
     );

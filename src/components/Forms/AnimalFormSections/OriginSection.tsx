@@ -1,3 +1,4 @@
+import { usaMetasDoGado } from '../../../constants/especies';
 import React from 'react';
 import { Users, Home, ShoppingCart, Gift, FileText, DollarSign } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
@@ -335,7 +336,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       {!formData.pai_id && (
         <div className="tauze-field-group">
           <label className="tauze-label">
-            {peloNome ? 'Reprodutor' : 'Touro'} de fora / sêmen (nome ou partida)
+            {peloNome || !usaMetasDoGado(formData.especie_id) ? 'Reprodutor' : 'Touro'} de fora /
+            sêmen (nome ou partida)
           </label>
           <input
             className="tauze-input"

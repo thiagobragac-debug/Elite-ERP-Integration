@@ -4,7 +4,7 @@ import { Dna, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
-import { soDaEspecie } from '../../../../constants/especies';
+import { soDaEspecie, palavraDoPapel, femeasPorMacho } from '../../../../constants/especies';
 import { useCriacao } from '../../../../hooks/useCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
@@ -22,8 +22,11 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
   aoMudar,
 }) => {
   const { especieId } = useCriacao();
+  const macho = palavraDoPapel('reprodutor', especieId);
+  const Macho = macho.charAt(0).toUpperCase() + macho.slice(1);
   const { confirm } = useConfirm();
-  const { relacaoTouroVaca: limite } = useParametrosPecuaria();
+  const { relacaoTouroVaca: doTouro } = useParametrosPecuaria();
+  const limite = femeasPorMacho(especieId, doTouro);
   const [aberto, setAberto] = useState(false);
   const [form, setForm] = useState({
     id: '',
@@ -55,7 +58,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
           .eq('castrado', false)
           .in('status', ['ATIVO', 'QUARENTENA'])
           .or(
-            'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,finalidade.ilike.reprod%'
+            'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,categoria.eq.Carneiro,categoria.eq.Bode,finalidade.ilike.reprod%'
           )
           .is('deleted_at', null)
           .order('brinco')
@@ -89,7 +92,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
   const salvar = useMutation({
     mutationFn: async () => {
       if (!form.animal) {
-        throw new Error('Escolha o touro.');
+        throw new Error(`Escolha o ${macho}.`);
       }
       const { error } = await supabase.rpc('estacao_monta_salvar_touro', {
         p_estacao_id: estacao.id,
@@ -105,7 +108,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
       }
     },
     onSuccess: () => {
-      toast.success('Touro salvo na estação.');
+      toast.success(`${Macho} salvo na estação.`);
       setAberto(false);
       aoMudar();
     },
@@ -114,7 +117,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
 
   const excluir = async (t: TouroEstacao) => {
     const ok = await confirm({
-      title: 'Tirar touro da estação',
+      title: `Tirar ${macho} da estação`,
       description: `Apagar ${t.identificacao} da estação? Se ele só saiu do lote, edite e informe a data de retirada.`,
       confirmText: 'Apagar',
       cancelText: 'Voltar',
@@ -135,12 +138,12 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
     <>
       <div className="estacao-barra">
         <p className="estacao-aviso">
-          O touro único do lote na época da concepção vira o pai do bezerro no parto.
+          O {macho} único do lote na época da concepção vira o pai da cria no parto.
         </p>
         <div style={{ flex: 1 }} />
         {podeEscrever && (
           <button type="button" className="primary-btn" onClick={() => abrir()}>
-            <Plus size={14} /> Incluir touro
+            <Plus size={14} /> Incluir {macho}
           </button>
         )}
       </div>
@@ -155,7 +158,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
               </div>
               <div className="conta">
                 {concordar(
-                  `${r.touros} touro(s) para ${r.femeas} fêmea(s)${r.acima ? ` · acima de 1:${limite}` : ''}`
+                  `${r.touros} ${macho}(s) para ${r.femeas} fêmea(s)${r.acima ? ` · acima de 1:${limite}` : ''}`
                 )}
               </div>
             </div>
@@ -164,13 +167,13 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
       )}
 
       {fatos.touros.length === 0 ? (
-        <p className="estacao-aviso">Nenhum touro na estação.</p>
+        <p className="estacao-aviso">Nenhum {macho} na estação.</p>
       ) : (
         <div className="estacao-rolagem">
           <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
-                <th>Touro</th>
+                <th>{Macho}</th>
                 <th>Lote</th>
                 <th>Entrou em</th>
                 <th>Retirado em</th>
@@ -192,7 +195,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
                       <button
                         type="button"
                         className="action-dot edit"
-                        title="Editar touro"
+                        title={`Editar ${macho}`}
                         aria-label={`Editar ${t.identificacao}`}
                         onClick={() => abrir(t)}
                       >
@@ -201,7 +204,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
                       <button
                         type="button"
                         className="action-dot delete"
-                        title="Apagar touro"
+                        title={`Apagar ${macho}`}
                         aria-label={`Apagar ${t.identificacao}`}
                         onClick={() => excluir(t)}
                       >
@@ -223,7 +226,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
           e.preventDefault();
           salvar.mutate();
         }}
-        title={form.id ? 'Editar touro da estação' : 'Incluir touro na estação'}
+        title={form.id ? `Editar ${macho} da estação` : `Incluir ${macho} na estação`}
         subtitle={estacao.nome}
         icon={Dna}
         submitLabel="Salvar"
@@ -232,7 +235,7 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
         <div className="estacao-formulario">
           <div className="tauze-field-group">
             <label className="tauze-label" htmlFor="estacao-touro">
-              Touro
+              {Macho}
             </label>
             <select
               id="estacao-touro"
@@ -240,19 +243,19 @@ export const EstacaoTouros: React.FC<AbaEstacaoProps> = ({
               value={form.animal}
               onChange={(e) => setForm({ ...form, animal: e.target.value })}
             >
-              <option value="">Escolha o touro</option>
+              <option value="">Escolha o {macho}</option>
               {(opcoes?.touros ?? []).map((t) => (
                 <option key={t.id} value={t.id}>
                   {[t.brinco, t.nome, t.raca].filter(Boolean).join(' · ')}
                 </option>
               ))}
-              <option value={FORA_DO_REBANHO}>Touro que não está no rebanho</option>
+              <option value={FORA_DO_REBANHO}>{Macho} que não está no rebanho</option>
             </select>
           </div>
           {form.animal === FORA_DO_REBANHO && (
             <div className="tauze-field-group">
               <label className="tauze-label" htmlFor="estacao-touro-nome">
-                Identificação do touro
+                Identificação do {macho}
               </label>
               <input
                 id="estacao-touro-nome"

@@ -410,7 +410,7 @@ const Tarefas: React.FC<{ visita: string }> = ({ visita }) => {
                 className="campo-link"
                 onClick={() => navigate('/rebanho/animal?novo=nascimento')}
               >
-                Não sei qual é a mãe: cadastrar só o bezerro
+                Não sei qual é a mãe: cadastrar só a cria
               </button>
             )}
           </CampoEscolha>

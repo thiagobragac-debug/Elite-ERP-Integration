@@ -1,4 +1,4 @@
-import { decimal } from '../../../utils/format';
+import { decimal, quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
-import { daMesmaEspecie } from '../../../constants/especies';
+import { daMesmaEspecie, pesagemMinKg } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -58,7 +58,6 @@ interface ExtrasCurral {
   destinoManual?: string;
 }
 /** Faixa aceita pelo banco (chk_pesagens_peso_faixa). */
-const PESO_MIN_KG = 5;
 const PESO_MAX_KG = 1500;
 const parsePesoKg = (raw: unknown): number =>
   parseFloat(
@@ -75,6 +74,8 @@ interface QuickManejoModalProps {
   activeFarmId: string;
   insertPayload: any;
   onSuccess: () => void;
+  /** Abre já no manejo sanitário, com o tipo escolhido (ex.: vermífugo). */
+  manejoInicial?: { tipo: string; titulo: string; via: string };
 }
 
 export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
@@ -85,6 +86,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   activeFarmId,
   insertPayload,
   onSuccess,
+  manejoInicial,
 }) => {
   // Animal baixado (vendido, morto, abatido, descartado…) não recebe pesagem nem manejo.
   // O servidor recusa evento posterior à saída; o filtro daqui evita montar o manejo à toa.
@@ -95,7 +97,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   );
   // Chave estável: o pai (ex.: dossiê) recria o array a cada render e isso zerava o peso digitado.
   const animalIdsKey = animals.map((a) => a.id).join(',');
-  const [activeTab, setActiveTab] = useState<'PESO' | 'SANIDADE'>('PESO');
+  const [activeTab, setActiveTab] = useState<'PESO' | 'SANIDADE'>(
+    manejoInicial ? 'SANIDADE' : 'PESO'
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -177,14 +181,14 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         observacao: '',
       });
       setHealthData({
-        tipo: 'vacina',
+        tipo: manejoInicial?.tipo ?? 'vacina',
         data_manejo: hojeBrasilia(),
-        titulo: '',
+        titulo: manejoInicial?.titulo ?? '',
         produto: '',
         produto_id: '',
         produto_custo_medio: 0,
         dose: '',
-        via_aplicacao: 'IM',
+        via_aplicacao: manejoInicial?.via ?? 'IM',
         local_aplicacao: '',
         carencia_dias: '0',
         lote_produto: '',
@@ -409,7 +413,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       nomeLote: (id) => lotes.find((l) => l.id === id)?.nome ?? id.slice(0, 8),
       confirmarDesmama: (mensagem) =>
         confirm({
-          title: 'Confirmar a desmama destes bezerros?',
+          title: 'Confirmar a desmama destes animais?',
           description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${mensagem}.`,
           confirmText: 'Confirmar',
           cancelText: 'Voltar',
@@ -464,6 +468,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
 
     const emLote = animals.length > 1;
+    const pesoMinimo = pesagemMinKg(animals[0]?.especie_id);
     // Peso de cada animal (lote: lista individual; animal único: campo único).
     const pesoDe = (anim: any): number =>
       parsePesoKg(emLote ? pesosPorAnimal[anim.id] : weightData.peso);
@@ -474,8 +479,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         return false; // em lote, linha em branco = animal não pesado agora
       }
       const v = pesoDe(anim);
-      if (isNaN(v) || v < PESO_MIN_KG || v > PESO_MAX_KG) {
-        erros[anim.id] = `Informe um peso entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg`;
+      if (isNaN(v) || v < pesoMinimo || v > PESO_MAX_KG) {
+        erros[anim.id] = `Informe um peso entre ${quantia(pesoMinimo)} e ${PESO_MAX_KG} kg`;
       }
       return true;
     });
@@ -493,7 +498,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       const primeiro = animals.find((a) => erros[a.id]);
       setErrorMsg(
         concordar(
-          `Corrija os pesos destacados (${Object.keys(erros).length} animal(is)). O peso deve estar entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg.`
+          `Corrija os pesos destacados (${Object.keys(erros).length} animal(is)). O peso deve estar entre ${quantia(pesoMinimo)} e ${PESO_MAX_KG} kg.`
         )
       );
       if (primeiro) {
@@ -550,7 +555,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       const msg: string = err?.message || '';
       setErrorMsg(
         /chk_pesagens_peso_faixa/i.test(msg)
-          ? `O banco recusou um dos pesos: use valores entre ${PESO_MIN_KG} e ${PESO_MAX_KG} kg.`
+          ? `O banco recusou um dos pesos: use valores entre ${quantia(pesoMinimo)} e ${PESO_MAX_KG} kg.`
           : err?.code === '23505' || /duplicate key|ux_pesagens/i.test(msg)
             ? 'Algum animal já tem pesagem nesta data. Escolha outra data ou remova-o da lista.'
             : msg || 'Erro inesperado ao registrar pesagem.'

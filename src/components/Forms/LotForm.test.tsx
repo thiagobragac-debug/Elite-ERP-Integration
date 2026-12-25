@@ -10,6 +10,7 @@ const renderWithClient = (ui: React.ReactElement) => {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 };
 
+vi.mock('../../hooks/useCriacao', () => ({ useCriacao: () => ({ especieId: null }) }));
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ activeTenantId: 'tenant-1' }),
 }));

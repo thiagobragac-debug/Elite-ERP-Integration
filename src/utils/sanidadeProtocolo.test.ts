@@ -52,6 +52,10 @@ describe('D-08 — modelos de calendário', () => {
     expect(de('bovino')).toEqual(['cria', 'recria', 'engorda']);
     expect(de('bubalino')).toEqual(de('bovino'));
     expect(de('equino')).toEqual(['tropa']);
+    // ovinos e caprinos: vermífugo vai pela nota de anemia, não pelo calendário
+    expect(de('ovino')).toEqual(['miudos']);
+    expect(de('caprino')).toEqual(['miudos']);
+    expect(MODELOS_CALENDARIO.miudos.itens.some((i) => i.tipo === 'vermifugo')).toBe(false);
     expect(MODELOS_CALENDARIO.tropa.itens.map((i) => i.tipo)).toEqual(
       expect.arrayContaining(['vacina', 'exame', 'casco', 'dentes'])
     );

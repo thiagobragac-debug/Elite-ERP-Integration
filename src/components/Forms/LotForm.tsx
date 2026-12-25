@@ -1,4 +1,10 @@
-import { arrobasDeCarcaca, regrasDoAnimal, vendePorArroba } from '../../constants/especies';
+import { useCriacao } from '../../hooks/useCriacao';
+import {
+  arrobasDeCarcaca,
+  regrasDoAnimal,
+  vendePorArroba,
+  temControleDeVermes,
+} from '../../constants/especies';
 import { KG_POR_ARROBA } from '../../constants/livestock';
 import { quantia } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
@@ -115,6 +121,7 @@ interface LotFormProps {
 }
 
 export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, initialData }) => {
+  const { especieId: especieAberta } = useCriacao();
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [pesoAlvoEditadoManualmente, setPesoAlvoEditadoManualmente] = useState(false);
   const [pesoCarcacaEditadoManualmente, setPesoCarcacaEditadoManualmente] = useState(false);
@@ -369,6 +376,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
 
   // espécie que esta versão não conhece: a tela não opina, quem confere é o servidor
   const regras = regrasDoAnimal(initialData?.especie_id);
+  const miudos = temControleDeVermes(initialData?.especie_id ?? especieAberta);
   const metasComErro = useMemo(
     () => (regras ? errosDasMetas(formData, regras) : []),
     [formData, regras]
@@ -722,8 +730,11 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 { value: '', label: 'Não especificado' },
                 { value: 'PASTO', label: 'A Pasto' },
                 { value: 'SEMI-CONFINAMENTO', label: 'Semi-confinamento / Suplementado' },
-                { value: 'CONFINAMENTO', label: 'Confinamento (Intensivo)' },
-                { value: 'CREEP-FEEDING', label: 'Creep-feeding (Bezerros)' },
+                ...(miudos ? [] : [{ value: 'CONFINAMENTO', label: 'Confinamento (Intensivo)' }]),
+                {
+                  value: 'CREEP-FEEDING',
+                  label: `Creep-feeding (${miudos ? 'crias' : 'Bezerros'})`,
+                },
               ]}
             />
           </div>
@@ -736,10 +747,15 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               onChange={(val: any) => setFormData({ ...formData, programa_bonificacao: val })}
               options={[
                 { value: '', label: 'Nenhum / Padrão' },
-                { value: 'COTA_HILTON', label: 'Cota Hilton' },
-                { value: 'ANGUS_CERTIFICADO', label: 'Carne Angus Certificada' },
-                { value: 'PRECOCE_MS', label: 'Precoce MS' },
-                { value: 'BOI_EUROPA', label: 'Boi Europa (Trace)' },
+                // Os programas são todos de carne bovina.
+                ...(miudos
+                  ? []
+                  : [
+                      { value: 'COTA_HILTON', label: 'Cota Hilton' },
+                      { value: 'ANGUS_CERTIFICADO', label: 'Carne Angus Certificada' },
+                      { value: 'PRECOCE_MS', label: 'Precoce MS' },
+                      { value: 'BOI_EUROPA', label: 'Boi Europa (Trace)' },
+                    ]),
               ]}
             />
           </div>

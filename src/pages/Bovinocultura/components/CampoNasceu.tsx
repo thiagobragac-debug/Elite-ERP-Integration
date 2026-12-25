@@ -8,7 +8,7 @@ import { DiaDoServico } from '../../Fleet/components/DiaDoServico';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
 import { quantia } from '../../../utils/format';
-import { erroDasCrias, novaCria, type CriaParto } from './CriasDoParto';
+import { erroDasCrias, maximoDeCrias, novaCria, type CriaParto } from './CriasDoParto';
 
 interface Props {
   tenantId: string;
@@ -39,6 +39,8 @@ const rotulo: React.CSSProperties = {
 
 /** O sexo começa sem marcar: marcado por padrão, na pressa toda cria sairia macho. */
 const criaSemSexo = (): CriaParto => ({ ...novaCria(), sexo: '' as CriaParto['sexo'] });
+
+const NOME_DO_PARTO: Record<number, string> = { 1: 'uma cria', 2: 'gêmeos', 3: 'trigêmeos' };
 
 const campo: React.CSSProperties = { fontSize: 16, minHeight: 48, width: '100%' };
 
@@ -221,7 +223,7 @@ export const CampoNasceu: React.FC<Props> = ({
           resumo={[
             nomeDoDia(data),
             comAjuda ? 'com ajuda no parto' : 'sem ajuda no parto',
-            crias.length > 1 ? 'gêmeos' : 'uma cria',
+            NOME_DO_PARTO[crias.length] ?? `${crias.length} crias`,
           ].join(', ')}
         >
           <DiaDoServico valor={data} onChange={setData} />
@@ -236,15 +238,22 @@ export const CampoNasceu: React.FC<Props> = ({
           />
           <Escolha
             titulo="Quantas crias?"
-            valor={crias.length > 1 ? 'duas' : 'uma'}
-            opcoes={[
-              ['uma', 'Uma'],
-              ['duas', 'Gêmeos'],
-            ]}
+            valor={String(crias.length)}
+            opcoes={
+              maximoDeCrias(mae.especie_id) > 3
+                ? [
+                    ['1', '1'],
+                    ['2', '2'],
+                    ['3', '3'],
+                    ['4', '4'],
+                  ]
+                : [
+                    ['1', 'Uma'],
+                    ['2', 'Gêmeos'],
+                  ]
+            }
             onChange={(v) =>
-              setCrias((p) =>
-                v === 'uma' ? p.slice(0, 1) : p.length > 1 ? p : [...p, criaSemSexo()]
-              )
+              setCrias((p) => Array.from({ length: Number(v) }, (_, i) => p[i] ?? criaSemSexo()))
             }
           />
         </MaisDados>

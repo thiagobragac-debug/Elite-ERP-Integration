@@ -52,13 +52,20 @@ export interface RegrasDaEspecie {
   /** Idade mínima da fêmea para cobrir e descanso mínimo depois do parto. No gado valem as configurações. */
   idadeMinCoberturaMeses: number;
   diasMinPosParto: number;
+  /** Menor peso aceito na pesagem. */
+  pesagemMinKg: number;
+  /** Desmama: faixa de peso aceita, idade em que os pesos são comparados e peso ao nascer de quem não foi pesado. */
+  desmamaPesoMinKg: number;
+  desmamaPesoMaxKg: number;
+  desmamaAjusteDias: number;
+  pesoNascerPresumidoKg: number;
   /** O animal é conhecido pelo nome; brinco ou marca é opcional. */
   identificaPeloNome: boolean;
   /** Fêmea adulta só vira matriz com parto lançado (vaca). Égua é égua mesmo sem parto. */
   matrizSoComParto: boolean;
 }
 
-export type EspecieId = 'bovino' | 'bubalino' | 'equino';
+export type EspecieId = 'bovino' | 'bubalino' | 'equino' | 'ovino' | 'caprino';
 
 export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
   bovino: {
@@ -90,6 +97,11 @@ export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
     pesoSemPesagemKg: 450,
     idadeMinCoberturaMeses: 14,
     diasMinPosParto: 30,
+    pesagemMinKg: 5,
+    desmamaPesoMinKg: 30,
+    desmamaPesoMaxKg: 500,
+    desmamaAjusteDias: 205,
+    pesoNascerPresumidoKg: 30,
     identificaPeloNome: false,
     matrizSoComParto: true,
   },
@@ -124,6 +136,11 @@ export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
     pesoSemPesagemKg: 500,
     idadeMinCoberturaMeses: 18,
     diasMinPosParto: 30,
+    pesagemMinKg: 5,
+    desmamaPesoMinKg: 30,
+    desmamaPesoMaxKg: 500,
+    desmamaAjusteDias: 205,
+    pesoNascerPresumidoKg: 30,
     identificaPeloNome: false,
     matrizSoComParto: true,
   },
@@ -159,8 +176,88 @@ export const REGRAS_POR_ESPECIE: Record<EspecieId, RegrasDaEspecie> = {
     // a égua entra no cio do potro uma semana depois de parir
     idadeMinCoberturaMeses: 24,
     diasMinPosParto: 5,
+    pesagemMinKg: 5,
+    desmamaPesoMinKg: 30,
+    desmamaPesoMaxKg: 500,
+    desmamaAjusteDias: 205,
+    pesoNascerPresumidoKg: 30,
     identificaPeloNome: true,
     matrizSoComParto: false,
+  },
+  // Ovinos e caprinos de corte. Vendem por quilo (vivo ou de carcaça) e parem mais de uma cria.
+  ovino: {
+    nome: 'Ovinos',
+    vendePorArroba: false,
+    kgPorArroba: KG_POR_ARROBA,
+    rendimentoPadraoPct: 46,
+    rendimentoMinPct: 35,
+    rendimentoMaxPct: 60,
+    gestacaoPadraoDias: 150,
+    gestacaoMinDias: 140,
+    gestacaoMaxDias: 160,
+    coberturaAtePartoMaxDias: 165,
+    intervaloEntrePartosMinDias: 160,
+    partoMinDias: 135,
+    toqueMaxDias: 155,
+    pesoNascerMaxKg: 10,
+    desmamaMinDias: 45,
+    desmamaMaxDias: 180,
+    gmdMinKg: 0.02,
+    gmdMaxKg: 0.6,
+    pesoMinKg: 1,
+    pesoMaxKg: 200,
+    criaMaxMeses: 6,
+    jovemMaxMeses: 18,
+    matrizIdadeMeses: 18,
+    pesoTerminadoKg: 38,
+    pesoTerminadoFemeaKg: 34,
+    pesoSemPesagemKg: 45,
+    idadeMinCoberturaMeses: 9,
+    diasMinPosParto: 30,
+    pesagemMinKg: 0.5,
+    desmamaPesoMinKg: 5,
+    desmamaPesoMaxKg: 70,
+    desmamaAjusteDias: 90,
+    pesoNascerPresumidoKg: 3.5,
+    identificaPeloNome: false,
+    matrizSoComParto: true,
+  },
+  caprino: {
+    nome: 'Caprinos',
+    vendePorArroba: false,
+    kgPorArroba: KG_POR_ARROBA,
+    rendimentoPadraoPct: 45,
+    rendimentoMinPct: 35,
+    rendimentoMaxPct: 60,
+    gestacaoPadraoDias: 150,
+    gestacaoMinDias: 140,
+    gestacaoMaxDias: 160,
+    coberturaAtePartoMaxDias: 165,
+    intervaloEntrePartosMinDias: 160,
+    partoMinDias: 135,
+    toqueMaxDias: 155,
+    pesoNascerMaxKg: 8,
+    desmamaMinDias: 45,
+    desmamaMaxDias: 180,
+    gmdMinKg: 0.02,
+    gmdMaxKg: 0.5,
+    pesoMinKg: 1,
+    pesoMaxKg: 160,
+    criaMaxMeses: 6,
+    jovemMaxMeses: 18,
+    matrizIdadeMeses: 18,
+    pesoTerminadoKg: 32,
+    pesoTerminadoFemeaKg: 28,
+    pesoSemPesagemKg: 40,
+    idadeMinCoberturaMeses: 9,
+    diasMinPosParto: 30,
+    pesagemMinKg: 0.5,
+    desmamaPesoMinKg: 5,
+    desmamaPesoMaxKg: 60,
+    desmamaAjusteDias: 90,
+    pesoNascerPresumidoKg: 3,
+    identificaPeloNome: false,
+    matrizSoComParto: true,
   },
 };
 
@@ -175,6 +272,8 @@ const APTIDAO_POR_ESPECIE: Record<EspecieId, string> = {
   bovino: ESPECIE_DO_CADASTRO.aptidao_id,
   bubalino: 'corte',
   equino: 'lida',
+  ovino: 'corte',
+  caprino: 'corte',
 };
 
 /** O que o cadastro novo grava na criação aberta. */
@@ -266,6 +365,35 @@ export const RACAS_POR_ESPECIE: Record<EspecieId, { raca: string; dias: number }
     { raca: 'Jumento Pêga', dias: 365 },
     { raca: 'Jumento Nordestino', dias: 365 },
     { raca: 'Jumento Paulista', dias: 365 },
+  ],
+  ovino: [
+    { raca: 'Santa Inês', dias: 150 },
+    { raca: 'Dorper', dias: 150 },
+    { raca: 'White Dorper', dias: 150 },
+    { raca: 'Morada Nova', dias: 150 },
+    { raca: 'Somalis Brasileira', dias: 150 },
+    { raca: 'Texel', dias: 150 },
+    { raca: 'Suffolk', dias: 150 },
+    { raca: 'Ile de France', dias: 150 },
+    { raca: 'Hampshire Down', dias: 150 },
+    { raca: 'Poll Dorset', dias: 150 },
+    { raca: 'Corriedale', dias: 150 },
+    { raca: 'Ideal', dias: 150 },
+    { raca: 'Merino Australiano', dias: 150 },
+    { raca: 'Crioula', dias: 150 },
+  ],
+  caprino: [
+    { raca: 'Boer', dias: 150 },
+    { raca: 'Anglo-Nubiana', dias: 150 },
+    { raca: 'Savana', dias: 150 },
+    { raca: 'Kalahari', dias: 150 },
+    { raca: 'Saanen', dias: 150 },
+    { raca: 'Parda Alpina', dias: 150 },
+    { raca: 'Toggenburg', dias: 150 },
+    { raca: 'Moxotó', dias: 150 },
+    { raca: 'Canindé', dias: 150 },
+    { raca: 'Marota', dias: 150 },
+    { raca: 'Repartida', dias: 150 },
   ],
 };
 
@@ -517,6 +645,146 @@ export const CATEGORIAS_POR_ESPECIE: Record<EspecieId, CategoriaDaEspecie[]> = {
     { papel: 'reprodutor', nome: 'Garanhão', reconhece: '^garanh', uaSemPesagem: 1 },
     { papel: 'magro', nome: 'Cavalo', reconhece: '^cavalo', uaSemPesagem: 0.9 },
   ],
+  ovino: [
+    {
+      papel: 'cria_macho',
+      nome: 'Cordeiro',
+      reconhece: '^cordeir',
+      uaSemPesagem: 0.04,
+      pesoKg: { min: 1, max: 60 },
+    },
+    {
+      papel: 'cria_femea',
+      nome: 'Cordeira',
+      reconhece: '^cordeir',
+      uaSemPesagem: 0.04,
+      pesoKg: { min: 1, max: 60 },
+    },
+    {
+      papel: 'jovem_inteiro',
+      nome: 'Borrego',
+      reconhece: '^borreg',
+      uaSemPesagem: 0.08,
+      pesoKg: { min: 10, max: 110 },
+    },
+    {
+      papel: 'jovem_castrado',
+      nome: 'Borrego',
+      reconhece: '^borreg',
+      uaSemPesagem: 0.08,
+      pesoKg: { min: 10, max: 110 },
+    },
+    {
+      papel: 'jovem_femea',
+      nome: 'Borrega',
+      reconhece: '^borreg',
+      uaSemPesagem: 0.08,
+      pesoKg: { min: 10, max: 90 },
+    },
+    {
+      papel: 'matriz',
+      nome: 'Ovelha',
+      reconhece: '^(ovelha|matriz)',
+      uaSemPesagem: 0.11,
+      pesoKg: { min: 20, max: 130 },
+    },
+    {
+      papel: 'reprodutor',
+      nome: 'Carneiro',
+      reconhece: '^carneiro',
+      uaSemPesagem: 0.17,
+      pesoKg: { min: 25, max: 180 },
+    },
+    {
+      papel: 'terminado',
+      nome: 'Ovino Gordo',
+      reconhece: '^ovino gordo',
+      uaSemPesagem: 0.1,
+    },
+    {
+      papel: 'magro',
+      nome: 'Ovino Adulto',
+      reconhece: '^ovino adulto',
+      uaSemPesagem: 0.1,
+    },
+    {
+      papel: 'adulto',
+      nome: 'Capão',
+      reconhece: '^cap[aã]o',
+      uaSemPesagem: 0.11,
+      pesoKg: { min: 20, max: 150 },
+    },
+  ],
+  caprino: [
+    {
+      papel: 'cria_macho',
+      nome: 'Cabrito',
+      reconhece: '^cabrit',
+      uaSemPesagem: 0.03,
+      pesoKg: { min: 1, max: 50 },
+    },
+    {
+      papel: 'cria_femea',
+      nome: 'Cabrita',
+      reconhece: '^cabrit',
+      uaSemPesagem: 0.03,
+      pesoKg: { min: 1, max: 50 },
+    },
+    {
+      papel: 'jovem_inteiro',
+      nome: 'Bodete',
+      reconhece: '^bodete',
+      uaSemPesagem: 0.07,
+      pesoKg: { min: 8, max: 90 },
+    },
+    {
+      papel: 'jovem_castrado',
+      nome: 'Bodete',
+      reconhece: '^bodete',
+      uaSemPesagem: 0.07,
+      pesoKg: { min: 8, max: 90 },
+    },
+    {
+      papel: 'jovem_femea',
+      nome: 'Marrã',
+      reconhece: '^marr[aã]',
+      uaSemPesagem: 0.07,
+      pesoKg: { min: 8, max: 80 },
+    },
+    {
+      papel: 'matriz',
+      nome: 'Cabra',
+      reconhece: '^(cabra|matriz)',
+      uaSemPesagem: 0.1,
+      pesoKg: { min: 18, max: 110 },
+    },
+    {
+      papel: 'reprodutor',
+      nome: 'Bode',
+      reconhece: '^bode$',
+      uaSemPesagem: 0.15,
+      pesoKg: { min: 20, max: 150 },
+    },
+    {
+      papel: 'terminado',
+      nome: 'Caprino Gordo',
+      reconhece: '^caprino gordo',
+      uaSemPesagem: 0.08,
+    },
+    {
+      papel: 'magro',
+      nome: 'Caprino Adulto',
+      reconhece: '^caprino adulto',
+      uaSemPesagem: 0.09,
+    },
+    {
+      papel: 'adulto',
+      nome: 'Capão',
+      reconhece: '^cap[aã]o',
+      uaSemPesagem: 0.1,
+      pesoKg: { min: 18, max: 130 },
+    },
+  ],
 };
 
 /** Meta de peso (kg) por raça e sexo. Igual às colunas de `especies_racas`; sem a raça vale a da espécie. */
@@ -540,6 +808,8 @@ export const METAS_POR_RACA: Record<EspecieId, Record<string, { macho: number; f
     Carabao: { macho: 440, femea: 400 },
   },
   equino: {},
+  ovino: {},
+  caprino: {},
 };
 
 /** Peso do boi gordo e idade de vaca das Configurações são do gado; as outras espécies usam o padrão da tabela. */
@@ -555,6 +825,38 @@ export const categoriasDaEspecie = (especieId?: string | null): CategoriaDaEspec
 /** false: a espécie não tem peso de abate, e a tela não mostra previsão nem "pronto". */
 export const temAbate = (especieId?: string | null): boolean =>
   categoriasDaEspecie(especieId).some((c) => c.papel === 'terminado');
+
+/** Abate pago por quilo de carcaça: criação de corte que não usa arroba. */
+export const vendePorKgDeCarcaca = (especieId?: string | null): boolean =>
+  temAbate(especieId) && !vendePorArroba(especieId);
+
+/** Ovelha e cabra: as únicas com nota de anemia (vermes). */
+export const temControleDeVermes = (especieId?: string | null): boolean =>
+  especieId === 'ovino' || especieId === 'caprino';
+
+/** Fêmeas por macho na monta: a configuração da fazenda é a do touro; carneiro e bode cobrem mais (1 para 50). */
+export const femeasPorMacho = (especieId: string | null | undefined, doTouro: number): number =>
+  temControleDeVermes(especieId) ? 50 : doTouro;
+
+/** Menor peso aceito na pesagem (igual a chk_pesagens_peso_faixa). O maior é 1.500 kg em todas. */
+export const pesagemMinKg = (especieId?: string | null): number =>
+  regrasDoAnimal(especieId)?.pesagemMinKg ?? 5;
+
+/** Nome do papel no meio da frase: "bezerro", "carneiros". Criação desconhecida: "animal". */
+export const palavraDoPapel = (
+  papel: PapelNoRebanho,
+  especieId?: string | null,
+  plural = false
+): string => {
+  const nome = nomeDaCategoria(papel, especieId)?.toLowerCase();
+  if (!nome) {
+    return plural ? 'animais' : 'animal';
+  }
+  if (!plural) {
+    return nome;
+  }
+  return nome.endsWith('ão') ? `${nome.slice(0, -2)}ões` : `${nome}s`;
+};
 
 export const nomeDaCategoria = (papel: PapelNoRebanho, especieId?: string | null): string | null =>
   categoriasDaEspecie(especieId).find((c) => c.papel === papel)?.nome ?? null;

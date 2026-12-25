@@ -1,3 +1,5 @@
+import { quantia } from '../../../utils/format';
+import { pesagemMinKg } from '../../../constants/especies';
 import { concordar } from '../../../lib/concordar';
 import React, { useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
@@ -46,6 +48,7 @@ interface Props {
   onClose: () => void;
   activeTenantId: string;
   activeFarmId: string | null;
+  especieId?: string | null;
 }
 
 interface LinhaPesagem {
@@ -76,6 +79,7 @@ export const ImportPesagensModal: React.FC<Props> = ({
   onClose,
   activeTenantId,
   activeFarmId,
+  especieId,
 }) => {
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -115,6 +119,7 @@ export const ImportPesagensModal: React.FC<Props> = ({
       if (idx.brinco === undefined && idx.rfid === undefined) {
         erros.push('Falta a coluna brinco ou rfid.');
       }
+      const minimo = pesagemMinKg(especieId);
       const lista: LinhaPesagem[] = [];
       dados.forEach((cels, i) => {
         if (!cels.some((c) => String(c ?? '').trim() !== '')) {
@@ -128,8 +133,8 @@ export const ImportPesagensModal: React.FC<Props> = ({
         if (!d.ok || !d.value) {
           erros.push(`Linha ${linha}: data inválida.`);
         }
-        if (!p.ok || p.value === null || p.value < 5 || p.value > 1500) {
-          erros.push(`Linha ${linha}: peso inválido (5 a 1500 kg).`);
+        if (!p.ok || p.value === null || p.value < minimo || p.value > 1500) {
+          erros.push(`Linha ${linha}: peso inválido (${quantia(minimo)} a 1500 kg).`);
         }
         lista.push({
           linha,

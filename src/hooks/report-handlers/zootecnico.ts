@@ -5,7 +5,7 @@ import { getTodayStr } from '../../utils/date';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { br, cartao, dataDoFiltro, kg, num, semAcento } from './base';
 import { idsDaEspecie } from './bovinocultura';
-import { soDaEspecie } from '../../constants/especies';
+import { regrasDoAnimal, soDaEspecie } from '../../constants/especies';
 
 // Sem período escolhido: do início do ano até hoje
 function periodo(filters: Record<string, unknown> = {}) {
@@ -52,6 +52,7 @@ export const desmama: ReportHandler = async (
     const v = linhas.map((l) => Number(l[k])).filter((x) => x > 0);
     return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   };
+  const dias = regrasDoAnimal(filters.especieId)?.desmamaAjusteDias ?? 205;
   return {
     data: pagina(linhas, page, pageSize).map((l) => ({
       brinco: l.brinco || '---',
@@ -69,12 +70,12 @@ export const desmama: ReportHandler = async (
       { header: 'Nascimento', accessor: 'nascimento' },
       { header: 'Desmama', accessor: 'desmama' },
       { header: 'Peso à desmama', accessor: 'peso' },
-      { header: 'Ajustado aos 205 dias', accessor: 'ajustado' },
+      { header: `Ajustado aos ${dias} dias`, accessor: 'ajustado' },
     ],
     stats: [
       cartao('Desmamados', String(linhas.length), `${br(inicio)} a ${br(fim)}`),
       cartao('Peso médio', kg(media('peso_desmama'), 1), 'Dos pesados à desmama'),
-      cartao('Média aos 205 dias', kg(media('peso_ajustado_205'), 1), 'Peso ajustado'),
+      cartao(`Média aos ${dias} dias`, kg(media('peso_ajustado_205'), 1), 'Peso ajustado'),
     ],
   };
 };

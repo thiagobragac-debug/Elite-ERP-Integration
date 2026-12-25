@@ -123,12 +123,12 @@ export interface LinhaCategoria {
 
 /** Ordem de leitura do rebanho: vacas, novilhas, bezerros, garrotes, bois, touros; o resto no fim. */
 const ORDEM = [
-  /^(vaca|matriz)/,
-  /^novilha/,
-  /^bezerr/,
-  /^(garrote|novilho)/,
+  /^(vaca|matriz|ovelha|cabra)/,
+  /^(novilha|borrega|marrã)/,
+  /^(bezerr|cordeir|cabrit)/,
+  /^(garrote|novilho|borrego|bodete)/,
   /^boi/,
-  /^touro/,
+  /^(touro|carneiro|bode$)/,
   /./,
 ];
 const ordemDaCategoria = (c: string) => ORDEM.findIndex((r) => r.test(c.toLowerCase()));

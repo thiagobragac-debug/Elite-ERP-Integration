@@ -1,3 +1,4 @@
+import { limiteDaEspecie } from '../constants/telasPorEspecie';
 import { ESPECIE_DO_CADASTRO } from '../constants/especies';
 
 /** Uma opção da pergunta "O que você cria?", como `especies_para_escolher` devolve. */
@@ -29,3 +30,10 @@ export const especiesParaGravar = (
   opcoes: EspecieParaEscolher[],
   marcadas: string[]
 ): string[] | undefined => (temOQuePerguntar(opcoes) ? marcadas : undefined);
+
+/** Criação já paga que nenhuma fazenda marcou: sem isso ela não aparece no Rebanho, e o cliente acha que falhou. */
+export const faltaMarcarCriacao = (criacao: unknown, fazendas: unknown[] = []): boolean =>
+  !!criacao &&
+  !fazendas.some((gravadas) =>
+    especiesDaFazenda(gravadas).some((id) => limiteDaEspecie(id) === criacao)
+  );
