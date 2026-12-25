@@ -276,6 +276,9 @@ const mensagemErroCompra = (err: any): string => {
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Há adiantamento compensado nas parcelas desta compra. Estorne a compensação em Financeiro > Adiantamentos antes de cancelar.';
   }
+  if (/não inclui a criação/i.test(msg)) {
+    return msg;
+  }
   if (/limite de \d+ animais do plano seria ultrapassado/i.test(msg)) {
     // A mensagem do servidor já diz quantas vagas restam.
     return `${msg.replace(/\.$/, '')}. Faça upgrade do plano ou reduza a quantidade.`;

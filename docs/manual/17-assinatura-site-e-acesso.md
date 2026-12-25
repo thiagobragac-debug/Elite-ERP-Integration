@@ -140,6 +140,7 @@ Abra **Administração > Assinatura & Planos**.
 1. Os cartões mostram usuários, animais, fazendas e armazenamento, cada um com o limite do plano.
 2. Em "Seu plano", logo abaixo, "Vigência do plano" mostra quantos dias faltam. "Módulos ativos" mostra o que está incluído.
 3. Se o plano tiver limite de depósitos, produtos ou máquinas, aparecem também os blocos "Estoque no seu plano" e "Frota no seu plano".
+4. Quem tem mais de uma criação no rebanho vê também o bloco "Animais no seu plano", com o uso e o limite de cada uma. O cartão "Animais" mostra a que está mais perto do limite e diz qual é.
 
 | Aviso no cartão                                      | O que quer dizer              |
 | ---------------------------------------------------- | ----------------------------- |
@@ -261,6 +262,12 @@ Até a data, use "Desistir da exclusão". Depois dela, os dados e os logins são
 | Financeiro     | "Monitor de Assinaturas", "Planos & Faturamento", "Catálogo de Add-ons", "Campanhas & Promoções"     |
 | Configurações  | "Identidade Visual", "Tela de Login", "Landing Page", "Gateways de Pagamento", "Comunicados Globais" |
 
+**Limite de cada criação.** Em "Planos & Faturamento", ao criar ou editar um plano, "Qtd. de Bovinos" é o limite do gado. Em "Animais das Outras Criações", escolha para cada uma "Não incluída", "Com limite" (e o número) ou "Sem limite". Plano sem limite de bovinos deixa todas sem limite.
+
+**Pacote de animais.** Em "Catálogo de Add-ons", o pacote pergunta a criação e aumenta só o limite dela. "À venda" desligado guarda o pacote sem mostrar aos clientes; quem já contratou continua com ele. Pacote já contratado não troca de criação: crie outro.
+
+**Uso do cliente.** Em "Gestão de Tenants", "Uso de Recursos" mostra os animais. Com mais de uma criação, mostra cada uma.
+
 Para ver os dados de um cliente, a equipe precisa abrir um acesso de suporte com motivo e prazo. O cliente vê esse acesso em **Administração > Logs de Auditoria**, aba "Acessos do suporte".
 
 ## Regras de cálculo
@@ -284,6 +291,8 @@ O desconto vale sobre o plano, não sobre os módulos extras. Exemplo: 20% em um
 Uso dividido pelo limite, vezes 100. Exemplo: 460 de 500 animais = 92%, e o aviso aparece no sino e no selo ao lado do título "Animais".
 
 No limite de animais contam os que estão no rebanho. Vendidos, abatidos, mortos, descartados e os que ainda vão chegar não contam. Módulo extra de animais soma ao limite do plano.
+
+O limite é contado por criação: bovinos, búfalos, tropa, e ovinos e caprinos juntos. Uma criação cheia não impede o cadastro nas outras. Quando o plano não inclui a criação, o cartão mostra "Fora do seu plano" e o cadastro novo dela é recusado. Hoje as telas cadastram só bovinos.
 
 ### Dias de atraso
 

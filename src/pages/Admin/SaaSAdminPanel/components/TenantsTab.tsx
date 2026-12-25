@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
+  Beef,
   Search,
   LayoutGrid,
   List as ListIcon,
@@ -173,6 +174,16 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
               {item.users} usuários
             </span>
           </div>
+          {item.uso_animais && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Beef size={12} style={{ color: '#10b981' }} />
+              <span
+                style={{ fontSize: '11px', fontWeight: '800', color: 'hsl(var(--text-muted))' }}
+              >
+                {item.uso_animais}
+              </span>
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Shield size={12} style={{ color: '#f59e0b' }} />
             <span style={{ fontSize: '11px', fontWeight: '800', color: 'hsl(var(--text-muted))' }}>

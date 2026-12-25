@@ -125,7 +125,7 @@ Tudo entra junto. Se uma parte falha, nada fica gravado.
 - Nota repetida para o mesmo fornecedor.
 - Brinco ou chip repetido na lista ou já em uso na fazenda.
 - Parcelas que não fecham com o valor da compra (diferença maior que R$ 0,05).
-- Compra acima do limite de animais do plano.
+- Compra acima do limite de animais do plano. A mensagem diz quantas vagas restam.
 - Perfil sem permissão de gravação.
 
 Se a soma dos pesos individuais ficar mais de 10% longe do peso da balança, a tela pede confirmação, sem recusar.

@@ -103,7 +103,7 @@ O que recusa:
 - entrada no futuro ou antes do nascimento;
 - mãe que não é fêmea, pai que não é macho, mãe mais nova que a cria;
 - lote cheio, de outra fazenda, ou que não aceita o sexo; pasto em reforma ou em carência;
-- cadastro acima do limite de animais do plano. Nascimento registrado como parto continua sendo aceito.
+- cadastro acima do limite de animais do plano para aquela criação. Nascimento registrado como parto continua sendo aceito.
 
 Cuidados:
 

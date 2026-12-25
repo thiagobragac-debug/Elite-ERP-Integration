@@ -24,6 +24,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
 import { UsoDoEstoqueCard } from './components/UsoDoEstoqueCard';
+import { UsoDosAnimaisCard } from './components/UsoDosAnimaisCard';
+import { useUsoDosAnimais } from '../../hooks/useLimiteAnimais';
 import { UsoDaFrotaCard } from './components/UsoDaFrotaCard';
 import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -170,6 +172,15 @@ export const TenantBilling: React.FC = () => {
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   /** Carregando ou falhou: os zeros iniciais não são números do cliente e não podem aparecer. */
   const semNumeros = loading || !!erroCarga;
+  // Mesma conta que bloqueia o cadastro. Com várias criações, o cartão mostra a mais perto do limite.
+  const animais = useUsoDosAnimais();
+  const animaisNoTopo = animais.linhas[0];
+  const { refetch: recontarAnimais } = animais;
+  useEffect(() => {
+    if (recarregar > 0) {
+      void recontarAnimais();
+    }
+  }, [recarregar, recontarAnimais]);
   const [billingStats, setBillingStats] = useState({
     usersCount: 0,
     usersLimit: 0,
@@ -179,9 +190,6 @@ export const TenantBilling: React.FC = () => {
     daysLeft: null as number | null,
     legendaVigencia: 'Sem data de renovação',
     activeModules: '0/8',
-    /** null = não foi possível contar */
-    animalsCount: 0 as number | null,
-    animalsLimit: 0,
     farmsCount: 0,
     farmsLimit: 0,
   });
@@ -564,21 +572,7 @@ export const TenantBilling: React.FC = () => {
         // Use os limites consolidados que já incluem Add-ons calculados no TenantContext
         const uLimit = tenant?.plan_details?.users_limit || currentPlanObj?.users_limit || 0;
         const sLimit = tenant?.plan_details?.storage_limit || currentPlanObj?.storage_gb || 0;
-        const aLimit = tenant?.plan_details?.animals_limit || currentPlanObj?.animals_limit || 0;
         const fLimit = currentPlanObj?.farms_limit || 0;
-        // Mesma regra do limite no servidor (fn_animais_no_rebanho), que o usuário logado não pode chamar:
-        // pela RPC o cartão mostrava sempre 0 e o aviso de 90% nunca aparecia.
-        const { count: animaisUsados, error: erroAnimais } = await supabase
-          .from('animais')
-          .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', tenant.id)
-          .is('deleted_at', null)
-          .or(
-            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO,A_CHEGAR)'
-          );
-        if (erroAnimais) {
-          console.error('TenantBilling: animais não contados:', erroAnimais);
-        }
         const { count: fazendasUsadas } = await supabase
           .from('fazendas')
           .select('id', { count: 'exact', head: true })
@@ -622,8 +616,6 @@ export const TenantBilling: React.FC = () => {
           daysLeft: vigencia.dias,
           legendaVigencia: vigencia.legenda,
           activeModules: `${mainModulesCount}/${totalModules}`,
-          animalsCount: erroAnimais ? null : (animaisUsados ?? 0),
-          animalsLimit: aLimit,
           farmsCount: fazendasUsadas || 0,
           farmsLimit: fLimit,
         });
@@ -641,8 +633,6 @@ export const TenantBilling: React.FC = () => {
           daysLeft: null,
           legendaVigencia: 'Sem data de renovação',
           activeModules: '0/8',
-          animalsCount: null,
-          animalsLimit: 0,
           farmsCount: 0,
           farmsLimit: 0,
         });
@@ -865,11 +855,12 @@ export const TenantBilling: React.FC = () => {
           unidade=""
         />
         <CartaoDeUso
-          carregando={loading}
-          label="Animais"
-          usado={billingStats.animalsCount ?? 0}
-          indisponivel={!!erroCarga || billingStats.animalsCount === null}
-          limite={billingStats.animalsLimit}
+          carregando={loading || animais.carregando}
+          label={animais.linhas.length > 1 ? `Animais: ${animaisNoTopo.nome}` : 'Animais'}
+          usado={animaisNoTopo?.usados ?? 0}
+          indisponivel={!!erroCarga || animais.falhou || !animaisNoTopo}
+          limite={animaisNoTopo?.limite ?? 0}
+          foraDoPlano={animaisNoTopo?.foraDoPlano}
           icon={Activity}
           unidade=""
         />
@@ -911,6 +902,7 @@ export const TenantBilling: React.FC = () => {
         ]}
       />
 
+      <UsoDosAnimaisCard linhas={animais.linhas} />
       {tenant?.id && isValidUUID(tenant.id) && <UsoDoEstoqueCard tenantId={tenant.id} />}
       {tenant?.id && isValidUUID(tenant.id) && <UsoDaFrotaCard tenantId={tenant.id} />}
 

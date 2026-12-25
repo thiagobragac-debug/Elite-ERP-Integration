@@ -407,7 +407,8 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               if (metadata.users) {
                 extraUsers += Number(metadata.users);
               }
-              if (metadata.animals) {
+              // pacote de outra criação não aumenta o limite do gado; o por criação vem do servidor
+              if (metadata.animals && (metadata.criacao || 'bovinos') === 'bovinos') {
                 extraAnimals += Number(metadata.animals);
               }
               if (metadata.storage_gb) {

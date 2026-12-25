@@ -7,6 +7,9 @@ export interface Excedente {
   recurso: 'animais' | 'usuarios' | 'fazendas' | string;
   uso: number;
   limite: number;
+  /** Só nas criações que não são gado: qual delas passou do limite. */
+  criacao?: string;
+  nome?: string;
 }
 
 export interface SimulacaoTroca {
@@ -51,6 +54,11 @@ const numero = (v: number) => Number(v).toLocaleString('pt-BR');
 export function rotuloExcedente(e: Excedente): string {
   const nome = RECURSO[e.recurso] ?? { singular: e.recurso, plural: e.recurso };
   const uso = `${numero(e.uso)} ${e.uso === 1 ? nome.singular : nome.plural}`;
+  if (e.nome) {
+    return e.limite > 0
+      ? `Você tem ${uso} em ${e.nome}; o plano permite ${numero(e.limite)}.`
+      : `Você tem ${uso} em ${e.nome}; o plano não inclui esta criação.`;
+  }
   return `Você tem ${uso}; o plano permite ${numero(e.limite)}.`;
 }
 

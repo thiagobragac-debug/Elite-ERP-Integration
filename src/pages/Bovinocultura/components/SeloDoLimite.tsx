@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLimiteAnimais } from '../../../hooks/useLimiteAnimais';
 
-/** Uso do plano ao lado do título "Animais". Só aparece de 90% em diante; o clique explica. */
-export const SeloDoLimite: React.FC = () => {
-  const limite = useLimiteAnimais();
+/** Uso do plano ao lado do título "Animais", na criação que a tela mostra. Só de 90% em diante; o clique explica. */
+export const SeloDoLimite: React.FC<{ criacao?: string }> = ({ criacao = 'bovinos' }) => {
+  const limite = useLimiteAnimais().find((l) => l.criacao === criacao);
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
 
@@ -29,7 +29,9 @@ export const SeloDoLimite: React.FC = () => {
   if (!limite) {
     return null;
   }
-  const uso = `${limite.atual.toLocaleString('pt-BR')}/${limite.limite.toLocaleString('pt-BR')}`;
+  const atual = limite.atual.toLocaleString('pt-BR');
+  // sem limite quando a criação está fora do plano: "3/0" não diz nada
+  const uso = limite.limite > 0 ? `${atual}/${limite.limite.toLocaleString('pt-BR')}` : atual;
   return (
     <div ref={caixa} className="selo-do-limite">
       <button

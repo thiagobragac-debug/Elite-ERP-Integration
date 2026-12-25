@@ -11031,7 +11031,8 @@ export type Database = {
         }[];
       };
       fn_animais_no_rebanho: { Args: { p_tenant_id: string }; Returns: number };
-      fn_animais_vagas: { Args: { p_tenant_id: string }; Returns: Json };
+      fn_animais_vagas: { Args: { p_especie?: string; p_tenant_id: string }; Returns: Json };
+      limite_animais_status: { Args: never; Returns: Json };
       fn_carencia_adubacao_dias: {
         Args: { p_tenant_id: string };
         Returns: number;

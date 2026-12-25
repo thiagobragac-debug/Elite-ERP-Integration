@@ -22,7 +22,7 @@ describe('travas da rodada 1 dos 30 caminhos', () => {
     const cartoes = tela.match(/<CartaoDeUso[\s\S]*?\/>/g) ?? [];
     expect(cartoes.length).toBeGreaterThan(0);
     for (const cartao of cartoes) {
-      expect(cartao).toContain('carregando={loading}');
+      expect(cartao).toMatch(/carregando=\{loading( \|\| animais\.carregando)?\}/);
       expect(cartao).toContain('erroCarga');
     }
   });

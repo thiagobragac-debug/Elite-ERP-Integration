@@ -23,7 +23,7 @@ import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useTenant } from '../../contexts/TenantContext';
 import { planoInclui } from '../../utils/menuAcesso';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { useLimiteAnimais } from '../../hooks/useLimiteAnimais';
+import { useLimiteAnimais, type LimiteAnimais } from '../../hooks/useLimiteAnimais';
 
 import { isValidUUID } from '../../utils/validation';
 import { hojeMaisDiasBrasilia, formatDateBR } from '../../utils/date';
@@ -99,25 +99,23 @@ export const NotificationCenter: React.FC = () => {
   });
   const loading = validTenant && (!ready || isLoading);
 
-  const limite = useLimiteAnimais();
+  const limites = useLimiteAnimais();
+  // a lista é nova a cada desenho: o texto é que diz se algo mudou
+  const chaveDosLimites = JSON.stringify(limites);
   const doLimite = React.useMemo<Notification[]>(
     () =>
-      limite
-        ? [
-            {
-              // o número entra no id: dispensado, só volta se o rebanho ou o plano mudar
-              id: `limite-animais-${limite.atual}-${limite.limite}`,
-              type: limite.situacao === 'bloqueado' ? 'alert' : 'warning',
-              title: limite.titulo,
-              description: limite.texto,
-              time: 'Plano',
-              read: false,
-              icon: Beef,
-              acao: { rotulo: 'Ver planos', para: '/admin/assinatura' },
-            },
-          ]
-        : [],
-    [limite]
+      (JSON.parse(chaveDosLimites) as LimiteAnimais[]).map((limite) => ({
+        // o número entra no id: dispensado, só volta se o rebanho ou o plano mudar
+        id: `limite-animais-${limite.criacao === 'bovinos' ? '' : `${limite.criacao}-`}${limite.atual}-${limite.limite}`,
+        type: limite.situacao === 'bloqueado' ? 'alert' : 'warning',
+        title: limite.titulo,
+        description: limite.texto,
+        time: 'Plano',
+        read: false,
+        icon: Beef,
+        acao: { rotulo: 'Ver planos', para: '/admin/assinatura' },
+      })),
+    [chaveDosLimites]
   );
 
   const notifications = React.useMemo(

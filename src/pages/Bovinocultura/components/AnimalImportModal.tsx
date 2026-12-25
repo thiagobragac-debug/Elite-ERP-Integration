@@ -42,6 +42,8 @@ interface AnimalImportModalProps {
   /** Limite de animais do plano e quantos o rebanho já tem (aviso prévio; o servidor é quem confere). */
   animalsLimit: number;
   animalsAtuais: number;
+  /** Vagas que o servidor informou, com a tolerância do plano. Sem elas, vale a conta limite menos rebanho. */
+  vagas?: number;
   onImported: (importados: number) => void;
 }
 
@@ -76,6 +78,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   activeFarmId,
   animalsLimit,
   animalsAtuais,
+  vagas,
   onImported,
 }) => {
   const { farms, isGlobalMode } = useTenantFarm();
@@ -199,7 +202,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   const passaDoLimite =
     Number.isFinite(animalsLimit) &&
     animalsLimit < 999999 &&
-    animalsAtuais + linhasValidas.length > animalsLimit;
+    linhasValidas.length > (vagas ?? animalsLimit - animalsAtuais);
 
   const abrirArquivo = async (file: File | undefined | null) => {
     if (!file) {

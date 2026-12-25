@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { textoDoUso } from '../../../../utils/limitesPorCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { convidarAdminDaDemo } from '../../../../lib/suporteAcesso';
 import { logAudit } from '../../../../utils/audit';
@@ -44,14 +45,20 @@ export const useSaaSAdminTenants = (
 
       // Usuários e animais reais por organização (as colunas ficavam sempre em 0)
       const { data: usoData } = await supabase.rpc('saas_tenants_uso');
-      const uso = new Map<string, { usuarios: number; animais: number }>(
-        ((usoData as Array<{ tenant_id: string; usuarios: number; animais: number }>) || []).map(
-          (u) => [u.tenant_id, u]
-        )
-      );
+      interface UsoDoCliente {
+        tenant_id: string;
+        usuarios: number;
+        animais: number;
+        criacoes?: Record<string, number>;
+      }
+      const uso = new Map(((usoData as UsoDoCliente[]) || []).map((u) => [u.tenant_id, u]));
 
       const mappedData = (data || []).map((t: any) => ({
         ...t,
+        // vazio = o uso não foi lido; zero seria mentira
+        uso_animais: uso.has(t.id)
+          ? textoDoUso(uso.get(t.id)?.animais ?? 0, uso.get(t.id)?.criacoes)
+          : '',
         animals: uso.get(t.id)?.animais ?? 0,
         name: t.name || t.nome || 'Tenant Sem Nome',
         plan: t.plan || t.plano || 'Starter',

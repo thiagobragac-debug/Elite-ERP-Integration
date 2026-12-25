@@ -70,6 +70,11 @@ const numero = (v: number) => Number(v).toLocaleString('pt-BR');
 export function rotuloExcedenteAddon(e: Excedente): string {
   const nome =
     e.recurso === 'usuarios' ? 'usuários' : e.recurso === 'animais' ? 'animais' : e.recurso;
+  if (e.nome) {
+    return e.limite > 0
+      ? `Hoje você tem ${numero(e.uso)} ${nome} em ${e.nome}; sem este módulo o limite do plano é ${numero(e.limite)}.`
+      : `Hoje você tem ${numero(e.uso)} ${nome} em ${e.nome}; sem este módulo o seu plano não inclui esta criação.`;
+  }
   return `Hoje você usa ${numero(e.uso)} ${nome}; sem este módulo o limite do plano é ${numero(e.limite)}.`;
 }
 

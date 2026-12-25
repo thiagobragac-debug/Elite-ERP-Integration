@@ -109,6 +109,16 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 
+/** Resposta de fn_animais_vagas para a criação da espécie pedida. */
+interface VagasDoPlano {
+  ilimitado?: boolean;
+  limite?: number;
+  usados?: number;
+  vagas?: number;
+  incluida?: boolean;
+  nome?: string;
+}
+
 interface Animal {
   id: string;
   brinco: string;
@@ -393,7 +403,8 @@ export const AnimalManagement: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const { tenant } = useTenantCore();
-  // REB-43: vagas do plano vêm do servidor (animais não excluídos do tenant inteiro), não do total do filtro
+  // REB-43: vagas do plano vêm do servidor (animais não excluídos do tenant inteiro), não do total do filtro.
+  // São as da criação que o cadastro abre: gado cheio não impede cadastrar outra.
   const { data: vagasPlano } = useQuery({
     queryKey: ['animais-vagas', activeTenantId],
     enabled: !!activeTenantId,
@@ -401,18 +412,22 @@ export const AnimalManagement: React.FC = () => {
     queryFn: async () => {
       const { data, error } = await supabase.rpc('fn_animais_vagas', {
         p_tenant_id: activeTenantId as string,
+        p_especie: ESPECIE_DO_CADASTRO.especie_id,
       });
       if (error) {
         throw error;
       }
-      return data as { ilimitado?: boolean; limite?: number; usados?: number; vagas?: number };
+      return data as VagasDoPlano;
     },
   });
   const animalsLimit = vagasPlano?.limite
     ? Number(vagasPlano.limite)
     : tenant?.plan_details?.animals_limit || 999999;
   const animaisUsados = Number(vagasPlano?.usados ?? totalCount);
-  const isAnimalLimitReached = !vagasPlano?.ilimitado && animaisUsados >= animalsLimit;
+  // as vagas do servidor já contam a tolerância do plano
+  const isAnimalLimitReached =
+    !vagasPlano?.ilimitado &&
+    (vagasPlano?.vagas === undefined ? animaisUsados >= animalsLimit : vagasPlano.vagas <= 0);
 
   const handleOpenCreate = () => {
     if (!podeEscrever) {
@@ -420,7 +435,9 @@ export const AnimalManagement: React.FC = () => {
     }
     if (isAnimalLimitReached) {
       toast.error(
-        `Limite de ${animalsLimit.toLocaleString('pt-BR')} animais atingido no seu Plano. Faça um Upgrade para cadastrar mais.`,
+        vagasPlano?.incluida === false
+          ? `O seu plano não inclui a criação "${vagasPlano.nome}". Fale com o suporte.`
+          : `Limite de ${animalsLimit.toLocaleString('pt-BR')} animais atingido no seu Plano. Faça um Upgrade para cadastrar mais.`,
         { duration: 5000 }
       );
       return;
@@ -2083,6 +2100,7 @@ export const AnimalManagement: React.FC = () => {
         activeTenantId={activeTenantId || ''}
         activeFarmId={activeFarmId || null}
         animalsLimit={animalsLimit}
+        vagas={vagasPlano?.vagas}
         animalsAtuais={animaisUsados}
         onImported={(n) => {
           toast.success(concordar(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`));

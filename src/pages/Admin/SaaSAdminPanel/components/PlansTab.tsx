@@ -23,6 +23,7 @@ import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { filterPlans } from '../utils/saasFilters';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
+import { textoDosLimites } from '../../../../utils/limitesPorCriacao';
 
 interface PlansTabProps {
   plansList: any[];
@@ -340,13 +341,28 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                 ),
               },
               {
-                header: 'Limite Animais',
+                header: 'Limite Bovinos',
                 accessor: (p: any) => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Activity size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                      {p.animals_limit || 'Ilimitados'}
-                    </span>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                        {p.animals_limit || 'Ilimitados'}
+                      </span>
+                      {p.animals_limit > 0 &&
+                        textoDosLimites(p.limites_criacao).map((texto) => (
+                          <span
+                            key={texto}
+                            style={{
+                              fontSize: '12px',
+                              color: 'hsl(var(--muted-foreground))',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {texto}
+                          </span>
+                        ))}
+                    </div>
                   </div>
                 ),
               },

@@ -22,6 +22,12 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { SAAS_MODULES } from '../../../../config/saasModules';
 import { CampoNumero, CampoMoeda } from '../../../../components/Form/CampoNumero';
+import { ToggleSwitch } from '../../../../components/UI/ToggleSwitch';
+import {
+  CRIACOES_DO_LIMITE,
+  metadadosDoAdicional,
+  nomeDaCriacao,
+} from '../../../../utils/limitesPorCriacao';
 
 interface AddonsTabProps {
   showAdvancedFilters?: boolean;
@@ -53,6 +59,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     addition_value: string;
     combo_modules: string[];
     eligible_plans: string[];
+    criacao: string;
+    a_venda: boolean;
   }>({
     name: '',
     description: '',
@@ -63,6 +71,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     addition_value: '',
     combo_modules: [],
     eligible_plans: [],
+    criacao: 'bovinos',
+    a_venda: true,
   });
 
   const fetchAddons = async () => {
@@ -166,6 +176,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         addition_value: initialValue,
         combo_modules: initialComboModules,
         eligible_plans: addon.metadata?.eligible_plans || [],
+        criacao: addon.metadata?.criacao || 'bovinos',
+        a_venda: addon.is_active === true,
       });
     } else {
       setEditingAddon(null);
@@ -179,6 +191,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         addition_value: '',
         combo_modules: [],
         eligible_plans: [],
+        criacao: 'bovinos',
+        a_venda: true,
       });
     }
     setIsModalOpen(true);
@@ -203,26 +217,24 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     }
 
     try {
-      let metadata: any = {};
+      const metadata = metadadosDoAdicional(formData, editingAddon?.metadata);
+
+      // Trocar a criação de um pacote já contratado tiraria do cliente o limite que ele paga.
       if (
-        (formData.type === 'users' ||
-          formData.type === 'animals' ||
-          formData.type === 'storage_gb') &&
-        formData.addition_value
+        editingAddon?.metadata?.animals &&
+        (editingAddon.metadata.criacao || 'bovinos') !== (metadata.criacao || 'bovinos')
       ) {
-        metadata = { [formData.type]: parseInt(formData.addition_value, 10) };
-      } else if (formData.type === 'module' && formData.addition_value) {
-        metadata = { module_id: formData.addition_value };
-      } else if (formData.type === 'combo' && formData.combo_modules.length > 0) {
-        metadata = { combo_modules: formData.combo_modules };
-      }
-
-      if (formData.original_price && parseFloat(formData.original_price) > 0) {
-        metadata.original_price = parseFloat(formData.original_price);
-      }
-
-      if (formData.eligible_plans.length > 0) {
-        metadata.eligible_plans = formData.eligible_plans;
+        const { count, error } = await supabase
+          .from('saas_tenant_addons')
+          .select('id', { count: 'exact', head: true })
+          .eq('addon_id', editingAddon.id);
+        if (error) {
+          throw error;
+        }
+        if (count) {
+          toast.error('Já há cliente com este pacote. Para outra criação, crie um pacote novo.');
+          return;
+        }
       }
 
       const payload = {
@@ -231,6 +243,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         type: formData.type,
         price: parseFloat(formData.price),
         billing_cycle: formData.billing_cycle,
+        is_active: formData.a_venda,
         metadata,
       };
 
@@ -322,7 +335,8 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         const typeLabels: any = {
           module: 'Módulo Extra',
           users: 'Pacote de Usuários',
-          animals: 'Pacote de Animais',
+          animals: `Pacote de Animais: ${nomeDaCriacao(item.metadata?.criacao)}`,
+          combo: 'Combo de Módulos',
           storage_gb: 'Pacote de Armazenamento',
           service: 'Serviço',
           feature: 'Recurso Extra (Legado)',
@@ -350,10 +364,22 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         `R$ ${Number(item.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / ${item.billing_cycle === 'monthly' ? 'mês' : 'ano'}`,
     },
     {
+      header: 'Situação',
+      accessor: (item: any) => (
+        <span className={`status-pill ${item.is_active ? 'active' : 'pending'}`}>
+          {item.is_active ? 'À venda' : 'Fora de venda'}
+        </span>
+      ),
+    },
+    {
       header: 'Ações',
       accessor: (item: any) => (
         <div style={{ display: 'flex', gap: '8px' }}>
-          <button className="icon-btn-secondary" onClick={() => handleOpenModal(item)}>
+          <button
+            className="icon-btn-secondary"
+            onClick={() => handleOpenModal(item)}
+            title="Editar"
+          >
             <Edit2 size={14} />
           </button>
           <button
@@ -853,7 +879,13 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
                   gap: '6px',
                 }}
               >
-                <Plus size={12} /> QUANTIDADE ADICIONAL ({formData.type.toUpperCase()})
+                <Plus size={12} /> QUANTIDADE ADICIONAL (
+                {formData.type === 'users'
+                  ? 'USUÁRIOS'
+                  : formData.type === 'animals'
+                    ? 'ANIMAIS'
+                    : 'GB'}
+                )
               </label>
               <p
                 style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}
@@ -869,6 +901,48 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
               />
             </div>
           )}
+
+          {formData.type === 'animals' && (
+            <div className="tauze-field-group">
+              <label
+                htmlFor="adicional-criacao"
+                style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}
+              >
+                CRIAÇÃO
+              </label>
+              <select
+                id="adicional-criacao"
+                className="tauze-input"
+                value={formData.criacao}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    criacao: e.target.value,
+                    // pacote novo de criação ainda não lançada não pode nascer visível para os clientes
+                    a_venda:
+                      !editingAddon && e.target.value !== 'bovinos' ? false : formData.a_venda,
+                  })
+                }
+              >
+                {CRIACOES_DO_LIMITE.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </select>
+              <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', margin: '6px 0 0' }}>
+                O pacote aumenta só o limite desta criação.
+              </p>
+            </div>
+          )}
+
+          <ToggleSwitch
+            label="À venda"
+            description="Desligado, nenhum cliente novo vê nem contrata. Quem já contratou continua com ele."
+            checked={formData.a_venda}
+            onChange={(a_venda) => setFormData({ ...formData, a_venda })}
+            showStatus={false}
+          />
 
           <div className="tauze-field-group">
             <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
