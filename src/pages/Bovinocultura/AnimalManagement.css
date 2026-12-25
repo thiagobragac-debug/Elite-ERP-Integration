@@ -1,0 +1,83 @@
+/* Barra dos animais selecionados: flutua no pé da página, como a "Liquidar em lote" do Financeiro.
+   O cabeçalho e a lista não mudam de lugar ao marcar um animal. */
+.barra-selecao {
+  position: sticky;
+  bottom: 24px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 16px auto 24px;
+  padding: 12px 20px;
+  border: 1px solid hsl(var(--brand) / 0.45);
+  border-radius: 20px;
+  background: hsl(var(--bg-card));
+  box-shadow: 0 20px 50px -12px rgb(0 0 0 / 0.35);
+  color: hsl(var(--text-main));
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.barra-selecao-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.barra-selecao-grupo .glass-btn,
+.barra-selecao-grupo .primary-btn {
+  padding: 8px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.barra-selecao-grupo .glass-btn {
+  color: hsl(var(--text-main));
+}
+
+.barra-selecao-link {
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.barra-selecao-link:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+/* No celular fica acima do menu de baixo, e as ações correm para o lado para não cobrir a lista. */
+@media (max-width: 767px) {
+  .barra-selecao {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    width: 100%;
+    padding: 10px 12px;
+  }
+
+  .barra-selecao-grupo {
+    max-width: 100%;
+  }
+
+  .barra-selecao-grupo:last-child {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .barra-selecao-grupo .glass-btn,
+  .barra-selecao-grupo .primary-btn {
+    flex-shrink: 0;
+    min-height: 40px;
+  }
+}

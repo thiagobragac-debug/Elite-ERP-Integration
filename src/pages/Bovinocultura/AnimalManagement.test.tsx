@@ -284,6 +284,16 @@ describe('AnimalManagement', () => {
     expect(screen.getByTestId('animal-form-mock')).toBeInTheDocument();
   });
 
+  it('acima do limite do plano, Novo Animal explica o motivo em vez de não fazer nada', () => {
+    queryClient.setQueryData(['animais-vagas', 'tenant-1'], { limite: 500, usados: 507, vagas: 0 });
+    const { container } = renderComponent();
+
+    const cabecalho = container.querySelector('.page-header') as HTMLElement;
+    fireEvent.click(within(cabecalho).getByRole('button', { name: /Novo Animal/i }));
+
+    expect(String(h.toast.error.mock.calls[0]?.[0])).toContain('Limite de 500 animais');
+  });
+
   it('switches to list view and interacts with buttons', () => {
     renderComponent();
 
@@ -505,6 +515,27 @@ describe('AnimalManagement', () => {
       await waitFor(() => expect(h.toast.error).toHaveBeenCalled());
       expect(exportToCSV).not.toHaveBeenCalled();
       expect(String(h.toast.error.mock.calls[0][0])).toContain('Nada foi exportado');
+    });
+
+    it('as ações dos selecionados ficam na barra flutuante, e o cabeçalho não muda', async () => {
+      const { container } = renderComponent();
+      fireEvent.click(screen.getByTitle('Visualização em Lista'));
+      const cabecalho = container.querySelector('.page-header .page-actions') as HTMLElement;
+      const antes = cabecalho.textContent;
+
+      fireEvent.click(screen.getAllByRole('checkbox')[1]);
+      const barra = await screen.findByTestId('barra-selecao');
+      expect(cabecalho.textContent).toBe(antes);
+      // depois da lista: é o que faz a barra flutuar no pé da página
+      expect(
+        screen.getByRole('table').compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      for (const acao of [/Manejo em Massa/, /Castrar/, /descarte/, /Registrar baixa/]) {
+        expect(within(barra).getAllByRole('button', { name: acao })).toHaveLength(1);
+      }
+
+      fireEvent.click(within(barra).getByRole('button', { name: 'Limpar seleção' }));
+      expect(screen.queryByTestId('barra-selecao')).not.toBeInTheDocument();
     });
 
     it('selecionar todos do filtro carrega o filtro inteiro e alimenta a baixa em massa', async () => {

@@ -1,5 +1,6 @@
 import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import './AnimalManagement.css';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -59,7 +60,6 @@ import {
   Upload,
   Skull,
   ShieldCheck,
-  X,
   ShieldAlert,
 } from 'lucide-react';
 import {
@@ -437,12 +437,10 @@ export const AnimalManagement: React.FC = () => {
       return;
     }
     if (isAnimalLimitReached) {
-      import('react-hot-toast').then(({ toast }) => {
-        toast.error(
-          `Limite de ${animalsLimit.toLocaleString('pt-BR')} animais atingido no seu Plano. Faça um Upgrade para cadastrar mais.`,
-          { duration: 5000 }
-        );
-      });
+      toast.error(
+        `Limite de ${animalsLimit.toLocaleString('pt-BR')} animais atingido no seu Plano. Faça um Upgrade para cadastrar mais.`,
+        { duration: 5000 }
+      );
       return;
     }
     setSelectedAnimal(null);
@@ -1106,6 +1104,9 @@ export const AnimalManagement: React.FC = () => {
     setIsBaixaOpen(true);
   };
 
+  const estaEmDescarte = (a: Animal) => String(a.finalidade ?? '').toLowerCase() === 'descarte';
+  const selecaoEmDescarte = Object.values(selectedMap).filter(estaEmDescarte).length;
+
   const selecaoAtivos = Object.values(selectedMap).filter(
     (a) => statusDoAnimal(a.status) === 'ATIVO'
   );
@@ -1373,59 +1374,10 @@ export const AnimalManagement: React.FC = () => {
               Importar rebanho
             </button>
           )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="primary-btn"
-              style={{ background: 'hsl(var(--warning))', color: '#000' }}
-              onClick={abrirManejoEmMassa}
-            >
-              <Activity size={18} />
-              Manejo em Massa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) })
-              }
-            >
-              Castrar ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) })
-              }
-            >
-              Marcar descarte
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) })
-              }
-            >
-              Desmarcar descarte
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() => abrirBaixa(Object.values(selectedMap))}
-            >
-              <Skull size={18} />
-              Registrar baixa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          )}
           {podeEscrever && (
             <button
               className={`primary-btn ${isAnimalLimitReached ? 'disabled' : ''}`}
-              onClick={() => !isAnimalLimitReached && handleOpenCreate()}
+              onClick={handleOpenCreate}
               title={
                 isAnimalLimitReached
                   ? 'Limite do plano atingido. Faça upgrade para registrar mais animais.'
@@ -1580,76 +1532,6 @@ export const AnimalManagement: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {podeEscrever && selectedAnimalIds.length > 0 && (
-        <div
-          data-testid="barra-selecao"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: '12px',
-            padding: '10px 14px',
-            margin: '0 0 12px',
-            borderRadius: '12px',
-            background: 'hsl(var(--brand) / 0.08)',
-            border: '1px solid hsl(var(--brand) / 0.25)',
-            fontSize: '13px',
-            fontWeight: 600,
-          }}
-        >
-          <span>
-            {allFilterSelected
-              ? `Todos os ${selectedAnimalIds.length.toLocaleString('pt-BR')} animais do filtro estão selecionados.`
-              : concordar(
-                  `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`
-                )}
-          </span>
-          {!allFilterSelected && (
-            <button
-              type="button"
-              className="glass-btn secondary"
-              style={{ padding: '4px 10px', fontSize: '12px' }}
-              disabled={selectingAll}
-              onClick={selecionarTodosDoFiltro}
-            >
-              {totalPaginas > 1 || filteredAnimals.length >= pageSize
-                ? 'Selecionar todos do filtro'
-                : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`}
-            </button>
-          )}
-          {podeQuarentena && selecaoAtivos.length > 0 && (
-            <button
-              type="button"
-              className="glass-btn secondary"
-              style={{ padding: '4px 10px', fontSize: '12px' }}
-              onClick={() => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos })}
-            >
-              <ShieldAlert size={12} /> Colocar em quarentena (
-              {selecaoAtivos.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          {podeQuarentena && selecaoQuarentena.length > 0 && (
-            <button
-              type="button"
-              className="glass-btn secondary"
-              style={{ padding: '4px 10px', fontSize: '12px' }}
-              onClick={() => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena })}
-            >
-              <ShieldCheck size={12} /> Liberar da quarentena (
-              {selecaoQuarentena.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          <button
-            type="button"
-            className="glass-btn secondary"
-            style={{ padding: '4px 10px', fontSize: '12px' }}
-            onClick={limparSelecao}
-          >
-            <X size={12} /> Limpar seleção
-          </button>
-        </div>
-      )}
 
       <AnimalFilterModal
         isOpen={showAdvancedFilters}
@@ -2073,6 +1955,100 @@ export const AnimalManagement: React.FC = () => {
           />
         )}
       </div>
+
+      {podeEscrever && selectedAnimalIds.length > 0 && (
+        <div className="barra-selecao" data-testid="barra-selecao">
+          <div className="barra-selecao-grupo">
+            <span>
+              {allFilterSelected
+                ? `Todos os ${selectedAnimalIds.length.toLocaleString('pt-BR')} animais do filtro estão selecionados.`
+                : concordar(
+                    `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`
+                  )}
+            </span>
+            {!allFilterSelected && (
+              <button
+                type="button"
+                className="barra-selecao-link"
+                disabled={selectingAll}
+                onClick={selecionarTodosDoFiltro}
+              >
+                {totalPaginas > 1 || filteredAnimals.length >= pageSize
+                  ? 'Selecionar todos do filtro'
+                  : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`}
+              </button>
+            )}
+            <button type="button" className="barra-selecao-link" onClick={limparSelecao}>
+              Limpar seleção
+            </button>
+          </div>
+          <div className="barra-selecao-grupo">
+            <button type="button" className="primary-btn" onClick={abrirManejoEmMassa}>
+              <Activity size={14} /> Manejo em Massa (
+              {selectedAnimalIds.length.toLocaleString('pt-BR')})
+            </button>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              onClick={() =>
+                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) })
+              }
+            >
+              Castrar ({selectedAnimalIds.length.toLocaleString('pt-BR')})
+            </button>
+            {selecaoEmDescarte < selectedAnimalIds.length && (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() =>
+                  setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) })
+                }
+              >
+                Marcar descarte
+              </button>
+            )}
+            {selecaoEmDescarte > 0 && (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() =>
+                  setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) })
+                }
+              >
+                Desmarcar descarte
+              </button>
+            )}
+            {podeQuarentena && selecaoAtivos.length > 0 && (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos })}
+              >
+                <ShieldAlert size={14} /> Colocar em quarentena (
+                {selecaoAtivos.length.toLocaleString('pt-BR')})
+              </button>
+            )}
+            {podeQuarentena && selecaoQuarentena.length > 0 && (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena })}
+              >
+                <ShieldCheck size={14} /> Liberar da quarentena (
+                {selecaoQuarentena.length.toLocaleString('pt-BR')})
+              </button>
+            )}
+            <button
+              type="button"
+              className="glass-btn secondary"
+              onClick={() => abrirBaixa(Object.values(selectedMap))}
+            >
+              <Skull size={14} /> Registrar baixa (
+              {selectedAnimalIds.length.toLocaleString('pt-BR')})
+            </button>
+          </div>
+        </div>
+      )}
 
       <AnimalForm
         isOpen={isModalOpen}

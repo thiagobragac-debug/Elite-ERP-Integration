@@ -137,7 +137,7 @@ Abas da tela Animais: "No rebanho" (padrão), "Quarentena", "Em embarque / trân
 1. Busque em "Buscar por brinco, nome, chip, lote...".
 2. Use "Filtros Avançados" para sexo, lote, raça, peso, idade, sem lote, sem pasto, sem pesagem há N dias, origem e finalidade.
 3. Marque os animais, ou "Selecionar todos do filtro".
-4. Escolha a ação: "Manejo em Massa" (até 500), "Castrar", "Marcar descarte", "Colocar em quarentena", "Liberar da quarentena" ou "Registrar baixa".
+4. Escolha a ação na barra que aparece embaixo da página: "Manejo em Massa" (até 500), "Castrar", "Marcar descarte", "Colocar em quarentena", "Liberar da quarentena" ou "Registrar baixa".
 
 Mudar o filtro limpa a seleção.
 
