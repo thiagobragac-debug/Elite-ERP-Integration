@@ -11,8 +11,9 @@ vi.mock('../../hooks/useCriacao', () => ({
     especieId: 'equino',
   }),
 }));
+const conta = vi.hoisted(() => ({ tenant: undefined as unknown }));
 vi.mock('../../contexts/TenantContext', () => ({
-  useTenant: () => ({ activeTenantId: 'tenant-1' }),
+  useTenant: () => ({ activeTenantId: 'tenant-1', tenant: conta.tenant }),
 }));
 vi.mock('../../hooks/useParametrosPecuaria', () => ({
   useParametrosPecuaria: () => ({ pesoBoiGordo: 500, pesoVaca: 450, idadeVaca: 36 }),
@@ -96,6 +97,7 @@ describe('cadastro de animal da tropa', () => {
   beforeEach(() => {
     salvar.mockReset();
     gravados.length = 0;
+    conta.tenant = undefined;
   });
   const abrir = (initialData?: Record<string, unknown>) =>
     render(
@@ -130,6 +132,21 @@ describe('cadastro de animal da tropa', () => {
     });
     // a raça escolhida não vai para a lista de raças do gado
     expect(gravados).toEqual([]);
+  });
+
+  it('com o Haras pergunta onde o cavalo fica, e a função Reprodução já sugere a Criação', () => {
+    const { unmount } = abrir();
+    expect(screen.queryByLabelText('Fica em')).toBeNull();
+    unmount();
+    conta.tenant = { plan_details: { modules: null, modulos_adicionais: ['Haras'] } };
+    abrir();
+    const fica = () => screen.getByLabelText('Fica em') as HTMLSelectElement;
+    // vazio: o banco põe a cria junto da mãe
+    expect(fica().value).toBe('');
+    fireEvent.change(screen.getByLabelText('Função'), { target: { value: 'Reprodução' } });
+    expect(fica().value).toBe('criacao');
+    fireEvent.change(fica(), { target: { value: 'lida' } });
+    expect(fica().value).toBe('lida');
   });
 
   it('sem nome e sem marca não salva', async () => {

@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useTenantFarm } from '../contexts/TenantContext';
 
+/** Chave da leitura do limite: quem muda a conta de animais manda reler por ela. */
+export const CHAVE_DO_LIMITE = 'limite_animais_status';
+
 /** Uso de uma criação, como `limite_animais_status` devolve. Limite 0 com `incluida` = sem limite. */
 interface UsoDaCriacao {
   criacao?: string;
@@ -137,7 +140,7 @@ export function lerLimites(s: StatusLimite | null | undefined): LimiteAnimais[] 
 const useStatusDoLimite = (sempreNovo = false) => {
   const { activeTenantId } = useTenantFarm();
   return useQuery({
-    queryKey: ['limite_animais_status', activeTenantId],
+    queryKey: [CHAVE_DO_LIMITE, activeTenantId],
     enabled: !!activeTenantId,
     staleTime: 60_000,
     refetchOnMount: sempreNovo ? 'always' : true,

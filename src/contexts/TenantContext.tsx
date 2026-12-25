@@ -461,6 +461,8 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             animals_limit: (safePlanData.animals_limit || 0) + extraAnimals,
             storage_limit: (safePlanData.storage_gb || 0) + extraStorage,
             modules: consolidatedModules,
+            // o que foi contratado à parte: plano sem lista de módulos perderia esta informação acima
+            modulos_adicionais: activatedAddonModules,
           };
         } // END of if(tenantData.plano)
 

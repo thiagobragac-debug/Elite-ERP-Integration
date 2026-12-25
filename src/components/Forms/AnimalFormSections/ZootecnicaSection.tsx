@@ -19,6 +19,8 @@ interface ZootecnicaSectionProps {
   categoriaSemParto?: string;
   /** Tropa: função, peão responsável e registro no lugar da finalidade do gado. */
   camposDaTropa?: boolean;
+  /** Haras contratado: pergunta se o cavalo é de Lida ou de Criação. */
+  comHaras?: boolean;
 }
 
 /** Função do animal de tropa. "Reprodução" é a que faz do macho inteiro um garanhão. */
@@ -36,6 +38,7 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   onJaPariu,
   categoriaSemParto,
   camposDaTropa = false,
+  comHaras = false,
 }) => {
   return (
     <div className="tauze-input-grid grid-col-2">
@@ -129,6 +132,10 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
                   ...formData,
                   funcao: e.target.value,
                   finalidade: e.target.value === 'Reprodução' ? 'Reprodução' : 'Trabalho',
+                  // sugestão: quem não escolheu ainda segue a função
+                  ...(comHaras && !formData.haras_uso && e.target.value === 'Reprodução'
+                    ? { haras_uso: 'criacao' }
+                    : {}),
                 })
               }
             >
@@ -140,6 +147,23 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
               ))}
             </select>
           </div>
+          {comHaras && (
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="animal-haras-uso">
+                Fica em
+              </label>
+              <select
+                id="animal-haras-uso"
+                className="tauze-input"
+                value={formData.haras_uso || ''}
+                onChange={(e) => setFormData({ ...formData, haras_uso: e.target.value })}
+              >
+                {!formData.haras_uso && <option value="">Junto da mãe; sem mãe, na Lida</option>}
+                <option value="lida">Lida (conta na tropa do plano)</option>
+                <option value="criacao">Criação (conta no Haras)</option>
+              </select>
+            </div>
+          )}
           <div className="tauze-field-group">
             <label className="tauze-label" htmlFor="animal-responsavel">
               Peão responsável (opcional)

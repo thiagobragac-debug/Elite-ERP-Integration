@@ -12,6 +12,8 @@ import {
   Copy,
 } from 'lucide-react';
 import { acoesRequisicao } from '../../lib/estoqueConsultas';
+import { useTenantCore } from '../../contexts/TenantContext';
+import { harasContratado, MODULO_HARAS } from '../../utils/haras';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 
@@ -25,6 +27,8 @@ interface ProfileFormProps {
 
 const MODULES = [
   { id: 'bovinocultura', label: 'Rebanho & Lotes', actions: ['read', 'write', 'delete'] },
+  // só aparece para quem contratou; o cadastro dos animais segue a permissão do Rebanho
+  { id: 'haras', label: 'Haras', actions: ['read', 'write'] },
   { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
   // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
   { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
@@ -163,6 +167,11 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   initialData,
   actionId,
 }) => {
+  const { tenant } = useTenantCore();
+  // sem o Haras contratado, a chave dele não vai para o perfil: quem não é administrador teria o cadastro recusado
+  const modulos = MODULES.filter(
+    (m) => m.id !== MODULO_HARAS.toLowerCase() || harasContratado(tenant)
+  );
   const INITIAL_FORM = {
     nome: '',
     descricao: '',
@@ -195,7 +204,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     } else if (Array.isArray(initialData.permissoes)) {
       // Formato legado (array): 'all' vira acesso total; o resto é mapeado módulo a módulo.
       const legado = initialData.permissoes.map((p: unknown) => String(p).toLowerCase());
-      MODULES.forEach((m) => {
+      modulos.forEach((m) => {
         if (
           legado.includes('all') ||
           legado.includes(m.id) ||
@@ -224,7 +233,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
     const newPerms: Record<string, string[]> = {};
     if (templateId === 'admin') {
-      MODULES.forEach((m) => (newPerms[m.id] = [...m.actions]));
+      modulos.forEach((m) => (newPerms[m.id] = [...m.actions]));
     } else if (templateId === 'cfo') {
       newPerms.financeiro = ['read', 'write', 'approve', 'delete'];
       newPerms.compras = ['read', 'approve'];
@@ -233,7 +242,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.logistica = ['read'];
       newPerms.frota = ['read'];
     } else if (templateId === 'gerente_fazenda') {
-      MODULES.forEach((m) => {
+      modulos.forEach((m) => {
         if (!m.id.startsWith('admin_') && m.id !== 'financeiro') {
           newPerms[m.id] = m.actions.filter((a) => a !== 'delete');
         }
@@ -244,7 +253,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.logistica = ['read', 'write'];
       newPerms.frota = ['read', 'write'];
     } else if (templateId === 'proprietario') {
-      MODULES.forEach((m) => {
+      modulos.forEach((m) => {
         newPerms[m.id] = m.id.startsWith('admin_')
           ? m.actions.filter((a) => a !== 'delete')
           : [...m.actions];
@@ -276,7 +285,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       );
       newPerms.admin_audit = ['read'];
     } else if (templateId === 'auditor') {
-      MODULES.forEach((m) => (newPerms[m.id] = ['read']));
+      modulos.forEach((m) => (newPerms[m.id] = ['read']));
     }
 
     if (newPerms.logistica_requisicao) {
@@ -371,7 +380,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   };
 
   const linhasMatriz: { id: string; label: string; actions: string[]; sub?: boolean }[] = [];
-  MODULES.forEach((m) => {
+  modulos.forEach((m) => {
     linhasMatriz.push(m);
     if (m.id === 'bovinocultura' && personalizarBov) {
       BOV_TELAS.forEach((t) =>

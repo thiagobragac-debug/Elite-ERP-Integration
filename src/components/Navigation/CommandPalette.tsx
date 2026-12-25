@@ -34,6 +34,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { menuItems } from '../Sidebar/Sidebar';
 import { filtrarMenuPorAcesso, hrefsDoMenu } from '../../utils/menuAcesso';
+import { harasContratado } from '../../utils/haras';
+import { useCriacao } from '../../hooks/useCriacao';
 import { buscarNosDados, MIN_CARACTERES_BUSCA, type ResultadoBusca } from './buscaGlobal';
 
 interface CommandPaletteProps {
@@ -724,7 +726,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
   const { toggleTheme } = useTheme();
   const { farms, activeFarm, setActiveFarm, tenant } = useTenant();
   const { can } = usePermissions();
-  const { applyFarmFilter, activeTenantId, especieId } = useFarmFilter();
+  const { applyFarmFilter, activeTenantId } = useFarmFilter();
+  const { especieId } = useCriacao(harasContratado(tenant) ? 'equino' : undefined);
   const [dados, setDados] = useState<ResultadoBusca[]>([]);
   const [buscando, setBuscando] = useState(false);
 

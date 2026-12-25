@@ -21,6 +21,7 @@ import { Beef } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { useRascunho } from '../../hooks/useFormDraft';
 import { useCriacao } from '../../hooks/useCriacao';
+import { harasContratado } from '../../utils/haras';
 import { useFazendaPadrao } from '../../hooks/useFazendaPadrao';
 import { supabase } from '../../lib/supabase';
 import { cacheGet } from '../../lib/offlineCache';
@@ -147,6 +148,7 @@ const getInitialForm = (tenantSettings?: any, especieId?: string | null) => ({
   funcao: '',
   registro_associacao: '',
   responsavel: '',
+  haras_uso: '',
   ...cadastroDaEspecie(especieId),
 });
 
@@ -315,6 +317,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         funcao: initialData.funcao || '',
         registro_associacao: initialData.registro_associacao || '',
         responsavel: initialData.responsavel || '',
+        // cavalo antigo sem marca é de Lida; só no cadastro novo o vazio quer dizer "segue a mãe"
+        haras_uso:
+          initialData.haras_uso ||
+          (initialData.id && initialData.especie_id === 'equino' && harasContratado(tenant)
+            ? 'lida'
+            : ''),
         ...cadastroDaEspecie(initialData.especie_id || criacaoAberta),
         ...(initialData.aptidao_id ? { aptidao_id: initialData.aptidao_id } : {}),
         tipo_parto: initialData.tipo_parto || '',
@@ -1030,6 +1038,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
             setCategoriaEditadaManualmente(false);
           }}
           camposDaTropa={peloNome}
+          comHaras={harasContratado(tenant)}
         />
       </section>
     </SidePanel>

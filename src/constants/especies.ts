@@ -437,6 +437,7 @@ export const camposDaTropa = (d: {
   funcao?: string | null;
   registro_associacao?: string | null;
   responsavel?: string | null;
+  haras_uso?: string | null;
 }): Record<string, string | null> =>
   d.tipo_id
     ? {
@@ -444,6 +445,8 @@ export const camposDaTropa = (d: {
         funcao: d.funcao || null,
         registro_associacao: d.registro_associacao?.trim() || null,
         responsavel: d.responsavel?.trim() || null,
+        // só vem preenchido com o Haras contratado
+        ...(d.haras_uso ? { haras_uso: d.haras_uso } : {}),
       }
     : {};
 

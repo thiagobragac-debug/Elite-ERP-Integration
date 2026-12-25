@@ -20,9 +20,13 @@ const form = {
 
 describe('limites por criação no painel do administrador', () => {
   it('a lista de criações é a mesma do banco', () => {
-    const sql = readFileSync('supabase/migrations/20270509180000_limite_por_criacao.sql', 'utf8');
-    const linha = sql.slice(sql.indexOf('insert into public.criacoes_limite'));
-    const doBanco = [...linha.slice(0, linha.indexOf(';')).matchAll(/\('(\w+)', '([^']+)', \d\)/g)];
+    const doBanco = ['20270509180000_limite_por_criacao', '20270515100000_haras_modulo'].flatMap(
+      (m) => {
+        const sql = readFileSync(`supabase/migrations/${m}.sql`, 'utf8');
+        const linha = sql.slice(sql.indexOf('insert into public.criacoes_limite'));
+        return [...linha.slice(0, linha.indexOf(';')).matchAll(/\('(\w+)', '([^']+)', \d\)/g)];
+      }
+    );
     expect(doBanco.map((m) => ({ id: m[1], nome: m[2] }))).toEqual([...CRIACOES_DO_LIMITE]);
   });
 
@@ -33,7 +37,7 @@ describe('limites por criação no painel do administrador', () => {
     ];
     expect(gravarLimitesDoPlano(lerLimitesDoPlano(linhas))).toEqual({
       linhas,
-      foraDoPlano: ['ovinos_caprinos'],
+      foraDoPlano: ['ovinos_caprinos', 'haras'],
     });
     expect(gravarLimitesDoPlano(lerLimitesDoPlano())).toMatchObject({ linhas: [] });
   });

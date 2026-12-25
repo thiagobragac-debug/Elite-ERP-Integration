@@ -86,7 +86,7 @@ describe('cadastro do plano', () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalled());
     expect(onSubmit.mock.calls[0][0].limitesPorCriacao).toEqual({
       linhas: [{ criacao: 'tropa', limite: 4, sem_limite: false }],
-      foraDoPlano: ['bufalos', 'ovinos_caprinos'],
+      foraDoPlano: ['bufalos', 'ovinos_caprinos', 'haras'],
     });
   });
 

@@ -61,6 +61,7 @@ import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/troc
 import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
+import { harasContratado, MODULO_HARAS } from '../../utils/haras';
 import { mensagemAmigavel } from '../../utils/erros';
 import { situacaoDaAssinatura, vigenciaDoPlano } from '../../utils/situacaoAssinatura';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
@@ -603,11 +604,14 @@ export const TenantBilling: React.FC = () => {
           ? tenant.plan_details.modules
           : [];
         // LIVE-42: conta só módulos que existem no catálogo (antes aparecia "11 de 10").
-        const idsDoCatalogo = new Set(SAAS_MODULES.map((m) => m.id));
+        const catalogo = SAAS_MODULES.filter(
+          (m) => m.id !== MODULO_HARAS || harasContratado(tenant)
+        );
+        const idsDoCatalogo = new Set(catalogo.map((m) => m.id));
         const mainModulesCount = new Set(
           tenantModules.filter((m: string) => !m.includes(':') && idsDoCatalogo.has(m))
         ).size;
-        const totalModules = SAAS_MODULES.length;
+        const totalModules = catalogo.length;
 
         setBillingStats({
           usersCount: uCount,
@@ -1340,8 +1344,8 @@ export const TenantBilling: React.FC = () => {
                       if (typeLower === 'module' || typeLower === 'módulo') {
                         const planModules = tenant?.plan_details?.modules;
                         if (planModules === null) {
-                          // Plano irrestrito/legado -> Tem acesso a tudo. Não vende módulo extra.
-                          return false;
+                          // Plano irrestrito/legado -> Tem acesso a tudo, menos ao Haras, que é pago à parte.
+                          return addon.metadata?.module_id === MODULO_HARAS;
                         } else if (Array.isArray(planModules)) {
                           // Se tiver module_id
                           if (addon.metadata?.module_id) {

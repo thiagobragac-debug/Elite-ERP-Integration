@@ -10,7 +10,7 @@ import {
 } from '../../constants/especies';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import {
   Calendar,
   Scale,
@@ -47,6 +47,8 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
 import { formatNumber, formatCurrency, quantia } from '../../utils/format';
+import { fichaDoAnimal, useAreaDosAnimais } from '../../lib/criacaoDaRota';
+import { harasContratado, NOME_DO_USO, usoDoCavalo } from '../../utils/haras';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeModal';
 import { AnimalForm } from '../../components/Forms/AnimalForm';
@@ -136,13 +138,14 @@ const NOME_DO_EVENTO: Record<string, string> = {
 
 export const AnimalDetail: React.FC = () => {
   const { id } = useParams();
+  const area = useAreaDosAnimais();
   const queryClient = useQueryClient();
   const { activeFarmId, activeTenantId, insertPayload } = useFarmFilter();
   const { askText } = useConfirm();
   // Escrita no módulo: sem ela, esconde Editar / Novo manejo (o servidor também bloqueia).
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
-  const { farms, userProfile } = useTenant();
+  const { farms, tenant, userProfile } = useTenant();
   const parametrosPecuaria = useParametrosPecuaria();
   const [showRastreabilidade, setShowRastreabilidade] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -793,6 +796,11 @@ export const AnimalDetail: React.FC = () => {
   );
   const porArroba = vendePorArroba(animal.especie_id);
   const peloNome = !!regrasDoAnimal(animal.especie_id)?.identificaPeloNome;
+  const comHaras = animal.especie_id === 'equino' && harasContratado(tenant);
+  // busca, avisos e links antigos abrem pelo Rebanho: com o Haras, a ficha do cavalo é lá
+  if (comHaras && !area.haras && can('haras')) {
+    return <Navigate to={fichaDoAnimal(true, animal.id)} replace />;
+  }
   const nomeDoPai = peloNome ? 'reprodutor' : palavraDoPapel('reprodutor', animal.especie_id);
   const diasDesmama = regrasDoAnimal(animal.especie_id)?.desmamaAjusteDias ?? 205;
   // a tropa é chamada pelo nome, e o peso dela é opcional
@@ -804,6 +812,9 @@ export const AnimalDetail: React.FC = () => {
         ['Tipo', tipoDoAnimal?.nome],
         ['Categoria', animal.categoria],
         ['Função', animal.funcao],
+        ...(comHaras
+          ? [['Fica em', NOME_DO_USO[usoDoCavalo(animal.haras_uso)]] as [string, string]]
+          : []),
         ['Peão responsável', animal.responsavel],
         ['Pelagem', animal.pelagem],
         ['Registro na associação', animal.registro_associacao],
@@ -919,8 +930,8 @@ export const AnimalDetail: React.FC = () => {
       <header className="page-header cabecalho-da-ficha">
         <Breadcrumb
           paths={[
-            { label: 'Rebanho', href: '/rebanho/dashboard' },
-            { label: 'Animais', href: '/rebanho/animal' },
+            { label: area.nome, href: area.inicio },
+            { label: area.titulo, href: area.lista },
             { label: 'Detalhes' },
           ]}
         />
@@ -1727,7 +1738,7 @@ export const AnimalDetail: React.FC = () => {
           <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
             {filhos.map((f: any) => (
               <li key={f.id}>
-                <a href={`/rebanho/animal/${f.id}`}>#{f.brinco}</a>
+                <a href={fichaDoAnimal(area.haras, f.id)}>#{f.brinco}</a>
                 {f.nome ? ` · ${f.nome}` : ''} · {f.sexo === 'M' ? 'macho' : 'fêmea'}
                 {f.data_nascimento
                   ? ` · nasc. ${String(f.data_nascimento).slice(0, 10).split('-').reverse().join('/')}`

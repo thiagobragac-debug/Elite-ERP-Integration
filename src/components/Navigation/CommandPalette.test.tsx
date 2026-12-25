@@ -37,6 +37,7 @@ vi.mock('../../contexts/ThemeContext', () => ({
 
 vi.mock('../../contexts/TenantContext', () => ({
   TenantProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useTenantFarm: () => ({ activeFarm: { id: '1' }, farms: [] }),
   useTenant: () => ({
     farms: [
       { id: '1', name: 'Fazenda Teste', location: 'São Paulo', totalArea: 1000 },

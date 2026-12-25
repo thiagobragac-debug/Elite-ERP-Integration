@@ -1,12 +1,20 @@
 import { planoTemModulo } from './planModules';
 import { podeAprovarAlgo } from './alcadaAcesso';
 import { telaForaDaEspecie } from '../constants/telasPorEspecie';
+import { harasContratado } from './haras';
+
+/** Telas do Rebanho que o Haras já tem: numa fazenda só de cavalos, não aparecem nos dois menus. */
+const TELAS_NO_HARAS = ['/rebanho/animal', '/rebanho/sanidade', '/rebanho/reproducao'];
 
 type PodeFn = (modulo: string, acao?: 'read' | 'write' | 'approve' | 'delete') => boolean;
 
 interface TenantDoMenu {
   plano?: string | null;
-  plan_details?: { modules?: unknown; settings?: { sem_restricao?: boolean } | null } | null;
+  plan_details?: {
+    modules?: unknown;
+    modulos_adicionais?: unknown;
+    settings?: { sem_restricao?: boolean } | null;
+  } | null;
 }
 
 interface SubItemMenu {
@@ -27,6 +35,8 @@ interface ItemMenu {
   href?: string;
   permission?: string;
   soAprovador?: boolean;
+  /** Módulo pago à parte: não aparece nem em plano sem restrição. */
+  soContratado?: boolean;
   plano?: string;
   subItems?: SubItemMenu[];
 }
@@ -60,6 +70,7 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
     anyOf ? anyOf.some((x) => can(x, 'read')) : !p || can(p, 'read');
   const checkPlan = (nome: string) => !restrito || planoTemModulo(planModules as string[], nome);
 
+  const comHaras = harasContratado(tenant);
   // A Central aparece dentro da Administração para quem configura a empresa (admin_config).
   const veCentralNaAdmin = checkPermission('admin_config');
   return items
@@ -67,6 +78,9 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
       if (item.soAprovador) {
         // Quem entra na Administração já vê a Central lá dentro; aqui só o aprovador sem esse acesso.
         return !veCentralNaAdmin && podeAprovarAlgo(can);
+      }
+      if (item.soContratado && !comHaras) {
+        return false;
       }
       // grupo de atalhos: cada linha confere o plano da própria tela
       const soAtalhos = !!item.subItems?.length && item.subItems.every((sub) => sub.plano);
@@ -81,6 +95,7 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
         subItems: item.subItems.filter(
           (sub) =>
             !telaForaDaEspecie(sub.href, especieId) &&
+            !(comHaras && especieId === 'equino' && TELAS_NO_HARAS.includes(sub.href)) &&
             checkPermission(sub.permission, sub.anyOf) &&
             checkPermission(sub.tambem) &&
             (!sub.escrita || can(sub.permission ?? '', 'write')) &&

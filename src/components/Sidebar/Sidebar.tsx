@@ -31,6 +31,8 @@ import { useSidebarAlerts } from '../../hooks/useSidebarAlerts';
 import { useFrotaAlerts } from '../../hooks/useFrotaAlerts';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useCriacao } from '../../hooks/useCriacao';
+import { harasContratado } from '../../utils/haras';
+import { IconeHaras } from './IconeHaras';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import './Sidebar.css';
 
@@ -75,6 +77,8 @@ interface NavItem {
   permission?: string;
   /** Só para quem aprova (e não vê a Administração, onde a Central também aparece). */
   soAprovador?: boolean;
+  /** Módulo pago à parte: não aparece nem em plano sem restrição. */
+  soContratado?: boolean;
   subItems?: SubItem[];
   /** Uma linha só no menu: as telas dele ficam na tela de início, e aqui servem à busca e ao acesso. */
   linhaUnica?: boolean;
@@ -133,6 +137,17 @@ export const menuItems: NavItem[] = [
         href: '/rebanho/romaneios',
         permission: 'bovinocultura_romaneios',
       },
+    ],
+  },
+  {
+    title: 'Haras',
+    icon: IconeHaras,
+    permission: 'haras',
+    soContratado: true,
+    subItems: [
+      { title: 'Plantel', href: '/haras/plantel', permission: 'bovinocultura_animais' },
+      { title: 'Reprodução', href: '/haras/reproducao', permission: 'bovinocultura_reproducao' },
+      { title: 'Saúde', href: '/haras/saude', permission: 'bovinocultura_sanidade' },
     ],
   },
   {
@@ -279,6 +294,7 @@ export const menuItems: NavItem[] = [
 const routeToModule: Record<string, string> = {
   '/admin': 'Administração',
   '/rebanho': 'Bovinocultura',
+  '/haras': 'Haras',
   '/frota': 'Máquina & Frota',
   '/compras': 'Compra & Cotação',
   '/vendas': 'Venda & CRM',
@@ -398,7 +414,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     // Helper para checar permissão (agora utiliza a Matriz de CRUD)
     const { can } = usePermissions();
-    const { especieId } = useCriacao();
+    const { especieId } = useCriacao(harasContratado(tenant) ? 'equino' : undefined);
 
     // Dynamically compute the menu items the user has access to
     const filteredMenuItems = useMemo(

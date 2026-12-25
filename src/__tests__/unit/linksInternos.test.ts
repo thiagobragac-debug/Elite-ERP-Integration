@@ -8,6 +8,7 @@ import { comprasRoutes } from '../../routes/ComprasRoutes';
 import { estoqueRoutes } from '../../routes/EstoqueRoutes';
 import { financeiroRoutes } from '../../routes/FinanceiroRoutes';
 import { frotaRoutes } from '../../routes/FrotaRoutes';
+import { harasRoutes } from '../../routes/HarasRoutes';
 import { mercadoRoutes } from '../../routes/MercadoRoutes';
 import { vendasRoutes } from '../../routes/VendasRoutes';
 
@@ -27,6 +28,7 @@ const rotas = [
     estoqueRoutes,
     financeiroRoutes,
     frotaRoutes,
+    harasRoutes,
     mercadoRoutes,
     vendasRoutes,
   ].flatMap((r) => createRoutesFromElements(r)),

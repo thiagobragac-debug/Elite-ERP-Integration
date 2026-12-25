@@ -46,6 +46,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import toast from 'react-hot-toast';
+import { useAreaDosAnimais } from '../../lib/criacaoDaRota';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { ProtocolManagement } from './ProtocolManagement';
@@ -108,6 +109,7 @@ export const ReproductionManagement: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
+  const area = useAreaDosAnimais();
   const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
   // criação sem lotes (tropa) lança um animal por vez
   const comLotes = !telaForaDaEspecie('/rebanho/lote', especieId);
@@ -1040,9 +1042,7 @@ export const ReproductionManagement: React.FC = () => {
     <div className="repro-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Reprodução' }]}
-          />
+          <Breadcrumb paths={[{ label: area.nome, href: area.inicio }, { label: 'Reprodução' }]} />
           <h1 className="page-title">Reprodução</h1>
           <p className="page-subtitle">
             Controle de biotecnologias, diagnóstico de gestação e monitoramento de parição em tempo

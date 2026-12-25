@@ -21,6 +21,7 @@ import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { SAAS_MODULES } from '../../../../config/saasModules';
+import { MODULO_HARAS } from '../../../../utils/haras';
 import { CampoNumero, CampoMoeda } from '../../../../components/Form/CampoNumero';
 import { ToggleSwitch } from '../../../../components/UI/ToggleSwitch';
 import {
@@ -60,6 +61,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     combo_modules: string[];
     eligible_plans: string[];
     criacao: string;
+    animais_do_haras: string;
     a_venda: boolean;
   }>({
     name: '',
@@ -72,6 +74,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     combo_modules: [],
     eligible_plans: [],
     criacao: 'bovinos',
+    animais_do_haras: '',
     a_venda: true,
   });
 
@@ -177,6 +180,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         combo_modules: initialComboModules,
         eligible_plans: addon.metadata?.eligible_plans || [],
         criacao: addon.metadata?.criacao || 'bovinos',
+        animais_do_haras: addon.metadata?.module_id ? String(addon.metadata?.animals ?? '') : '',
         a_venda: addon.is_active === true,
       });
     } else {
@@ -192,6 +196,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         combo_modules: [],
         eligible_plans: [],
         criacao: 'bovinos',
+        animais_do_haras: '',
         a_venda: true,
       });
     }
@@ -213,6 +218,15 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     e.preventDefault();
     if (!formData.name || !formData.price || !formData.type) {
       toast.error('Preencha os campos obrigatórios.');
+      return;
+    }
+
+    if (
+      formData.type === 'module' &&
+      formData.addition_value === MODULO_HARAS &&
+      !(Number(formData.animais_do_haras) > 0)
+    ) {
+      toast.error('Informe quantos cavalos de criação o Haras inclui.');
       return;
     }
 
@@ -730,7 +744,15 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
               <select
                 className="tauze-input"
                 value={formData.addition_value}
-                onChange={(e) => setFormData({ ...formData, addition_value: e.target.value })}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    addition_value: e.target.value,
+                    // o Haras nasce fora de venda até o lançamento
+                    a_venda:
+                      !editingAddon && e.target.value === MODULO_HARAS ? false : formData.a_venda,
+                  })
+                }
               >
                 <option value="">Selecione um módulo...</option>
                 {SAAS_MODULES.map((module) => (
@@ -744,6 +766,19 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
                   </optgroup>
                 ))}
               </select>
+              {formData.addition_value === MODULO_HARAS && (
+                <div className="tauze-field-group" style={{ marginTop: '12px' }}>
+                  <label className="tauze-label" htmlFor="adicional-haras">
+                    Cavalos de criação incluídos
+                  </label>
+                  <CampoNumero
+                    id="adicional-haras"
+                    className="tauze-input"
+                    value={formData.animais_do_haras}
+                    onChange={(e) => setFormData({ ...formData, animais_do_haras: e.target.value })}
+                  />
+                </div>
+              )}
             </div>
           )}
 

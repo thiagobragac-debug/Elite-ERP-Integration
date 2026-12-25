@@ -52,6 +52,7 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
 import { adminRoutes, aprovacoesRoute, perfilRoute } from './routes/AdminRoutes';
+import { harasRoutes } from './routes/HarasRoutes';
 import { bovinoculturaRoutes, enderecoAntigoDoRebanho } from './routes/BovinoculturaRoutes';
 import { financeiroRoutes } from './routes/FinanceiroRoutes';
 import { frotaRoutes } from './routes/FrotaRoutes';
@@ -402,6 +403,7 @@ function AppRoutes() {
               {perfilRoute}
               {mercadoRoutes}
               {bovinoculturaRoutes}
+              {harasRoutes}
               {enderecoAntigoDoRebanho}
               {financeiroRoutes}
               {frotaRoutes}

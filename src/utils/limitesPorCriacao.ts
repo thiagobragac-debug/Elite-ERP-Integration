@@ -1,3 +1,5 @@
+import { MODULO_HARAS } from './haras';
+
 /**
  * Limite do plano por criação, no painel do administrador. O gado continua em saas_plans.animals_limit; as outras
  * ficam em saas_plan_limites_criacao, e quem não tem linha lá não está incluída no plano.
@@ -8,6 +10,7 @@ export const CRIACOES_DO_LIMITE = [
   { id: 'bufalos', nome: 'Búfalos' },
   { id: 'tropa', nome: 'Tropa' },
   { id: 'ovinos_caprinos', nome: 'Ovinos e caprinos' },
+  { id: 'haras', nome: 'Haras' },
 ] as const;
 
 export const CRIACOES_ALEM_DO_GADO = CRIACOES_DO_LIMITE.filter((c) => c.id !== 'bovinos');
@@ -102,6 +105,8 @@ export interface FormDoAdicional {
   original_price: string;
   eligible_plans: string[];
   criacao: string;
+  /** Cavalos de criação incluídos no módulo Haras. */
+  animais_do_haras?: string;
 }
 
 /** Metadados do adicional. Editar não apaga o que a tela não mostra; pacote de gado segue sem marca, como sempre. */
@@ -116,6 +121,10 @@ export function metadadosDoAdicional(
     m[f.type] = parseInt(f.addition_value, 10);
   } else if (f.type === 'module' && f.addition_value) {
     m.module_id = f.addition_value;
+    if (f.addition_value === MODULO_HARAS && Number(f.animais_do_haras) > 0) {
+      m.animals = parseInt(String(f.animais_do_haras), 10);
+      m.criacao = 'haras';
+    }
   } else if (f.type === 'combo' && f.combo_modules.length > 0) {
     m.combo_modules = f.combo_modules;
   }

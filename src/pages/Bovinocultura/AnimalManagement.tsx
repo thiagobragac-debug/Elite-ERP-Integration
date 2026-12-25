@@ -16,6 +16,11 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SeletorDeCriacao } from './components/SeletorDeCriacao';
+import { fichaDoAnimal, useAreaDosAnimais } from '../../lib/criacaoDaRota';
+import { NOME_DO_USO, usoDoCavalo, type UsoDoCavalo } from '../../utils/haras';
+import { AbasLidaCriacao, type FiltroDeUso } from '../Haras/AbasLidaCriacao';
+import { CHAVE_DO_LIMITE } from '../../hooks/useLimiteAnimais';
+import { separarCavalos } from '../Haras/gravarUsoDosCavalos';
 import { useReportData } from '../../hooks/useReportData';
 import { elegivelAbate, metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
 
@@ -160,10 +165,18 @@ interface Animal {
   computed_dias_abate?: number;
   data_estimada_abate?: string;
   especie_id?: string | null;
+  nome?: string | null;
+  haras_uso?: string | null;
   [key: string]: unknown;
 }
 
 const PAGE_SIZES = [25, 50, 100] as const;
+
+/** No Haras os cartões falam do plantel; os números são os mesmos. */
+const NOME_NO_PLANTEL: Record<string, string> = {
+  'Total Rebanho': 'Total do plantel',
+  'Saídas do Rebanho': 'Saídas do plantel',
+};
 
 // REB-20: grupos de status por aba. "Todos" não filtra por grupo.
 const GRUPOS_STATUS: Record<string, string[] | undefined> = {
@@ -295,6 +308,11 @@ export const AnimalManagement: React.FC = () => {
             : 'Não há animais nesta situação agora. Veja as outras abas.',
         }
       : vazio;
+  // Haras: a mesma lista, só com os cavalos, separados em Criação e Lida
+  const area = useAreaDosAnimais();
+  const [harasUso, setHarasUso] = useState<FiltroDeUso>('todos');
+  const [separando, setSeparando] = useState(false);
+  const podeSeparar = area.haras && podeEscrever && can('haras', 'write');
   const [showRomaneio, setShowRomaneio] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [filterValues, setFilterValues] = usePersistentState('AnimalManagement_filterValues_v2', {
@@ -353,13 +371,14 @@ export const AnimalManagement: React.FC = () => {
       // Situação escolhida nos filtros avançados substitui o grupo da aba
       statusList: filterValues.status !== 'all' ? undefined : GRUPOS_STATUS[activeTab],
       orderBy: ordenacao,
+      ...(area.haras && harasUso !== 'todos' ? { harasUso } : {}),
     }),
-    [filterValues, debouncedSearchTerm, activeTab, ordenacao]
+    [filterValues, debouncedSearchTerm, activeTab, ordenacao, area.haras, harasUso]
   );
 
   // Reset page when any filter changes (prevents stale pagination).
   // Ajuste de estado durante a renderização (padrão do React): evita buscar com a página antiga.
-  const filterKey = `${debouncedSearchTerm}|${activeTab}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
+  const filterKey = `${debouncedSearchTerm}|${harasUso}|${activeTab}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
@@ -441,7 +460,9 @@ export const AnimalManagement: React.FC = () => {
     : tenant?.plan_details?.animals_limit || 999999;
   const animaisUsados = Number(vagasPlano?.usados ?? totalCount);
   // as vagas do servidor já contam a tolerância do plano
+  // no Haras a vaga depende de Lida ou Criação, escolhida na ficha: quem recusa é o servidor
   const isAnimalLimitReached =
+    !area.haras &&
     !vagasPlano?.ilimitado &&
     (vagasPlano?.vagas === undefined ? animaisUsados >= animalsLimit : vagasPlano.vagas <= 0);
 
@@ -1059,6 +1080,22 @@ export const AnimalManagement: React.FC = () => {
     });
   };
 
+  const passarPara = async (uso: UsoDoCavalo) => {
+    setSeparando(true);
+    try {
+      const n = await separarCavalos(selectedAnimalIds.map((id) => ({ id, uso })));
+      toast.success(concordar(`${n.toLocaleString('pt-BR')} animal(is) em ${NOME_DO_USO[uso]}.`));
+      limparSelecao();
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animal'] });
+      queryClient.invalidateQueries({ queryKey: [CHAVE_DO_LIMITE] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível gravar.');
+    } finally {
+      setSeparando(false);
+    }
+  };
+
   const limparSelecao = () => {
     setSelectedMap({});
     setAllFilterSelected(false);
@@ -1185,6 +1222,7 @@ export const AnimalManagement: React.FC = () => {
                 </div>
                 <span className="sub-meta">
                   {item.raca} • {item.computedCategory} • {item.computedEra}
+                  {area.haras && ` • ${NOME_DO_USO[usoDoCavalo(item.haras_uso)]}`}
                   {item.emDescarte && ' • DESCARTE'}
                   {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
                 </span>
@@ -1381,18 +1419,25 @@ export const AnimalManagement: React.FC = () => {
     <div className="animal-mgmt-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Animais' }]}
-          />
+          <Breadcrumb paths={[{ label: area.nome, href: area.inicio }, { label: area.titulo }]} />
           <div className="titulo-com-selo">
-            <h1 className="page-title">Animais</h1>
-            {podeEscrever && <SeloDoLimite criacao={limiteDaEspecie(especieId)} />}
+            <h1 className="page-title">{area.titulo}</h1>
+            {podeEscrever && (
+              <SeloDoLimite criacao={area.haras ? 'haras' : limiteDaEspecie(especieId)} />
+            )}
           </div>
           <p className="page-subtitle">
-            Inventário individualizado e controle de ativos biológicos em tempo real.
+            {area.haras
+              ? 'Todos os cavalos da fazenda, separados em Criação e Lida.'
+              : 'Inventário individualizado e controle de ativos biológicos em tempo real.'}
           </p>
         </div>
         <div className="page-actions">
+          {podeSeparar && (
+            <button className="glass-btn secondary" onClick={() => navigate('/haras/separar')}>
+              Separar Lida e Criação
+            </button>
+          )}
           {podeEscrever && comAbate && (
             <button className="glass-btn secondary" onClick={() => setShowRomaneio(true)}>
               <Truck size={18} />
@@ -1429,20 +1474,29 @@ export const AnimalManagement: React.FC = () => {
         </div>
       </header>
       <SeletorDeCriacao />
+      {area.haras && <AbasLidaCriacao valor={harasUso} aoMudar={setHarasUso} />}
 
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
               .fill(0)
               .map((_, i) => <KPISkeleton key={i} />)
-          : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
+          : stats?.map((stat: any, idx: number) => (
+              <TauzeStatCard
+                key={idx}
+                {...stat}
+                {...(area.haras && NOME_NO_PLANTEL[stat.label]
+                  ? { label: NOME_NO_PLANTEL[stat.label] }
+                  : {})}
+              />
+            ))}
       </div>
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
           {(
             [
-              { key: 'NO_REBANHO', label: 'No rebanho' },
+              { key: 'NO_REBANHO', label: area.haras ? 'No plantel' : 'No rebanho' },
               { key: 'QUARENTENA', label: 'Quarentena' },
               { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
               { key: 'A_CHEGAR', label: 'A chegar' },
@@ -1614,7 +1668,7 @@ export const AnimalManagement: React.FC = () => {
               <div className="modern-actions">
                 <button
                   className="action-dot info"
-                  onClick={() => navigate(`/rebanho/animal/${item.id}`)}
+                  onClick={() => navigate(fichaDoAnimal(area.haras, item.id))}
                   title="Dossiê"
                 >
                   <Eye size={18} />
@@ -1793,6 +1847,8 @@ export const AnimalManagement: React.FC = () => {
                     a.computedCategory,
                     a.raca,
                     ageText,
+                    area.haras && `fica em ${NOME_DO_USO[usoDoCavalo(a.haras_uso)]}`,
+                    peloNome && a.nome && a.brinco,
                     complementoDoBrinco(a),
                   ]
                     .filter(Boolean)
@@ -1837,7 +1893,7 @@ export const AnimalManagement: React.FC = () => {
                         <div className="card-bottom-actions">
                           <button
                             className="action-icon-btn info"
-                            onClick={() => navigate(`/rebanho/animal/${a.id}`)}
+                            onClick={() => navigate(fichaDoAnimal(area.haras, a.id))}
                             title="Dossiê"
                           >
                             <Eye size={14} />
@@ -1910,7 +1966,9 @@ export const AnimalManagement: React.FC = () => {
 
                       <div className="card-main-content">
                         <div className="card-header-info">
-                          <h3 title={a.brinco}>{a.brinco}</h3>
+                          <h3 title={(peloNome && a.nome) || a.brinco}>
+                            {(peloNome && a.nome) || a.brinco}
+                          </h3>
                           <span className={`status-pill ${badgeClass}`}>{badgeText}</span>
                         </div>
                         <div className="card-linha" title={descricao}>
@@ -2022,6 +2080,20 @@ export const AnimalManagement: React.FC = () => {
             </button>
           </div>
           <div className="barra-selecao-grupo">
+            {podeSeparar &&
+              (['criacao', 'lida'] as const)
+                .filter((u) => u !== harasUso)
+                .map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    className="glass-btn secondary"
+                    disabled={separando}
+                    onClick={() => passarPara(u)}
+                  >
+                    Passar para {NOME_DO_USO[u]}
+                  </button>
+                ))}
             <button type="button" className="primary-btn" onClick={abrirManejoEmMassa}>
               <Activity size={14} /> Manejo em Massa (
               {selectedAnimalIds.length.toLocaleString('pt-BR')})

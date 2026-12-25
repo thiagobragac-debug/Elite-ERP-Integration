@@ -58,6 +58,7 @@ import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAreaDosAnimais } from '../../lib/criacaoDaRota';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -109,6 +110,7 @@ export const HealthManagement: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
+  const area = useAreaDosAnimais();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const navigate = useNavigate();
@@ -1071,9 +1073,12 @@ export const HealthManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Sanidade' }]}
+            paths={[
+              { label: area.nome, href: area.inicio },
+              { label: area.haras ? 'Saúde' : 'Sanidade' },
+            ]}
           />
-          <h1 className="page-title">Sanidade</h1>
+          <h1 className="page-title">{area.haras ? 'Saúde' : 'Sanidade'}</h1>
           <p className="page-subtitle">
             Rastreabilidade de vacinas, tratamentos e controle de carência medicamentosa em tempo
             real.

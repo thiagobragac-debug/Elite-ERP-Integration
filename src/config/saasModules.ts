@@ -55,6 +55,8 @@ export const SAAS_MODULES: SaasModule[] = [
       { id: 'Bovinocultura:Embarques & Romaneios', label: 'Embarques & Romaneios' },
     ],
   },
+  // pago à parte: só entra na conta de quem contratou (utils/haras.ts)
+  { id: 'Haras', label: 'Haras', submodules: [] },
   {
     id: 'Máquina & Frota',
     label: 'Máquina & Frota',

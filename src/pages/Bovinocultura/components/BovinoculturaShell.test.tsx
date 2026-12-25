@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('../../../lib/supabase', () => ({ supabase: { rpc: h.rpc } }));
 vi.mock('../../../contexts/TenantContext', () => ({
   useTenantFarm: () => ({ activeTenantId: 't1' }),
+  useTenantCore: () => ({ tenant: null }),
 }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn() } }));
 

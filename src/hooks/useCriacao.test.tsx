@@ -10,6 +10,7 @@ import { limiteDaEspecie, telaForaDaEspecie } from '../constants/telasPorEspecie
 import { SeletorDeCriacao } from '../pages/Bovinocultura/components/SeletorDeCriacao';
 import { TelaForaDaCriacao } from '../pages/Bovinocultura/components/TelaForaDaCriacao';
 import { filtrarMenuPorAcesso } from '../utils/menuAcesso';
+import { CriacaoDaRotaContext } from '../lib/criacaoDaRota';
 import { useCriacao } from './useCriacao';
 
 const fazenda = (id: string, especies?: string[]) => ({ id, especies });
@@ -40,6 +41,28 @@ describe('criação aberta no Rebanho', () => {
   it('fazenda sem resposta (cópia antiga do aparelho) é de gado', () => {
     abrir(fazenda('f1'));
     expect(renderHook(() => useCriacao()).result.current.especieId).toBeNull();
+  });
+
+  it('com o Haras, os cavalos saem do seletor do Rebanho e continuam fora das contas do gado', () => {
+    abrir(fazenda('f1', ['bovino', 'equino']));
+    expect(renderHook(() => useCriacao('equino')).result.current).toMatchObject({
+      especies: ['bovino'],
+      especieId: 'bovino',
+    });
+    abrir(fazenda('f1', ['equino']));
+    expect(renderHook(() => useCriacao('equino')).result.current.especieId).toBe('equino');
+  });
+
+  it('dentro do Haras a criação é sempre a dos cavalos, qualquer que seja a escolha guardada', () => {
+    abrir(fazenda('f1', ['bovino', 'equino']));
+    const { result } = renderHook(() => useCriacao(), {
+      wrapper: ({ children }) => (
+        <CriacaoDaRotaContext.Provider value={{ fixa: 'equino' }}>
+          {children}
+        </CriacaoDaRotaContext.Provider>
+      ),
+    });
+    expect(result.current).toMatchObject({ especies: ['equino'], especieId: 'equino' });
   });
 
   it('fazenda só de tropa: sem seletor, mas as consultas e os cadastros são de tropa', () => {
