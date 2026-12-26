@@ -149,7 +149,7 @@ export function useFilaPendencias<T extends { id: string }>({
           const deixar =
             DEPENDE_DE_OUTRO.test(falha.mensagem) &&
             (await confirmar(
-              `${falha.mensagem} Se o lançamento está certo, ele pode ficar guardado neste aparelho para reenviar depois que o escritório resolver.`,
+              `${falha.mensagem.replace(/([^.!?])\s*$/, '$1.')} Se o lançamento está certo, ele pode ficar guardado neste aparelho para reenviar depois que o escritório resolver.`,
               { confirmText: 'Guardar no aparelho', cancelText: 'Voltar e corrigir' }
             ));
           if (deixar) {

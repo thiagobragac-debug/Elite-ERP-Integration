@@ -1,6 +1,7 @@
 import React from 'react';
 import { Route, Outlet, Navigate } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
+import { EsperaDaTela } from '../components/Feedback/EsperaDaTela';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ApprovalGuard } from '../components/Guards/ApprovalGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
@@ -44,15 +45,7 @@ export const aprovacoesRoute = (
     element={
       <ApprovalGuard>
         <ModuleErrorBoundary moduleName="Aprovações">
-          <React.Suspense
-            fallback={
-              <LoadingSkeleton
-                variant="table"
-                fullScreen={true}
-                message="Carregando aprovações..."
-              />
-            }
-          >
+          <React.Suspense fallback={<EsperaDaTela message="Carregando aprovações..." />}>
             <ApprovalCenter />
           </React.Suspense>
         </ModuleErrorBoundary>
@@ -91,15 +84,12 @@ export const adminRoutes = (
       </PermissionGuard>
     }
   >
+    <Route index element={<Navigate to="/admin/configuracoes" replace />} />
     <Route
       path="usuarios"
       element={
         <PermissionGuard permission="admin_users">
-          <React.Suspense
-            fallback={
-              <LoadingSkeleton variant="table" fullScreen={true} message="Carregando usuários..." />
-            }
-          >
+          <React.Suspense fallback={<EsperaDaTela message="Carregando usuários..." />}>
             <UserManagement />
           </React.Suspense>
         </PermissionGuard>
@@ -128,13 +118,7 @@ export const adminRoutes = (
       element={
         <PermissionGuard permission="admin_users" anyOf={['admin_users', 'admin_config']}>
           <React.Suspense
-            fallback={
-              <LoadingSkeleton
-                variant="card"
-                fullScreen={true}
-                message="Carregando hub de inteligência..."
-              />
-            }
+            fallback={<EsperaDaTela modelo="painel" message="Carregando hub de inteligência..." />}
           >
             <AdminIntelligenceHub />
           </React.Suspense>
@@ -182,13 +166,7 @@ export const adminRoutes = (
       element={
         <PermissionGuard permission="admin_billing">
           <React.Suspense
-            fallback={
-              <LoadingSkeleton
-                variant="card"
-                fullScreen={true}
-                message="Carregando assinatura..."
-              />
-            }
+            fallback={<EsperaDaTela modelo="painel" message="Carregando assinatura..." />}
           >
             <TenantBilling />
           </React.Suspense>
@@ -199,15 +177,7 @@ export const adminRoutes = (
       path="auditoria"
       element={
         <PermissionGuard permission="admin_audit">
-          <React.Suspense
-            fallback={
-              <LoadingSkeleton
-                variant="table"
-                fullScreen={true}
-                message="Carregando auditoria..."
-              />
-            }
-          >
+          <React.Suspense fallback={<EsperaDaTela message="Carregando auditoria..." />}>
             <AuditLog />
           </React.Suspense>
         </PermissionGuard>
@@ -217,9 +187,7 @@ export const adminRoutes = (
       path="integracoes"
       element={
         <PermissionGuard permission="admin_config">
-          <React.Suspense
-            fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando…" />}
-          >
+          <React.Suspense fallback={<EsperaDaTela message="Carregando…" />}>
             <Integracoes />
           </React.Suspense>
         </PermissionGuard>
@@ -229,9 +197,7 @@ export const adminRoutes = (
       path="contabilidade"
       element={
         <PermissionGuard permission="financeiro">
-          <React.Suspense
-            fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando…" />}
-          >
+          <React.Suspense fallback={<EsperaDaTela message="Carregando…" />}>
             <ContabilidadeExport />
           </React.Suspense>
         </PermissionGuard>
@@ -245,13 +211,7 @@ export const adminRoutes = (
         path="sentry-test"
         element={
           <React.Suspense
-            fallback={
-              <LoadingSkeleton
-                variant="card"
-                fullScreen={true}
-                message="Carregando teste de erros..."
-              />
-            }
+            fallback={<EsperaDaTela modelo="painel" message="Carregando teste de erros..." />}
           >
             <SentryErrorTest />
           </React.Suspense>

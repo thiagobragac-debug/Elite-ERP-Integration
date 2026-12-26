@@ -9,6 +9,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { itensDaEntrega, saldoRequisicao } from './requisicaoSaldo';
 import { numeroBr } from '../../utils/numeroDigitado';
+import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
 interface ProdutoBusca {
   id: string;
@@ -25,7 +26,7 @@ interface ItemReq {
 const CENTROS = [
   { v: 'pasto', r: 'Pasto' },
   { v: 'lavoura', r: 'Lavoura' },
-  { v: 'bovinocultura', r: 'Bovinocultura' },
+  { v: 'bovinocultura', r: 'Rebanho' },
   { v: 'frota', r: 'Frota' },
   { v: 'infra', r: 'Infraestrutura' },
 ];
@@ -178,159 +179,170 @@ export const RequisicoesMateriais: React.FC = () => {
     !!activeFarm?.id && itens.length > 0 && itens.every((i) => numeroBr(i.quantidade) > 0);
 
   return (
-    <div style={{ maxWidth: 560, margin: '0 auto', padding: 16, display: 'grid', gap: 12 }}>
-      <h2>Requisição de materiais</h2>
-      <input
-        className="tauze-input"
-        placeholder="Buscar item (nome, código ou código de barras)"
-        value={busca}
-        onChange={(e) => setBusca(e.target.value)}
-        autoComplete="off"
-      />
-      {achados.map((p) => (
-        <button
-          key={p.id}
-          className="glass-btn secondary"
-          onClick={() => {
-            if (!itens.some((i) => i.produto_id === p.id)) {
-              setItens([
-                ...itens,
-                { produto_id: p.id, nome: p.nome, unidade: p.unidade, quantidade: '1' },
-              ]);
-            }
-            setBusca('');
-          }}
-        >
-          + {p.nome} ({p.unidade})
-        </button>
-      ))}
-      {itens.map((i) => (
-        <div key={i.produto_id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ flex: 1 }}>{i.nome}</span>
-          <input
-            className="tauze-input"
-            style={{ width: 90 }}
-            inputMode="decimal"
-            aria-label={`Quantidade de ${i.nome}`}
-            value={i.quantidade}
-            onChange={(e) =>
-              setItens(
-                itens.map((x) =>
-                  x.produto_id === i.produto_id ? { ...x, quantidade: e.target.value } : x
-                )
-              )
-            }
-          />
-          <span>{i.unidade}</span>
-          <button
-            className="glass-btn secondary"
-            aria-label={`Remover ${i.nome}`}
-            onClick={() => setItens(itens.filter((x) => x.produto_id !== i.produto_id))}
-          >
-            ×
-          </button>
-        </div>
-      ))}
-      <select className="tauze-input" value={centro} onChange={(e) => setCentro(e.target.value)}>
-        {CENTROS.map((c) => (
-          <option key={c.v} value={c.v}>
-            {c.r}
-          </option>
-        ))}
-      </select>
-      <textarea
-        className="tauze-input"
-        placeholder="Observação (para que, onde)"
-        value={obs}
-        onChange={(e) => setObs(e.target.value)}
-      />
-      <button
-        className="primary-btn"
-        disabled={!podeEnviar || criar.isPending}
-        onClick={() => criar.mutate()}
-      >
-        Enviar requisição
-      </button>
-
-      <h3>Requisições recentes</h3>
-      {podeAtender && (
-        <select
+    <div className="animate-slide-up">
+      <header className="page-header">
+        <Breadcrumb
+          paths={[
+            { label: 'Estoque', href: '/estoque/dashboard' },
+            { label: 'Requisições de materiais' },
+          ]}
+        />
+        <h1 className="page-title">Requisições de materiais</h1>
+        <p className="page-subtitle">Pedido de itens ao estoque, com o destino do consumo.</p>
+      </header>
+      <div style={{ maxWidth: 560, display: 'grid', gap: 12 }}>
+        <input
           className="tauze-input"
-          value={depositoAtend}
-          onChange={(e) => setDepositoAtend(e.target.value)}
-        >
-          <option value="">Depósito para atender…</option>
-          {depositos.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.nome}
+          placeholder="Buscar item (nome, código ou código de barras)"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          autoComplete="off"
+        />
+        {achados.map((p) => (
+          <button
+            key={p.id}
+            className="glass-btn secondary"
+            onClick={() => {
+              if (!itens.some((i) => i.produto_id === p.id)) {
+                setItens([
+                  ...itens,
+                  { produto_id: p.id, nome: p.nome, unidade: p.unidade, quantidade: '1' },
+                ]);
+              }
+              setBusca('');
+            }}
+          >
+            + {p.nome} ({p.unidade})
+          </button>
+        ))}
+        {itens.map((i) => (
+          <div key={i.produto_id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ flex: 1 }}>{i.nome}</span>
+            <input
+              className="tauze-input"
+              style={{ width: 90 }}
+              inputMode="decimal"
+              aria-label={`Quantidade de ${i.nome}`}
+              value={i.quantidade}
+              onChange={(e) =>
+                setItens(
+                  itens.map((x) =>
+                    x.produto_id === i.produto_id ? { ...x, quantidade: e.target.value } : x
+                  )
+                )
+              }
+            />
+            <span>{i.unidade}</span>
+            <button
+              className="glass-btn secondary"
+              aria-label={`Remover ${i.nome}`}
+              onClick={() => setItens(itens.filter((x) => x.produto_id !== i.produto_id))}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <select className="tauze-input" value={centro} onChange={(e) => setCentro(e.target.value)}>
+          {CENTROS.map((c) => (
+            <option key={c.v} value={c.v}>
+              {c.r}
             </option>
           ))}
         </select>
-      )}
-      {reqs.map((r) => (
-        <div
-          key={r.id}
-          style={{ border: '1px solid var(--border-color, #ddd)', borderRadius: 8, padding: 8 }}
+        <textarea
+          className="tauze-input"
+          placeholder="Observação (para que, onde)"
+          value={obs}
+          onChange={(e) => setObs(e.target.value)}
+        />
+        <button
+          className="primary-btn"
+          disabled={!podeEnviar || criar.isPending}
+          onClick={() => criar.mutate()}
         >
-          <b>{r.status}</b> · {new Date(r.created_at).toLocaleDateString('pt-BR')} ·{' '}
-          {r.centro_custo || 'geral'}
-          <ul>
-            {(r.itens || []).map((i: any) => (
-              <li key={i.produto_id}>
-                {i.nome}: {quantia(i.quantidade)} {i.unidade}
-                {r.status !== 'ABERTA' ? ` (atendido ${quantia(i.quantidade_atendida)})` : ''}
-                {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
-                  <input
-                    className="tauze-input"
-                    style={{ width: 90, marginLeft: 8 }}
-                    inputMode="decimal"
-                    aria-label={`Entregar agora de ${i.nome}`}
-                    placeholder="tudo"
-                    value={entrega[`${r.id}:${i.produto_id}`] ?? ''}
-                    onChange={(e) =>
-                      setEntrega({ ...entrega, [`${r.id}:${i.produto_id}`]: e.target.value })
-                    }
-                  />
-                )}
-              </li>
+          Enviar requisição
+        </button>
+
+        <h3>Requisições recentes</h3>
+        {podeAtender && (
+          <select
+            className="tauze-input"
+            value={depositoAtend}
+            onChange={(e) => setDepositoAtend(e.target.value)}
+          >
+            <option value="">Depósito para atender…</option>
+            {depositos.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.nome}
+              </option>
             ))}
-          </ul>
-          {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button
-                className="primary-btn"
-                disabled={!depositoAtend || decidir.isPending}
-                onClick={() => decidir.mutate({ id: r.id, recusar: false })}
-              >
-                {r.status === 'PARCIAL' ? 'Atender o restante' : 'Atender'}
-              </button>
-              {r.status === 'PARCIAL' && (
+          </select>
+        )}
+        {reqs.map((r) => (
+          <div
+            key={r.id}
+            style={{ border: '1px solid var(--border-color, #ddd)', borderRadius: 8, padding: 8 }}
+          >
+            <b>{r.status}</b> · {new Date(r.created_at).toLocaleDateString('pt-BR')} ·{' '}
+            {r.centro_custo || 'geral'}
+            <ul>
+              {(r.itens || []).map((i: any) => (
+                <li key={i.produto_id}>
+                  {i.nome}: {quantia(i.quantidade)} {i.unidade}
+                  {r.status !== 'ABERTA' ? ` (atendido ${quantia(i.quantidade_atendida)})` : ''}
+                  {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
+                    <input
+                      className="tauze-input"
+                      style={{ width: 90, marginLeft: 8 }}
+                      inputMode="decimal"
+                      aria-label={`Entregar agora de ${i.nome}`}
+                      placeholder="tudo"
+                      value={entrega[`${r.id}:${i.produto_id}`] ?? ''}
+                      onChange={(e) =>
+                        setEntrega({ ...entrega, [`${r.id}:${i.produto_id}`]: e.target.value })
+                      }
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+            {podeAtender && (r.status === 'ABERTA' || r.status === 'PARCIAL') && (
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button
-                  className="glass-btn secondary"
-                  disabled={comprar.isPending}
-                  onClick={() => comprar.mutate(r)}
+                  className="primary-btn"
+                  disabled={!depositoAtend || decidir.isPending}
+                  onClick={() => decidir.mutate({ id: r.id, recusar: false })}
                 >
-                  Faltou? Gerar solicitação de compra
+                  {r.status === 'PARCIAL' ? 'Atender o restante' : 'Atender'}
                 </button>
-              )}
-              {r.status === 'ABERTA' && (
-                <button
-                  className="glass-btn secondary"
-                  disabled={decidir.isPending}
-                  onClick={async () => {
-                    const motivo = await perguntar('Motivo da recusa:');
-                    if (motivo !== null) {
-                      decidir.mutate({ id: r.id, recusar: true, motivo });
-                    }
-                  }}
-                >
-                  Recusar
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      ))}
+                {r.status === 'PARCIAL' && (
+                  <button
+                    className="glass-btn secondary"
+                    disabled={comprar.isPending}
+                    onClick={() => comprar.mutate(r)}
+                  >
+                    Faltou? Gerar solicitação de compra
+                  </button>
+                )}
+                {r.status === 'ABERTA' && (
+                  <button
+                    className="glass-btn secondary"
+                    disabled={decidir.isPending}
+                    onClick={async () => {
+                      const motivo = await perguntar('Motivo da recusa:');
+                      if (motivo !== null) {
+                        decidir.mutate({ id: r.id, recusar: true, motivo });
+                      }
+                    }}
+                  >
+                    Recusar
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

@@ -135,7 +135,7 @@ export const CashFlow: React.FC = () => {
     let ativo = true;
     let consulta = supabase
       .from('contratos_cronograma')
-      .select('id, data_prevista, valor, observacao, contratos(numero_contrato, fazenda_id)')
+      .select('id, data_prevista, valor, observacao, contratos(numero_contrato, fazenda_id, moeda)')
       .eq('tenant_id', activeTenantId)
       .eq('status', 'PREVISTA')
       .order('data_prevista');
@@ -148,10 +148,17 @@ export const CashFlow: React.FC = () => {
         toast.error('Não foi possível carregar as parcelas dos contratos.');
         return;
       }
-      const linhas = ((data as any[]) || []).filter(
+      const daFazenda = ((data as any[]) || []).filter(
         (p) => !activeFarmId || !p.contratos?.fazenda_id || p.contratos.fazenda_id === activeFarmId
       );
-      if (linhas.length === 0) {
+      // o fluxo é em reais: somar dólar como se fosse real daria um saldo falso
+      const linhas = daFazenda.filter((p) => p.contratos?.moeda !== 'USD');
+      if (linhas.length < daFazenda.length) {
+        toast('As parcelas de contratos em dólar ficaram fora: o fluxo é em reais.', {
+          icon: 'ℹ️',
+        });
+      }
+      if (daFazenda.length === 0) {
         toast('Nenhuma parcela programada nos contratos.', { icon: 'ℹ️' });
       }
       setParcelasContratos(linhas);
@@ -620,10 +627,7 @@ export const CashFlow: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Financeiro & Banco', href: '/financeiro' },
-              { label: 'Fluxo de Caixa' },
-            ]}
+            paths={[{ label: 'Financeiro', href: '/financeiro' }, { label: 'Fluxo de Caixa' }]}
           />
 
           <h1 className="page-title">Fluxo de Caixa</h1>
@@ -675,45 +679,8 @@ export const CashFlow: React.FC = () => {
               <ArrowDownLeft size={18} /> Nova despesa
             </button>
           )}
-          <button
-            className="glass-btn secondary"
-            onClick={() => setIncluirVendas(!incluirVendas)}
-            title="Estimativa: peso atual + ganho de peso diário até o peso de abate × rendimento × preço da @ cadastrado na fazenda"
-          >
-            <Sparkles size={18} />{' '}
-            {incluirVendas ? 'Ocultar vendas previstas' : 'Vendas previstas dos lotes'}
-          </button>
-          <button
-            className="glass-btn secondary"
-            onClick={() => setIncluirContratos(!incluirContratos)}
-            title="Parcelas programadas no cronograma dos contratos de venda. Previsão: o título a receber nasce na nota de saída."
-          >
-            <Sparkles size={18} />{' '}
-            {incluirContratos ? 'Ocultar parcelas de contratos' : 'Parcelas dos contratos'}
-          </button>
         </div>
       </header>
-
-      <style>{`
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-        }
-
-        @media (max-width: 1400px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-          }
-        }
-
-        @media (max-width: 768px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -726,10 +693,7 @@ export const CashFlow: React.FC = () => {
       </div>
 
       <div className="operational-view-content animate-slide-up" style={{ animationDelay: '0.1s' }}>
-        <div
-          className="tauze-controls-row"
-          style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}
-        >
+        <div className="tauze-controls-row">
           <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Período</span>
           <input
             type="date"
@@ -737,8 +701,7 @@ export const CashFlow: React.FC = () => {
             value={periodoInicio}
             max={periodoFim || undefined}
             onChange={(e) => setPeriodoInicio(e.target.value)}
-            className="tauze-search-input"
-            style={{ width: 160, paddingLeft: 12 }}
+            className="tauze-input"
           />
           <span style={{ fontSize: 12, color: '#94a3b8' }}>até</span>
           <input
@@ -747,96 +710,41 @@ export const CashFlow: React.FC = () => {
             value={periodoFim}
             min={periodoInicio || undefined}
             onChange={(e) => setPeriodoFim(e.target.value)}
-            className="tauze-search-input"
-            style={{ width: 160, paddingLeft: 12 }}
+            className="tauze-input"
           />
+          <label
+            className="barra-marcar"
+            title="Estimativa: peso atual + ganho de peso diário até o peso de abate × rendimento × preço da @ cadastrado na fazenda"
+          >
+            <input
+              type="checkbox"
+              checked={incluirVendas}
+              onChange={() => setIncluirVendas(!incluirVendas)}
+            />
+            Vendas previstas dos lotes
+          </label>
+          <label
+            className="barra-marcar"
+            title="Parcelas programadas no cronograma dos contratos de venda. Previsão: o título a receber nasce na nota de saída."
+          >
+            <input
+              type="checkbox"
+              checked={incluirContratos}
+              onChange={() => setIncluirContratos(!incluirContratos)}
+            />
+            Parcelas dos contratos
+          </label>
           {!periodoValido && (
             <span style={{ fontSize: 12, color: '#b91c1c' }}>
               A data final não pode ser anterior à inicial.
             </span>
           )}
-          <span style={{ fontSize: 11, color: '#94a3b8' }}>
+          <span className="barra-texto">
             {concordar(
               `${transactions.length} lançamento(s) no período, com todos os títulos em aberto até a data final (vencidos inclusive).`
             )}
           </span>
         </div>
-
-        {resumoPeriodos.length > 0 && (
-          <div
-            className="summary-box"
-            style={{ marginBottom: 16, padding: 16 }}
-            data-testid="fluxo-resumo-periodos"
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-              <strong style={{ fontSize: 13 }}>
-                Previsto por {agrupamento === 'semana' ? 'semana' : 'mês'}
-              </strong>
-              <div className="tauze-tab-group secondary" style={{ padding: 2 }}>
-                {(['semana', 'mes'] as Agrupamento[]).map((a) => (
-                  <button
-                    key={a}
-                    className={`tauze-tab-item ${agrupamento === a ? 'active' : ''}`}
-                    onClick={() => setAgrupamento(a)}
-                    style={{ fontSize: 10, padding: '4px 10px' }}
-                  >
-                    {a === 'semana' ? 'Semana' : 'Mês'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ textAlign: 'right', color: '#64748b' }}>
-                    <th style={{ textAlign: 'left', padding: '4px 8px' }}>
-                      {agrupamento === 'semana' ? 'Semana de' : 'Mês'}
-                    </th>
-                    <th style={{ padding: '4px 8px' }}>Entradas previstas</th>
-                    <th style={{ padding: '4px 8px' }}>Saídas previstas</th>
-                    <th style={{ padding: '4px 8px' }}>Saldo no fim</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resumoPeriodos.map((p) => (
-                    <tr
-                      key={p.inicio}
-                      style={{
-                        textAlign: 'right',
-                        background: p.primeiroNegativo ? 'rgba(220, 38, 38, 0.15)' : undefined,
-                        fontWeight: p.primeiroNegativo ? 800 : 500,
-                      }}
-                    >
-                      <td style={{ textAlign: 'left', padding: '4px 8px' }}>
-                        {agrupamento === 'semana'
-                          ? formatDateBR(p.inicio)
-                          : `${p.inicio.slice(5, 7)}/${p.inicio.slice(0, 4)}`}
-                        {p.primeiroNegativo && ' — o saldo fica negativo aqui'}
-                      </td>
-                      <td style={{ padding: '4px 8px', color: '#059669' }}>
-                        {p.entradas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                      </td>
-                      <td style={{ padding: '4px 8px', color: '#e11d48' }}>
-                        {p.saidas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                      </td>
-                      <td
-                        style={{
-                          padding: '4px 8px',
-                          color: p.negativo ? '#dc2626' : 'hsl(var(--text-main))',
-                        }}
-                      >
-                        {p.saldoFinal.toLocaleString('pt-BR', {
-                          style: 'currency',
-                          currency: 'BRL',
-                        })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
 
         <div className="tauze-controls-row">
           <div className="tauze-tab-group">
@@ -958,6 +866,82 @@ export const CashFlow: React.FC = () => {
           }
         />
 
+        {resumoPeriodos.length > 0 && (
+          <div
+            className="summary-box"
+            style={{ marginBottom: 16, padding: 16 }}
+            data-testid="fluxo-resumo-periodos"
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+              <strong style={{ fontSize: 13 }}>
+                Previsto por {agrupamento === 'semana' ? 'semana' : 'mês'}
+              </strong>
+              <div className="tauze-tab-group secondary" style={{ padding: 2 }}>
+                {(['semana', 'mes'] as Agrupamento[]).map((a) => (
+                  <button
+                    key={a}
+                    className={`tauze-tab-item ${agrupamento === a ? 'active' : ''}`}
+                    onClick={() => setAgrupamento(a)}
+                    style={{ fontSize: 10, padding: '4px 10px' }}
+                  >
+                    {a === 'semana' ? 'Semana' : 'Mês'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="tabela-quadro">
+                <thead>
+                  <tr style={{ textAlign: 'right', color: '#64748b' }}>
+                    <th style={{ textAlign: 'left', padding: '4px 8px' }}>
+                      {agrupamento === 'semana' ? 'Semana de' : 'Mês'}
+                    </th>
+                    <th style={{ padding: '4px 8px' }}>Entradas previstas</th>
+                    <th style={{ padding: '4px 8px' }}>Saídas previstas</th>
+                    <th style={{ padding: '4px 8px' }}>Saldo no fim</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resumoPeriodos.map((p) => (
+                    <tr
+                      key={p.inicio}
+                      style={{
+                        textAlign: 'right',
+                        background: p.primeiroNegativo ? 'rgba(220, 38, 38, 0.15)' : undefined,
+                        fontWeight: p.primeiroNegativo ? 800 : 500,
+                      }}
+                    >
+                      <td style={{ textAlign: 'left', padding: '4px 8px' }}>
+                        {agrupamento === 'semana'
+                          ? formatDateBR(p.inicio)
+                          : `${p.inicio.slice(5, 7)}/${p.inicio.slice(0, 4)}`}
+                        {p.primeiroNegativo && ' — o saldo fica negativo aqui'}
+                      </td>
+                      <td style={{ padding: '4px 8px', color: '#059669' }}>
+                        {p.entradas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </td>
+                      <td style={{ padding: '4px 8px', color: '#e11d48' }}>
+                        {p.saidas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </td>
+                      <td
+                        style={{
+                          padding: '4px 8px',
+                          color: p.negativo ? '#dc2626' : 'hsl(var(--text-main))',
+                        }}
+                      >
+                        {p.saldoFinal.toLocaleString('pt-BR', {
+                          style: 'currency',
+                          currency: 'BRL',
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         <div className="management-content">
           <ModernTable
             emptyState={
@@ -1031,15 +1015,6 @@ export const CashFlow: React.FC = () => {
       />
 
       <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          border: 1px solid hsl(var(--border));
-          margin-right: 12px;
-        }
-
         .mode-btn {
           display: flex;
           align-items: center;

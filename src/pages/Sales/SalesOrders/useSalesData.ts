@@ -10,7 +10,7 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { supabase } from '../../../lib/supabase';
 import type { SalesOrder, SalesFilterValues, SalesTabType, SalesStats } from './types';
 import { DollarSign, Clock, CheckCircle2, Target } from 'lucide-react';
-import { buildSparkline } from '../../../utils/report-utils';
+import { historicoPorMes, media } from '../../../utils/historicoMensal';
 import { lerTudo } from '../../../utils/supabasePaging';
 
 interface UseSalesDataParams {
@@ -170,7 +170,8 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
     const entregues = validos.filter((o: any) => o.status === 'delivered');
     const soma = (l: any[]) => l.reduce((a, o) => a + Number(o.valor_total || 0), 0);
     const total = soma(validos);
-    const serie = buildSparkline(validos, 'data_pedido', 'valor_total');
+    const porMes = (lista: any[], calcular: (doMes: any[]) => number | null = soma) =>
+      historicoPorMes(lista, (o: any) => o.data_pedido, calcular);
     const vazio = validos.length === 0;
 
     return [
@@ -180,11 +181,9 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         icon: DollarSign,
         color: '#10b981',
         progress: vazio ? 0 : 100,
-        change: vazio
-          ? 'Sem pedidos'
-          : `${quantos(validos.length, 'pedido', 'pedidos')} (sem cancelados)`,
-        periodLabel: 'Aberto + entregue',
-        sparkline: serie,
+        change: vazio ? 'Sem pedidos' : `${quantos(validos.length, 'pedido', 'pedidos')}`,
+        periodLabel: 'Mês a mês',
+        sparkline: porMes(validos),
       },
       {
         label: 'Em Aberto',
@@ -193,8 +192,8 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         color: '#f59e0b',
         progress: total > 0 ? (soma(abertos) / total) * 100 : 0,
         change: `${abertos.length} aguardando entrega`,
-        periodLabel: 'A entregar',
-        sparkline: buildSparkline(abertos, 'data_pedido', 'valor_total'),
+        periodLabel: 'Mês a mês',
+        sparkline: porMes(abertos),
       },
       {
         label: 'Entregues',
@@ -202,10 +201,10 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         icon: CheckCircle2,
         color: '#3b82f6',
         progress: total > 0 ? (soma(entregues) / total) * 100 : 0,
-        change: quantos(entregues.length, 'pedido entregue', 'pedidos entregues'),
-        periodLabel: 'Concluído',
-        sparkline: buildSparkline(entregues, 'data_pedido', 'valor_total'),
-        trend: 'up' as const,
+        change: quantos(entregues.length, 'pedido', 'pedidos'),
+        periodLabel: 'Mês a mês',
+        sparkline: porMes(entregues),
+        trend: 'neutral' as const,
       },
       {
         label: 'Ticket Médio',
@@ -213,9 +212,9 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         icon: Target,
         color: '#8b5cf6',
         progress: 0,
-        change: 'Valor médio por pedido',
-        periodLabel: 'Sem cancelados',
-        sparkline: serie,
+        change: 'Por pedido',
+        periodLabel: 'Mês a mês',
+        sparkline: porMes(validos, (doMes) => media(doMes, (o) => o.valor_total)),
       },
     ];
   }, [kpiOrders]);

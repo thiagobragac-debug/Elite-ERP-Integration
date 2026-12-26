@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
+  Beef,
   Search,
   LayoutGrid,
   List as ListIcon,
@@ -173,6 +174,16 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
               {item.users} usuários
             </span>
           </div>
+          {item.uso_animais && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Beef size={12} style={{ color: '#10b981' }} />
+              <span
+                style={{ fontSize: '11px', fontWeight: '800', color: 'hsl(var(--text-muted))' }}
+              >
+                {item.uso_animais}
+              </span>
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Shield size={12} style={{ color: '#f59e0b' }} />
             <span style={{ fontSize: '11px', fontWeight: '800', color: 'hsl(var(--text-muted))' }}>
@@ -343,15 +354,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
       className="saas-view-wrapper"
       style={{ width: '100%' }}
     >
-      <div
-        className="dashboard-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Total de Clientes"
           value={tenantsList.length.toString()}
@@ -492,7 +495,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
             icon={Globe}
           />
         ) : (
-          <div className="user-cards-grid">
+          <div className="cartoes-lista">
             {filteredTenants.map((t) => {
               const isDemo = t.is_demo === true;
               return (
@@ -500,15 +503,15 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                   key={t.id}
-                  className={`tenant-card-premium ${t.status?.toLowerCase() === 'ativo' ? 'active' : 'stopped'}`}
+                  className={`cartao-lista ${t.status?.toLowerCase() === 'ativo' ? 'active' : 'stopped'}`}
                   onClick={() => {
                     openEditTenant(t);
                   }}
                   style={{ cursor: 'pointer' }}
                 >
-                  <div className="tenant-card-left-section">
+                  <div className="card-left-section">
                     <div
-                      className="tenant-card-avatar"
+                      className="card-avatar"
                       style={{
                         background: isDemo ? 'rgba(59, 130, 246, 0.1)' : 'rgba(16, 185, 129, 0.1)',
                         color: isDemo ? '#3b82f6' : '#10b981',
@@ -516,9 +519,9 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                     >
                       <Globe size={24} />
                     </div>
-                    <div className="tenant-card-bottom-actions">
+                    <div className="card-bottom-actions">
                       <button
-                        className="tenant-action-icon-btn"
+                        className="action-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           openTenantUsers(t);
@@ -528,7 +531,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                         <Users size={16} />
                       </button>
                       <button
-                        className="tenant-action-icon-btn"
+                        className="action-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleImpersonate(t.id);
@@ -538,7 +541,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                         <LogIn size={16} />
                       </button>
                       <button
-                        className="tenant-action-icon-btn"
+                        className="action-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           openEditTenant(t);
@@ -548,7 +551,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                         <Edit2 size={16} />
                       </button>
                       <button
-                        className="tenant-action-icon-btn"
+                        className="action-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           openAuditLogs(t);
@@ -559,7 +562,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                       </button>
                       {isDemo ? (
                         <button
-                          className="tenant-action-icon-btn"
+                          className="action-icon-btn"
                           onClick={(e) => {
                             e.stopPropagation();
                             setTenantToDelete(t);
@@ -573,7 +576,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                         </button>
                       ) : (
                         <span
-                          className="tenant-action-icon-btn"
+                          className="action-icon-btn"
                           title="Assinante Protegido"
                           style={{ color: '#d97706', cursor: 'default' }}
                         >
@@ -583,8 +586,8 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="tenant-card-main-content">
-                    <div className="tenant-card-header-info">
+                  <div className="card-main-content">
+                    <div className="card-header-info">
                       <h3 title={t.name}>{t.name}</h3>
                       {isDemo ? (
                         <span
@@ -606,13 +609,9 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                       )}
                     </div>
 
-                    <div className="tenant-card-meta-grid">
-                      <div className="tenant-meta-item">
-                        <Users
-                          size={14}
-                          className="tenant-meta-icon"
-                          style={{ marginRight: '8px' }}
-                        />
+                    <div className="card-meta-grid">
+                      <div className="meta-item">
+                        <Users size={14} className="meta-icon" style={{ marginRight: '8px' }} />
                         <span>{t.users} Assentos Ativos</span>
                       </div>
                       <div

@@ -19,13 +19,14 @@ export const FreteVinculado: React.FC<{
   freteNaCompra?: boolean;
 }> = ({ compraId, romaneioId, freteNaCompra = false }) => {
   const { can } = usePermissions();
+  const podeVer = can('frota_fretes', 'read');
   const [painel, setPainel] = useState(false);
   const origem = compraId || romaneioId;
   const coluna = compraId ? 'compra_id' : 'romaneio_id';
 
   const { data: fretes = [] } = useQuery({
     queryKey: ['frota_fretes', 'origem', coluna, origem],
-    enabled: !!origem && can('frota', 'read'),
+    enabled: !!origem && podeVer,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('vw_frota_fretes')
@@ -45,7 +46,7 @@ export const FreteVinculado: React.FC<{
   });
 
   // compra FOB sem frete na Frota: o próprio campo já avisa para não lançar de novo
-  if (!origem || !can('frota', 'read') || (freteNaCompra && fretes.length === 0)) {
+  if (!origem || !podeVer || (freteNaCompra && fretes.length === 0)) {
     return null;
   }
 
@@ -79,7 +80,7 @@ export const FreteVinculado: React.FC<{
           Nenhum frete da Frota ligado a este documento.
         </span>
       )}
-      {!freteNaCompra && can('frota', 'write') && (
+      {!freteNaCompra && can('frota', 'write') && can('frota_fretes', 'write') && (
         <button
           type="button"
           onClick={() => setPainel(true)}

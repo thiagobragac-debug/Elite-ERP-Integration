@@ -1,7 +1,6 @@
-import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Boxes } from 'lucide-react';
+import { Boxes, Search, DollarSign, Warehouse, TrendingUp } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -11,6 +10,9 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { getTodayStr } from '../../utils/date';
 import { totaisPosicao, type LinhaPosicao } from '../../lib/estoqueConsultas';
 import { lerTudo } from '../../utils/supabasePaging';
+import { BotaoExportar } from '../../components/DataTable/BotaoExportar';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 
 const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const qtd = (v: number) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -49,6 +51,7 @@ export const PosicaoEstoque: React.FC = () => {
       !busca || `${l.produto_nome} ${l.deposito_nome}`.toLowerCase().includes(busca.toLowerCase())
   );
   const tot = totaisPosicao(filtradas);
+  const maior = [...filtradas].sort((a, b) => Number(b.valor) - Number(a.valor))[0];
 
   const exportar = (formato: 'csv' | 'excel' | 'pdf') => {
     const dados = filtradas.map((l) => ({
@@ -74,10 +77,7 @@ export const PosicaoEstoque: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Posição em data' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Posição em data' }]}
           />
           <h1 className="page-title">Posição de estoque em data</h1>
           <p className="page-subtitle">
@@ -86,15 +86,45 @@ export const PosicaoEstoque: React.FC = () => {
           </p>
         </div>
       </header>
-      <div
-        style={{
-          display: 'flex',
-          gap: 8,
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          margin: '12px 0',
-        }}
-      >
+      {filtradas.length > 0 ? (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Valor do estoque"
+            value={moeda(tot.valor)}
+            subtitle={`Em ${data.split('-').reverse().join('/')}`}
+            icon={DollarSign}
+            color="#10b981"
+          />
+          <TauzeStatCard
+            label="Itens com saldo"
+            value={tot.itens}
+            subtitle="Produtos diferentes"
+            icon={Boxes}
+            color="#3b82f6"
+          />
+          <TauzeStatCard
+            label="Depósitos"
+            value={tot.depositos}
+            subtitle="Com algum item guardado"
+            icon={Warehouse}
+            color="#f59e0b"
+          />
+          <TauzeStatCard
+            label="Maior valor parado"
+            value={moeda(Number(maior?.valor ?? 0))}
+            subtitle={maior?.produto_nome ?? '---'}
+            icon={TrendingUp}
+            color="#8b5cf6"
+          />
+        </div>
+      ) : (
+        <CartoesSemDados
+          rotulos={['Valor do estoque', 'Itens com saldo', 'Depósitos', 'Maior valor parado']}
+          carregando={isLoading}
+        />
+      )}
+
+      <div className="tauze-controls-row">
         <input
           type="date"
           className="tauze-input"
@@ -103,39 +133,16 @@ export const PosicaoEstoque: React.FC = () => {
           max={getTodayStr()}
           onChange={(e) => setData(e.target.value)}
         />
-        <input
-          className="tauze-input"
-          placeholder="Buscar item ou depósito…"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
-        <button
-          className="icon-btn-secondary"
-          title="Exportar CSV"
-          onClick={() => exportar('csv')}
-          disabled={!filtradas.length}
-        >
-          <FileText size={20} />
-        </button>
-        <button
-          className="icon-btn-secondary"
-          title="Exportar Excel"
-          onClick={() => exportar('excel')}
-          disabled={!filtradas.length}
-        >
-          xlsx
-        </button>
-        <button
-          className="icon-btn-secondary"
-          title="Exportar PDF"
-          onClick={() => exportar('pdf')}
-          disabled={!filtradas.length}
-        >
-          pdf
-        </button>
-        <strong style={{ marginLeft: 'auto' }}>
-          {concordar(`${tot.itens} item(ns) em ${tot.depositos} depósito(s) · ${moeda(tot.valor)}`)}
-        </strong>
+        <div className="tauze-search-wrapper">
+          <Search size={18} className="s-icon" />
+          <input
+            className="tauze-search-input"
+            placeholder="Buscar item ou depósito…"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+        <BotaoExportar aoExportar={exportar} desabilitado={!filtradas.length} />
       </div>
       <ModernTable
         mobileCards

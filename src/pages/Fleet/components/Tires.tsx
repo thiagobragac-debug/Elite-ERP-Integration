@@ -75,18 +75,8 @@ export const Tires: React.FC = () => {
 
   return (
     <div className="fleet-tires">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
-      >
-        <div
-          style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
-        >
+      <div className="tauze-controls-row">
+        <div className="barra-texto">
           Pneus por máquina, com a vida útil prevista e quanto já rodou.
           {(trocar > 0 || atencao > 0) && (
             <strong style={{ color: trocar > 0 ? '#dc2626' : '#b45309', marginLeft: '6px' }}>
@@ -96,7 +86,7 @@ export const Tires: React.FC = () => {
             </strong>
           )}
         </div>
-        <div className="tauze-search-wrapper" style={{ minWidth: '200px' }}>
+        <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
           <input
             className="tauze-search-input"

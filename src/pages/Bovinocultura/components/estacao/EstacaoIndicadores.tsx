@@ -10,7 +10,9 @@ import {
   type FatoMatriz,
   type Razao,
 } from '../../../../utils/estacaoMonta';
-import { numero, pct, type AbaEstacaoProps } from './tipos';
+import { nomeDaCategoria, palavraDoPapel, regrasDoAnimal } from '../../../../constants/especies';
+import { useCriacao } from '../../../../hooks/useCriacao';
+import { gestacaoLimiteDaEstacao, numero, pct, type AbaEstacaoProps } from './tipos';
 
 type Quebra = 'ordem' | 'lote' | 'touro' | 'partida' | 'tecnico';
 const QUEBRAS: { id: Quebra; rotulo: string }[] = [
@@ -46,14 +48,24 @@ export function falhadasDaEstacao(matrizes: FatoMatriz[], encerrada: boolean): F
 
 export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }) => {
   const hoje = getTodayStr();
+  const { especieId } = useCriacao();
+  const gestacaoLimite = gestacaoLimiteDaEstacao(especieId);
+  const matriz = (nomeDaCategoria('matriz', especieId) ?? 'matriz').toLowerCase();
+  const macho = palavraDoPapel('reprodutor', especieId);
+  const nomeDaQuebra = (q?: { id: Quebra; rotulo: string }) =>
+    q?.id === 'touro' ? `${macho.charAt(0).toUpperCase()}${macho.slice(1)} da IATF` : q?.rotulo;
+  const cria = palavraDoPapel('cria_macho', especieId);
+  const jovem = palavraDoPapel('jovem_femea', especieId);
+  const jovens = palavraDoPapel('jovem_femea', especieId, true);
+  const ajusteDias = regrasDoAnimal(especieId)?.desmamaAjusteDias ?? 205;
   const falhadas = useMemo(
     () => falhadasDaEstacao(fatos.matrizes, hoje > estacao.data_fim),
     [fatos.matrizes, estacao.data_fim, hoje]
   );
   const [quebra, setQuebra] = useState<Quebra>('ordem');
   const r = useMemo(
-    () => resumoEstacao(fatos.matrizes, estacao, hoje),
-    [fatos.matrizes, estacao, hoje]
+    () => resumoEstacao(fatos.matrizes, estacao, hoje, gestacaoLimite),
+    [fatos.matrizes, estacao, hoje, gestacaoLimite]
   );
 
   const grupos: { titulo: string; linhas: Linha[] }[] = [
@@ -85,7 +97,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         },
         {
           rotulo: 'Taxa de prenhez',
-          o_que: `${r.prenhasIatf} de IATF e ${r.prenhasTouro} de touro`,
+          o_que: `${r.prenhasIatf} de IATF e ${r.prenhasTouro} de ${macho}`,
           valor: pct(r.prenhez.valor),
           conta: conta(r.prenhez, 'prenha|prenhas', 'exposta|expostas'),
           meta: estacao.meta_prenhez_pct,
@@ -133,10 +145,10 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           atual: r.desmama.valor,
         },
         {
-          rotulo: 'Bezerro desmamado por vaca exposta',
+          rotulo: `${cria.charAt(0).toUpperCase()}${cria.slice(1)} desmamado por ${matriz} exposta`,
           o_que:
             r.kg205PorExposta.valor !== null
-              ? `Ajustado a 205 dias: ${numero(r.kg205PorExposta.valor, 1, ' kg')}${
+              ? `Ajustado a ${ajusteDias} dias: ${numero(r.kg205PorExposta.valor, 1, ' kg')}${
                   r.desmamadasSemPeso > 0
                     ? ` · ${qtd(r.desmamadasSemPeso, 'desmamado sem peso|desmamados sem peso')}`
                     : ''
@@ -155,9 +167,9 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           rotulo: 'Idade ao primeiro parto',
           o_que: r.idadePrimeiroParto
             ? `Média: ${numero(r.idadePrimeiroParto.media, 1, ' meses')}`
-            : 'Só novilhas com data de nascimento real',
+            : `Só ${jovens} com data de nascimento real`,
           valor: numero(r.idadePrimeiroParto?.mediana ?? null, 1, ' meses'),
-          conta: `mediana de ${qtd(r.idadePrimeiroParto?.amostra ?? 0, 'novilha|novilhas')}`,
+          conta: `mediana de ${qtd(r.idadePrimeiroParto?.amostra ?? 0, `${jovem}|${jovens}`)}`,
         },
       ],
     },
@@ -171,10 +183,11 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
             fatos.matrizes,
             estacao,
             hoje,
-            quebra === 'ordem' ? ordemDeParto : (f: FatoMatriz) => f.lote ?? 'Sem lote'
+            quebra === 'ordem' ? ordemDeParto : (f: FatoMatriz) => f.lote ?? 'Sem lote',
+            gestacaoLimite
           )
         : [],
-    [quebra, fatos.matrizes, estacao, hoje]
+    [quebra, fatos.matrizes, estacao, hoje, gestacaoLimite]
   );
   const linhasIa = useMemo(
     () =>
@@ -213,7 +226,7 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         <React.Fragment key={g.titulo}>
           <h4 className="estacao-titulo">{g.titulo}</h4>
           <div className="estacao-rolagem" style={{ maxHeight: 'none' }}>
-            <table className="estacao-tabela">
+            <table className="tabela-quadro estacao-tabela">
               <tbody>
                 {g.linhas.map((l) => {
                   const abaixo =
@@ -246,31 +259,31 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         </React.Fragment>
       ))}
 
-      <div className="estacao-barra">
-        <h4 className="estacao-titulo" style={{ margin: 0 }}>
+      <div className="tauze-controls-row">
+        <label className="barra-campo">
           Comparar por
-        </h4>
-        <select
-          className="tauze-input"
-          aria-label="Comparar indicadores por"
-          value={quebra}
-          onChange={(e) => setQuebra(e.target.value as Quebra)}
-        >
-          {QUEBRAS.map((q) => (
-            <option key={q.id} value={q.id}>
-              {q.rotulo}
-            </option>
-          ))}
-        </select>
+          <select
+            className="tauze-input"
+            aria-label="Comparar indicadores por"
+            value={quebra}
+            onChange={(e) => setQuebra(e.target.value as Quebra)}
+          >
+            {QUEBRAS.map((q) => (
+              <option key={q.id} value={q.id}>
+                {nomeDaQuebra(q)}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {!porMatriz && linhasIa.length === 0 ? (
         <p className="estacao-aviso">Nenhuma IATF com resposta nesta estação.</p>
       ) : (
         <div className="estacao-rolagem">
-          <table className="estacao-tabela">
+          <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
-                <th>{QUEBRAS.find((q) => q.id === quebra)?.rotulo}</th>
+                <th>{nomeDaQuebra(QUEBRAS.find((q) => q.id === quebra))}</th>
                 {porMatriz ? (
                   <>
                     <th className="num">Expostas</th>

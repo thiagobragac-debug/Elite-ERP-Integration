@@ -86,7 +86,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura'],
     financeiro: false,
     permissao: 'bovinocultura',
-    href: '/bovinocultura/animal',
+    href: '/rebanho/animal',
     hint: 'Abrir Animais',
     descricao: 'Cabeças na fazenda e @ em pé.',
     fontes: ['resumo'],
@@ -126,7 +126,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura'],
     financeiro: false,
     permissao: 'bovinocultura',
-    href: '/bovinocultura/pesagem',
+    href: '/rebanho/pesagem',
     hint: 'Abrir Pesagens',
     descricao: 'Ganho médio diário dos últimos 30 dias contra a meta.',
     fontes: ['gmd'],
@@ -180,7 +180,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura'],
     financeiro: false,
     permissao: 'bovinocultura',
-    href: '/bovinocultura/pasto',
+    href: '/rebanho/pasto',
     hint: 'Abrir Pastos',
     descricao: 'UA por hectare e quanto da capacidade está em uso.',
     fontes: ['lotacao'],
@@ -211,7 +211,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura'],
     financeiro: false,
     permissao: 'bovinocultura',
-    href: '/bovinocultura/reproducao',
+    href: '/rebanho/reproducao',
     hint: 'Abrir Reprodução',
     descricao: 'Matrizes prenhas sobre as diagnosticadas.',
     fontes: ['prenhez'],
@@ -239,7 +239,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura'],
     financeiro: false,
     permissao: 'bovinocultura',
-    href: '/bovinocultura/reproducao',
+    href: '/rebanho/reproducao',
     hint: 'Abrir Reprodução',
     descricao: 'Animais com escore corporal abaixo de 3.',
     fontes: ['ecc'],
@@ -273,7 +273,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     modulos: ['Bovinocultura'],
     financeiro: false,
     permissao: 'bovinocultura',
-    href: '/bovinocultura/animal',
+    href: '/rebanho/animal',
     hint: 'Abrir Animais',
     descricao: 'Mortes em 12 meses sobre o rebanho médio.',
     fontes: ['mortalidade'],
@@ -339,7 +339,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     href: '/financeiro/dre',
     hint: 'Abrir o resultado (DRE)',
     descricao: 'Receitas menos custos e despesas do mês.',
-    fontes: ['financeiro'],
+    fontes: ['dre'],
     build: ({ d }) => {
       const r = d.resultadoMes;
       if (!r || (r.receita === 0 && r.despesas === 0)) {
@@ -424,7 +424,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Custo registrado',
     modulos: ['Bovinocultura', 'Financeiro & Banco'],
     financeiro: true,
-    href: '/bovinocultura/dashboard',
+    href: '/rebanho/dashboard',
     hint: 'Abrir o painel',
     descricao: 'Nutrição, sanidade e maquinário por @ ganha.',
     fontes: ['custeio'],
@@ -540,50 +540,41 @@ export const KPI_CATALOGO: KpiDef[] = [
   },
 ];
 
-/** PNL-04: na ordem em que o dono pergunta: dinheiro, o gado que vale dinheiro, desempenho, perdas. */
-export const KPI_PADRAO = [
-  'caixa',
-  'ebitda',
-  'rebanho',
-  'valor_rebanho',
-  'preco_arroba',
-  'gmd',
-  'lotacao',
-  'mortalidade',
-];
+/** Todo painel mostra 4 indicadores (docs/padrao-indicadores.md). */
+export const INDICADORES_POR_TELA = 4;
+
+/** PNL-04: na ordem em que o dono pergunta: dinheiro, o gado, o desempenho. */
+export const KPI_PADRAO = ['caixa', 'ebitda', 'rebanho', 'gmd'];
+
+/** Quem entra quando faltam indicadores: escolha antiga, perfil sem Financeiro, plano sem o módulo. */
+const RESERVA = ['valor_rebanho', 'preco_arroba', 'lotacao', 'mortalidade'];
+
+/**
+ * Os 4 indicadores do painel: os escolhidos, na ordem, e o que faltar vem do padrão e da reserva.
+ * Escolha gravada com mais de 4 (antes não havia limite) fica com os 4 primeiros.
+ */
+export const quatroIndicadores = <T extends { id: string }>(ids: string[], liberados: T[]): T[] => {
+  const ordem = new Set([...ids, ...KPI_PADRAO, ...RESERVA, ...liberados.map((k) => k.id)]);
+  return [...ordem]
+    .map((id) => liberados.find((k) => k.id === id))
+    .filter((k): k is T => !!k)
+    .slice(0, INDICADORES_POR_TELA);
+};
 
 /** Conjuntos prontos por tipo de fazenda. */
 export const MODELOS_DE_PAINEL: { nome: string; ids: string[] }[] = [
   { nome: 'Ciclo completo', ids: KPI_PADRAO },
   {
     nome: 'Cria',
-    ids: ['caixa', 'rebanho', 'prenhez', 'ecc', 'mortalidade', 'lotacao', 'ebitda', 'estoque'],
+    ids: ['caixa', 'rebanho', 'prenhez', 'mortalidade'],
   },
   {
     nome: 'Recria e engorda',
-    ids: [
-      'caixa',
-      'rebanho',
-      'valor_rebanho',
-      'preco_arroba',
-      'gmd',
-      'lotacao',
-      'arroba_custo',
-      'mortalidade',
-    ],
+    ids: ['caixa', 'valor_rebanho', 'gmd', 'arroba_custo'],
   },
   {
     nome: 'Confinamento',
-    ids: [
-      'caixa',
-      'gmd',
-      'arroba_custo',
-      'preco_arroba',
-      'valor_rebanho',
-      'estoque',
-      'diesel',
-      'mortalidade',
-    ],
+    ids: ['caixa', 'gmd', 'arroba_custo', 'preco_arroba'],
   },
 ];
 
@@ -599,10 +590,9 @@ export function montarKpi(
   estado: {
     falhou: ReadonlySet<FonteHome>;
     carregandoFonte: ReadonlySet<FonteHome>;
-    dreFalhou: boolean;
   }
 ): KpiView | null {
-  if (def.fontes.some((f) => estado.falhou.has(f)) || (def.id === 'ebitda' && estado.dreFalhou)) {
+  if (def.fontes.some((f) => estado.falhou.has(f))) {
     return NAO_CARREGOU;
   }
   return def.fontes.some((f) => estado.carregandoFonte.has(f)) ? null : def.build(ctx);

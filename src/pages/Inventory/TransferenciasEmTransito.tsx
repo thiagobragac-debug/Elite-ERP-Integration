@@ -153,7 +153,9 @@ export const TransferenciasEmTransito: React.FC = () => {
               {d.itens.map((i) => (
                 <div key={i.produto_id}>
                   {i.nome}: {quantia(i.quantidade)} {i.unidade}
-                  {d.status === 'RECEBIDA' ? ` / ${i.quantidade_recebida ?? i.quantidade}` : ''}
+                  {d.status === 'RECEBIDA'
+                    ? ` / ${quantia(i.quantidade_recebida ?? i.quantidade)}`
+                    : ''}
                   {podeAgir(d, 'destino') && (
                     <input
                       className="tauze-input"

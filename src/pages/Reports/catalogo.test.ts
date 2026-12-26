@@ -55,7 +55,19 @@ describe('catálogo de relatórios (REL-01)', () => {
       'desmama',
       'carencia-vigente',
     ]);
-    expect(ids(null)).toHaveLength(CATALOGO_RELATORIOS.length);
+    expect(ids(null)).toHaveLength(
+      CATALOGO_RELATORIOS.filter((r) => r.category !== 'haras').length
+    );
+  });
+  it('relatórios do Haras só para quem contratou, cada um com a permissão da tela', () => {
+    const doHaras = (can: (m: string) => boolean, contratou: boolean) =>
+      relatoriosDisponiveis(can, ['Haras'], contratou)
+        .filter((r) => r.category === 'haras')
+        .map((r) => r.id);
+    expect(doHaras(tudo, false)).toEqual([]);
+    expect(doHaras(tudo, true)).toEqual(['haras-estacao', 'haras-plantel', 'haras-pendencias']);
+    expect(doHaras((m) => m !== 'haras', true)).toEqual([]);
+    expect(doHaras((m) => m !== 'bovinocultura_animais', true)).toEqual(['haras-estacao']);
   });
   it('perfil só vê as categorias que pode ler', () => {
     const soFrota = relatoriosDisponiveis((m) => m === 'frota', null);

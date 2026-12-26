@@ -50,6 +50,9 @@ export const RelocateConfirmModal: React.FC<RelocateConfirmModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar mudança de pasto"
           style={{
             position: 'fixed',
             inset: 0,

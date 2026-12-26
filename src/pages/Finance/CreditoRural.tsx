@@ -574,7 +574,7 @@ export const CreditoRural: React.FC = () => {
   );
 
   return (
-    <div className="payable-page animate-slide-up">
+    <div className="tela-em-coluna animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb

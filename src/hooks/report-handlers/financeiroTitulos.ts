@@ -2,7 +2,7 @@ import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { comFalhas } from './base';
-import { withTimeout, buildSparkline, fmtBRL as fmt } from '../../utils/report-utils';
+import { withTimeout, fmtBRL as fmt } from '../../utils/report-utils';
 import { formatDateBR } from '../../utils/date';
 
 /**
@@ -198,7 +198,6 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
       const vencido = Number(r.vencido_valor || 0);
       const aVencer30 = Number(r.a_vencer_30_valor || 0);
       const baixadoMes = Number(r.baixado_mes_valor || 0);
-      const sp = buildSparkline(bills, 'data_vencimento', 'valor_total');
 
       const stats = [
         {
@@ -206,7 +205,7 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           subtitle: r.proximo_vencimento
             ? `Próximo vencimento: ${formatDateBR(r.proximo_vencimento)}`
             : 'Sem vencimentos futuros',
-          sparkline: sp,
+          sparkline: [],
           value: emAberto > 0 ? fmt(emAberto) : '---',
           color: pagar ? '#6366f1' : '#10b981',
           progress: emAberto > 0 ? 100 : 0,
@@ -217,23 +216,22 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
         {
           label: pagar ? 'Vencido' : 'Em atraso',
           subtitle: pagar ? 'Já passou da data de pagar' : 'Clientes que já deveriam ter pago',
-          sparkline: sp,
+          sparkline: [],
           value: vencido > 0 ? fmt(vencido) : '---',
           color: '#ef4444',
           progress: emAberto > 0 ? Math.min(100, (vencido / emAberto) * 100) : 0,
-          change:
-            r.vencido_qtd > 0 ? concordar(`${r.vencido_qtd} título(s) vencido(s)`) : 'Nada vencido',
+          change: r.vencido_qtd > 0 ? concordar(`${r.vencido_qtd} título(s)`) : 'Nada vencido',
           periodLabel: 'Até hoje',
           trend: r.vencido_qtd > 0 ? ('down' as const) : ('neutral' as const),
         },
         {
           label: 'A vencer em 30 dias',
-          subtitle: pagar ? 'Reserve o caixa para estes' : 'Entradas previstas',
-          sparkline: sp,
+          subtitle: 'Próximos 30 dias',
+          sparkline: [],
           value: aVencer30 > 0 ? fmt(aVencer30) : '---',
           color: '#f59e0b',
           progress: emAberto > 0 ? Math.min(100, (aVencer30 / emAberto) * 100) : 0,
-          change: 'Próximos 30 dias',
+          change: pagar ? 'Reserve o caixa' : 'Entradas previstas',
           periodLabel: 'Próximos 30 dias',
           trend: 'neutral' as const,
         },
@@ -242,11 +240,11 @@ const criarHandler = (tipo: TipoLista): ReportHandler => {
           subtitle: r.ultima_baixa
             ? `Última baixa: ${formatDateBR(r.ultima_baixa)}`
             : 'Sem baixas registradas',
-          sparkline: sp,
+          sparkline: [],
           value: baixadoMes > 0 ? fmt(baixadoMes) : '---',
           color: '#3b82f6',
           progress: baixadoMes > 0 ? 100 : 0,
-          change: concordar(`${r.baixado_mes_qtd || 0} baixa(s) no mês`),
+          change: concordar(`${r.baixado_mes_qtd || 0} baixa(s)`),
           periodLabel: 'Mês atual',
           trend: baixadoMes > 0 ? ('up' as const) : ('neutral' as const),
         },

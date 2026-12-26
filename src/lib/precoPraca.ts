@@ -43,6 +43,24 @@ export function descreverPrecoPraca(p: PrecoPraca | null | undefined): string {
   }
 }
 
+/** A mesma origem em até 50 letras, para a linha de apoio do cartão (docs/padrao-indicadores.md). */
+export function resumirPrecoPraca(p: PrecoPraca | null | undefined): string {
+  if (!p || p.valor === null) {
+    return 'Sem preço disponível';
+  }
+  const dia = dataBR(p.data);
+  switch (p.origem) {
+    case 'COTACAO_CLIENTE':
+      return `Lançado por você em ${dia}`;
+    case 'OFERTAS':
+      return `Média de ${p.ofertas} ${p.ofertas === 1 ? 'oferta' : 'ofertas'}, à vista`;
+    case 'INDICADOR_COM_BASE':
+      return `Indicador de SP com a sua base · ${dia}`;
+    default:
+      return `Indicador de SP, sem ajuste · ${dia}`;
+  }
+}
+
 /** Referência para comparar ofertas: o indicador ajustado pela base. Ofertas não entram, para não comparar com elas mesmas. */
 export const referenciaDaPraca = (p: PrecoPraca | null | undefined): number | null =>
   p && p.indicador_valor !== null ? Number(p.indicador_valor) + Number(p.base ?? 0) : null;

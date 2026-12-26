@@ -31,7 +31,6 @@ export interface AuditFilterValues {
   user: string;
   dateStart: string;
   dateEnd: string;
-  severity: string;
 }
 
 export interface AuditStats {

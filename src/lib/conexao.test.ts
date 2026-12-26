@@ -70,6 +70,41 @@ describe('conexão por tentativa real', () => {
     expect(c.estaSemSinal()).toBe(true);
   });
 
+  it('servidor demorando com a internet funcionando não é "sem sinal"', async () => {
+    buscar.mockImplementation((url: string, o?: RequestInit) =>
+      String(url).startsWith('/robots.txt')
+        ? Promise.resolve(new Response(''))
+        : new Promise((_, recusar) => {
+            o?.signal?.addEventListener('abort', () =>
+              recusar(new DOMException('tempo', 'AbortError'))
+            );
+          })
+    );
+    void c.conferirSinal();
+    await vi.advanceTimersByTimeAsync(8_100);
+    expect(c.estaSemSinal()).toBe(false);
+    expect(c.estaServidorLento()).toBe(true);
+    // melhorou: o aviso some sozinho
+    buscar.mockResolvedValue(new Response('{}'));
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(c.estaServidorLento()).toBe(false);
+  });
+
+  it('servidor e internet sem resposta continuam sendo "sem sinal"', async () => {
+    buscar.mockImplementation(
+      (_url: string, o?: RequestInit) =>
+        new Promise((_, recusar) => {
+          o?.signal?.addEventListener('abort', () =>
+            recusar(new DOMException('tempo', 'AbortError'))
+          );
+        })
+    );
+    void c.conferirSinal();
+    await vi.advanceTimersByTimeAsync(16_100);
+    expect(c.estaSemSinal()).toBe(true);
+    expect(c.estaServidorLento()).toBe(false);
+  });
+
   it('com sinal, a leitura entrega a resposta normalmente', async () => {
     await expect(c.lerComSinal(async () => 7)).resolves.toBe(7);
   });

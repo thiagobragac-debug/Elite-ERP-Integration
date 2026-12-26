@@ -74,7 +74,8 @@ export interface SalesFilterValues {
 }
 
 export interface SparklineData {
-  value: number;
+  /** null = mês sem base para o cálculo */
+  value: number | null;
   label: string;
 }
 

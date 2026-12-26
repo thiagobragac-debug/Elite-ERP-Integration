@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import {
   Bell,
   X,
@@ -11,6 +12,7 @@ import {
   TrendingUp,
   Wrench,
   UserX,
+  CalendarClock,
 } from 'lucide-react';
 import { descreveProxima, type ItemPlano } from '../../utils/manutencaoFrota';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
@@ -18,8 +20,14 @@ import { AvisosNoAparelho } from './AvisosNoAparelho';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useTenant } from '../../contexts/TenantContext';
+import { planoInclui } from '../../utils/menuAcesso';
+import { harasContratado } from '../../utils/haras';
+import { buscarAvisosDoHaras } from '../../lib/buscarAvisosDoHaras';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useLimiteAnimais, type LimiteAnimais } from '../../hooks/useLimiteAnimais';
 
 import { isValidUUID } from '../../utils/validation';
 import { hojeMaisDiasBrasilia, formatDateBR } from '../../utils/date';
@@ -32,19 +40,26 @@ interface Notification {
   time: string;
   read: boolean;
   icon: any;
+  /** Onde resolver: aparece como link abaixo do texto. */
+  acao?: { rotulo: string; para: string };
 }
 
 export const NotificationCenter: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
-  const { userProfile } = useTenant();
+  const { userProfile, tenant } = useTenant();
+  const temFrota = planoInclui(tenant, 'Frota');
+  const { can } = usePermissions();
+  const temHaras = harasContratado(tenant) && can('haras', 'read');
   const [open, setOpen] = useState(false);
   // Estado local só do que o usuário fez (dispensar / marcar como lida); a lista vem da query
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [readIds, setReadIds] = useState<string[]>([]);
 
+  // As notificações não são o conteúdo da tela: esperam a página terminar e ficam em cache por 2 min.
+  const ready = useDepoisDaTela();
   const { data: salvas = [] } = useQuery({
     queryKey: ['notificacoes_usuario', userProfile?.id],
-    enabled: !!userProfile?.id,
+    enabled: !!userProfile?.id && ready,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from('notificacoes_usuario')
@@ -81,27 +96,37 @@ export const NotificationCenter: React.FC = () => {
     setOpen((v) => !v);
   };
 
-  // As notificações não são o conteúdo da tela: esperam a página carregar a sua
-  // própria consulta (2s) e ficam em cache por 2 min, em vez de disparar 3 queries
-  // em TODA montagem do cabeçalho competindo com a tela.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setReady(true), 2000);
-    return () => clearTimeout(t);
-  }, []);
-
   const validTenant = !!activeTenantId && isValidUUID(activeTenantId);
   const { data: fetched, isLoading } = useQuery({
-    queryKey: ['notifications', activeTenantId, activeFarmId],
+    queryKey: ['notifications', activeTenantId, activeFarmId, temFrota, temHaras],
     enabled: ready && validTenant,
     staleTime: 2 * 60 * 1000,
     queryFn: () => fetchNotifications(),
   });
   const loading = validTenant && (!ready || isLoading);
 
+  const limites = useLimiteAnimais();
+  // a lista é nova a cada desenho: o texto é que diz se algo mudou
+  const chaveDosLimites = JSON.stringify(limites);
+  const doLimite = React.useMemo<Notification[]>(
+    () =>
+      (JSON.parse(chaveDosLimites) as LimiteAnimais[]).map((limite) => ({
+        // o número entra no id: dispensado, só volta se o rebanho ou o plano mudar
+        id: `limite-animais-${limite.criacao === 'bovinos' ? '' : `${limite.criacao}-`}${limite.atual}-${limite.limite}`,
+        type: limite.situacao === 'bloqueado' ? 'alert' : 'warning',
+        title: limite.titulo,
+        description: limite.texto,
+        time: 'Plano',
+        read: false,
+        icon: Beef,
+        acao: { rotulo: 'Ver planos', para: '/admin/assinatura' },
+      })),
+    [chaveDosLimites]
+  );
+
   const notifications = React.useMemo(
     () =>
-      (fetched ?? [])
+      [...doLimite, ...(fetched ?? [])]
         .filter(
           (n) =>
             !dismissedIds.includes(n.id) &&
@@ -112,7 +137,7 @@ export const NotificationCenter: React.FC = () => {
             ? { ...n, read: true }
             : n
         ),
-    [fetched, dismissedIds, readIds, salvas]
+    [doLimite, fetched, dismissedIds, readIds, salvas]
   );
 
   useEffect(() => {
@@ -248,146 +273,163 @@ export const NotificationCenter: React.FC = () => {
 
       // Frota: serviços do plano preventivo vencidos e CNH de operadores vencida ou a vencer.
       // Falha silenciosa (banco sem as migrations da Frota): só deixa de avisar.
-      try {
-        let planoQuery = supabase
-          .from('vw_frota_plano_preventivo')
-          .select('*')
-          .eq('tenant_id', activeTenantId)
-          .eq('ativo', true)
-          .neq('maquina_status', 'inactive')
-          .eq('situacao', 'VENCIDA')
-          .limit(10);
-        planoQuery = applyFarmFilter(planoQuery);
-        const cnhQuery = supabase
-          .from('vw_frota_operadores')
-          .select('id, nome, situacao_cnh, dias_cnh')
-          .eq('tenant_id', activeTenantId)
-          .eq('ativo', true)
-          .in('situacao_cnh', ['VENCIDA', 'VENCE_EM_BREVE'])
-          .order('cnh_validade', { ascending: true })
-          .limit(10);
-        const [planoRes, cnhRes] = await Promise.all([planoQuery, cnhQuery]);
-        ((planoRes.data || []) as ItemPlano[]).forEach((i) =>
-          notes.push({
-            id: `frota-plano-${i.id}`,
-            type: 'alert',
-            title: 'Manutenção preventiva vencida',
-            description: `${i.maquina_nome} · ${i.descricao} — ${descreveProxima(i)}`,
-            time: 'Plano preventivo',
-            read: false,
-            icon: Wrench,
-          })
-        );
-        (cnhRes.data || []).forEach((o: any) =>
-          notes.push({
-            id: `frota-cnh-${o.id}`,
-            type: o.situacao_cnh === 'VENCIDA' ? 'alert' : 'warning',
-            title: o.situacao_cnh === 'VENCIDA' ? 'CNH vencida' : 'CNH vence em breve',
-            description:
-              o.situacao_cnh === 'VENCIDA'
-                ? `${o.nome}: CNH vencida há ${-o.dias_cnh} ${-o.dias_cnh === 1 ? 'dia' : 'dias'}.`
-                : `${o.nome}: CNH vence em ${o.dias_cnh} ${o.dias_cnh === 1 ? 'dia' : 'dias'}.`,
-            time: 'Operadores',
-            read: false,
-            icon: UserX,
-          })
-        );
-      } catch (e) {
-        console.warn('[Notificações] Frota indisponível', e);
+      if (temFrota) {
+        try {
+          let planoQuery = supabase
+            .from('vw_frota_plano_preventivo')
+            .select('*')
+            .eq('tenant_id', activeTenantId)
+            .eq('ativo', true)
+            .neq('maquina_status', 'inactive')
+            .eq('situacao', 'VENCIDA')
+            .limit(10);
+          planoQuery = applyFarmFilter(planoQuery);
+          const cnhQuery = supabase
+            .from('vw_frota_operadores')
+            .select('id, nome, situacao_cnh, dias_cnh')
+            .eq('tenant_id', activeTenantId)
+            .eq('ativo', true)
+            .in('situacao_cnh', ['VENCIDA', 'VENCE_EM_BREVE'])
+            .order('cnh_validade', { ascending: true })
+            .limit(10);
+          const [planoRes, cnhRes] = await Promise.all([planoQuery, cnhQuery]);
+          ((planoRes.data || []) as ItemPlano[]).forEach((i) =>
+            notes.push({
+              id: `frota-plano-${i.id}`,
+              type: 'alert',
+              title: 'Manutenção preventiva vencida',
+              description: `${i.maquina_nome} · ${i.descricao} — ${descreveProxima(i)}`,
+              time: 'Plano preventivo',
+              read: false,
+              icon: Wrench,
+            })
+          );
+          (cnhRes.data || []).forEach((o: any) =>
+            notes.push({
+              id: `frota-cnh-${o.id}`,
+              type: o.situacao_cnh === 'VENCIDA' ? 'alert' : 'warning',
+              title: o.situacao_cnh === 'VENCIDA' ? 'CNH vencida' : 'CNH vence em breve',
+              description:
+                o.situacao_cnh === 'VENCIDA'
+                  ? `${o.nome}: CNH vencida há ${-o.dias_cnh} ${-o.dias_cnh === 1 ? 'dia' : 'dias'}.`
+                  : `${o.nome}: CNH vence em ${o.dias_cnh} ${o.dias_cnh === 1 ? 'dia' : 'dias'}.`,
+              time: 'Operadores',
+              read: false,
+              icon: UserX,
+            })
+          );
+        } catch (e) {
+          console.warn('[Notificações] Frota indisponível', e);
+        }
+
+        // Frota: documentos, pneus, checklist reprovado (7 dias) e bomba com diferença.
+        try {
+          const desde7 = hojeMaisDiasBrasilia(-7);
+          const [docRes, pneuRes, chkRes, bombaRes] = await Promise.all([
+            applyFarmFilter(
+              supabase
+                .from('vw_frota_documentos')
+                .select('id, tipo, maquina_nome, situacao, dias')
+                .eq('tenant_id', activeTenantId)
+                .eq('ativo', true)
+                .neq('maquina_status', 'inactive')
+                .in('situacao', ['VENCIDO', 'VENCE_EM_BREVE'])
+                .order('validade', { ascending: true })
+                .limit(10)
+            ),
+            applyFarmFilter(
+              supabase
+                .from('vw_frota_pneus')
+                .select('id, posicao, numero_fogo, maquina_nome')
+                .eq('tenant_id', activeTenantId)
+                .eq('situacao', 'TROCAR')
+                .limit(10)
+            ),
+            applyFarmFilter(
+              supabase
+                .from('vw_frota_checklists')
+                .select('id, maquina_nome, data')
+                .eq('tenant_id', activeTenantId)
+                .eq('status', 'BLOQUEIO')
+                .gte('data', desde7)
+                .order('data', { ascending: false })
+                .limit(10)
+            ),
+            applyFarmFilter(
+              supabase
+                .from('vw_frota_bomba_fechamento')
+                .select('id, deposito_nome, diferenca, data_fim, situacao')
+                .eq('tenant_id', activeTenantId)
+                .neq('situacao', 'OK')
+                .gte('data_fim', desde7)
+                .limit(10)
+            ),
+          ]);
+          (docRes.data || []).forEach((d: any) =>
+            notes.push({
+              id: `frota-doc-${d.id}`,
+              type: d.situacao === 'VENCIDO' ? 'alert' : 'warning',
+              title: d.situacao === 'VENCIDO' ? 'Documento vencido' : 'Documento vence em breve',
+              description:
+                d.situacao === 'VENCIDO'
+                  ? `${d.maquina_nome}: ${String(d.tipo).toLowerCase()} vencido há ${-d.dias} ${-d.dias === 1 ? 'dia' : 'dias'}.`
+                  : `${d.maquina_nome}: ${String(d.tipo).toLowerCase()} vence em ${d.dias} ${d.dias === 1 ? 'dia' : 'dias'}.`,
+              time: 'Documentos da frota',
+              read: false,
+              icon: Wrench,
+            })
+          );
+          (pneuRes.data || []).forEach((p: any) =>
+            notes.push({
+              id: `frota-pneu-${p.id}`,
+              type: 'alert',
+              title: 'Pneu para trocar',
+              description: `${p.maquina_nome || 'Pneu'} · ${p.posicao || ''} (${p.numero_fogo || 'sem nº de fogo'}) passou da vida útil prevista.`,
+              time: 'Pneus',
+              read: false,
+              icon: Wrench,
+            })
+          );
+          (chkRes.data || []).forEach((c: any) =>
+            notes.push({
+              id: `frota-chk-${c.id}`,
+              type: 'alert',
+              title: 'Checklist reprovado',
+              description: `${c.maquina_nome} não deve operar até a manutenção avaliar (${dataBR(c.data)}).`,
+              time: 'Checklist',
+              read: false,
+              icon: Wrench,
+            })
+          );
+          (bombaRes.data || []).forEach((b: any) =>
+            notes.push({
+              id: `frota-bomba-${b.id}`,
+              type: 'warning',
+              title: 'Bomba interna com diferença',
+              description: `${b.deposito_nome}: ${Number(b.diferenca).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L de diferença entre a bomba e o estoque.`,
+              time: 'Bomba interna',
+              read: false,
+              icon: Wrench,
+            })
+          );
+        } catch (e) {
+          console.warn('[Notificações] Controles da frota indisponíveis', e);
+        }
       }
 
-      // Frota: documentos, pneus, checklist reprovado (7 dias) e bomba com diferença.
-      try {
-        const desde7 = hojeMaisDiasBrasilia(-7);
-        const [docRes, pneuRes, chkRes, bombaRes] = await Promise.all([
-          applyFarmFilter(
-            supabase
-              .from('vw_frota_documentos')
-              .select('id, tipo, maquina_nome, situacao, dias')
-              .eq('tenant_id', activeTenantId)
-              .eq('ativo', true)
-              .neq('maquina_status', 'inactive')
-              .in('situacao', ['VENCIDO', 'VENCE_EM_BREVE'])
-              .order('validade', { ascending: true })
-              .limit(10)
-          ),
-          applyFarmFilter(
-            supabase
-              .from('vw_frota_pneus')
-              .select('id, posicao, numero_fogo, maquina_nome')
-              .eq('tenant_id', activeTenantId)
-              .eq('situacao', 'TROCAR')
-              .limit(10)
-          ),
-          applyFarmFilter(
-            supabase
-              .from('vw_frota_checklists')
-              .select('id, maquina_nome, data')
-              .eq('tenant_id', activeTenantId)
-              .eq('status', 'BLOQUEIO')
-              .gte('data', desde7)
-              .order('data', { ascending: false })
-              .limit(10)
-          ),
-          applyFarmFilter(
-            supabase
-              .from('vw_frota_bomba_fechamento')
-              .select('id, deposito_nome, diferenca, data_fim, situacao')
-              .eq('tenant_id', activeTenantId)
-              .neq('situacao', 'OK')
-              .gte('data_fim', desde7)
-              .limit(10)
-          ),
-        ]);
-        (docRes.data || []).forEach((d: any) =>
-          notes.push({
-            id: `frota-doc-${d.id}`,
-            type: d.situacao === 'VENCIDO' ? 'alert' : 'warning',
-            title: d.situacao === 'VENCIDO' ? 'Documento vencido' : 'Documento vence em breve',
-            description:
-              d.situacao === 'VENCIDO'
-                ? `${d.maquina_nome}: ${String(d.tipo).toLowerCase()} vencido há ${-d.dias} ${-d.dias === 1 ? 'dia' : 'dias'}.`
-                : `${d.maquina_nome}: ${String(d.tipo).toLowerCase()} vence em ${d.dias} ${d.dias === 1 ? 'dia' : 'dias'}.`,
-            time: 'Documentos da frota',
-            read: false,
-            icon: Wrench,
-          })
-        );
-        (pneuRes.data || []).forEach((p: any) =>
-          notes.push({
-            id: `frota-pneu-${p.id}`,
-            type: 'alert',
-            title: 'Pneu para trocar',
-            description: `${p.maquina_nome || 'Pneu'} · ${p.posicao || ''} (${p.numero_fogo || 'sem nº de fogo'}) passou da vida útil prevista.`,
-            time: 'Pneus',
-            read: false,
-            icon: Wrench,
-          })
-        );
-        (chkRes.data || []).forEach((c: any) =>
-          notes.push({
-            id: `frota-chk-${c.id}`,
-            type: 'alert',
-            title: 'Checklist reprovado',
-            description: `${c.maquina_nome} não deve operar até a manutenção avaliar (${dataBR(c.data)}).`,
-            time: 'Checklist',
-            read: false,
-            icon: Wrench,
-          })
-        );
-        (bombaRes.data || []).forEach((b: any) =>
-          notes.push({
-            id: `frota-bomba-${b.id}`,
-            type: 'warning',
-            title: 'Bomba interna com diferença',
-            description: `${b.deposito_nome}: ${Number(b.diferenca).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L de diferença entre a bomba e o estoque.`,
-            time: 'Bomba interna',
-            read: false,
-            icon: Wrench,
-          })
-        );
-      } catch (e) {
-        console.warn('[Notificações] Controles da frota indisponíveis', e);
+      // Haras: prazo da associação, parto próximo e éguas do dia. Falha silenciosa, como na Frota.
+      if (temHaras) {
+        try {
+          const doHaras = await buscarAvisosDoHaras(activeFarmId || null, {
+            registros: can('bovinocultura_animais', 'read'),
+            reproducao: can('bovinocultura_reproducao', 'read'),
+          });
+          doHaras
+            .slice(0, 15)
+            .forEach((a) => notes.push({ ...a, read: false, icon: CalendarClock }));
+        } catch (e) {
+          console.warn('[Notificações] Haras indisponível', e);
+        }
       }
 
       const bills = billsResult.data || [];
@@ -704,6 +746,21 @@ export const NotificationCenter: React.FC = () => {
                         >
                           {n.description}
                         </p>
+                        {n.acao && (
+                          <Link
+                            to={n.acao.para}
+                            onClick={() => setOpen(false)}
+                            style={{
+                              display: 'inline-block',
+                              margin: '0 0 4px',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              color: 'hsl(var(--brand))',
+                            }}
+                          >
+                            {n.acao.rotulo}
+                          </Link>
+                        )}
                         <span
                           style={{
                             fontSize: '0.65rem',

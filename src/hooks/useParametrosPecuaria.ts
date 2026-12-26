@@ -1,15 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useFarmFilter } from './useFarmFilter';
-import {
-  resolverParametrosPecuaria,
-  diasGestacaoPorRaca,
-  type ParametrosPecuaria,
-} from '../constants/livestock';
+import { resolverParametrosPecuaria, type ParametrosPecuaria } from '../constants/livestock';
+import { diasGestacaoPorRaca, regrasDaEspecie, usaMetasDoGado } from '../constants/especies';
 
 /**
  * Busca os parâmetros zootécnicos do tenant, no MESMO lugar em que a aba
- * Configurações > Bovinocultura os salva: fazendas.configuracoes.pecuaria da
+ * Configurações > Rebanho os salva: fazendas.configuracoes.pecuaria da
  * primeira fazenda do tenant (ordenada por created_at, p/ ser determinística).
  * `lidos: false` = a leitura falhou e vieram os padrões do sistema: relatório que os usa precisa avisar.
  */
@@ -33,7 +30,7 @@ export async function fetchParametrosPecuaria(
 
 /** Parâmetros efetivos (padrão do sistema + o que o usuário configurou). */
 export function useParametrosPecuaria() {
-  const { activeTenantId } = useFarmFilter();
+  const { activeTenantId, especieId } = useFarmFilter();
 
   const { data } = useQuery({
     queryKey: ['parametros_pecuaria', activeTenantId],
@@ -44,9 +41,20 @@ export function useParametrosPecuaria() {
 
   const parametros = data ?? resolverParametrosPecuaria(null);
 
+  // os mínimos para cobrir das configurações são do gado; as outras criações usam os da espécie
+  const regra = usaMetasDoGado(especieId) ? null : regrasDaEspecie(especieId);
+
   return {
     ...parametros,
-    /** Dias de gestação para a raça informada, respeitando os ajustes da fazenda. */
-    diasGestacao: (raca?: string | null) => diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca),
+    ...(regra
+      ? {
+          diasMinimosPosParto: regra.diasMinPosParto,
+          idadeMinimaCoberturaMeses: regra.idadeMinCoberturaMeses,
+          pesoMinimoCoberturaKg: 0,
+        }
+      : {}),
+    /** Dias de gestação para a raça e a espécie, respeitando os ajustes da fazenda; null = espécie desconhecida. */
+    diasGestacao: (raca?: string | null, especieId?: string | null) =>
+      diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca, especieId),
   };
 }

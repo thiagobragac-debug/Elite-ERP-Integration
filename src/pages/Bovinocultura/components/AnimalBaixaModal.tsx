@@ -11,6 +11,7 @@ import {
 } from '../../../lib/offlineJobHandlers';
 import { getTodayStr } from '../../../utils/date';
 import {
+  CAUSAS_MORTE,
   MAX_BAIXA_POR_OPERACAO,
   TIPOS_BAIXA,
   animalPodeReceberBaixa,
@@ -29,18 +30,6 @@ interface AnimalBaixaModalProps {
   activeTenantId: string;
   onSuccess: (baixados: number) => void;
 }
-
-const CAUSAS_MORTE = [
-  'Doença / enfermidade',
-  'Acidente',
-  'Picada de cobra',
-  'Raio',
-  'Intoxicação',
-  'Problema no parto',
-  'Timpanismo',
-  'Predador',
-  'Causa desconhecida',
-];
 
 const fmtBR = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR');
 

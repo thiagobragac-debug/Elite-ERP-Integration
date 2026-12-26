@@ -20,6 +20,7 @@ import {
   Ban,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { useEnvioUnico } from '../../hooks/useEnvioUnico';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -36,12 +37,15 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { formatDateBR } from '../../utils/date';
-import { buildSparkline } from '../../utils/report-utils';
-
-// Ciclo do pedido: aguardando alçada → liberado → recebido (nota lançada) · ou cancelado.
-const STATUS_ABERTOS = ['pending_approval', 'ordered', 'partial'];
-const STATUS_ENCERRADOS = ['received', 'cancelled'];
+import { formatDateBR, hojeBrasilia } from '../../utils/date';
+import { lerTudo } from '../../utils/supabasePaging';
+import {
+  filtroNumeroOuParceiro,
+  pedidoAtrasado,
+  STATUS_ABERTOS,
+  STATUS_ENCERRADOS,
+} from './utils/filtrosCompras';
+import { historicoPorMes, percentual } from '../../utils/historicoMensal';
 
 export const PurchaseOrder: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
@@ -86,7 +90,6 @@ export const PurchaseOrder: React.FC = () => {
   );
   const [filterValues, setFilterValues] = useState({
     status: 'all',
-    suppliers: [],
     minAmount: 0,
     maxAmount: 100000,
     dateStart: '',
@@ -124,6 +127,70 @@ export const PurchaseOrder: React.FC = () => {
 
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
 
+  const statusDaAba = (aba: string) => (aba === 'OPEN' ? STATUS_ABERTOS : STATUS_ENCERRADOS);
+  // Situação escolhida no filtro que não existe na aba atual deixava a lista vazia sem explicação.
+  const mudarAba = (aba: string) => {
+    setActiveTab(aba);
+    setPage(1);
+    setFilterValues((v) => ({
+      ...v,
+      status: statusDaAba(aba).includes(v.status) ? v.status : 'all',
+      onlyDelayed: aba === 'OPEN' && v.onlyDelayed, // só pedido em aberto atrasa
+    }));
+  };
+  const mudarFiltros = (v: typeof filterValues) => {
+    setFilterValues(v);
+    setPage(1);
+    if (v.status !== 'all' && !statusDaAba(activeTab).includes(v.status)) {
+      setActiveTab(STATUS_ABERTOS.includes(v.status) ? 'OPEN' : 'HISTORY');
+    } else if (v.onlyDelayed && !filterValues.onlyDelayed) {
+      setActiveTab('OPEN');
+    }
+  };
+
+  // A lista, os cartões e a exportação usam o mesmo filtro.
+  const aplicarFiltros = (consulta: any, busca: string | null) => {
+    let query = applyFarmFilter(consulta);
+    if (busca) {
+      query = query.or(busca);
+    }
+    if (filterValues.status !== 'all') {
+      query = query.eq('status', filterValues.status);
+    }
+    if (filterValues.minAmount > 0) {
+      query = query.gte('valor_total', filterValues.minAmount);
+    }
+    // 100000 é o topo do controle deslizante e significa "sem teto": antes o teto valia
+    // sempre e escondia todo pedido acima de R$ 100 mil.
+    if (filterValues.maxAmount < 100000) {
+      query = query.lte('valor_total', filterValues.maxAmount);
+    }
+    if (filterValues.dateStart) {
+      query = query.gte('previsao_entrega', filterValues.dateStart);
+    }
+    if (filterValues.dateEnd) {
+      query = query.lte('previsao_entrega', filterValues.dateEnd);
+    }
+    if (filterValues.onlyDelayed) {
+      query = query.in('status', STATUS_ABERTOS).lt('previsao_entrega', hojeBrasilia());
+    }
+    return query;
+  };
+
+  const listaDaAba = (busca: string | null) =>
+    aplicarFiltros(
+      supabase
+        .from('pedidos_compra')
+        // '*' traz forma de pagamento, observações e (com a migration 20261211100000) itens,
+        // frete e desconto — a edição precisa de tudo isso para abrir preenchida.
+        .select('*, parceiros(nome)', { count: 'exact' })
+        .eq('tenant_id', activeTenantId)
+        .in('status', statusDaAba(activeTab)),
+      busca
+    )
+      .order('created_at', { ascending: false })
+      .order('id');
+
   // React Query Fetch
   const { data: queryData = { orders: [], totalCount: 0 }, isLoading: loading } = useQuery({
     queryKey: [
@@ -139,44 +206,8 @@ export const PurchaseOrder: React.FC = () => {
     queryFn: async () => {
       const from = (page - 1) * pageSize;
       const to = from + pageSize - 1;
-
-      let query = supabase
-        .from('pedidos_compra')
-        // '*' traz forma de pagamento, observações e (com a migration 20261211100000) itens,
-        // frete e desconto — a edição precisa de tudo isso para abrir preenchida.
-        .select('*, parceiros(nome)', { count: 'exact' })
-        .eq('tenant_id', activeTenantId)
-        .order('created_at', { ascending: false })
-        .order('id')
-        .range(from, to);
-
-      query = applyFarmFilter(query);
-
-      if (debouncedSearch) {
-        query = query.ilike('numero_pedido', `%${debouncedSearch}%`);
-      }
-
-      query = query.in('status', activeTab === 'OPEN' ? STATUS_ABERTOS : STATUS_ENCERRADOS);
-
-      if (filterValues.status !== 'all') {
-        query = query.eq('status', filterValues.status);
-      }
-      if (filterValues.minAmount > 0) {
-        query = query.gte('valor_total', filterValues.minAmount);
-      }
-      // 100000 é o topo do controle deslizante e significa "sem teto": antes o teto valia
-      // sempre e escondia todo pedido acima de R$ 100 mil.
-      if (filterValues.maxAmount < 100000) {
-        query = query.lte('valor_total', filterValues.maxAmount);
-      }
-      if (filterValues.dateStart) {
-        query = query.gte('created_at', filterValues.dateStart);
-      }
-      if (filterValues.dateEnd) {
-        query = query.lte('created_at', filterValues.dateEnd);
-      }
-
-      const { data, count, error } = await query;
+      const busca = await filtroNumeroOuParceiro(activeTenantId, debouncedSearch, 'numero_pedido');
+      const { data, count, error } = await listaDaAba(busca).range(from, to);
       if (error) {
         throw error;
       }
@@ -199,74 +230,95 @@ export const PurchaseOrder: React.FC = () => {
   const { orders } = queryData;
   const { totalCount } = queryData;
 
+  // Cartões: todos os pedidos do filtro (as duas abas), não só a página que está na tela.
+  const {
+    data: todos = [],
+    isLoading: carregandoCartoes,
+    isError: erroCartoes,
+  } = useQuery({
+    queryKey: [
+      'purchasing_orders',
+      'cartoes',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      debouncedSearch,
+      filterValues,
+    ],
+    queryFn: async () => {
+      const busca = await filtroNumeroOuParceiro(activeTenantId, debouncedSearch, 'numero_pedido');
+      const { data, error } = await lerTudo<any>(
+        aplicarFiltros(
+          supabase
+            .from('pedidos_compra')
+            .select('id, status, valor_total, previsao_entrega, created_at')
+            .eq('tenant_id', activeTenantId),
+          busca
+        ).order('id')
+      );
+      if (error) {
+        throw error;
+      }
+      return data;
+    },
+    enabled: isReady,
+  });
+
   // Dynamic stats calculation
-  const exposure = orders
-    .filter((o: any) => STATUS_ABERTOS.includes(o.status))
-    .reduce((acc: number, curr: any) => acc + Number(curr.valor_total || 0), 0);
-  const totalPurchased = orders.reduce(
-    (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
-    0
-  );
+  const somar = (lista: any[]) => lista.reduce((acc, p) => acc + Number(p.valor_total || 0), 0);
+  const emAberto = todos.filter((o: any) => STATUS_ABERTOS.includes(o.status));
+  const validos = todos.filter((o: any) => o.status !== 'cancelled');
+  const recebidos = validos.filter((o: any) => o.status === 'received').length;
+  const atrasados = todos.filter((o: any) => pedidoAtrasado(o)).length;
+  const parte = (n: number, total: number) => (total > 0 ? (n / total) * 100 : 0);
+  const criado = (p: any) => p.created_at;
 
   const stats = [
     {
       label: 'Exposição de Caixa',
-      value: exposure.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+      value: somar(emAberto).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
       icon: DollarSign,
       color: '#3b82f6',
       progress: 100,
       change: 'Ordens em Aberto',
-      sparkline: buildSparkline(orders || [], 'created_at', 'valor_total'),
+      sparkline: historicoPorMes(emAberto, criado, somar),
+      periodLabel: 'Mês a mês',
     },
     {
-      label: 'Investimento Mensal',
-      value: totalPurchased.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+      label: 'Total em Pedidos',
+      value: somar(validos).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
       icon: ShoppingCart,
       color: '#10b981',
       progress: 100,
-      change: 'Gasto Consolidado',
-      sparkline: buildSparkline(orders || [], 'created_at', 'valor_total'),
+      change: 'Sem os cancelados',
+      sparkline: historicoPorMes(validos, criado, somar),
+      periodLabel: 'Mês a mês',
     },
     {
-      label: 'SLA de Entrega',
-      value: (() => {
-        const received = orders.filter((o: any) => o.status === 'received').length;
-        return orders.length > 0 ? `${((received / orders.length) * 100).toFixed(0)}%` : '---';
-      })(),
+      label: 'Pedidos Recebidos',
+      value: validos.length > 0 ? `${parte(recebidos, validos.length).toFixed(0)}%` : '---',
       icon: Truck,
       color: '#166534',
-      progress: (() => {
-        const received = orders.filter((o: any) => o.status === 'received').length;
-        return orders.length > 0 ? (received / orders.length) * 100 : 0;
-      })(),
-      change: 'Pedidos Recebidos',
-      trend: 'up' as const,
-      sparkline: buildSparkline(orders || [], 'created_at', 'valor_total'),
+      progress: parte(recebidos, validos.length),
+      change: `${recebidos} de ${validos.length}`,
+      sparkline: historicoPorMes(validos, criado, (doMes) =>
+        percentual(doMes, (p: any) => p.status === 'received')
+      ),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Ordens em Atraso',
-      value: (() => {
-        const delayed = orders.filter(
-          (o: any) =>
-            STATUS_ABERTOS.includes(o.status) &&
-            o.previsao_entrega &&
-            new Date(o.previsao_entrega) < new Date()
-        ).length;
-        return delayed > 0 ? delayed : orders.length > 0 ? 0 : '---';
-      })(),
+      value: todos.length > 0 ? atrasados : '---',
       icon: Clock,
       color: '#f59e0b',
-      progress: (() => {
-        const delayed = orders.filter(
-          (o: any) =>
-            STATUS_ABERTOS.includes(o.status) &&
-            o.previsao_entrega &&
-            new Date(o.previsao_entrega) < new Date()
-        ).length;
-        return orders.length > 0 ? (delayed / orders.length) * 100 : 0;
-      })(),
-      change: 'Atraso Logístico',
-      sparkline: buildSparkline(orders || [], 'created_at', 'valor_total'),
+      progress: parte(atrasados, emAberto.length),
+      change: 'Entrega vencida',
+      sparkline: historicoPorMes(
+        todos.filter((p: any) => pedidoAtrasado(p)),
+        (p: any) => p.previsao_entrega,
+        (doMes) => doMes.length
+      ),
+      periodLabel: 'Mês a mês',
     },
   ];
 
@@ -451,7 +503,7 @@ export const PurchaseOrder: React.FC = () => {
     onError: (err: any) => {
       console.error('[PurchaseOrder] Erro ao salvar ordem:', err);
       toast.error(
-        `❌ Erro ao salvar ordem de compra: ${traduzErroAlcada(err.message) || 'Erro desconhecido'}`
+        `Erro ao salvar ordem de compra: ${traduzErroAlcada(err.message) || 'Erro desconhecido'}`
       );
     },
   });
@@ -484,7 +536,7 @@ export const PurchaseOrder: React.FC = () => {
       toast.success('Ordem de compra excluída!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir ordem: ${mensagemErro(err)}`);
+      toast.error(`Erro ao excluir ordem: ${mensagemErro(err)}`);
     },
   });
 
@@ -511,6 +563,7 @@ export const PurchaseOrder: React.FC = () => {
     deleteOrderMutation.mutate(id);
   };
 
+  const { enviar } = useEnvioUnico();
   // EST-05: encerrar o saldo de um pedido parcial ou cancelar um pedido sem nota, sempre com motivo.
   const handleEncerrar = async (order: any) => {
     const parcial = order.status === 'partial';
@@ -547,8 +600,21 @@ export const PurchaseOrder: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['purchasing_orders'] });
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = orders.map((item) => ({
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // Todos os pedidos da aba e do filtro, não só a página que está na tela.
+    let linhas: any[];
+    try {
+      const busca = await filtroNumeroOuParceiro(activeTenantId, debouncedSearch, 'numero_pedido');
+      const { data, error } = await lerTudo<any>(listaDaAba(busca));
+      if (error) {
+        throw error;
+      }
+      linhas = data;
+    } catch (err) {
+      toast.error(`Exportação cancelada: ${mensagemErro(err)}`);
+      return;
+    }
+    const exportData = linhas.map((item) => ({
       Numero_Ordem: item.numero_pedido || '-',
       Fornecedor: item.parceiros?.nome || '-',
       Data_Criacao: item.created_at ? new Date(item.created_at).toLocaleDateString('pt-BR') : '-',
@@ -729,14 +795,10 @@ export const PurchaseOrder: React.FC = () => {
     {
       header: 'Status Logístico',
       accessor: (item: any) => {
-        const isDelayed =
-          STATUS_ABERTOS.includes(item.status) &&
-          item.previsao_entrega &&
-          new Date(item.previsao_entrega) < new Date();
-        const diffTime = item.previsao_entrega
-          ? new Date(item.previsao_entrega).getTime() - new Date().getTime()
+        const isDelayed = pedidoAtrasado(item);
+        const diffDays = item.previsao_entrega
+          ? Math.round((Date.parse(item.previsao_entrega) - Date.parse(hojeBrasilia())) / 86400000)
           : 0;
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
@@ -856,7 +918,7 @@ export const PurchaseOrder: React.FC = () => {
       </header>
 
       <div className="next-gen-kpi-grid">
-        {loading
+        {loading || carregandoCartoes
           ? Array(4)
               .fill(0)
               .map((_, i) => (
@@ -867,21 +929,20 @@ export const PurchaseOrder: React.FC = () => {
                   value=""
                   icon={ShoppingCart}
                   color=""
-                  periodLabel="Mes Atual"
+                  periodLabel="Pelo filtro"
                 />
               ))
           : stats.map((stat, idx) => (
               <TauzeStatCard
                 key={idx}
                 label={stat.label}
-                value={stat.value}
+                value={erroCartoes ? '---' : stat.value}
                 icon={stat.icon}
                 color={stat.color}
-                progress={stat.progress}
-                change={stat.change}
-                trend={stat.trend}
+                progress={erroCartoes ? 0 : stat.progress}
+                change={erroCartoes ? 'Não foi possível calcular' : stat.change}
                 sparkline={stat.sparkline}
-                periodLabel="Mes Atual"
+                periodLabel="Pelo filtro"
               />
             ))}
       </div>
@@ -890,19 +951,13 @@ export const PurchaseOrder: React.FC = () => {
         <div className="tauze-tab-group">
           <button
             className={`tauze-tab-item ${activeTab === 'OPEN' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab('OPEN');
-              setPage(1);
-            }}
+            onClick={() => mudarAba('OPEN')}
           >
             Ordens em Aberto
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'HISTORY' ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab('HISTORY');
-              setPage(1);
-            }}
+            onClick={() => mudarAba('HISTORY')}
           >
             Histórico de Compras
           </button>
@@ -915,7 +970,10 @@ export const PurchaseOrder: React.FC = () => {
             className="tauze-search-input"
             placeholder="Pesquisar por número da OC ou parceiro..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
@@ -971,10 +1029,11 @@ export const PurchaseOrder: React.FC = () => {
       </div>
 
       <PurchasingFilterModal
+        tela="pedidos"
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
-        setFilters={setFilterValues}
+        setFilters={mudarFiltros}
       />
 
       <div className="management-content">
@@ -983,6 +1042,7 @@ export const PurchaseOrder: React.FC = () => {
             !searchTerm &&
             filterValues.status === 'all' &&
             filterValues.minAmount === 0 &&
+            filterValues.maxAmount >= 100000 &&
             !filterValues.dateStart &&
             !filterValues.dateEnd &&
             !filterValues.onlyDelayed ? (
@@ -1030,7 +1090,7 @@ export const PurchaseOrder: React.FC = () => {
                 (['ordered', 'pending_approval'].includes(item.status) && podeEscrever)) && (
                 <button
                   className="action-dot delete"
-                  onClick={() => handleEncerrar(item)}
+                  onClick={() => enviar(`encerrar-${item.id}`, () => handleEncerrar(item))}
                   title={item.status === 'partial' ? 'Encerrar saldo' : 'Cancelar pedido'}
                 >
                   <Ban size={18} />

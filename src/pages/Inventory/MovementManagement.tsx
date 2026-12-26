@@ -23,6 +23,7 @@ import { TransferenciasEmTransito } from './TransferenciasEmTransito';
 import { RelatorioPerdas } from './RelatorioPerdas';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { useEnvioUnico } from '../../hooks/useEnvioUnico';
 import { mensagemAmigavel } from '../../utils/erros';
 import { MovementForm } from '../../components/Forms/MovementForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -35,7 +36,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ConsumoPorCentroCusto } from './ConsumoPorCentroCusto';
@@ -174,6 +175,30 @@ export const MovementManagement: React.FC = () => {
     return query;
   };
 
+  // Busca pelo nome do produto, responsável ou origem/destino, igual na lista e na exportação.
+  // Vírgula, parênteses e curingas quebravam o filtro `or(...)` montado como texto: ficam fora do termo.
+  const filtroDaBusca = async (): Promise<string | null> => {
+    const termo = searchTerm.replace(/[,()%*\\]/g, ' ').trim();
+    if (!termo) {
+      return null;
+    }
+    const { data: prods, error } = await supabase
+      .from('produtos')
+      .select('id')
+      .eq('tenant_id', activeTenantId)
+      .ilike('nome', `%${termo}%`)
+      .limit(200);
+    if (error) {
+      throw error;
+    }
+    const ids = (prods || []).map((p: any) => p.id);
+    const filtros = [`responsavel.ilike.%${termo}%`, `origem_destino.ilike.%${termo}%`];
+    if (ids.length > 0) {
+      filtros.push(`produto_id.in.(${ids.join(',')})`);
+    }
+    return filtros.join(',');
+  };
+
   const { data: depositosFiltro = [] } = useQuery({
     queryKey: ['movimentacao_depositos', activeTenantId, activeFarmId, isGlobalMode],
     queryFn: async () => {
@@ -230,25 +255,9 @@ export const MovementManagement: React.FC = () => {
       query = applyFarmFilter(query);
       query = aplicarFiltros(query);
 
-      if (searchTerm) {
-        // Busca também pelo nome do produto (o campo diz "item"). Vírgula, parênteses e curingas
-        // quebravam o filtro `or(...)` montado como texto: ficam fora do termo.
-        const termo = searchTerm.replace(/[,()%*\\]/g, ' ').trim();
-        if (termo) {
-          const achados = supabase
-            .from('produtos')
-            .select('id')
-            .eq('tenant_id', activeTenantId)
-            .ilike('nome', `%${termo}%`)
-            .limit(200);
-          const { data: prods } = await achados;
-          const ids = (prods || []).map((p: any) => p.id);
-          const filtros = [`responsavel.ilike.%${termo}%`, `origem_destino.ilike.%${termo}%`];
-          if (ids.length > 0) {
-            filtros.push(`produto_id.in.(${ids.join(',')})`);
-          }
-          query = query.or(filtros.join(','));
-        }
+      const busca = await filtroDaBusca();
+      if (busca) {
+        query = query.or(busca);
       }
 
       const from = (page - 1) * pageSize;
@@ -355,7 +364,7 @@ export const MovementManagement: React.FC = () => {
             icon: ArrowRightLeft,
             color: '#f59e0b',
             progress: total > 0 ? (transferencias / total) * 100 : 0,
-            change: 'Documentos de transferência',
+            change: 'Documentos',
             trend: 'neutral',
             sparkline: [],
           },
@@ -369,7 +378,7 @@ export const MovementManagement: React.FC = () => {
       salvarMovimentacao(formData, payloads),
     onSuccess: (mensagem) => toast.success(mensagem, { duration: 6000 }),
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar movimentação: ${traduzErroEstoque(err?.message)}`);
+      toast.error(`Erro ao salvar movimentação: ${traduzErroEstoque(err?.message)}`);
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['movements'] });
@@ -385,7 +394,7 @@ export const MovementManagement: React.FC = () => {
     }
     if (!activeFarmId || isGlobalMode) {
       toast.error(
-        '⚠️ Selecione uma unidade/fazenda específica no alto do menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
+        'Selecione uma unidade/fazenda específica no menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
       );
       return;
     }
@@ -394,13 +403,14 @@ export const MovementManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const { enviar } = useEnvioUnico();
   const handleEstornar = async (move: any) => {
     if (!podeEstornar) {
       toast.error('Seu perfil não tem permissão para estornar movimentações.');
       return;
     }
     if (!activeFarmId || isGlobalMode) {
-      toast.error('⚠️ Selecione uma unidade/fazenda específica para realizar o estorno.');
+      toast.error('Selecione uma unidade/fazenda específica para realizar o estorno.');
       return;
     }
 
@@ -433,7 +443,7 @@ export const MovementManagement: React.FC = () => {
       refetchMovements();
       toast.success('Estorno realizado e saldos recompostos com sucesso!', { id: toastId });
     } catch (err: any) {
-      toast.error(`❌ Erro ao estornar: ${traduzErroEstoque(err?.message)}`, { id: toastId });
+      toast.error(`Erro ao estornar: ${traduzErroEstoque(err?.message)}`, { id: toastId });
     }
   };
 
@@ -482,20 +492,17 @@ export const MovementManagement: React.FC = () => {
     query = applyFarmFilter(query);
     query = aplicarFiltros(query);
 
-    if (searchTerm) {
-      const termo = searchTerm.replace(/[,()%*\\]/g, ' ').trim();
-      if (termo) {
-        query = query.or(`responsavel.ilike.%${termo}%,origem_destino.ilike.%${termo}%`);
-      }
-    }
-
-    // EST-28: o servidor entrega no máximo 1.000 linhas por vez; percorre todas as páginas
-    const ordenada = query
-      .order('data_movimentacao', { ascending: false })
-      .order('created_at', { ascending: false })
-      .order('id');
     let data: any[];
     try {
+      const busca = await filtroDaBusca();
+      if (busca) {
+        query = query.or(busca);
+      }
+      // EST-28: o servidor entrega no máximo 1.000 linhas por vez; percorre todas as páginas
+      const ordenada = query
+        .order('data_movimentacao', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id');
       data = await fetchAllRows<any>((de, ate) => ordenada.range(de, ate));
     } catch (err) {
       toast.dismiss(loadingToast);
@@ -630,7 +637,7 @@ export const MovementManagement: React.FC = () => {
           </span>
           {item.data_validade ? (
             <span
-              className={`flex items-center gap-1 text-[10px] font-bold ${new Date(item.data_validade) < new Date() ? 'text-red-500' : 'text-amber-500'}`}
+              className={`flex items-center gap-1 text-[10px] font-bold ${item.data_validade.slice(0, 10) < hojeBrasilia() ? 'text-red-500' : 'text-amber-500'}`}
             >
               <Calendar size={10} /> Val: {formatDateBR(item.data_validade)}
             </span>
@@ -738,10 +745,7 @@ export const MovementManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Movimentações' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Movimentações' }]}
           />
           <h1 className="page-title">Movimentações</h1>
           <p className="page-subtitle">
@@ -983,7 +987,7 @@ export const MovementManagement: React.FC = () => {
                   (podeEstornarPelaTela(item) ? (
                     <button
                       className="action-dot warning"
-                      onClick={() => handleEstornar(item)}
+                      onClick={() => enviar(`estorno-${item.id}`, () => handleEstornar(item))}
                       title="Estornar (Reverso)"
                       style={{ background: '#f59e0b15', color: '#f59e0b' }}
                     >
@@ -996,9 +1000,15 @@ export const MovementManagement: React.FC = () => {
                         color: 'hsl(var(--text-muted))',
                         whiteSpace: 'nowrap',
                       }}
-                      title="Este lançamento veio de outro documento. Desfaça pelo documento e o estoque volta sozinho."
+                      title={
+                        documentoDeOrigem(item)?.semEstorno
+                          ? 'Devolução ao fornecedor registrada em Compras: não tem estorno.'
+                          : 'Este lançamento veio de outro documento. Desfaça pelo documento e o estoque volta sozinho.'
+                      }
                     >
-                      Desfazer em {documentoDeOrigem(item)?.modulo}
+                      {documentoDeOrigem(item)?.semEstorno
+                        ? 'Devolução, sem estorno'
+                        : `Desfazer em ${documentoDeOrigem(item)?.modulo}`}
                     </span>
                   ))}
               </div>

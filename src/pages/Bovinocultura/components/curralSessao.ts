@@ -1,3 +1,5 @@
+import { pesagemMinKg } from '../../../constants/especies';
+
 /**
  * SAN-21: lógica pura da "Sessão de curral" (leitura de brinco em sequência).
  * Fica fora do componente para ser testada sem tela.
@@ -9,6 +11,7 @@ export interface AnimalLido {
   lote?: string | null;
   peso_atual?: number | null;
   fazenda_id?: string | null;
+  especie_id?: string | null;
   /** Peso digitado agora no tronco (kg), opcional. */
   peso?: string;
 }
@@ -97,7 +100,7 @@ export function montaPesagensDaSessao(
 }> {
   return lidos
     .map((a) => ({ a, p: parseFloat(String(a.peso ?? '').replace(',', '.')) }))
-    .filter(({ p }) => !Number.isNaN(p) && p >= 5 && p <= 1500)
+    .filter(({ a, p }) => !Number.isNaN(p) && p >= pesagemMinKg(a.especie_id) && p <= 1500)
     .map(({ a, p }) => ({
       tenant_id: tenantId,
       fazenda_id: a.fazenda_id ?? fazendaId,

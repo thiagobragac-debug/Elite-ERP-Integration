@@ -14,9 +14,13 @@ import { useMetaDaRotaPublica } from './hooks/useMetaDaRotaPublica';
 
 // Contexts
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { TenantProvider, useTenantCore } from './contexts/TenantContext';
+import { TenantProvider, useTenantCore, useTenantFarm } from './contexts/TenantContext';
 import { usePermissions } from './hooks/usePermissions';
 import { ehPerfilDeCampo } from './utils/menuAcesso';
+import { destinoDoCampo } from './constants/tarefasDoCampo';
+import { useTarefasDoCampo } from './hooks/useTarefasDoCampo';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { APARELHO_DE_MAO, lerEntrada } from './lib/entradaDoAparelho';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { CepeaProvider } from './contexts/CepeaContext';
 import { OfflineJobsProvider } from './contexts/OfflineJobsContext';
@@ -27,6 +31,7 @@ import { ScaleProvider } from './contexts/ScaleContext';
 // Feedback
 import { ErrorBoundary } from './components/Feedback/ErrorBoundary';
 import { LoadingSkeleton } from './components/Feedback/LoadingSkeleton';
+import { EsperaDaTela } from './components/Feedback/EsperaDaTela';
 import { TelaDeEspera } from './components/Feedback/TelaDeEspera';
 
 // Guards
@@ -41,12 +46,14 @@ import { CommandPalette } from './components/Navigation/CommandPalette';
 
 // Hooks & Utils
 import { useSuperAdmin } from './hooks/useSuperAdmin';
+import { useAdiantarEntrada } from './hooks/useAdiantarEntrada';
 import { initPwaUpdate } from './lib/pwaUpdate';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
 import { adminRoutes, aprovacoesRoute, perfilRoute } from './routes/AdminRoutes';
-import { bovinoculturaRoutes } from './routes/BovinoculturaRoutes';
+import { harasRoutes } from './routes/HarasRoutes';
+import { bovinoculturaRoutes, enderecoAntigoDoRebanho } from './routes/BovinoculturaRoutes';
 import { financeiroRoutes } from './routes/FinanceiroRoutes';
 import { frotaRoutes } from './routes/FrotaRoutes';
 import { estoqueRoutes } from './routes/EstoqueRoutes';
@@ -114,6 +121,9 @@ function RootIndex() {
   const { isSuperAdmin, loading } = useSuperAdmin();
   const { loading: lendoConta } = useTenantCore();
   const { can } = usePermissions();
+  const { farms } = useTenantFarm();
+  const tarefas = useTarefasDoCampo();
+  const deMao = useMediaQuery(APARELHO_DE_MAO);
   const uid = user?.id;
   // lido uma vez ao entrar: depois de apagado, uma nova renderização não pode mandar para o painel
   const [destino] = React.useState(() => (uid ? lerDestino(uid) : null));
@@ -141,13 +151,19 @@ function RootIndex() {
   if (isSuperAdmin) {
     return <Navigate to="/select-role" replace />;
   }
-  return <Navigate to={ehPerfilDeCampo(can) ? '/bovinocultura/campo' : '/painel'} replace />;
+  // celular e tablet abrem no Campo para quem lança nele, até a pessoa pedir o sistema completo; o
+  // computador, só depois de "Usar só o Campo neste computador"
+  const entrada = lerEntrada() ?? (deMao ? 'campo' : 'completo');
+  const noAparelho = entrada === 'campo' && farms.length > 0 && tarefas.length > 0;
+  const inicio = ehPerfilDeCampo(can) || noAparelho ? destinoDoCampo(tarefas) : '/painel';
+  return <Navigate to={inicio} replace />;
 }
 
 // ── AppContent ────────────────────────────────────────────────────────────────
 
 function AppContent() {
-  const { loading, isAuthenticated } = useAuth();
+  const { loading, isAuthenticated, user } = useAuth();
+  useAdiantarEntrada(user?.id);
   // o sistema só é guardado no aparelho (uso sem internet) de quem entra, não de quem visita o site
   React.useEffect(() => {
     if (isAuthenticated) {
@@ -193,7 +209,7 @@ function AppRoutes() {
     [
       { key: 'k', action: () => setIsPaletteOpen((prev) => !prev), requireModifier: true },
       { key: '1', action: () => navigate('/painel'), alt: true },
-      { key: '2', action: () => navigate('/bovinocultura/dashboard'), alt: true },
+      { key: '2', action: () => navigate('/rebanho/dashboard'), alt: true },
       { key: '3', action: () => navigate('/financeiro/intelligence'), alt: true },
       { key: '4', action: () => navigate('/estoque/dashboard'), alt: true },
       { key: '5', action: () => navigate('/frota/dashboard'), alt: true },
@@ -201,7 +217,7 @@ function AppRoutes() {
       { key: '7', action: () => navigate('/vendas/dashboard'), alt: true },
       { key: '8', action: () => navigate('/mercado/indicadores'), alt: true },
       { key: '9', action: () => navigate('/admin/intelligence'), alt: true },
-      { key: 'n', action: () => navigate('/bovinocultura/animal'), alt: true },
+      { key: 'n', action: () => navigate('/rebanho/animal'), alt: true },
       { key: 'p', action: () => navigate('/financeiro/pagar'), alt: true },
       { key: 't', action: () => toggleTheme(), alt: true },
     ],
@@ -228,7 +244,7 @@ function AppRoutes() {
   return (
     <>
       <CommandPalette isOpen={isPaletteOpen} onClose={() => setIsPaletteOpen(false)} />
-      <React.Suspense fallback={<LoadingSkeleton />}>
+      <React.Suspense fallback={<TelaDeEspera />}>
         <Routes>
           {/* ── Auth routes ────────────────────────────────────────────── */}
           <Route
@@ -239,7 +255,7 @@ function AppRoutes() {
           <Route
             path="/termos"
             element={
-              <React.Suspense fallback={<LoadingSkeleton />}>
+              <React.Suspense fallback={<TelaDeEspera />}>
                 <TermosDeUso />
               </React.Suspense>
             }
@@ -247,7 +263,7 @@ function AppRoutes() {
           <Route
             path="/privacidade"
             element={
-              <React.Suspense fallback={<LoadingSkeleton />}>
+              <React.Suspense fallback={<TelaDeEspera />}>
                 <PoliticaPrivacidade />
               </React.Suspense>
             }
@@ -346,15 +362,7 @@ function AppRoutes() {
               isAuthenticated ? (
                 <MFAGuard>
                   <SuperAdminGuard>
-                    <React.Suspense
-                      fallback={
-                        <LoadingSkeleton
-                          variant="table"
-                          fullScreen={true}
-                          message="Carregando painel SaaS..."
-                        />
-                      }
-                    >
+                    <React.Suspense fallback={<TelaDeEspera />}>
                       <SaaSLayout>
                         <SaaSAdminPanel />
                       </SaaSLayout>
@@ -395,6 +403,8 @@ function AppRoutes() {
               {perfilRoute}
               {mercadoRoutes}
               {bovinoculturaRoutes}
+              {harasRoutes}
+              {enderecoAntigoDoRebanho}
               {financeiroRoutes}
               {frotaRoutes}
               {estoqueRoutes}
@@ -406,13 +416,7 @@ function AppRoutes() {
                 path="relatorios"
                 element={
                   <React.Suspense
-                    fallback={
-                      <LoadingSkeleton
-                        variant="chart"
-                        fullScreen={true}
-                        message="Carregando relatórios..."
-                      />
-                    }
+                    fallback={<EsperaDaTela modelo="painel" message="Carregando relatórios..." />}
                   >
                     <Reports />
                   </React.Suspense>
@@ -424,13 +428,7 @@ function AppRoutes() {
                 path="painel"
                 element={
                   <React.Suspense
-                    fallback={
-                      <LoadingSkeleton
-                        variant="chart"
-                        fullScreen={true}
-                        message="Carregando painel..."
-                      />
-                    }
+                    fallback={<EsperaDaTela modelo="painel" message="Carregando painel..." />}
                   >
                     <ExecutiveDashboard />
                   </React.Suspense>

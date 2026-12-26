@@ -1,20 +1,34 @@
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
+import { cliqueNaLinha } from '../../lib/cliqueNaLinha';
 import { SugestoesDeMunicipio } from '../../components/Forms/SugestoesDeMunicipio';
 import { confirmar } from '../../lib/dialogos';
+import { quantos } from '../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { FileSignature, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  Activity,
+  FileSignature,
+  Pencil,
+  Plus,
+  Scale,
+  Tag,
+  Trash2,
+  TrendingUp,
+  X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { usePrecoPraca } from '../../hooks/useMercado';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { FonteRodape } from './components/FonteRodape';
 import {
   AVISO_SEM_BASE,
   descreverPrecoPraca,
+  resumirPrecoPraca,
   referenciaDaPraca,
   valorAVista,
 } from '../../lib/precoPraca';
@@ -262,7 +276,7 @@ export const MarketOfertas: React.FC = () => {
     );
     setObs(o.observacao ?? '');
     setBonusTxt(o.bonificacao ? String(o.bonificacao).replace('.', ',') : '');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('form-oferta')?.scrollIntoView({ behavior: 'smooth' });
   };
 
   const salvar = useMutation({
@@ -383,6 +397,7 @@ export const MarketOfertas: React.FC = () => {
   const referencia = referenciaDaPraca(precoPraca);
   const temBase = precoPraca?.base !== null && precoPraca?.base !== undefined;
   const nomeReferencia = temBase ? 'indicador ajustado à sua praça' : 'indicador de São Paulo';
+  const vigentes = ofertas.filter((o) => estaVigente(o, hoje));
   const melhorValor = melhor ? liquidoDe(melhor) : null;
   const spread = melhorValor !== null && referencia !== null ? melhorValor - referencia : null;
 
@@ -427,60 +442,61 @@ export const MarketOfertas: React.FC = () => {
         </div>
       </header>
 
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 12,
-          marginBottom: 20,
-        }}
-      >
-        <div className="intelligence-panel premium-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: '0.8rem', color: 'hsl(var(--text-muted))' }}>
-            {temFrete
-              ? 'Melhor oferta vigente (boi gordo, líquido na fazenda)'
-              : 'Melhor oferta vigente (boi gordo, a valor à vista)'}
-          </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700 }}>
-            {melhorValor !== null ? formatarCotacao(melhorValor) : '---'}
-          </div>
-          <div style={{ fontSize: '0.8rem' }}>
-            {melhor
+      <div className="next-gen-kpi-grid">
+        <TauzeStatCard
+          label="Melhor oferta de boi gordo"
+          value={melhorValor !== null ? formatarCotacao(melhorValor) : '---'}
+          subtitle={temFrete ? 'Líquido na fazenda' : 'A valor à vista'}
+          change={
+            melhor
               ? `${melhor.comprador}${melhor.praca ? ` · ${melhor.praca}` : ''}${melhor.prazo_dias > 0 ? ` · ${melhor.prazo_dias} d, a valor à vista` : ''}`
-              : 'Nenhuma oferta vigente'}
-          </div>
-        </div>
-        <div className="intelligence-panel premium-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: '0.8rem', color: 'hsl(var(--text-muted))' }}>
-            Preço da sua praça (boi gordo)
-          </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 700 }}>
-            {formatarCotacao(precoPraca?.valor)}
-          </div>
-          <div style={{ fontSize: '0.8rem' }}>{descreverPrecoPraca(precoPraca)}</div>
-        </div>
-        <div className="intelligence-panel premium-card" style={{ padding: 16 }}>
-          <div style={{ fontSize: '0.8rem', color: 'hsl(var(--text-muted))' }}>
-            Melhor oferta contra o indicador
-          </div>
-          <div
-            style={{
-              fontSize: '1.6rem',
-              fontWeight: 700,
-              color: spread === null ? undefined : spread >= 0 ? '#16a34a' : '#dc2626',
-            }}
-          >
-            {spread === null
+              : 'Nenhuma oferta vigente'
+          }
+          trend="neutral"
+          icon={TrendingUp}
+          color="#10b981"
+          isEmpty={melhorValor === null}
+          periodLabel="R$/@"
+        />
+        <TauzeStatCard
+          label="Preço da sua praça (boi gordo)"
+          value={formatarCotacao(precoPraca?.valor)}
+          change={resumirPrecoPraca(precoPraca)}
+          subtitle={descreverPrecoPraca(precoPraca)}
+          icon={Activity}
+          color="#3b82f6"
+          periodLabel="R$/@"
+        />
+        <TauzeStatCard
+          label="Melhor oferta contra o indicador"
+          value={
+            spread === null
               ? '---'
-              : `${spread >= 0 ? '+' : '−'}${formatarCotacao(Math.abs(spread))}`}
-          </div>
-          <div style={{ fontSize: '0.8rem' }}>
-            {spread === null
+              : `${spread >= 0 ? '+' : '−'}${formatarCotacao(Math.abs(spread))}`
+          }
+          subtitle={
+            spread === null
               ? 'Falta oferta ou cotação'
-              : `${spread >= 0 ? 'Acima' : 'Abaixo'} do ${nomeReferencia} (${formatarCotacao(referencia)})`}
-          </div>
-        </div>
-      </section>
+              : `${spread >= 0 ? 'Acima' : 'Abaixo'} do ${nomeReferencia} (${formatarCotacao(referencia)})`
+          }
+          icon={Scale}
+          color={spread !== null && spread < 0 ? '#ef4444' : '#10b981'}
+          isEmpty={spread === null}
+          periodLabel="R$/@"
+        />
+        <TauzeStatCard
+          label="Ofertas vigentes"
+          value={vigentes.length}
+          subtitle={quantos(
+            new Set(vigentes.map((o) => o.comprador)).size,
+            'comprador',
+            'compradores'
+          )}
+          icon={Tag}
+          color="#8b5cf6"
+          periodLabel="Hoje"
+        />
+      </div>
 
       {precoPraca && !temBase && referencia !== null && (
         <p
@@ -493,6 +509,136 @@ export const MarketOfertas: React.FC = () => {
             : 'Escolha uma fazenda para comparar com o preço da praça dela.'}
         </p>
       )}
+
+      <div className="tauze-controls-row">
+        <label className="barra-marcar">
+          <input
+            type="checkbox"
+            checked={soVigentes}
+            onChange={(e) => setSoVigentes(e.target.checked)}
+          />
+          Mostrar só ofertas vigentes
+        </label>
+      </div>
+
+      <section className="intelligence-panel premium-card" style={{ marginBottom: 20 }}>
+        {isLoading ? (
+          <p>Carregando…</p>
+        ) : lista.length === 0 ? (
+          <p style={{ color: 'hsl(var(--text-muted))' }}>
+            {soVigentes ? 'Nenhuma oferta vigente.' : 'Nenhuma oferta registrada.'}
+          </p>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="tabela-quadro" {...cliqueNaLinha}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
+                  <th>Data</th>
+                  <th>Comprador</th>
+                  <th>Praça</th>
+                  <th>Categoria</th>
+                  <th style={{ textAlign: 'right' }}>Preço</th>
+                  <th style={{ textAlign: 'right' }}>Prazo</th>
+                  <th style={{ textAlign: 'right' }}>À vista equivalente</th>
+                  <th style={{ textAlign: 'right' }}>Líquido na fazenda</th>
+                  <th>Condições</th>
+                  <th>Validade</th>
+                  <th>Obs.</th>
+                  {(podeCriar || podeExcluir || podeVender) && <th aria-label="Ações" />}
+                </tr>
+              </thead>
+              <tbody>
+                {lista.map((o: OfertaRow & { parceiro_id?: string | null }) => {
+                  const frete = freteDaArroba(o.distancia_km, reaisKm, arrobasCarga);
+                  const condicoes = [
+                    rotuloPadrao(o.padrao),
+                    o.livre_de_retencao === false ? 'com retenção' : '',
+                    o.distancia_km ? `${String(o.distancia_km).replace('.', ',')} km` : '',
+                    o.escala_dias ? `escala ${o.escala_dias} d` : '',
+                    o.bonificacao
+                      ? `${Number(o.bonificacao) > 0 ? 'bonificação' : 'desconto'} ${formatarCotacao(Math.abs(Number(o.bonificacao)))}`
+                      : '',
+                    o.contrato_id ? 'aceita' : '',
+                  ].filter(Boolean);
+                  const unidadeArroba = o.unidade === 'R$/@';
+                  return (
+                    <tr key={o.id} style={{ opacity: estaVigente(o, hoje) ? 1 : 0.55 }}>
+                      <td>{dataBR(o.data_oferta)}</td>
+                      <td>{o.comprador}</td>
+                      <td>{o.praca ?? '—'}</td>
+                      <td>{rotuloCategoria(o.categoria)}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        {formatarCotacao(o.preco)} <small>{o.unidade.replace('R$', '')}</small>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        {o.prazo_dias === 0 ? 'à vista' : `${o.prazo_dias} d`}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        {formatarCotacao(valorAVista(o, taxaMes))}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        {unidadeArroba &&
+                        (frete !== null ||
+                          !!o.bonificacao ||
+                          (o.livre_de_retencao === false && !!retencaoPct))
+                          ? formatarCotacao(liquidoDe(o))
+                          : '—'}
+                        {unidadeArroba && o.livre_de_retencao === false && retencaoPct === null && (
+                          <small> (sem descontar retenção: alíquota não informada)</small>
+                        )}
+                      </td>
+                      <td>{condicoes.join(' · ') || '—'}</td>
+                      <td>{o.validade ? dataBR(o.validade) : '—'}</td>
+                      <td>{o.observacao ?? ''}</td>
+                      {(podeCriar || podeExcluir || podeVender) && (
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          {podeCriar && (
+                            <button
+                              type="button"
+                              aria-label={`Editar oferta de ${o.comprador}`}
+                              title="Editar"
+                              onClick={() => editar(o)}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                          )}
+                          {podeVender && !o.contrato_id && o.categoria !== 'MILHO' && (
+                            <button
+                              type="button"
+                              aria-label={`Fechar negócio com ${o.comprador}`}
+                              title="Fechar negócio: abre o contrato de venda com estes dados"
+                              onClick={() => fecharNegocio(o)}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                            >
+                              <FileSignature size={16} />
+                            </button>
+                          )}
+                          {podeExcluir && (
+                            <button
+                              type="button"
+                              aria-label={`Excluir oferta de ${o.comprador}`}
+                              disabled={excluir.isPending}
+                              onClick={async () => {
+                                if (await confirmar(`Excluir a oferta de ${o.comprador}?`)) {
+                                  excluir.mutate(o.id);
+                                }
+                              }}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="intelligence-panel premium-card" style={{ marginBottom: 20 }}>
         <h3 style={{ margin: '0 0 4px' }}>Frete para o valor líquido</h3>
@@ -539,6 +685,7 @@ export const MarketOfertas: React.FC = () => {
 
       {podeCriar && (
         <form
+          id="form-oferta"
           className="intelligence-panel premium-card"
           style={{
             display: 'grid',
@@ -741,133 +888,6 @@ export const MarketOfertas: React.FC = () => {
       )}
 
       <section className="intelligence-panel premium-card" style={{ marginBottom: 20 }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <input
-            type="checkbox"
-            checked={soVigentes}
-            onChange={(e) => setSoVigentes(e.target.checked)}
-          />
-          Mostrar só ofertas vigentes
-        </label>
-        {isLoading ? (
-          <p>Carregando…</p>
-        ) : lista.length === 0 ? (
-          <p style={{ color: 'hsl(var(--text-muted))' }}>
-            {soVigentes ? 'Nenhuma oferta vigente.' : 'Nenhuma oferta registrada.'}
-          </p>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
-                  <th>Data</th>
-                  <th>Comprador</th>
-                  <th>Praça</th>
-                  <th>Categoria</th>
-                  <th style={{ textAlign: 'right' }}>Preço</th>
-                  <th style={{ textAlign: 'right' }}>Prazo</th>
-                  <th style={{ textAlign: 'right' }}>À vista equivalente</th>
-                  <th style={{ textAlign: 'right' }}>Líquido na fazenda</th>
-                  <th>Condições</th>
-                  <th>Validade</th>
-                  <th>Obs.</th>
-                  {(podeCriar || podeExcluir || podeVender) && <th aria-label="Ações" />}
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((o: OfertaRow & { parceiro_id?: string | null }) => {
-                  const frete = freteDaArroba(o.distancia_km, reaisKm, arrobasCarga);
-                  const condicoes = [
-                    rotuloPadrao(o.padrao),
-                    o.livre_de_retencao === false ? 'com retenção' : '',
-                    o.distancia_km ? `${String(o.distancia_km).replace('.', ',')} km` : '',
-                    o.escala_dias ? `escala ${o.escala_dias} d` : '',
-                    o.bonificacao
-                      ? `${Number(o.bonificacao) > 0 ? 'bonificação' : 'desconto'} ${formatarCotacao(Math.abs(Number(o.bonificacao)))}`
-                      : '',
-                    o.contrato_id ? 'aceita' : '',
-                  ].filter(Boolean);
-                  const unidadeArroba = o.unidade === 'R$/@';
-                  return (
-                    <tr key={o.id} style={{ opacity: estaVigente(o, hoje) ? 1 : 0.55 }}>
-                      <td>{dataBR(o.data_oferta)}</td>
-                      <td>{o.comprador}</td>
-                      <td>{o.praca ?? '—'}</td>
-                      <td>{rotuloCategoria(o.categoria)}</td>
-                      <td style={{ textAlign: 'right' }}>
-                        {formatarCotacao(o.preco)} <small>{o.unidade.replace('R$', '')}</small>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {o.prazo_dias === 0 ? 'à vista' : `${o.prazo_dias} d`}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {formatarCotacao(valorAVista(o, taxaMes))}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {unidadeArroba &&
-                        (frete !== null ||
-                          !!o.bonificacao ||
-                          (o.livre_de_retencao === false && !!retencaoPct))
-                          ? formatarCotacao(liquidoDe(o))
-                          : '—'}
-                        {unidadeArroba && o.livre_de_retencao === false && retencaoPct === null && (
-                          <small> (sem descontar retenção: alíquota não informada)</small>
-                        )}
-                      </td>
-                      <td>{condicoes.join(' · ') || '—'}</td>
-                      <td>{o.validade ? dataBR(o.validade) : '—'}</td>
-                      <td>{o.observacao ?? ''}</td>
-                      {(podeCriar || podeExcluir || podeVender) && (
-                        <td style={{ whiteSpace: 'nowrap' }}>
-                          {podeCriar && (
-                            <button
-                              type="button"
-                              aria-label={`Editar oferta de ${o.comprador}`}
-                              title="Editar"
-                              onClick={() => editar(o)}
-                              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                          )}
-                          {podeVender && !o.contrato_id && o.categoria !== 'MILHO' && (
-                            <button
-                              type="button"
-                              aria-label={`Fechar negócio com ${o.comprador}`}
-                              title="Fechar negócio: abre o contrato de venda com estes dados"
-                              onClick={() => fecharNegocio(o)}
-                              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                            >
-                              <FileSignature size={16} />
-                            </button>
-                          )}
-                          {podeExcluir && (
-                            <button
-                              type="button"
-                              aria-label={`Excluir oferta de ${o.comprador}`}
-                              disabled={excluir.isPending}
-                              onClick={async () => {
-                                if (await confirmar(`Excluir a oferta de ${o.comprador}?`)) {
-                                  excluir.mutate(o.id);
-                                }
-                              }}
-                              style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="intelligence-panel premium-card" style={{ marginBottom: 20 }}>
         <h3 style={{ margin: '0 0 4px' }}>Quanto cada comprador pagou contra o indicador</h3>
         <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: 'hsl(var(--text-muted))' }}>
           Boi gordo nos últimos 90 dias: média da diferença entre o valor à vista da oferta e o
@@ -878,7 +898,7 @@ export const MarketOfertas: React.FC = () => {
             Sem ofertas de boi gordo nos últimos 90 dias.
           </p>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                 <th>Comprador</th>

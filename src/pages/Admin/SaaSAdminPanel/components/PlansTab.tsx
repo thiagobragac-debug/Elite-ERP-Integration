@@ -23,6 +23,7 @@ import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { filterPlans } from '../utils/saasFilters';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
+import { textoDosLimites } from '../../../../utils/limitesPorCriacao';
 
 interface PlansTabProps {
   plansList: any[];
@@ -144,15 +145,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       className="saas-view-wrapper"
       style={{ width: '100%' }}
     >
-      <div
-        className="dashboard-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Total de Planos"
           value={plansList.length.toString()}
@@ -348,13 +341,28 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                 ),
               },
               {
-                header: 'Limite Animais',
+                header: 'Limite Bovinos',
                 accessor: (p: any) => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Activity size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                      {p.animals_limit || 'Ilimitados'}
-                    </span>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                        {p.animals_limit || 'Ilimitados'}
+                      </span>
+                      {p.animals_limit > 0 &&
+                        textoDosLimites(p.limites_criacao).map((texto) => (
+                          <span
+                            key={texto}
+                            style={{
+                              fontSize: '12px',
+                              color: 'hsl(var(--muted-foreground))',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {texto}
+                          </span>
+                        ))}
+                    </div>
                   </div>
                 ),
               },
@@ -443,7 +451,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
             icon={CreditCard}
           />
         ) : (
-          <div className="user-cards-grid">
+          <div className="cartoes-lista">
             {filteredPlans.map((plan) => {
               const getPlanBadgeClass = (name: string) => {
                 if (name === 'Enterprise') {
@@ -460,25 +468,22 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                   key={plan.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className={`tenant-card-premium ${getPlanBadgeClass(plan.name)}`}
+                  className={`cartao-lista ${getPlanBadgeClass(plan.name)}`}
                 >
-                  <div className="tenant-card-left-section">
-                    <div
-                      className="tenant-card-avatar"
-                      style={{ background: '#f59e0b', color: 'white' }}
-                    >
+                  <div className="card-left-section">
+                    <div className="card-avatar" style={{ background: '#f59e0b', color: 'white' }}>
                       <CreditCard size={32} />
                     </div>
-                    <div className="tenant-card-bottom-actions">
+                    <div className="card-bottom-actions">
                       <button
-                        className="tenant-action-icon-btn"
+                        className="action-icon-btn"
                         onClick={() => openEditPlan(plan)}
                         title="Editar"
                       >
                         <Edit2 size={16} />
                       </button>
                       <button
-                        className="tenant-action-icon-btn danger"
+                        className="action-icon-btn danger"
                         onClick={() => {
                           setPlanToDelete(plan);
                           setIsDeletePlanModalOpen(true);
@@ -491,9 +496,9 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="tenant-card-main-content">
-                    <div className="tenant-card-header-info">
-                      <h3>{plan.name}</h3>
+                  <div className="card-main-content">
+                    <div className="card-header-info">
+                      <h3 title={plan.name}>{plan.name}</h3>
                       <span
                         className="tenant-plan-badge"
                         style={{
@@ -506,27 +511,27 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       </span>
                     </div>
 
-                    <div className="tenant-card-meta-grid">
-                      <div className="tenant-meta-item">
+                    <div className="card-meta-grid">
+                      <div className="meta-item">
                         <Users
                           size={14}
-                          className="tenant-meta-icon"
+                          className="meta-icon"
                           style={{ color: '#f59e0b', marginRight: '8px' }}
                         />
                         <span>Limite: {plan.users_limit || '∞'} Usuários</span>
                       </div>
-                      <div className="tenant-meta-item">
+                      <div className="meta-item">
                         <HardDrive
                           size={14}
-                          className="tenant-meta-icon"
+                          className="meta-icon"
                           style={{ color: '#f59e0b', marginRight: '8px' }}
                         />
                         <span>Armazenamento: {plan.storage_gb || '0'} GB</span>
                       </div>
-                      <div className="tenant-meta-item">
+                      <div className="meta-item">
                         <CheckCircle
                           size={14}
-                          className="tenant-meta-icon"
+                          className="meta-icon"
                           style={{ color: '#f59e0b', marginRight: '8px' }}
                         />
                         <span>{plan.features?.length || 0} Recursos inclusos</span>

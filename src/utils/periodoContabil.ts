@@ -1,6 +1,20 @@
 /** Regras de tela do fechamento contábil (ADM-06) e do aviso de divergência com o rebanho (INT-12). */
 
+import { hojeBrasilia } from './date';
+
 const MOTIVO_REABERTURA_MIN = 10;
+
+/** O servidor só fecha mês que já terminou (dia de Brasília). */
+export const mesJaTerminou = (ano: number, mes: number, hoje = hojeBrasilia()): boolean =>
+  `${ano}-${String(mes).padStart(2, '0')}` < hoje.slice(0, 7);
+
+/** A data do bloqueio automático chegou: o mês está travado como se tivesse sido fechado. */
+export const travadoPelaData = (dataBloqueio?: string | null, hoje = hojeBrasilia()): boolean =>
+  !!dataBloqueio && dataBloqueio.slice(0, 10) <= hoje;
+
+/** A data só vale depois do último dia do mês: antes disso, travaria um mês em andamento. */
+export const dataDeBloqueioValida = (ano: number, mes: number, data: string): boolean =>
+  !data || data.slice(0, 7) > `${ano}-${String(mes).padStart(2, '0')}`;
 
 export const motivoReaberturaValido = (motivo: string): boolean =>
   motivo.trim().length >= MOTIVO_REABERTURA_MIN;

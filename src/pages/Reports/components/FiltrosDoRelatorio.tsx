@@ -2,6 +2,8 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { DateInput } from '../../../components/Form/DateInput';
+import { soDaEspecie } from '../../../constants/especies';
+import { soDaTropa } from '../../../constants/sanidade';
 import { supabase } from '../../../lib/supabase';
 import { getTodayStr } from '../../../utils/date';
 import { lerTudo } from '../../../utils/supabasePaging';
@@ -12,12 +14,11 @@ export type ValoresDosFiltros = Record<string, string>;
 type Opcao = { valor: string; rotulo: string };
 
 const consultas = {
-  lote: (tenant: string, fazenda: string | null) => {
-    let q = supabase
-      .from('lotes')
-      .select('id, nome')
-      .eq('tenant_id', tenant)
-      .is('deleted_at', null);
+  lote: (tenant: string, fazenda: string | null, especieId?: string) => {
+    let q = soDaEspecie(
+      supabase.from('lotes').select('id, nome').eq('tenant_id', tenant).is('deleted_at', null),
+      especieId
+    );
     if (fazenda) {
       q = q.eq('fazenda_id', fazenda);
     }
@@ -43,10 +44,17 @@ const consultas = {
 export function useOpcoesDeFiltro(
   filtros: FiltroRelatorio[],
   tenantId: string | null,
-  fazendaId: string | null
+  fazendaId: string | null,
+  especieId?: string
 ): { opcoes: Record<string, Opcao[]>; falhou: boolean } {
   const { data, isError } = useQuery({
-    queryKey: ['opcoes-filtro-relatorio', tenantId, fazendaId, filtros.map((f) => f.tipo).join()],
+    queryKey: [
+      'opcoes-filtro-relatorio',
+      tenantId,
+      fazendaId,
+      filtros.map((f) => f.tipo).join(),
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!tenantId && filtros.some((f) => f.tipo in consultas),
     queryFn: async () => {
       const pares = await Promise.all(
@@ -54,7 +62,11 @@ export function useOpcoesDeFiltro(
           .filter((f) => f.tipo in consultas)
           .map(async (f) => {
             const { data: linhas, error } = await lerTudo<any>(
-              consultas[f.tipo as keyof typeof consultas](tenantId as string, fazendaId) as any
+              consultas[f.tipo as keyof typeof consultas](
+                tenantId as string,
+                fazendaId,
+                especieId
+              ) as any
             );
             if (error) {
               throw new Error(error.message);
@@ -74,7 +86,7 @@ export function useOpcoesDeFiltro(
   const opcoes: Record<string, Opcao[]> = { ...data };
   for (const f of filtros) {
     if (f.opcoes) {
-      opcoes[f.id] = f.opcoes;
+      opcoes[f.id] = f.opcoes.filter((o) => !soDaTropa(o.valor) || especieId === 'equino');
     }
   }
   return { opcoes, falhou: isError };
@@ -205,7 +217,7 @@ export const FiltrosDoRelatorio: React.FC<Props> = ({
               value={valores[f.id] ?? ''}
               onChange={(e) => onChange({ ...valores, [f.id]: e.target.value })}
             >
-              <option value="">Todos</option>
+              <option value="">{f.vazio ?? 'Todos'}</option>
               {(opcoes[f.id] ?? []).map((o) => (
                 <option key={o.valor} value={o.valor}>
                   {o.rotulo}

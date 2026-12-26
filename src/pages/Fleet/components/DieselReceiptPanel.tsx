@@ -173,7 +173,7 @@ export const DieselReceiptPanel: React.FC = () => {
         sendo a nota de compra.
       </p>
       {recebimentos.length > 0 ? (
-        <table style={{ width: '100%', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <tbody>
             {recebimentos.map((r) => (
               <tr key={r.id}>

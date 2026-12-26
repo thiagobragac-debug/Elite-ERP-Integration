@@ -1,5 +1,5 @@
 import React from 'react';
-import { Route, Outlet } from 'react-router-dom';
+import { Route, Outlet, Navigate } from 'react-router-dom';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 import { S } from './carregando';
@@ -45,6 +45,7 @@ export const financeiroRoutes = (
       </PermissionGuard>
     }
   >
+    <Route index element={<Navigate to="/financeiro/intelligence" replace />} />
     <Route
       path="intelligence"
       element={

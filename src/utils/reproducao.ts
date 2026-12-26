@@ -1,4 +1,5 @@
 import { parseLocalDate } from './zootecnia';
+import { regrasDoAnimal } from '../constants/especies';
 
 /**
  * Regras do CICLO reprodutivo da matriz, calculadas a partir do histórico de
@@ -20,7 +21,7 @@ export interface EventoReproBase {
   dias_gestacao?: number | string | null;
   data_cobertura?: string | null;
   created_at?: string | null;
-  animais?: { brinco?: string | null; raca?: string | null } | null;
+  animais?: { brinco?: string | null; raca?: string | null; especie_id?: string | null } | null;
 }
 
 export type SituacaoGestacao = 'ATIVA' | 'PARTO' | 'ABORTO' | 'REVERTIDA' | 'RECONFIRMADA';
@@ -120,7 +121,8 @@ export const LIMITES_ALERTA_PADRAO: LimitesAlertaRepro = {
 
 export function analisarCiclo(
   eventos: EventoReproBase[],
-  gestacaoDias: (raca?: string | null) => number,
+  /** null = espécie desconhecida: a gestação aparece sem previsão de parto. */
+  gestacaoDias: (raca?: string | null, especieId?: string | null) => number | null,
   hojeStr: string,
   /** REP-17: false quando a fazenda usa estação de monta e nenhuma está em andamento (fora da estação não se cobra recobertura). */
   alertarSemRecobertura = true,
@@ -156,7 +158,9 @@ export function analisarCiclo(
         return;
       }
       const prox = conclusivos[i + 1];
-      const gest = gestacaoDias(atual.e.animais?.raca);
+      const especie = atual.e.animais?.especie_id;
+      const gest = gestacaoDias(atual.e.animais?.raca, especie);
+      const janela = regrasDoAnimal(especie)?.coberturaAtePartoMaxDias ?? 0;
 
       const dias = Number(atual.e.dias_gestacao) || 0;
       const dataDiag = parseLocalDate(atual.e.data_evento);
@@ -168,13 +172,13 @@ export function analisarCiclo(
           concepcao = addDias(dataDiag, -dias);
         } else {
           // Sem dias informados: usa a última cobertura (IATF/Monta) anterior ao toque,
-          // numa janela de 330 dias; só em último caso assume a data do próprio toque.
+          // na janela da espécie; só em último caso assume a data do próprio toque.
           const cob = [...ordenados].reverse().find((x) => {
             if (x.tipo_evento !== 'IATF' && x.tipo_evento !== 'Monta') {
               return false;
             }
             const d = parseLocalDate(x.data_evento);
-            return !!d && d.getTime() <= dataDiag.getTime() && diffDias(d, dataDiag) <= 330;
+            return !!d && d.getTime() <= dataDiag.getTime() && diffDias(d, dataDiag) <= janela;
           });
           const dCob = cob ? parseLocalDate(cob.data_evento) : null;
           if (dCob) {
@@ -186,7 +190,7 @@ export function analisarCiclo(
         }
       }
 
-      const previsao = concepcao ? addDias(concepcao, gest) : null;
+      const previsao = concepcao && gest ? addDias(concepcao, gest) : null;
       const diasGest = concepcao ? Math.max(0, diffDias(concepcao, hoje)) : 0;
 
       let situacao: SituacaoGestacao = 'ATIVA';
@@ -208,7 +212,7 @@ export function analisarCiclo(
         dataDesfecho,
         previsaoParto: previsao,
         diasGestacao: diasGest,
-        progressoGestacao: Math.min(100, (diasGest / gest) * 100),
+        progressoGestacao: gest ? Math.min(100, (diasGest / gest) * 100) : 0,
         atrasada: situacao === 'ATIVA' && !!previsao && previsao.getTime() < hoje.getTime(),
         concepcaoEstimada,
       };
@@ -411,11 +415,11 @@ export function taxaPrenhezSobreExpostas(
 }
 
 /**
- * Filtro PostgREST dos reprodutores sugeridos no formulário: categoria Touro/Reprodutor ou
+ * Filtro PostgREST dos reprodutores sugeridos no formulário: categoria Touro/Reprodutor (Garanhão e Jumento na tropa) ou
  * categoria ainda não preenchida (cadastro incompleto de macho não pode sumir da lista).
  */
 export const FILTRO_CATEGORIA_TOURO =
-  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.is.null';
+  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.ilike.Garanhão%,categoria.eq.Jumento,categoria.eq.Carneiro,categoria.eq.Bode,categoria.is.null';
 
 /** BOV-B-02: o servidor prefixa "Matriz <brinco>: " quando uma matriz barra o lançamento em lote. */
 export function matrizQueBarrou(mensagem: string): string | null {

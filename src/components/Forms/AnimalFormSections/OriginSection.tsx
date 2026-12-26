@@ -1,3 +1,4 @@
+import { usaMetasDoGado } from '../../../constants/especies';
 import React from 'react';
 import { Users, Home, ShoppingCart, Gift, FileText, DollarSign } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
@@ -16,6 +17,8 @@ interface OriginSectionProps {
     brinco: string,
     sexo: 'M' | 'F'
   ) => Promise<{ id: string; brinco: string } | { ambiguo: number } | null>;
+  /** Tropa: mãe e pai são achados pelo nome ou pela marca. */
+  peloNome?: boolean;
 }
 
 export const OriginSection: React.FC<OriginSectionProps> = ({
@@ -24,7 +27,9 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
   custoArroba,
   fornecedores,
   buscarGenitor,
+  peloNome = false,
 }) => {
+  const qual = peloNome ? 'Nome ou marca' : 'Brinco';
   const [avisoMae, setAvisoMae] = React.useState('');
   const [avisoPai, setAvisoPai] = React.useState('');
   // V-11: animal nascido aqui antes do sistema também precisa de valor de origem
@@ -102,8 +107,8 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       {formData.origem === 'Nascido' && formData.mae_brinco && (
         <p style={{ margin: '0 0 8px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
           Este cadastro não registra o parto da matriz. Para ela deixar de constar prenha, lance o
-          parto em Modo Campo &gt; Nasceu ou em Reprodução: a cria é cadastrada junto, com mãe, pai
-          e raça.
+          parto em Campo &gt; Nasceu ou em Reprodução: a cria é cadastrada junto, com mãe, pai e
+          raça.
         </p>
       )}
 
@@ -111,12 +116,12 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
         <div className="tauze-input-grid grid-col-4">
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Users size={14} /> Brinco da Mãe
+              <Users size={14} /> {qual} da Mãe
             </label>
             <input
               className="tauze-input"
               type="text"
-              placeholder="Brinco da Matriz"
+              placeholder={`${qual} da mãe`}
               value={formData.mae_brinco}
               onChange={(e) =>
                 setFormData({ ...formData, mae_brinco: e.target.value.toUpperCase(), mae_id: '' })
@@ -127,12 +132,12 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Users size={14} /> Brinco do Pai
+              <Users size={14} /> {qual} do Pai
             </label>
             <input
               className="tauze-input"
               type="text"
-              placeholder="Brinco do Reprodutor"
+              placeholder={`${qual} do pai`}
               value={formData.pai_brinco}
               onChange={(e) =>
                 setFormData({ ...formData, pai_brinco: e.target.value.toUpperCase(), pai_id: '' })
@@ -176,11 +181,12 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
           rotulo="Valor do animal na implantação (opcional)"
           preco={unidade === 'ARROBA' ? precoArroba : Number(formData.valor_compra) || null}
           unidade={unidade}
+          comArroba={!peloNome}
           onChange={mudarValor}
           ajuda={
             unidade === 'ARROBA' && !pesoInicial
               ? 'Informe o peso de entrada para calcular o valor pela arroba.'
-              : 'Só para gado que já estava na fazenda quando você começou a usar o sistema. Sem valor, a margem na venda aparece maior do que a real.'
+              : 'Só para animal que já estava na fazenda quando você começou a usar o sistema. Sem valor, a margem na venda aparece maior do que a real.'
           }
         />
       )}
@@ -224,7 +230,7 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
               <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <DollarSign size={14} /> Valor de Compra (R$)
               </span>
-              {custoArroba && (
+              {custoArroba && !peloNome && (
                 <span
                   style={{
                     padding: '2px 8px',
@@ -299,7 +305,7 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
       {formData.origem !== 'Nascido' && (
         <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group">
-            <label className="tauze-label">Brinco da Mãe (se conhecida)</label>
+            <label className="tauze-label">{qual} da Mãe (se conhecida)</label>
             <input
               className="tauze-input"
               type="text"
@@ -312,7 +318,7 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
             {avisoMae && <small style={{ color: '#64748b' }}>{avisoMae}</small>}
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label">Brinco do Pai (se conhecido)</label>
+            <label className="tauze-label">{qual} do Pai (se conhecido)</label>
             <input
               className="tauze-input"
               type="text"
@@ -329,7 +335,10 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
 
       {!formData.pai_id && (
         <div className="tauze-field-group">
-          <label className="tauze-label">Touro de fora / sêmen (nome ou partida)</label>
+          <label className="tauze-label">
+            {peloNome || !usaMetasDoGado(formData.especie_id) ? 'Reprodutor' : 'Touro'} de fora /
+            sêmen (nome ou partida)
+          </label>
           <input
             className="tauze-input"
             type="text"
@@ -340,47 +349,50 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
         </div>
       )}
 
-      <div className="tauze-input-grid grid-col-3">
-        <div className="tauze-field-group">
-          <label className="tauze-label">Identificação oficial</label>
-          <select
-            className="tauze-input"
-            value={formData.id_oficial_tipo || ''}
-            onChange={(e) => setFormData({ ...formData, id_oficial_tipo: e.target.value })}
-          >
-            <option value="">Sem identificação oficial</option>
-            <option value="SISBOV">SISBOV</option>
-            <option value="PNIB">PNIB</option>
-            <option value="OUTRO">Outro</option>
-          </select>
+      {/* SISBOV e PNIB são do gado */}
+      {!peloNome && (
+        <div className="tauze-input-grid grid-col-3">
+          <div className="tauze-field-group">
+            <label className="tauze-label">Identificação oficial</label>
+            <select
+              className="tauze-input"
+              value={formData.id_oficial_tipo || ''}
+              onChange={(e) => setFormData({ ...formData, id_oficial_tipo: e.target.value })}
+            >
+              <option value="">Sem identificação oficial</option>
+              <option value="SISBOV">SISBOV</option>
+              <option value="PNIB">PNIB</option>
+              <option value="OUTRO">Outro</option>
+            </select>
+          </div>
+          {formData.id_oficial_tipo && (
+            <>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Número (15 dígitos)</label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={15}
+                  value={formData.id_oficial}
+                  onChange={(e) =>
+                    setFormData({ ...formData, id_oficial: e.target.value.replace(/\D/g, '') })
+                  }
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Data da identificação</label>
+                <input
+                  className="tauze-input"
+                  type="date"
+                  value={formData.id_oficial_data}
+                  onChange={(e) => setFormData({ ...formData, id_oficial_data: e.target.value })}
+                />
+              </div>
+            </>
+          )}
         </div>
-        {formData.id_oficial_tipo && (
-          <>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Número (15 dígitos)</label>
-              <input
-                className="tauze-input"
-                type="text"
-                inputMode="numeric"
-                maxLength={15}
-                value={formData.id_oficial}
-                onChange={(e) =>
-                  setFormData({ ...formData, id_oficial: e.target.value.replace(/\D/g, '') })
-                }
-              />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label">Data da identificação</label>
-              <input
-                className="tauze-input"
-                type="date"
-                value={formData.id_oficial_data}
-                onChange={(e) => setFormData({ ...formData, id_oficial_data: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-      </div>
+      )}
 
       {formData.origem === 'Comprado' && (
         <small style={{ color: '#64748b' }}>

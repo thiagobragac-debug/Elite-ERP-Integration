@@ -52,17 +52,17 @@ Obrigado.
 
 Olá,
 
-Quando o produtor vende gado e o frigorífico retém o Funrural, o Tauze registra o título a receber já **líquido** (bruto + bonificações − descontos − Funrural). Hoje o LCDPR sai assim: a receita do livro é o valor **líquido recebido**, e o Funrural retido **não aparece** no livro.
+Quando o produtor vende gado e o frigorífico retém o Funrural, o Tauze registra o título a receber já **líquido** (bruto + bonificações − descontos − Funrural). No LCDPR, o padrão do sistema é a receita pelo valor **bruto** e o Funrural retido como **despesa** (conta 999, com o CPF/CNPJ do comprador e o número da nota), seguindo a orientação da Receita (perguntas nº 29 e 30). Em Administração, Configuração fiscal, dá para trocar por "Só o valor líquido recebido".
 
 Exemplo: venda de R$ 100.000, Funrural retido de R$ 1.500, recebido R$ 98.500.
 
 Perguntas:
 
-1. No LCDPR, a receita deve ser lançada pelo **valor bruto (R$ 100.000)**, com o Funrural retido lançado à parte como **despesa** (R$ 1.500)? Ou pelo líquido recebido (R$ 98.500), como está hoje?
-2. Sendo bruto + despesa: qual **natureza** (código de 2 dígitos) usar para a contribuição retida, e o **participante** da despesa é o comprador (frigorífico) ou a Receita?
+1. No LCDPR, a receita deve ser lançada pelo **valor bruto (R$ 100.000)**, com o Funrural retido lançado à parte como **despesa** (R$ 1.500)? É assim que o sistema faz hoje. Ou o senhor prefere pelo líquido recebido (R$ 98.500)?
+2. Sendo bruto + despesa: o **participante** da despesa é o comprador (frigorífico), como o sistema faz hoje, ou a Receita? E a **natureza** (código de 2 dígitos) da contribuição retida está certa no livro que geramos?
 3. As demais retenções que aparecem nas notas (SENAR, outras) seguem a mesma regra?
 4. A data do lançamento é a da baixa (recebimento), como hoje?
 
-**Situação atual do sistema:** o LCDPR usa sempre o valor líquido recebido. Podemos incluir uma opção em Administração › Configuração fiscal (modo "líquido" ou "bruto + despesa") e ajustar conforme a sua resposta.
+**Situação atual do sistema:** os dois modos já existem em Administração › Configuração fiscal, no campo "Valor retido pelo comprador (Funrural)". O padrão é "Receita bruta e retenção como despesa". Trocamos conforme a sua resposta.
 
 Obrigado.

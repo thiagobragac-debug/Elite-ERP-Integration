@@ -226,6 +226,15 @@ describe('situação da matriz na estação', () => {
     expect(resumoEstacao([f], ESTACAO, DEPOIS).prenhas).toBe(1);
   });
 
+  it('búfala ainda não venceu a gestação aos 320 dias; pelo prazo do gado contaria como perda', () => {
+    const f = matriz({ ...PRENHA, categoria: 'Búfala', concepcao: '2025-11-10' });
+    expect(resumoEstacao([f], ESTACAO, '2026-09-26', 345).perdaGestacional.num).toBe(0);
+    expect(resumoEstacao([f], ESTACAO, '2026-09-26').perdaGestacional.num).toBe(1);
+    expect(ordemDeParto(matriz({ categoria: 'Búfala', partos_antes: 0 }))).toBe(
+      'Búfala sem parto lançado'
+    );
+  });
+
   it('prenha que esvaziou conta na perda gestacional; prenha vendida viva não', () => {
     const r = resumoEstacao(
       [

@@ -366,7 +366,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       // Mock window.location
       Object.defineProperty(window, 'location', {
         value: {
-          pathname: '/bovinocultura/animals',
+          pathname: '/rebanho/animals',
         },
         writable: true,
       });
@@ -388,7 +388,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
       // Verify route context in warning
       const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR LCP'));
-      expect(warningCall?.[0]).toContain('/bovinocultura/animals');
+      expect(warningCall?.[0]).toContain('/rebanho/animals');
 
       // Verify route context in Sentry alert
       await new Promise((r) => {
@@ -398,11 +398,11 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
         expect.any(String),
         expect.objectContaining({
           tags: expect.objectContaining({
-            page_route: '/bovinocultura/animals',
+            page_route: '/rebanho/animals',
           }),
           contexts: expect.objectContaining({
             page: expect.objectContaining({
-              route: '/bovinocultura/animals',
+              route: '/rebanho/animals',
             }),
           }),
         })

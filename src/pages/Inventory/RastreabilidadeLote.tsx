@@ -1,7 +1,6 @@
-import { concordar } from '../../lib/concordar';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Search, Beef, Syringe, Layers, Calendar } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -9,6 +8,8 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { formatDateBR } from '../../utils/date';
 import { lerTudo } from '../../utils/supabasePaging';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
 
 /** Rastreabilidade (EST-29 item 9): do lote do produto até os animais que receberam. */
 export const RastreabilidadeLote: React.FC = () => {
@@ -63,16 +64,18 @@ export const RastreabilidadeLote: React.FC = () => {
   });
 
   const animais = new Set(linhas.map((l: any) => l.animal_id).filter(Boolean)).size;
+  const lotesPecuarios = new Set(linhas.map((l: any) => l.lote_pecuario).filter(Boolean)).size;
+  const ultima = linhas
+    .map((l: any) => String(l.data_manejo ?? ''))
+    .sort()
+    .pop();
 
   return (
     <div className="animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
-              { label: 'Rastreabilidade' },
-            ]}
+            paths={[{ label: 'Estoque', href: '/estoque/dashboard' }, { label: 'Rastreabilidade' }]}
           />
           <h1 className="page-title">Rastreabilidade de lote</h1>
           <p className="page-subtitle">
@@ -81,8 +84,46 @@ export const RastreabilidadeLote: React.FC = () => {
           </p>
         </div>
       </header>
+      {linhas.length > 0 ? (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Animais que receberam"
+            value={animais}
+            subtitle="Deste lote do produto"
+            icon={Beef}
+            color="#3b82f6"
+          />
+          <TauzeStatCard
+            label="Aplicações"
+            value={linhas.length}
+            subtitle="Registros de manejo"
+            icon={Syringe}
+            color="#10b981"
+          />
+          <TauzeStatCard
+            label="Lotes de animais"
+            value={lotesPecuarios}
+            subtitle="Onde o produto foi usado"
+            icon={Layers}
+            color="#f59e0b"
+          />
+          <TauzeStatCard
+            label="Última aplicação"
+            value={ultima ? formatDateBR(ultima) : '---'}
+            subtitle="Data do manejo mais recente"
+            icon={Calendar}
+            color="#8b5cf6"
+          />
+        </div>
+      ) : (
+        <CartoesSemDados
+          rotulos={['Animais que receberam', 'Aplicações', 'Lotes de animais', 'Última aplicação']}
+          carregando={isLoading && !!consulta}
+        />
+      )}
+
       <form
-        style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0' }}
+        className="tauze-controls-row"
         onSubmit={(e) => {
           e.preventDefault();
           if (produtoId && lote.trim()) {
@@ -114,11 +155,6 @@ export const RastreabilidadeLote: React.FC = () => {
         <button type="submit" className="primary-btn" disabled={!produtoId || !lote.trim()}>
           <Search size={16} /> Rastrear
         </button>
-        {consulta && !isLoading && (
-          <strong style={{ marginLeft: 'auto', alignSelf: 'center' }}>
-            {concordar(`${linhas.length} aplicação(ões) em ${animais} animal(is)`)}
-          </strong>
-        )}
       </form>
       {!consulta ? (
         <EmptyState

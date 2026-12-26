@@ -40,7 +40,7 @@ export const SAAS_MODULES: SaasModule[] = [
   },
   {
     id: 'Bovinocultura',
-    label: 'Bovinocultura',
+    label: 'Rebanho',
     submodules: [
       { id: 'Bovinocultura:Intelligence Hub', label: 'Painel' },
       { id: 'Bovinocultura:Animais', label: 'Animais' },
@@ -55,6 +55,8 @@ export const SAAS_MODULES: SaasModule[] = [
       { id: 'Bovinocultura:Embarques & Romaneios', label: 'Embarques & Romaneios' },
     ],
   },
+  // pago à parte: só entra na conta de quem contratou (utils/haras.ts)
+  { id: 'Haras', label: 'Haras', submodules: [] },
   {
     id: 'Máquina & Frota',
     label: 'Máquina & Frota',
@@ -63,6 +65,17 @@ export const SAAS_MODULES: SaasModule[] = [
       { id: 'Máquina & Frota:Máquinas & Equipamentos', label: 'Máquinas & Equipamentos' },
       { id: 'Máquina & Frota:Abastecimentos', label: 'Abastecimentos' },
       { id: 'Máquina & Frota:Manutenções', label: 'Manutenções' },
+    ],
+  },
+  {
+    id: 'Estoque',
+    label: 'Estoque',
+    submodules: [
+      { id: 'Estoque:Intelligence Hub', label: 'Painel' },
+      { id: 'Estoque:Insumos e Serviços', label: 'Insumos e Serviços' },
+      { id: 'Estoque:Depósitos', label: 'Depósitos' },
+      { id: 'Estoque:Movimentações', label: 'Movimentações' },
+      { id: 'Estoque:Inventário', label: 'Inventário' },
     ],
   },
   {
@@ -86,17 +99,6 @@ export const SAAS_MODULES: SaasModule[] = [
       { id: 'Venda & CRM:Pedidos de Venda', label: 'Pedidos de Venda' },
       { id: 'Venda & CRM:Contratos & Hedge', label: 'Contratos & Hedge' },
       { id: 'Venda & CRM:Notas Fiscais de Saída', label: 'Notas Fiscais de Saída' },
-    ],
-  },
-  {
-    id: 'Estoque',
-    label: 'Estoque',
-    submodules: [
-      { id: 'Estoque:Intelligence Hub', label: 'Painel' },
-      { id: 'Estoque:Insumos e Serviços', label: 'Insumos e Serviços' },
-      { id: 'Estoque:Depósitos', label: 'Depósitos' },
-      { id: 'Estoque:Movimentações', label: 'Movimentações' },
-      { id: 'Estoque:Inventário', label: 'Inventário' },
     ],
   },
   {

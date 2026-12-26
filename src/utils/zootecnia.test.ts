@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  WEIGHT_CLASS_LABELS,
   arrobasCarcaca,
   classifyVariation,
   computeGmd,
   getCarcassYield,
-  getSlaughterTarget,
   getWeightLimits,
   gmdLevel,
   isFemale,
@@ -22,11 +22,7 @@ describe('zootecnia', () => {
     expect(normalizeBreedKey(undefined)).toBe('');
   });
 
-  it('meta de abate considera raça e sexo, com fallback', () => {
-    expect(getSlaughterTarget('Nelore', 'MACHO')).toBe(480);
-    expect(getSlaughterTarget('Nelore', 'FEMEA')).toBe(420);
-    expect(getSlaughterTarget('Nelore', 'F')).toBe(420);
-    expect(getSlaughterTarget('Raça X', 'M')).toBe(500);
+  it('reconhece fêmea com e sem acento', () => {
     expect(isFemale('Fêmea')).toBe(true);
   });
 
@@ -191,5 +187,13 @@ describe('conversão para kg com peso por unidade', () => {
   it('custo por kg do saco = custo do saco / peso', () => {
     expect(custoPorKg(50, 'saco', 25)).toBe(2);
     expect(custoPorKg(50, 'saco')).toBeNull();
+  });
+});
+
+describe('classes de peso', () => {
+  it('o rótulo fala da meta de abate, como a conta do servidor, e não de quilos fixos', () => {
+    const textos = Object.values(WEIGHT_CLASS_LABELS);
+    expect(textos.filter((t) => /\d\s*kg/.test(t))).toEqual([]);
+    expect(textos.every((t) => /meta/.test(t))).toBe(true);
   });
 });

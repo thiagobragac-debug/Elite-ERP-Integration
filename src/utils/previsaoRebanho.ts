@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca, rendimentoDaEspecie } from '../constants/especies';
 import { metaAbateKg, projectDaysToTarget } from './zootecnia';
 import { getTodayStr } from './date';
 
@@ -7,6 +8,7 @@ const HORIZONTES_DIAS = [30, 60, 90] as const;
 
 export interface AnimalPrevisao {
   raca?: string | null;
+  especie_id?: string | null;
   sexo?: string | null;
   data_nascimento?: string | null;
   peso_atual?: number | null;
@@ -71,7 +73,7 @@ export function preverRebanho(p: {
     if (!peso || !ehEngorda(a, lote, p.lotesConfinados.has(a.lote_id ?? ''), hoje)) {
       continue;
     }
-    const meta = metaAbateKg(a.raca, a.sexo, p.pesoBoiGordo);
+    const meta = metaAbateKg(a.raca, a.sexo, p.pesoBoiGordo, a.especie_id);
     const dias = projectDaysToTarget(peso, meta, p.gmdPorLote.get(a.lote_id ?? ''));
     if (dias === null) {
       continue;
@@ -79,7 +81,11 @@ export function preverRebanho(p: {
     for (const f of faixas) {
       if (dias <= f.dias) {
         f.cabecas += 1;
-        f.arrobas += (Math.max(peso, meta) * p.rendimentoPct) / 100 / 15;
+        f.arrobas +=
+          arrobasDeCarcaca(
+            (Math.max(peso, meta) * rendimentoDaEspecie(p.rendimentoPct, a.especie_id)) / 100,
+            a.especie_id
+          ) ?? 0;
       }
     }
   }

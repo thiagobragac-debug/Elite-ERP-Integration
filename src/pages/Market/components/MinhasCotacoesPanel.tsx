@@ -44,7 +44,7 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
   const [indicador, setIndicador] = useState('boi_gordo_cepea');
   const [dia, setDia] = useState(hojeISO());
   const [precoTxt, setPrecoTxt] = useState('');
-  // null = ainda não escolheu: vale a fazenda aberta no topo da tela
+  // null = ainda não escolheu: vale a fazenda aberta no menu
   const [fazendaEscolhida, setFazendaEscolhida] = useState<string | null>(null);
   const fazenda = fazendaEscolhida ?? (isGlobalMode ? '' : (activeFarmId ?? ''));
   const [previa, setPrevia] = useState<{
@@ -282,7 +282,7 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
         </p>
       ) : (
         <div style={{ overflowX: 'auto', marginTop: 16 }}>
-          <table className="mkt-tabela">
+          <table className="tabela-quadro mkt-tabela">
             <thead>
               <tr>
                 <th>Dia</th>

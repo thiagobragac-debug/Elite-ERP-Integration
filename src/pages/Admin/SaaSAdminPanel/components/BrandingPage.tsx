@@ -97,7 +97,7 @@ const SidebarPreview: React.FC<{
       {[
         { label: 'Dashboard', active: true },
         { label: 'Financeiro', active: false },
-        { label: 'Bovinocultura', active: false },
+        { label: 'Rebanho', active: false },
         { label: 'Estoque', active: false },
         { label: 'Relatórios', active: false },
       ].map((item, i) => (
@@ -229,12 +229,17 @@ export const BrandingPage: React.FC = () => {
       const payload: any = {
         system_name: systemName,
         brand_color: brandColor,
-        logo_base64: logoBase64,
-        favicon_base64: faviconBase64,
         sidebar_bg_color: sidebarBgColor || null,
         sidebar_font_color: sidebarFontColor || null,
         updated_at: new Date().toISOString(),
       };
+      // imagem só vai se foi trocada: se a leitura dela falhou, salvar o nome não pode apagar a logo
+      if (logoBase64 !== settings.logo_base64) {
+        payload.logo_base64 = logoBase64;
+      }
+      if (faviconBase64 !== settings.favicon_base64) {
+        payload.favicon_base64 = faviconBase64;
+      }
       if (JSON.stringify(empresa) !== JSON.stringify(empresaOriginal)) {
         payload.empresa_razao_social = empresa.razao.trim() || null;
         payload.empresa_cnpj = empresa.cnpj.trim() || null;

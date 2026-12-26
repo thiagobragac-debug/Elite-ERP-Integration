@@ -31,179 +31,7 @@
   box-shadow: var(--shadow-sm);
 }
 
-.next-gen-kpi-grid {
-  display: grid !important;
-  grid-template-columns: repeat(4, 1fr) !important;
-  gap: 20px !important;
-  margin-bottom: 24px !important;
-}
-
-@media (max-width: 1400px) {
-  .next-gen-kpi-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
-  }
-}
-
-@media (max-width: 768px) {
-  .next-gen-kpi-grid {
-    grid-template-columns: 1fr !important;
-  }
-}
-
-/* Tenant Card Premium - Fully Isolated Glassmorphism Layout */
-.tenant-card-premium {
-  background: hsl(var(--bg-card)) !important;
-  border-radius: 24px !important;
-  border: 1px solid hsl(var(--border)) !important;
-  display: flex !important;
-  flex-direction: row !important;
-  overflow: hidden !important;
-  padding: 0 !important;
-  min-height: 180px !important;
-  height: 180px !important;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  box-shadow: var(--shadow-sm) !important;
-  position: relative !important;
-  text-align: left !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
-}
-
-.tenant-card-premium::before {
-  content: '' !important;
-  position: absolute !important;
-  left: 0 !important;
-  top: 0 !important;
-  bottom: 0 !important;
-  width: 6px !important;
-  background: hsl(var(--border-strong) / 0.3) !important;
-  transition: 0.3s !important;
-  z-index: 2 !important;
-}
-
-.tenant-card-premium.active::before {
-  background: #10b981 !important;
-  box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3) !important;
-}
-
-.tenant-card-premium.trial::before {
-  background: #f59e0b !important;
-  box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3) !important;
-}
-
-.tenant-card-premium.suspenso::before {
-  background: #ef4444 !important;
-  box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3) !important;
-}
-
-.tenant-card-premium.stopped::before {
-  background: hsl(var(--text-muted)) !important;
-  box-shadow: 4px 0 15px rgba(100, 116, 139, 0.3) !important;
-}
-
-.tenant-card-premium:hover {
-  transform: translateY(-6px) !important;
-  box-shadow: var(--shadow-xl) !important;
-  border-color: hsl(var(--brand) / 0.4) !important;
-}
-
-/* Left Section */
-.tenant-card-left-section {
-  width: 120px !important;
-  min-width: 120px !important;
-  max-width: 120px !important;
-  flex-shrink: 0 !important;
-  background: linear-gradient(to bottom, hsl(var(--bg-main) / 0.5), transparent) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border-right: 1px solid hsl(var(--border) / 0.5) !important;
-  padding: 16px 8px !important;
-  box-sizing: border-box !important;
-  height: 100% !important;
-}
-
-.tenant-card-avatar {
-  width: 56px !important;
-  height: 56px !important;
-  border-radius: 18px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.06) !important;
-  border: 1px solid hsl(var(--border) / 0.3) !important;
-  margin-bottom: 12px !important;
-  flex-shrink: 0 !important;
-}
-
-.tenant-card-bottom-actions {
-  display: flex !important;
-  gap: 6px !important;
-  flex-wrap: nowrap !important;
-  justify-content: center !important;
-  width: 100% !important;
-  flex-shrink: 0 !important;
-}
-
-.tenant-action-icon-btn {
-  width: 30px !important;
-  height: 30px !important;
-  border-radius: 8px !important;
-  border: 1px solid hsl(var(--border)) !important;
-  background: hsl(var(--bg-card)) !important;
-  color: hsl(var(--text-muted)) !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  cursor: pointer !important;
-  transition: all 0.2s ease !important;
-  padding: 0 !important;
-}
-
-.tenant-action-icon-btn:hover {
-  background: hsl(var(--brand)) !important;
-  color: white !important;
-  border-color: hsl(var(--brand)) !important;
-  transform: translateY(-2px) !important;
-}
-
 /* Main Content */
-.tenant-card-main-content {
-  flex: 1 !important;
-  min-width: 0 !important;
-  padding: 18px 20px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between !important;
-  height: 100% !important;
-  box-sizing: border-box !important;
-  overflow: hidden !important;
-}
-
-.tenant-card-header-info {
-  display: flex !important;
-  flex-direction: row !important;
-  justify-content: space-between !important;
-  align-items: center !important;
-  gap: 12px !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  margin-bottom: 8px !important;
-  flex-shrink: 0 !important;
-}
-
-.tenant-card-header-info h3 {
-  margin: 0 !important;
-  font-size: 16px !important;
-  font-weight: 800 !important;
-  color: hsl(var(--text-main)) !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-}
 
 .tenant-plan-badge {
   font-size: 10px !important;
@@ -217,45 +45,6 @@
   align-items: center !important;
   justify-content: center !important;
   flex-shrink: 0 !important;
-}
-
-/* Metadata Grid */
-.tenant-card-meta-grid {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 8px !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  overflow: hidden !important;
-  flex: 1 !important;
-  justify-content: center !important;
-}
-
-.tenant-meta-item {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  color: hsl(var(--text-muted)) !important;
-  font-size: 11px !important;
-  font-weight: 600 !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  overflow: hidden !important;
-}
-
-.tenant-meta-item span {
-  display: block !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-}
-
-.tenant-meta-icon {
-  flex-shrink: 0 !important;
-  color: hsl(var(--brand)) !important;
-  opacity: 0.8 !important;
 }
 
 /* Executive Flight Deck Banner */
@@ -514,46 +303,6 @@
   background: hsl(var(--border)) !important;
   color: hsl(var(--text-muted)) !important;
   cursor: not-allowed !important;
-}
-
-.meta-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: hsl(var(--text-muted));
-  font-size: 11px;
-  font-weight: 600;
-  width: 100%;
-  min-width: 0; /* Prevents flex item from expanding beyond parent */
-}
-
-.meta-item span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  min-width: 0; /* Enables truncation for nested text in flexbox */
-}
-
-.meta-icon {
-  flex-shrink: 0;
-  color: hsl(var(--brand));
-}
-
-.card-meta-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.card-main-content {
-  flex: 1;
-  min-width: 0; /* Forces the flex item to respect boundaries */
-  overflow: hidden;
 }
 
 .billing-settings-container {
@@ -847,13 +596,6 @@
   }
 }
 
-.billing-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  margin-bottom: 40px;
-}
-
 .premium-table {
   width: 100%;
   border-collapse: separate;
@@ -912,12 +654,6 @@
   font-size: 12px;
   font-weight: 700;
   color: hsl(var(--text-muted));
-}
-
-.modern-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
 }
 
 .action-btn-square {
@@ -982,24 +718,6 @@
   background: #eff6ff;
   color: #2563eb;
   border-color: #dbeafe;
-}
-
-@media (max-width: 1200px) {
-  .billing-kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 768px) {
-  .billing-kpi-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.next-gen-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 20px;
 }
 
 .health-grid {
@@ -1259,35 +977,6 @@
 .drawer-footer {
   padding: 32px;
   border-top: 1px solid hsl(var(--border));
-}
-
-.view-mode-toggle {
-  display: flex;
-  background: hsl(var(--bg-main));
-  padding: 4px;
-  border-radius: 12px;
-  gap: 4px;
-  margin: 0 16px;
-}
-
-.view-btn {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: hsl(var(--text-muted));
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.view-btn.active {
-  background: hsl(var(--bg-card));
-  color: hsl(var(--brand));
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
 }
 
 /* Premium Health Tab with Glassmorphism and Neon glows */

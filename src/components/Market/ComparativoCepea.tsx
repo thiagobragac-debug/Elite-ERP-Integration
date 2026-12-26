@@ -1,5 +1,6 @@
 import React from 'react';
 import { useBoiGordoCepea } from '../../hooks/useMarketData';
+import { usaMetasDoGado } from '../../constants/especies';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import {
   compararComCepea,
@@ -15,6 +16,8 @@ interface ComparativoCepeaProps {
   base: 'viva' | 'carcaca';
   /** 'comprou' e 'vendeu' só mudam o texto; o cálculo é o mesmo */
   verbo?: 'comprou' | 'vendeu';
+  /** a cotação é do boi: outra criação não é comparada com ela */
+  especieId?: string | null;
 }
 
 /**
@@ -27,12 +30,13 @@ export const ComparativoCepea: React.FC<ComparativoCepeaProps> = ({
   preco,
   base,
   verbo = 'comprou',
+  especieId,
 }) => {
   const { data: boi } = useBoiGordoCepea();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const cepea = boi ? Number(boi.value) : 0;
   const c = compararComCepea(Number(preco), base, cepea, rendimentoCarcacaPct);
-  if (!c || !boi) {
+  if (!c || !boi || !usaMetasDoGado(especieId)) {
     return null;
   }
   const acima = c.diferenca >= 0;

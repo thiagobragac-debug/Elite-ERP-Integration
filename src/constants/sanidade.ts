@@ -5,8 +5,22 @@ export const TIPOS_MANEJO = [
   { value: 'medicamento', label: 'Medicamento (tratamento)' },
   { value: 'exame', label: 'Exame' },
   { value: 'cirurgia', label: 'Cirurgia / procedimento' },
+  { value: 'casco', label: 'Casqueamento / ferrageamento' },
+  { value: 'dentes', label: 'Dentes' },
   { value: 'outro', label: 'Outro' },
 ] as const;
+
+/** Manejos que só fazem sentido na tropa: não aparecem para quem está no gado. */
+const SO_DA_TROPA: readonly string[] = ['casco', 'dentes'];
+
+export const soDaTropa = (tipo: string): boolean => SO_DA_TROPA.includes(tipo);
+
+export const tiposDeManejo = (especieId?: string | null) =>
+  TIPOS_MANEJO.filter((t) => especieId === 'equino' || !soDaTropa(t.value));
+
+/** Serviço feito no animal, sem carrinho de insumos: o formulário pede a descrição e o custo. */
+export const ehProcedimento = (tipo?: string | null): boolean =>
+  ['cirurgia', 'casco', 'dentes'].includes(String(tipo ?? '').toLowerCase());
 
 type TipoManejo = (typeof TIPOS_MANEJO)[number]['value'];
 
@@ -33,6 +47,11 @@ export const TIPOS_MANEJO_FORM = TIPOS_MANEJO.filter((t) =>
   ['vacina', 'vermifugo', 'medicamento', 'cirurgia'].includes(t.value)
 );
 
+export const tiposDeManejoForm = (especieId?: string | null) =>
+  tiposDeManejo(especieId).filter(
+    (t) => TIPOS_MANEJO_FORM.includes(t) || (especieId === 'equino' && ehProcedimento(t.value))
+  );
+
 /**
  * Valores antigos que o banco ainda guarda para a mesma natureza (SAN-11).
  * 'tratamento' e 'curativo' são medicamento; o resto é comparado sem diferenciar caixa.
@@ -49,6 +68,19 @@ export function normalizarTipoManejo(valor?: string | null): string {
     .toLowerCase();
   return SINONIMOS[v] ?? v;
 }
+
+/**
+ * Quando os dias de reforço criam mesmo um reforço na agenda (G19): vacina REALIZADA, em registro novo ou na
+ * confirmação de um agendado. Fora disso o campo não aparece: na edição de um manejo já feito ele não gravava nada.
+ */
+export const criaReforco = (
+  tipo: string | null | undefined,
+  status: string | null | undefined,
+  statusAnterior?: string | null
+): boolean =>
+  normalizarTipoManejo(tipo) === 'vacina' &&
+  status === 'REALIZADO' &&
+  (!statusAnterior || statusAnterior === 'PENDENTE');
 
 /** Valores do banco que um filtro de natureza deve casar (ex.: medicamento inclui tratamento e curativo). */
 export function valoresDoTipo(valor?: string | null): string[] {

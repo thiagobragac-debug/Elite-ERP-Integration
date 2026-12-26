@@ -4,6 +4,7 @@
  * Espelha public.registrar_acerto_romaneio (migração 20261210140000): a tela usa estas contas só
  * para mostrar a prévia; quem grava e decide o valor é o servidor.
  */
+import { arrobasVivas, vendePorArroba, vendePorKgDeCarcaca } from '../constants/especies';
 import { ARROBA_CARCACA_KG } from './zootecnia';
 
 export type BaseAcerto = 'CARCACA' | 'PESO_VIVO' | 'CABECA' | 'VALOR' | 'CATEGORIA' | 'ANIMAL';
@@ -48,21 +49,41 @@ export const PRECO_ACERTO_LABEL: Record<BaseAcerto, string> = {
   VALOR: 'Valor bruto (R$)',
 };
 
+/** Ovinos e caprinos: a carcaça é paga por quilo, sem passar por arroba. */
+export const nomeDaBase = (base: BaseAcerto, especieId?: string | null): string =>
+  base === 'CARCACA' && vendePorKgDeCarcaca(especieId)
+    ? 'Kg de carcaça (total do lote)'
+    : BASE_ACERTO_LABEL[base];
+
+export const nomeDoPreco = (base: BaseAcerto, especieId?: string | null): string =>
+  base === 'CARCACA' && vendePorKgDeCarcaca(especieId)
+    ? 'Preço por kg de carcaça (R$/kg)'
+    : PRECO_ACERTO_LABEL[base];
+
 /** Faixa de rendimento de carcaça aceita pelo servidor (%). Fora dela é erro de digitação. */
 const RENDIMENTO_PLAUSIVEL = { min: 35, max: 70 } as const;
 
-/** "@ viva" de mercado: 30 kg de peso vivo. */
-const ARROBA_VIVA_KG = ARROBA_CARCACA_KG * 2;
+/** Formas de acerto que o banco aceita. Sem arroba, só a carcaça total do lote, e onde há abate. */
+export const basesDoAcerto = (especieId?: string | null): BaseAcerto[] =>
+  vendePorArroba(especieId)
+    ? ['CARCACA', 'CATEGORIA', 'ANIMAL', 'PESO_VIVO', 'CABECA', 'VALOR']
+    : [
+        ...(vendePorKgDeCarcaca(especieId) ? (['CARCACA'] as const) : []),
+        'PESO_VIVO',
+        'CABECA',
+        'VALOR',
+      ];
 
 interface EntradaAcerto {
   base: BaseAcerto;
+  especieId?: string | null;
   /** Animais que chegaram vivos (vendidos/abatidos). */
   animais: number;
   /** Soma do peso de embarque dos animais vivos (kg). 0 quando o romaneio não tem peso por animal. */
   pesoEmbarqueKg: number;
   pesoCarcacaKg?: number | null;
   pesoVivoKg?: number | null;
-  /** R$/@, R$/kg ou R$/cabeça, conforme a base. */
+  /** R$/@, R$/kg (vivo ou de carcaça) ou R$/cabeça, conforme a base e a espécie. */
   preco?: number | null;
   /** Só para a base VALOR. */
   valorBruto?: number | null;
@@ -151,15 +172,18 @@ export function calcularAcerto(e: EntradaAcerto): ResultadoAcerto {
   let erro: string | null = null;
 
   if (e.base === 'CARCACA') {
+    const porQuilo = vendePorKgDeCarcaca(e.especieId);
     const carcaca = n(e.pesoCarcacaKg);
     if (carcaca <= 0) {
       erro = 'Informe o peso de carcaça total do lote (kg).';
     } else if (preco <= 0) {
-      erro = 'Informe o preço da arroba no acerto.';
+      erro = porQuilo
+        ? 'Informe o preço do quilo de carcaça.'
+        : 'Informe o preço da arroba no acerto.';
     }
     if (carcaca > 0) {
-      arrobas = carcaca / ARROBA_CARCACA_KG;
-      bruto = centavos(arrobas * preco);
+      arrobas = porQuilo ? null : carcaca / ARROBA_CARCACA_KG;
+      bruto = centavos((arrobas ?? carcaca) * preco);
       if (e.pesoEmbarqueKg > 0) {
         rendimentoPct = centavos((carcaca / e.pesoEmbarqueKg) * 100);
         if (
@@ -180,7 +204,7 @@ export function calcularAcerto(e: EntradaAcerto): ResultadoAcerto {
       erro = 'Peso vivo incompatível com a quantidade de animais.';
     }
     if (vivo > 0) {
-      arrobas = vivo / ARROBA_VIVA_KG;
+      arrobas = arrobasVivas(vivo, e.especieId);
       bruto = centavos(vivo * preco);
     }
   } else if (e.base === 'CATEGORIA') {

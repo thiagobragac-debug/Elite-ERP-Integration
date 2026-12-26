@@ -21,8 +21,12 @@ import { motion } from 'framer-motion';
 import { ReportViewer } from './components/ReportViewer';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
+import { nomeDaEspecie } from '../../constants/telasPorEspecie';
+import { SEGUEM_CRIACAO } from '../../hooks/report-handlers';
 import { avisoExportacaoCortada, fetchReportForExport } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
+import { IconeHaras } from '../../components/Sidebar/IconeHaras';
+import { harasContratado } from '../../utils/haras';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
 import { ReportFilterModal } from './components/ReportFilterModal';
@@ -41,10 +45,10 @@ import { registrarGeracao } from './registrarGeracao';
 
 export const Reports: React.FC = () => {
   const { tenant, userProfile, refreshProfile } = useTenant();
-  const { activeFarm, isGlobalMode, activeFarmId, activeTenantId } = useFarmFilter();
+  const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, especieId } = useFarmFilter();
   const { can } = usePermissions();
   const [activeCategory, setActiveCategory] = useState<
-    'all' | 'finance' | 'livestock' | 'fleet' | 'supply' | 'sales' | 'gov'
+    'all' | 'finance' | 'livestock' | 'haras' | 'fleet' | 'supply' | 'sales' | 'gov'
   >('all');
   const [selectedReport, setSelectedReport] = useState<any>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -112,6 +116,7 @@ export const Reports: React.FC = () => {
             periodoEfetivo(selectedPeriod, RELATORIOS_PERIODO_OBRIGATORIO.has(report.id))
           )
         : null;
+      const daCriacao = SEGUEM_CRIACAO.has(report.id) ? especieId : null;
       const {
         data,
         columns,
@@ -120,12 +125,18 @@ export const Reports: React.FC = () => {
       } = await fetchReportForExport(report.id, activeTenantId || '', activeFarmId || undefined, {
         dateStart: periodoRel?.dateStart,
         dateEnd: periodoRel?.dateEnd,
+        ...(daCriacao ? { especieId: daCriacao } : {}),
       });
 
       if (erroDados) {
         toast.error(`Não foi possível gerar o relatório: ${erroDados}`);
       } else if (data && data.length > 0) {
-        exportToBrazilianCSV(data, columns, report.title);
+        exportToBrazilianCSV(
+          data,
+          columns,
+          report.title,
+          daCriacao ? [['Criação', nomeDaEspecie(daCriacao)]] : undefined
+        );
         if (truncado) {
           toast(avisoExportacaoCortada, { duration: 8000 });
         }
@@ -167,7 +178,8 @@ export const Reports: React.FC = () => {
     const semRestricao = planoSemRestricao(tenant);
     return relatoriosDisponiveis(
       can,
-      semRestricao ? null : (tenant?.plan_details?.modules ?? null)
+      semRestricao ? null : (tenant?.plan_details?.modules ?? null),
+      harasContratado(tenant)
     );
   }, [tenant, can]);
 
@@ -193,9 +205,7 @@ export const Reports: React.FC = () => {
     <div className="admin-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Tauze Bovinocultura' }, { label: 'Relatórios Operacionais' }]}
-          />
+          <Breadcrumb paths={[{ label: 'Tauze ERP' }, { label: 'Relatórios Operacionais' }]} />
           <h1 className="page-title">Relatórios Operacionais</h1>
           <p className="page-subtitle">
             {isGlobalMode
@@ -283,15 +293,15 @@ export const Reports: React.FC = () => {
                     </span>
                   </button>
                 )}
-                {accessibleReports.some((r) => r.category === 'finance') && (
+                {accessibleReports.some((r) => r.category === 'haras') && (
                   <button
-                    className={`nav-item-btn ${activeCategory === 'finance' ? 'active' : ''}`}
-                    onClick={() => setActiveCategory('finance')}
+                    className={`nav-item-btn ${activeCategory === 'haras' ? 'active' : ''}`}
+                    onClick={() => setActiveCategory('haras')}
                   >
-                    <DollarSign size={16} />
-                    <span>Financeiro & DRE</span>
+                    <IconeHaras size={16} />
+                    <span>Haras</span>
                     <span className="count">
-                      {accessibleReports.filter((r) => r.category === 'finance').length}
+                      {accessibleReports.filter((r) => r.category === 'haras').length}
                     </span>
                   </button>
                 )}
@@ -328,6 +338,18 @@ export const Reports: React.FC = () => {
                     <span>Vendas & CRM</span>
                     <span className="count">
                       {accessibleReports.filter((r) => r.category === 'sales').length}
+                    </span>
+                  </button>
+                )}
+                {accessibleReports.some((r) => r.category === 'finance') && (
+                  <button
+                    className={`nav-item-btn ${activeCategory === 'finance' ? 'active' : ''}`}
+                    onClick={() => setActiveCategory('finance')}
+                  >
+                    <DollarSign size={16} />
+                    <span>Financeiro & DRE</span>
+                    <span className="count">
+                      {accessibleReports.filter((r) => r.category === 'finance').length}
                     </span>
                   </button>
                 )}
@@ -408,6 +430,13 @@ export const Reports: React.FC = () => {
                       <button
                         className={`favorite-star ${favorites.includes(report.id) ? 'active' : ''}`}
                         onClick={(e) => toggleFavorite(e, report.id)}
+                        aria-pressed={favorites.includes(report.id)}
+                        aria-label={`Favoritar ${report.title}`}
+                        title={
+                          favorites.includes(report.id)
+                            ? 'Tirar dos favoritos'
+                            : 'Marcar como favorito'
+                        }
                       >
                         <Star
                           size={14}
@@ -490,64 +519,6 @@ export const Reports: React.FC = () => {
       />
 
       <style>{`
-        .icon-btn-secondary {
-          width: 38px;
-          height: 38px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .icon-btn-secondary:hover {
-          background: hsl(var(--bg-main));
-          color: hsl(var(--brand));
-          border-color: hsl(var(--brand) / 0.3);
-        }
-
-        .icon-btn-secondary.active {
-          background: hsl(var(--brand) / 0.1);
-          color: hsl(var(--brand));
-          border-color: hsl(var(--brand) / 0.5);
-          box-shadow: 0 0 10px hsl(var(--brand) / 0.1);
-        }
-
-
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 8px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
         .report-hub-layout {
           display: grid;
           grid-template-columns: 280px 1fr;
@@ -623,7 +594,8 @@ export const Reports: React.FC = () => {
         .document-rows.grid {
           display: grid;
           grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-          gap: 20px;
+          grid-auto-rows: minmax(var(--cartao-altura), auto);
+          gap: var(--cartao-vao);
         }
 
         .document-rows.grid .report-document-row {

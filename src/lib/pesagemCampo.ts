@@ -1,9 +1,11 @@
 /**
  * Lista da pesagem em lote (animais + peso anterior) montada fora da tela, para a tela e o
- * "Preparar para o campo" usarem exatamente a mesma consulta e a mesma chave de cache (UX-03).
+ * o preparo do campo usarem exatamente a mesma consulta e a mesma chave de cache (UX-03).
  */
 import { supabase } from './supabase';
 import { chunk, fetchAllRows } from '../utils/supabasePaging';
+import { chipDaLeitura } from '../utils/leituraBastao';
+import { soDigitos } from '../utils/sisbov';
 import { FILTRO_ANIMAL_PESAVEL } from '../utils/zootecnia';
 
 export interface WeightRow {
@@ -34,6 +36,7 @@ export interface WeightRow {
   raca?: string | null;
   sexo?: string | null;
   categoria?: string | null;
+  especie_id?: string | null;
   finalidade?: string | null;
   situacao_reprodutiva?: string | null;
   /** Lote em que o animal está agora (origem do remanejamento da sessão de curral). */
@@ -58,7 +61,7 @@ export interface WeightRow {
 }
 
 export const COLUNAS_ANIMAL_PESAGEM =
-  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada, finalidade, situacao_reprodutiva';
+  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, especie_id, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama, data_entrada, finalidade, situacao_reprodutiva';
 
 export interface EscopoPesagem {
   tenantId: string;
@@ -96,6 +99,32 @@ export async function buscarAnimaisPesaveis(e: EscopoPesagem, loteId: string): P
     }
     return q.range(from, to) as any;
   });
+}
+
+/** Animal lido que não está na lista aberta (outro lote): procura no rebanho pelo chip ou brinco exato. */
+export async function buscarAnimalPelaLeitura(e: EscopoPesagem, texto: string): Promise<any[]> {
+  const chip = chipDaLeitura(texto);
+  let q = supabase
+    .from('animais')
+    .select(`${COLUNAS_ANIMAL_PESAGEM}, lotes(nome)`)
+    .eq('tenant_id', e.tenantId)
+    .is('deleted_at', null)
+    .or(FILTRO_ANIMAL_PESAVEL);
+  if (!e.isGlobalMode && e.farmId) {
+    q = q.or(`fazenda_id.eq.${e.farmId},fazenda_id.is.null`);
+  }
+  q = chip
+    ? // O chip é gravado com ou sem espaços ("076 0000 1234 5678").
+      q.ilike(
+        'brinco_eletronico',
+        `%${chip.slice(0, 3)}%${chip.slice(3, 7)}%${chip.slice(7, 11)}%${chip.slice(11)}%`
+      )
+    : q.ilike('brinco', texto.trim().replace(/[\\%_]/g, '\\$&'));
+  const { data, error } = await q.limit(5);
+  if (error) {
+    throw error;
+  }
+  return ((data || []) as any[]).filter((a) => !chip || soDigitos(a.brinco_eletronico) === chip);
 }
 
 /** Linhas da grade a partir dos animais: última pesagem e data de entrada de cada um. */
@@ -208,6 +237,7 @@ export async function montarLinhasPesagem(
       raca: a.raca,
       sexo: a.sexo,
       categoria: a.categoria,
+      especie_id: a.especie_id,
       finalidade: a.finalidade ?? null,
       situacao_reprodutiva: a.situacao_reprodutiva ?? null,
     };

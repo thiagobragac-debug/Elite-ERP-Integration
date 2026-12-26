@@ -22,7 +22,8 @@ interface CampoComboboxProps {
   /** Presente quando o texto digitado pode virar um item novo. */
   onCriar?: () => void;
   onFoco?: () => void;
-  onSair?: () => void;
+  /** `foiParaOutroCampo`: o foco passou para outro campo ou botão da tela (Tab ou clique), não para a lista. */
+  onSair?: (foiParaOutroCampo: boolean) => void;
   /** Busca no servidor em andamento: a lista ainda é a da busca anterior. */
   carregando?: boolean;
   placeholder: string;
@@ -168,6 +169,11 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
       onEscolher(opcoes[i]);
     }
     onFechar();
+  };
+
+  const aoSair = (e: React.FocusEvent) => {
+    const destino = e.relatedTarget as Node | null;
+    onSair?.(!!destino && !listaRef.current?.contains(destino));
   };
 
   const aoTeclar = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -377,7 +383,7 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
               onFoco?.();
               abrir();
             }}
-            onBlur={onSair}
+            onBlur={aoSair}
             disabled={disabled}
             style={{
               border: 'none',
@@ -463,7 +469,7 @@ export const CampoCombobox: React.FC<CampoComboboxProps> = ({
                     onChange={aoDigitar}
                     onKeyDown={aoTeclar}
                     onFocus={onFoco}
-                    onBlur={onSair}
+                    onBlur={aoSair}
                     style={{ flex: 1, fontSize: '16px' }}
                   />
                   <button type="button" className="glass-btn secondary" onClick={onFechar}>

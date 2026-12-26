@@ -22,6 +22,14 @@ import { SidePanel } from '../Layout/SidePanel';
 import { ToggleSwitch } from '../UI/ToggleSwitch';
 import { SAAS_MODULES } from '../../config/saasModules';
 import { CampoNumero } from '../Form/CampoNumero';
+import toast from 'react-hot-toast';
+import {
+  CRIACOES_ALEM_DO_GADO,
+  gravarLimitesDoPlano,
+  lerLimitesDoPlano,
+  type CampoDoLimite,
+  type Situacao,
+} from '../../utils/limitesPorCriacao';
 
 interface PlanFormProps {
   isOpen: boolean;
@@ -62,6 +70,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     overagePolicy: 'auto_addon',
     setupFee: '',
     toleranciaAnimais: '',
+    limitesPorCriacao: lerLimitesDoPlano(),
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -105,8 +114,19 @@ export const PlanForm: React.FC<PlanFormProps> = ({
           : (initialData.settings?.overagePolicy ?? 'auto_addon'),
       setupFee: initialData.settings?.setupFee ?? '',
       toleranciaAnimais: initialData.settings?.tolerancia_animais ?? '',
+      limitesPorCriacao: lerLimitesDoPlano(initialData.limites_criacao),
     });
   }, [isOpen, initialData]);
+
+  // null = a lista de planos não conseguiu ler os limites: mostrar "não incluída" faria o salvamento apagá-los
+  const limitesNaoLidos = !!initialData && initialData.limites_criacao === null;
+  // rascunho guardado antes deste campo existir vem sem ele
+  const limites = formData.limitesPorCriacao ?? lerLimitesDoPlano();
+  const mudarLimite = (criacao: string, campo: Partial<CampoDoLimite>) =>
+    setFormData({
+      ...formData,
+      limitesPorCriacao: { ...limites, [criacao]: { ...limites[criacao], ...campo } },
+    });
 
   return (
     <SidePanel
@@ -118,12 +138,25 @@ export const PlanForm: React.FC<PlanFormProps> = ({
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        const { isPublic, isRecommended, overagePolicy, setupFee, toleranciaAnimais, ...restData } =
-          formData;
+        const {
+          isPublic,
+          isRecommended,
+          overagePolicy,
+          setupFee,
+          toleranciaAnimais,
+          limitesPorCriacao: _limites,
+          ...restData
+        } = formData;
+        const porCriacao = limitesNaoLidos ? null : gravarLimitesDoPlano(limites);
+        if (porCriacao && 'falta' in porCriacao) {
+          toast.error(`Informe quantos animais o plano permite em ${porCriacao.falta}.`);
+          return;
+        }
         clearDraft();
         onSubmit({
           ...restData,
           is_public: isPublic,
+          limitesPorCriacao: porCriacao,
           features: restData.features.split('\n').filter((f) => f.trim()),
           settings: {
             // mantém as chaves que não têm campo aqui (sem_restricao, restringir_telas_no_servidor)
@@ -335,7 +368,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label">
-                <Activity size={14} /> Qtd. de Animais
+                <Activity size={14} /> Qtd. de Bovinos
               </label>
               <CampoNumero
                 casas={0}
@@ -347,7 +380,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
             </div>
             <div className="tauze-field-group">
               <label className="tauze-label" htmlFor="plano-tolerancia-animais">
-                <Activity size={14} /> Tolerância de Animais
+                <Activity size={14} /> Tolerância de Bovinos
               </label>
               <CampoNumero
                 casas={0}
@@ -360,7 +393,7 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                 placeholder="0"
               />
               <p style={{ margin: '6px 0 0', fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                Quantos animais acima do limite ainda podem ser cadastrados.
+                Quantos bovinos acima do limite ainda podem ser cadastrados.
               </p>
             </div>
             <div className="tauze-field-group">
@@ -400,6 +433,59 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               />
             </div>
           </div>
+        </section>
+
+        {/* LIMITE DAS OUTRAS CRIAÇÕES */}
+        <section className="tauze-form-section">
+          <div className="tauze-section-header">
+            <div className="tauze-section-badge">Criações</div>
+            <h4 className="tauze-section-title">Animais das Outras Criações</h4>
+          </div>
+
+          {limitesNaoLidos ? (
+            <p role="alert" style={{ margin: 0, fontSize: '12px', color: 'hsl(var(--danger))' }}>
+              Não foi possível ler os limites deste plano. Salvar agora mantém os que estão
+              gravados.
+            </p>
+          ) : (
+            <>
+              <div className="tauze-input-grid grid-col-3">
+                {CRIACOES_ALEM_DO_GADO.map(({ id, nome }) => (
+                  <div className="tauze-field-group" key={id}>
+                    <label className="tauze-label" htmlFor={`plano-limite-${id}`}>
+                      <Activity size={14} /> {nome}
+                    </label>
+                    <SearchableSelect
+                      ariaLabel={`${nome} no plano`}
+                      value={limites[id].situacao}
+                      onChange={(v) => mudarLimite(id, { situacao: v as Situacao })}
+                      options={[
+                        { value: 'fora', label: 'Não incluída' },
+                        { value: 'limite', label: 'Com limite' },
+                        { value: 'livre', label: 'Sem limite' },
+                      ]}
+                    />
+                    {limites[id].situacao === 'limite' && (
+                      <CampoNumero
+                        casas={0}
+                        id={`plano-limite-${id}`}
+                        className="tauze-input"
+                        min={1}
+                        value={limites[id].limite}
+                        onChange={(e) => mudarLimite(id, { limite: e.target.value })}
+                        placeholder="Quantos animais"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p style={{ margin: '8px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                {Number(formData.animalsLimit) > 0
+                  ? 'Cada criação tem o seu limite. Uma cheia não bloqueia as outras. Estes limites não aparecem no site.'
+                  : 'Este plano não limita bovinos. Enquanto for assim, as outras criações também ficam sem limite.'}
+              </p>
+            </>
+          )}
         </section>
 
         {/* FINANCEIRO E GATEWAY */}

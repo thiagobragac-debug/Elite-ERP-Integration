@@ -65,6 +65,55 @@ const defaultSettings: SystemSettings = {
   login_hero_subtitle: '',
 };
 
+/** Tudo menos as imagens: a logo sozinha pesa mais de 100 KB e era baixada a cada abertura do sistema. */
+const COLUNAS_LEVES =
+  'updated_at, system_name, brand_color, sidebar_bg_color, sidebar_font_color, landing_hero_title, landing_hero_subtitle, landing_show_faq, landing_faq_items, landing_whatsapp, landing_contact_email, landing_testimonials, landing_analytics_id, landing_pixel_id, landing_seo_description, landing_social_instagram, landing_social_linkedin, landing_social_youtube, landing_chat_script, broadcast_active, broadcast_message, bloquear_embarque_carencia, login_hero_title, login_hero_subtitle';
+
+const CHAVE_IMAGENS = 'imagens_do_sistema';
+
+interface ImagensDoSistema {
+  /** `updated_at` da linha de configuração quando as imagens foram baixadas. */
+  versao: string;
+  logo: string | null;
+  favicon: string | null;
+}
+
+function lerImagensGuardadas(): ImagensDoSistema | null {
+  try {
+    const guardadas = JSON.parse(localStorage.getItem(CHAVE_IMAGENS) || 'null');
+    return typeof guardadas?.versao === 'string' ? guardadas : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Logo e ícone: só voltam ao banco quando a configuração mudou. null = não deu para ler. */
+async function lerImagens(
+  versao: string | null
+): Promise<Pick<ImagensDoSistema, 'logo' | 'favicon'> | null> {
+  const guardadas = lerImagensGuardadas();
+  if (guardadas && guardadas.versao === versao) {
+    return guardadas;
+  }
+  const { data, error } = await supabase
+    .from('system_settings')
+    .select('updated_at, logo_base64, favicon_base64')
+    .eq('id', 1)
+    .single();
+  if (error || !data) {
+    return guardadas;
+  }
+  const novas = { logo: data.logo_base64 ?? null, favicon: data.favicon_base64 ?? null };
+  if (data.updated_at) {
+    try {
+      localStorage.setItem(CHAVE_IMAGENS, JSON.stringify({ versao: data.updated_at, ...novas }));
+    } catch {
+      // armazenamento bloqueado ou cheio: baixa de novo na próxima abertura
+    }
+  }
+  return novas;
+}
+
 const SystemSettingsContext = createContext<SystemSettingsContextProps>({
   settings: defaultSettings,
   loading: true,
@@ -122,15 +171,16 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
     try {
       const { data, error } = await supabase
         .from('system_settings')
-        .select('*')
+        .select(COLUNAS_LEVES)
         .eq('id', 1)
         .single();
 
       if (!error && data) {
-        setSettings({
+        const imagens = await lerImagens(data.updated_at);
+        setSettings((antes) => ({
           system_name: data.system_name || 'Tauze ERP',
-          logo_base64: data.logo_base64,
-          favicon_base64: data.favicon_base64,
+          logo_base64: imagens ? imagens.logo : antes.logo_base64,
+          favicon_base64: imagens ? imagens.favicon : antes.favicon_base64,
           brand_color: data.brand_color || '#00b865',
           sidebar_bg_color: data.sidebar_bg_color || null,
           sidebar_font_color: data.sidebar_font_color || null,
@@ -156,7 +206,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           bloquear_embarque_carencia: data.bloquear_embarque_carencia ?? false,
           login_hero_title: textoConfigurado(data.login_hero_title),
           login_hero_subtitle: textoConfigurado(data.login_hero_subtitle),
-        });
+        }));
       }
     } catch (err) {
       console.warn('SystemSettingsContext: Failed to fetch settings', err);

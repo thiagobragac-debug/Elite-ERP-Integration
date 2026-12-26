@@ -9,6 +9,9 @@ vi.mock('../../../lib/offlineJobHandlers', () => ({
   salvarPesagens: (...a: unknown[]) => salvarPesagens(...a),
 }));
 
+const criacao = vi.hoisted(() => ({ especieId: null as string | null }));
+vi.mock('../../../hooks/useCriacao', () => ({ useCriacao: () => criacao }));
+
 const animais: Record<string, Record<string, unknown>> = {
   B1: {
     id: 'a1',
@@ -119,6 +122,33 @@ describe('CurralSessaoModal (SAN-21)', () => {
     expect(itens[0].animal_ids).toEqual(['a1', 'a2']);
     expect(itens[0].client_uuid).toBeTruthy();
     expect(onSuccess).toHaveBeenCalled();
+  });
+
+  it('vermífugo e remédio não são gravados como vacina', async () => {
+    render(
+      <CurralSessaoModal
+        isOpen
+        onClose={() => undefined}
+        activeTenantId="t1"
+        activeFarmId="f1"
+        onSuccess={() => undefined}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Tipo de manejo'), { target: { value: 'vermifugo' } });
+    fireEvent.change(screen.getByPlaceholderText(/Manejo \(ex/), { target: { value: 'Ivermec' } });
+    fireEvent.click(screen.getByText('Outro manejo na sessão'));
+    fireEvent.change(screen.getAllByLabelText('Tipo de manejo')[1], {
+      target: { value: 'medicamento' },
+    });
+    fireEvent.change(screen.getAllByPlaceholderText(/Manejo \(ex/)[1], {
+      target: { value: 'Antibiótico' },
+    });
+    await ler('B1');
+    await waitFor(() => expect(screen.getByText('Lidos nesta sessão: 1')).toBeTruthy());
+    fireEvent.click(screen.getByText('Encerrar sessão (1)'));
+    await waitFor(() => expect(salvarManejoSanitario).toHaveBeenCalledTimes(1));
+    const itens = salvarManejoSanitario.mock.calls[0][0] as Array<Record<string, unknown>>;
+    expect(itens.map((i) => i.tipo)).toEqual(['vermifugo', 'medicamento']);
   });
 
   it('pesagem recusada depois do manejo gravado: encerrar de novo não aplica o produto outra vez', async () => {

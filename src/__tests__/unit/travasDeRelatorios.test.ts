@@ -69,7 +69,7 @@ describe('travas dos relatórios (Lote 11)', () => {
   });
   it('mortalidade do painel usa a data de entrada, não a do cadastro', () => {
     const painel = codigo.find((a) => a.caminho.endsWith('Dashboard/hooks/useExecutiveData.ts'));
-    const bloco = painel?.texto.split("key('mortalidade'")[1].split('taxaMortalidade(')[0];
+    const bloco = painel?.texto.split("keyRebanho('mortalidade'")[1].split('taxaMortalidade(')[0];
     expect(bloco).toContain('data_entrada.lte.');
     expect(bloco).not.toContain(".lte('created_at'");
   });
@@ -79,17 +79,16 @@ describe('travas dos relatórios (Lote 11)', () => {
     expect(fonte).toContain('T23:59:59.999-03:00');
   });
   it('caixa sai das baixas: nenhum relatório novo soma título quitado inteiro no servidor', () => {
-    const migracoes = readdirSync('supabase/migrations').sort();
+    const migracoes = readdirSync('supabase/migrations')
+      .sort()
+      .map((m) => readFileSync(`supabase/migrations/${m}`, 'utf8'));
     for (const fn of [
       'relatorio_razao_categoria',
       'relatorio_fluxo_previsto_realizado',
       'financeiro_resultado_por_centro',
       'financeiro_indicadores',
     ]) {
-      const ultima = migracoes
-        .map((m) => readFileSync(`supabase/migrations/${m}`, 'utf8'))
-        .filter((s) => s.includes(`FUNCTION public.${fn}(`))
-        .at(-1);
+      const ultima = migracoes.filter((s) => s.includes(`FUNCTION public.${fn}(`)).at(-1);
       const corpo = ultima?.split(`FUNCTION public.${fn}(`)[1].split('$function$;')[0];
       expect(corpo, fn).toContain('fn_caixa_por_baixa(');
     }

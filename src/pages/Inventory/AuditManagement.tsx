@@ -39,7 +39,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoNoFimDoMes, historicoPorMes, media, somar } from '../../utils/historicoMensal';
 
 export const AuditManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -228,6 +228,15 @@ export const AuditManagement: React.FC = () => {
   const custoSobras = recentAudits.reduce((acc: number, curr: any) => acc + sobraDe(curr), 0);
   const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+  // os cartões olham 30 dias; as barras, todos os inventários, mês a mês
+  const diaDoInventario = (a: any) => a.data || a.created_at;
+  const concluidosPorMes = (calcular: (doMes: any[]) => number | null) =>
+    historicoPorMes(
+      audits.filter((a: any) => a.status === 'completed'),
+      diaDoInventario,
+      calcular
+    );
+
   const stats = [
     {
       label: 'Auditorias Concluídas',
@@ -235,8 +244,9 @@ export const AuditManagement: React.FC = () => {
       icon: ClipboardCheck,
       color: '#10b981',
       progress: recentAudits.length > 0 ? (concluidas / recentAudits.length) * 100 : 0,
-      change: concluidas > 0 ? 'Concluídas' : 'Nenhuma concluída',
-      sparkline: buildSparkline(recentAudits || [], 'data', 'items_count'),
+      change: concluidas > 0 ? 'Já encerradas' : 'Nenhuma concluída',
+      sparkline: concluidosPorMes((doMes) => doMes.length),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Acuracidade Geral',
@@ -245,8 +255,14 @@ export const AuditManagement: React.FC = () => {
       color: '#3b82f6',
       progress: avgAccuracy > 0 ? avgAccuracy : 0,
       trend: (avgAccuracy > 95 ? 'up' : 'down') as any,
-      change: 'Média de Inventário',
-      sparkline: buildSparkline(comAcuracidade || [], 'data', 'accuracy'),
+      change: 'Média das contagens',
+      sparkline: concluidosPorMes((doMes) =>
+        media(
+          doMes.filter((a) => a.accuracy !== null && a.accuracy !== undefined),
+          (a) => a.accuracy
+        )
+      ),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Custo de Perdas (Shrinkage)',
@@ -254,14 +270,15 @@ export const AuditManagement: React.FC = () => {
       icon: DollarSign,
       color: '#ef4444',
       progress: custoPerdas > 0 ? Math.min(100, (custoPerdas / 10000) * 100) : 0,
-      trend: (custoPerdas > 0 ? 'up' : 'neutral') as any,
+      trend: (custoPerdas > 0 ? 'down' : 'neutral') as any,
       change:
         custoPerdas > 0
           ? `Faltas na contagem${custoSobras > 0 ? ` · sobras ${moeda(custoSobras)}` : ''}`
           : custoSobras > 0
             ? `Sem perdas · sobras ${moeda(custoSobras)}`
-            : 'Sem Perdas',
-      sparkline: buildSparkline(recentAudits || [], 'data', 'custo_perdas'),
+            : 'Sem perdas',
+      sparkline: historicoPorMes(audits, diaDoInventario, (doMes) => somar(doMes, perdaDe)),
+      periodLabel: 'Mês a mês',
     },
     {
       // O tempo médio dependia de uma coluna que nunca existiu (sempre "---").
@@ -271,8 +288,15 @@ export const AuditManagement: React.FC = () => {
       color: '#8b5cf6',
       progress: recentAudits.length > 0 ? (emAndamento / recentAudits.length) * 100 : 0,
       trend: 'neutral' as any,
-      change: emAndamento > 0 ? 'Abertas, aguardando contagem' : 'Nenhuma aberta',
-      sparkline: buildSparkline(recentAudits || [], 'data', 'items_count'),
+      change: emAndamento > 0 ? 'Ainda abertas' : 'Nenhuma aberta',
+      sparkline: historicoNoFimDoMes(
+        audits,
+        diaDoInventario,
+        (a: any) =>
+          a.status === 'in_progress' ? null : a.contado_em || a.aprovado_em || diaDoInventario(a),
+        (abertas) => abertas.length
+      ),
+      periodLabel: 'Mês a mês',
     },
   ];
 
@@ -638,7 +662,7 @@ export const AuditManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
+              { label: 'Estoque', href: '/estoque/dashboard' },
               { label: 'Inventário & Auditoria' },
             ]}
           />

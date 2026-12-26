@@ -44,24 +44,19 @@ export const TableSkeleton: React.FC = () => (
 
 export const KPISkeleton: React.FC = () => (
   <div className="tauze-kpi-card">
-    <div className="kpi-main-content">
-      <Skeleton width={80} height={80} circle />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px' }}>
-        <Skeleton width="60px" height="12px" />
-        <Skeleton width="100px" height="32px" />
-      </div>
+    <div className="kpi-topo">
+      <Skeleton width={36} height={36} style={{ borderRadius: '12px' }} />
+      <Skeleton width="50%" height={12} />
     </div>
-    <div className="kpi-divider" />
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-end',
-        height: '40px',
-      }}
-    >
-      <Skeleton width="60%" height="24px" />
-      <Skeleton width="40px" height="12px" />
+    <div className="kpi-text-info">
+      <Skeleton width="45%" height={28} />
+      <Skeleton width="30%" height={12} />
+    </div>
+    <div className="kpi-footer-tauze">
+      <Skeleton width="100%" height="auto" style={{ flex: 1 }} />
+      <div className="kpi-datas">
+        <Skeleton width="30%" height={10} />
+      </div>
     </div>
   </div>
 );

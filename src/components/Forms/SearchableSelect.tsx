@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CampoCombobox, type Option } from './CampoCombobox';
 import { useMarcarAlterado } from '../Layout/painelContexto';
 
@@ -35,6 +35,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   // gravar "decu").
   const escolheuOpcaoRef = useRef(false);
   const marcarAlterado = useMarcarAlterado();
+  // Os formulários passam `(v) => setForm({ ...form, campo: v })`. Confirmar depois com a função antiga
+  // devolvia o formulário velho e apagava o que já tinha sido digitado no campo seguinte.
+  const onChangeAtual = useRef(onChange);
+  useEffect(() => {
+    onChangeAtual.current = onChange;
+  });
 
   const selectedOption =
     options.find((opt) => opt.value === value) ||
@@ -72,10 +78,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       onFoco={() => {
         escolheuOpcaoRef.current = false;
       }}
-      onSair={() => {
+      onSair={(foiParaOutroCampo) => {
         const digitado = busca.trim();
-        // Dá tempo de o clique numa opção acontecer antes
-        setTimeout(() => {
+        const confirmar = () => {
           if (escolheuOpcaoRef.current) {
             escolheuOpcaoRef.current = false;
             return;
@@ -84,9 +89,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             const igual = options.find((opt) => minusculo(opt.label) === minusculo(digitado));
             setBusca('');
             marcarAlterado();
-            onChange(igual ? igual.value : digitado);
+            onChangeAtual.current(igual ? igual.value : digitado);
           }
-        }, 200);
+        };
+        // Foi para outro campo ou para o Salvar: confirma já. Senão, dá tempo de o clique numa opção acontecer antes.
+        if (foiParaOutroCampo) {
+          confirmar();
+        } else {
+          setTimeout(confirmar, 200);
+        }
       }}
       placeholder={selectedOption ? selectedOption.label : placeholder}
       icon={icon}

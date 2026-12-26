@@ -143,7 +143,7 @@ export const CasosClinicosModal: React.FC<{ isOpen: boolean; onClose: () => void
               Nenhum caso nem morte no período.
             </p>
           ) : (
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <table className="tabela-quadro">
               <thead>
                 <tr style={{ textAlign: 'left' }}>
                   <th>Lote</th>

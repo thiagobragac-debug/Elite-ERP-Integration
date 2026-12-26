@@ -8,18 +8,17 @@ import {
   PieChart,
   Scale,
   Clock,
-  ArrowUpRight,
-  ChevronRight,
   RefreshCw,
   Plus,
-  Sparkles,
-  Utensils,
+  HeartPulse,
 } from 'lucide-react';
 
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { cartaoSemDados } from '../../components/Cards/cartaoSemDados';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -33,9 +32,9 @@ import { useCepea } from '../../contexts/CepeaContext';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import './LivestockDashboard.css';
 import { PrevisaoRebanhoCards } from './components/PrevisaoRebanhoCards';
-import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { AcoesDaAba, QuadroDoPainel, type AbaDoPainelProps } from './components/partesDoPainel';
+import { filtroDeEspecie, usaMetasDoGado, vendePorArroba } from '../../constants/especies';
 
 // Último dia bloqueado = `liberacao` (inclusive); devolve dd/mm/aaaa do dia seguinte, o 1º dia livre.
 const primeiroDiaLivre = (iso: string): string => {
@@ -44,7 +43,8 @@ const primeiroDiaLivre = (iso: string): string => {
   return `${String(dt.getUTCDate()).padStart(2, '0')}/${String(dt.getUTCMonth() + 1).padStart(2, '0')}/${dt.getUTCFullYear()}`;
 };
 
-export const LivestockDashboard: React.FC = () => {
+/** Aba Visão geral do Painel do rebanho: a situação de hoje. */
+export const LivestockDashboard: React.FC<AbaDoPainelProps> = ({ abas, lugarDasAcoes }) => {
   const navigate = useNavigate();
   const { data: rawQueue, stats, meta, loading, error } = useReportData('livestock-overview');
   const operationalQueue = rawQueue || [];
@@ -55,7 +55,7 @@ export const LivestockDashboard: React.FC = () => {
     | undefined;
   const atrasados = Number((meta as any)?.atrasados || 0);
 
-  const { activeFarmId, activeTenantId, isGlobalMode } = useFarmFilter();
+  const { activeFarmId, activeTenantId, isGlobalMode, especieId } = useFarmFilter();
   const { tenant } = useTenant();
   const queryClient = useQueryClient();
   const [chartPeriod, setChartPeriod] = useState<30 | 90>(30);
@@ -90,11 +90,18 @@ export const LivestockDashboard: React.FC = () => {
     isLoading: carenciaCarregando,
     isError: carenciaErro,
   } = useQuery({
-    queryKey: ['dashboard_carencia_animais', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: [
+      'dashboard_carencia_animais',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_carencia_animais', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -152,13 +159,21 @@ export const LivestockDashboard: React.FC = () => {
 
   // Query 3: Weekly GMD calculation (Now using Server-Side RPC)
   const { data: performanceData = [], isError: graficoErro } = useQuery({
-    queryKey: ['weekly_gmd_performance', activeFarmId, activeTenantId, isGlobalMode, chartPeriod],
+    queryKey: [
+      'weekly_gmd_performance',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      chartPeriod,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       const farmParam = isGlobalMode ? null : activeFarmId;
       const { data, error } = await supabase.rpc('get_herd_weekly_performance', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: farmParam,
         p_days: chartPeriod,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -175,7 +190,9 @@ export const LivestockDashboard: React.FC = () => {
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
   const fonteMercado = useFonteMercado();
-  const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
+  // a cotação é do boi: outra criação fica sem preço, e a margem dela não aparece
+  const temCotacao = usaMetasDoGado(especieId);
+  const precoArroba = temCotacao && cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
 
   const {
     data: custeio,
@@ -189,6 +206,7 @@ export const LivestockDashboard: React.FC = () => {
       isGlobalMode,
       rendimentoCarcacaPct,
       precoArroba,
+      ...(especieId ? [especieId] : []),
     ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_custeio', {
@@ -196,6 +214,7 @@ export const LivestockDashboard: React.FC = () => {
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
         p_rendimento_pct: rendimentoCarcacaPct,
         p_preco_arroba: precoArroba,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -233,12 +252,19 @@ export const LivestockDashboard: React.FC = () => {
 
   // PCT-15 (PNL-01): custo da @ produzida na janela de 90 dias (ganho de peso das pesagens do período).
   const { data: custoJanela } = useQuery({
-    queryKey: ['bi_custo_arroba_janela', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: [
+      'bi_custo_arroba_janela',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_custo_arroba_produzida', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
         p_dias: 90,
+        ...filtroDeEspecie(especieId),
       });
       if (error) {
         throw error;
@@ -279,21 +305,6 @@ export const LivestockDashboard: React.FC = () => {
     console.error('[LivestockDashboard] Dashboard Error:', error);
   }
 
-  // Mini-cards (prenhez, silo): mesmo drill-down dos KPIs, acessível por teclado.
-  const miniCardNav = (href: string, hint: string) => ({
-    role: 'button' as const,
-    tabIndex: 0,
-    title: hint,
-    style: { cursor: 'pointer' },
-    onClick: () => navigate(href),
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        navigate(href);
-      }
-    },
-  });
-
   // Ícone, módulo do plano exigido e destino do drill-down de cada card do handler.
   // (Os rótulos devem bater com os de dashboardOverview/livestockOverview; antes a página
   // filtrava por rótulos antigos e nunca escondia GMD/Carência de plano sem o módulo.)
@@ -304,65 +315,205 @@ export const LivestockDashboard: React.FC = () => {
     'Rebanho (cabeças)': {
       icon: Beef,
       ok: true,
-      href: '/bovinocultura/animal',
+      href: '/rebanho/animal',
       hint: 'Abrir Animais',
     },
     'GMD Médio (Rebanho)': {
       icon: TrendingUp,
       ok: hasPesagens,
-      href: '/bovinocultura/pesagem',
+      href: '/rebanho/pesagem',
       hint: 'Abrir Pesagens & GMD',
     },
     'Taxa de Lotação': {
       icon: PieChart,
       ok: true,
-      href: '/bovinocultura/pasto',
+      href: '/rebanho/pasto',
       hint: 'Abrir Pastos',
     },
     'Animais em Carência': {
       icon: ShieldCheck,
       ok: hasSanidade,
-      href: '/bovinocultura/sanidade',
+      href: '/rebanho/sanidade',
       hint: 'Ver animais em carência',
     },
   };
 
+  // Custo e margem: ficam na lista de apoio. Só sobem para a linha dos 4 quando o plano não tem
+  // Pesagens ou Sanidade e deixaria um lugar vazio.
+  const valorOuEspera = (v: number | null) =>
+    v !== null ? fmtReais(v) : custeioCarregando ? '...' : '---';
+  const cartoesDeCusto =
+    !mostrarCusto || !vendePorArroba(especieId)
+      ? []
+      : [
+          {
+            label: custeio?.base_engorda
+              ? 'Custo da @ em estoque, engorda (carcaça)'
+              : 'Custo da @ em estoque (carcaça)',
+            value: valorOuEspera(custoArroba),
+            icon: TrendingUp,
+            color: '#6366f1',
+            isEmpty: custoArroba === null,
+            subtitle: custeioErro
+              ? 'Cálculo indisponível no momento'
+              : custeio?.custo_cabeca_cria != null
+                ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
+                : baseCusteio,
+            change:
+              custoArroba !== null
+                ? (textoPerdas ?? 'Compra, nutrição, sanidade e máquinas')
+                : 'Sem custo registrado',
+            periodLabel: 'Custo registrado',
+          },
+          {
+            label: custeio?.principal_sem_perdas
+              ? 'Custo da @ produzida (sem perdas)'
+              : 'Custo da @ produzida (com perdas)',
+            value: valorOuEspera(custoArrobaProduzida),
+            icon: TrendingUp,
+            color: '#0ea5e9',
+            isEmpty: custoArrobaProduzida === null,
+            subtitle: custeioErro
+              ? 'Cálculo indisponível no momento'
+              : custoCabecaDia !== null
+                ? concordar(
+                    `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
+                  )
+                : 'Lotes com animais e pesagem de entrada',
+            change:
+              custoArrobaProduzida !== null
+                ? 'Custo sem a compra ÷ @ ganhas'
+                : 'Sem @ produzida ainda',
+            periodLabel: 'Produzida',
+          },
+          ...(custoJanela?.sem_permissao
+            ? []
+            : [
+                {
+                  label: 'Custo da @ produzida (90 dias)',
+                  value:
+                    custoJanela?.custo_arroba_produzida != null
+                      ? fmtReais(custoJanela.custo_arroba_produzida)
+                      : '---',
+                  icon: TrendingUp,
+                  color: '#0ea5e9',
+                  isEmpty: custoJanela?.custo_arroba_produzida == null,
+                  subtitle: custoJanela
+                    ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
+                    : 'Pesagens dos últimos 90 dias',
+                  change: 'Custos do período ÷ @ ganhas',
+                  periodLabel: '90 dias',
+                },
+              ]),
+          ...(temCotacao
+            ? [
+                {
+                  label: 'Margem Est. (Cab)',
+                  value: valorOuEspera(margemCabeca),
+                  icon: Activity,
+                  color: margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981',
+                  isEmpty: margemCabeca === null,
+                  subtitle: custeioErro
+                    ? 'Cálculo indisponível no momento'
+                    : precoArroba === null
+                      ? `Sem ${fonteMercado.rotuloCurto} para estimar`
+                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`,
+                  change:
+                    margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo',
+                  periodLabel: 'Estimativa',
+                },
+              ]
+            : []),
+        ];
+  const cartoesDoRebanho = (stats ?? [])
+    .filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
+    .slice(0, 4);
+  const custosNoTopo = 4 - cartoesDoRebanho.length;
+  // Sem o módulo no plano e sem custo para subir, o cartão fica no lugar, vazio
+  const foraDoPlano = (stats ?? [])
+    .filter((stat: any) => CARD_CONFIG[stat.label]?.ok === false)
+    .slice(0, Math.max(0, custosNoTopo - cartoesDeCusto.length))
+    .map((stat: any) => ({
+      ...cartaoSemDados({ label: stat.label }),
+      change: 'Não incluído no seu plano',
+    }));
+
+  // Tudo que a fila traz hoje vem da Sanidade (vacina ou outro manejo).
+  const MODULO_DO_MANEJO: Record<string, boolean> = {
+    VACINA: hasSanidade,
+    MANEJO: hasSanidade,
+    NUTRIÇÃO: hasNutricao,
+    REPRODUÇÃO: hasReproducao,
+    PESAGEM: hasPesagens,
+  };
+  const fila = operationalQueue.filter((item: any) => MODULO_DO_MANEJO[item.type] !== false);
+
+  // Leitura do gráfico, sempre tirada dos próprios pontos.
+  const leituraDoGrafico = (() => {
+    const pontos = (
+      performanceData as { label: string; value: number | null; animais?: number }[]
+    ).filter((p) => p.value !== null && p.value !== undefined);
+    if (pontos.length === 0) {
+      return null;
+    }
+    const fmt3 = (n: number) => n.toFixed(3).replace('.', ',');
+    const ultimo = pontos[pontos.length - 1];
+    const anterior = pontos.length >= 2 ? pontos[pontos.length - 2] : null;
+    const delta = anterior ? ultimo.value! - anterior.value! : null;
+    const animais = ultimo.animais ? ` (${quantos(ultimo.animais, 'animal', 'animais')})` : '';
+    const comparacao =
+      delta !== null
+        ? `, ${delta >= 0 ? '+' : '−'}${fmt3(Math.abs(delta))} kg/dia sobre a semana com pesagem anterior`
+        : '';
+    return `Semana até ${String(ultimo.label).replace(/^Semana\s+/i, '')}: ${fmt3(ultimo.value!)} kg/dia${animais}${comparacao}.`;
+  })();
+
+  const diasDeRacao = silo?.dias ?? null;
+  const racaoAcabando = diasDeRacao !== null && diasDeRacao < LIMITE_SILO_DIAS;
+  const textoDaRacao = () => {
+    if (siloErro) {
+      return 'Indisponível no momento';
+    }
+    if (!silo) {
+      return '...';
+    }
+    const foraDeKg =
+      silo.produtos_sem_conversao > 0
+        ? concordar(` · ${silo.produtos_sem_conversao} insumo(s) fora de kg`)
+        : '';
+    if (diasDeRacao === null) {
+      return (
+        (silo.estoque_kg <= 0 ? 'Sem estoque de ração em kg' : 'Sem consumo registrado') + foraDeKg
+      );
+    }
+    return racaoAcabando
+      ? `Risco de faltar (menos de ${LIMITE_SILO_DIAS} dias)${silo.limitante ? ` · acaba primeiro: ${silo.limitante}` : ''}${foraDeKg}`
+      : `Nível seguro${silo.limitante ? ` · limita: ${silo.limitante}` : ''}${foraDeKg}`;
+  };
+
   return (
-    <div className="livestock-dashboard animate-slide-up">
-      <header className="page-header">
-        <div className="header-brand-group">
-          <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Painel do rebanho' },
-            ]}
-          />
-          <h1 className="page-title">Painel do rebanho</h1>
-          <p className="page-subtitle">
-            Como está o rebanho: animais, sanidade, alimentação e custos.
-          </p>
-        </div>
-        <div className="page-actions">
-          <button
-            className="glass-btn secondary"
-            onClick={() => {
-              queryClient.invalidateQueries({ queryKey: ['report'] });
-              queryClient.invalidateQueries({ queryKey: ['repro_stats'] });
-              queryClient.invalidateQueries({ queryKey: ['silo_autonomy'] });
-              queryClient.invalidateQueries({ queryKey: ['weekly_gmd_performance'] });
-              queryClient.invalidateQueries({ queryKey: ['bi_custeio_stats'] });
-              queryClient.invalidateQueries({ queryKey: ['dashboard_carencia_animais'] });
-            }}
-          >
-            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-            Sincronizar
-          </button>
-          <button className="primary-btn" onClick={() => navigate('/bovinocultura/animal')}>
-            <Plus size={18} />
-            Gerenciar rebanho
-          </button>
-        </div>
-      </header>
+    <>
+      <AcoesDaAba lugar={lugarDasAcoes}>
+        <button
+          className="glass-btn secondary"
+          onClick={() => {
+            queryClient.invalidateQueries({ queryKey: ['report'] });
+            queryClient.invalidateQueries({ queryKey: ['repro_stats'] });
+            queryClient.invalidateQueries({ queryKey: ['silo_autonomy'] });
+            queryClient.invalidateQueries({ queryKey: ['weekly_gmd_performance'] });
+            queryClient.invalidateQueries({ queryKey: ['bi_custeio_stats'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard_carencia_animais'] });
+            queryClient.invalidateQueries({ queryKey: ['bi_custo_arroba_janela'] });
+          }}
+        >
+          <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
+          Sincronizar
+        </button>
+        <button className="primary-btn" onClick={() => navigate('/rebanho/animal')}>
+          <Plus size={18} />
+          Gerenciar rebanho
+        </button>
+      </AcoesDaAba>
 
       {carenciaAberta && (
         <div
@@ -387,7 +538,7 @@ export const LivestockDashboard: React.FC = () => {
             style={{
               background: 'hsl(var(--bg-card))',
               borderRadius: 16,
-              border: '1px solid var(--border)',
+              border: '1px solid hsl(var(--border))',
               width: 'min(560px, 100%)',
               maxHeight: '80vh',
               display: 'flex',
@@ -401,7 +552,7 @@ export const LivestockDashboard: React.FC = () => {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                borderBottom: '1px solid var(--border)',
+                borderBottom: '1px solid hsl(var(--border))',
               }}
             >
               <strong style={{ fontSize: 15 }}>
@@ -424,9 +575,11 @@ export const LivestockDashboard: React.FC = () => {
               ) : !carencia || carencia.animais.length === 0 ? (
                 <p>Nenhum animal em carência de abate.</p>
               ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <table className="tabela-quadro">
                   <thead>
-                    <tr style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: 11 }}>
+                    <tr
+                      style={{ textAlign: 'left', color: 'hsl(var(--text-muted))', fontSize: 11 }}
+                    >
                       <th style={{ padding: '8px 0' }}>Brinco</th>
                       <th>Manejo</th>
                       <th style={{ textAlign: 'right' }}>Livre a partir de</th>
@@ -434,7 +587,7 @@ export const LivestockDashboard: React.FC = () => {
                   </thead>
                   <tbody>
                     {carencia.animais.map((a) => (
-                      <tr key={a.id} style={{ borderTop: '1px solid var(--border)' }}>
+                      <tr key={a.id} style={{ borderTop: '1px solid hsl(var(--border))' }}>
                         <td style={{ padding: '8px 0', fontWeight: 700 }}>{a.brinco ?? '—'}</td>
                         <td>{a.manejo ?? '—'}</td>
                         <td style={{ textAlign: 'right' }}>
@@ -448,7 +601,7 @@ export const LivestockDashboard: React.FC = () => {
                 </table>
               )}
               {carencia && carencia.total > carencia.animais.length && (
-                <p style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                <p style={{ color: 'hsl(var(--text-muted))', fontSize: 11 }}>
                   Mostrando {carencia.animais.length} de {carencia.total}. Veja o restante em
                   Sanidade.
                 </p>
@@ -457,11 +610,11 @@ export const LivestockDashboard: React.FC = () => {
             <div
               style={{
                 padding: '12px 20px',
-                borderTop: '1px solid var(--border)',
+                borderTop: '1px solid hsl(var(--border))',
                 textAlign: 'right',
               }}
             >
-              <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
+              <button className="glass-btn secondary" onClick={() => navigate('/rebanho/sanidade')}>
                 Abrir sanidade
               </button>
             </div>
@@ -483,7 +636,7 @@ export const LivestockDashboard: React.FC = () => {
             fontWeight: 600,
           }}
         >
-          Não foi possível carregar os indicadores do rebanho. Use SINCRONIZAR para tentar de novo.
+          Não foi possível carregar os indicadores do rebanho. Use Sincronizar para tentar de novo.
         </div>
       )}
 
@@ -494,380 +647,185 @@ export const LivestockDashboard: React.FC = () => {
             .map((_, i) => <KPISkeleton key={i} />)
         ) : (
           <>
-            {stats
-              ?.filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
-              .map((stat: any) => {
-                const cfg = CARD_CONFIG[stat.label];
-                return (
-                  <TauzeStatCard
-                    key={stat.label}
-                    {...stat}
-                    icon={cfg?.icon ?? Activity}
-                    onClick={
-                      cfg
-                        ? stat.label === 'Animais em Carência'
-                          ? () => setCarenciaAberta(true)
-                          : () => navigate(cfg.href)
-                        : undefined
-                    }
-                    clickHint={cfg?.hint}
-                  />
-                );
-              })}
-            {mostrarCusto && (
-              <TauzeStatCard
-                label={
-                  custeio?.base_engorda
-                    ? 'Custo da @ em estoque, engorda (carcaça)'
-                    : 'Custo da @ em estoque (carcaça)'
-                }
-                value={
-                  custoArroba !== null ? fmtReais(custoArroba) : custeioCarregando ? '...' : '---'
-                }
-                icon={TrendingUp}
-                color="#6366f1"
-                isEmpty={custoArroba === null}
-                subtitle={
-                  custeioErro
-                    ? 'Cálculo indisponível no momento'
-                    : custeio?.custo_cabeca_cria != null
-                      ? `${baseCusteio} · cria: ${fmtReais(custeio.custo_cabeca_cria)}/cab (${custeio.animais_cria})`
-                      : baseCusteio
-                }
-                change={
-                  custoArroba !== null
-                    ? (textoPerdas ?? 'Compra + nutrição + sanidade + maquinário do lote')
-                    : 'Sem custo registrado'
-                }
-                periodLabel="Custo registrado"
-              />
-            )}
-            {mostrarCusto && (
-              <TauzeStatCard
-                label={
-                  custeio?.principal_sem_perdas
-                    ? 'Custo da @ produzida (sem perdas)'
-                    : 'Custo da @ produzida (com perdas)'
-                }
-                value={
-                  custoArrobaProduzida !== null
-                    ? fmtReais(custoArrobaProduzida)
-                    : custeioCarregando
-                      ? '...'
-                      : '---'
-                }
-                icon={TrendingUp}
-                color="#0ea5e9"
-                isEmpty={custoArrobaProduzida === null}
-                subtitle={
-                  custeioErro
-                    ? 'Cálculo indisponível no momento'
-                    : custoCabecaDia !== null
-                      ? concordar(
-                          `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
-                        )
-                      : 'Lotes com animais e pesagem de entrada'
-                }
-                change={
-                  custoArrobaProduzida !== null
-                    ? 'Custo sem a compra do animal ÷ @ ganhas (mesmo número do detalhe do lote)'
-                    : 'Sem @ produzida ainda'
-                }
-                periodLabel="Produzida"
-              />
-            )}
-            {mostrarCusto && !custoJanela?.sem_permissao && (
-              <TauzeStatCard
-                label="Custo da @ produzida (90 dias)"
-                value={
-                  custoJanela?.custo_arroba_produzida != null
-                    ? fmtReais(custoJanela.custo_arroba_produzida)
-                    : '---'
-                }
-                icon={TrendingUp}
-                color="#0ea5e9"
-                isEmpty={custoJanela?.custo_arroba_produzida == null}
-                subtitle={
-                  custoJanela
-                    ? `${quantos(custoJanela.animais_com_pesagem, 'animal pesado', 'animais pesados')} · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
-                    : 'Pesagens dos últimos 90 dias'
-                }
-                change="Custos do período + custo fixo ÷ @ ganhas nas pesagens"
-                periodLabel="90 dias"
-              />
-            )}
-            {mostrarCusto && (
-              <TauzeStatCard
-                label="Margem Est. (Cab)"
-                value={
-                  margemCabeca !== null ? fmtReais(margemCabeca) : custeioCarregando ? '...' : '---'
-                }
-                icon={Activity}
-                color={margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981'}
-                isEmpty={margemCabeca === null}
-                subtitle={
-                  custeioErro
-                    ? 'Cálculo indisponível no momento'
-                    : precoArroba === null
-                      ? `Sem ${fonteMercado.rotuloCurto} para estimar`
-                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${custeio?.rendimento_pct ?? rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
-                }
-                change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
-                periodLabel="Estimativa"
-              />
-            )}
+            {cartoesDoRebanho.map((stat: any) => {
+              const cfg = CARD_CONFIG[stat.label];
+              return (
+                <TauzeStatCard
+                  key={stat.label}
+                  {...stat}
+                  icon={cfg?.icon ?? Activity}
+                  onClick={
+                    cfg
+                      ? stat.label === 'Animais em Carência'
+                        ? () => setCarenciaAberta(true)
+                        : () => navigate(cfg.href)
+                      : undefined
+                  }
+                  clickHint={cfg?.hint}
+                />
+              );
+            })}
+            {[...cartoesDeCusto.slice(0, custosNoTopo), ...foraDoPlano].map((c) => (
+              <TauzeStatCard key={c.label} {...c} />
+            ))}
           </>
         )}
       </div>
 
-      <PrevisaoRebanhoCards />
+      <div className="tauze-controls-row">{abas}</div>
 
-      <div className="dashboard-main-grid">
+      <div className="pr-grade principal">
         {hasPesagens && (
-          <div className="chart-panel">
-            <div className="panel-header-premium">
-              <div className="h-left">
-                <TrendingUp size={18} />
-                <span>Performance do Rebanho (GMD)</span>
+          <QuadroDoPainel
+            titulo="Ganho de peso por semana (GMD)"
+            icone={TrendingUp}
+            lado={
+              <div className="pr-dias">
+                {([30, 90] as const).map((dias) => (
+                  <button
+                    key={dias}
+                    type="button"
+                    aria-pressed={chartPeriod === dias}
+                    onClick={() => setChartPeriod(dias)}
+                  >
+                    {dias} dias
+                  </button>
+                ))}
               </div>
-              <div className="chart-actions">
-                <button
-                  className={chartPeriod === 30 ? 'active' : ''}
-                  onClick={() => setChartPeriod(30)}
-                >
-                  30 DIAS
-                </button>
-                <button
-                  className={chartPeriod === 90 ? 'active' : ''}
-                  onClick={() => setChartPeriod(90)}
-                >
-                  90 DIAS
-                </button>
-              </div>
-            </div>
-            <div className="chart-container">
-              {performanceData && performanceData.length > 0 ? (
-                <TauzeMainChart
-                  data={performanceData}
-                  color="#10b981"
-                  height={320}
-                  mode="line"
-                  unit=" kg/d"
+            }
+            nota={leituraDoGrafico}
+          >
+            {performanceData.length > 0 ? (
+              <TauzeMainChart
+                data={performanceData}
+                color="#10b981"
+                height={300}
+                mode="line"
+                unit=" kg/d"
+              />
+            ) : (
+              <div className="pr-grafico-vazio">
+                <EmptyState
+                  title={
+                    graficoErro
+                      ? 'Não foi possível carregar o gráfico'
+                      : 'Sem dados de pesagem recentes'
+                  }
+                  description={
+                    graficoErro
+                      ? 'Tente sincronizar novamente em instantes.'
+                      : 'Registre pesagens para visualizar a evolução do GMD.'
+                  }
+                  icon={Scale}
                 />
-              ) : (
-                <div
-                  style={{
-                    height: 320,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <EmptyState
-                    title={
-                      graficoErro
-                        ? 'Não foi possível carregar o gráfico'
-                        : 'Sem dados de pesagem recentes'
-                    }
-                    description={
-                      graficoErro
-                        ? 'Tente sincronizar novamente em instantes.'
-                        : 'Registre pesagens para visualizar a evolução do GMD.'
-                    }
-                    icon={Scale}
-                  />
-                </div>
-              )}
-            </div>
-            {(() => {
-              // Insight REAL, derivado dos dados do próprio gráfico (nada de texto fixo).
-              const pontos = (
-                performanceData as { label: string; value: number | null; animais?: number }[]
-              ).filter((p) => p.value !== null && p.value !== undefined);
-              const fmt3 = (n: number) => n.toFixed(3).replace('.', ',');
-              if (pontos.length === 0) {
-                return null;
-              }
-              const ultimo = pontos[pontos.length - 1];
-              const anterior = pontos.length >= 2 ? pontos[pontos.length - 2] : null;
-              const delta = anterior ? ultimo.value! - anterior.value! : null;
-              return (
-                <div className="chart-footer-insights">
-                  <div className="insight-pill">
-                    <Sparkles size={14} />
-                    <span>
-                      {`Semana até ${String(ultimo.label).replace(/^Semana\s+/i, '')}: ${fmt3(ultimo.value!)} kg/dia${
-                        ultimo.animais
-                          ? ` (${ultimo.animais} ${ultimo.animais > 1 ? 'animais' : 'animal'})`
-                          : ''
-                      }${
-                        delta !== null
-                          ? `, ${delta >= 0 ? '+' : '−'}${fmt3(Math.abs(delta))} kg/dia sobre a semana com pesagem anterior`
-                          : ''
-                      }.`}
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
+              </div>
+            )}
+          </QuadroDoPainel>
         )}
 
-        <div className="side-panels">
-          <div className="operational-queue-panel">
-            <div className="panel-header-premium">
-              <div className="h-left">
-                <Clock size={18} />
-                <span>Fila de Manejo</span>
-              </div>
-              {atrasados > 0 && hasSanidade && (
-                <span className="q-date" style={{ color: '#ef4444', fontWeight: 700 }}>
-                  {atrasados} atrasado{atrasados > 1 ? 's' : ''}
-                </span>
-              )}
-            </div>
-            <div className="queue-list">
-              {(() => {
-                const filteredQueue = operationalQueue.filter((item: any) => {
-                  // Tudo que a fila traz hoje vem da Sanidade (vacina ou outro manejo).
-                  if ((item.type === 'VACINA' || item.type === 'MANEJO') && !hasSanidade) {
-                    return false;
-                  }
-                  if (item.type === 'NUTRIÇÃO' && !hasNutricao) {
-                    return false;
-                  }
-                  if (item.type === 'REPRODUÇÃO' && !hasReproducao) {
-                    return false;
-                  }
-                  if (item.type === 'PESAGEM' && !hasPesagens) {
-                    return false;
-                  }
-                  return true;
-                });
-
-                if (filteredQueue.length === 0) {
-                  return (
-                    <div style={{ padding: '32px 16px' }}>
-                      <EmptyState
-                        title="Agenda Livre"
-                        description="Nenhum manejo agendado para os próximos dias."
-                        icon={Clock}
-                      />
-                    </div>
-                  );
-                }
-
-                return filteredQueue.map((item: any) => (
-                  <div
-                    key={item.id}
-                    className={`queue-item ${item.priority}`}
-                    role="button"
-                    tabIndex={0}
-                    style={{ cursor: item.href ? 'pointer' : undefined }}
-                    onClick={() => item.href && navigate(item.href)}
-                    onKeyDown={(e) => {
-                      if (item.href && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        navigate(item.href);
-                      }
-                    }}
+        <QuadroDoPainel
+          titulo="Fila de manejo"
+          icone={Clock}
+          lado={
+            atrasados > 0 && hasSanidade ? (
+              <span className="pr-atrasados">{quantos(atrasados, 'atrasado', 'atrasados')}</span>
+            ) : null
+          }
+          abrir={{ rotulo: 'Ver agenda completa', aoClicar: () => navigate('/rebanho/sanidade') }}
+        >
+          {fila.length === 0 ? (
+            <p className="pr-vazio">Nenhum manejo agendado para os próximos dias.</p>
+          ) : (
+            <ul className="pr-linhas rolagem">
+              {fila.map((item: any) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="pr-linha"
+                    disabled={!item.href}
+                    onClick={() => navigate(item.href)}
                   >
-                    <div className="q-icon">
-                      {item.type === 'MANEJO' && <Activity size={16} />}
-                      {item.type === 'VACINA' && <ShieldCheck size={16} />}
-                      {item.type === 'PESAGEM' && <Scale size={16} />}
-                      {item.type === 'NUTRIÇÃO' && <Utensils size={16} />}
-                      {item.type === 'REPRODUÇÃO' && <Activity size={16} />}
-                    </div>
-                    <div className="q-info">
-                      <span className="q-title">{item.title}</span>
-                      <span className="q-target">{item.target}</span>
-                    </div>
-                    <div className="q-meta">
-                      <span
-                        className="q-date"
-                        style={item.overdue ? { color: '#ef4444', fontWeight: 700 } : undefined}
-                      >
-                        {item.date}
-                      </span>
-                      <ChevronRight size={14} />
-                    </div>
-                  </div>
-                ));
-              })()}
-            </div>
-            <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
-              Ver agenda completa
-            </button>
-          </div>
-
-          <div className="quick-stats-mini">
-            {hasReproducao && (
-              <div
-                className="mini-card success"
-                {...miniCardNav('/bovinocultura/reproducao', 'Abrir Reprodução')}
-              >
-                <span className="m-label">Taxa de Prenhez</span>
-                <span className="m-value">{prenhez?.texto ?? '---'}</span>
-                <div className="m-trend">
-                  <ArrowUpRight size={12} />
-                  {prenhez && prenhez.diagnosticadas > 0
-                    ? `${prenhez.prenhas} de ${prenhez.diagnosticadas} matrizes diagnosticadas`
-                    : 'Sem diagnósticos'}
-                </div>
-              </div>
-            )}
-            {hasNutricao && (
-              <div
-                className="mini-card warning"
-                {...miniCardNav('/bovinocultura/nutricao', 'Abrir Nutrição')}
-              >
-                <span className="m-label">Autonomia Silo</span>
-                <span className="m-value">
-                  {silo?.dias !== null && silo?.dias !== undefined
-                    ? quantos(silo.dias, 'dia', 'dias')
-                    : '---'}
-                </span>
-                <div
-                  className={`m-trend ${
-                    silo?.dias !== null && silo?.dias !== undefined
-                      ? silo.dias < LIMITE_SILO_DIAS
-                        ? 'text-danger'
-                        : 'text-success'
-                      : ''
-                  }`}
-                  title={
-                    silo
-                      ? [
-                          `Estoque ${silo.estoque_kg.toLocaleString('pt-BR')} kg · consumo médio ${silo.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia (${silo.base_dias} d)`,
-                          ...(silo.produtos || []).map(
-                            (p) =>
-                              `${p.nome}: ${p.dias} d (${p.estoque_kg.toLocaleString('pt-BR')} kg a ${p.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia)`
-                          ),
-                        ].join('\n')
-                      : undefined
-                  }
-                >
-                  {siloErro
-                    ? 'Indisponível no momento'
-                    : !silo
-                      ? '...'
-                      : silo.dias !== null && silo.dias !== undefined
-                        ? silo.dias < LIMITE_SILO_DIAS
-                          ? `Risco de ruptura (< ${LIMITE_SILO_DIAS} d)${silo.limitante ? ` · acaba primeiro: ${silo.limitante}` : ''}`
-                          : `Nível seguro${silo.limitante ? ` · limita: ${silo.limitante}` : ''}`
-                        : silo.estoque_kg <= 0
-                          ? 'Sem estoque de ração em kg'
-                          : 'Sem consumo registrado'}
-                  {silo && silo.produtos_sem_conversao > 0
-                    ? concordar(` · ${silo.produtos_sem_conversao} insumo(s) fora de kg`)
-                    : ''}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+                    <span>
+                      <strong>{item.title}</strong>
+                      <small>{item.target}</small>
+                    </span>
+                    <span className={`pr-valor ${item.overdue ? 'alerta' : ''}`}>{item.date}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QuadroDoPainel>
       </div>
-    </div>
+
+      <div className="pr-grade apoio">
+        <PrevisaoRebanhoCards />
+        {(hasReproducao || hasNutricao) && (
+          <QuadroDoPainel titulo="Reprodução e alimentação" icone={HeartPulse}>
+            <ul className="pr-linhas">
+              {hasReproducao && (
+                <li>
+                  <button
+                    type="button"
+                    className="pr-linha"
+                    title="Abrir Reprodução"
+                    onClick={() => navigate('/rebanho/reproducao')}
+                  >
+                    <span>
+                      <strong>Taxa de prenhez</strong>
+                      <small>
+                        {prenhez && prenhez.diagnosticadas > 0
+                          ? `${prenhez.prenhas} de ${prenhez.diagnosticadas} matrizes diagnosticadas`
+                          : 'Sem diagnósticos'}
+                      </small>
+                    </span>
+                    <span className="pr-valor grande">{prenhez?.texto ?? '---'}</span>
+                  </button>
+                </li>
+              )}
+              {hasNutricao && (
+                <li>
+                  <button
+                    type="button"
+                    className="pr-linha"
+                    title={
+                      silo
+                        ? [
+                            `Estoque ${silo.estoque_kg.toLocaleString('pt-BR')} kg · consumo médio ${silo.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia (${silo.base_dias} d)`,
+                            ...(silo.produtos || []).map(
+                              (p) =>
+                                `${p.nome}: ${p.dias} d (${p.estoque_kg.toLocaleString('pt-BR')} kg a ${p.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia)`
+                            ),
+                          ].join('\n')
+                        : 'Abrir Nutrição'
+                    }
+                    onClick={() => navigate('/rebanho/nutricao')}
+                  >
+                    <span>
+                      <strong>Autonomia do silo</strong>
+                      <small className={racaoAcabando ? 'alerta' : ''}>{textoDaRacao()}</small>
+                    </span>
+                    <span className="pr-valor grande">
+                      {diasDeRacao !== null ? quantos(diasDeRacao, 'dia', 'dias') : '---'}
+                    </span>
+                  </button>
+                </li>
+              )}
+            </ul>
+          </QuadroDoPainel>
+        )}
+      </div>
+
+      {!loading && (
+        <NumerosDeApoio
+          titulo="Custo e margem"
+          itens={cartoesDeCusto.slice(custosNoTopo).map((c) => ({
+            rotulo: c.label,
+            valor: c.value,
+            detalhe: `${c.subtitle} · ${c.change}`,
+          }))}
+        />
+      )}
+    </>
   );
 };

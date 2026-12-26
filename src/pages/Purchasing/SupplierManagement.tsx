@@ -1,3 +1,4 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { decimal } from '../../utils/format';
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { confirmar } from '../../lib/dialogos';
@@ -54,8 +55,9 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoNoFimDoMes, historicoPorMes, somar } from '../../utils/historicoMensal';
 import { lerTudo } from '../../utils/supabasePaging';
+import { filtrarFornecedores, TETO_VOLUME } from './utils/filtrosCompras';
 
 export const SupplierManagement: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
@@ -105,12 +107,10 @@ export const SupplierManagement: React.FC = () => {
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     categories: [] as string[],
-    minRating: 0,
-    minSpend: 0,
-    maxSpend: 1000000,
+    maxSpend: TETO_VOLUME,
   });
 
-  // Server-side pagination
+  // Página do modo lista (o modo cartões mostra todos do filtro)
   const [page, setPage] = useState(1);
   const [pageSize] = useState(12);
 
@@ -129,215 +129,164 @@ export const SupplierManagement: React.FC = () => {
 
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
 
-  // React Query Fetch
-  const { data: queryData = { suppliers: [], totalCount: 0, stats: [] }, isLoading: loading } =
-    useQuery({
-      queryKey: [
-        'purchasing_suppliers',
-        activeFarmId,
-        activeTenantId,
-        isGlobalMode,
-        page,
-        debouncedSearch,
-        filterValues,
-        activeTab,
-      ],
-      queryFn: async () => {
-        const from = (page - 1) * pageSize;
-        const to = from + pageSize - 1;
+  const mudarAba = (aba: string) => {
+    setActiveTab(aba);
+    setPage(1);
+    // as categorias do filtro são as da aba: uma da outra aba ficaria valendo sem aparecer
+    setFilterValues((v) => ({ ...v, status: 'all', categories: [] }));
+  };
+  // Situação escolhida no filtro leva para a aba onde ela existe (antes a lista ficava vazia).
+  const mudarFiltros = (v: typeof filterValues) => {
+    setPage(1);
+    const mudaDeAba = v.status !== 'all' && (v.status === 'ATIVO') !== (activeTab === 'HOMOLOGADO');
+    setFilterValues(mudaDeAba ? { ...v, categories: [] } : v);
+    if (mudaDeAba) {
+      setActiveTab(v.status === 'ATIVO' ? 'HOMOLOGADO' : 'PENDENTE');
+    }
+  };
 
-        let query = supabase
-          .from('parceiros')
-          .select('*, categoria_rel:categorias_sistema!parceiros_categoria_id_fkey(nome)', {
-            count: 'exact',
-          })
+  // React Query Fetch: todos da aba. Categoria e volume comprado não são colunas do cadastro, por
+  // isso a busca e os filtros são aplicados aqui, sobre a lista inteira.
+  const { data: todos = [], isLoading: loading } = useQuery({
+    queryKey: ['purchasing_suppliers', activeFarmId, activeTenantId, isGlobalMode, activeTab],
+    queryFn: async () => {
+      let query = supabase
+        .from('parceiros')
+        .select('*, categoria_rel:categorias_sistema!parceiros_categoria_id_fkey(nome)')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_supplier', true);
+      query =
+        activeTab === 'HOMOLOGADO' ? query.eq('status', 'ATIVO') : query.neq('status', 'ATIVO');
+
+      const { data: supplierData, error } = await lerTudo<any>(
+        query.order('nome', { ascending: true }).order('id')
+      );
+      if (error) {
+        throw error;
+      }
+
+      const { data: purchaseData, error: erroNotas } = await lerTudo<any>(
+        supabase
+          .from('notas_entrada')
+          .select('fornecedor_id, valor_total, data_emissao, created_at')
           .eq('tenant_id', activeTenantId)
-          .eq('is_supplier', true)
-          .order('nome', { ascending: true })
+          .not('fornecedor_id', 'is', null)
           .order('id')
-          .range(from, to);
+      );
+      if (erroNotas) {
+        throw erroNotas;
+      }
 
-        query = query.eq('tenant_id', activeTenantId);
+      // Adiantamentos pagos ainda não compensados (crédito junto ao fornecedor). Erro não derruba a tela.
+      const adiantMap: Record<string, number> = {};
+      const { data: ad } = await lerTudo<any>(
+        supabase
+          .from('adiantamentos')
+          .select('parceiro_id, valor, valor_utilizado')
+          .eq('tenant_id', activeTenantId)
+          .eq('tipo', 'FORNECEDOR')
+          .eq('status', 'ABERTO')
+          .order('id')
+      );
+      (ad || []).forEach((a: any) => {
+        adiantMap[a.parceiro_id] =
+          (adiantMap[a.parceiro_id] || 0) + Number(a.valor || 0) - Number(a.valor_utilizado || 0);
+      });
 
-        if (debouncedSearch) {
-          // `categoria` não existe em `parceiros` (virou categoria_id): filtrar por ela dava 400.
-          // Vírgula e parênteses quebram a sintaxe do .or() do PostgREST.
-          const termo = debouncedSearch.replace(/[,()%]/g, ' ').trim();
-          if (termo) {
-            query = query.or(
-              `nome.ilike.%${termo}%,fantasia.ilike.%${termo}%,cnpj_cpf.ilike.%${termo}%,contato.ilike.%${termo}%`
-            );
-          }
-        }
+      const spendMap: Record<string, number> = {};
+      const comprasMap: Record<string, any[]> = {};
+      purchaseData.forEach((n: any) => {
+        const fid = n.fornecedor_id;
+        spendMap[fid] = (spendMap[fid] || 0) + Number(n.valor_total);
+        (comprasMap[fid] ||= []).push(n);
+      });
 
-        if (activeTab === 'HOMOLOGADO') {
-          query = query.eq('status', 'ATIVO');
-        } else {
-          query = query.neq('status', 'ATIVO');
-        }
+      return supplierData.map((s: any) => ({
+        ...s,
+        categoria: s.categoria_rel?.nome || '',
+        categoria_nome: s.categoria_rel?.nome || '',
+        totalSpend: spendMap[s.id] || 0,
+        compras: comprasMap[s.id] || [],
+        adiantamento: adiantMap[s.id] || 0,
+      }));
+    },
+    enabled: isReady,
+  });
 
-        if (filterValues.status !== 'all') {
-          query = query.eq('status', filterValues.status);
-        }
+  const filtrados = filtrarFornecedores(todos, { ...filterValues, busca: debouncedSearch });
+  const categorias = [
+    ...new Set(todos.map((s: any) => s.categoria).filter(Boolean)),
+  ].sort() as string[];
+  const semFiltro =
+    !searchTerm &&
+    filterValues.status === 'all' &&
+    filterValues.categories.length === 0 &&
+    filterValues.maxSpend >= TETO_VOLUME;
 
-        const { data: supplierData, count, error } = await query;
-        if (error) {
-          throw error;
-        }
-
-        if (!supplierData) {
-          return { suppliers: [], totalCount: 0, stats: [] };
-        }
-
-        const supplierIds = supplierData.map((s) => s.id) || [];
-        let purchaseData: any[] = [];
-        if (supplierIds.length > 0) {
-          const { data: pd } = await lerTudo<any>(
-            supabase
-              .from('notas_entrada')
-              .select('fornecedor_id, valor_total')
-              .eq('tenant_id', activeTenantId)
-              .in('fornecedor_id', supplierIds)
-              .order('id')
-          );
-          purchaseData = pd || [];
-        }
-
-        // Adiantamentos pagos ainda não compensados (crédito junto ao fornecedor). Erro não derruba a tela.
-        const adiantMap: Record<string, number> = {};
-        if (supplierIds.length > 0) {
-          const { data: ad } = await supabase
-            .from('adiantamentos')
-            .select('parceiro_id, valor, valor_utilizado')
-            .eq('tenant_id', activeTenantId)
-            .eq('tipo', 'FORNECEDOR')
-            .eq('status', 'ABERTO')
-            .in('parceiro_id', supplierIds);
-          (ad || []).forEach((a: any) => {
-            adiantMap[a.parceiro_id] =
-              (adiantMap[a.parceiro_id] || 0) +
-              Number(a.valor || 0) -
-              Number(a.valor_utilizado || 0);
-          });
-        }
-
-        const spendMap: Record<string, number> = {};
-        let totalSpend = 0;
-        purchaseData.forEach((n: any) => {
-          const fid = n.fornecedor_id;
-          spendMap[fid] = (spendMap[fid] || 0) + Number(n.valor_total);
-          totalSpend += Number(n.valor_total);
+  // Cartões: todos os fornecedores do filtro, não só os da página.
+  const totalSpend = filtrados.reduce((acc: number, x: any) => acc + (x.totalSpend || 0), 0);
+  const maior = filtrados.reduce((m: number, x: any) => Math.max(m, x.totalSpend || 0), 0);
+  const concentracao = totalSpend > 0 ? (maior / totalSpend) * 100 : 0;
+  const comprasPorMes = (calcular: (doMes: any[]) => number | null) =>
+    historicoPorMes(
+      filtrados.flatMap((s: any) => s.compras),
+      (n: any) => n.data_emissao || n.created_at,
+      calcular
+    );
+  const stats = [
+    {
+      label: activeTab === 'HOMOLOGADO' ? 'Fornecedores Ativos' : 'Inativos e Bloqueados',
+      value: filtrados.length,
+      icon: Building2,
+      color: '#10b981',
+      progress: 100,
+      change: 'Cadastros',
+      sparkline: historicoNoFimDoMes(
+        filtrados,
+        (s: any) => s.created_at,
+        null,
+        (lista) => lista.length
+      ),
+      periodLabel: 'Mês a mês',
+    },
+    {
+      label: 'Volume de Compras',
+      value: totalSpend > 0 ? `R$ ${decimal(totalSpend / 1000, 1)}k` : '---',
+      icon: TrendingUp,
+      color: '#3b82f6',
+      progress: totalSpend > 0 ? 100 : 0,
+      change: 'Fornecedores da lista',
+      sparkline: comprasPorMes((doMes) => somar(doMes, (n) => n.valor_total)),
+      periodLabel: 'Mês a mês',
+    },
+    {
+      label: 'Risco Concentração',
+      value: totalSpend > 0 ? `${decimal(concentracao, 1)}%` : '---',
+      icon: AlertCircle,
+      color: '#f59e0b',
+      progress: concentracao,
+      change: 'No maior fornecedor',
+      sparkline: comprasPorMes((doMes) => {
+        const porFornecedor: Record<string, number> = {};
+        doMes.forEach((n) => {
+          porFornecedor[n.fornecedor_id] =
+            (porFornecedor[n.fornecedor_id] || 0) + Number(n.valor_total || 0);
         });
-
-        const processedSuppliers = supplierData.map((s: any) => ({
-          ...s,
-          categoria: s.categoria_rel?.nome || '',
-          categoria_nome: s.categoria_rel?.nome || '',
-          totalSpend: spendMap[s.id] || 0,
-          adiantamento: adiantMap[s.id] || 0,
-        }));
-
-        const computedStats = [
-          {
-            label: 'Fornecedores Ativos',
-            value: count || 0,
-            icon: Building2,
-            color: '#10b981',
-            progress: 100,
-            change: 'Cadastros',
-            sparkline: buildSparkline(supplierData || [], 'created_at', null),
-          },
-          {
-            label: 'Volume Procurement',
-            value: totalSpend > 0 ? `R$ ${decimal(totalSpend / 1000, 1)}k` : '---',
-            icon: TrendingUp,
-            color: '#3b82f6',
-            progress: totalSpend > 0 ? 100 : 0,
-            trend: 'up' as const,
-            change: 'Total Compras',
-            sparkline: buildSparkline(supplierData || [], 'created_at', null),
-          },
-          {
-            label: 'Risco Concentração',
-            value: (() => {
-              if (totalSpend <= 0 || processedSuppliers.length === 0) {
-                return '---';
-              }
-              const topSpend = Math.max(...processedSuppliers.map((s: any) => s.totalSpend));
-              const pct = (topSpend / totalSpend) * 100;
-              return `${decimal(pct, 1)}%`;
-            })(),
-            icon: AlertCircle,
-            color: '#f59e0b',
-            progress: (() => {
-              if (totalSpend <= 0 || processedSuppliers.length === 0) {
-                return 0;
-              }
-              const topSpend = Math.max(...processedSuppliers.map((s: any) => s.totalSpend));
-              return Math.min(100, (topSpend / totalSpend) * 100);
-            })(),
-            change: 'Concentração Lead',
-            sparkline: buildSparkline(supplierData || [], 'created_at', null),
-          },
-          {
-            label: 'Avaliação da Rede',
-            value: 'Sem avaliação',
-            icon: Star,
-            color: '#166534',
-            progress: 0,
-            change: 'Ainda não há avaliações',
-            sparkline: [],
-          },
-        ];
-
-        return { suppliers: processedSuppliers, totalCount: count || 0, stats: computedStats };
-      },
-      enabled: isReady,
-    });
-
-  const { suppliers } = queryData;
-  const { totalCount } = queryData;
-  const stats =
-    queryData.stats.length > 0
-      ? queryData.stats
-      : [
-          {
-            label: 'Fornecedores Ativos',
-            value: 0,
-            icon: Building2,
-            color: '#10b981',
-            progress: 0,
-            change: 'Processando...',
-            sparkline: [],
-          },
-          {
-            label: 'Volume Procurement',
-            value: '---',
-            icon: TrendingUp,
-            color: '#3b82f6',
-            progress: 0,
-            change: 'Processando...',
-            sparkline: [],
-          },
-          {
-            label: 'Risco Concentração',
-            value: '---',
-            icon: AlertCircle,
-            color: '#f59e0b',
-            progress: 0,
-            change: 'Processando...',
-            sparkline: [],
-          },
-          {
-            label: 'Avaliação da Rede',
-            value: '---',
-            icon: Star,
-            color: '#166534',
-            progress: 0,
-            change: 'Processando...',
-            sparkline: [],
-          },
-        ];
+        const total = somar(doMes, (n) => n.valor_total);
+        return total > 0 ? (Math.max(...Object.values(porFornecedor)) / total) * 100 : null;
+      }),
+      periodLabel: 'Mês a mês',
+    },
+    {
+      label: 'Avaliação da Rede',
+      value: 'Sem avaliação',
+      icon: Star,
+      color: '#166534',
+      progress: 0,
+      change: 'Nenhuma nota dada',
+      sparkline: [],
+    },
+  ];
 
   const handleOpenCreate = () => {
     if (!podeEscrever) {
@@ -695,35 +644,8 @@ export const SupplierManagement: React.FC = () => {
     );
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = suppliers.filter((sup) => {
-      const matchesSearch =
-        (sup.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (sup.categoria || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab =
-        activeTab === 'HOMOLOGADO' ? sup.status === 'ATIVO' : sup.status !== 'ATIVO';
-      const matchesFarm =
-        isGlobalMode ||
-        sup.is_global ||
-        (activeFarm && sup.fazendas_vinculadas?.includes(activeFarm.id));
-
-      const matchesStatus = filterValues.status === 'all' || sup.status === filterValues.status;
-
-      const matchesSpend =
-        filterValues.maxSpend >= 1000000 || (sup.totalSpend || 0) <= filterValues.maxSpend;
-      const matchesCategories =
-        filterValues.categories.length === 0 || filterValues.categories.includes(sup.categoria);
-
-      return (
-        matchesSearch &&
-        matchesTab &&
-        matchesFarm &&
-        matchesStatus &&
-        matchesSpend &&
-        matchesCategories
-      );
-    });
-
-    const exportData = filteredData.map((item) => ({
+    // A mesma lista da tela, com todas as páginas.
+    const exportData = filtrados.map((item: any) => ({
       Nome: item.nome,
       Documento: item.cnpj_cpf || '-',
       Categoria: item.categoria,
@@ -778,7 +700,7 @@ export const SupplierManagement: React.FC = () => {
         }));
       }
 
-      const sup = suppliers.find((s: any) => s.id === historySupplierId);
+      const sup = todos.find((s: any) => s.id === historySupplierId);
       const createdAt = sup?.created_at || new Date().toISOString();
       return [
         {
@@ -976,13 +898,13 @@ export const SupplierManagement: React.FC = () => {
         <div className="tauze-tab-group">
           <button
             className={`tauze-tab-item ${activeTab === 'HOMOLOGADO' ? 'active' : ''}`}
-            onClick={() => setActiveTab('HOMOLOGADO')}
+            onClick={() => mudarAba('HOMOLOGADO')}
           >
             Ativos
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'PENDENTE' ? 'active' : ''}`}
-            onClick={() => setActiveTab('PENDENTE')}
+            onClick={() => mudarAba('PENDENTE')}
           >
             Inativos e bloqueados
           </button>
@@ -995,7 +917,10 @@ export const SupplierManagement: React.FC = () => {
             className="tauze-search-input"
             placeholder="Pesquisar por nome, categoria ou contato..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
@@ -1071,32 +996,33 @@ export const SupplierManagement: React.FC = () => {
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
-        setFilters={setFilterValues}
+        setFilters={mudarFiltros}
+        categorias={categorias}
       />
 
       <div className="management-content">
         {viewMode === 'list' ? (
           <ModernTable
-            data={suppliers}
+            data={filtrados.slice((page - 1) * pageSize, page * pageSize)}
             columns={columns}
             loading={loading}
             hideHeader={true}
-            totalCount={totalCount}
+            totalCount={filtrados.length}
             currentPage={page}
             onPageChange={setPage}
             itemsPerPage={pageSize}
             emptyState={
-              !searchTerm ? (
+              semFiltro ? (
                 <EmptyState
                   title={
                     activeTab === 'HOMOLOGADO'
-                      ? 'Nenhum fornecedor homologado'
-                      : 'Nenhum fornecedor pendente'
+                      ? 'Nenhum fornecedor ativo'
+                      : 'Nenhum fornecedor inativo'
                   }
                   description={
                     activeTab === 'HOMOLOGADO'
                       ? 'Você não possui fornecedores ativos cadastrados nesta unidade.'
-                      : 'Não há fornecedores com pendências de cadastro no momento.'
+                      : 'Não há fornecedor inativo ou bloqueado.'
                   }
                   actionLabel="Novo Fornecedor"
                   onAction={podeEscrever ? handleOpenCreate : undefined}
@@ -1142,26 +1068,11 @@ export const SupplierManagement: React.FC = () => {
             )}
           />
         ) : (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
-            {suppliers.length === 0 ? (
-              <div
-                className="user-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textAlign: 'center',
-                  padding: '20px',
-                  background: 'hsl(var(--bg-card))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: '24px',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="cartoes-lista">
+            {loading ? (
+              <CartoesCarregando />
+            ) : filtrados.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     width: '40px',
@@ -1174,7 +1085,7 @@ export const SupplierManagement: React.FC = () => {
                     justifyContent: 'center',
                   }}
                 >
-                  {!searchTerm ? (
+                  {semFiltro ? (
                     <Building2 size={22} style={{ color: 'hsl(var(--brand))' }} />
                   ) : (
                     <Search size={22} />
@@ -1188,10 +1099,10 @@ export const SupplierManagement: React.FC = () => {
                     margin: 0,
                   }}
                 >
-                  {!searchTerm
+                  {semFiltro
                     ? activeTab === 'HOMOLOGADO'
-                      ? 'Nenhum fornecedor homologado'
-                      : 'Nenhum fornecedor pendente'
+                      ? 'Nenhum fornecedor ativo'
+                      : 'Nenhum fornecedor inativo'
                     : 'Nenhum registro encontrado'}
                 </h3>
                 <p
@@ -1203,13 +1114,13 @@ export const SupplierManagement: React.FC = () => {
                     maxWidth: '260px',
                   }}
                 >
-                  {!searchTerm
+                  {semFiltro
                     ? activeTab === 'HOMOLOGADO'
                       ? 'Você não possui fornecedores ativos cadastrados nesta unidade.'
-                      : 'Não há fornecedores com pendências de cadastro no momento.'
+                      : 'Não há fornecedor inativo ou bloqueado.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {!searchTerm && podeEscrever && (
+                {semFiltro && podeEscrever && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1227,12 +1138,12 @@ export const SupplierManagement: React.FC = () => {
                 )}
               </div>
             ) : (
-              suppliers.map((sup) => (
+              filtrados.map((sup: any) => (
                 <motion.div
                   key={sup.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className={`user-card-premium ${sup.status === 'ATIVO' ? 'active' : ''}`}
+                  className={`cartao-lista ${sup.status === 'ATIVO' ? 'active' : ''}`}
                 >
                   {/* LEFT — avatar + actions */}
                   <div className="card-left-section">
@@ -1301,6 +1212,7 @@ export const SupplierManagement: React.FC = () => {
                           flex: '1 1 auto',
                           minWidth: 0,
                         }}
+                        title={sup.nome}
                       >
                         {sup.nome}
                       </h3>
@@ -1431,7 +1343,7 @@ export const SupplierManagement: React.FC = () => {
               ))
             )}
             {podeEscrever && (
-              <button className="add-supplier-card-premium" onClick={handleOpenCreate}>
+              <button className="cartao-novo" onClick={handleOpenCreate}>
                 <Plus size={32} />
                 <span>Novo fornecedor</span>
               </button>
@@ -1439,237 +1351,6 @@ export const SupplierManagement: React.FC = () => {
           </motion.div>
         )}
       </div>
-
-      <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
-        .user-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .user-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .user-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .user-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: var(--shadow-sm);
-          position: relative;
-          text-align: left;
-        }
-
-        .user-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: hsl(var(--border-strong));
-          transition: 0.3s;
-        }
-
-        .user-card-premium.active::before {
-          background: #16a34a;
-          box-shadow: 4px 0 15px rgba(22, 163, 74, 0.3);
-        }
-
-        .user-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-xl);
-          border-color: hsl(var(--brand) / 0.4);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: #0f172a;
-          color: white;
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: 900;
-          margin-bottom: 8px;
-          box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          color: hsl(var(--text-main));
-          margin-bottom: 2px;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .card-role-badge {
-          display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          color: hsl(var(--brand));
-          background: hsl(var(--brand) / 0.1);
-          padding: 3px 8px;
-          border-radius: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .card-meta-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 4px;
-          margin-top: 6px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: hsl(var(--text-muted));
-          font-size: 11px;
-          font-weight: 600;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .meta-icon {
-          color: #16a34a;
-          flex-shrink: 0;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: #0f172a;
-          color: white;
-          transform: scale(1.1);
-        }
-
-        .action-icon-btn.delete:hover {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: white;
-        }
-
-        .add-supplier-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-supplier-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-supplier-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .add-supplier-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-      `}</style>
 
       <SupplierForm
         isOpen={isModalOpen}
@@ -1693,7 +1374,7 @@ export const SupplierManagement: React.FC = () => {
         <SupplierNetworkMapModal
           isOpen={isMapOpen}
           onClose={() => setIsMapOpen(false)}
-          suppliers={suppliers}
+          suppliers={filtrados}
         />
       </Suspense>
 

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   avisoDivergenciaPeriodos,
+  dataDeBloqueioValida,
+  mesJaTerminou,
   motivoReaberturaValido,
   pendenciasDoFechamento,
+  travadoPelaData,
 } from './periodoContabil';
 import { traduzMensagemTecnica } from '../lib/erroGlobal';
 
@@ -56,5 +59,27 @@ describe('tradução do erro de período fechado (toast global)', () => {
     );
     expect(traduzMensagemTecnica('PERIODO_FECHADO')).toMatch(/fechado/i);
     expect(traduzMensagemTecnica('PERIOD_CLOSED')).toMatch(/fechado/i);
+  });
+});
+
+describe('mês em andamento e bloqueio por data', () => {
+  it('só fecha mês que já terminou', () => {
+    expect(mesJaTerminou(2026, 11, '2026-12-01')).toBe(true);
+    expect(mesJaTerminou(2026, 12, '2026-12-31')).toBe(false);
+    expect(mesJaTerminou(2026, 12, '2027-01-01')).toBe(true);
+    expect(mesJaTerminou(2027, 1, '2026-12-31')).toBe(false);
+  });
+
+  it('trava no próprio dia da data', () => {
+    expect(travadoPelaData(null, '2026-12-24')).toBe(false);
+    expect(travadoPelaData('2026-12-24', '2026-12-24')).toBe(true);
+    expect(travadoPelaData('2026-12-25', '2026-12-24')).toBe(false);
+  });
+
+  it('a data do bloqueio vem depois do último dia do mês', () => {
+    expect(dataDeBloqueioValida(2026, 11, '2026-11-30')).toBe(false);
+    expect(dataDeBloqueioValida(2026, 11, '2026-12-01')).toBe(true);
+    expect(dataDeBloqueioValida(2026, 12, '2027-01-01')).toBe(true);
+    expect(dataDeBloqueioValida(2026, 12, '')).toBe(true);
   });
 });

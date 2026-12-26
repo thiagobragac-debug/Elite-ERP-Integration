@@ -34,6 +34,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { menuItems } from '../Sidebar/Sidebar';
 import { filtrarMenuPorAcesso, hrefsDoMenu } from '../../utils/menuAcesso';
+import { harasContratado } from '../../utils/haras';
+import { useCriacao } from '../../hooks/useCriacao';
 import { buscarNosDados, MIN_CARACTERES_BUSCA, type ResultadoBusca } from './buscaGlobal';
 
 interface CommandPaletteProps {
@@ -59,13 +61,15 @@ interface CommandItem {
 /** Tarefas do Campo: "morreu", "pesar" ou "nasceu" na busca abre direto o lançamento. */
 const PALAVRAS_DO_CAMPO: Record<string, string[]> = {
   Pesar: ['pesagem', 'balança', 'peso'],
-  'Manejo (vacina e remédio)': ['vacina', 'vacinar', 'tratar', 'vermífugo', 'sanidade'],
+  'Vacinar ou tratar': ['vacina', 'vacinar', 'tratar', 'vermífugo', 'sanidade'],
   Nasceu: ['nascimento', 'parto', 'bezerro'],
   Morreu: ['morte', 'óbito', 'baixa'],
-  'Mudar lote': ['apartar', 'apartação', 'lote'],
+  'Mudar de lote': ['apartar', 'apartação', 'lote'],
   'Mudar de pasto': ['mover', 'pasto', 'manejo'],
+  Cocho: ['nota de cocho', 'leitura de cocho', 'sobra'],
   Trato: ['trato', 'ração', 'nutrição'],
   Abastecer: ['diesel', 'combustível', 'abastecimento'],
+  'Uso e defeito': ['máquina', 'apontamento', 'horímetro', 'quebra'],
 };
 const COMANDOS_DO_CAMPO: CommandItem[] = (
   menuItems.find((i) => i.title === 'Campo')?.subItems ?? []
@@ -96,7 +100,7 @@ const COMANDOS_FIXOS: CommandItem[] = [
     id: 'nav-pecuaria',
     title: 'Abrir Rebanho',
     icon: Activity,
-    path: '/bovinocultura/dashboard',
+    path: '/rebanho/dashboard',
     category: 'Navegação Rápida',
     keywords: ['bovinocultura', 'animais', 'gado', 'rebanho', 'livestock', 'bovinos'],
     shortcut: 'Alt+2',
@@ -170,7 +174,7 @@ const COMANDOS_FIXOS: CommandItem[] = [
     id: 'action-register-animal',
     title: 'Registrar novo animal',
     icon: Plus,
-    path: '/bovinocultura/animal',
+    path: '/rebanho/animal',
     category: 'Ações Rápidas',
     keywords: ['registrar', 'novo', 'animal', 'cadastrar', 'adicionar', 'boi', 'gado'],
     shortcut: 'Alt+N',
@@ -330,98 +334,100 @@ const COMANDOS_FIXOS: CommandItem[] = [
     title: 'Painel do rebanho',
     icon: Activity,
     keywords: ['dashboard', 'bovinocultura'],
-    path: '/bovinocultura/dashboard',
+    path: '/rebanho/dashboard',
     category: 'Rebanho',
   },
   {
     id: 'pec-animal',
     title: 'Gestão de Animais',
     icon: Activity,
-    path: '/bovinocultura/animal',
+    path: '/rebanho/animal',
     category: 'Rebanho',
   },
   {
     id: 'pec-campo',
-    title: 'Modo Campo (pesar, mover, nasceu, morreu)',
+    title: 'Campo (pesar, vacinar, nasceu, morreu)',
     icon: Activity,
-    path: '/bovinocultura/campo',
+    path: '/rebanho/campo',
     category: 'Rebanho',
   },
   {
     id: 'pec-evolucao',
     title: 'Evolução do Rebanho',
     icon: Activity,
-    path: '/bovinocultura/evolucao',
+    path: '/rebanho/dashboard?aba=evolucao',
+    acessoDe: '/rebanho/dashboard',
     category: 'Rebanho',
   },
   {
     id: 'pec-indicadores',
     title: 'Indicadores do Rebanho',
     icon: Activity,
-    path: '/bovinocultura/indicadores',
+    path: '/rebanho/dashboard?aba=indicadores',
+    acessoDe: '/rebanho/dashboard',
     category: 'Rebanho',
   },
   {
     id: 'pec-compras',
     title: 'Compras & Entrada',
     icon: Activity,
-    path: '/bovinocultura/compras',
+    path: '/rebanho/compras',
     category: 'Rebanho',
   },
   {
     id: 'pec-romaneio',
     title: 'Embarques & Romaneios',
     icon: Activity,
-    path: '/bovinocultura/romaneios',
+    path: '/rebanho/romaneios',
     category: 'Rebanho',
   },
   {
     id: 'pec-lote',
     title: 'Gestão de Lotes',
     icon: Activity,
-    path: '/bovinocultura/lote',
+    path: '/rebanho/lote',
     category: 'Rebanho',
   },
   {
     id: 'pec-pasto',
     title: 'Gestão de Pastos',
     icon: Activity,
-    path: '/bovinocultura/pasto',
+    path: '/rebanho/pasto',
     category: 'Rebanho',
   },
   {
     id: 'pec-pesagem',
     title: 'Gestão de Pesagens & GMD',
     icon: Activity,
-    path: '/bovinocultura/pesagem',
+    path: '/rebanho/pesagem',
     category: 'Rebanho',
   },
   {
     id: 'pec-confinamento',
     title: 'Confinamento',
     icon: Activity,
-    path: '/bovinocultura/confinamento',
+    path: '/rebanho/confinamento',
     category: 'Rebanho',
   },
   {
     id: 'pec-reproducao',
     title: 'Reprodução',
     icon: Activity,
-    path: '/bovinocultura/reproducao',
+    path: '/rebanho/reproducao',
     category: 'Rebanho',
   },
   {
     id: 'pec-nutricao',
     title: 'Nutrição',
     icon: Activity,
-    path: '/bovinocultura/nutricao',
+    path: '/rebanho/nutricao',
     category: 'Rebanho',
   },
   {
     id: 'pec-sanidade',
     title: 'Sanidade',
     icon: Activity,
-    path: '/bovinocultura/sanidade',
+    path: '/rebanho/sanidade',
     category: 'Rebanho',
   },
 
@@ -453,6 +459,71 @@ const COMANDOS_FIXOS: CommandItem[] = [
     icon: Truck,
     path: '/frota/manutencao',
     category: 'Máquinas',
+  },
+
+  // Estoque
+  {
+    id: 'estoque-dashboard',
+    title: 'Painel do estoque',
+    icon: Package,
+    path: '/estoque/dashboard',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-insumo',
+    title: 'Insumos e Serviços',
+    icon: Package,
+    path: '/estoque/insumo',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-deposito',
+    title: 'Depósitos',
+    icon: Building2,
+    path: '/estoque/deposito',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-movimentacao',
+    title: 'Movimentações',
+    icon: Package,
+    path: '/estoque/movimentacao',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-inventario',
+    title: 'Inventário',
+    icon: FileText,
+    path: '/estoque/inventario',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-lotes',
+    title: 'Lotes e validades',
+    icon: FileText,
+    path: '/estoque/lotes',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-ficha',
+    title: 'Ficha do item (kardex)',
+    icon: FileText,
+    path: '/estoque/ficha',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-posicao',
+    title: 'Posição de estoque em data',
+    icon: FileText,
+    path: '/estoque/posicao',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-rastreabilidade',
+    title: 'Rastreabilidade de lote',
+    icon: FileText,
+    path: '/estoque/rastreabilidade',
+    category: 'Estoque',
   },
 
   // Compra & Cotação
@@ -534,71 +605,6 @@ const COMANDOS_FIXOS: CommandItem[] = [
     icon: FileText,
     path: '/vendas/notas',
     category: 'Vendas & CRM',
-  },
-
-  // Estoque
-  {
-    id: 'estoque-dashboard',
-    title: 'Painel do estoque',
-    icon: Package,
-    path: '/estoque/dashboard',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-insumo',
-    title: 'Insumos e Serviços',
-    icon: Package,
-    path: '/estoque/insumo',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-deposito',
-    title: 'Depósitos',
-    icon: Building2,
-    path: '/estoque/deposito',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-movimentacao',
-    title: 'Movimentações',
-    icon: Package,
-    path: '/estoque/movimentacao',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-inventario',
-    title: 'Inventário',
-    icon: FileText,
-    path: '/estoque/inventario',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-lotes',
-    title: 'Lotes e validades',
-    icon: FileText,
-    path: '/estoque/lotes',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-ficha',
-    title: 'Ficha do item (kardex)',
-    icon: FileText,
-    path: '/estoque/ficha',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-posicao',
-    title: 'Posição de estoque em data',
-    icon: FileText,
-    path: '/estoque/posicao',
-    category: 'Estoque',
-  },
-  {
-    id: 'estoque-rastreabilidade',
-    title: 'Rastreabilidade de lote',
-    icon: FileText,
-    path: '/estoque/rastreabilidade',
-    category: 'Estoque',
   },
 
   // Financeiro
@@ -721,13 +727,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
   const { farms, activeFarm, setActiveFarm, tenant } = useTenant();
   const { can } = usePermissions();
   const { applyFarmFilter, activeTenantId } = useFarmFilter();
+  const { especieId } = useCriacao(harasContratado(tenant) ? 'equino' : undefined);
   const [dados, setDados] = useState<ResultadoBusca[]>([]);
   const [buscando, setBuscando] = useState(false);
 
   // UX-04: telas que o menu esconde (perfil ou plano) também somem da paleta.
   const hrefsVisiveis = useMemo(
-    () => hrefsDoMenu(filtrarMenuPorAcesso(menuItems, { can, tenant })),
-    [can, tenant]
+    () => hrefsDoMenu(filtrarMenuPorAcesso(menuItems, { can, tenant, especieId })),
+    [can, tenant, especieId]
   );
   const hrefsDoMenuTodo = useMemo(() => hrefsDoMenu(menuItems), []);
   const comandosPermitidos = useMemo(

@@ -41,7 +41,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoPorMes, somar } from '../../utils/historicoMensal';
 import { lerTudo } from '../../utils/supabasePaging';
 
 export const Invoices: React.FC = () => {
@@ -191,7 +191,7 @@ export const Invoices: React.FC = () => {
           color: '#10b981',
           progress: 0,
           change: 'Sem dados',
-          trend: 'up' as const,
+          trend: 'neutral' as const,
           sparkline: [],
         },
         {
@@ -242,7 +242,12 @@ export const Invoices: React.FC = () => {
       (acc: number, d: any) => Math.max(acc, Number(d.valor_total || 0)),
       0
     );
-    const serie = buildSparkline(invoices || [], 'data_emissao', 'valor_total');
+    const porMes = (calcular: (doMes: any[]) => number | null) =>
+      historicoPorMes(
+        invoices.filter((d: any) => d.status !== 'canceled'),
+        (d: any) => d.data_emissao,
+        calcular
+      );
 
     return [
       {
@@ -255,8 +260,9 @@ export const Invoices: React.FC = () => {
         color: '#10b981',
         progress: totalValor > 0 ? 100 : 0,
         change: totalValor > 0 ? 'Notas registradas no mês' : 'Sem notas no mês',
-        trend: 'up' as const,
-        sparkline: serie,
+        trend: 'neutral' as const,
+        sparkline: porMes((notas) => somar(notas, (d) => d.valor_total)),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Retenções na Fonte',
@@ -269,9 +275,10 @@ export const Invoices: React.FC = () => {
         progress: totalValor > 0 ? (totalRetencoes / totalValor) * 100 : 0,
         change:
           totalValor > 0
-            ? `${decimal((totalRetencoes / totalValor) * 100, 1)}% do faturamento (informado nas notas)`
+            ? `${decimal((totalRetencoes / totalValor) * 100, 1)}% do faturamento`
             : 'Sem dados',
-        sparkline: serie,
+        sparkline: porMes((notas) => somar(notas, (d) => d.retencoes)),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Notas Registradas',
@@ -285,7 +292,8 @@ export const Invoices: React.FC = () => {
             : semFinanceiro > 0
               ? `${semFinanceiro} sem título a receber`
               : 'Todas com título a receber',
-        sparkline: serie,
+        sparkline: porMes((notas) => notas.length),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Nota de Maior Valor',
@@ -296,8 +304,9 @@ export const Invoices: React.FC = () => {
         icon: Activity,
         color: '#f59e0b',
         progress: 0,
-        change: doMes.length > 0 ? 'Maior nota do mês' : 'Sem dados',
-        sparkline: serie,
+        change: doMes.length > 0 ? 'Neste mês' : 'Sem dados',
+        sparkline: porMes((notas) => Math.max(0, ...notas.map((d) => Number(d.valor_total || 0)))),
+        periodLabel: 'Mês a mês',
       },
     ];
   }, [invoices]);
@@ -591,14 +600,14 @@ export const Invoices: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar nota fiscal: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao salvar nota fiscal: ${traduzErroVendas(err)}`);
     },
   });
 
   const handleSubmit = async (data: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma nota fiscal. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
+        'Selecione uma unidade específica para registrar uma nota fiscal. Em “Todas as fazendas”, a fazenda emitente deve ser definida.'
       );
       return false;
     }
@@ -660,7 +669,7 @@ export const Invoices: React.FC = () => {
       toast.success('Nota fiscal excluída com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir nota fiscal: ${traduzErroVendas(err)}`);
+      toast.error(`Erro ao excluir nota fiscal: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -708,9 +717,7 @@ export const Invoices: React.FC = () => {
       toast.success('Nota cancelada: estoque devolvido e títulos pendentes cancelados.');
     },
     onError: (err: any) =>
-      toast.error(
-        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível cancelar a nota.'}`
-      ),
+      toast.error(`${err.message ? traduzErroVendas(err) : 'Não foi possível cancelar a nota.'}`),
   });
 
   const handleAbrirCancelamento = (inv: any) => {
@@ -1338,6 +1345,9 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
 
       {cancelTarget && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cancelar nota"
           style={{
             position: 'fixed',
             inset: 0,

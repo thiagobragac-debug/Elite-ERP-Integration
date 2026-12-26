@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
+import { useDepoisDaTela } from '../../lib/depoisDaTela';
 
 interface Convite {
   id: string;
@@ -15,9 +16,10 @@ export const ConvitesPendentes: React.FC<{ ativo: boolean; aoAceitar?: () => voi
 }) => {
   const [convites, setConvites] = useState<Convite[]>([]);
   const [enviando, setEnviando] = useState(false);
+  const depoisDaTela = useDepoisDaTela();
 
   useEffect(() => {
-    if (!ativo) {
+    if (!ativo || !depoisDaTela) {
       return;
     }
     let vivo = true;
@@ -32,7 +34,7 @@ export const ConvitesPendentes: React.FC<{ ativo: boolean; aoAceitar?: () => voi
     return () => {
       vivo = false;
     };
-  }, [ativo]);
+  }, [ativo, depoisDaTela]);
 
   const responder = async (convite: Convite, aceitar: boolean) => {
     setEnviando(true);

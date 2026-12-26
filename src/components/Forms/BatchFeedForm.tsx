@@ -12,6 +12,7 @@ import {
   ultimoDepositoPorProduto,
 } from '../../utils/dietaNutricao';
 import { useTenant } from '../../contexts/TenantContext';
+import { soDaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
 import { fatorKg } from '../../utils/zootecnia';
@@ -52,7 +53,7 @@ import {
 } from 'lucide-react';
 import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { desvioDoPrevisto } from '../../utils/desvioTrato';
+import { desvioDoPrevisto, materiaSecaExcessiva } from '../../utils/desvioTrato';
 import { hojeBrasilia } from '../../utils/date';
 import { CampoNumero } from '../Form/CampoNumero';
 
@@ -153,7 +154,7 @@ const agoraHHMM = (): string => {
 
 export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, onSubmit }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter, activeFarmId } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId, especieId } = useFarmFilter();
   const { confirm } = useConfirm();
 
   // ─── Step state ────────────────────────────────────────────────────────────
@@ -485,17 +486,20 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         }
       })();
       const [lotesRes, animaisRes, dietasRes, depRes, prodRes] = await Promise.all([
-        applyFarmFilter(
-          supabase
-            .from('lotes')
-            .select('id, nome, capacidade')
-            .eq('tenant_id', activeTenantId)
-            .eq('status', 'ATIVO')
+        soDaEspecie(
+          applyFarmFilter(
+            supabase
+              .from('lotes')
+              .select('id, nome, capacidade')
+              .eq('tenant_id', activeTenantId)
+              .eq('status', 'ATIVO')
+          ),
+          especieId
         ),
         // O PostgREST corta em 1000 linhas: com rebanho maior, lotes grandes apareciam
         // com menos animais (e o trato dividia o custo por um número errado).
         fetchAllRows<any>((a, b) =>
-          (
+          soDaEspecie(
             applyFarmFilter(
               supabase
                 .from('animais')
@@ -507,7 +511,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 .in('status', ['ATIVO', 'QUARENTENA'])
                 .is('deleted_at', null)
                 .order('id', { ascending: true }) as any
-            ) as any
+            ) as any,
+            especieId
           ).range(a, b)
         ).then((data) => ({
           // Compra que ainda não chegou: o animal não está na fazenda para comer.
@@ -1087,13 +1092,35 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       }
       // BOV-B-16: fora de ±30% do previsto, só segue com confirmação (vale também para o trato guardado sem rede).
       const desviados = payloads.map(desvioDoPrevisto).filter((d): d is number => d !== null);
-      if (desviados.length > 0) {
-        const maior = desviados.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+      // Matéria seca acima do que o animal come: com sinal o servidor pergunta; sem sinal só esta tela pode perguntar.
+      const msDe = (p: (typeof payloads)[number]) => {
+        const lote = lotes.find((l) => String(l.id) === String(p.lote_id));
+        const animal = animais.find((a) => String(a.id) === String(p.animal_id));
+        return materiaSecaExcessiva({
+          kg: p.insumos.reduce((t: number, i: { quantidade: number }) => t + i.quantidade, 0),
+          percentualMs: selectedDieta?.percentual_ms,
+          cabecas: p.lote_id ? lote?.num_animais : 1,
+          pesoMedio: p.lote_id ? lote?.peso_medio : animal?.peso_atual,
+        });
+      };
+      const excessos = payloads.map(msDe).filter((d): d is number => d !== null);
+      if (desviados.length > 0 || excessos.length > 0) {
+        const maior = desviados.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
+        const motivos = [
+          ...(desviados.length > 0
+            ? [
+                `${desviados.length} ${desviados.length === 1 ? 'linha' : 'linhas'} com mais de 30% de diferença do previsto (maior: ${maior > 0 ? '+' : ''}${Math.round(maior * 100)}%).`,
+              ]
+            : []),
+          ...(excessos.length > 0
+            ? [
+                `${excessos.length} ${excessos.length === 1 ? 'linha' : 'linhas'} com matéria seca acima de 3,5% do peso vivo (maior: ${decimal(Math.max(...excessos), 1)}%).`,
+              ]
+            : []),
+        ];
         const ok = await confirm({
-          title: 'Trato fora do previsto',
-          description: concordar(
-            `${desviados.length} linha(s) com mais de 30% de diferença do previsto (maior: ${maior > 0 ? '+' : ''}${Math.round(maior * 100)}%). Confira os quilos; lançar assim mesmo?`
-          ),
+          title: desviados.length > 0 ? 'Trato fora do previsto' : 'Trato fora do esperado',
+          description: concordar(`${motivos.join(' ')} Confira os quilos; lançar assim mesmo?`),
           confirmText: 'Lançar mesmo assim',
         });
         if (!ok) {
@@ -1101,7 +1128,11 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         }
       }
       await onSubmit(
-        payloads.map((p) => (desvioDoPrevisto(p) === null ? p : { ...p, confirmar_desvio: true }))
+        payloads.map((p) => ({
+          ...p,
+          ...(desvioDoPrevisto(p) === null ? {} : { confirmar_desvio: true }),
+          ...(msDe(p) === null ? {} : { confirmar_ms: true }),
+        }))
       );
     } catch (err: any) {
       // Erros do servidor já são exibidos por quem recebeu o onSubmit; aqui só
@@ -1161,7 +1192,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         {/* ── Stepper Lateral ─────────────────────────────────────────────── */}
         <div
           style={{
-            width: '210px',
+            width: '220px',
             flexShrink: 0,
             display: 'flex',
             flexDirection: 'column',
@@ -1448,7 +1479,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     >
                       {selectedDeposito.de_terceiros
                         ? `Atenção: este insumo é de ${selectedDeposito.proprietario_nome || 'outro dono'}. A baixa sai do estoque dele e o trato não entra no custo dos animais.`
-                        : 'A baixa de estoque será realizada neste depósito.'}
+                        : 'Os ingredientes saem deste depósito, e o custo do trato vai para os animais do lote.'}
                     </span>
                   )}
                 </div>
@@ -1678,7 +1709,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   borderRadius: '12px',
                 }}
               >
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '500px' }}>
+                <table className="tabela-quadro" style={{ minWidth: '500px' }}>
                   <thead>
                     <tr style={{ background: 'hsl(var(--bg-main))' }}>
                       <th
@@ -2205,7 +2236,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     overflow: 'hidden',
                   }}
                 >
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <table className="tabela-quadro">
                     <thead>
                       <tr style={{ background: 'hsl(var(--bg-main))' }}>
                         {['Ingrediente', 'Baixa (kg)', 'Saldo Atual', 'Saldo Após'].map((h, i) => (

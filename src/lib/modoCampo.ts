@@ -1,5 +1,5 @@
 /**
- * "Preparar para o campo" (UX-03): com sinal, baixa e guarda no aparelho as listas que as quatro
+ * Preparo do campo (UX-03): com sinal, baixa e guarda no aparelho as listas que as quatro
  * tarefas de campo precisam para abrir SEM sinal — pesagem em lote, manejo sanitário, trato e
  * abastecimento. As telas leem a mesma cópia (mesmas chaves) quando o servidor não responde.
  * As consultas do carrinho e da pesagem são as mesmas das telas (carrinhoCampo.ts, pesagemCampo.ts).
@@ -8,8 +8,11 @@ import { supabase } from './supabase';
 import { lerTudo, fetchAllRows } from '../utils/supabasePaging';
 import { cacheGet, cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
+import { buscarAcompanhamento, chaveDoAcompanhamento } from './harasControle';
 import { listasFrotaCampo } from './listasFrotaCampo';
+import { LISTAS_DO_TRATO } from './tratoCampo';
 import { chaveCochoDia } from './cochoOffline';
+import { LISTAS_DE_HOJE } from './hojeNoCampo';
 import { hojeBrasilia } from '../utils/date';
 import {
   buscarHistoricoAbastecimento,
@@ -25,7 +28,7 @@ import {
   type EscopoPesagem,
 } from './pesagemCampo';
 
-/** Chaves das listas do Modo Campo (a tela lê sob as mesmas chaves em que "Preparar para o campo" grava). */
+/** Chaves das listas do Modo Campo (a tela lê sob as mesmas chaves em que o preparo grava). */
 export const CHAVES_CAMPO = {
   lotes: (t: string, escopo: string | null | undefined) =>
     chaveListaCampo('lotes_campo', t, escopo),
@@ -35,11 +38,21 @@ export const CHAVES_CAMPO = {
     chaveListaCampo('animais_vivos_campo', t, escopo),
 };
 
-interface ContextoCampo {
+export interface ContextoCampo {
   tenantId: string;
   farmId: string | null;
   isGlobalMode: boolean;
   applyFarmFilter: (query: any) => any;
+  /** Haras contratado e liberado para a pessoa: guarda também as éguas em acompanhamento. */
+  haras?: boolean;
+  /** `false` = parar: a pessoa saiu da conta ou o sinal caiu. O que falta não é pedido nem gravado. */
+  continuar?: () => boolean;
+}
+
+function conferirSeContinua(ctx: ContextoCampo): void {
+  if (ctx.continuar && !ctx.continuar()) {
+    throw new Error('preparo interrompido');
+  }
 }
 
 export interface ItemPreparado {
@@ -62,12 +75,14 @@ async function cacheGetLista(chave: string): Promise<any[]> {
 type Fonte = () => PromiseLike<{ data: any[] | null; error?: unknown }>;
 
 async function baixar(
+  ctx: ContextoCampo,
   tarefa: string,
   lista: string,
   chave: string,
   fonte: Fonte
 ): Promise<ItemPreparado> {
   try {
+    conferirSeContinua(ctx);
     const { data, error } = await fonte();
     if (error || !data) {
       return {
@@ -78,6 +93,7 @@ async function baixar(
         erro: String((error as Error)?.message ?? 'sem resposta do servidor'),
       };
     }
+    conferirSeContinua(ctx);
     await cacheSet(chave, data);
     return { tarefa, lista, ok: true, quantidade: data.length };
   } catch (e) {
@@ -89,6 +105,12 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
   const { tenantId: t, farmId, isGlobalMode, applyFarmFilter } = ctx;
   const esc: EscopoPesagem = { tenantId: t, farmId, isGlobalMode };
   const out: ItemPreparado[] = [];
+  const gravar = async (chave: string, dados: unknown) => {
+    conferirSeContinua(ctx);
+    await cacheSet(chave, dados);
+  };
+  const baixarLista = (tarefa: string, lista: string, chave: string, fonte: Fonte) =>
+    baixar(ctx, tarefa, lista, chave, fonte);
 
   // 1) Pesagem em lote: lotes ativos e, de cada lote, os animais com o peso anterior
   const lotes = await (async () => {
@@ -99,7 +121,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       if (error || !data) {
         throw error ?? new Error('sem resposta do servidor');
       }
-      await cacheSet(chaveCachePesagemLotes(esc), data);
+      await gravar(chaveCachePesagemLotes(esc), data);
       out.push({ tarefa: 'Pesagem em lote', lista: 'Lotes', ok: true, quantidade: data.length });
       return data as { id: string; nome: string }[];
     } catch (e) {
@@ -116,12 +138,13 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
   // "Todos os animais ativos" é o filtro padrão da tela (chave sem lote), então também entra
   for (const lote of [{ id: '', nome: 'Todos os animais' }, ...lotes]) {
     try {
+      conferirSeContinua(ctx);
       // eslint-disable-next-line no-await-in-loop
       const animais = await buscarAnimaisPesaveis(esc, lote.id);
       // eslint-disable-next-line no-await-in-loop
       const { linhas } = await montarLinhasPesagem(t, animais);
       // eslint-disable-next-line no-await-in-loop
-      await cacheSet(chaveCachePesagemAnimais(esc, lote.id), linhas);
+      await gravar(chaveCachePesagemAnimais(esc, lote.id), linhas);
       out.push({
         tarefa: 'Pesagem em lote',
         lista: `Animais · ${lote.nome}`,
@@ -141,7 +164,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
 
   // 2) Carrinho de consumo (depósitos e produtos): sanidade, trato e abastecimento
   out.push(
-    await baixar(
+    await baixarLista(
       'Sanidade, trato e abastecimento',
       'Depósitos',
       chaveListaCampo('carrinho_depositos', t, farmId),
@@ -154,7 +177,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     ['frota_abastecimento', 'Abastecimento'],
   ] as const) {
     out.push(
-      await baixar(
+      await baixarLista(
         tarefa,
         'Produtos',
         chaveListaCampo('carrinho_produtos', t, modulo, 'consumption'),
@@ -179,7 +202,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         (p: any) => prodIds.add(p.id)
       );
     }
-    const r = await guardarSaldosDosDepositos(t, deps, [...prodIds]);
+    const r = await guardarSaldosDosDepositos(t, deps, [...prodIds], () => conferirSeContinua(ctx));
     out.push({
       tarefa: 'Sanidade, trato e abastecimento',
       lista: 'Saldos por depósito',
@@ -207,7 +230,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     if (error || !data) {
       throw new Error(error?.message ?? 'sem resposta do servidor');
     }
-    await cacheSet(chaveCochoDia(t, farmId || null, hoje), data);
+    await gravar(chaveCochoDia(t, farmId || null, hoje), data);
     out.push({
       tarefa: 'Leitura de cocho',
       lista: 'Lotes do dia',
@@ -224,19 +247,33 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     });
   }
 
+  // 2d) Trato: dietas, a dieta de cada lote e o plano do confinamento
+  for (const [lista, l] of [
+    ['Dietas', LISTAS_DO_TRATO.dietas],
+    ['Dieta de cada lote', LISTAS_DO_TRATO.lotes],
+    ['Plano de dietas', LISTAS_DO_TRATO.planos],
+  ] as const) {
+    out.push(
+      // eslint-disable-next-line no-await-in-loop
+      await baixarLista('Trato (nutrição)', lista, l.chave(t, farmId), () =>
+        l.buscar(t, applyFarmFilter)
+      )
+    );
+  }
+
   // 3) Abastecimento: mesmas listas e chaves do formulário (FuelForm)
   const ab = 'Abastecimento';
   out.push(
-    await baixar(ab, 'Máquinas', chaveListaCampo('abastecimento_maquinas', t), () =>
+    await baixarLista(ab, 'Máquinas', chaveListaCampo('abastecimento_maquinas', t), () =>
       supabase.from('maquinas').select('*').eq('tenant_id', t).neq('status', 'inactive')
     ),
-    await baixar(ab, 'Tanques', chaveListaCampo('abastecimento_tanques', t, farmId), () =>
+    await baixarLista(ab, 'Tanques', chaveListaCampo('abastecimento_tanques', t, farmId), () =>
       applyFarmFilter(supabase.from('depositos').select('id, nome').eq('tenant_id', t))
         .eq('status', 'ativo')
         .is('deleted_at', null)
         .eq('tipo', 'Tanque')
     ),
-    await baixar(ab, 'Operadores', chaveListaCampo('abastecimento_operadores', t), () =>
+    await baixarLista(ab, 'Operadores', chaveListaCampo('abastecimento_operadores', t), () =>
       supabase
         .from('vw_frota_operadores')
         .select('id, nome, situacao_cnh, dias_cnh')
@@ -244,10 +281,10 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         .eq('ativo', true)
         .order('nome')
     ),
-    await baixar(ab, 'Usuários', chaveListaCampo('abastecimento_usuarios', t), () =>
+    await baixarLista(ab, 'Usuários', chaveListaCampo('abastecimento_usuarios', t), () =>
       supabase.from('profiles').select('id, full_name').eq('tenant_id', t)
     ),
-    await baixar(ab, 'Fornecedores', chaveListaCampo('abastecimento_fornecedores', t), () =>
+    await baixarLista(ab, 'Fornecedores', chaveListaCampo('abastecimento_fornecedores', t), () =>
       lerTudo<any>(
         supabase
           .from('parceiros')
@@ -265,13 +302,14 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     const maquinas = await cacheGetLista(chaveListaCampo('abastecimento_maquinas', t));
     let linhas = 0;
     for (const m of maquinas as any[]) {
+      conferirSeContinua(ctx);
       // eslint-disable-next-line no-await-in-loop
       const { data, error } = await buscarHistoricoAbastecimento(m.id);
       if (error || !data) {
         throw error ?? new Error('sem resposta do servidor');
       }
       // eslint-disable-next-line no-await-in-loop
-      await cacheSet(chaveHistoricoAbastecimento(t, m.id), data);
+      await gravar(chaveHistoricoAbastecimento(t, m.id), data);
       linhas += data.length;
     }
     out.push({
@@ -295,20 +333,20 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
   const escopoFrota = isGlobalMode ? 'global' : farmId;
   const L = listasFrotaCampo;
   out.push(
-    await baixar(fr, 'Máquinas', L.maquinas.chave(t, escopoFrota), () =>
+    await baixarLista(fr, 'Máquinas', L.maquinas.chave(t, escopoFrota), () =>
       L.maquinas.buscar(t, applyFarmFilter)
     ),
-    await baixar(fr, 'Lotes', L.lotes.chave(t, escopoFrota), () =>
+    await baixarLista(fr, 'Lotes', L.lotes.chave(t, escopoFrota), () =>
       L.lotes.buscar(t, applyFarmFilter)
     ),
-    await baixar(fr, 'Pastos', L.pastos.chave(t, escopoFrota), () =>
+    await baixarLista(fr, 'Pastos', L.pastos.chave(t, escopoFrota), () =>
       L.pastos.buscar(t, applyFarmFilter)
     ),
-    await baixar(fr, 'Operadores', L.operadores.chave(t), () => L.operadores.buscar(t)),
-    await baixar(fr, 'Modelos de checklist', L.checklistModelos.chave(t), () =>
+    await baixarLista(fr, 'Operadores', L.operadores.chave(t), () => L.operadores.buscar(t)),
+    await baixarLista(fr, 'Modelos de checklist', L.checklistModelos.chave(t), () =>
       L.checklistModelos.buscar(t)
     ),
-    await baixar(fr, 'Tanques', L.tanques.chave(t, farmId), () =>
+    await baixarLista(fr, 'Tanques', L.tanques.chave(t, farmId), () =>
       L.tanques.buscar(t, applyFarmFilter)
     )
   );
@@ -317,7 +355,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
   for (const tq of tanques ?? []) {
     out.push(
       // eslint-disable-next-line no-await-in-loop
-      await baixar(fr, `Combustível · ${tq.nome}`, L.combustiveis.chave(t, tq.id), () =>
+      await baixarLista(fr, `Combustível · ${tq.nome}`, L.combustiveis.chave(t, tq.id), () =>
         L.combustiveis.buscar(t, tq.id)
       )
     );
@@ -325,10 +363,10 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
 
   // Nascimento: fazenda e raça são obrigatórias no cadastro do animal
   out.push(
-    await baixar('Nascimento', 'Fazendas', chaveListaCampo('animal_fazendas', t), () =>
+    await baixarLista('Nascimento', 'Fazendas', chaveListaCampo('animal_fazendas', t), () =>
       supabase.from('fazendas').select('id, nome').eq('tenant_id', t).order('nome')
     ),
-    await baixar('Nascimento', 'Raças', chaveListaCampo('animal_racas', t), () =>
+    await baixarLista('Nascimento', 'Raças', chaveListaCampo('animal_racas', t), () =>
       supabase
         .from('categorias_sistema')
         .select('id, nome')
@@ -339,12 +377,41 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
     )
   );
 
+  // "O que fazer hoje": o que o quadro do cocho, acima, não traz
+  const deHoje = {
+    tenantId: t,
+    fazendaId: isGlobalMode ? null : farmId,
+    filtro: applyFarmFilter,
+  };
+  for (const [lista, l] of [
+    ['Vacinas do calendário', LISTAS_DE_HOJE.vacinas],
+    ['Partos previstos', LISTAS_DE_HOJE.partos],
+    ['Checklists das máquinas', LISTAS_DE_HOJE.checklists],
+  ] as const) {
+    out.push(
+      // eslint-disable-next-line no-await-in-loop
+      await baixarLista('O que fazer hoje', lista, l.chave(deHoje), () => l.buscar(deHoje))
+    );
+  }
+
+  if (ctx.haras) {
+    const fazendaDasEguas = isGlobalMode ? null : farmId;
+    out.push(
+      await baixarLista(
+        'Controlar égua',
+        'Éguas em acompanhamento',
+        chaveDoAcompanhamento(t, fazendaDasEguas),
+        () => buscarAcompanhamento(fazendaDasEguas)
+      )
+    );
+  }
+
   // 4) Baixa (morte), troca de pasto e associação (REB-45): lotes, pastos e animais vivos
   //    (cada animal traz lote_id e pasto_id: dá para filtrar por lote ou pasto sem sinal).
   const escopoFazenda = isGlobalMode ? 'global' : farmId;
   const tarefa = 'Baixa e troca de pasto';
   out.push(
-    await baixar(tarefa, 'Lotes', CHAVES_CAMPO.lotes(t, escopoFazenda), () =>
+    await baixarLista(tarefa, 'Lotes', CHAVES_CAMPO.lotes(t, escopoFazenda), () =>
       applyFarmFilter(
         supabase
           .from('lotes')
@@ -354,7 +421,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
           .order('nome')
       )
     ),
-    await baixar(tarefa, 'Pastos', CHAVES_CAMPO.pastos(t, escopoFazenda), () =>
+    await baixarLista(tarefa, 'Pastos', CHAVES_CAMPO.pastos(t, escopoFazenda), () =>
       applyFarmFilter(
         supabase.from('pastos').select('*').eq('tenant_id', t).is('deleted_at', null).order('nome')
       )
@@ -367,7 +434,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
           supabase
             .from('animais')
             .select(
-              'id, brinco, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, categoria, sexo, situacao_reprodutiva, peso_atual'
+              'id, brinco, nome, brinco_eletronico, status, data_nascimento, lote_id, pasto_id, fazenda_id, raca, especie_id, tipo_id, categoria, sexo, situacao_reprodutiva, peso_atual'
             )
             .eq('tenant_id', t)
             .in('status', ['ATIVO', 'QUARENTENA'])
@@ -376,7 +443,7 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
             .order('id', { ascending: true })
         ).range(from, to) as any
     );
-    await cacheSet(CHAVES_CAMPO.animaisVivos(t, escopoFazenda), vivos);
+    await gravar(CHAVES_CAMPO.animaisVivos(t, escopoFazenda), vivos);
     out.push({ tarefa, lista: 'Animais vivos', ok: true, quantidade: vivos.length });
   } catch (e) {
     out.push({

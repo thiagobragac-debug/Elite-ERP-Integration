@@ -1,3 +1,4 @@
+import { palavraDoPapel } from '../../../constants/especies';
 import React, { useMemo, useState } from 'react';
 import { CalendarRange, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,7 +15,7 @@ import { EstacaoMatrizes } from './estacao/EstacaoMatrizes';
 import { EstacaoTouros } from './estacao/EstacaoTouros';
 import { EstacaoIndicadores } from './estacao/EstacaoIndicadores';
 import { EstacaoCiclos } from './estacao/EstacaoCiclos';
-import { pct, type Estacao, type FatosEstacao } from './estacao/tipos';
+import { gestacaoLimiteDaEstacao, pct, type Estacao, type FatosEstacao } from './estacao/tipos';
 import './estacao/Estacao.css';
 
 const FORM_VAZIO = {
@@ -51,8 +52,15 @@ export const EstacaoMontaPanel: React.FC = () => {
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
-  const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter, canCreate, insertPayload } =
-    useFarmFilter();
+  const {
+    activeTenantId,
+    activeFarmId,
+    isGlobalMode,
+    applyFarmFilter,
+    canCreate,
+    insertPayload,
+    especieId,
+  } = useFarmFilter();
   const podeEscrever = can('bovinocultura_reproducao', 'write') && canCreate;
   const podeExcluir = can('bovinocultura_reproducao', 'delete') && canCreate;
 
@@ -110,8 +118,11 @@ export const EstacaoMontaPanel: React.FC = () => {
 
   const hoje = getTodayStr();
   const ind = useMemo(
-    () => (estacao && fatos ? resumoEstacao(fatos.matrizes, estacao, hoje) : null),
-    [estacao, fatos, hoje]
+    () =>
+      estacao && fatos
+        ? resumoEstacao(fatos.matrizes, estacao, hoje, gestacaoLimiteDaEstacao(especieId))
+        : null,
+    [estacao, fatos, hoje, especieId]
   );
   const situacao = !estacao
     ? ''
@@ -221,6 +232,9 @@ export const EstacaoMontaPanel: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['estacoes_monta'] });
   };
 
+  const machos = palavraDoPapel('reprodutor', especieId, true).replace(/^./, (l) =>
+    l.toUpperCase()
+  );
   const cartao = (rotulo: string, valor: string, conta?: string, destaque?: boolean) => (
     <div key={rotulo} className={`estacao-cartao ${destaque ? 'destaque' : ''}`}>
       <div className="rotulo">{rotulo}</div>
@@ -243,7 +257,7 @@ export const EstacaoMontaPanel: React.FC = () => {
         background: 'hsl(var(--bg-card))',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <div className="tauze-controls-row">
         <CalendarRange size={18} style={{ color: 'hsl(var(--brand))' }} />
         <strong style={{ fontSize: 14 }}>Estação de monta</strong>
         {estacoes.length > 0 && (
@@ -261,7 +275,7 @@ export const EstacaoMontaPanel: React.FC = () => {
             ))}
           </select>
         )}
-        <div style={{ flex: 1 }} />
+        <div className="barra-folga" />
         {estacao && podeEscrever && (
           <button
             type="button"
@@ -295,7 +309,7 @@ export const EstacaoMontaPanel: React.FC = () => {
         <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
           {isGlobalMode
             ? 'Selecione uma fazenda para ver ou criar estações de monta.'
-            : 'Nenhuma estação cadastrada. Crie uma e inclua os lotes postos com touro ou em IATF para acompanhar da prenhez à desmama.'}
+            : `Nenhuma estação cadastrada. Crie uma e inclua os lotes postos com ${palavraDoPapel('reprodutor', especieId)} ou em IATF para acompanhar da prenhez à desmama.`}
         </p>
       ) : (
         <>
@@ -314,7 +328,7 @@ export const EstacaoMontaPanel: React.FC = () => {
                 className={`tauze-tab-item ${aba === a.id ? 'active' : ''}`}
                 onClick={() => setAba(a.id)}
               >
-                {a.rotulo}
+                {a.id === 'TOUROS' ? machos : a.rotulo}
               </button>
             ))}
           </div>
@@ -366,7 +380,7 @@ export const EstacaoMontaPanel: React.FC = () => {
                 {cartao(
                   'Prenhas',
                   String(ind.prenhas),
-                  `${ind.prenhasIatf} de IATF · ${ind.prenhasTouro} de touro`
+                  `${ind.prenhasIatf} de IATF · ${ind.prenhasTouro} de ${palavraDoPapel('reprodutor', especieId)}`
                 )}
                 {cartao(
                   'Taxa de prenhez',
@@ -377,7 +391,7 @@ export const EstacaoMontaPanel: React.FC = () => {
                 {ind.vazias > 0 && cartao('Vazias', String(ind.vazias), 'ainda expostas')}
                 {cartao('Falhadas', String(ind.falhadas), 'candidatas a descarte')}
                 {cartao(
-                  'Touros',
+                  machos,
                   String(new Set(fatos.touros.map((x) => x.animal_id ?? x.identificacao)).size),
                   'na estação'
                 )}
@@ -385,7 +399,7 @@ export const EstacaoMontaPanel: React.FC = () => {
               {ind.expostas === 0 && (
                 <p className="estacao-aviso">
                   Nenhuma matriz na estação ainda. Na aba Matrizes, inclua os lotes postos com
-                  touro.
+                  {palavraDoPapel('reprodutor', especieId)}.
                 </p>
               )}
               {estacao.meta_prenhez_pct !== null &&
@@ -414,7 +428,7 @@ export const EstacaoMontaPanel: React.FC = () => {
           salvar.mutate();
         }}
         title={editandoId ? 'Editar estação de monta' : 'Nova estação de monta'}
-        subtitle="Período em que as matrizes são expostas ao touro ou à IATF."
+        subtitle={`Período em que as matrizes são expostas ao ${palavraDoPapel('reprodutor', especieId)} ou à IATF.`}
         icon={CalendarRange}
         submitLabel={editandoId ? 'Salvar alterações' : 'Criar estação'}
         loading={salvar.isPending}

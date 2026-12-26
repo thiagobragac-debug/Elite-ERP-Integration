@@ -43,52 +43,12 @@ export const comprasRoutes = (
   <Route
     path="compras"
     element={
-      <PermissionGuard permission="compras">
-        <ModuleErrorBoundary moduleName="Compras">
-          <Outlet />
-        </ModuleErrorBoundary>
-      </PermissionGuard>
+      <ModuleErrorBoundary moduleName="Compras">
+        <Outlet />
+      </ModuleErrorBoundary>
     }
   >
-    <Route index element={<Navigate to="/compras/dashboard" replace />} />
-    <Route
-      path="dashboard"
-      element={
-        <React.Suspense fallback={S('Carregando dashboard de compras...', 'card')}>
-          <PurchasingDashboard />
-        </React.Suspense>
-      }
-    />
-    <Route
-      path="solicitacao"
-      element={
-        <PermissionGuard permission="compras_pedidos">
-          <React.Suspense fallback={S('Carregando solicitações...')}>
-            <PurchaseRequest />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
-    <Route
-      path="cotacao"
-      element={
-        <PermissionGuard permission="compras_pedidos">
-          <React.Suspense fallback={S('Carregando cotações...')}>
-            <QuotationMap />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
-    <Route
-      path="pedido"
-      element={
-        <PermissionGuard permission="compras_pedidos">
-          <React.Suspense fallback={S('Carregando pedidos...')}>
-            <PurchaseOrder />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
+    {/* Fora da guarda de Compras: quem só tem Financeiro ou Compra de animais também lê a nota. */}
     <Route
       path="nota"
       element={
@@ -100,14 +60,61 @@ export const comprasRoutes = (
       }
     />
     <Route
-      path="fornecedores"
       element={
-        <PermissionGuard permission="compras_fornecedores">
-          <React.Suspense fallback={S('Carregando fornecedores...')}>
-            <SupplierManagement />
-          </React.Suspense>
+        <PermissionGuard permission="compras">
+          <Outlet />
         </PermissionGuard>
       }
-    />
+    >
+      <Route index element={<Navigate to="/compras/dashboard" replace />} />
+      <Route
+        path="dashboard"
+        element={
+          <React.Suspense fallback={S('Carregando dashboard de compras...', 'card')}>
+            <PurchasingDashboard />
+          </React.Suspense>
+        }
+      />
+      <Route
+        path="solicitacao"
+        element={
+          <PermissionGuard permission="compras_pedidos">
+            <React.Suspense fallback={S('Carregando solicitações...')}>
+              <PurchaseRequest />
+            </React.Suspense>
+          </PermissionGuard>
+        }
+      />
+      <Route
+        path="cotacao"
+        element={
+          <PermissionGuard permission="compras_pedidos">
+            <React.Suspense fallback={S('Carregando cotações...')}>
+              <QuotationMap />
+            </React.Suspense>
+          </PermissionGuard>
+        }
+      />
+      <Route
+        path="pedido"
+        element={
+          <PermissionGuard permission="compras_pedidos">
+            <React.Suspense fallback={S('Carregando pedidos...')}>
+              <PurchaseOrder />
+            </React.Suspense>
+          </PermissionGuard>
+        }
+      />
+      <Route
+        path="fornecedores"
+        element={
+          <PermissionGuard permission="compras_fornecedores">
+            <React.Suspense fallback={S('Carregando fornecedores...')}>
+              <SupplierManagement />
+            </React.Suspense>
+          </PermissionGuard>
+        }
+      />
+    </Route>
   </Route>
 );

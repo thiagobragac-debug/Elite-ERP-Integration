@@ -7,6 +7,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 
 const mockConfirm = vi.fn().mockResolvedValue(true);
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('../../contexts/ConfirmContext', () => ({
   useConfirm: () => ({ confirm: mockConfirm }),
   ConfirmProvider: ({ children }: any) => <>{children}</>,
@@ -98,7 +101,8 @@ vi.mock('../../components/Forms/DietForm', () => ({
 
 // BatchFeedForm usa useTenant (exige TenantProvider): fora do escopo deste teste
 vi.mock('../../components/Forms/BatchFeedForm', () => ({
-  BatchFeedForm: ({ isOpen }: any) => (isOpen ? <div data-testid="mock-batch-feed-form" /> : null),
+  BatchFeedForm: ({ isOpen, onClose }: any) =>
+    isOpen ? <button onClick={onClose}>Fechar trato</button> : null,
 }));
 
 vi.mock('../../components/Modals/HistoryModal', () => ({

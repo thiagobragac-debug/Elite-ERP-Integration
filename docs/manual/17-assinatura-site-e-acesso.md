@@ -66,7 +66,7 @@ Esta tela aparece quando a conta ainda não tem empresa. É o caso de quem entro
 
 1. "CPF ou CNPJ (opcional)" e telefone. Com CNPJ, o sistema busca a razão social.
 2. Razão social ou nome completo e, se tiver, nome fantasia.
-3. Nome da primeira fazenda e tamanho em hectares.
+3. Nome da primeira fazenda e tamanho em hectares. Se houver mais de uma criação disponível, marque em "O que você cria nesta fazenda?" tudo o que tiver. Hoje só há bovinos, então a pergunta não aparece.
 4. Aceite os termos, se ainda não aceitou, e clique em "Concluir Setup".
 
 **Recebeu convite de uma empresa?** Ele aparece no alto desta tela. Clique em "Aceitar" e não preencha o resto, para não criar uma empresa sem querer.
@@ -90,7 +90,7 @@ O "X" esconde o bloco para **toda a empresa**, não só para você.
 
 1. Abra `/login`, informe e-mail e senha e clique em "Entrar", ou use "Continuar com Google".
 2. Se você tinha aberto um link do sistema, volta para aquela página depois de entrar.
-3. Quem tem perfil de campo cai direto no Modo Campo. Os outros vão para o painel.
+3. Quem tem perfil de campo cai direto no Campo. No celular e no tablet, quem pode lançar no Campo também. Os outros vão para o painel. O aparelho lembra a última escolha: "Sistema completo" ou, no computador, "Usar só o Campo neste computador".
 
 **Esqueci a senha:** digite o e-mail, clique em "Esqueci a senha" e abra o link recebido. Escolha a nova senha e clique em "Salvar e entrar". Se aparecer que o link venceu ou já foi usado, peça outro.
 
@@ -131,15 +131,20 @@ Perfil, fazendas e permissões são próprios de cada empresa.
 
 ### Sessão aberta e parada
 
-Se a empresa usa a saída por inatividade, depois de um tempo parado aparece "Você ainda está aí?". Clique em "Continuar conectado". Sem resposta, a sessão encerra. No celular sem sinal, o tempo também conta.
+Se a empresa usa a saída por inatividade, depois de um tempo parado aparece "Você ainda está aí?". Clique em "Continuar conectado". Sem resposta, a sessão encerra. São 30 minutos sem clicar, digitar ou rolar a tela, e o aviso vem no último minuto.
+
+- O tempo é um só para todas as abas do aparelho: usar uma mantém as outras abertas.
+- Essa saída vale só para o aparelho parado. O botão "Sair" encerra em todos os aparelhos.
+- No celular sem sinal, o tempo também conta.
 
 ### Ver o plano e o uso
 
 Abra **Administração > Assinatura & Planos**.
 
 1. Os cartões mostram usuários, animais, fazendas e armazenamento, cada um com o limite do plano.
-2. "Vigência do plano" mostra quantos dias faltam. "Módulos ativos" mostra o que está incluído.
+2. Em "Seu plano", logo abaixo, "Vigência do plano" mostra quantos dias faltam. "Módulos ativos" mostra o que está incluído.
 3. Se o plano tiver limite de depósitos, produtos ou máquinas, aparecem também os blocos "Estoque no seu plano" e "Frota no seu plano".
+4. Quem tem mais de uma criação no rebanho vê também o bloco "Animais no seu plano", com o uso e o limite de cada uma. O cartão "Animais" mostra a que está mais perto do limite e diz qual é.
 
 | Aviso no cartão                                      | O que quer dizer              |
 | ---------------------------------------------------- | ----------------------------- |
@@ -254,12 +259,20 @@ Até a data, use "Desistir da exclusão". Depois dela, os dados e os logins são
 
 Área só da equipe dona do sistema. Cliente não entra. Exige verificação em duas etapas sempre.
 
-| Grupo          | Telas                                                                                                |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| Painel         | "Analytics & BI", "Saúde do Sistema"                                                                 |
-| CRM & Clientes | "Leads de Vendas" (contatos do site), "Gestão de Tenants" (empresas clientes)                        |
-| Financeiro     | "Monitor de Assinaturas", "Planos & Faturamento", "Catálogo de Add-ons", "Campanhas & Promoções"     |
-| Configurações  | "Identidade Visual", "Tela de Login", "Landing Page", "Gateways de Pagamento", "Comunicados Globais" |
+| Grupo          | Telas                                                                                                            |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Painel         | "Analytics & BI", "Saúde do Sistema"                                                                             |
+| CRM & Clientes | "Leads de Vendas" (contatos do site), "Gestão de Tenants" (empresas clientes)                                    |
+| Financeiro     | "Monitor de Assinaturas", "Planos & Faturamento", "Catálogo de Add-ons", "Campanhas & Promoções"                 |
+| Configurações  | "Identidade Visual", "Tela de Login", "Landing Page", "Gateways de Pagamento", "Comunicados Globais", "Criações" |
+
+**Limite de cada criação.** Em "Planos & Faturamento", ao criar ou editar um plano, "Qtd. de Bovinos" é o limite do gado. Em "Animais das Outras Criações", escolha para cada uma "Não incluída", "Com limite" (e o número) ou "Sem limite". Plano sem limite de bovinos deixa todas sem limite.
+
+**Pacote de animais.** Em "Catálogo de Add-ons", o pacote pergunta a criação e aumenta só o limite dela. "À venda" desligado guarda o pacote sem mostrar aos clientes; quem já contratou continua com ele. Pacote já contratado não troca de criação: crie outro.
+
+**Uso do cliente.** Em "Gestão de Tenants", "Uso de Recursos" mostra os animais. Com mais de uma criação, mostra cada uma.
+
+**Criações.** Em "Configurações > Criações", a situação diz quem pode marcar cada uma em "O que você cria nesta fazenda?": "Guardada" (ninguém), "Em teste" (só as contas de teste da lista) ou "Lançada" (todos). Bovinos está sempre lançada. Antes de lançar, informe o limite dela em cada plano. Tirar uma criação do ar não afeta a fazenda que já a tem.
 
 Para ver os dados de um cliente, a equipe precisa abrir um acesso de suporte com motivo e prazo. O cliente vê esse acesso em **Administração > Logs de Auditoria**, aba "Acessos do suporte".
 
@@ -281,9 +294,11 @@ O desconto vale sobre o plano, não sobre os módulos extras. Exemplo: 20% em um
 
 ### Percentual do limite
 
-Uso dividido pelo limite, vezes 100. Exemplo: 460 de 500 animais = 92%, e o aviso aparece.
+Uso dividido pelo limite, vezes 100. Exemplo: 460 de 500 animais = 92%, e o aviso aparece no sino e no selo ao lado do título "Animais".
 
 No limite de animais contam os que estão no rebanho. Vendidos, abatidos, mortos, descartados e os que ainda vão chegar não contam. Módulo extra de animais soma ao limite do plano.
+
+O limite é contado por criação: bovinos, búfalos, tropa, e ovinos e caprinos juntos. Uma criação cheia não impede o cadastro nas outras. Quando o plano não inclui a criação, o cartão mostra "Fora do seu plano" e o cadastro novo dela é recusado. Hoje as telas cadastram só bovinos.
 
 ### Dias de atraso
 
@@ -358,7 +373,6 @@ Os testes automáticos conferem regras isoladas. Os cenários de banco simulam a
 - **Publicação:** o plano registra que o site novo está pronto no código e ainda falta publicar. Confira se o endereço público já mostra a versão nova.
 - **Termos e Privacidade:** o plano pede revisão por advogado antes de vender (razão social, CNPJ e foro).
 - **E-mails de aviso:** o aviso de novo contato por e-mail depende de um serviço ainda não configurado, segundo o plano.
-- **Cartão "Usuários ativos":** conta também quem está bloqueado. As vagas do plano não contam bloqueados, então o cartão pode mostrar limite atingido com vaga livre.
 - **Telas fora do plano:** o servidor confere o módulo contratado. A conferência tela por tela no servidor existe, mas está desligada por decisão do dono do sistema.
 - **Recibo:** não é nota fiscal.
 - **Baixa do atraso:** a mudança para consulta ou suspensão depende da rotina diária e pode aparecer no dia seguinte.

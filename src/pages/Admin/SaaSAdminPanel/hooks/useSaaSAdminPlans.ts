@@ -3,6 +3,7 @@ import { supabase } from '../../../../lib/supabase';
 import { logAudit } from '../../../../utils/audit';
 import toast from 'react-hot-toast';
 import { numeroDoTexto } from '../../../../utils/numeroDoTexto';
+import type { LinhaDeLimite } from '../../../../utils/limitesPorCriacao';
 
 export const useSaaSAdminPlans = (
   user: any,
@@ -22,13 +23,20 @@ export const useSaaSAdminPlans = (
   const fetchPlans = async () => {
     try {
       setPlansLoading(true);
-      const { data, error }: any = await supabase
-        .from('saas_plans')
-        .select('*', { count: 'exact' })
-        .order('price', { ascending: true });
+      const [{ data, error }, limites]: any[] = await Promise.all([
+        supabase
+          .from('saas_plans')
+          .select('*', { count: 'exact' })
+          .order('price', { ascending: true }),
+        supabase.from('saas_plan_limites_criacao').select('plano_id, criacao, limite, sem_limite'),
+      ]);
 
       if (error) {
         throw error;
+      }
+
+      if (limites.error) {
+        console.error('Limites por criação não lidos:', limites.error);
       }
 
       const mappedData = (data || []).map((p: any) => {
@@ -36,6 +44,10 @@ export const useSaaSAdminPlans = (
         return {
           ...p,
           price: numPrice,
+          // null = não deu para ler; diferente de "nenhuma outra criação incluída"
+          limites_criacao: limites.error
+            ? null
+            : (limites.data || []).filter((l: any) => l.plano_id === p.id),
           price_formatted:
             numPrice === 0
               ? 'Grátis'
@@ -51,6 +63,32 @@ export const useSaaSAdminPlans = (
       setPlansList([]);
     } finally {
       setPlansLoading(false);
+    }
+  };
+
+  /** Grava primeiro o que entra e só depois tira o que saiu: se parar no meio, nenhuma criação fica sem limite por engano. */
+  const salvarLimites = async (
+    planoId: string,
+    { linhas, foraDoPlano }: { linhas: LinhaDeLimite[]; foraDoPlano: string[] }
+  ) => {
+    if (linhas.length > 0) {
+      const { error } = await supabase.from('saas_plan_limites_criacao').upsert(
+        linhas.map((l) => ({ ...l, plano_id: planoId })),
+        { onConflict: 'plano_id,criacao' }
+      );
+      if (error) {
+        throw error;
+      }
+    }
+    if (foraDoPlano.length > 0) {
+      const { error } = await supabase
+        .from('saas_plan_limites_criacao')
+        .delete()
+        .eq('plano_id', planoId)
+        .in('criacao', foraDoPlano);
+      if (error) {
+        throw error;
+      }
     }
   };
 
@@ -79,17 +117,31 @@ export const useSaaSAdminPlans = (
       };
 
       const savePromise = selectedPlan
-        ? supabase.from('saas_plans').update(planData).eq('id', selectedPlan.id)
-        : supabase.from('saas_plans').insert([planData]);
+        ? supabase.from('saas_plans').update(planData).eq('id', selectedPlan.id).select('id')
+        : supabase.from('saas_plans').insert([planData]).select('id');
 
       const timeoutPromise = new Promise((_, reject) => {
         setTimeout(() => reject(new Error('Timeout')), 5000);
       });
 
-      const { error }: any = await Promise.race([savePromise, timeoutPromise]);
+      const { data: salvos, error }: any = await Promise.race([savePromise, timeoutPromise]);
 
       if (error) {
         throw error;
+      }
+      const planoId = salvos?.[0]?.id;
+      if (!planoId) {
+        throw new Error('o plano não foi gravado. Entre de novo como administrador do sistema.');
+      }
+
+      let limitesSalvos = true;
+      if (data.limitesPorCriacao) {
+        try {
+          await salvarLimites(planoId, data.limitesPorCriacao);
+        } catch (err) {
+          console.error('Limites por criação não gravados:', err);
+          limitesSalvos = false;
+        }
       }
 
       await fetchPlans();
@@ -101,6 +153,9 @@ export const useSaaSAdminPlans = (
         entity: 'Plans',
         new_data: {
           details: `Plan ${data.name} ${selectedPlan ? 'updated' : 'created'}`,
+          ...(limitesSalvos && data.limitesPorCriacao
+            ? { limites_por_criacao: data.limitesPorCriacao.linhas }
+            : {}),
           status: 'success',
         },
       });
@@ -115,7 +170,14 @@ export const useSaaSAdminPlans = (
         details: `Plano "${data.name}" ${selectedPlan ? 'atualizado' : 'criado'} com sucesso.`,
       };
       setAuditLogsList((prev) => [newPlanLog, ...prev]);
-      toast.success('Plano salvo com sucesso!');
+      if (limitesSalvos) {
+        toast.success('Plano salvo com sucesso!');
+      } else {
+        toast.error(
+          'O plano foi salvo, mas os limites das outras criações não. Abra o plano e salve de novo.',
+          { duration: 8000 }
+        );
+      }
     } catch (err: any) {
       console.error('Error saving plan:', err);
       if (err.message === 'Timeout') {

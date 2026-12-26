@@ -9,7 +9,7 @@ import { logAudit } from '../../utils/audit';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { CampoNumero } from '../../components/Form/CampoNumero';
-import { KPI_CATALOGO, KPI_PADRAO } from '../Dashboard/kpiCatalog';
+import { KPI_CATALOGO, KPI_PADRAO, quatroIndicadores } from '../Dashboard/kpiCatalog';
 import { SeletorDeIndicadores } from '../Dashboard/components/SeletorDeIndicadores';
 
 /** O que cada aba grava: salvar uma não regrava as outras com o que estiver na tela. */
@@ -58,7 +58,7 @@ export const SystemSettingsTab: React.FC<{
     queueMicrotask(() => {
       const doPainel = tenant?.settings?.selected_metrics;
       if (Array.isArray(doPainel) && doPainel.length > 0) {
-        setIndicadores(doPainel.map(String));
+        setIndicadores(quatroIndicadores(doPainel.map(String), KPI_CATALOGO).map((k) => k.id));
       }
       const alvo = (
         tenant?.settings?.metric_targets as

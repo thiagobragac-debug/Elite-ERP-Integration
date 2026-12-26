@@ -126,7 +126,7 @@ Marcar qualquer ação marca "Visualizar" junto. Desmarcar "Visualizar" tira tod
 
 **Detalhes que mudam o resultado:**
 
-- Em **Bovinocultura & Lotes**, "+ Personalizar por tela" abre uma linha para cada tela: Animais, Lotes, Pastos, Pesagem & GMD, Nutrição, Sanidade, Reprodução, Confinamento, Embarques & Romaneios e outras. A regra da tela vale mais que a do módulo. Tela sem nenhuma marca fica fechada.
+- Em **Rebanho & Lotes**, "+ Personalizar por tela" abre uma linha para cada tela: Animais, Lotes, Pastos, Pesagem & GMD, Nutrição, Sanidade, Reprodução, Confinamento, Embarques & Romaneios e outras. A regra da tela vale mais que a do módulo. Tela sem nenhuma marca fica fechada.
 - "Financeiro: baixar títulos" e "Financeiro: estornar e ajustar saldo" separam quem lança de quem paga. Sem marcar nada nelas, seguem a linha "Gestão Financeira".
 - "Estoque: só requisitar materiais" deixa pedir sem dar acesso ao estoque.
 - "Ver todas as fazendas juntas" libera a visão somada. Só vale para quem não tem fazendas marcadas no cadastro.
@@ -167,7 +167,7 @@ Se aparecer "Atenção: Nenhuma Empresa Matriz Detectada", clique em "Sincroniza
 Aba "Fazendas & Unidades", botão "Nova fazenda".
 
 1. **Obrigatórios:** "Nome da Fazenda / Unidade" e "Área Total (ha)".
-2. Ligue à "Empresa Responsável".
+2. Ligue à "Empresa Responsável". Havendo mais de uma criação disponível, marque em "O que você cria nesta fazenda?" tudo o que ela tem. Hoje só há bovinos, então a pergunta não aparece.
 3. Preencha "Inscrição Estadual (IE)" e "NIRF". O NIRF é obrigatório para quem entrega o LCDPR.
 4. Preencha o "Cadastro Ambiental (CAR)" e a "Situação Ambiental (IBAMA)", se tiver.
 5. Quem entrega LCDPR abre "Dados para o LCDPR (opcional)": tipo de exploração, participação do declarante, CAEPF e endereço do imóvel.
@@ -176,7 +176,7 @@ Aba "Fazendas & Unidades", botão "Nova fazenda".
 8. Em "Configurações Operacionais & Logística", informe o peso mínimo de abate e quantas cabeças cabem em cada tipo de caminhão. Os embarques usam esses números.
 9. Clique em "Salvar Fazenda".
 
-**O sistema recusa:** área útil maior que a total, CAEPF com número de dígitos errado, CEP errado, código do IBGE que não confere, participação fora de 0 a 100% e número do endereço com mais de 6 caracteres.
+**O sistema recusa:** área útil maior que a total, CAEPF com número de dígitos errado, CEP errado, código do IBGE que não confere, participação fora de 0 a 100%, número do endereço com mais de 6 caracteres, fazenda sem nenhuma criação e desmarcar uma criação que ainda tem animal no rebanho ou a chegar.
 
 O plano limita o número de fazendas.
 
@@ -244,7 +244,7 @@ O limite de animais aceita só número inteiro.
 
 ### Consultar a auditoria
 
-Abra **Administração > Logs de Auditoria**.
+Abra **Administração > Logs de Auditoria**. Os 4 cartões do topo contam registros, inclusões, alterações e exclusões dentro dos filtros escolhidos.
 
 1. A aba "Alterações" lista o que foi criado, alterado ou excluído, 25 por página.
 2. Filtre pelo tipo de evento ou use "Filtros Avançados": severidade, módulo, usuário e período.
@@ -261,7 +261,7 @@ Abra **Administração > Configurações**. Escolha o módulo à esquerda e a ab
 | Módulo                  | Abas                                                                                                                                       | Para que serve                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | "Geral & Sistema"       | "Parâmetros", "Cargos Corporativos", "Políticas", "Certificados Fiscais", "Metas do painel", "Indicadores do painel", "Importar planilhas" | Aparência, alertas do menu, bloqueio de embarque em carência, meta de GMD, painel padrão |
-| "Bovinocultura"         | "Parâmetros Zootécnicos", "Fechamento do Rebanho", "Categorias de Animais", "Raças"                                                        | Regras de GMD, reprodução, custo, seca e cocho                                           |
+| "Rebanho"               | "Parâmetros Zootécnicos", "Fechamento do Rebanho", "Categorias de Animais", "Raças"                                                        | Regras de GMD, reprodução, custo, seca e cocho                                           |
 | "Estoque"               | "Categorias de Insumo", "Unidades de Medida", "Tabela de NCMs", "Parâmetros do Estoque"                                                    | Saldo negativo, vencido, inventário, tolerâncias                                         |
 | "Financeiro"            | "Categorias Financeiras", "Períodos Contábeis"                                                                                             | Categorias e fechamento do mês                                                           |
 | "Compras & Suprimentos" | "Tipos de Fornecedor"                                                                                                                      | Classificação                                                                            |
@@ -340,13 +340,13 @@ Em **Configurações**, módulo "Financeiro", aba "Períodos Contábeis".
 
 **O que trava:** criar, alterar ou excluir lançamento financeiro e de estoque daquele mês, e também mudar compra, venda ou morte de animal que altere o resultado. Animal nascido na fazenda, sem valor de compra, não altera o resultado e segue livre.
 
-**"Bloqueio Automático":** informe uma data e o mês trava sozinho a partir dela. O status aparece como "BLOQUEADO".
+**"Bloqueio Automático":** informe uma data e o mês trava sozinho a partir dela. O status aparece como "BLOQUEADO". A data precisa ser depois do último dia do mês. Só dá para fechar um mês que já terminou.
 
-**Para corrigir:** clique em "Reabrir" e escreva o motivo, com pelo menos 10 letras. Fica registrado quem reabriu, quando e por quê. Mês com bloqueio automático é liberado sem pedir motivo, porque a tela só apaga a data.
+**Para corrigir:** clique em "Reabrir" e escreva o motivo, com pelo menos 10 letras. Fica registrado quem reabriu, quando e por quê. Vale também para o mês travado pela data.
 
 ### Fechar o rebanho do mês
 
-Módulo "Bovinocultura", aba "Fechamento do Rebanho".
+Módulo "Rebanho", aba "Fechamento do Rebanho".
 
 1. Escolha o ano e a fazenda, ou "Todas as fazendas".
 2. Clique em "Fechar". Só vale para mês que já terminou.
@@ -477,7 +477,7 @@ Os testes automáticos conferem regras isoladas. Os cenários de banco simulam a
 | Limite de baixa de animais e de cancelamento barrando no servidor                          | Nenhum cenário encontrado                                     |                                                                                                                          | Não testado                                |
 | Mês fechado não muda resultado, banco nem estoque                                          | Cenário de banco e rodada de 39 operações registrada no plano | `supabase/tests/cenario_lote8_mes_fechado.sql`                                                                           | Testado                                    |
 | Fechar, reabrir com motivo e resumo de pendências                                          | Cenário de banco e teste automático                           | `supabase/tests/cenario_periodo_contabil_reabertura.sql`, `src/utils/periodoContabil.test.ts`                            | Testado                                    |
-| Bloqueio automático por data                                                               | Nenhuma prova aberta                                          |                                                                                                                          | Não testado                                |
+| Bloqueio automático por data, reabertura com motivo e mês não terminado                    | Teste automático e cenário de banco                           | `src/pages/Admin/PeriodManagementTab.test.tsx` e `supabase/tests/cenario_lote15_mes_contabil.sql`                        | testado                                    |
 | Fechar o rebanho e recusa por falta de data de saída                                       | Cenário de banco                                              | `supabase/tests/cenario_pct20_ciclo_animal.sql`, `supabase/tests/cenario_pct38_integracoes.sql`                          | Testado                                    |
 | Exclusão de fazenda recusada com registros ligados                                         | Cenário de banco e teste automático                           | `supabase/tests/cenario_pct37.sql`, `src/pages/Admin/dependentesExclusao.test.ts`                                        | Testado                                    |
 | Exclusão de empresa (matriz ou filial)                                                     | Nenhum cenário encontrado                                     |                                                                                                                          | Não testado                                |
@@ -503,18 +503,12 @@ Os testes automáticos conferem regras isoladas. Os cenários de banco simulam a
 
 ## Limites e pendências
 
-- **Perfil, "Escopo Territorial":** a escolha entre "Holding (Todas as Fazendas)" e "Unidade (Restrito)" não é gravada. Quem limita as fazendas é o campo "Fazendas Permitidas" no cadastro da pessoa.
-- **Regra de aprovação:** o botão "Adicionar" aceita várias faixas, mas só a primeira é gravada. Crie uma regra por faixa.
-- **Regra de aprovação:** a opção "Adiantamentos (ainda sem alçada no sistema)" está com o texto antigo. O adiantamento a fornecedor já segue a regra "Contas a Pagar".
-- **Cadastro da empresa:** "Inscrição Estadual (IE)" e "CNAE Principal" aparecem no formulário, mas não são gravados. Informe a IE na fazenda.
-- **Cadastro da empresa:** na busca pelo CNPJ, se a atividade não vier, o campo de CNAE recebe um texto de exemplo. Confira antes de usar.
-- **Lista de usuários:** "Online" e "Offline" mostram conta ativa ou inativa, não quem está conectado agora.
-- **Cartões de usuários:** "Acessos Hoje" mostra 0 quando só uma pessoa entrou. Os minigráficos dos cartões não são histórico real.
-- **Auditoria:** a exportação leva só a página aberta, com até 25 linhas. Avance as páginas ou use filtros.
+- **Regra de aprovação:** cada regra tem uma faixa de valor. Para várias faixas, crie várias regras.
+- **Cadastro da empresa** não tem Inscrição Estadual nem CNAE. A Inscrição Estadual usada nos documentos é a da fazenda.
+- **Auditoria:** a exportação leva tudo o que está no filtro, até 10.000 linhas, e avisa se cortar.
 - **Auditoria:** no dossiê, datas sem hora, como o vencimento, podem aparecer um dia antes. Confira no módulo.
 - **Parâmetros zootécnicos:** os limites de peso e idade por categoria ficam guardados, mas a classificação automática ainda usa os limites padrão do sistema. A própria tela avisa.
 - **Em construção:** "Plano de Contas (Em Breve)", "Regras de Cotação (Em Breve)", "Regras Comerciais (Em Breve)" e "Tipos de Manutenção" abrem um aviso e não fazem nada.
-- **Mês contábil:** a tela deixa fechar um mês que ainda não terminou. O fechamento do rebanho não deixa.
 - **Contador:** as opções de Funrural, financiamento e adiantamento no LCDPR precisam da confirmação do seu contador.
 - **E-mail:** o plano registra que alguns avisos por e-mail dependem de um serviço que ainda precisa ser configurado. O convite de usuário usa outro caminho; confira se chegou.
 

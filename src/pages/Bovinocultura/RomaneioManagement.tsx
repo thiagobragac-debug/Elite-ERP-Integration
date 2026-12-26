@@ -26,6 +26,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -49,6 +50,7 @@ import {
   formatarDataBR,
   normalizarComposicao,
   TIPO_DESTINO_LABEL,
+  valorDoRomaneio,
 } from '../../utils/romaneio';
 
 const getStatusColor = (status: string) => {
@@ -70,8 +72,15 @@ const getStatusColor = (status: string) => {
 export default function RomaneioManagement() {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, isGlobalMode, farms } =
-    useFarmFilter();
+  const {
+    activeFarm,
+    activeFarmId,
+    activeTenantId,
+    applyFarmFilter,
+    isGlobalMode,
+    farms,
+    especieId,
+  } = useFarmFilter();
   // ROM-11: no modo "todas as fazendas" a lista é consolidada, com a coluna Fazenda.
   const nomeDaFazenda = (id: string | null | undefined): string =>
     String((farms as Array<{ id: string; name?: string }>).find((f) => f.id === id)?.name || '-');
@@ -126,18 +135,26 @@ export default function RomaneioManagement() {
 
   // Fetch romaneios from database
   const { data: romaneiosList = [], isLoading: loading } = useQuery({
-    queryKey: ['romaneios_list', activeFarmId, activeTenantId, isGlobalMode],
+    queryKey: [
+      'romaneios_list',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      ...(especieId ? [especieId] : []),
+    ],
     queryFn: async () => {
       if (!activeTenantId || (!activeFarmId && !isGlobalMode)) {
         return [];
       }
       // Todas as páginas (o servidor corta em 1.000 linhas); ordem estável para não repetir/pular.
-      return await fetchAllRows<any>((from, to) =>
-        applyFarmFilter(supabase.from('romaneios').select('*'))
+      return await fetchAllRows<any>((from, to) => {
+        const lista = applyFarmFilter(supabase.from('romaneios').select('*'));
+        // embarque antigo sem espécie gravada aparece em todas as criações
+        return (especieId ? lista.or(`especie_id.eq.${especieId},especie_id.is.null`) : lista)
           .order('data', { ascending: false })
           .order('id', { ascending: true })
-          .range(from, to)
-      );
+          .range(from, to);
+      });
     },
     enabled: !!activeTenantId && (!!activeFarmId || isGlobalMode),
     staleTime: 10 * 60 * 1000,
@@ -902,7 +919,7 @@ export default function RomaneioManagement() {
           </div>
           <span style={{ fontWeight: 700, color: 'hsl(142 71% 45%)', fontSize: '12px' }}>
             {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-              row.acerto_data ? row.valor_liquido : row.valor_estimado
+              valorDoRomaneio(row)
             )}
           </span>
           {/* Sem acerto, o valor é só a estimativa do embarque. */}
@@ -1085,9 +1102,9 @@ export default function RomaneioManagement() {
     const matchesMaxAnimais =
       !filterValues.maxAnimais || r.animais_qtd <= parseInt(filterValues.maxAnimais);
     const matchesMinValor =
-      !filterValues.minValor || r.valor_estimado >= parseFloat(filterValues.minValor);
+      !filterValues.minValor || valorDoRomaneio(r) >= parseFloat(filterValues.minValor);
     const matchesMaxValor =
-      !filterValues.maxValor || r.valor_estimado <= parseFloat(filterValues.maxValor);
+      !filterValues.maxValor || valorDoRomaneio(r) <= parseFloat(filterValues.maxValor);
 
     return (
       matchesSearch &&
@@ -1154,7 +1171,7 @@ export default function RomaneioManagement() {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Rebanho', href: '/rebanho/dashboard' },
               { label: 'Embarques & Romaneios' },
             ]}
           />
@@ -1189,6 +1206,7 @@ export default function RomaneioManagement() {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       {/* ─── KPIs ──────────────────────────────────────────────────────────── */}
       <div className="next-gen-kpi-grid">
@@ -1207,8 +1225,9 @@ export default function RomaneioManagement() {
             />
             <TauzeStatCard
               label="Animais Despachados"
-              value={`${stats.totalAnimals} cbç`}
-              subtitle="Já saíram da fazenda (em trânsito + concluídos)"
+              value={`${stats.totalAnimals} cab.`}
+              change="Já saíram da fazenda"
+              subtitle="Em trânsito e concluídos"
               icon={Activity}
               color="hsl(var(--brand))"
             />
@@ -1219,7 +1238,8 @@ export default function RomaneioManagement() {
                 currency: 'BRL',
                 maximumFractionDigits: 0,
               }).format(stats.totalValue)}
-              subtitle="Abate e venda, sem cancelados nem transferências"
+              change="Só abate e venda"
+              subtitle="Sem cancelados nem transferências"
               icon={TrendingUp}
               color="#10b981"
             />

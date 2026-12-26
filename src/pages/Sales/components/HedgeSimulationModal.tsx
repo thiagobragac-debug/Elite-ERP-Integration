@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Shield,
   Zap,
-  Info,
   Layers,
   Banknote,
   Package,
@@ -256,6 +255,13 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                   { value: 'ndf', label: 'Termo de Moeda (NDF)' },
                 ]}
               />
+              {params.instrument !== 'ndf' && (
+                <p className="dica-do-formulario">
+                  {params.instrument === 'put'
+                    ? 'Protege contra a queda do preço sem limitar o ganho na alta.'
+                    : 'Trava o preço de hoje, na alta e na queda.'}
+                </p>
+              )}
             </div>
           </div>
 
@@ -386,43 +392,6 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                 />
               </div>
             )}
-          </div>
-
-          <div
-            style={{
-              padding: '16px',
-              borderRadius: '12px',
-              background: 'hsl(var(--brand)/0.05)',
-              border: '1px solid hsl(var(--brand)/0.2)',
-              marginTop: 'auto',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                color: 'hsl(var(--brand))',
-                fontSize: '11px',
-                fontWeight: 800,
-                marginBottom: '8px',
-              }}
-            >
-              <Info size={14} /> Dica Tauze
-            </div>
-            <p
-              style={{
-                margin: 0,
-                fontSize: '11px',
-                lineHeight: '1.5',
-                color: 'hsl(var(--text-muted))',
-                fontWeight: 500,
-              }}
-            >
-              Use a opção <strong>"Opção de Venda (Put)"</strong> para proteção contra quedas sem
-              limitar ganhos de alta (seguro de safra). Use <strong>"Mercado Futuro"</strong> para
-              travar o preço estático.
-            </p>
           </div>
         </div>
 

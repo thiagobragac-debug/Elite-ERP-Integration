@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca, vendePorKgDeCarcaca } from '../../../constants/especies';
 import { decimal } from '../../../utils/format';
 import { quantos } from '../../../lib/concordar';
 import React from 'react';
@@ -24,7 +25,7 @@ import {
   quebraPesoPct,
   TIPO_DESTINO_LABEL,
 } from '../../../utils/romaneio';
-import { BASE_ACERTO_LABEL, type BaseAcerto } from '../../../utils/acertoRomaneio';
+import { nomeDaBase, type BaseAcerto } from '../../../utils/acertoRomaneio';
 
 interface RomaneioDetailsModalProps {
   isOpen: boolean;
@@ -72,6 +73,10 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
   romaneio,
   onDownloadPDF,
 }) => {
+  const arrobasCarcacaReal = arrobasDeCarcaca(
+    Number(romaneio?.peso_carcaca_kg) || 0,
+    romaneio?.especie_id
+  );
   // Linha do tempo (gravada pelo trigger do banco a cada mudança de status).
   const { data: historico = [] } = useQuery({
     queryKey: ['romaneio_historico', romaneio?.id],
@@ -483,11 +488,15 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 </span>
                 <span>
                   <strong>Apuração:</strong>{' '}
-                  {BASE_ACERTO_LABEL[romaneio.acerto_base as BaseAcerto] || '—'}
+                  {romaneio.acerto_base
+                    ? nomeDaBase(romaneio.acerto_base as BaseAcerto, romaneio.especie_id)
+                    : '—'}
                   {Number(romaneio.preco_acerto) > 0
                     ? ` · ${moeda(romaneio.preco_acerto)}${
                         {
-                          CARCACA: '/@',
+                          CARCACA: vendePorKgDeCarcaca(romaneio.especie_id)
+                            ? '/kg de carcaça'
+                            : '/@',
                           PESO_VIVO: '/kg',
                           CABECA: '/cab.',
                           VALOR: '',
@@ -510,11 +519,9 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                     {Number(romaneio.peso_carcaca_kg).toLocaleString('pt-BR', {
                       maximumFractionDigits: 1,
                     })}{' '}
-                    kg (
-                    {(Number(romaneio.peso_carcaca_kg) / 15).toLocaleString('pt-BR', {
-                      maximumFractionDigits: 2,
-                    })}{' '}
-                    @)
+                    kg
+                    {arrobasCarcacaReal !== null &&
+                      ` (${arrobasCarcacaReal.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} @)`}
                     {romaneio.rendimento_real_pct
                       ? ` · rendimento real ${Number(romaneio.rendimento_real_pct).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
                       : ''}

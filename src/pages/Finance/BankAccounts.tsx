@@ -1,3 +1,10 @@
+import {
+  DICA_SEM_FAZENDA,
+  SEM_FAZENDA,
+  filtroDeContas,
+  semFazenda,
+} from '../../lib/vinculoDaFazenda';
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -13,6 +20,7 @@ import {
   Filter,
   Wallet,
   CreditCard,
+  MapPin,
   TrendingUp,
   Trash2,
   Power,
@@ -49,7 +57,14 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { montarCamposOpcionais, nomeDaConta } from '../../utils/lcdprCadastro';
 import { hojeBrasilia } from '../../utils/date';
-import { buildSparkline } from '../../utils/report-utils';
+import { lerTudo } from '../../utils/supabasePaging';
+import {
+  diaDe,
+  historicoNoFimDoMes,
+  media,
+  somar,
+  ultimosMeses,
+} from '../../utils/historicoMensal';
 
 export const BankAccounts: React.FC = () => {
   const { confirm } = useConfirm();
@@ -121,7 +136,7 @@ export const BankAccounts: React.FC = () => {
     isLoading: loading,
     error: queryError,
   } = useQuery({
-    queryKey: ['contas-bancarias', activeTenantId, activeCompany?.id, isGlobalMode],
+    queryKey: ['contas-bancarias', activeTenantId, activeCompany?.id, activeFarm?.id, isGlobalMode],
     queryFn: async () => {
       if (!isReady || !activeTenantId) {
         return [];
@@ -134,8 +149,8 @@ export const BankAccounts: React.FC = () => {
         .order('banco', { ascending: true })
         .eq('tenant_id', activeTenantId);
 
-      if (!isGlobalMode && activeCompany?.id) {
-        query = query.or(`unidade_id.eq.${activeCompany.id},is_global.eq.true`);
+      if (!isGlobalMode && activeFarm?.id) {
+        query = query.or(filtroDeContas(activeFarm.id, activeCompany?.id));
       }
 
       const { data, error } = await query;
@@ -145,6 +160,46 @@ export const BankAccounts: React.FC = () => {
       return data || [];
     },
     enabled: isReady && !!activeTenantId,
+  });
+
+  const nomeDoVinculo = (conta: any): string => {
+    if (conta.is_global) {
+      return 'Uso global';
+    }
+    if (semFazenda(conta)) {
+      return SEM_FAZENDA;
+    }
+    const empresa = companies.find((c: any) => c.id === conta.unidade_id)?.name;
+    const fazenda = conta.fazenda_id === activeFarm?.id ? activeFarm?.name : undefined;
+    return empresa || fazenda || 'De outra fazenda';
+  };
+  const corDoVinculo = (conta: any): React.CSSProperties =>
+    semFazenda(conta)
+      ? { background: 'hsl(38 92% 50% / 0.14)', color: '#b45309' }
+      : conta.is_global
+        ? { background: 'hsl(var(--brand) / 0.1)', color: 'hsl(var(--brand))' }
+        : { background: 'hsl(var(--text-muted) / 0.1)', color: 'hsl(var(--text-muted))' };
+
+  // Só para as barras dos cartões: o que se moveu nos últimos meses. Os números não esperam por isto.
+  const idsDasContas = accounts.map((a: any) => a.id as string).sort();
+  const { data: movimentos } = useQuery({
+    queryKey: ['contas-bancarias', 'movimentos', activeTenantId, idsDasContas.join()],
+    queryFn: async () => {
+      const { data, error } = await lerTudo<any>(
+        supabase
+          .from('movimentos_bancarios')
+          .select('conta_bancaria_id, data, tipo, valor')
+          .eq('tenant_id', activeTenantId)
+          .in('conta_bancaria_id', idsDasContas)
+          .gte('data', `${ultimosMeses()[0].chave}-01`)
+          .order('id')
+      );
+      if (error) {
+        throw error;
+      }
+      return data ?? [];
+    },
+    enabled: !!activeTenantId && idsDasContas.length > 0,
   });
 
   if (queryError) {
@@ -161,7 +216,7 @@ export const BankAccounts: React.FC = () => {
           color: '#10b981',
           progress: 0,
           change: 'Sem contas',
-          periodLabel: 'Real-Time',
+          periodLabel: 'Agora',
           sparkline: [],
         },
         {
@@ -171,7 +226,7 @@ export const BankAccounts: React.FC = () => {
           color: '#ef4444',
           progress: 0,
           change: 'Sem limites cadastrados',
-          periodLabel: 'Crédito Tomado',
+          periodLabel: 'Agora',
           sparkline: [],
         },
         {
@@ -181,7 +236,7 @@ export const BankAccounts: React.FC = () => {
           color: '#3b82f6',
           progress: 0,
           change: 'Sem contas',
-          periodLabel: 'Pontos de Contato',
+          periodLabel: 'Agora',
           sparkline: [],
         },
         {
@@ -190,9 +245,9 @@ export const BankAccounts: React.FC = () => {
           icon: TrendingUp,
           color: '#f59e0b',
           progress: 0,
-          trend: 'up',
-          change: 'Sem benchmark',
-          periodLabel: 'Rendimento Médio',
+          trend: 'neutral' as const,
+          change: 'Sem taxa cadastrada',
+          periodLabel: 'Agora',
           sparkline: [],
         },
       ];
@@ -201,6 +256,34 @@ export const BankAccounts: React.FC = () => {
     const totalSaldos = accounts.reduce((acc, curr) => acc + Number(curr.saldo_atual || 0), 0);
     const totalLimites = accounts.reduce((acc, curr) => acc + Number(curr.limite_credito || 0), 0);
     const liquidezTotal = totalSaldos + totalLimites;
+
+    // saldo no fim do mês = saldo de hoje menos o que se moveu depois
+    const noFimDoMes = (calcular: (saldo: number, limite: number) => number | null) =>
+      movimentos
+        ? historicoNoFimDoMes(
+            accounts,
+            (a: any) => a.created_at,
+            null,
+            (contas, fim) => {
+              if (contas.length === 0) {
+                return null;
+              }
+              const ids = new Set(contas.map((a: any) => a.id));
+              const depois = movimentos.filter(
+                (m) => ids.has(m.conta_bancaria_id) && (diaDe(m.data) ?? '') > fim
+              );
+              const saldo =
+                somar(contas, (a: any) => a.saldo_atual) -
+                somar(depois, (m) => (m.tipo === 'CREDITO' ? 1 : -1) * Number(m.valor || 0));
+              return calcular(
+                saldo,
+                somar(contas, (a: any) => a.limite_credito)
+              );
+            }
+          )
+        : [];
+    const dasContas = (calcular: (contas: any[]) => number | null) =>
+      historicoNoFimDoMes(accounts, (a: any) => a.created_at, null, calcular);
 
     const withBenchmark = accounts.filter((a) => a.benchmark_rendimento);
     const avgBenchmark =
@@ -216,9 +299,9 @@ export const BankAccounts: React.FC = () => {
         icon: Wallet,
         color: '#10b981',
         progress: 100,
-        change: 'Saldos + Limites',
-        periodLabel: 'Real-Time',
-        sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
+        change: 'Somando todas as contas',
+        periodLabel: 'Mês a mês',
+        sparkline: noFimDoMes((saldo, limite) => saldo + limite),
       },
       {
         label: 'Uso do limite de crédito',
@@ -231,10 +314,12 @@ export const BankAccounts: React.FC = () => {
         progress: totalLimites > 0 ? (Math.abs(Math.min(0, totalSaldos)) / totalLimites) * 100 : 0,
         change:
           totalLimites > 0
-            ? totalLimites.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+            ? `de ${totalLimites.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
             : 'Sem limites cadastrados',
-        periodLabel: 'Crédito Tomado',
-        sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
+        periodLabel: 'Mês a mês',
+        sparkline: noFimDoMes((saldo, limite) =>
+          limite > 0 ? (Math.abs(Math.min(0, saldo)) / limite) * 100 : null
+        ),
       },
       {
         label: 'Contas cadastradas',
@@ -242,9 +327,9 @@ export const BankAccounts: React.FC = () => {
         icon: Building,
         color: '#3b82f6',
         progress: accounts.length > 0 ? 100 : 0,
-        change: accounts.length > 0 ? 'Instituições' : 'Sem contas',
-        periodLabel: 'Pontos de Contato',
-        sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
+        change: accounts.length > 0 ? 'Bancos e caixas' : 'Sem contas',
+        periodLabel: 'Mês a mês',
+        sparkline: dasContas((contas) => contas.length),
       },
       {
         label: 'Rendimento médio',
@@ -252,13 +337,18 @@ export const BankAccounts: React.FC = () => {
         icon: TrendingUp,
         color: '#f59e0b',
         progress: Math.min(100, avgBenchmark * 10),
-        trend: 'up',
-        change: withBenchmark.length > 0 ? 'Rendimento cadastrado' : 'Sem benchmark',
-        periodLabel: 'Rendimento Médio',
-        sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
+        trend: 'neutral' as const,
+        change: withBenchmark.length > 0 ? 'Média das taxas' : 'Sem taxa cadastrada',
+        periodLabel: 'Mês a mês',
+        sparkline: dasContas((contas) =>
+          media(
+            contas.filter((a) => a.benchmark_rendimento),
+            (a) => a.benchmark_rendimento
+          )
+        ),
       },
     ];
-  }, [accounts]);
+  }, [accounts, movimentos]);
 
   const handleOpenCreate = () => {
     setSelectedAccount(null);
@@ -626,15 +716,11 @@ export const BankAccounts: React.FC = () => {
               fontWeight: 800,
               padding: '2px 6px',
               borderRadius: '4px',
-              background: item.is_global
-                ? 'hsl(var(--brand) / 0.1)'
-                : 'hsl(var(--text-muted) / 0.1)',
-              color: item.is_global ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
+              ...corDoVinculo(item),
             }}
+            title={semFazenda(item) ? DICA_SEM_FAZENDA : undefined}
           >
-            {item.is_global
-              ? 'Uso global'
-              : companies.find((c: any) => c.id === item.unidade_id)?.name || 'Não vinculado'}
+            {nomeDoVinculo(item)}
           </span>
         </div>
       ),
@@ -1004,7 +1090,7 @@ export const BankAccounts: React.FC = () => {
             )}
           />
         ) : (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="cartoes-lista">
             {(() => {
               const filteredAccounts = accounts.filter((acc) => {
                 const matchesSearch =
@@ -1028,26 +1114,12 @@ export const BankAccounts: React.FC = () => {
                 return matchesSearch && matchesTab && matchesType && matchesBalance && matchesInst;
               });
 
+              if (loading) {
+                return <CartoesCarregando />;
+              }
               if (filteredAccounts.length === 0) {
                 return (
-                  <div
-                    className="user-card-premium"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      textAlign: 'center',
-                      padding: '20px',
-                      background: 'hsl(var(--bg-card))',
-                      border: '1px solid hsl(var(--border))',
-                      borderRadius: '24px',
-                      gap: '6px',
-                      minHeight: '180px',
-                      height: '100%',
-                      boxShadow: 'none',
-                    }}
-                  >
+                  <div className="cartao-lista vazio">
                     <div
                       style={{
                         width: '40px',
@@ -1108,7 +1180,7 @@ export const BankAccounts: React.FC = () => {
                   key={acc.id}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="user-card-premium active"
+                  className="cartao-lista active"
                 >
                   <div className="card-left-section">
                     <div className="card-avatar">
@@ -1154,7 +1226,7 @@ export const BankAccounts: React.FC = () => {
 
                   <div className="card-main-content">
                     <div className="card-header-info">
-                      <h3>{acc.banco}</h3>
+                      <h3 title={acc.banco}>{acc.banco}</h3>
                       <div
                         style={{
                           display: 'flex',
@@ -1165,20 +1237,6 @@ export const BankAccounts: React.FC = () => {
                       >
                         <span className="card-role-badge">{acc.tipo || 'CONTA CORRENTE'}</span>
                         {acc.ativa === false && <span className="card-role-badge">Inativa</span>}
-                        <span
-                          className="card-role-badge"
-                          style={{
-                            background: acc.is_global
-                              ? 'hsl(var(--brand) / 0.1)'
-                              : 'hsl(var(--text-muted) / 0.1)',
-                            color: acc.is_global ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
-                          }}
-                        >
-                          {acc.is_global
-                            ? 'Uso global'
-                            : companies.find((c: any) => c.id === acc.unidade_id)?.name ||
-                              'Não vinculado'}
-                        </span>
                       </div>
                     </div>
 
@@ -1230,6 +1288,17 @@ export const BankAccounts: React.FC = () => {
                           Ag: {acc.agencia} | Cc: {acc.conta}
                         </span>
                       </div>
+
+                      <div className="meta-item">
+                        <MapPin size={14} className="meta-icon" />
+                        <span
+                          className="card-role-badge"
+                          style={corDoVinculo(acc)}
+                          title={semFazenda(acc) ? DICA_SEM_FAZENDA : undefined}
+                        >
+                          {nomeDoVinculo(acc)}
+                        </span>
+                      </div>
                     </div>
                     <div
                       className="card-footer-meta"
@@ -1262,7 +1331,7 @@ export const BankAccounts: React.FC = () => {
                 </motion.div>
               ));
             })()}
-            <button className="add-account-card-premium" onClick={handleOpenCreate}>
+            <button className="cartao-novo" onClick={handleOpenCreate}>
               <Plus size={32} />
               <span>Nova conta</span>
             </button>
@@ -1271,200 +1340,6 @@ export const BankAccounts: React.FC = () => {
       </div>
 
       <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
-        }
-
-        .add-account-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-account-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-account-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .add-account-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        .user-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .user-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .user-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .user-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .user-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: hsl(var(--border-strong));
-          transition: 0.3s;
-        }
-
-        .user-card-premium.active::before {
-          background: #16a34a;
-          box-shadow: 4px 0 15px rgba(22, 163, 74, 0.3);
-        }
-
-        .user-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.3);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-main));
-          color: hsl(var(--text-main));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: 900;
-          margin-bottom: 8px;
-          box-shadow: 0 10px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          color: hsl(var(--text-main));
-          margin-bottom: 2px;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .card-role-badge {
-          display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          color: hsl(var(--brand));
-          background: hsl(var(--brand) / 0.1);
-          padding: 3px 8px;
-          border-radius: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .card-meta-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 4px;
-          margin-top: 6px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: hsl(var(--text-muted));
-          font-size: 11px;
-          font-weight: 600;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .meta-icon {
-          color: hsl(var(--brand));
-          flex-shrink: 0;
-        }
-
         .limit-utilization-area {
           margin: 2px 0;
           display: flex;
@@ -1491,42 +1366,6 @@ export const BankAccounts: React.FC = () => {
           height: 100%;
           border-radius: 100px;
           transition: 1s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          transform: scale(1.1);
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.delete:hover {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: white;
         }
       `}</style>
 

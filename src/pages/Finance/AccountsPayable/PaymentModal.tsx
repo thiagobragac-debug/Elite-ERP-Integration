@@ -5,8 +5,8 @@
 
 import { quantos } from '../../../lib/concordar';
 import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Check } from 'lucide-react';
+import { BarraDeSelecao } from '../../../components/DataTable/BarraDeSelecao';
 import { BatchLiquidationModal } from '../../../components/Modals/BatchLiquidationModal';
 import { HistoryModal } from '../../../components/Modals/HistoryModal';
 import type { Account, HistoryItem } from './types';
@@ -63,30 +63,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         loading={historyLoading}
       />
 
-      <AnimatePresence>
-        {selectedItems.length > 0 && (
-          <motion.div
-            initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
-            className="tauze-batch-actions-bar"
-          >
-            <div className="batch-info">
-              <div className="batch-count">{selectedItems.length}</div>
-              <div className="batch-text">Títulos Selecionados</div>
-            </div>
-            <div className="batch-actions">
-              <button className="batch-btn secondary" onClick={onClearSelection}>
-                Cancelar
-              </button>
-              <button className="batch-btn success" onClick={onOpenBatchModal}>
-                <Check size={18} />
-                Liquidar em lote
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <BarraDeSelecao
+        total={selectedItems.length}
+        nome={['Título selecionado', 'Títulos selecionados']}
+        aoCancelar={onClearSelection}
+        principal={{
+          rotulo: 'Liquidar em lote',
+          icone: <Check size={18} />,
+          aoClicar: onOpenBatchModal,
+        }}
+      />
     </>
   );
 };

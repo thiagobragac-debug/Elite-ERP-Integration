@@ -8,7 +8,7 @@ Um **ciclo** é o período de um lote dentro de um curral. O curral continua cad
 
 Telas:
 
-- **Bovinocultura > Confinamento** (`/bovinocultura/confinamento`), com duas abas: **"Currais Ativos"** e **"Histórico de Ciclos"** (`?tab=HISTORICO`).
+- **Rebanho > Confinamento** (`/rebanho/confinamento`), com duas abas: **"Currais Ativos"** e **"Histórico de Ciclos"** (`?tab=HISTORICO`).
 - **"Novo registro"** (janela "Novo Curral de Confinamento"): entrada do lote.
 - **"Fechar lote"** (janela "Check-out de Lote"): saída e fechamento.
 - **"Ficha do ciclo"** (botão "Detalhes" na lista, "Histórico" no cartão): tudo o que aconteceu no curral, por data.
@@ -27,14 +27,14 @@ Quem tem acesso:
 - No fechamento e na ficha, os valores em dinheiro aparecem só para quem pode ver o Financeiro. Os demais veem os números do rebanho: dias, GMD, mortes e arrobas.
 - Para mandar o lote de volta ao pasto, o usuário também precisa de permissão de editar Pastos.
 
-Plano: a tela aparece quando o plano inclui a parte de Animais da Bovinocultura.
+Plano: a tela aparece quando o plano inclui a parte de Animais do Rebanho.
 
 ## Antes de começar
 
 1. **Lote** criado, com os animais dentro. O lote é a fonte do número de cabeças.
 2. **Pesagem de entrada** recente. O sistema usa a média das pesagens do lote feitas perto da data de entrada.
 3. **Dietas** cadastradas em Nutrição, se for usar o plano de dietas.
-4. **Parâmetros** em **Administração > Configurações > Bovinocultura > "Parâmetros Zootécnicos"**:
+4. **Parâmetros** em **Administração > Configurações > Rebanho > "Parâmetros Zootécnicos"**:
    - "Rendimento Padrão (%)": rendimento de carcaça, 52% de partida;
    - "Diária operacional do confinamento (R$/cab/dia)": mão de obra, energia e outros gastos de rotina que não são lançados no animal. Começa em zero;
    - "Confinamento: dias de adaptação": 15 de partida;
@@ -259,11 +259,8 @@ Os cenários dos lotes 7 e 14 foram rodados em 24/12/2026. Os cenários com `pct
 ## Limites e pendências
 
 - **Peso de saída:** o peso médio fica só no ciclo. Para ter o peso por animal, lance em Pesagens.
-- **Mortes durante o ciclo:** o número de mortes é gravado no fechamento. Antes disso, a lista e a ficha podem mostrar zero mesmo com baixa registrada. O resumo do fechamento conta certo.
-- **Ficha depois da saída:** as pesagens só aparecem para os animais que ainda estão no lote.
 - **Plano de dietas** não pode ser mudado depois da entrada.
 - **Ciclo encerrado não reabre.** Desfazer um abate devolve os animais, mas não o ciclo.
-- **Filtro de fase:** os rótulos dizem "até 15 dias" e "> 90% DOF" mesmo quando os parâmetros são outros. A conta usa os parâmetros.
 - **Diária operacional** é um valor único por conta. Com zero, o custo do ciclo só soma o que foi lançado.
 - A tela carrega até 500 currais por aba.
 

@@ -98,7 +98,7 @@ BEGIN
     v_ids[21]::text, jsonb_build_object('resultado','Prenha','dias_gestacao',75,'metodo','Ultrassonografia','tecnico','Dra. Ana'),
     v_ids[22]::text, jsonb_build_object('resultado','Duvidosa'), v_ids[23]::text, 'Vazia', v_ids[24]::text, 'Vazia'));
   SELECT * INTO x FROM eventos_reprodutivos WHERE protocolo_etapa_id = v_et AND animal_id = v_ids[21] AND deleted_at IS NULL;
-  INSERT INTO zz VALUES (x.data_cobertura = v_hoje - 75 AND x.data_parto_previsto = v_hoje - 75 + fn_dias_gestacao('Nelore', v_t) AND x.dias_gestacao = 75 AND x.metodo_diagnostico = 'Ultrassonografia' AND x.tecnico = 'Dra. Ana',
+  INSERT INTO zz VALUES (x.data_cobertura = v_hoje - 75 AND x.data_parto_previsto = v_hoje - 75 + fn_dias_gestacao('Nelore', v_t, 'bovino') AND x.dias_gestacao = 75 AND x.metodo_diagnostico = 'Ultrassonografia' AND x.tecnico = 'Dra. Ana',
     format('REP-03 aceite: cobertura %s, previsão %s', x.data_cobertura, x.data_parto_previsto));
   SELECT fase_atual INTO v_txt FROM animais WHERE id = v_ids[22];
   SELECT resultado_final INTO STRICT x FROM protocolo_animais WHERE protocolo_id = v_prot AND animal_id = v_ids[22];

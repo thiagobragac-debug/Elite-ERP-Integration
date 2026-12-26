@@ -105,7 +105,7 @@ Quando há regra de aprovação, o pedido de compra ou a conta espera a decisão
 
 ## Sem sinal
 
-O que se lança no Modo Campo sem internet fica guardado no aparelho e sobe quando o sinal volta. Estoque, custo e carência só mudam **depois** de subir. Antes disso, quem está no escritório ainda não vê o lançamento.
+O que se lança no Campo sem internet fica guardado no aparelho e sobe quando o sinal volta. Estoque, custo e carência só mudam **depois** de subir. Antes disso, quem está no escritório ainda não vê o lançamento.
 
 ## O que foi testado nas ligações
 

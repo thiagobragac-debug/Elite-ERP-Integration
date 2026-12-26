@@ -133,7 +133,11 @@ describe('FleetManagement', () => {
     await waitFor(() => {
       expect(screen.getAllByText('2').length).toBeGreaterThan(0); // Frota Operacional (2 assets)
       expect(screen.getAllByText('1').length).toBeGreaterThan(0); // Em manutenção
-      expect(screen.getAllByText('200 L').length).toBeGreaterThan(0); // Consumo Total
+      expect(
+        screen.getAllByText(
+          (_, el) => el?.className === 'kpi-value-tauze' && el.textContent === '200 L'
+        ).length
+      ).toBeGreaterThan(0); // Consumo Total
       expect(screen.getAllByText('50,0%').length).toBeGreaterThan(0); // Disponibilidade (1 active / 2 total)
     });
   });

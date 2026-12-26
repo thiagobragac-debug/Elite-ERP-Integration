@@ -1034,9 +1034,7 @@ export const LCDPRPage: React.FC = () => {
       {/* Header */}
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Financeiro & Banco', href: '/financeiro' }, { label: 'LCDPR' }]}
-          />
+          <Breadcrumb paths={[{ label: 'Financeiro', href: '/financeiro' }, { label: 'LCDPR' }]} />
 
           <h1 className="page-title">Livro Caixa Digital do Produtor Rural</h1>
           <p className="page-subtitle">
@@ -1153,7 +1151,7 @@ export const LCDPRPage: React.FC = () => {
       )}
 
       {/* KPI Cards */}
-      <div className="next-gen-kpi-grid" style={{ marginBottom: 24 }}>
+      <div className="next-gen-kpi-grid">
         {[
           {
             label: 'Total Receitas',
@@ -1338,6 +1336,7 @@ export const LCDPRPage: React.FC = () => {
                 !podeEscrever ? null : (
                   <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                     <button
+                      title="Editar"
                       onClick={() => openEdit(l)}
                       style={{
                         width: 30,
@@ -1355,6 +1354,7 @@ export const LCDPRPage: React.FC = () => {
                       <Edit3 size={14} />
                     </button>
                     <button
+                      title="Excluir"
                       onClick={() => handleDelete(l.id)}
                       style={{
                         width: 30,
@@ -1389,7 +1389,7 @@ export const LCDPRPage: React.FC = () => {
             overflow: 'hidden',
           }}
         >
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr
                 style={{

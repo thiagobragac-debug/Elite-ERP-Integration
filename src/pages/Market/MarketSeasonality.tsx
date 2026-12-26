@@ -221,6 +221,16 @@ export const MarketSeasonality: React.FC = () => {
     return vals;
   };
 
+  // uma barra por ano marcado, do mais antigo ao mais novo
+  const porAno = (calcular: (ano: string) => number | null) =>
+    [...selectedYears].sort().map((ano) => ({ value: calcular(ano), label: ano }));
+  const doAno = (ano: string) =>
+    data.map((d: any) => d[ano]).filter((v: any) => v != null) as number[];
+  const extremo = (ano: string, calcular: (...v: number[]) => number) => {
+    const valores = doAno(ano);
+    return valores.length > 0 ? calcular(...valores) : null;
+  };
+
   const kpis = [
     {
       label: `Última Cotação (${latestYear || '—'})`,
@@ -241,7 +251,7 @@ export const MarketSeasonality: React.FC = () => {
       color: '#ef4444',
       progress: 100,
       change: `${selectedYears.length} anos comparados`,
-      sparkline: sparkLastN(latestYear),
+      sparkline: porAno((ano) => extremo(ano, Math.max)),
       periodLabel: selectedYears.length > 0 ? `${selectedYears.length} anos` : 'Série Completa',
     },
     {
@@ -251,7 +261,7 @@ export const MarketSeasonality: React.FC = () => {
       color: '#3b82f6',
       progress: 0,
       change: `Amplitude: ${fmtVal(amplitude)}`,
-      sparkline: sparkLastN(latestYear),
+      sparkline: porAno((ano) => extremo(ano, Math.min)),
       periodLabel: selectedYears.length > 0 ? `${selectedYears.length} anos` : 'Série Completa',
     },
     {
@@ -268,6 +278,11 @@ export const MarketSeasonality: React.FC = () => {
           : 'Selecione 2+ anos',
       trend: yoyChange !== null ? (yoyChange >= 0 ? 'up' : 'down') : undefined,
       periodLabel: latestYear && prevYear ? `${prevYear} → ${latestYear}` : 'Ano a Ano',
+      sparkline: porAno((ano) => {
+        const atual = avgYear(ano);
+        const anterior = avgYear(String(Number(ano) - 1));
+        return atual && anterior ? ((atual - anterior) / anterior) * 100 : null;
+      }),
     },
   ];
 
@@ -341,7 +356,7 @@ export const MarketSeasonality: React.FC = () => {
       )}
 
       {/* KPI Dashboard padronizado */}
-      <div className="next-gen-kpi-grid" style={{ marginBottom: '24px' }}>
+      <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
               .fill(0)
@@ -362,42 +377,14 @@ export const MarketSeasonality: React.FC = () => {
             ))}
       </div>
 
-      <div
-        className="panel-header-tauze"
-        style={{
-          background: 'hsl(var(--bg-main))',
-          padding: '16px',
-          borderRadius: '16px',
-          border: '1px solid hsl(var(--border))',
-          marginBottom: '24px',
-          height: 'fit-content',
-          flex: 'none',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '24px',
-            alignItems: 'flex-start',
-            width: '100%',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '250px' }}>
-            <label
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Indicador
-            </label>
+      <div className="tauze-controls-row">
+        <>
+          <div className="barra-campo">
+            <span>Indicador</span>
             <select
               value={indicator}
               onChange={(e) => setIndicator(e.target.value)}
               className="market-select-tauze"
-              style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
               {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
@@ -409,16 +396,8 @@ export const MarketSeasonality: React.FC = () => {
             </select>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1 }}>
-            <label
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Anos Selecionados para Comparativo
-            </label>
+          <div className="barra-campo">
+            <span>Anos</span>
             <div
               style={{
                 display: 'flex',
@@ -469,7 +448,7 @@ export const MarketSeasonality: React.FC = () => {
               })}
             </div>
           </div>
-        </div>
+        </>
       </div>
 
       <div className="admin-intelligence-grid" style={{ gridTemplateColumns: '1fr' }}>
@@ -570,7 +549,7 @@ export const MarketSeasonality: React.FC = () => {
                 {indiceSazonal.anosUsados.join(', ')}). Acima de 100 o mês costuma ser mais caro que
                 a média do ano; abaixo de 100, mais barato.
               </p>
-              <table style={{ width: '100%', fontSize: 13 }}>
+              <table className="tabela-quadro">
                 <thead>
                   <tr>
                     <th style={{ textAlign: 'left' }}>Mês</th>

@@ -1110,7 +1110,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         setFormData({ ...formData, proibido_lactacao: e.target.checked })
                       }
                     />{' '}
-                    Não usar em vaca em lactação
+                    Não usar em fêmea em lactação
                   </label>
                 </div>
                 <div className="tauze-field-group">

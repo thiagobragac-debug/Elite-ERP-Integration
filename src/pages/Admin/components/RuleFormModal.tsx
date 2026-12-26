@@ -1,25 +1,15 @@
 import { concordar } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo } from 'react';
 
-import {
-  Shield,
-  Layers,
-  Plus,
-  Minus,
-  Trash2,
-  ArrowRight,
-  Clock,
-  ArrowDown,
-  Info,
-} from 'lucide-react';
+import { Shield, Layers, Plus, Minus, ArrowRight, Clock, ArrowDown, Info } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
+import { rotuloDaFaixa } from './faixaDaRegra';
 
 interface RuleCondition {
-  id: string;
   min: string;
   max: string;
 }
@@ -51,7 +41,8 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
     permite_autoaprovacao: false,
   });
 
-  const [conditions, setConditions] = useState<RuleCondition[]>([{ id: '1', min: '', max: '' }]);
+  // o servidor guarda uma faixa por regra (min_amount e max_amount)
+  const [condition, setCondition] = useState<RuleCondition>({ min: '', max: '' });
 
   const [approvers, setApprovers] = useState<RuleApprover[]>([
     { level: 1, profile: '', slaHours: 48 },
@@ -73,13 +64,10 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
         permite_autoaprovacao: !!initialData.permite_autoaprovacao,
       });
       // Carrega a faixa e os aprovadores gravados (antes vinha uma faixa fictícia 0–10000).
-      setConditions([
-        {
-          id: '1',
-          min: initialData.min_amount ? String(initialData.min_amount) : '',
-          max: initialData.max_amount != null ? String(initialData.max_amount) : '',
-        },
-      ]);
+      setCondition({
+        min: initialData.min_amount ? String(initialData.min_amount) : '',
+        max: initialData.max_amount != null ? String(initialData.max_amount) : '',
+      });
       const gravados: any[] = Array.isArray(initialData.approvers) ? initialData.approvers : [];
       const initApprovers = Array.from({ length: initialData.stages || 1 }).map((_, i) => ({
         level: i + 1,
@@ -94,7 +82,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
         active: true,
         permite_autoaprovacao: false,
       });
-      setConditions([{ id: '1', min: '', max: '' }]);
+      setCondition({ min: '', max: '' });
       setApprovers([{ level: 1, profile: '', slaHours: 48 }]);
     }
   }
@@ -151,20 +139,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
     });
   };
 
-  const addCondition = () => {
-    setConditions((prev) => [...prev, { id: Math.random().toString(), min: '', max: '' }]);
-  };
-
-  const removeCondition = (id: string) => {
-    if (conditions.length > 1) {
-      setConditions((prev) => prev.filter((c) => c.id !== id));
-    }
-  };
-
-  const updateCondition = (id: string, field: 'min' | 'max', value: string) => {
-    setConditions((prev) => prev.map((c) => (c.id === id ? { ...c, [field]: value } : c)));
-  };
-
   const updateApprover = (level: number, field: string, value: any) => {
     setApprovers((prev) => prev.map((a) => (a.level === level ? { ...a, [field]: value } : a)));
   };
@@ -172,40 +146,14 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const faixaInvertida = conditions.some((c) => {
-      const min = Number(c.min);
-      const max = Number(c.max);
-      return c.min && c.max && Number.isFinite(min) && Number.isFinite(max) && min > max;
-    });
-    if (faixaInvertida) {
+    if (condition.min && condition.max && Number(condition.min) > Number(condition.max)) {
       toast.error('O valor mínimo da faixa não pode ser maior que o máximo.');
       return;
     }
 
-    // Build a readable condition string for the UI demo based on the first condition
-    let conditionStr = 'Sem condição';
-    if (conditions[0]) {
-      if (conditions[0].min && conditions[0].max) {
-        conditionStr = `R$ ${conditions[0].min} até R$ ${conditions[0].max}`;
-      } else if (conditions[0].min) {
-        conditionStr = `Valor > R$ ${conditions[0].min}`;
-      } else if (conditions[0].max) {
-        conditionStr = `Valor < R$ ${conditions[0].max}`;
-      } else {
-        conditionStr = 'Qualquer Valor';
-      }
-    }
-
-    if (conditions.length > 1) {
-      conditionStr += ` (+${conditions.length - 1})`;
-    }
-
-    onSubmit({
-      ...formData,
-      condition: conditionStr,
-      conditions,
-      approvers,
-    });
+    const min = Number(condition.min) || 0;
+    const max = condition.max === '' ? null : Number(condition.max);
+    onSubmit({ ...formData, condition: rotuloDaFaixa(min, max), min, max, approvers });
   };
 
   // --- ORÁCULO DE TRADUÇÃO DE BUSINESS RULE ---
@@ -215,15 +163,15 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
     }
 
     const moduleName = formData.module;
-    const cond = conditions[0];
+    const cond = condition;
     let valString: string;
 
     if (cond.min && cond.max) {
       valString = `entre R$ ${Number(cond.min).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} e R$ ${Number(cond.max).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
     } else if (cond.min) {
-      valString = `acima de R$ ${Number(cond.min).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+      valString = `a partir de R$ ${Number(cond.min).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
     } else if (cond.max) {
-      valString = `abaixo de R$ ${Number(cond.max).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+      valString = `até R$ ${Number(cond.max).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
     } else {
       valString = 'de qualquer valor';
     }
@@ -237,7 +185,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
     return concordar(
       `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo esperado para a aprovação final é de ${maxSLA}h. Quem lançou o documento não aprova, e cada etapa precisa de uma pessoa diferente.`
     );
-  }, [formData.module, formData.stages, conditions, approvers]);
+  }, [formData.module, formData.stages, condition, approvers]);
 
   return (
     <SidePanel
@@ -275,62 +223,38 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                 )}
                 {formData.module === 'Adiantamentos' && (
                   <option value="Adiantamentos" disabled>
-                    Adiantamentos (ainda sem alçada no sistema)
+                    Adiantamentos (seguem a regra de Contas a Pagar)
                   </option>
                 )}
               </select>
             </div>
 
             <div className="form-group">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: '8px',
-                }}
-              >
-                <label style={{ margin: 0 }}>Condições de Valores (R$)</label>
-                <button type="button" onClick={addCondition} className="add-cond-btn">
-                  <Plus size={12} /> Adicionar
-                </button>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {conditions.map((cond, idx) => (
-                  <div key={cond.id} className="condition-row">
-                    <div className="cond-inputs">
-                      <div className="input-with-prefix">
-                        <span className="prefix">De</span>
-                        <CampoNumero
-                          className="tauze-input small"
-                          placeholder="0,00"
-                          value={cond.min}
-                          onChange={(e) => updateCondition(cond.id, 'min', e.target.value)}
-                        />
-                      </div>
-                      <ArrowRight size={14} style={{ color: '#94a3b8' }} />
-                      <div className="input-with-prefix">
-                        <span className="prefix">Até</span>
-                        <CampoNumero
-                          className="tauze-input small"
-                          placeholder="Ilimitado"
-                          value={cond.max}
-                          onChange={(e) => updateCondition(cond.id, 'max', e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    {conditions.length > 1 && (
-                      <button
-                        type="button"
-                        className="remove-cond-btn"
-                        onClick={() => removeCondition(cond.id)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
+              <label>Faixa de valor (R$)</label>
+              <div className="condition-row">
+                <div className="cond-inputs">
+                  <div className="input-with-prefix">
+                    <span className="prefix">De</span>
+                    <CampoNumero
+                      className="tauze-input small"
+                      placeholder="0,00"
+                      aria-label="Valor mínimo da faixa"
+                      value={condition.min}
+                      onChange={(e) => setCondition((p) => ({ ...p, min: e.target.value }))}
+                    />
                   </div>
-                ))}
+                  <ArrowRight size={14} style={{ color: '#94a3b8' }} />
+                  <div className="input-with-prefix">
+                    <span className="prefix">Até</span>
+                    <CampoNumero
+                      className="tauze-input small"
+                      placeholder="Ilimitado"
+                      aria-label="Valor máximo da faixa"
+                      value={condition.max}
+                      onChange={(e) => setCondition((p) => ({ ...p, max: e.target.value }))}
+                    />
+                  </div>
+                </div>
               </div>
               <span
                 className="input-hint"
@@ -341,7 +265,8 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                   display: 'block',
                 }}
               >
-                Deixe "Até" vazio para valor ilimitado.
+                Deixe "Até" vazio para valor ilimitado. Cada regra tem uma faixa: para outra faixa
+                ou outro aprovador, crie outra regra.
               </span>
             </div>
 
@@ -452,14 +377,14 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                           style={{ width: '100%', background: 'hsl(var(--bg-main)/0.5)' }}
                         >
                           <option value="">Selecionar Aprovador...</option>
-                          <optgroup label="🏢 Cargos Corporativos">
+                          <optgroup label="Cargos Corporativos">
                             {cargos.map((c) => (
                               <option key={`cargo_${c.id}`} value={`cargo_${c.id}`}>
                                 {c.nome}
                               </option>
                             ))}
                           </optgroup>
-                          <optgroup label="👤 Usuários Específicos">
+                          <optgroup label="Usuários Específicos">
                             {usuarios.map((u) => (
                               <option key={`user_${u.id}`} value={`user_${u.id}`}>
                                 {u.name} ({u.email})
@@ -621,23 +546,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
           margin-bottom: 4px;
         }
 
-        .add-cond-btn {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          font-size: 11px;
-          font-weight: 700;
-          color: #3b82f6;
-          background: #eff6ff;
-          border: 1px solid #dbeafe;
-          padding: 4px 10px;
-          border-radius: 6px;
-          cursor: pointer;
-        }
-        .add-cond-btn:hover {
-          background: #dbeafe;
-        }
-
         .condition-row {
           display: flex;
           align-items: center;
@@ -678,22 +586,6 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
           padding-left: 4px !important;
           box-shadow: none !important;
           width: 100%;
-        }
-
-        .remove-cond-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 8px;
-          border: 1px solid #fee2e2;
-          background: #fef2f2;
-          color: #ef4444;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-        }
-        .remove-cond-btn:hover {
-          background: #fee2e2;
         }
 
         .hierarchy-selector {

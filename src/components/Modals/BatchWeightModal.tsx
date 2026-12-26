@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { daMesmaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { SearchableSelect } from '../Forms/SearchableSelect';
@@ -30,7 +31,11 @@ import toast from 'react-hot-toast';
 import { useScale } from '../../contexts/ScaleContext';
 import { chunk } from '../../utils/supabasePaging';
 import { usuarioAtualId } from '../../lib/offlineJobHandlers';
-import { executarSessaoCurral } from '../../lib/sessaoCurral';
+import {
+  executarSessaoCurral,
+  marcasDeOutrosAnimais,
+  pesagemJaEntrou,
+} from '../../lib/sessaoCurral';
 import { SessaoCurralPanel } from './SessaoCurralPanel';
 import { TrocarBrincoCurral } from './TrocarBrincoCurral';
 import {
@@ -40,7 +45,6 @@ import {
   destinoPorFaixa,
   eccValido,
   faixaValida,
-  gmdDoPar,
   montarItensSanitarios,
   resumirOperacoes,
   rotuloFaixa,
@@ -54,7 +58,7 @@ import {
 } from '../../utils/curral';
 import { withTimeout } from '../../lib/offlineJobs';
 import {
-  COLUNAS_ANIMAL_PESAGEM,
+  buscarAnimalPelaLeitura,
   buscarAnimaisPesaveis,
   chaveCachePesagemAnimais,
   chaveCachePesagemLotes,
@@ -62,6 +66,7 @@ import {
   type EscopoPesagem,
   type WeightRow,
 } from '../../lib/pesagemCampo';
+import { calcularPesagem } from '../../lib/calculoPesagem';
 import { cacheGet, cacheSet, fmtSalvoEm } from '../../lib/offlineCache';
 import {
   apagarRascunhoPesagem,
@@ -72,20 +77,12 @@ import {
 } from '../../lib/rascunhoPesagem';
 import { ATRIBUTO_SAIR, useRascunhoNoPainel } from '../Layout/painelContexto';
 import { chipDaLeitura, localizarAnimalPorLeitura } from '../../utils/leituraBastao';
-import { soDigitos } from '../../utils/sisbov';
 import {
-  FILTRO_ANIMAL_PESAVEL,
   GMD_MAX_PLAUSIVEL,
-  arrobasCarcaca,
   classifyVariation,
-  getCarcassYield,
-  metaAbateKg,
-  elegivelAbate,
   limitesDePesagem,
-  isGmdImplausivel,
   parseLocalDate,
   parsePeso,
-  projectDaysToTarget,
 } from '../../utils/zootecnia';
 import './BatchWeightModal.css';
 import { hojeBrasilia } from '../../utils/date';
@@ -121,7 +118,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 }) => {
   const { confirm } = useConfirm();
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
   const { pesoBoiGordo, quebraJejumPct } = useParametrosPecuaria();
   const { state: scaleState } = useScale();
   const [lots, setLots] = useState<any[]>([]);
@@ -155,6 +152,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const [brincoTroca, setBrincoTroca] = useState<WeightRow | null>(null);
   /** Chave da sessão: a mesma em todas as tentativas de salvar (remanejamento não duplica). */
   const sessaoIdRef = useRef<string | null>(null);
+  /** O que a sessão já gravou ou pôs na fila: salvar de novo não repete (G1). */
+  const feitasRef = useRef(new Set<string>());
 
   // Smart Corral States
   const [activeFocusedIndex, setActiveFocusedIndex] = useState<number | null>(null);
@@ -169,75 +168,14 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
    * data usam o mesmo): GMD, variação, arrobas de carcaça, faixa e projeção de abate.
    * Antes eram 4 cópias divergentes, e o peso vindo da balança nem era recalculado.
    */
-  const recalcRow = (row: WeightRow, date: string): WeightRow => {
-    const w = parsePeso(row.newWeight);
-    if (isNaN(w) || w <= 0) {
-      return {
-        ...row,
-        evolucao: 0,
-        gmd: 0,
-        hasGmd: false,
-        gmdAjustado: false,
-        isTypoWarning: false,
-        isTimeTravelWarning: false,
-        dateError: null,
-        outOfRange: false,
-        arrobas: 0,
-        diasParaAbate: null,
-        isAbate: false,
-      };
-    }
-    // Mesmas regras do servidor (trigger de pesagens): nada no futuro nem antes da entrada.
-    const dateError =
-      date && date > todayLocalISO()
-        ? 'Data futura'
-        : date && row.entrada && date < row.entrada
-          ? `Anterior à entrada (${fmtDia(row.entrada)})`
-          : null;
-    const lastDay = row.lastDate ? String(row.lastDate).split('T')[0] : null;
-    const isTimeTravel = !!lastDay && !!date && date < lastDay;
-    // Pesagem antiga (histórico) não é comparada com o peso de uma data posterior.
-    const limits = limitesDePesagem(row.categoria, isTimeTravel ? 0 : row.lastWeight);
-    const hasLast = row.lastWeight > 0;
-    const diff = hasLast ? w - row.lastWeight : 0;
-    // REB-34: par que mistura peso cheio e peso em jejum → converte o cheio (GMD "ajustado").
-    const par =
-      hasLast && !isTimeTravel
-        ? gmdDoPar(
-            {
-              pesoAtual: w,
-              jejumAtual: emJejumSessao,
-              pesoAnterior: row.lastWeight,
-              jejumAnterior: !!row.lastEmJejum,
-              dataAtual: date,
-              dataAnterior: row.lastDate,
-            },
-            quebraJejumPct
-          )
-        : { gmd: null, ajustado: false };
-    const gmdVal = par.gmd;
-    const variation =
-      hasLast && !isTimeTravel ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
-    // Meta de abate: a mesma da lista e do dossiê (Configurações, ajustada por sexo e raça)
-    const target = metaAbateKg(row.raca, row.sexo, pesoBoiGordo);
-    const days = projectDaysToTarget(w, target, gmdVal);
-
-    return {
-      ...row,
-      evolucao: diff,
-      gmd: gmdVal ?? 0,
-      hasGmd: gmdVal !== null,
-      gmdAjustado: par.ajustado,
-      // Variação > 30% OU GMD impossível (ex.: +350 kg em 1 dia): exige confirmação explícita
-      isTypoWarning: variation === 'confirm' || isGmdImplausivel(gmdVal),
-      isTimeTravelWarning: isTimeTravel,
-      dateError,
-      outOfRange: w < limits.min || w > limits.max,
-      arrobas: arrobasCarcaca(w, getCarcassYield(row.raca)),
-      diasParaAbate: days,
-      isAbate: days === 0 && elegivelAbate(row),
-    };
-  };
+  const recalcRow = (row: WeightRow, date: string): WeightRow =>
+    calcularPesagem(row, {
+      data: date,
+      hoje: todayLocalISO(),
+      emJejum: emJejumSessao,
+      quebraJejumPct,
+      pesoBoiGordo,
+    });
 
   useEffect(() => {
     if (!defaultDate) {
@@ -333,21 +271,22 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const { data, error } = await applyFarmFilter(
         supabase
           .from('lotes')
-          .select('id, nome')
+          .select('id, nome, especie_id')
           .eq('tenant_id', activeTenantId)
           .eq('status', 'ATIVO')
       );
       if (error) {
         throw error;
       }
-      setLots(data || []);
+      // o aparelho guarda todos os lotes: o Campo usa a mesma lista
+      setLots((data || []).filter(daMesmaEspecie(especieId)));
       cacheSet(chaveCachePesagemLotes(escopoPesagem), data || []);
     } catch (err) {
       console.error('Error fetching lots for batch modal:', err);
       // Sem sinal: usa a última lista de lotes salva neste aparelho.
       const salvo = await cacheGet<any[]>(chaveCachePesagemLotes(escopoPesagem));
       if (salvo) {
-        setLots(salvo.data);
+        setLots(salvo.data.filter(daMesmaEspecie(especieId)));
       }
     } finally {
       setLoadingLots(false);
@@ -372,6 +311,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       tipo: tipoPesagem,
       emJejum: emJejumSessao,
       sessaoId: sessaoIdRef.current,
+      feitas: [...feitasRef.current],
     });
     if (!guardou) {
       toast.error('Memória do aparelho cheia: salve os pesos antes de sair desta tela.', {
@@ -409,6 +349,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       return;
     }
     sessaoIdRef.current = rascunho.sessaoId;
+    feitasRef.current = new Set([...feitasRef.current, ...(rascunho.feitas ?? [])]);
     setDefaultDate(rascunho.data);
     setDefaultObservation(rascunho.observacao);
     setTipoPesagem(rascunho.tipo as TipoPesagem);
@@ -438,7 +379,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     return true;
   };
 
-  /** Linhas da grade a partir dos animais (mesma montagem do "Preparar para o campo"). */
+  /** Linhas da grade a partir dos animais (mesma montagem do preparo do campo). */
   const montarLinhas = async (animData: any[]): Promise<WeightRow[]> => {
     const { linhas, invalidos } = await montarLinhasPesagem(activeTenantId as string, animData);
     if (invalidos > 0) {
@@ -526,6 +467,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         setEmJejumSessao(false);
         setBrincoTroca(null);
         sessaoIdRef.current = null;
+        feitasRef.current = new Set();
         // A data escolhida numa sessão não pode vazar para a próxima abertura.
         setDefaultDate(todayLocalISO());
       }
@@ -628,30 +570,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   };
 
   /** Animal que não está na grade: procura no rebanho e oferece incluir nesta pesagem. */
-  const buscarForaDaGrade = async (texto: string) => {
-    const chip = chipDaLeitura(texto);
-    let q = supabase
-      .from('animais')
-      .select(`${COLUNAS_ANIMAL_PESAGEM}, lotes(nome)`)
-      .eq('tenant_id', activeTenantId)
-      .is('deleted_at', null)
-      .or(FILTRO_ANIMAL_PESAVEL);
-    if (!isGlobalMode && activeFarm?.id) {
-      q = q.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
-    }
-    q = chip
-      ? // O chip é gravado com ou sem espaços ("076 0000 1234 5678").
-        q.ilike(
-          'brinco_eletronico',
-          `%${chip.slice(0, 3)}%${chip.slice(3, 7)}%${chip.slice(7, 11)}%${chip.slice(11)}%`
-        )
-      : q.ilike('brinco', texto.trim().replace(/[\\%_]/g, '\\$&'));
-    const { data, error } = await q.limit(5);
-    if (error) {
-      throw error;
-    }
-    return ((data || []) as any[]).filter((a) => !chip || soDigitos(a.brinco_eletronico) === chip);
-  };
+  const buscarForaDaGrade = (texto: string) => buscarAnimalPelaLeitura(escopoPesagem, texto);
 
   const handleRfidScan = async () => {
     const texto = rfidSearch.trim();
@@ -891,6 +810,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const resultados = await executarSessaoCurral({
       tenantId: activeTenantId as string,
       sessaoId: sessaoIdRef.current,
+      feitas: feitasRef.current,
       data: defaultDate,
       pesagens: payloads as never,
       brincos: Object.fromEntries(pesados.map((r) => [r.animal_id, r.brinco])),
@@ -930,7 +850,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       nomeLote,
       confirmarDesmama: (mensagem) =>
         confirm({
-          title: 'Confirmar a desmama destes bezerros?',
+          title: 'Confirmar a desmama destes animais?',
           description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${mensagem}.`,
           confirmText: 'Confirmar',
           cancelText: 'Voltar',
@@ -941,6 +861,11 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     if (r.completo) {
       // eslint-disable-next-line require-atomic-updates -- a sessão só é zerada depois de gravar tudo
       sessaoIdRef.current = null;
+
+      feitasRef.current = marcasDeOutrosAnimais(
+        feitasRef.current,
+        rows.map((x) => x.animal_id)
+      );
       // Sai do rascunho o que foi gravado; o de outro lote continua guardado.
       guardarDigitado(
         rows.map((x) => ({
@@ -963,12 +888,15 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       } else if (soPesagens) {
         toast.success(concordar(`${payloads.length} pesagem(ns) registrada(s).`));
       } else {
-        toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
+        toast.success(r.operacoes.map(textoOperacao).join('\n') || 'Sessão gravada.', {
+          duration: 9000,
+        });
       }
       onClose();
       return;
     }
     // Parte ficou pendente: mostra o resumo por operação e mantém o painel aberto.
+    guardarDigitado();
     setResumo(r);
   };
 
@@ -990,7 +918,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const lista = foraDaFaixa
         .slice(0, 5)
         .map((r) => {
-          const l = limitesDePesagem(r.categoria, r.lastWeight);
+          const l = limitesDePesagem(r.categoria, r.lastWeight, r.especie_id);
           return `#${r.brinco} (${quantia(r.newWeight)} kg; esperado ${l.min}–${l.max})`;
         })
         .join(', ');
@@ -1086,7 +1014,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           4000
         );
       }
-      const duplicados = toInsert.filter((r) => jaPesados.has(r.animal_id));
+      // Quem foi pesado NESTA sessão segue na lista: a pesagem dele é pulada, mas o manejo que ficou
+      // pendente ainda precisa ir.
+      const pesadoPorOutro = (r: WeightRow) =>
+        jaPesados.has(r.animal_id) &&
+        !pesagemJaEntrou(feitasRef.current, {
+          animal_id: r.animal_id,
+          data_pesagem: defaultDate,
+          peso: parsePeso(r.newWeight),
+        } as never);
+      const duplicados = toInsert.filter(pesadoPorOutro);
       if (duplicados.length > 0) {
         const dataTxt = parseLocalDate(defaultDate)?.toLocaleDateString('pt-BR') ?? defaultDate;
         const lista =
@@ -1110,7 +1047,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         if (!okDup || restantes === 0) {
           return;
         }
-        toInsert = toInsert.filter((r) => !jaPesados.has(r.animal_id));
+        toInsert = toInsert.filter((r) => !pesadoPorOutro(r));
       }
     } catch {
       /* a checagem não bloqueia o salvamento: o índice único do banco continua protegendo */
@@ -1724,7 +1661,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
             </select>
           </label>
           <label
-            title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Bovinocultura).`}
+            title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Rebanho).`}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -1736,6 +1673,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           >
             <input
               type="checkbox"
+              style={{ width: 'auto' }}
               checked={emJejumSessao}
               disabled={isSubmitting}
               onChange={(e) => setEmJejumSessao(e.target.checked)}
@@ -2103,7 +2041,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
               </span>
             </div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <table className="tabela-quadro">
               <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
                 <tr
                   style={{
@@ -2407,14 +2345,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               {
                                 limitesDePesagem(
                                   row.categoria,
-                                  row.isTimeTravelWarning ? 0 : row.lastWeight
+                                  row.isTimeTravelWarning ? 0 : row.lastWeight,
+                                  row.especie_id
                                 ).min
                               }{' '}
                               e{' '}
                               {
                                 limitesDePesagem(
                                   row.categoria,
-                                  row.isTimeTravelWarning ? 0 : row.lastWeight
+                                  row.isTimeTravelWarning ? 0 : row.lastWeight,
+                                  row.especie_id
                                 ).max
                               }{' '}
                               kg
@@ -2540,7 +2480,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           </span>
                         ) : row.outOfRange ? (
                           <span
-                            title={`Faixa esperada para ${row.categoria || 'a categoria'}: ${limitesDePesagem(row.categoria, row.lastWeight).min}–${limitesDePesagem(row.categoria, row.lastWeight).max} kg`}
+                            title={`Faixa esperada para ${row.categoria || 'a categoria'}: ${limitesDePesagem(row.categoria, row.lastWeight, row.especie_id).min}–${limitesDePesagem(row.categoria, row.lastWeight, row.especie_id).max} kg`}
                             style={{
                               fontSize: '11px',
                               fontWeight: 700,

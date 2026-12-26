@@ -1,3 +1,13 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
+import {
+  arrobasVivas,
+  cadastroDaEspecie,
+  camposDaTropa,
+  regrasDoAnimal,
+  temAbate,
+  pesagemMinKg,
+  comoSeChama,
+} from '../../constants/especies';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -6,6 +16,14 @@ import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
+import { fichaDoAnimal, useAreaDosAnimais } from '../../lib/criacaoDaRota';
+import { NOME_DO_USO, nomeDoPapel, type UsoDoCavalo } from '../../utils/haras';
+import { AbasDoPlantel, IndicadoresDoPlantel, type AbaDoPlantel } from '../Haras/PecasDoPlantel';
+import { colunasDoPlantel, linhaDoPlantel, papelDaLinha } from '../Haras/colunasDoPlantel';
+import { buscarPaisDosCavalos, usePaisDosCavalos, useResumoDoPlantel } from '../Haras/usePlantel';
+import { CHAVE_DO_LIMITE } from '../../hooks/useLimiteAnimais';
+import { separarCavalos } from '../Haras/gravarUsoDosCavalos';
 import { useReportData } from '../../hooks/useReportData';
 import { elegivelAbate, metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
 
@@ -23,7 +41,7 @@ const projecaoAbate = (
   }
   const dias = projectDaysToTarget(
     peso,
-    metaAbateKg(item.raca, item.sexo, pesoBoiGordo),
+    metaAbateKg(item.raca, item.sexo, pesoBoiGordo, item.especie_id),
     Number(item.computed_gmd)
   );
   if (dias == null) {
@@ -42,6 +60,8 @@ import {
   Activity,
   Beef,
   TrendingUp,
+  Layers,
+  MapPin,
   Trash2,
   Search,
   Filter,
@@ -54,12 +74,16 @@ import {
   Calendar,
   Upload,
   Skull,
+  ArrowRightLeft,
+  Flag,
+  FlagOff,
+  Scissors,
   ShieldCheck,
-  X,
   ShieldAlert,
 } from 'lucide-react';
 import {
   calculateIdadeMeses,
+  statusRotulo,
   categoriaExibidaDaLinha,
   eraDoAnimal,
   rotuloEra,
@@ -85,13 +109,16 @@ import { ImportPesagensModal } from './components/ImportPesagensModal';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
 import { CastracaoDescarteModal, type AcaoCurral } from './components/CastracaoDescarteModal';
 import { QuarentenaModal, type AcaoQuarentena } from './components/QuarentenaModal';
-import { liberarQuarentenaVencida } from './PurchaseManagement/utils/quarentena';
+import { esquecer } from '../../lib/umaVezPorDia';
 import { supabase } from '../../lib/supabase';
+import { BarraDeSelecao } from '../../components/DataTable/BarraDeSelecao';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { Paginacao } from '../../components/DataTable/Paginacao';
+import { SeloDoLimite } from './components/SeloDoLimite';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
-import { VirtualGrid } from '../../components/UI/VirtualGrid';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { useViewMode } from '../../hooks/useViewMode';
 import { useTenantCore } from '../../contexts/TenantContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
@@ -100,8 +127,19 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { limiteDaEspecie, telaForaDaEspecie } from '../../constants/telasPorEspecie';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatDateBR, getTodayStr } from '../../utils/date';
+
+/** Resposta de fn_animais_vagas para a criação da espécie pedida. */
+interface VagasDoPlano {
+  ilimitado?: boolean;
+  limite?: number;
+  usados?: number;
+  vagas?: number;
+  incluida?: boolean;
+  nome?: string;
+}
 
 interface Animal {
   id: string;
@@ -135,11 +173,15 @@ interface Animal {
   computed_days_on_farm?: number;
   computed_dias_abate?: number;
   data_estimada_abate?: string;
+  especie_id?: string | null;
+  nome?: string | null;
+  haras_uso?: string | null;
   [key: string]: unknown;
 }
 
 const PAGE_SIZES = [25, 50, 100] as const;
 
+/** No Haras os cartões falam do plantel; os números são os mesmos. */
 // REB-20: grupos de status por aba. "Todos" não filtra por grupo.
 const GRUPOS_STATUS: Record<string, string[] | undefined> = {
   NO_REBANHO: ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'],
@@ -182,9 +224,6 @@ const carregarHandlersBovino = () => {
   return handlersBovinoPromise;
 };
 
-const statusRotulo = (status: unknown): string =>
-  statusDoAnimal(status).replace(/_/g, ' ') || 'N/I';
-
 const fmtDM = (iso?: string | null) => {
   const [, m, d] = String(iso ?? '')
     .slice(0, 10)
@@ -214,7 +253,11 @@ export const AnimalManagement: React.FC = () => {
     applyFarmFilter,
     canCreate,
     insertPayload,
+    especieId,
   } = useFarmFilter();
+  // tropa: o nome identifica o animal, e a tela não fala de abate
+  const peloNome = !!regrasDoAnimal(cadastroDaEspecie(especieId).especie_id)?.identificaPeloNome;
+  const comAbate = temAbate(cadastroDaEspecie(especieId).especie_id);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
@@ -229,7 +272,7 @@ export const AnimalManagement: React.FC = () => {
       ? {
           titulo: 'Sem sinal',
           texto:
-            'A lista de animais precisa de conexão. Os lançamentos do Modo Campo continuam funcionando.',
+            'A lista de animais precisa de conexão. Os lançamentos do Campo continuam funcionando.',
         }
       : {
           titulo: 'Nenhum animal cadastrado',
@@ -255,10 +298,20 @@ export const AnimalManagement: React.FC = () => {
   const [activeTab, setActiveTab] = usePersistentState<
     'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'A_CHEGAR' | 'SAIDAS' | 'TODOS'
   >('AnimalManagement_activeTab_v2', 'NO_REBANHO');
+  // Haras: a mesma lista, só com os cavalos, em abas pelo papel de cada um
+  const area = useAreaDosAnimais();
+  const [abaDoPlantel, setAbaDoPlantel] = useState<AbaDoPlantel>('todos');
+  const grupoAberto = !area.haras ? activeTab : abaDoPlantel === 'saidas' ? 'SAIDAS' : 'NO_REBANHO';
+  const usoAberto =
+    abaDoPlantel === 'todos' || abaDoPlantel === 'saidas'
+      ? null
+      : abaDoPlantel === 'lida'
+        ? 'lida'
+        : 'criacao';
   // Aba ou busca sem resultado não é fazenda sem animais
   const vazioDaTela =
     vazio.titulo === 'Nenhum animal cadastrado' &&
-    (activeTab !== 'NO_REBANHO' || !!searchTerm.trim())
+    (grupoAberto !== 'NO_REBANHO' || !!usoAberto || !!searchTerm.trim())
       ? {
           titulo: 'Nenhum animal aqui',
           texto: searchTerm.trim()
@@ -266,6 +319,8 @@ export const AnimalManagement: React.FC = () => {
             : 'Não há animais nesta situação agora. Veja as outras abas.',
         }
       : vazio;
+  const [separando, setSeparando] = useState(false);
+  const podeSeparar = area.haras && podeEscrever && can('haras', 'write');
   const [showRomaneio, setShowRomaneio] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [filterValues, setFilterValues] = usePersistentState('AnimalManagement_filterValues_v2', {
@@ -292,26 +347,9 @@ export const AnimalManagement: React.FC = () => {
   const [page, setPage] = useState(1);
   const [pageSizeSalvo, setPageSize] = usePersistentState<number>('AnimalManagement_pageSize', 50);
   const pageSize = (PAGE_SIZES as readonly number[]).includes(pageSizeSalvo) ? pageSizeSalvo : 50;
-  const [viewMode, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
-
-  // Ao abrir a tela: animais com quarentena vencida (da compra ou definida à mão) voltam a ATIVO.
-  useEffect(() => {
-    if (!activeTenantId) {
-      return;
-    }
-    let cancelado = false;
-    liberarQuarentenaVencida(activeTenantId).then((n) => {
-      if (cancelado || n <= 0) {
-        return;
-      }
-      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
-      queryClient.invalidateQueries({ queryKey: ['report'] });
-      queryClient.invalidateQueries({ queryKey: ['animal'] });
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [activeTenantId, queryClient]);
+  const [modoEscolhido, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
+  // o Plantel é sempre lista: as abas por papel ocupam a barra
+  const viewMode = area.haras ? 'list' : modoEscolhido;
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -341,15 +379,18 @@ export const AnimalManagement: React.FC = () => {
       // Normalize tab selection into status filter
       status: filterValues.status,
       // Situação escolhida nos filtros avançados substitui o grupo da aba
-      statusList: filterValues.status !== 'all' ? undefined : GRUPOS_STATUS[activeTab],
+      statusList: filterValues.status !== 'all' ? undefined : GRUPOS_STATUS[grupoAberto],
       orderBy: ordenacao,
+      ...(area.haras && abaDoPlantel !== 'todos' && abaDoPlantel !== 'saidas'
+        ? { harasPapel: abaDoPlantel }
+        : {}),
     }),
-    [filterValues, debouncedSearchTerm, activeTab, ordenacao]
+    [filterValues, debouncedSearchTerm, grupoAberto, ordenacao, area.haras, abaDoPlantel]
   );
 
   // Reset page when any filter changes (prevents stale pagination).
   // Ajuste de estado durante a renderização (padrão do React): evita buscar com a página antiga.
-  const filterKey = `${debouncedSearchTerm}|${activeTab}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
+  const filterKey = `${debouncedSearchTerm}|${abaDoPlantel}|${grupoAberto}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
@@ -374,7 +415,7 @@ export const AnimalManagement: React.FC = () => {
     refresh,
   } = useReportData('animais', { page, pageSize, filters: serverFilters });
 
-  // Limites de boi gordo/vaca configurados na fazenda (Configurações > Bovinocultura)
+  // Limites de boi gordo/vaca configurados na fazenda (Configurações > Rebanho)
   const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
   const limitesCategoria = useMemo(
     () => ({ pesoBoiGordo, pesoVaca, idadeVaca }),
@@ -384,6 +425,13 @@ export const AnimalManagement: React.FC = () => {
   const animals = _rawAnimals as unknown[] as Animal[];
   const stats = _rawStats as unknown[];
 
+  const resumoDoPlantel = useResumoDoPlantel(area.haras);
+  const idsDaPagina = useMemo(
+    () => (area.haras ? animals.map((a) => a.id) : []),
+    [area.haras, animals]
+  );
+  const { data: pais } = usePaisDosCavalos(idsDaPagina);
+
   // Página vazia depois da primeira (o filtro encolheu ou o último item saiu): volta uma página.
   if (!loading && animals.length === 0 && page > 1) {
     setPage(page - 1);
@@ -392,12 +440,16 @@ export const AnimalManagement: React.FC = () => {
   // Quantos animais estão em carência sanitária de abate (mesma regra da lista/romaneio).
   // Com "apenas animais em dia" ligado (padrão) eles ficam FORA da lista: o chip avisa.
   const { data: carenciaCount = 0 } = useQuery({
-    queryKey: ['animais-carencia', activeTenantId, activeFarmId],
+    queryKey: ['animais-carencia', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     enabled: !!activeTenantId,
     staleTime: 60_000,
     queryFn: async () => {
       const { fetchCarenciaAbate } = await carregarHandlersBovino();
-      const r = await fetchCarenciaAbate(activeTenantId as string, activeFarmId || undefined);
+      const r = await fetchCarenciaAbate(
+        activeTenantId as string,
+        activeFarmId || undefined,
+        especieId
+      );
       return r.animalIds.size;
     },
   });
@@ -405,42 +457,45 @@ export const AnimalManagement: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const { tenant } = useTenantCore();
-  // REB-43: vagas do plano vêm do servidor (animais não excluídos do tenant inteiro), não do total do filtro
+  // REB-43: vagas do plano vêm do servidor (animais não excluídos do tenant inteiro), não do total do filtro.
+  // São as da criação que o cadastro abre: gado cheio não impede cadastrar outra.
   const { data: vagasPlano } = useQuery({
-    queryKey: ['animais-vagas', activeTenantId],
+    queryKey: ['animais-vagas', activeTenantId, ...(especieId ? [especieId] : [])],
     enabled: !!activeTenantId,
     staleTime: 30_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('fn_animais_vagas', {
         p_tenant_id: activeTenantId as string,
+        p_especie: cadastroDaEspecie(especieId).especie_id,
       });
       if (error) {
         throw error;
       }
-      return data as { ilimitado?: boolean; limite?: number; usados?: number; vagas?: number };
+      return data as VagasDoPlano;
     },
   });
   const animalsLimit = vagasPlano?.limite
     ? Number(vagasPlano.limite)
     : tenant?.plan_details?.animals_limit || 999999;
   const animaisUsados = Number(vagasPlano?.usados ?? totalCount);
-  const isAnimalLimitReached = !vagasPlano?.ilimitado && animaisUsados >= animalsLimit;
-  const usoPlanoPct =
-    !vagasPlano?.ilimitado && animalsLimit > 0 && animalsLimit < 999999
-      ? (animaisUsados / animalsLimit) * 100
-      : 0;
+  // as vagas do servidor já contam a tolerância do plano
+  // no Haras a vaga depende de Lida ou Criação, escolhida na ficha: quem recusa é o servidor
+  const isAnimalLimitReached =
+    !area.haras &&
+    !vagasPlano?.ilimitado &&
+    (vagasPlano?.vagas === undefined ? animaisUsados >= animalsLimit : vagasPlano.vagas <= 0);
 
   const handleOpenCreate = () => {
     if (!podeEscrever) {
       return;
     }
     if (isAnimalLimitReached) {
-      import('react-hot-toast').then(({ toast }) => {
-        toast.error(
-          `Limite de ${animalsLimit.toLocaleString('pt-BR')} animais atingido no seu Plano. Faça um Upgrade para cadastrar mais.`,
-          { duration: 5000 }
-        );
-      });
+      toast.error(
+        vagasPlano?.incluida === false
+          ? `O seu plano não inclui a criação "${vagasPlano.nome}". Fale com o suporte.`
+          : `Limite de ${animalsLimit.toLocaleString('pt-BR')} animais atingido no seu Plano. Faça um Upgrade para cadastrar mais.`,
+        { duration: 5000 }
+      );
       return;
     }
     setSelectedAnimal(null);
@@ -466,6 +521,12 @@ export const AnimalManagement: React.FC = () => {
         handleOpenCreate();
         setNasceuHoje(true);
       });
+      return;
+    }
+    // Painel do haras > Novo animal
+    if (searchParams.get('novo') === 'animal' && podeEscrever) {
+      window.history.replaceState({}, '', window.location.pathname);
+      queueMicrotask(handleOpenCreate);
       return;
     }
     const id = searchParams.get('id');
@@ -590,9 +651,11 @@ export const AnimalManagement: React.FC = () => {
       return { isUpdate: false, payload };
     },
     onSuccess: (result) => {
+      esquecer('quarentena');
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['animal'] });
       queryClient.invalidateQueries({ queryKey: ['animais-vagas'] });
+      queryClient.invalidateQueries({ queryKey: ['haras'] });
       setIsModalOpen(false);
 
       const isUpdate = result?.isUpdate;
@@ -640,12 +703,15 @@ export const AnimalManagement: React.FC = () => {
     }
     // REB-40: peso de entrada é opcional, mas quando informado precisa ser plausível
     const pesoInformado = parseFloat(String(formData.peso_inicial).replace(',', '.'));
+    const pesoMinimo = pesagemMinKg(
+      selectedAnimal?.especie_id || cadastroDaEspecie(formData.especie_id || especieId).especie_id
+    );
     if (
       Number.isFinite(pesoInformado) &&
       pesoInformado !== 0 &&
-      (pesoInformado < 5 || pesoInformado > 1500)
+      (pesoInformado < pesoMinimo || pesoInformado > 1500)
     ) {
-      const m = 'O peso de entrada deve ficar entre 5 e 1500 kg (ou deixe em branco).';
+      const m = `O peso de entrada deve ficar entre ${quantia(pesoMinimo)} e 1500 kg (ou deixe em branco).`;
       showValidationAlert(m);
       throw new Error(m);
     }
@@ -736,11 +802,12 @@ export const AnimalManagement: React.FC = () => {
       valor_venda: parseFloat(formData.valor_venda) || 0,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
+      ...camposDaTropa(formData),
       ...(chipTrocado
         ? {}
         : { brinco_eletronico: rfidDigitos.length >= 15 ? formData.brinco_eletronico : null }),
-      especie_id: formData.especie_id || 'bovino',
-      aptidao_id: formData.aptidao_id || 'corte',
+      // só no cadastro: a lista não traz a espécie, e reenviá-la na edição trocaria a do animal
+      ...(selectedAnimal ? {} : cadastroDaEspecie(formData.especie_id || especieId)),
     };
 
     // A data da pesagem não é coluna de animais: viaja à parte.
@@ -768,7 +835,7 @@ export const AnimalManagement: React.FC = () => {
         activeFarmId || undefined,
         p,
         EXPORT_PAGE_SIZE,
-        serverFilters
+        { ...serverFilters, especieId }
       );
       if (!r.stats || r.stats.length === 0) {
         throw new Error(
@@ -815,11 +882,21 @@ export const AnimalManagement: React.FC = () => {
         toast.loading('Gerando o PDF...', { id: 'export-toast' });
       }
 
-      const exportData = todos.map((item: any) => {
+      const paisDeTodos = area.haras ? await buscarPaisDosCavalos(todos.map((a) => a.id)) : null;
+      const exportData: Record<string, unknown>[] = todos.map((item: any) => {
+        if (paisDeTodos) {
+          return linhaDoPlantel(item, paisDeTodos.get(item.id));
+        }
         const pesoAtual = Number(
           item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
         );
-        const arrobas = pesoAtual > 0 ? Number((pesoAtual / 30).toFixed(2)) : 'Sem pesagem';
+        const vivas = arrobasVivas(pesoAtual, item.especie_id);
+        const arrobas =
+          vivas === null
+            ? 'Não se aplica'
+            : pesoAtual > 0
+              ? Number(vivas.toFixed(2))
+              : 'Sem pesagem';
         const idadeMeses = Number(
           item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
         );
@@ -849,12 +926,13 @@ export const AnimalManagement: React.FC = () => {
         };
       });
 
+      const nomeDoArquivo = area.haras ? 'plantel' : 'inventario_animais';
       if (format === 'csv') {
-        exportToCSV(exportData, 'inventario_animais');
+        exportToCSV(exportData, nomeDoArquivo);
       } else if (format === 'excel') {
-        exportToExcel(exportData, 'inventario_animais');
+        exportToExcel(exportData, nomeDoArquivo);
       } else if (format === 'pdf') {
-        exportToPDF(exportData, 'inventario_animais', 'Inventário de Animais');
+        exportToPDF(exportData, nomeDoArquivo, area.haras ? 'Plantel' : 'Inventário de Animais');
       }
       const ocultos =
         serverFilters.sanidadeOk === true && carenciaCount > 0
@@ -906,6 +984,7 @@ export const AnimalManagement: React.FC = () => {
       toast.success('✅ Animal excluído!');
       // Disparar background fetch para garantir que a paginação se reajuste
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['haras'] });
       queryClient.invalidateQueries({ queryKey: ['animal'] });
     },
     onError: (err: any, deletedId, context: any) => {
@@ -923,11 +1002,12 @@ export const AnimalManagement: React.FC = () => {
     if (!podeExcluir) {
       return;
     }
-    const brincoExcluir = (animals ?? []).find((a: any) => a.id === id)?.brinco;
+    const alvo = (animals ?? []).find((a: any) => a.id === id);
+    const chamado = alvo ? comoSeChama(alvo) : '';
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: brincoExcluir
-        ? `Tem certeza que deseja excluir o animal #${brincoExcluir}?`
+      description: chamado
+        ? `Tem certeza que deseja excluir o animal ${chamado}?`
         : 'Tem certeza que deseja excluir este animal?',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
@@ -991,6 +1071,11 @@ export const AnimalManagement: React.FC = () => {
     typeof _reportMeta?.filteredCount === 'number' ? _reportMeta.filteredCount : undefined
   );
   const totalPaginas = Math.max(1, Math.ceil(totalPaginacao / pageSize));
+  const opcoesPorPagina = {
+    rotulo: 'Animais por página',
+    valores: PAGE_SIZES,
+    aoEscolher: setPageSize,
+  };
 
   // Seleção: o cabeçalho da tabela devolve a lista de ids; reconstruímos o mapa mantendo
   // o que foi marcado em outras páginas. Clicar no checkbox do cabeçalho SOMA a página.
@@ -1026,6 +1111,22 @@ export const AnimalManagement: React.FC = () => {
       }
       return next;
     });
+  };
+
+  const passarPara = async (uso: UsoDoCavalo) => {
+    setSeparando(true);
+    try {
+      const n = await separarCavalos(selectedAnimalIds.map((id) => ({ id, uso })));
+      toast.success(concordar(`${n.toLocaleString('pt-BR')} animal(is) em ${NOME_DO_USO[uso]}.`));
+      limparSelecao();
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animal'] });
+      queryClient.invalidateQueries({ queryKey: [CHAVE_DO_LIMITE] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível gravar.');
+    } finally {
+      setSeparando(false);
+    }
   };
 
   const limparSelecao = () => {
@@ -1094,6 +1195,9 @@ export const AnimalManagement: React.FC = () => {
     setIsBaixaOpen(true);
   };
 
+  const estaEmDescarte = (a: Animal) => String(a.finalidade ?? '').toLowerCase() === 'descarte';
+  const selecaoEmDescarte = Object.values(selectedMap).filter(estaEmDescarte).length;
+
   const selecaoAtivos = Object.values(selectedMap).filter(
     (a) => statusDoAnimal(a.status) === 'ATIVO'
   );
@@ -1107,204 +1211,227 @@ export const AnimalManagement: React.FC = () => {
     );
   }, []);
 
+  const colunasHaras = useMemo(() => colunasDoPlantel(pais), [pais]);
   const tableColumns = useMemo(
-    () => [
-      {
-        header: 'Brinco / Identificação',
-        sortKey: 'brinco',
-        accessor: (item: any) => {
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span className="main-text" style={{ fontWeight: 800 }}>
-                  #{item.brinco}
-                </span>
-                {item.brinco_provisorio && (
-                  <span
-                    className="status-pill pending"
-                    title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
-                    style={{ fontSize: '9px', padding: '2px 6px' }}
-                  >
-                    Provisório
+    () =>
+      [
+        {
+          header: peloNome ? 'Nome / Identificação' : 'Brinco / Identificação',
+          sortKey: 'brinco',
+          accessor: (item: any) => {
+            return (
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span className="main-text" style={{ fontWeight: 800 }}>
+                    {item.brinco}
                   </span>
-                )}
-                {item.nome && (
-                  <span className="sub-meta" style={{ fontWeight: 600 }}>
-                    {item.nome}
-                  </span>
-                )}
-                {/* REB-27: "PRONTO" só para animal elegível ao abate, no rebanho, fora de quarentena e acima da meta */}
-                {statusDoAnimal(item.status) === 'ATIVO' &&
-                  elegivelAbate({ ...item, categoria: item.computedCategory }) &&
-                  item.computedWeight >= metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
+                  {item.brinco_provisorio && !(peloNome && item.nome) && (
                     <span
-                      className="status-pill warning"
+                      className="status-pill pending"
+                      title={
+                        peloNome
+                          ? 'Ainda sem nome: dê o nome no cadastro do animal.'
+                          : 'Brinco provisório: identifique o animal com o brinco definitivo.'
+                      }
                       style={{ fontSize: '9px', padding: '2px 6px' }}
                     >
-                      Pronto
+                      Provisório
                     </span>
                   )}
+                  {item.nome && item.nome.trim().toUpperCase() !== item.brinco && (
+                    <span className="sub-meta" style={{ fontWeight: 600 }}>
+                      {item.nome}
+                    </span>
+                  )}
+                  {/* REB-27: "PRONTO" só para animal elegível ao abate, no rebanho, fora de quarentena e acima da meta */}
+                  {statusDoAnimal(item.status) === 'ATIVO' &&
+                    elegivelAbate({ ...item, categoria: item.computedCategory }) &&
+                    item.computedWeight >=
+                      metaAbateKg(item.raca, item.sexo, pesoBoiGordo, item.especie_id) && (
+                      <span
+                        className="status-pill warning"
+                        style={{ fontSize: '9px', padding: '2px 6px' }}
+                      >
+                        Pronto
+                      </span>
+                    )}
+                </div>
+                <span className="sub-meta">
+                  {item.raca} • {item.computedCategory} • {item.computedEra}
+                  {item.emDescarte && ' • DESCARTE'}
+                  {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
+                </span>
               </div>
-              <span className="sub-meta">
-                {item.raca} • {item.computedCategory} • {item.computedEra}
-                {item.emDescarte && ' • DESCARTE'}
-                {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
-              </span>
-            </div>
-          );
+            );
+          },
+          align: 'left' as const,
         },
-        align: 'left' as const,
-      },
-      {
-        header: 'Lote / Pasto',
-        accessor: (item: any) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            <span className="main-text" style={{ fontWeight: 600 }}>
-              Lote: {item.lote || 'Sem lote'}
-            </span>
-            <span className="sub-meta">Pasto: {item.pasto || 'Sem pasto'}</span>
-            <span className="sub-meta">Origem: {item.origem || 'Interna'}</span>
-          </div>
-        ),
-        align: 'left' as const,
-      },
-      {
-        header: 'Idade & Ciclo',
-        sortKey: 'idade',
-        accessor: (item: any) => {
-          return (
+        {
+          header: 'Lote / Pasto',
+          accessor: (item: any) => (
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
             >
               <span className="main-text" style={{ fontWeight: 600 }}>
-                {item.computedAgeStr}
-                {item.data_nascimento_estimada ? ' (estimada)' : ''}
+                Lote: {item.lote || 'Sem lote'}
               </span>
-              <span className="sub-meta">
-                {quantos(item.computedDaysOnFarm, 'dia', 'dias')} na fazenda
-              </span>
+              <span className="sub-meta">Pasto: {item.pasto || 'Sem pasto'}</span>
+              <span className="sub-meta">Origem: {item.origem || 'Interna'}</span>
             </div>
-          );
+          ),
+          align: 'left' as const,
         },
-        align: 'left' as const,
-      },
-      {
-        header: 'Peso Atual',
-        sortKey: 'peso',
-        accessor: (item: any) => {
-          const weight = item.computedWeight;
-          const semPesagem = weight === 0;
-          return (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                color: semPesagem ? '#94a3b8' : 'hsl(var(--text-main))',
-                fontWeight: semPesagem ? 500 : 800,
-                fontStyle: semPesagem ? 'italic' : 'normal',
-              }}
-            >
-              <Scale size={14} color={semPesagem ? '#cbd5e1' : '#6366f1'} />
-              <span>{semPesagem ? 'Sem pesagem' : `${quantia(weight)} kg`}</span>
-            </div>
-          );
-        },
-        align: 'center' as const,
-      },
-      {
-        header: 'Ganho de Peso / GMD',
-        sortKey: 'gmd',
-        accessor: (item: any) => {
-          const gain = item.computed_gain || item.computedGain || 0;
-          const gmd = item.computed_gmd || 0;
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
-            >
-              <span
-                style={{
-                  padding: '2px 8px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  background: gain >= 0 ? '#ecfdf5' : '#fef2f2',
-                  color: gain >= 0 ? '#10b981' : '#ef4444',
-                  border: `1px solid ${gain >= 0 ? '#a7f3d0' : '#fecaca'}`,
-                }}
-              >
-                {gain >= 0 ? '+' : ''}
-                {decimal(gain, 1)} kg
-              </span>
-              <span
-                style={{ fontSize: '9px', color: '#64748b' }}
-                title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
-              >
-                {item.gmd_dias
-                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${decimal(gmd, 2)}kg/d`
-                  : 'GMD: sem base'}
-              </span>
-            </div>
-          );
-        },
-        align: 'center' as const,
-      },
-      {
-        header: 'Projeção Abate',
-        accessor: (item: any) => {
-          const projecao = projecaoAbate(item, pesoBoiGordo);
-          if (!projecao) {
+        {
+          header: 'Idade & Ciclo',
+          sortKey: 'idade',
+          accessor: (item: any) => {
             return (
-              <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12px' }}>N/D</span>
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
+              >
+                <span className="main-text" style={{ fontWeight: 600 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>{item.computedAgeStr}</span>
+                  {item.data_nascimento_estimada ? ' (estimada)' : ''}
+                </span>
+                <span className="sub-meta">
+                  {quantos(item.computedDaysOnFarm, 'dia', 'dias')} na fazenda
+                </span>
+              </div>
             );
-          }
-          const isReady = projecao.dias <= 0;
-          return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span
+          },
+          align: 'left' as const,
+        },
+        {
+          header: 'Peso Atual',
+          sortKey: 'peso',
+          accessor: (item: any) => {
+            const weight = item.computedWeight;
+            const semPesagem = weight === 0;
+            return (
+              <div
                 style={{
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  background: isReady ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
-                  color: isReady ? '#10b981' : '#f59e0b',
-                  border: `1px solid ${isReady ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  color: semPesagem ? '#94a3b8' : 'hsl(var(--text-main))',
+                  fontWeight: semPesagem ? 500 : 800,
+                  fontStyle: semPesagem ? 'italic' : 'normal',
                 }}
               >
-                {isReady ? 'Pronto' : formatDateBR(projecao.data)}
-              </span>
-            </div>
-          );
-        },
-        align: 'center' as const,
-      },
-      {
-        header: 'Status Operacional',
-        accessor: (item: any) => {
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
-            >
-              <span className={`status-pill ${statusPillClass(item.status)}`}>
-                {statusRotulo(item.status)}
-              </span>
-              {item.baixa_data && (
-                <span className="sub-meta">
-                  {String(item.baixa_data).slice(0, 10).split('-').reverse().join('/')}
-                  {item.baixa_tipo ? ` • ${String(item.baixa_tipo).toLowerCase()}` : ''}
+                <Scale size={14} color={semPesagem ? '#cbd5e1' : '#6366f1'} />
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {semPesagem ? 'Sem pesagem' : `${quantia(weight)} kg`}
                 </span>
-              )}
-            </div>
-          );
+              </div>
+            );
+          },
+          align: 'center' as const,
         },
-        align: 'center' as const,
-      },
-    ],
-    [pesoBoiGordo]
+        {
+          header: 'Ganho de Peso / GMD',
+          sortKey: 'gmd',
+          accessor: (item: any) => {
+            const gain = item.computed_gain || item.computedGain || 0;
+            const gmd = item.computed_gmd || 0;
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '2px',
+                }}
+              >
+                <span
+                  style={{
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                    background: gain >= 0 ? '#ecfdf5' : '#fef2f2',
+                    color: gain >= 0 ? '#10b981' : '#ef4444',
+                    border: `1px solid ${gain >= 0 ? '#a7f3d0' : '#fecaca'}`,
+                  }}
+                >
+                  {gain >= 0 ? '+' : ''}
+                  {decimal(gain, 1)} kg
+                </span>
+                <span
+                  style={{ fontSize: '9px', color: '#64748b' }}
+                  title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
+                >
+                  {item.gmd_dias
+                    ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${decimal(gmd, 2)}kg/d`
+                    : 'GMD: sem base'}
+                </span>
+              </div>
+            );
+          },
+          align: 'center' as const,
+        },
+        {
+          soComAbate: true,
+          header: 'Projeção Abate',
+          accessor: (item: any) => {
+            const projecao = projecaoAbate(item, pesoBoiGordo);
+            if (!projecao) {
+              return (
+                <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12px' }}>N/D</span>
+              );
+            }
+            const isReady = projecao.dias <= 0;
+            return (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <span
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    background: isReady ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                    color: isReady ? '#10b981' : '#f59e0b',
+                    border: `1px solid ${isReady ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
+                  }}
+                >
+                  {isReady ? 'Pronto' : formatDateBR(projecao.data)}
+                </span>
+              </div>
+            );
+          },
+          align: 'center' as const,
+        },
+        {
+          header: 'Status',
+          accessor: (item: any) => {
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '2px',
+                }}
+              >
+                <span className={`status-pill ${statusPillClass(item.status)}`}>
+                  {statusRotulo(item.status)}
+                </span>
+                {item.baixa_data && (
+                  <span className="sub-meta">
+                    {String(item.baixa_data).slice(0, 10).split('-').reverse().join('/')}
+                    {item.baixa_tipo ? ` • ${String(item.baixa_tipo).toLowerCase()}` : ''}
+                  </span>
+                )}
+              </div>
+            );
+          },
+          align: 'center' as const,
+        },
+      ].filter((c) => comAbate || !('soComAbate' in c)),
+    [pesoBoiGordo, peloNome, comAbate]
   );
   const isAdvancedFilterActive = useMemo(() => {
     return (
@@ -1329,89 +1456,48 @@ export const AnimalManagement: React.FC = () => {
     <div className="animal-mgmt-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Animais' },
-            ]}
-          />
-          <h1 className="page-title">Animais</h1>
+          <Breadcrumb paths={[{ label: area.nome, href: area.inicio }, { label: area.titulo }]} />
+          <div className="titulo-com-selo">
+            <h1 className="page-title">{area.titulo}</h1>
+            {podeEscrever && (
+              <SeloDoLimite criacao={area.haras ? 'haras' : limiteDaEspecie(especieId)} />
+            )}
+          </div>
           <p className="page-subtitle">
-            Inventário individualizado e controle de ativos biológicos em tempo real.
+            {area.haras
+              ? 'Todos os cavalos da fazenda, separados em Criação e Lida.'
+              : 'Inventário individualizado e controle de ativos biológicos em tempo real.'}
           </p>
         </div>
         <div className="page-actions">
-          {podeEscrever && (
+          {podeSeparar && (
+            <button className="glass-btn secondary" onClick={() => navigate('/haras/separar')}>
+              Separar Lida e Criação
+            </button>
+          )}
+          {podeEscrever && comAbate && (
             <button className="glass-btn secondary" onClick={() => setShowRomaneio(true)}>
               <Truck size={18} />
               Romaneio
             </button>
           )}
-          {podeEscrever && (
+          {podeEscrever && !telaForaDaEspecie('/rebanho/pesagem', especieId) && (
             <button className="glass-btn secondary" onClick={() => setIsImportPesagensOpen(true)}>
               <Scale size={18} />
               Importar pesagens
             </button>
           )}
-          {podeEscrever && (
+          {/* a planilha não tem a coluna do tipo (égua, mula…): tropa ainda entra pela ficha */}
+          {podeEscrever && temAbate(especieId) && (
             <button className="glass-btn secondary" onClick={() => setIsImportOpen(true)}>
               <Upload size={18} />
               Importar rebanho
             </button>
           )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="primary-btn"
-              style={{ background: 'hsl(var(--warning))', color: '#000' }}
-              onClick={abrirManejoEmMassa}
-            >
-              <Activity size={18} />
-              Manejo em Massa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) })
-              }
-            >
-              Castrar ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) })
-              }
-            >
-              Marcar descarte
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() =>
-                setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) })
-              }
-            >
-              Desmarcar descarte
-            </button>
-          )}
-          {podeEscrever && selectedAnimalIds.length > 0 && (
-            <button
-              className="glass-btn secondary"
-              onClick={() => abrirBaixa(Object.values(selectedMap))}
-            >
-              <Skull size={18} />
-              Registrar baixa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
-            </button>
-          )}
           {podeEscrever && (
             <button
               className={`primary-btn ${isAnimalLimitReached ? 'disabled' : ''}`}
-              onClick={() => !isAnimalLimitReached && handleOpenCreate()}
+              onClick={handleOpenCreate}
               title={
                 isAnimalLimitReached
                   ? 'Limite do plano atingido. Faça upgrade para registrar mais animais.'
@@ -1424,56 +1510,52 @@ export const AnimalManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
-      {usoPlanoPct >= 90 && (
-        <div
-          role="status"
-          style={{
-            margin: '0 0 12px',
-            padding: '8px 12px',
-            borderRadius: '8px',
-            background: usoPlanoPct >= 100 ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.12)',
-            fontSize: '13px',
-            fontWeight: 600,
-          }}
-        >
-          {animaisUsados.toLocaleString('pt-BR')} de {animalsLimit.toLocaleString('pt-BR')} animais
-          do plano em uso. {usoPlanoPct >= 100 ? 'Limite atingido.' : 'O limite está perto.'}
+      {area.haras ? (
+        <IndicadoresDoPlantel resumo={resumoDoPlantel.data} falhou={resumoDoPlantel.isError} />
+      ) : (
+        <div className="next-gen-kpi-grid">
+          {loading
+            ? Array(4)
+                .fill(0)
+                .map((_, i) => <KPISkeleton key={i} />)
+            : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
         </div>
       )}
 
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
-      </div>
-
       <div className="tauze-controls-row">
-        <div className="tauze-tab-group">
-          {(
-            [
-              { key: 'NO_REBANHO', label: 'No rebanho' },
-              { key: 'QUARENTENA', label: 'Quarentena' },
-              { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
-              { key: 'A_CHEGAR', label: 'A chegar' },
-              { key: 'SAIDAS', label: 'Saídas' },
-              { key: 'TODOS', label: 'Todos' },
-            ] as const
-          ).map(({ key, label }) => (
-            <button
-              key={key}
-              className={`tauze-tab-item ${activeTab === key ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(key);
-                setPage(1);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {area.haras ? (
+          <AbasDoPlantel
+            valor={abaDoPlantel}
+            resumo={resumoDoPlantel.data}
+            aoMudar={setAbaDoPlantel}
+          />
+        ) : (
+          <div className="tauze-tab-group">
+            {(
+              [
+                { key: 'NO_REBANHO', label: 'No rebanho' },
+                { key: 'QUARENTENA', label: 'Quarentena' },
+                { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
+                { key: 'A_CHEGAR', label: 'A chegar' },
+                { key: 'SAIDAS', label: 'Saídas' },
+                { key: 'TODOS', label: 'Todos' },
+              ] as const
+            ).map(({ key, label }) => (
+              <button
+                key={key}
+                className={`tauze-tab-item ${activeTab === key ? 'active' : ''}`}
+                onClick={() => {
+                  setActiveTab(key);
+                  setPage(1);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
@@ -1486,38 +1568,41 @@ export const AnimalManagement: React.FC = () => {
           />
         </div>
 
-        <div className="view-mode-toggle">
-          <button
-            className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
-            onClick={() => setViewMode('list')}
-            title="Visualização em Lista"
-          >
-            <ListIcon size={18} />
-          </button>
-          <button
-            className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
-            onClick={() => setViewMode('grid')}
-            title="Visualização em Cards"
-          >
-            <LayoutGrid size={18} />
-          </button>
-        </div>
+        {!area.haras && (
+          <div className="view-mode-toggle">
+            <button
+              className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
+              onClick={() => setViewMode('list')}
+              title="Visualização em Lista"
+            >
+              <ListIcon size={18} />
+            </button>
+            <button
+              className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+              onClick={() => setViewMode('grid')}
+              title="Visualização em Cards"
+            >
+              <LayoutGrid size={18} />
+            </button>
+          </div>
+        )}
 
         <div className="tauze-filter-group">
-          <select
-            className="tauze-input"
-            aria-label="Animais por página"
-            title="Animais por página"
-            value={pageSize}
-            onChange={(e) => setPageSize(Number(e.target.value))}
-            style={{ width: 'auto', minWidth: '84px', height: '40px', padding: '0 10px' }}
-          >
-            {PAGE_SIZES.map((n) => (
-              <option key={n} value={n}>
-                {n} / pág.
-              </option>
-            ))}
-          </select>
+          {carenciaCount > 0 && (
+            <button
+              type="button"
+              className={`icon-btn-secondary com-numero ${filterValues.sanidadeOk ? 'active' : ''}`}
+              data-testid="chip-carencia"
+              aria-pressed={!!filterValues.sanidadeOk}
+              title={`${filterValues.sanidadeOk ? 'Mostrar' : 'Ocultar'} animais em carência (${carenciaCount.toLocaleString('pt-BR')})`}
+              onClick={() =>
+                setFilterValues({ ...filterValues, sanidadeOk: !filterValues.sanidadeOk })
+              }
+            >
+              <ShieldAlert size={20} />
+              {carenciaCount.toLocaleString('pt-BR')}
+            </button>
+          )}
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
             title="Filtros Avançados"
@@ -1583,103 +1668,6 @@ export const AnimalManagement: React.FC = () => {
         </div>
       </div>
 
-      {carenciaCount > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '0 0 12px' }}>
-          {filterValues.sanidadeOk ? (
-            <button
-              type="button"
-              className="tauze-tag-chip active"
-              data-testid="chip-carencia"
-              onClick={() => setFilterValues({ ...filterValues, sanidadeOk: false })}
-              title="Esses animais estão em carência sanitária de abate e não aparecem na lista"
-            >
-              <ShieldAlert size={14} />
-              Ocultando animais em carência ({carenciaCount.toLocaleString('pt-BR')}) — mostrar
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="tauze-tag-chip"
-              data-testid="chip-carencia"
-              onClick={() => setFilterValues({ ...filterValues, sanidadeOk: true })}
-            >
-              <ShieldAlert size={14} />
-              Mostrando animais em carência ({carenciaCount.toLocaleString('pt-BR')}) — ocultar
-            </button>
-          )}
-        </div>
-      )}
-
-      {podeEscrever && selectedAnimalIds.length > 0 && (
-        <div
-          data-testid="barra-selecao"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: '12px',
-            padding: '10px 14px',
-            margin: '0 0 12px',
-            borderRadius: '12px',
-            background: 'hsl(var(--brand) / 0.08)',
-            border: '1px solid hsl(var(--brand) / 0.25)',
-            fontSize: '13px',
-            fontWeight: 600,
-          }}
-        >
-          <span>
-            {allFilterSelected
-              ? `Todos os ${selectedAnimalIds.length.toLocaleString('pt-BR')} animais do filtro estão selecionados.`
-              : concordar(
-                  `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`
-                )}
-          </span>
-          {!allFilterSelected && (
-            <button
-              type="button"
-              className="glass-btn secondary"
-              style={{ padding: '4px 10px', fontSize: '12px' }}
-              disabled={selectingAll}
-              onClick={selecionarTodosDoFiltro}
-            >
-              {totalPaginas > 1 || filteredAnimals.length >= pageSize
-                ? 'Selecionar todos do filtro'
-                : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`}
-            </button>
-          )}
-          {podeQuarentena && selecaoAtivos.length > 0 && (
-            <button
-              type="button"
-              className="glass-btn secondary"
-              style={{ padding: '4px 10px', fontSize: '12px' }}
-              onClick={() => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos })}
-            >
-              <ShieldAlert size={12} /> Colocar em quarentena (
-              {selecaoAtivos.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          {podeQuarentena && selecaoQuarentena.length > 0 && (
-            <button
-              type="button"
-              className="glass-btn secondary"
-              style={{ padding: '4px 10px', fontSize: '12px' }}
-              onClick={() => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena })}
-            >
-              <ShieldCheck size={12} /> Liberar da quarentena (
-              {selecaoQuarentena.length.toLocaleString('pt-BR')})
-            </button>
-          )}
-          <button
-            type="button"
-            className="glass-btn secondary"
-            style={{ padding: '4px 10px', fontSize: '12px' }}
-            onClick={limparSelecao}
-          >
-            <X size={12} /> Limpar seleção
-          </button>
-        </div>
-      )}
-
       <AnimalFilterModal
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
@@ -1691,16 +1679,20 @@ export const AnimalManagement: React.FC = () => {
         {viewMode === 'list' ? (
           <ModernTable
             emptyState={
-              <EmptyState
-                title={vazioDaTela.titulo}
-                description={vazioDaTela.texto}
-                actionLabel={podeEscrever ? 'Novo Animal' : undefined}
-                onAction={podeEscrever ? handleOpenCreate : undefined}
-                icon={Beef}
-              />
+              error && vazio.titulo !== 'Sem sinal' ? (
+                <FalhaAoCarregar oQue="os animais" aoTentar={refresh} />
+              ) : (
+                <EmptyState
+                  title={vazioDaTela.titulo}
+                  description={vazioDaTela.texto}
+                  actionLabel={podeEscrever ? 'Novo Animal' : undefined}
+                  onAction={podeEscrever ? handleOpenCreate : undefined}
+                  icon={Beef}
+                />
+              )
             }
             data={filteredAnimals}
-            columns={tableColumns}
+            columns={area.haras ? colunasHaras : tableColumns}
             loading={loading}
             hideHeader={true}
             sort={ordenacao}
@@ -1712,12 +1704,13 @@ export const AnimalManagement: React.FC = () => {
             currentPage={page}
             onPageChange={setPage}
             itemsPerPage={pageSize}
+            opcoesPorPagina={opcoesPorPagina}
             searchPlaceholder="Buscar por brinco, nome, chip, lote..."
             actions={(item) => (
               <div className="modern-actions">
                 <button
                   className="action-dot info"
-                  onClick={() => navigate(`/bovinocultura/animal/${item.id}`)}
+                  onClick={() => navigate(fichaDoAnimal(area.haras, item.id))}
                   title="Dossiê"
                 >
                   <Eye size={18} />
@@ -1787,23 +1780,13 @@ export const AnimalManagement: React.FC = () => {
             )}
           />
         ) : (
-          <div className="animal-cards-grid animate-fade-in">
-            {filteredAnimals.length === 0 ? (
-              <div
-                className="animal-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px',
-                  textAlign: 'center',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <div className="cartoes-lista animate-fade-in">
+            {loading ? (
+              <CartoesCarregando />
+            ) : error && filteredAnimals.length === 0 && vazio.titulo !== 'Sem sinal' ? (
+              <FalhaAoCarregar oQue="os animais" aoTentar={refresh} />
+            ) : filteredAnimals.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     margin: 0,
@@ -1859,489 +1842,333 @@ export const AnimalManagement: React.FC = () => {
               </div>
             ) : (
               <>
-                <VirtualGrid
-                  data={filteredAnimals}
-                  itemHeight={180}
-                  minColumnWidth={280}
-                  gap={16}
-                  renderItem={(a) => {
-                    const pill = statusPillClass(a.status);
-                    const badgeClass = pill === 'neutral' ? 'stopped' : pill;
-                    const badgeText = statusRotulo(a.status);
-                    let borderClass = 'active';
+                {filteredAnimals.map((a) => {
+                  const pill = statusPillClass(a.status);
+                  const badgeClass = pill === 'neutral' ? 'stopped' : pill;
+                  const badgeText = statusRotulo(a.status);
+                  let borderClass = 'active';
 
-                    if (a.isSanitaryBlocked || pill === 'warning') {
-                      borderClass = 'warning-badge';
-                    } else if (pill !== 'active') {
-                      borderClass = 'danger-badge';
-                    }
+                  if (a.isSanitaryBlocked || pill === 'warning') {
+                    borderClass = 'warning-badge';
+                  } else if (pill !== 'active') {
+                    borderClass = 'danger-badge';
+                  }
 
-                    // Calcular idade em meses
-                    const ageText = `${a.computedAgeStr}${a.data_nascimento_estimada ? ' (estimada)' : ''}`;
+                  // Calcular idade em meses
+                  const ageText = `${a.computedAgeStr}${a.data_nascimento_estimada ? ' (estimada)' : ''}`;
 
-                    // Calcular performance (Ganho de peso)
-                    const currentWeight = a.computed_weight || a.computedWeight || 0;
-                    const semPesagemCard = currentWeight === 0;
-                    const weightGain = a.computed_gain || a.computedGain || 0;
-                    const performanceText =
-                      weightGain >= 0
-                        ? `+${decimal(weightGain, 1)} kg`
-                        : `${decimal(weightGain, 1)} kg`;
-                    const isPositiveGain = weightGain >= 0;
+                  // Calcular performance (Ganho de peso)
+                  const currentWeight = a.computed_weight || a.computedWeight || 0;
+                  const semPesagemCard = currentWeight === 0;
+                  const weightGain = a.computed_gain || a.computedGain || 0;
+                  const performanceText =
+                    weightGain >= 0
+                      ? `+${decimal(weightGain, 1)} kg`
+                      : `${decimal(weightGain, 1)} kg`;
+                  const isPositiveGain = weightGain >= 0;
 
-                    const projecaoCard = projecaoAbate(a, pesoBoiGordo);
-                    // Projeção de abate só para animal no rebanho: abatido/vendido/morto não tem "data futura"
-                    const noRebanho = pill === 'active' || pill === 'warning';
-                    const estimatedSlaughter = noRebanho ? projecaoCard?.data : undefined;
-                    const daysToSlaughter = projecaoCard?.dias || 0;
+                  const projecaoCard = projecaoAbate(a, pesoBoiGordo);
+                  // Projeção de abate só para animal no rebanho: abatido/vendido/morto não tem "data futura"
+                  const noRebanho = pill === 'active' || pill === 'warning';
+                  const estimatedSlaughter = noRebanho ? projecaoCard?.data : undefined;
+                  const daysToSlaughter = projecaoCard?.dias || 0;
 
-                    let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)
-                    // REB-44: faixas proporcionais à meta de abate (antes 350/450 kg fixos)
-                    const metaCard = metaAbateKg(a.raca, a.sexo, pesoBoiGordo) || 1;
-                    if (currentWeight >= metaCard * 0.7 && currentWeight <= metaCard * 0.9) {
-                      progressGradient = 'linear-gradient(90deg, #6366f1, #3b82f6)'; // Recria
-                    } else if (currentWeight > metaCard * 0.9) {
-                      progressGradient = 'linear-gradient(90deg, #10b981, #059669)'; // Engorda/Pronto
-                    }
+                  let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)
+                  // REB-44: faixas proporcionais à meta de abate (antes 350/450 kg fixos)
+                  const metaCard = metaAbateKg(a.raca, a.sexo, pesoBoiGordo, a.especie_id) || 1;
+                  if (currentWeight >= metaCard * 0.7 && currentWeight <= metaCard * 0.9) {
+                    progressGradient = 'linear-gradient(90deg, #6366f1, #3b82f6)'; // Recria
+                  } else if (currentWeight > metaCard * 0.9) {
+                    progressGradient = 'linear-gradient(90deg, #10b981, #059669)'; // Engorda/Pronto
+                  }
 
-                    const category = a.computedCategory;
+                  const sexoTexto =
+                    a.sexo === 'M' ? 'Macho' : a.sexo === 'F' ? 'Fêmea' : 'Sexo não informado';
+                  const descricao = [
+                    sexoTexto,
+                    a.computedCategory,
+                    a.raca,
+                    ageText,
+                    area.haras && nomeDoPapel(papelDaLinha(a), a.sexo),
+                    peloNome && a.nome && a.brinco,
+                    complementoDoBrinco(a),
+                  ]
+                    .filter(Boolean)
+                    .join(', ');
+                  const avisos = [
+                    a.isSanitaryBlocked && {
+                      texto: 'Em carência',
+                      tom: 'danger',
+                      ajuda: 'Carência sanitária ativa: não pode ir para o abate.',
+                    },
+                    (a as { brinco_provisorio?: boolean }).brinco_provisorio &&
+                      !(peloNome && a.nome) && {
+                        texto: peloNome ? 'Sem nome' : 'Brinco provisório',
+                        tom: 'pending',
+                        ajuda: peloNome
+                          ? 'Dê o nome no cadastro do animal.'
+                          : 'Identifique o animal com o brinco definitivo.',
+                      },
+                    a.emDescarte && {
+                      texto: 'Descarte',
+                      tom: 'pending',
+                      ajuda: 'Marcado para descarte.',
+                    },
+                  ].filter(Boolean) as { texto: string; tom: string; ajuda: string }[];
 
-                    return (
-                      <div key={a.id} className={`animal-card-premium ${borderClass}`}>
-                        {podeEscrever && (
-                          <label
-                            title="Selecionar animal"
-                            style={{ position: 'absolute', top: '10px', left: '16px', zIndex: 2 }}
-                          >
-                            <input
-                              type="checkbox"
-                              aria-label={`Selecionar animal #${a.brinco}`}
-                              checked={!!selectedMap[a.id]}
-                              onChange={() => toggleAnimalSelecionado(a)}
-                            />
-                          </label>
-                        )}
-                        <div className="card-left-section">
-                          <div className="card-avatar">
-                            <Beef size={28} />
-                          </div>
-                          <div className="card-bottom-actions">
-                            <button
-                              className="action-icon-btn info"
-                              onClick={() => navigate(`/bovinocultura/animal/${a.id}`)}
-                              title="Dossiê"
-                            >
-                              <Eye size={14} />
-                            </button>
-                            {podeEscrever && animalPodeReceberBaixa(a.status) && (
-                              <button
-                                className="action-icon-btn success"
-                                onClick={() => {
-                                  setManejoAnimals([a]);
-                                  setIsManejoModalOpen(true);
-                                }}
-                                title="Manejo"
-                                style={{ color: '#10b981' }}
-                              >
-                                <Activity size={14} />
-                              </button>
-                            )}
-                            {podeEscrever && (
-                              <button
-                                className="action-icon-btn edit"
-                                onClick={() => handleOpenEdit(a)}
-                                title="Editar"
-                              >
-                                <Edit3 size={14} />
-                              </button>
-                            )}
-                            {podeQuarentena && animalPodeReceberBaixa(a.status) && (
-                              <button
-                                className="action-icon-btn edit"
-                                onClick={() =>
-                                  setQuarentena({
-                                    acao:
-                                      statusDoAnimal(a.status) === 'ATIVO' ? 'COLOCAR' : 'LIBERAR',
-                                    animais: [a as Animal],
-                                  })
-                                }
-                                title={
-                                  statusDoAnimal(a.status) === 'ATIVO'
-                                    ? 'Colocar em quarentena'
-                                    : 'Liberar da quarentena'
-                                }
-                              >
-                                {statusDoAnimal(a.status) === 'ATIVO' ? (
-                                  <ShieldAlert size={14} />
-                                ) : (
-                                  <ShieldCheck size={14} />
-                                )}
-                              </button>
-                            )}
-                            {podeEscrever && animalPodeReceberBaixa(a.status) && (
-                              <button
-                                className="action-icon-btn delete"
-                                onClick={() => abrirBaixa([a as Animal])}
-                                title="Registrar baixa"
-                              >
-                                <Skull size={14} />
-                              </button>
-                            )}
-                            {podeExcluir && (
-                              <button
-                                className="action-icon-btn delete"
-                                onClick={() => handleDelete(a.id)}
-                                title="Excluir"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
-                          </div>
+                  return (
+                    <div key={a.id} className={`cartao-lista ${borderClass}`}>
+                      {podeEscrever && (
+                        <label
+                          title="Selecionar animal"
+                          style={{ position: 'absolute', top: '10px', left: '16px', zIndex: 2 }}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Selecionar animal #${a.brinco}`}
+                            checked={!!selectedMap[a.id]}
+                            onChange={() => toggleAnimalSelecionado(a)}
+                          />
+                        </label>
+                      )}
+                      <div className="card-left-section">
+                        <div className="card-avatar">
+                          <Beef size={28} />
                         </div>
-
-                        <div className="card-main-content">
-                          <div className="card-header-info">
-                            <div
-                              className="title-row"
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'flex-start',
-                                width: '100%',
-                              }}
-                            >
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                <h3
-                                  style={{
-                                    fontSize: '16px',
-                                    fontWeight: 800,
-                                    color: 'hsl(var(--text-main))',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                    margin: 0,
-                                  }}
-                                >
-                                  #{a.brinco}
-                                  {(a as { brinco_provisorio?: boolean }).brinco_provisorio && (
-                                    <span
-                                      className="status-pill pending"
-                                      title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
-                                      style={{ fontSize: '9px', padding: '2px 6px' }}
-                                    >
-                                      Provisório
-                                    </span>
-                                  )}
-                                  <span
-                                    style={{
-                                      fontSize: '9px',
-                                      padding: '2px 6px',
-                                      borderRadius: '6px',
-                                      background:
-                                        a.sexo === 'M'
-                                          ? 'rgba(59, 130, 246, 0.1)'
-                                          : a.sexo === 'F'
-                                            ? 'rgba(236, 72, 153, 0.1)'
-                                            : 'rgba(148, 163, 184, 0.1)',
-                                      color:
-                                        a.sexo === 'M'
-                                          ? '#3b82f6'
-                                          : a.sexo === 'F'
-                                            ? '#ec4899'
-                                            : '#64748b',
-                                      fontWeight: 800,
-                                    }}
-                                  >
-                                    {a.sexo === 'M' ? 'Macho' : a.sexo === 'F' ? 'Fêmea' : 'N/I'}
-                                  </span>
-                                </h3>
-                                <div
-                                  className="card-type-meta"
-                                  style={{
-                                    display: 'flex',
-                                    flexWrap: 'wrap',
-                                    gap: '4px',
-                                    fontSize: '10px',
-                                    fontWeight: 800,
-                                    color: '#94a3b8',
-                                  }}
-                                >
-                                  {a.raca || 'Nelore'} • {ageText} •{' '}
-                                  <span style={{ color: 'hsl(var(--brand))' }}>{category}</span> •{' '}
-                                  {a.computedEra}
-                                  {a.fazenda_nome && <span>• {a.fazenda_nome}</span>}
-                                  {a.emDescarte && (
-                                    <span style={{ color: '#b45309', fontWeight: 800 }}>
-                                      {' '}
-                                      • DESCARTE
-                                    </span>
-                                  )}
-                                  {complementoDoBrinco(a) && (
-                                    <span>• {complementoDoBrinco(a)}</span>
-                                  )}
-                                </div>
-                              </div>
-
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  alignItems: 'flex-end',
-                                  gap: '4px',
-                                }}
-                              >
-                                <span
-                                  className={`status-pill mini ${badgeClass}`}
-                                  style={{
-                                    fontSize: '8px',
-                                    padding: '2px 6px',
-                                    borderRadius: '5px',
-                                  }}
-                                >
-                                  {badgeText}
-                                </span>
-                                <span
-                                  style={{
-                                    fontSize: '9px',
-                                    fontWeight: 800,
-                                    color: isPositiveGain ? '#10b981' : '#ef4444',
-                                    background: isPositiveGain
-                                      ? 'rgba(16, 185, 129, 0.08)'
-                                      : 'rgba(239, 68, 68, 0.08)',
-                                    padding: '2px 6px',
-                                    borderRadius: '5px',
-                                    border: `1px solid ${isPositiveGain ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-                                  }}
-                                >
-                                  {performanceText}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="card-occupation-section" style={{ margin: '4px 0' }}>
-                            <div
-                              className="occ-header"
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                fontSize: '10px',
-                                fontWeight: 800,
-                                color: '#64748b',
-                                marginBottom: '2px',
-                              }}
-                            >
-                              <span>Peso atual</span>
-                              <span
-                                style={{
-                                  color: semPesagemCard ? '#94a3b8' : 'hsl(var(--text-main))',
-                                  fontWeight: semPesagemCard ? 500 : 900,
-                                  fontStyle: semPesagemCard ? 'italic' : 'normal',
-                                }}
-                              >
-                                {semPesagemCard ? 'Sem pesagem' : `${quantia(currentWeight)} kg`}
-                              </span>
-                            </div>
-                            <div
-                              className="occ-bar-container"
-                              style={{
-                                height: '6px',
-                                background: 'rgba(148, 163, 184, 0.1)',
-                                borderRadius: '3px',
-                                overflow: 'hidden',
-                                marginBottom: '2px',
-                              }}
-                            >
-                              <div
-                                className="occ-bar-fill"
-                                style={{
-                                  width: `${Math.min((currentWeight / metaCard) * 100, 100)}%`,
-                                  background: progressGradient,
-                                }}
-                              />
-                            </div>
-                            <div
-                              className="occ-footer"
-                              style={{
-                                fontSize: '9px',
-                                fontWeight: 800,
-                                color: a.isSanitaryBlocked ? '#ef4444' : '#10b981',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                            >
-                              {a.isSanitaryBlocked
-                                ? '⚠️ Carência Sanitária Ativa'
-                                : '✅ Sanitário OK'}
-                            </div>
-                          </div>
-
-                          <div
-                            className="card-footer-meta"
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              gap: '8px',
-                              borderTop: '1px dashed rgba(148, 163, 184, 0.15)',
-                              paddingTop: '4px',
-                            }}
+                        <div className="card-bottom-actions">
+                          <button
+                            className="action-icon-btn info"
+                            onClick={() => navigate(fichaDoAnimal(area.haras, a.id))}
+                            title="Dossiê"
                           >
-                            <div
-                              className="meta-item"
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '10px',
-                                fontWeight: 700,
-                                color: '#64748b',
+                            <Eye size={14} />
+                          </button>
+                          {podeEscrever && animalPodeReceberBaixa(a.status) && (
+                            <button
+                              className="action-icon-btn success"
+                              onClick={() => {
+                                setManejoAnimals([a]);
+                                setIsManejoModalOpen(true);
                               }}
+                              title="Manejo"
+                              style={{ color: '#10b981' }}
                             >
-                              <Activity size={12} />
-                              <span>Lote: {a.lote || 'N/A'}</span>
-                            </div>
-                            <div
-                              className="meta-item"
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '10px',
-                                fontWeight: 700,
-                                color: '#64748b',
-                              }}
+                              <Activity size={14} />
+                            </button>
+                          )}
+                          {podeEscrever && (
+                            <button
+                              className="action-icon-btn edit"
+                              onClick={() => handleOpenEdit(a)}
+                              title="Editar"
                             >
-                              <Beef size={12} />
-                              <span>{a.raca || 'Mestiço'}</span>
-                            </div>
-                            {estimatedSlaughter && (
-                              <div
-                                className="meta-item"
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '6px',
-                                  padding: '4px 8px',
-                                  backgroundColor:
-                                    daysToSlaughter <= 0
-                                      ? 'rgba(16, 185, 129, 0.1)'
-                                      : 'rgba(245, 158, 11, 0.1)',
-                                  borderRadius: '6px',
-                                  border: `1px solid ${daysToSlaughter <= 0 ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
-                                }}
-                              >
-                                <Calendar
-                                  size={12}
-                                  color={daysToSlaughter <= 0 ? '#10b981' : '#f59e0b'}
-                                />
-                                <span
-                                  style={{
-                                    fontSize: '10px',
-                                    fontWeight: 800,
-                                    color: daysToSlaughter <= 0 ? '#10b981' : '#f59e0b',
-                                  }}
-                                >
-                                  Abate:{' '}
-                                  {daysToSlaughter <= 0
-                                    ? 'Pronto'
-                                    : formatDateBR(estimatedSlaughter)}
-                                </span>
-                              </div>
-                            )}
-                            <div
-                              className="meta-item"
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '10px',
-                                fontWeight: 700,
-                                color: '#64748b',
-                              }}
+                              <Edit3 size={14} />
+                            </button>
+                          )}
+                          {podeQuarentena && animalPodeReceberBaixa(a.status) && (
+                            <button
+                              className="action-icon-btn edit"
+                              onClick={() =>
+                                setQuarentena({
+                                  acao:
+                                    statusDoAnimal(a.status) === 'ATIVO' ? 'COLOCAR' : 'LIBERAR',
+                                  animais: [a as Animal],
+                                })
+                              }
+                              title={
+                                statusDoAnimal(a.status) === 'ATIVO'
+                                  ? 'Colocar em quarentena'
+                                  : 'Liberar da quarentena'
+                              }
                             >
-                              <TrendingUp size={12} />
-                              <span
-                                className="card-farm-meta"
-                                style={{ color: '#10b981', fontWeight: 800 }}
-                              >
-                                {isGlobalMode ? 'Multi-Fazenda' : activeFarm?.name || 'Fazenda 01'}
-                              </span>
-                            </div>
-                          </div>
+                              {statusDoAnimal(a.status) === 'ATIVO' ? (
+                                <ShieldAlert size={14} />
+                              ) : (
+                                <ShieldCheck size={14} />
+                              )}
+                            </button>
+                          )}
+                          {podeEscrever && animalPodeReceberBaixa(a.status) && (
+                            <button
+                              className="action-icon-btn delete"
+                              onClick={() => abrirBaixa([a as Animal])}
+                              title="Registrar baixa"
+                            >
+                              <Skull size={14} />
+                            </button>
+                          )}
+                          {podeExcluir && (
+                            <button
+                              className="action-icon-btn delete"
+                              onClick={() => handleDelete(a.id)}
+                              title="Excluir"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
-                    );
-                  }}
-                />
-                <div
-                  data-testid="paginacao-cards"
-                  style={{
-                    padding: '12px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                    fontSize: '13px',
-                  }}
-                >
-                  <span>
-                    Mostrando <b>{((page - 1) * pageSize + 1).toLocaleString('pt-BR')}</b>-
-                    <b>
-                      {((page - 1) * pageSize + filteredAnimals.length).toLocaleString('pt-BR')}
-                    </b>{' '}
-                    de <b>{totalPaginacao.toLocaleString('pt-BR')}</b>
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <button
-                      type="button"
-                      className="glass-btn secondary"
-                      disabled={page <= 1}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      Anterior
-                    </button>
-                    <span>
-                      Página {page} de {totalPaginas}
-                    </span>
-                    <button
-                      type="button"
-                      className="glass-btn secondary"
-                      disabled={page >= totalPaginas}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      Próxima
-                    </button>
-                  </span>
-                </div>
+
+                      <div className="card-main-content">
+                        <div className="card-header-info">
+                          <h3 title={(peloNome && a.nome) || a.brinco}>
+                            {(peloNome && a.nome) || a.brinco}
+                          </h3>
+                          <span className={`status-pill ${badgeClass}`}>{badgeText}</span>
+                        </div>
+                        <div className="card-linha" title={descricao}>
+                          {descricao}
+                        </div>
+                        {avisos.length > 0 && (
+                          <div className="card-avisos">
+                            {avisos.map((x) => (
+                              <span
+                                key={x.texto}
+                                className={`status-pill ${x.tom}`}
+                                title={x.ajuda}
+                              >
+                                {x.texto}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="card-occupation-section">
+                          <div className="occ-header">
+                            <span>Peso atual</span>
+                            <strong>
+                              {semPesagemCard ? 'Sem pesagem' : `${quantia(currentWeight)} kg`}
+                            </strong>
+                          </div>
+                          <div className="occ-bar-container">
+                            <div
+                              className="occ-bar-fill"
+                              style={{
+                                width: `${Math.min((currentWeight / metaCard) * 100, 100)}%`,
+                                background: progressGradient,
+                              }}
+                            />
+                          </div>
+                          <div className="occ-header">
+                            <span>
+                              {semPesagemCard ? 'Sem ganho medido' : `Ganho ${performanceText}`}
+                            </span>
+                            {estimatedSlaughter && (
+                              <span>
+                                {daysToSlaughter <= 0
+                                  ? 'Pronto para abate'
+                                  : `Abate em ${formatDateBR(estimatedSlaughter)}`}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="meta-item" title={a.lote || undefined}>
+                          <Layers size={14} />
+                          <span>{a.lote || 'Sem lote'}</span>
+                        </div>
+                        {isGlobalMode && a.fazenda_nome && (
+                          <div className="meta-item" title={a.fazenda_nome}>
+                            <MapPin size={14} />
+                            <span>{a.fazenda_nome}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
                 {podeEscrever && (
-                  <div style={{ padding: '16px', display: 'flex', justifyContent: 'center' }}>
-                    <button
-                      className="add-animal-card-premium"
-                      onClick={handleOpenCreate}
-                      style={{ width: '280px' }}
-                    >
-                      <Plus size={24} style={{ color: 'hsl(var(--brand))' }} />
-                      <span
-                        style={{
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          color: 'hsl(var(--text-main))',
-                          marginTop: '4px',
-                        }}
-                      >
-                        Novo Animal
-                      </span>
-                    </button>
-                  </div>
+                  <button className="cartao-novo" onClick={handleOpenCreate}>
+                    <Plus size={32} />
+                    <span>Novo animal</span>
+                  </button>
                 )}
               </>
             )}
           </div>
         )}
+        {viewMode === 'grid' && filteredAnimals.length > 0 && (
+          <Paginacao
+            solta
+            pagina={page}
+            total={totalPaginacao}
+            porPagina={pageSize}
+            aoMudar={setPage}
+            carregando={loading}
+            opcoes={opcoesPorPagina}
+          />
+        )}
       </div>
+
+      {podeEscrever && (
+        <BarraDeSelecao
+          total={selectedAnimalIds.length}
+          nome={
+            allFilterSelected
+              ? ['Animal selecionado (todo o filtro)', 'Animais selecionados (todo o filtro)']
+              : ['Animal selecionado', 'Animais selecionados']
+          }
+          todos={
+            !allFilterSelected && {
+              rotulo:
+                totalPaginas > 1 || filteredAnimals.length >= pageSize
+                  ? 'Selecionar todos do filtro'
+                  : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`,
+              aoClicar: selecionarTodosDoFiltro,
+              desabilitado: selectingAll,
+            }
+          }
+          aoCancelar={limparSelecao}
+          principal={{
+            rotulo: 'Manejo em massa',
+            icone: <Activity size={18} />,
+            aoClicar: abrirManejoEmMassa,
+          }}
+          outras={[
+            ...(podeSeparar ? (['criacao', 'lida'] as const) : [])
+              .filter((u) => u !== usoAberto)
+              .map((u) => ({
+                rotulo: `Passar para ${NOME_DO_USO[u]}`,
+                icone: <ArrowRightLeft size={16} />,
+                aoClicar: () => passarPara(u),
+                desabilitado: separando,
+              })),
+            {
+              rotulo: 'Castrar',
+              icone: <Scissors size={16} />,
+              aoClicar: () =>
+                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) }),
+            },
+            selecaoEmDescarte < selectedAnimalIds.length && {
+              rotulo: 'Marcar descarte',
+              icone: <Flag size={16} />,
+              aoClicar: () =>
+                setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) }),
+            },
+            selecaoEmDescarte > 0 && {
+              rotulo: 'Desmarcar descarte',
+              icone: <FlagOff size={16} />,
+              aoClicar: () =>
+                setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) }),
+            },
+            podeQuarentena &&
+              selecaoAtivos.length > 0 && {
+                rotulo: `Colocar em quarentena (${selecaoAtivos.length.toLocaleString('pt-BR')})`,
+                icone: <ShieldAlert size={16} />,
+                aoClicar: () => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos }),
+              },
+            podeQuarentena &&
+              selecaoQuarentena.length > 0 && {
+                rotulo: `Liberar da quarentena (${selecaoQuarentena.length.toLocaleString('pt-BR')})`,
+                icone: <ShieldCheck size={16} />,
+                aoClicar: () => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena }),
+              },
+            {
+              rotulo: 'Registrar baixa',
+              icone: <Skull size={16} />,
+              aoClicar: () => abrirBaixa(Object.values(selectedMap)),
+            },
+          ]}
+        />
+      )}
 
       <AnimalForm
         isOpen={isModalOpen}
@@ -2378,6 +2205,7 @@ export const AnimalManagement: React.FC = () => {
         onClose={() => setIsImportPesagensOpen(false)}
         activeTenantId={activeTenantId || ''}
         activeFarmId={activeFarmId || null}
+        especieId={especieId}
       />
       <AnimalImportModal
         isOpen={isImportOpen}
@@ -2385,6 +2213,8 @@ export const AnimalManagement: React.FC = () => {
         activeTenantId={activeTenantId || ''}
         activeFarmId={activeFarmId || null}
         animalsLimit={animalsLimit}
+        vagas={vagasPlano?.vagas}
+        especieId={especieId}
         animalsAtuais={animaisUsados}
         onImported={(n) => {
           toast.success(concordar(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`));
@@ -2460,268 +2290,6 @@ export const AnimalManagement: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
       />
-      <style>{`
-        .animal-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .animal-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .animal-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .animal-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .animal-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: #94a3b8;
-          transition: 0.3s;
-        }
-
-        .animal-card-premium.active::before {
-          background: #10b981;
-          box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3);
-        }
-
-        .animal-card-premium.info-badge::before {
-          background: #3b82f6;
-          box-shadow: 4px 0 15px rgba(59, 130, 246, 0.3);
-        }
-
-        .animal-card-premium.warning-badge::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3);
-        }
-
-        .animal-card-premium.danger-badge::before {
-          background: #ef4444;
-          box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3);
-        }
-
-        .animal-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .add-animal-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-animal-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-animal-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-          margin-bottom: 8px;
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 18px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-        }
-
-        .card-header-info .title-row {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          margin-bottom: 4px;
-        }
-
-        .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          letter-spacing: -0.02em;
-        }
-
-        .status-pill.mini {
-          font-size: 9px;
-          padding: 3px 8px;
-          border-radius: 6px;
-        }
-
-        .card-type-meta {
-          font-size: 10px;
-          font-weight: 800;
-          color: #94a3b8;
-        }
-
-        .card-occupation-section {
-          margin: 4px 0;
-        }
-
-        .occ-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-          font-weight: 800;
-          margin-bottom: 2px;
-          color: #64748b;
-        }
-
-        .occ-bar-container {
-          height: 6px;
-          background: hsl(var(--bg-main));
-          border-radius: 3px;
-          overflow: hidden;
-          margin-bottom: 2px;
-        }
-
-        .occ-bar-fill {
-          height: 100%;
-          background: #3b82f6;
-          border-radius: 3px;
-          transition: 0.5s;
-        }
-
-        .occ-footer {
-          font-size: 10px;
-          font-weight: 600;
-          color: #94a3b8;
-        }
-
-        .card-footer-meta {
-          display: flex;
-          gap: 12px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #64748b;
-        }
-
-        .card-farm-meta {
-          color: #10b981;
-          font-weight: 800;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: #64748b;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.delete:hover { background: #ef4444; border-color: #ef4444; }
-
-        [data-theme='dark'] .card-left-section {
-          background: hsl(var(--bg-card) / 0.3) !important;
-          border-color: hsl(var(--border)) !important;
-        }
-
-        [data-theme='dark'] .card-avatar,
-        [data-theme='dark'] .action-icon-btn {
-          background: hsl(var(--bg-card)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn:hover {
-          background: hsl(var(--brand)) !important;
-          color: white !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn.delete:hover {
-          background: #ef4444 !important;
-        }
-
-        [data-theme='dark'] .animal-card-premium,
-        [data-theme='dark'] .add-animal-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-      `}</style>
     </div>
   );
 };

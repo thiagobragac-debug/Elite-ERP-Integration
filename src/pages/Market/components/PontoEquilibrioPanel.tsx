@@ -373,8 +373,8 @@ export const PontoEquilibrioPanel: React.FC = () => {
             />
           </div>
           <div className="rtp-fonte" style={{ marginTop: 8 }}>
-            Despesa de venda: o parâmetro de Configurações › Bovinocultura (padrão 1,5%; confirme
-            com o contador). O valor digitado aqui só vale nesta tela.{' '}
+            Despesa de venda: o parâmetro de Configurações › Rebanho (padrão 1,5%; confirme com o
+            contador). O valor digitado aqui só vale nesta tela.{' '}
             {e.frete_venda_arroba === null
               ? 'Frete: não há frete de venda com peso nos últimos 12 meses.'
               : 'Frete: média dos seus fretes de venda em 12 meses.'}{' '}

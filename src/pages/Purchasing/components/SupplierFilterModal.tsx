@@ -2,12 +2,15 @@ import React from 'react';
 import { X, Check, Building2, Briefcase, DollarSign } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
+import { TETO_VOLUME } from '../utils/filtrosCompras';
 
 interface SupplierFilterModalProps {
   isOpen: boolean;
   onClose: () => void;
   filters: any;
   setFilters: (filters: any) => void;
+  /** Categorias que os fornecedores da aba têm no cadastro. */
+  categorias: string[];
 }
 
 export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
@@ -15,12 +18,11 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
   onClose,
   filters,
   setFilters,
+  categorias,
 }) => {
   if (!isOpen) {
     return null;
   }
-
-  const categories = ['Peças', 'Insumos', 'Combustíveis', 'Serviços', 'Maquinário', 'Logística'];
 
   const toggleCategory = (cat: string) => {
     const newCats = filters.categories?.includes(cat)
@@ -33,9 +35,7 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
     setFilters({
       status: 'all',
       categories: [],
-      minRating: 0,
-      minSpend: 0,
-      maxSpend: 1000000,
+      maxSpend: TETO_VOLUME,
     });
   };
 
@@ -73,8 +73,8 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
               <Building2 size={20} />
             </div>
             <div>
-              <h3>Filtros de Parceiroes</h3>
-              <p>Auditoria de performance e homologação.</p>
+              <h3>Filtros de Fornecedores</h3>
+              <p>Categoria, volume comprado e situação.</p>
             </div>
           </div>
           <button
@@ -95,10 +95,15 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
         <div className="tauze-sidebar-body">
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Categorias de Serviço <Briefcase size={14} />
+              Categoria do Cadastro <Briefcase size={14} />
             </label>
             <div className="tauze-tag-cloud">
-              {categories.map((cat) => (
+              {categorias.length === 0 && (
+                <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                  Nenhum fornecedor desta aba tem categoria.
+                </span>
+              )}
+              {categorias.map((cat) => (
                 <button
                   key={cat}
                   className={`tauze-tag-chip ${filters.categories?.includes(cat) ? 'active' : ''}`}
@@ -136,18 +141,20 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#3b82f6' }}>
-                  {filters.maxSpend.toLocaleString('pt-BR')}
+                  {filters.maxSpend >= TETO_VOLUME
+                    ? 'Sem teto'
+                    : filters.maxSpend.toLocaleString('pt-BR')}
                 </span>
                 <span
                   style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
                 >
-                  Gasto Acumulado
+                  Máximo comprado
                 </span>
               </div>
               <input
                 type="range"
                 min="0"
-                max="1000000"
+                max={TETO_VOLUME}
                 step="50000"
                 value={filters.maxSpend}
                 onChange={(e) => setFilters({ ...filters, maxSpend: parseInt(e.target.value) })}
@@ -161,7 +168,7 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
               Status do Parceiro <Check size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {['ATIVO', 'INATIVO'].map((s) => (
+              {['ATIVO', 'INATIVO', 'BLOQUEADO'].map((s) => (
                 <button
                   key={s}
                   style={{
@@ -175,7 +182,9 @@ export const SupplierFilterModal: React.FC<SupplierFilterModalProps> = ({
                     borderColor: filters.status === s ? '#10b981' : 'hsl(var(--border))',
                     cursor: 'pointer',
                   }}
-                  onClick={() => setFilters({ ...filters, status: s })}
+                  onClick={() =>
+                    setFilters({ ...filters, status: filters.status === s ? 'all' : s })
+                  }
                 >
                   {s}
                 </button>

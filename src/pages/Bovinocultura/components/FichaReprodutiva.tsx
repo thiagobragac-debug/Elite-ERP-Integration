@@ -85,7 +85,7 @@ export const BrincoComLink: React.FC<{
   return (
     <button
       type="button"
-      onClick={() => navigate(`/bovinocultura/animal/${id}`)}
+      onClick={() => navigate(`/rebanho/animal/${id}`)}
       style={{
         background: 'none',
         border: 0,
@@ -105,10 +105,14 @@ export const BrincoComLink: React.FC<{
  * Vida reprodutiva da matriz (partos, intervalo, dias em aberto, crias) ou progênie do touro.
  * Os números vêm do servidor (`animal_ficha_reprodutiva`); some quando o animal não tem o que mostrar.
  */
-export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) => {
+export const FichaReprodutiva: React.FC<{
+  animalId: string;
+  /** O que mostrar no lugar quando não há nada. Sem isto o quadro some. */
+  vazio?: React.ReactNode;
+}> = ({ animalId, vazio = null }) => {
   const navigate = useNavigate();
   const { activeTenantId } = useFarmFilter();
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['animal_ficha_reprodutiva', activeTenantId, animalId],
     enabled: !!activeTenantId && !!animalId,
     queryFn: async () => {
@@ -122,7 +126,7 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
     },
   });
   if (!data) {
-    return null;
+    return isLoading ? null : vazio;
   }
   const macho = data.tipo === 'MACHO';
   const lista = (macho ? data.filhos : data.crias) ?? [];
@@ -130,7 +134,7 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
     ? !(data.monta?.coberturas ?? 0) && lista.length === 0
     : data.situacao === 'SEM_HISTORICO' && lista.length === 0;
   if (semNada) {
-    return null;
+    return vazio;
   }
 
   const item = (rotulo: string, valor: React.ReactNode) => (
@@ -186,7 +190,7 @@ export const FichaReprodutiva: React.FC<{ animalId: string }> = ({ animalId }) =
               <li key={c.id} style={{ fontSize: 13 }}>
                 <button
                   type="button"
-                  onClick={() => navigate(`/bovinocultura/animal/${c.id}`)}
+                  onClick={() => navigate(`/rebanho/animal/${c.id}`)}
                   style={{
                     background: 'none',
                     border: 0,

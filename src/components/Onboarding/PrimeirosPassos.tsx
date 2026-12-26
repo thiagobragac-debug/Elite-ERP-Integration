@@ -7,6 +7,9 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fazendaFoiConfigurada, montarPassos } from './passosDeImplantacao';
 import { SistemaProducao } from './SistemaProducao';
+import { filaDoPainel } from '../../lib/filaDeConsultas';
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
+import { especiesDaFazenda } from '../../utils/especiesDaFazenda';
 
 type TabelaContada = 'pastos' | 'lotes' | 'animais' | 'contas_bancarias' | 'depositos' | 'profiles';
 
@@ -57,43 +60,55 @@ export const PrimeirosPassos: React.FC = () => {
     queryKey: ['primeiros_passos', activeTenantId],
     enabled: !!activeTenantId && podeAdministrar,
     staleTime: 60_000,
-    queryFn: async () => {
-      const t = activeTenantId as string;
-      const [tenantRes, fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
-        await Promise.all([
-          supabase.from('tenants').select('settings').eq('id', t).maybeSingle(),
-          supabase.from('fazendas').select('nome, area_total').eq('tenant_id', t),
-          contar('pastos', t, true),
-          contar('lotes', t, true),
-          contar('animais', t, true),
-          contar('contas_bancarias', t, false),
-          contar('depositos', t, false),
-          contarSaldosIniciais(t),
-          contar('profiles', t, false),
-        ]);
-      if (tenantRes.error) {
-        throw tenantRes.error;
-      }
-      if (fazendasRes.error) {
-        throw fazendasRes.error;
-      }
-      const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
-      return {
-        dispensado: settings.primeiros_passos_dispensado === true,
-        sistema: String(settings.sistema_producao ?? ''),
-        lotes,
-        passos: montarPassos({
-          fazendaConfigurada: fazendaFoiConfigurada(fazendasRes.data ?? []),
-          pastos,
+    // nove contagens: ficam por último, depois dos números do painel
+    queryFn: () =>
+      filaDoPainel(4, async () => {
+        const t = activeTenantId as string;
+        const tenantRes = await supabase
+          .from('tenants')
+          .select('settings')
+          .eq('id', t)
+          .maybeSingle();
+        if (tenantRes.error) {
+          throw tenantRes.error;
+        }
+        const settings = (tenantRes.data?.settings ?? {}) as Record<string, unknown>;
+        if (settings.primeiros_passos_dispensado === true) {
+          return null; // dispensado: não conta nada
+        }
+        const [fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
+          await Promise.all([
+            // tudo: `especies` só existe depois da migration da etapa 3 das criações
+            supabase.from('fazendas').select('*').eq('tenant_id', t),
+            contar('pastos', t, true),
+            contar('lotes', t, true),
+            contar('animais', t, true),
+            contar('contas_bancarias', t, false),
+            contar('depositos', t, false),
+            contarSaldosIniciais(t),
+            contar('profiles', t, false),
+          ]);
+        if (fazendasRes.error) {
+          throw fazendasRes.error;
+        }
+        return {
+          sistema: String(settings.sistema_producao ?? ''),
+          cria: (fazendasRes.data ?? []).flatMap((f: { especies?: unknown }) =>
+            especiesDaFazenda(f.especies)
+          ),
           lotes,
-          animais,
-          contas,
-          depositos,
-          saldosIniciais: estoque,
-          usuarios,
-        }),
-      };
-    },
+          passos: montarPassos({
+            fazendaConfigurada: fazendaFoiConfigurada(fazendasRes.data ?? []),
+            pastos,
+            lotes,
+            animais,
+            contas,
+            depositos,
+            saldosIniciais: estoque,
+            usuarios,
+          }),
+        };
+      }),
   });
 
   const dispensar = useMutation({
@@ -117,7 +132,7 @@ export const PrimeirosPassos: React.FC = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['primeiros_passos', activeTenantId] }),
   });
 
-  if (!activeTenantId || !podeAdministrar || !data || data.dispensado) {
+  if (!activeTenantId || !podeAdministrar || !data) {
     return null;
   }
   const { passos } = data;
@@ -185,7 +200,14 @@ export const PrimeirosPassos: React.FC = () => {
           }}
         />
       </div>
-      <SistemaProducao tenantId={activeTenantId} atual={data.sistema} semLotes={data.lotes === 0} />
+      {data.cria.includes(ESPECIE_DO_CADASTRO.especie_id) && (
+        <SistemaProducao
+          tenantId={activeTenantId}
+          atual={data.sistema}
+          semLotes={data.lotes === 0}
+          soGado={data.cria.every((e) => e === ESPECIE_DO_CADASTRO.especie_id)}
+        />
+      )}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
         {passos.map((p) => {
           const atual = p.id === proximo?.id;

@@ -31,7 +31,8 @@ export type JobKind =
   | 'castrar_animais'
   | 'desmamar_bezerros'
   | 'leitura_cocho'
-  | 'sobra_trato';
+  | 'sobra_trato'
+  | 'haras_controle';
 
 export interface OfflineJob<P = unknown> {
   id: string;
@@ -141,6 +142,10 @@ export function classifyError(err: unknown, status?: number): ErrorClass {
     return 'auth';
   }
   if (status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500)) {
+    return 'network';
+  }
+  // Cancelado pelo tempo do servidor: nada foi gravado, reenviar resolve. Descartar perderia o lançamento.
+  if (code === '57014') {
     return 'network';
   }
   // Erro de rede do fetch não traz código do Postgres/PostgREST.

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PendenciasDeEnvio, PendenciasDeEnvioProvider } from '../OfflineSync/PendenciasDeEnvio';
 import { BarraInferior } from './BarraInferior';
+import { lerEntrada } from '../../lib/entradaDoAparelho';
 
 const m = vi.hoisted(() => ({
   semSinal: false,
@@ -15,6 +16,7 @@ const m = vi.hoisted(() => ({
   pode: (_m: string, _a?: string) => true as boolean,
 }));
 vi.mock('../../lib/conexao', () => ({
+  useServidorLento: () => false,
   useSemSinal: () => m.semSinal,
   conferirSinal: vi.fn(async () => {}),
   fetchQueObservaOSinal: fetch,
@@ -30,7 +32,9 @@ vi.mock('../../contexts/ConfirmContext', () => ({
 }));
 vi.mock('../../contexts/TenantContext', () => ({ useTenantCore: () => ({ tenant: null }) }));
 vi.mock('../../hooks/usePermissions', () => ({ usePermissions: () => ({ can: m.pode }) }));
-vi.mock('../Sidebar/PrepararParaCampo', () => ({ PrepararParaCampo: () => null }));
+vi.mock('../../contexts/ThemeContext', () => ({
+  useTheme: () => ({ theme: 'dark', toggleTheme: vi.fn() }),
+}));
 
 const job = (p: object = {}) => ({
   id: 'j1',
@@ -51,12 +55,12 @@ const daFrota = (p: object = {}) => ({
   ...p,
 });
 
-const abrir = (rota = '/painel') =>
+const abrir = (rota = '/painel', soCampo = false) =>
   render(
     <MemoryRouter initialEntries={[rota]}>
       <PendenciasDeEnvioProvider>
         <PendenciasDeEnvio />
-        <BarraInferior onAbrirMenu={vi.fn()} menuAberto={false} />
+        <BarraInferior onAbrirMenu={vi.fn()} menuAberto={false} soCampo={soCampo} />
       </PendenciasDeEnvioProvider>
     </MemoryRouter>
   );
@@ -110,7 +114,7 @@ describe('central única de pendências (UX-07)', () => {
 
   it('no Modo Campo a faixa não repete o aviso que a tela já dá', () => {
     m.semSinal = true;
-    abrir('/bovinocultura/campo');
+    abrir('/rebanho/campo');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
@@ -126,35 +130,68 @@ describe('barra inferior do celular (UX-04)', () => {
     !/compras|romaneios|fretes/.test(mod) &&
     ['read', 'write'].includes(acao);
 
-  it('o capataz acha as tarefas do dia em Lançar', () => {
+  const nomes = () =>
+    [...screen.getByRole('navigation', { name: 'Atalhos' }).children].map((e) => e.textContent);
+
+  it('capataz: Campo, Pendências e Menu, sem um segundo botão para lançar', () => {
     m.pode = capataz;
     abrir();
-    fireEvent.click(screen.getByRole('button', { name: 'Lançar' }));
-    const nomes = screen.getAllByRole('listitem').map((l) => l.textContent);
-    for (const t of [
-      'Pesar',
-      'Manejo (vacina e remédio)',
-      'Nasceu',
-      'Morreu',
-      'Mudar lote',
-      'Trato',
-      'Abastecer',
-    ]) {
-      expect(nomes).toContain(t);
-    }
+    expect(nomes()).toEqual(['Campo', 'Pendências', 'Menu']);
+    expect(screen.getByRole('link', { name: 'Campo' })).toHaveAttribute('href', '/rebanho/campo');
   });
 
-  it('quem só cuida do financeiro não vê Campo nem Lançar', () => {
-    m.pode = (mod) => mod.startsWith('financeiro');
+  it('com o Campo na tela inteira, "Sistema completo" é a saída e o aparelho lembra a escolha', () => {
+    localStorage.clear();
+    m.pode = () => true;
+    // computador: o menu volta, e a pessoa continua no Campo
+    const noComputador = abrir('/rebanho/campo', true);
+    expect(screen.getByRole('link', { name: 'Sistema completo' })).toHaveAttribute(
+      'href',
+      '/rebanho/campo'
+    );
+    noComputador.unmount();
+    const original = window.matchMedia;
+    window.matchMedia = () =>
+      ({
+        matches: true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList;
+    const { unmount } = abrir('/rebanho/campo', true);
+    expect(nomes()).toEqual(['Campo', 'Pendências', 'Tela clara', 'Sistema completo']);
+    const sair = screen.getByRole('link', { name: 'Sistema completo' });
+    expect(sair).toHaveAttribute('href', '/painel');
+    fireEvent.click(sair);
+    expect(lerEntrada()).toBe('completo');
+    unmount();
+    m.pode = capataz;
+    abrir('/rebanho/campo', true);
+    expect(screen.getByRole('link', { name: 'Sistema completo' })).toHaveAttribute(
+      'href',
+      '/rebanho/animal'
+    );
+    window.matchMedia = original;
+  });
+
+  it('dono da fazenda continua com o Início', () => {
+    m.pode = () => true;
     abrir();
-    expect(screen.queryByRole('link', { name: 'Campo' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Lançar' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument();
+    expect(nomes()).toEqual(['Início', 'Campo', 'Pendências', 'Menu']);
   });
 
-  it('quem só consulta o rebanho não recebe atalho de lançamento', () => {
+  it('tratorista vai direto às tarefas de máquina', () => {
+    m.pode = (mod) => mod.startsWith('frota');
+    abrir();
+    expect(screen.getByRole('link', { name: 'Campo' })).toHaveAttribute('href', '/frota/campo');
+  });
+
+  it('quem só cuida do financeiro ou só consulta o rebanho não vê Campo', () => {
+    m.pode = (mod) => mod.startsWith('financeiro');
+    const { unmount } = abrir();
+    expect(nomes()).toEqual(['Início', 'Pendências', 'Menu']);
+    unmount();
     m.pode = (mod, acao = 'read') => mod.startsWith('bovinocultura') && acao === 'read';
     abrir();
-    expect(screen.queryByRole('button', { name: 'Lançar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Campo' })).not.toBeInTheDocument();
   });
 });

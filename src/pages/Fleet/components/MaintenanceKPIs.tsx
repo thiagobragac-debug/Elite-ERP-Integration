@@ -3,7 +3,13 @@ import React, { useMemo } from 'react';
 import { AlertCircle, Clock, DollarSign, Zap, Wrench } from 'lucide-react';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { osAtiva, statusOS, tipoOS } from '../../../utils/manutencaoFrota';
-import { buildSparkline } from '../../../utils/report-utils';
+import {
+  historicoNoFimDoMes,
+  historicoPorMes,
+  media,
+  percentual,
+  somar,
+} from '../../../utils/historicoMensal';
 
 interface MaintenanceKPIsProps {
   orders: any[];
@@ -25,7 +31,7 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
           sparkline: [],
         },
         {
-          label: 'Custo Manutencao',
+          label: 'Custo Manutenção',
           value: 'R$ 0,00',
           icon: DollarSign,
           color: '#ef4444',
@@ -68,20 +74,15 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
     const concluidas = validas.filter(
       (o: any) => statusOS(o.status) === 'completed' && o.data_inicio && o.data_fim
     );
-    const mttr =
-      concluidas.length > 0
-        ? Math.round(
-            (concluidas.reduce((acc: number, o: any) => {
-              // dias corridos entre as duas datas (OS aberta e concluída no mesmo dia = 0)
-              const inicio = new Date(`${String(o.data_inicio).slice(0, 10)}T00:00:00`);
-              const fim = new Date(o.data_fim);
-              fim.setHours(0, 0, 0, 0);
-              return acc + Math.max(Math.round((fim.getTime() - inicio.getTime()) / 86400000), 0);
-            }, 0) /
-              concluidas.length) *
-              10
-          ) / 10
-        : null;
+    // dias corridos entre as duas datas (OS aberta e concluída no mesmo dia = 0)
+    const diasDeReparo = (o: any) => {
+      const inicio = new Date(`${String(o.data_inicio).slice(0, 10)}T00:00:00`);
+      const fim = new Date(o.data_fim);
+      fim.setHours(0, 0, 0, 0);
+      return Math.max(Math.round((fim.getTime() - inicio.getTime()) / 86400000), 0);
+    };
+    const mediaDeReparo = media(concluidas, diasDeReparo);
+    const mttr = mediaDeReparo === null ? null : Math.round(mediaDeReparo * 10) / 10;
 
     return [
       {
@@ -90,8 +91,14 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
         icon: AlertCircle,
         color: '#ed6c02',
         progress: orders.length > 0 ? (abertas / orders.length) * 100 : 0,
-        change: abertas > 0 ? 'Abertas, na oficina ou aguardando peça' : 'Nenhuma OS aberta',
-        sparkline: buildSparkline(orders || [], 'data_inicio', null),
+        change: abertas > 0 ? 'Na oficina ou aguardando peça' : 'Nenhuma OS aberta',
+        sparkline: historicoNoFimDoMes(
+          validas,
+          (o: any) => o.data_inicio,
+          (o: any) => (osAtiva(o.status) ? null : o.data_fim || o.data_inicio),
+          (abertasNoMes) => abertasNoMes.length
+        ),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Custo Manutenção',
@@ -102,9 +109,14 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
         icon: DollarSign,
         color: '#ef4444',
         progress: custoTotal > 0 ? Math.min(100, (custoTotal / 100000) * 100) : 0,
-        trend: custoTotal > 0 ? ('up' as const) : ('neutral' as const),
+        trend: 'neutral' as const,
         change: custoTotal > 0 ? 'Soma das OS listadas' : 'Sem custos',
-        sparkline: buildSparkline(orders || [], 'data_inicio', 'custo'),
+        sparkline: historicoPorMes(
+          validas,
+          (o: any) => o.data_inicio,
+          (doMes) => somar(doMes, (o) => o.custo)
+        ),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Corretivas',
@@ -113,11 +125,13 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
         color: pctCorretivas > 50 ? '#ef4444' : '#10b981',
         progress: pctCorretivas,
         trend: 'neutral' as const,
-        change:
-          validas.length > 0
-            ? `${corretivas} de ${validas.length} OS (o resto é preventiva)`
-            : 'Sem dados',
-        sparkline: buildSparkline(orders || [], 'data_inicio', null),
+        change: validas.length > 0 ? `${corretivas} de ${validas.length} OS` : 'Sem dados',
+        sparkline: historicoPorMes(
+          validas,
+          (o: any) => o.data_inicio,
+          (doMes) => percentual(doMes, (o) => tipoOS(o.tipo) === 'corretiva')
+        ),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Tempo médio de reparo',
@@ -131,7 +145,12 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
           mttr !== null
             ? concordar(`Média de ${concluidas.length} OS concluída(s)`)
             : 'Sem OS concluída na lista',
-        sparkline: buildSparkline(orders || [], 'data_inicio', null),
+        sparkline: historicoPorMes(
+          concluidas,
+          (o: any) => o.data_fim,
+          (doMes) => media(doMes, diasDeReparo)
+        ),
+        periodLabel: 'Mês a mês',
       },
     ];
   }, [orders]);
@@ -161,7 +180,7 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
               color={stat.color}
               progress={stat.progress}
               change={stat.change || '---'}
-              trend={stat.trend === 'up' ? 'up' : undefined}
+              trend={stat.trend}
               sparkline={stat.sparkline}
               periodLabel="OS listadas"
             />

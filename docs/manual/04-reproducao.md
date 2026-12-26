@@ -6,14 +6,14 @@ A Reprodução acompanha a matriz da cobertura até a desmama do bezerro. Regist
 
 Telas:
 
-- **Bovinocultura > Reprodução** (`/bovinocultura/reproducao`), com três abas:
+- **Rebanho > Reprodução** (`/rebanho/reproducao`), com três abas:
   - **"Estação de Monta"**: período, matrizes expostas, touros e indicadores.
   - **"Previsão de Partos"**: gestações em andamento.
   - **"Protocolos"**: protocolos ativos e modelos ("Templates").
-- **Detalhe do protocolo** (`/bovinocultura/reproducao/protocolos/...`): etapas e matrizes participantes.
+- **Detalhe do protocolo** (`/rebanho/reproducao/protocolos/...`): etapas e matrizes participantes.
 - **Campo > "Nasceu"**: registro do parto no curral ou no pasto, também sem sinal.
 - **Ficha do animal**: resumo reprodutivo da matriz ou do touro.
-- **Administração > Configurações > Bovinocultura > "Parâmetros Zootécnicos"**: prazos e mínimos usados nas travas e nos avisos.
+- **Administração > Configurações > Rebanho > "Parâmetros Zootécnicos"**: prazos e mínimos usados nas travas e nos avisos.
 
 Quem tem acesso:
 
@@ -27,11 +27,11 @@ Quem tem acesso:
 
 "Lançar fora da regra" exige permissão de aprovação em Reprodução. Nenhum perfil padrão tem; o administrador pode criar um perfil com ela.
 
-Plano: a tela usa a mesma liberação de Sanidade da Bovinocultura. Com "todas as fazendas" escolhido, a tela só consulta.
+Plano: a tela usa a mesma liberação de Sanidade do Rebanho. Com "todas as fazendas" escolhido, a tela só consulta.
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo.
+1. **Fazenda** escolhida no menu.
 2. **Fêmeas** cadastradas com brinco, raça e data de nascimento. A raça define os dias de gestação. O nascimento define a idade mínima.
 3. **Lotes** de matrizes.
 4. **Touros** cadastrados como machos, categoria Touro ou Reprodutor. Sêmen de fora pode ser só digitado.
@@ -176,7 +176,7 @@ Recusas: animal sem data de nascimento, animal de outra fazenda, data no dia do 
 
 Bezerro sem mãe identificada é desmamado, mas não entra na conta da mãe. O aviso traz os brincos.
 
-Para corrigir data ou peso: abra "Desmamar lote" de novo, escolha o lote em que o bezerro está, marque só ele, informe os dados certos e confirme. Para desfazer, exclua o evento de desmama na lista. O bezerro volta a constar como não desmamado, mas continua no lote atual e a pesagem do dia fica no histórico.
+Para corrigir data ou peso: use "Corrigir desmama" na lista. A janela abre só com aquele bezerro, com a data e o peso atuais. Para desfazer, exclua o evento de desmama na lista. O bezerro volta a constar como não desmamado, mas continua no lote atual e a pesagem do dia fica no histórico.
 
 ### Criar e acompanhar a estação de monta
 
@@ -342,7 +342,7 @@ Os cenários dos lotes 3 e 14 foram rodados em 24/12/2026. Os cenários com `pct
 
 - **Natimorto** não conta como parto. A novilha com natimorto continua Novilha e o intervalo entre partos ignora o evento. A decisão está em aberto.
 - **Freemartin:** a fêmea gêmea de macho não recebe marcação de infertilidade provável.
-- **"Corrigir desmama (abre o bezerro)"** leva à ficha do bezerro, mas ali os dados da desmama só são mostrados. Corrija em "Desmamar lote".
+- **Corrigir a data da desmama:** a pesagem feita na data antiga continua no histórico do animal.
 - Excluir a desmama não devolve o bezerro ao lote anterior.
 - Lote de parto aceita uma cria por matriz. Gêmeos vão pelo "Novo registro".
 - A lista de desmama só traz animais de até 15 meses com data de nascimento.

@@ -1,0 +1,1894 @@
+/* Moldura das telas: ÚNICA definição do sistema (regra em docs/padrao-telas.md).
+   Cabeçalho, barra de abas/busca/filtros, cartão de lista e botões de ação são iguais em toda tela.
+   Nenhuma página redefine estas classes, nem em .css próprio nem em <style>: o CSS de uma página continua
+   valendo depois que se sai dela e mudava o formato das outras. Trava: src/__tests__/unit/padraoTelas.test.ts */
+:root {
+  --tela-vao: 24px;
+  --cartao-altura: 226px;
+  --cartao-vao: 24px;
+  --barra-altura: 48px;
+}
+
+/* ── Cabeçalho ─────────────────────────────────────────── */
+.page-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: var(--tela-vao);
+}
+
+.header-brand-group {
+  display: contents;
+}
+
+.page-header .tauze-breadcrumb {
+  grid-column: 1 / -1;
+  order: 1;
+}
+
+.page-title {
+  grid-column: 1;
+  order: 2;
+  margin-bottom: 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: hsl(var(--text-main));
+}
+
+/* Título com selo ao lado (ex.: uso do plano) */
+.titulo-com-selo {
+  display: flex;
+  grid-column: 1;
+  order: 2;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.titulo-com-selo > .page-title {
+  order: 0;
+}
+
+.page-actions {
+  grid-column: 2;
+  order: 3;
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.page-subtitle {
+  grid-column: 1 / -1;
+  order: 4;
+  max-width: 100%;
+  font-size: 1rem;
+  color: hsl(var(--text-muted));
+}
+
+/* ── Barra: abas, busca, lista/cartões, filtros ────────── */
+.tauze-controls-row {
+  container: barra / inline-size;
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 82px;
+  margin-bottom: var(--tela-vao);
+  padding: 16px 24px;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}
+
+.tauze-tab-group {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  padding: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: hsl(var(--bg-main));
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+}
+
+.tauze-tab-group::-webkit-scrollbar {
+  display: none;
+}
+
+.tauze-tab-item {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 800;
+  color: hsl(var(--text-muted));
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.tauze-tab-item:hover {
+  color: hsl(var(--text-main));
+  background: hsl(var(--bg-card));
+}
+
+.tauze-tab-item.active {
+  background: hsl(var(--brand));
+  color: white;
+  box-shadow: 0 8px 20px -6px hsl(var(--brand) / 0.4);
+}
+
+.tauze-search-wrapper {
+  position: relative;
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+  min-width: 0;
+  max-width: 480px;
+}
+
+.tauze-search-wrapper .s-icon {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  transform: translateY(-50%);
+  color: hsl(var(--text-muted));
+  pointer-events: none;
+}
+
+.tauze-search-wrapper input,
+.tauze-search-input {
+  width: 100%;
+  height: var(--barra-altura);
+  padding: 0 16px 0 48px;
+  background: hsl(var(--bg-main));
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: hsl(var(--text-main));
+  text-overflow: ellipsis;
+  transition: all 0.2s;
+}
+
+.tauze-search-wrapper input:focus,
+.tauze-search-input:focus {
+  outline: none;
+  background: hsl(var(--bg-card));
+  border-color: hsl(var(--brand));
+  box-shadow: 0 0 0 4px hsl(var(--brand) / 0.1);
+}
+
+.view-mode-toggle {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 5px;
+  background: hsl(var(--bg-main));
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+}
+
+.view-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.view-btn:hover:not(.active) {
+  background: hsl(var(--bg-card) / 0.5);
+  color: hsl(var(--text-main));
+}
+
+.view-btn.active {
+  background: hsl(var(--bg-card));
+  color: hsl(var(--brand));
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+}
+
+.tauze-filter-group {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.icon-btn-secondary {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  background: hsl(var(--bg-main));
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.icon-btn-secondary:hover {
+  background: hsl(var(--bg-card));
+  border-color: hsl(var(--brand));
+  color: hsl(var(--brand));
+}
+
+.icon-btn-secondary.active {
+  background: hsl(var(--brand) / 0.1);
+  border-color: hsl(var(--brand));
+  color: hsl(var(--brand));
+}
+
+.icon-btn-secondary.danger {
+  background: #fef2f2;
+  border-color: #fee2e2;
+  color: #ef4444;
+}
+
+.icon-btn-secondary.danger:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #dc2626;
+}
+
+[data-theme='dark'] .icon-btn-secondary.danger {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+[data-theme='dark'] .icon-btn-secondary.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+/* Com espaço, tudo em uma linha: as abas cedem antes da busca. Sem espaço, abas em cima e o resto embaixo.
+   Depende da largura da barra, nunca de quantas abas a tela tem. */
+@container barra (min-width: 1000px) {
+  .tauze-tab-item {
+    padding: 0 clamp(10px, 1.3cqi, 24px);
+  }
+
+  .tauze-controls-row > .tauze-tab-group {
+    max-width: calc(100cqi - 440px);
+  }
+
+  .tauze-controls-row:has(.com-numero) > .tauze-tab-group {
+    max-width: calc(100cqi - 510px);
+  }
+
+  .tauze-controls-row:has(.com-numero) .tauze-tab-item {
+    padding: 0 clamp(8px, 0.95cqi, 24px);
+  }
+}
+
+/* Notebook: abas mais juntas, para a última não ficar pela metade */
+@container barra (min-width: 1000px) and (max-width: 1200px) {
+  .tauze-controls-row > .tauze-tab-group {
+    gap: 2px;
+  }
+
+  .tauze-controls-row .tauze-tab-item,
+  .tauze-controls-row:has(.com-numero) .tauze-tab-item {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+
+@container barra (max-width: 999.98px) {
+  .tauze-controls-row > .tauze-tab-group:first-child {
+    flex: 1 0 100%;
+  }
+
+  .tauze-controls-row > .tauze-search-wrapper {
+    max-width: none;
+  }
+}
+
+.export-dropdown-container {
+  position: relative;
+}
+
+.export-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1000;
+  display: none;
+  flex-direction: column;
+  min-width: 180px;
+  margin-top: 8px;
+  padding: 8px;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.export-menu.active {
+  display: flex;
+}
+
+.export-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: hsl(var(--text-main));
+  text-align: left;
+  cursor: pointer;
+}
+
+.export-menu button:hover {
+  background: hsl(var(--bg-main));
+  color: hsl(var(--brand));
+}
+
+/* Campos de filtro dentro da barra: período, depósito, indicador, "mostrar só..." */
+.barra-campo,
+.barra-marcar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: hsl(var(--text-main));
+  white-space: nowrap;
+}
+
+.barra-marcar {
+  cursor: pointer;
+}
+
+.barra-marcar input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: hsl(var(--brand));
+}
+
+.tauze-controls-row .tauze-input,
+.tauze-controls-row .market-select-tauze {
+  width: auto;
+  max-width: 260px;
+  height: 44px;
+  margin: 0;
+}
+
+.tauze-controls-row input[type='date'] {
+  width: 168px;
+}
+
+/* Empurra os botões para o fim da barra */
+.barra-folga {
+  flex: 1;
+}
+
+/* Explicação curta da lista e total do período */
+.barra-texto {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.barra-total {
+  margin-left: auto;
+  font-size: 14px;
+  color: hsl(var(--text-main));
+}
+
+/* Só campos, sem abas nem busca: alinhados pela esquerda */
+.tauze-controls-row:has(:is(.barra-campo, .barra-marcar)):not(
+    :has(.tauze-tab-group, .tauze-search-wrapper)
+  ) {
+  justify-content: flex-start;
+}
+
+/* Botão da barra com contagem (ex.: animais em carência) */
+.icon-btn-secondary.com-numero {
+  gap: 6px;
+  width: auto;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Explicação do selo de uso do plano */
+.selo-do-limite {
+  position: relative;
+}
+
+.selo-explica {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: min(280px, 60vw);
+  padding: 14px 16px;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  color: hsl(var(--text-main));
+}
+
+.selo-explica p {
+  margin: 4px 0 8px;
+  color: hsl(var(--text-muted));
+}
+
+.selo-explica a {
+  font-weight: 700;
+  color: hsl(var(--brand));
+}
+
+/* Celular: o balão ocupa a largura da tela, sem sair por um lado */
+@media (max-width: 640px) {
+  .titulo-com-selo {
+    position: relative;
+  }
+
+  .selo-do-limite {
+    position: static;
+  }
+
+  .selo-explica {
+    width: min(320px, calc(100vw - 24px));
+  }
+}
+
+/* ── Conteúdo ──────────────────────────────────────────── */
+.management-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--tela-vao);
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* ── Cartões de lista: 3 por linha, 226 px em todas as telas ──
+   O conteúdo de cada tela é que se ajusta à medida: nome em uma linha, um aviso, detalhe na ficha.
+   Continua sendo altura mínima, e não fixa, para nunca cortar situação, avisos ou rodapé. */
+.cartoes-lista {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--cartao-vao);
+  width: 100%;
+}
+
+/* Lista vazia ou que não carregou ocupa a linha inteira, com a altura do próprio texto. */
+.cartoes-lista:has(> .empty-state-container) {
+  grid-auto-rows: auto;
+}
+
+.cartoes-lista > .empty-state-container {
+  grid-column: 1 / -1;
+}
+
+.cartao-lista {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--cartao-altura);
+  overflow: hidden;
+  padding: 0;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 24px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+  color: hsl(var(--text-main));
+  text-align: left;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
+}
+
+.cartao-lista:not(.carregando, .vazio):hover {
+  transform: translateY(-4px);
+  border-color: hsl(var(--brand) / 0.35);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Sem registro: aviso no centro, na mesma medida */
+.cartao-lista.vazio {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px 20px;
+  box-shadow: none;
+  text-align: center;
+}
+
+.cartao-lista.vazio::before {
+  display: none;
+}
+
+/* Carregando: mesmo cartão, sem os dados */
+.cartao-lista.carregando .card-main-content {
+  justify-content: center;
+  gap: 14px;
+}
+
+/* Faixa da situação, à esquerda */
+.cartao-lista::before {
+  --faixa: hsl(var(--border-strong));
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: 6px;
+  background: var(--faixa);
+}
+
+.cartao-lista.active::before,
+.cartao-lista.matriz::before {
+  --faixa: #10b981;
+}
+
+.cartao-lista.info-badge::before,
+.cartao-lista.info::before,
+.cartao-lista.filial::before {
+  --faixa: #3b82f6;
+}
+
+.cartao-lista.warning-badge::before,
+.cartao-lista.trial::before,
+.cartao-lista.fazenda::before {
+  --faixa: #f59e0b;
+}
+
+.cartao-lista.danger-badge::before,
+.cartao-lista.stopped-badge::before,
+.cartao-lista.suspenso::before {
+  --faixa: #ef4444;
+}
+
+.cartao-lista .card-left-section {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 130px;
+  padding: 8px 8px 8px 12px;
+  background: hsl(var(--bg-main) / 0.5);
+  border-right: 1px solid hsl(var(--border));
+}
+
+.cartao-lista .card-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 8px;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 18px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  font-size: 24px;
+  font-weight: 900;
+  color: hsl(var(--brand));
+}
+
+.cartao-lista.filial .card-avatar {
+  color: #3b82f6;
+}
+
+.cartao-lista.fazenda .card-avatar {
+  color: #f59e0b;
+}
+
+.card-bottom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.cartao-lista .card-main-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.cartao-lista .card-main-content > * {
+  flex-shrink: 0;
+}
+
+/* Nome e situação na mesma linha: o nome longo termina em "..." e aparece inteiro ao passar o mouse */
+.card-header-info {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card-header-info > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-header-info > .status-pill {
+  flex-shrink: 0;
+}
+
+.card-header-info .title-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.cartao-lista h3 {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: hsl(var(--text-main));
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cartao-lista.vazio h3 {
+  white-space: normal;
+}
+
+.cartao-lista .meta-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-type-meta {
+  min-width: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: hsl(var(--text-muted));
+}
+
+/* Descrição em até duas linhas; o texto inteiro aparece ao passar o mouse. */
+.card-linha {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: hsl(var(--text-muted));
+}
+
+.card-avisos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Observações do cadastro: até 3 linhas; o texto inteiro aparece ao passar o mouse. */
+.card-detalhes {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.card-type-meta + .card-detalhes {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.card-role-badge {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 3px 8px;
+  background: hsl(var(--brand) / 0.1);
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  color: hsl(var(--brand));
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.card-meta-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  color: hsl(var(--text-muted));
+}
+
+.meta-item > svg,
+.meta-icon {
+  flex-shrink: 0;
+}
+
+.meta-icon {
+  color: hsl(var(--brand));
+}
+
+.meta-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.card-farm-meta {
+  font-weight: 800;
+  color: hsl(var(--brand));
+}
+
+.card-footer-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Local, fazenda e pesos passam para a linha de baixo em vez de sair pela lateral */
+.card-footer-meta > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.card-footer-meta > div:not(.meta-item) {
+  flex-wrap: wrap;
+}
+
+.occ-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: hsl(var(--text-muted));
+}
+
+.occ-header strong {
+  font-size: 13px;
+  color: hsl(var(--text-main));
+}
+
+.occ-header .critical {
+  color: #ef4444;
+}
+
+.occ-bar-container {
+  height: 6px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  background: hsl(var(--bg-main));
+  border-radius: 3px;
+}
+
+.occ-bar-fill {
+  height: 100%;
+  background: #3b82f6;
+  border-radius: 3px;
+  transition: width 0.5s;
+}
+
+.occ-bar-fill.warning {
+  background: #f59e0b;
+}
+
+.occ-bar-fill.critical {
+  background: #ef4444;
+}
+
+.occ-footer {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: hsl(var(--text-muted));
+}
+
+/* Cartão de incluir: mesma medida dos outros */
+.cartao-novo {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--cartao-altura);
+  background: transparent;
+  border: 2px dashed hsl(var(--border-strong));
+  border-radius: 24px;
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cartao-novo:hover {
+  background: hsl(var(--brand) / 0.02);
+  border-color: hsl(var(--brand));
+  color: hsl(var(--brand));
+}
+
+.cartao-novo span {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+/* ── Botões de ação: do cartão e da linha da tabela ────── */
+.action-icon-btn {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: hsl(var(--bg-card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.action-icon-btn.info {
+  color: #3b82f6;
+}
+
+.action-icon-btn.delete {
+  color: #ef4444;
+}
+
+.action-icon-btn:hover {
+  background: hsl(var(--brand));
+  border-color: hsl(var(--brand));
+  color: white;
+}
+
+.action-icon-btn.delete:hover {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: white;
+}
+
+.modern-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.action-dot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.action-dot:hover {
+  background: hsl(var(--bg-main));
+  border-color: hsl(var(--border-strong));
+  color: hsl(var(--text-main));
+}
+
+.action-dot.edit:hover,
+.action-dot.success:hover {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: #10b981;
+  color: #10b981;
+}
+
+.action-dot.info:hover {
+  background: rgba(59, 130, 246, 0.08);
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+
+.action-dot.delete:hover {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+/* Até 6 botões por linha: juntos e menores, para a coluna presa não passar por cima do conteúdo */
+.actions-wrapper,
+.actions-wrapper > .modern-actions {
+  gap: 2px;
+}
+
+.actions-wrapper :is(.action-dot, .action-icon-btn) {
+  width: 30px;
+  height: 30px;
+}
+
+/* Lista estreita com 5 ou 6 botões: duas linhas de três. Até 4, uma linha só. */
+@media (min-width: 769px) {
+  @container tabela (max-width: 1100px) {
+    .actions-wrapper:has(> :nth-child(5)),
+    .actions-wrapper > .modern-actions:has(> :nth-child(5)) {
+      flex-wrap: wrap;
+      justify-content: center;
+      width: max-content;
+      max-width: 94px;
+      margin-inline: auto;
+    }
+    /* com um botão de texto na frente: ele em cima e os quatro desenhos embaixo */
+    .actions-wrapper:has(> .haras-acao):has(> :nth-child(5)) {
+      gap: 4px 2px;
+      max-width: 128px;
+    }
+  }
+}
+
+/* ── Situação ──────────────────────────────────────────── */
+.status-pill {
+  padding: 4px 10px;
+  border-radius: 100px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status-pill.mini {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 9px;
+}
+
+.status-pill.active,
+.status-pill.paid,
+.status-pill.completed,
+.status-pill.success {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.status-pill.warning,
+.status-pill.warning-badge,
+.status-pill.pending,
+.status-pill.trial {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.status-pill.stopped,
+.status-pill.overdue,
+.status-pill.suspenso,
+.status-pill.danger {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.status-pill.info {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.status-pill.inactive,
+.status-pill.neutral {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+[data-theme='dark'] .status-pill.active,
+[data-theme='dark'] .status-pill.paid,
+[data-theme='dark'] .status-pill.completed,
+[data-theme='dark'] .status-pill.success {
+  background: hsl(161 64% 39% / 0.2);
+  color: hsl(161 64% 60%);
+}
+
+[data-theme='dark'] .status-pill.warning,
+[data-theme='dark'] .status-pill.warning-badge,
+[data-theme='dark'] .status-pill.pending,
+[data-theme='dark'] .status-pill.trial {
+  background: hsl(38 92% 50% / 0.2);
+  color: hsl(38 92% 70%);
+}
+
+[data-theme='dark'] .status-pill.stopped,
+[data-theme='dark'] .status-pill.overdue,
+[data-theme='dark'] .status-pill.suspenso,
+[data-theme='dark'] .status-pill.danger {
+  background: hsl(0 84% 60% / 0.2);
+  color: hsl(0 84% 70%);
+}
+
+[data-theme='dark'] .status-pill.info {
+  background: hsl(217 91% 60% / 0.2);
+  color: hsl(213 94% 75%);
+}
+
+[data-theme='dark'] .status-pill.inactive,
+[data-theme='dark'] .status-pill.neutral {
+  background: hsl(215 16% 47% / 0.2);
+  color: hsl(215 16% 70%);
+}
+
+/* ── Telas menores: os cartões continuam iguais entre si ─ */
+@media (max-width: 1400px) {
+  .cartoes-lista {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .cartoes-lista {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .page-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .page-actions {
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+}
+
+/* ── Quadro de resumo (tabela curta com total) ─────────── */
+.tabela-resumo .table-wrapper {
+  min-height: 0;
+}
+
+.tabela-resumo td {
+  white-space: nowrap;
+}
+
+/* Muitas colunas: o título quebra em duas linhas em vez de empurrar a última para fora */
+.tabela-resumo th {
+  padding-inline: 10px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.tabela-resumo tfoot td {
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--bg-main));
+  font-weight: 800;
+}
+
+.tabela-resumo-titulo {
+  margin: 0;
+  padding: 18px 20px 14px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: hsl(var(--text-main));
+}
+
+.tabela-resumo-apoio {
+  margin: -10px 0 0;
+  padding: 0 20px 14px;
+  font-size: 0.8125rem;
+  color: hsl(var(--text-muted));
+}
+
+.tabela-resumo-rodape {
+  padding: 12px 20px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.tabela-resumo-vazia {
+  margin: 0;
+  padding: 28px 20px;
+  font-size: 0.875rem;
+  color: hsl(var(--text-muted));
+}
+
+/* Dois quadros lado a lado; um embaixo do outro em tela estreita */
+.quadros-lado-a-lado {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+  gap: var(--cartao-vao);
+}
+
+/* Aviso curto entre a barra e o conteúdo */
+.aviso-da-tela {
+  margin: 0 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b45309;
+}
+
+.aviso-da-tela.erro {
+  color: #dc2626;
+}
+
+.tabela-nota {
+  margin: 12px 4px 0;
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+/* Tela de lançamento, sem indicadores: blocos em coluna com o mesmo respiro */
+.tela-em-coluna {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* a coluna já dá 16 px; com estes 8 px fica o vão de 24 px das outras telas */
+:is(.tela-em-coluna, .payable-page, .receivable-page, .cash-flow-page)
+  > :is(.page-header, .tauze-controls-row) {
+  margin-bottom: 8px;
+}
+
+/* Tabela escrita dentro de quadro, janela ou painel: o mesmo desenho da lista (ModernTable), mais compacta.
+   Os !important vencem a medida que cada célula trazia no próprio style. */
+.tabela-quadro {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.tabela-quadro thead tr {
+  opacity: 1 !important;
+}
+
+.tabela-quadro thead th {
+  padding: 12px 14px !important;
+  border-bottom: 1px solid hsl(var(--border) / 0.5);
+  background: hsl(var(--bg-main));
+  font-size: 0.75rem !important;
+  font-weight: 800 !important;
+  color: hsl(var(--brand)) !important;
+}
+
+.tabela-quadro tbody th,
+.tabela-quadro td {
+  padding: 10px 14px !important;
+  border-bottom: 1px solid hsl(var(--border) / 0.3);
+}
+
+.tabela-quadro tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+.tabela-quadro tfoot > tr > * {
+  padding: 12px 14px !important;
+  border-top: 1px solid hsl(var(--border));
+  font-weight: 800;
+}
+
+.estacao-rolagem .tabela-quadro thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Ficha: os selos ao lado do nome quebram linha; os botões só com ícone não esticam */
+.cabecalho-da-ficha > .titulo-com-selo {
+  flex-wrap: wrap;
+}
+
+.layout .cabecalho-da-ficha > .page-actions > button {
+  flex: 0 1 auto;
+}
+
+/* Barra só com as abas da tela: usa a largura toda */
+.tauze-controls-row > .tauze-tab-group:only-child {
+  max-width: 100%;
+}
+
+/* Tabela de lançamento: o campo já tem a própria borda e margem */
+.tabela-quadro td:has(input:not([type='checkbox']), select) {
+  padding: 6px !important;
+}
+
+.tabela-quadro:has(td input:not([type='checkbox'])) thead th {
+  padding-inline: 6px !important;
+}
+
+/* No celular o vão menor já vem do cabeçalho */
+@media (max-width: 768px) {
+  .layout :is(.tela-em-coluna, .payable-page, .receivable-page, .cash-flow-page) > .page-header {
+    margin-bottom: 0;
+  }
+}
+
+/* Haras: separar os cavalos em Lida e Criação */
+.haras-contas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.haras-conta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+}
+
+.haras-conta span,
+.haras-separar span {
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-conta strong {
+  font-size: 28px;
+}
+
+.haras-conta small {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.haras-conta em {
+  font-size: 13px;
+  font-style: normal;
+  color: hsl(var(--danger));
+}
+
+.haras-separar {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+}
+
+.haras-separar li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+}
+
+.haras-separar li + li {
+  border-top: 1px solid hsl(var(--border));
+}
+
+.haras-separar li > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Haras: ficha, genealogia, fotos */
+.status-pill.selo-do-haras {
+  font-weight: 700;
+  text-transform: none;
+}
+
+.haras-celula {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.haras-ficha,
+.haras-pilha {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.haras-ficha > .tauze-controls-row {
+  margin: 0;
+}
+
+.haras-ficha-topo {
+  display: grid;
+  grid-template-columns: minmax(0, 336px) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.haras-foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 220px;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-main));
+  color: hsl(var(--text-muted));
+  font-size: 14px;
+}
+
+.haras-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.haras-dados {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: center;
+  gap: 32px 20px;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+}
+
+.haras-dados dt {
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-dados dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.haras-duas-colunas {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.haras-quadro-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.haras-quadro-topo > div {
+  flex: 1 1 260px;
+}
+
+/* sem o botão de lista ou cartões, sobra lugar para as oito abas */
+@container barra (min-width: 1000px) {
+  .tauze-controls-row > .tauze-tab-group.abas-do-plantel {
+    max-width: calc(100cqi - 340px);
+  }
+}
+
+.haras-quadro-topo h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.haras-quadro-topo p,
+.haras-vazio {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.arvore,
+.arvore-ramo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.arvore > *,
+.arvore-ramo > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.arvore > .arvore-ramos {
+  flex-grow: 2;
+}
+
+.arvore-ramos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 14px;
+  border-left: 2px solid hsl(var(--border));
+}
+
+.arvore-no {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.arvore-no span {
+  font-size: 12px;
+  color: hsl(var(--text-muted));
+}
+
+.arvore-no a,
+.haras-celula a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.arvore-no.proprio {
+  border-color: hsl(var(--brand));
+  background: hsl(var(--brand) / 0.1);
+}
+
+.arvore-no.vazio {
+  border-style: dashed;
+}
+
+.arvore-no.vazio strong {
+  font-weight: 500;
+  color: hsl(var(--text-muted));
+}
+
+.haras-fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.haras-fotos li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-foto-abrir {
+  width: 100%;
+  height: 140px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-main));
+  color: hsl(var(--text-muted));
+  cursor: pointer;
+}
+
+.haras-foto-abrir img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 1100px) {
+  .haras-duas-colunas,
+  .haras-ficha-topo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .haras-dados {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .arvore,
+  .arvore-ramo {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Haras: controle da égua, na tela e no Campo */
+.haras-campos {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.haras-campos > div:not(.tauze-input-grid) > .tauze-label,
+.campo-acao > div > .tauze-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.haras-opcoes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.haras-opcoes button,
+.haras-medida button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--bg-card));
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.haras-opcoes button[aria-pressed='true'] {
+  border-color: hsl(var(--brand));
+  background: hsl(var(--brand));
+  color: #fff;
+}
+
+.haras-medida {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 60px;
+  gap: 8px;
+}
+
+.haras-medida button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.haras-medida .tauze-input {
+  text-align: center;
+  font-weight: 700;
+}
+
+.campo .haras-opcoes button,
+.campo .haras-medida button {
+  min-height: 56px;
+  font-size: 16px;
+}
+
+.campo .haras-medida .tauze-input:not([type='checkbox']) {
+  min-height: 56px;
+  margin: 0;
+  font-size: 26px;
+}
+
+/* nome e último controle à esquerda, o que fazer à direita */
+.campo-animais[data-duas-linhas] button > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.campo-animais[data-duas-linhas] span > small {
+  margin: 0;
+  text-align: left;
+}
+
+.campo-animais[data-duas-linhas] button > small {
+  max-width: 38%;
+  font-weight: 700;
+}
+
+.haras-acao {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .haras-opcoes[data-quatro] {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* escolha da receptora: uma embaixo da outra, com o selo que diz se está pronta */
+.haras-receptoras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.haras-receptoras legend {
+  margin-bottom: 6px;
+}
+.haras-receptoras label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  cursor: pointer;
+}
+.haras-receptoras label > .haras-celula {
+  flex: 1;
+  min-width: 0;
+}
+.haras-receptoras label:has(input:checked) {
+  border-color: hsl(var(--brand));
+}
+.haras-receptoras label[data-fora] {
+  opacity: 0.6;
+  cursor: default;
+}
+.haras-receptoras input[type='radio'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+/* Haras: embrião comprado, um formulário longo dividido em partes */
+.haras-secao {
+  padding-top: 20px;
+  border-top: 1px solid hsl(var(--border));
+}
+.haras-secao h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.haras-secao .haras-vazio {
+  margin: 0;
+}
+/* o campo do garanhão não é um tauze-field-group: mesma distância do nome ao campo */
+.haras-secao .tauze-input-grid > div:not(.tauze-field-group, .haras-papel) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.haras-cartoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.haras-cartoes input {
+  accent-color: hsl(var(--brand));
+}
+.haras-cartoes legend {
+  grid-column: 1 / -1;
+}
+.haras-cartoes label {
+  align-items: flex-start;
+  min-height: 0;
+  padding: 12px 14px;
+}
+.haras-cartoes label:has(input:checked) {
+  background: hsl(var(--brand) / 0.1);
+}
+.tauze-input-grid.haras-tres {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.haras-papel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+}
+.haras-papel > .haras-celula {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.haras-papel > label {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+.haras-papel input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.haras-papeis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.haras-papel > label:focus-within {
+  outline: 2px solid hsl(var(--brand));
+  outline-offset: 2px;
+}
+/* origem e custo do potro que nasceu de embrião */
+.haras-pares {
+  margin: 0;
+}
+.haras-pares > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+}
+.haras-pares > div + div {
+  border-top: 1px solid hsl(var(--border));
+}
+.haras-pares dt {
+  color: hsl(var(--text-muted));
+}
+.haras-pares dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+/* botão com texto e ícones na mesma linha da tabela */
+.actions-wrapper:has(.haras-acao) {
+  align-items: center;
+}
+
+/* Haras: quadro dos potros, uma coluna por etapa */
+.haras-quadro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.haras-quadro > section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+}
+
+.haras-quadro header,
+.haras-quadro-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.haras-quadro header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.haras-quadro header span,
+.haras-quadro .sub-meta,
+.haras-quadro-linha > span:first-child {
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-quadro article {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.haras-quadro .haras-acao {
+  justify-content: center;
+  width: 100%;
+}
+
+.haras-grafico {
+  height: 280px;
+}
+
+.haras-marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.haras-marca input,
+.haras-receptoras input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}

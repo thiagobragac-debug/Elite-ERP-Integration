@@ -13,7 +13,24 @@ export const CartaoDeUso: React.FC<{
   textoUsado?: string;
   /** A consulta falhou: mostra que não há número, em vez de um zero falso. */
   indisponivel?: boolean;
-}> = ({ label, usado, limite, icon, unidade, textoUsado, indisponivel }) => {
+  /** Ainda não chegou: sem isto a tela dizia "0, Sem limite no plano" até o servidor responder. */
+  carregando?: boolean;
+  /** Há uso, mas o plano não inclui: aqui o limite 0 não é "sem limite". */
+  foraDoPlano?: boolean;
+}> = ({
+  label,
+  usado,
+  limite,
+  icon,
+  unidade,
+  textoUsado,
+  indisponivel,
+  carregando,
+  foraDoPlano,
+}) => {
+  if (carregando) {
+    return <TauzeStatCard label={label} value="" icon={icon} color="#94a3b8" loading />;
+  }
   if (indisponivel) {
     return (
       <TauzeStatCard
@@ -29,20 +46,22 @@ export const CartaoDeUso: React.FC<{
       />
     );
   }
-  const pct = limite > 0 ? Math.round((usado / limite) * 100) : 0;
+  const pct = foraDoPlano ? 100 : limite > 0 ? Math.round((usado / limite) * 100) : 0;
   const texto = textoUsado ?? `${usado}${unidade}`;
   return (
     <TauzeStatCard
       label={label}
       value={limite > 0 ? `${texto}/${limite}${unidade}` : texto}
       change={
-        limite <= 0
-          ? 'Sem limite no plano'
-          : pct >= 100
-            ? 'Limite atingido: suba de plano para cadastrar mais'
-            : pct >= 90
-              ? `${pct}% do limite: perto de acabar`
-              : `${pct}% do limite`
+        foraDoPlano
+          ? 'Fora do seu plano'
+          : limite <= 0
+            ? 'Sem limite no plano'
+            : pct >= 100
+              ? 'Limite atingido: suba de plano para cadastrar mais'
+              : pct >= 90
+                ? `${pct}% do limite: perto de acabar`
+                : `${pct}% do limite`
       }
       trend={pct >= 90 ? 'down' : 'neutral'}
       icon={icon}

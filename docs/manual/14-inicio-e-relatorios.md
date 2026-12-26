@@ -17,7 +17,9 @@ Quem tem acesso:
 - O Início abre para quem usa o sistema, mas cada número respeita o perfil. Indicadores de dinheiro só aparecem para quem pode ver o Financeiro.
 - Na central de relatórios, cada pessoa vê só as categorias que o perfil dela pode ler **e** que o plano da empresa inclui.
 - A categoria Governança aparece para quem pode ver o Financeiro ou a Administração.
-- A fazenda escolhida no topo vale para o painel e para quase todos os relatórios.
+- A fazenda escolhida no menu vale para o painel e para quase todos os relatórios.
+
+- Na fazenda com mais de uma criação, os números do rebanho no Início são os da criação com mais animais. O nome dela aparece abaixo do título. Lotação, manejos a fazer e atividades recentes somam todas.
 
 ## Antes de começar
 
@@ -50,11 +52,11 @@ O sistema marca cada uma sozinho quando encontra o cadastro. Dispensar a lista v
 
 ### Ler o painel
 
-1. Confira a fazenda no topo da página. Com todas as fazendas, os números são da empresa inteira.
+1. Confira a fazenda no menu. Com todas as fazendas, os números são da empresa inteira.
 2. Olhe "Atualizado às". O painel se atualiza sozinho a cada 15 minutos. Com economia de dados ligada no aparelho, não. Use **"Atualizar"** quando quiser.
 3. Clique em um cartão para abrir a tela de onde o número vem.
 4. Se um cartão mostra "---" e "Não foi possível carregar", o número falhou. **Não é zero.** Uma faixa avisa no alto. Use "Atualizar".
-5. Se o rebanho passou do limite do plano, outra faixa avisa.
+5. Se o rebanho passou do limite do plano, o aviso fica no sino, no alto da tela.
 
 **"Modo TV"** é para deixar numa tela da sede. O gráfico troca sozinho a cada 15 segundos. Para voltar, "Sair do modo TV".
 
@@ -62,9 +64,11 @@ O sistema marca cada uma sozinho quando encontra o cadastro. Dispensar a lista v
 
 1. Clique em **"Personalizar"**.
 2. Se quiser, comece por um modelo: "Ciclo completo", "Cria", "Recria e engorda" ou "Confinamento".
-3. Em "No painel, nesta ordem", suba, desça ou tire indicadores.
-4. Em "Fora do painel", ponha os que faltam.
+3. O painel mostra sempre 4 indicadores. Em "No painel, nesta ordem", suba, desça ou tire.
+4. Em "Fora do painel", ponha outro no lugar do que saiu. Com 4 escolhidos, é preciso tirar um antes.
 5. **"Salvar meu painel"**.
+
+Quem tinha escolhido mais de 4 passa a ver os 4 primeiros.
 
 A escolha vale só para você e aparece em qualquer aparelho. **"Voltar ao padrão da empresa"** desfaz.
 
@@ -150,6 +154,8 @@ Atalhos de teclado:
 4. Clique no relatório. Ele abre na tela, com 15 linhas por página.
 5. Dentro dele, ajuste período, busca e filtros próprios.
 6. Leia os avisos do topo, se houver. Eles dizem quando falta alguma informação.
+
+Na fazenda com mais de uma criação, os relatórios do rebanho têm o filtro **"Criação"**, que abre na criação em uso. Em "Todas", as contagens somam tudo e as médias mostram "Escolha uma criação".
 
 A estrela marca como preferido. "Apenas Favoritos" filtra. "Última geração" mostra quando você usou cada um.
 
@@ -242,6 +248,14 @@ O que quer dizer cada marca:
 | Vendas de Gado por Comprador  | cabeças, arrobas, preço médio, rendimento, Funrural e prazo | Mês     |
 | Posição de Contratos de Venda | contratado, entregue, fixado e a fixar                      | Hoje    |
 | Funrural Retido no Período    | base, alíquota e valor por venda, para o contador           | Mês     |
+
+**Haras (3)**, só com o módulo contratado
+
+| Relatório                 | O que mostra                                                                 | Datas   |
+| ------------------------- | ---------------------------------------------------------------------------- | ------- |
+| Estação de Monta do Haras | cada égua com garanhão, último exame, parto previsto e próximo passo         | Estação |
+| Plantel do Haras          | função, registro, pai, mãe e dono de cada cavalo da criação                  | Hoje    |
+| Pendências de Registro    | o que falta enviar à associação, um animal por linha, com o prazo de cada um | Hoje    |
 
 **Governança (1)**
 
@@ -393,7 +407,7 @@ Não. Ou não há dado, ou o número não carregou. Leia o texto embaixo. Se dis
 Seu perfil não pode ver o Financeiro. Peça ao administrador da empresa.
 
 **Meu painel é diferente do painel do meu sócio. Por quê?**
-Cada pessoa escolhe os indicadores. Confira também se os dois estão com a mesma fazenda no topo.
+Cada pessoa escolhe os indicadores. Confira também se os dois estão com a mesma fazenda no menu.
 
 **O GMD está vazio. O que falta?**
 Pelo menos duas pesagens do mesmo animal, em datas diferentes, no período.

@@ -23,13 +23,13 @@ describe('ModuleErrorBoundary', () => {
   ])('tela que não baixou: explica e recarrega a página (%s)', async (mensagem) => {
     const Tela = React.lazy(() => Promise.reject(new TypeError(mensagem)));
     render(
-      <ModuleErrorBoundary moduleName="Bovinocultura">
+      <ModuleErrorBoundary moduleName="Rebanho">
         <Suspense fallback="...">
           <Tela />
         </Suspense>
       </ModuleErrorBoundary>
     );
-    expect(await screen.findByText('Não foi possível abrir Bovinocultura')).toBeTruthy();
+    expect(await screen.findByText('Não foi possível abrir Rebanho')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /recarregar página/i }));
     expect(recarregar).toHaveBeenCalledTimes(1);
   });

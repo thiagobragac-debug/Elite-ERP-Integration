@@ -1,3 +1,11 @@
+import {
+  arrobasDeCarcaca,
+  nomeDaCategoria,
+  rendimentoDaEspecie,
+  soDaEspecie,
+  usaMetasDoGado,
+  vendePorArroba,
+} from '../../constants/especies';
 import { decimal } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -59,6 +67,19 @@ interface ConfinementFormProps {
 // Limites de entrada (espelhados em CHECKs no banco: migration 20260908110000).
 const LIM = { nomeMax: 60, capacidadeMax: 20000, dofMax: 730, gmdMax: 5, pesoMax: 1500 } as const;
 
+/** Valores gravados no curral e o nome que a criação do lote dá a cada um. */
+const categoriasDoConfinamento = (especieId?: string | null): Record<string, string> => ({
+  bezerro: 'Bezerro',
+  novilho: 'Novilho',
+  boi_gordo: nomeDaCategoria('terminado', especieId) ?? 'Terminado',
+  vaca_descarte: `${nomeDaCategoria('matriz', especieId) ?? 'Matriz'} de Descarte`,
+});
+const FAIXA_DO_CONFINAMENTO: Record<string, string> = {
+  bezerro: ' (até 12 meses)',
+  novilho: ' (18-24 meses)',
+  boi_gordo: ' (24+ meses)',
+};
+
 const todayLocalStr = () => hojeBrasilia();
 
 export const ConfinementForm: React.FC<ConfinementFormProps> = ({
@@ -70,7 +91,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   isEditMode = false,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId: criacaoAberta } = useFarmFilter();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
   const fonteMercado = useFonteMercado();
@@ -206,15 +227,18 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     pesoLote && pesoLote.chave === `${formData.lote_id}|${formData.data_inicio}` ? pesoLote : null;
 
   const fetchLots = async () => {
-    const { data } = await applyFarmFilter(
-      supabase
-        .from('lotes')
-        .select('id, nome, fazenda_id, fazendas(nome), animais(count)')
-        .eq('tenant_id', activeTenantId)
-        .eq('status', 'ATIVO')
-        // Contagem só de animais vivos (sem vendidos/mortos/abatidos/excluídos).
-        .in('animais.status', ['ATIVO', 'QUARENTENA'])
-        .is('animais.deleted_at', null)
+    const { data } = await soDaEspecie(
+      applyFarmFilter(
+        supabase
+          .from('lotes')
+          .select('id, nome, especie_id, fazenda_id, fazendas(nome), animais(count)')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'ATIVO')
+          // Contagem só de animais vivos (sem vendidos/mortos/abatidos/excluídos).
+          .in('animais.status', ['ATIVO', 'QUARENTENA'])
+          .is('animais.deleted_at', null)
+      ),
+      criacaoAberta
     );
     if (data) {
       setLots(data);
@@ -306,6 +330,11 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     }
   };
 
+  const especieDoLote =
+    lots.find((l) => String(l.id) === String(formData.lote_id))?.especie_id ??
+    initialData?.especie_id ??
+    criacaoAberta;
+
   // --- ZOO PREDICTIONS ENGINE ---
   const predicao = useMemo(() => {
     const pesoEntrada = parseFloat(String(formData.peso_entrada).replace(',', '.')) || 0;
@@ -315,18 +344,24 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const cotacaoArroba = cotacaoCepea ?? 250;
 
     const pesoFinal = pesoEntrada + gmd * dof;
-    // Rendimento configurável (Configurações > Bovinocultura); antes fixo em 52%.
-    const rendimentoCarcaca = rendimentoCarcacaPct / 100;
+    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
+    const especieId = loteSel?.especie_id ?? initialData?.especie_id;
+    // Rendimento configurável (Configurações > Rebanho) para o gado; outra espécie usa o dela.
+    const rendimentoCarcaca = rendimentoDaEspecie(rendimentoCarcacaPct, especieId) / 100;
 
-    const arrobas = (pesoFinal * rendimentoCarcaca) / 15;
+    // null = não é vendido por arroba: a previsão fica só no peso e na data
+    const arrobas = arrobasDeCarcaca(pesoFinal * rendimentoCarcaca, especieId);
     // Carcaça de saída − carcaça de entrada (rendimento de entrada menor): ver zootecnia.ts
     const ganhoArrobasPorAnimal = arrobasProduzidasPorAnimal(
       pesoEntrada,
       pesoFinal,
       rendimentoCarcaca * 100
     );
-    const arrobasGanhosLote = ganhoArrobasPorAnimal * capacidade;
-    const receitaBruta = arrobasGanhosLote * cotacaoArroba;
+    // Lote x capacidade: o lote é a fonte da verdade do número de animais.
+    const noLote = Number(loteSel?.animais?.[0]?.count ?? 0);
+    const arrobasGanhosLote = ganhoArrobasPorAnimal * (noLote || capacidade);
+    // a cotação é do boi: outra criação mostra só as arrobas
+    const receitaBruta = usaMetasDoGado(especieId) ? arrobasGanhosLote * cotacaoArroba : null;
 
     let dataSaidaStr = '--/--/----';
     if (formData.data_inicio && dof > 0) {
@@ -354,10 +389,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       alertas.push(`DOF alvo de ${dof} dias é longo para confinamento; confira o custo do ciclo.`);
     }
 
-    // Lote x capacidade: o lote é a fonte da verdade do número de animais.
-    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
     if (loteSel) {
-      const noLote = Number(loteSel.animais?.[0]?.count ?? 0);
       if (noLote === 0) {
         alertas.push(
           'O lote selecionado não tem animais cadastrados: as contas usarão a capacidade informada. Cadastre/aloque os animais no lote.'
@@ -402,7 +434,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
         break;
     }
 
-    const catLabel = (formData.categoria || 'novilho').replace('_', ' ');
+    const catLabel = categoriasDoConfinamento(especieId)[formData.categoria || 'novilho'];
 
     if (pesoEntrada > 0 && pesoEntrada < minPeso) {
       alertas.push(`Peso de entrada baixo para ${catLabel}. Risco de estadia prolongada.`);
@@ -649,10 +681,14 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       onChange={(e) => setFormData({ ...formData, categoria: e.target.value })}
                       required
                     >
-                      <option value="bezerro">Bezerro (até 12 meses)</option>
-                      <option value="novilho">Novilho (18-24 meses)</option>
-                      <option value="boi_gordo">Boi Gordo (24+ meses)</option>
-                      <option value="vaca_descarte">Vaca de Descarte</option>
+                      {Object.entries(categoriasDoConfinamento(especieDoLote)).map(
+                        ([valor, rotulo]) => (
+                          <option key={valor} value={valor}>
+                            {rotulo}
+                            {FAIXA_DO_CONFINAMENTO[valor] ?? ''}
+                          </option>
+                        )
+                      )}
                     </select>
                   </div>
 
@@ -844,32 +880,39 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         <div>
                           Peso de Saída (Média):{' '}
                           <strong>
-                            {decimal(predicao.pesoFinal, 1)} kg ({decimal(predicao.arrobas, 1)} @)
+                            {decimal(predicao.pesoFinal, 1)} kg
+                            {predicao.arrobas !== null && ` (${decimal(predicao.arrobas, 1)} @)`}
                           </strong>
                           <br />
                           Previsão de Saída: <strong>{predicao.dataSaidaStr}</strong>
                         </div>
-                        <div>
-                          Total Ganho Lote:{' '}
-                          <strong>+{decimal(predicao.arrobasGanhosLote, 1)} @</strong>
-                          <br />
-                          Receita do ganho (R${' '}
-                          {predicao.cotacaoArroba.toLocaleString('pt-BR', {
-                            minimumFractionDigits: 2,
-                          })}
-                          /@
-                          {cotacaoCepea
-                            ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
-                            : ' fixa, sem cotação'}
-                          ):{' '}
-                          <strong style={{ color: '#10b981' }}>
-                            R${' '}
-                            {predicao.receitaBruta.toLocaleString('pt-BR', {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
-                          </strong>
-                        </div>
+                        {predicao.arrobas !== null && (
+                          <div>
+                            Total Ganho Lote:{' '}
+                            <strong>+{decimal(predicao.arrobasGanhosLote, 1)} @</strong>
+                            {predicao.receitaBruta !== null && (
+                              <>
+                                <br />
+                                Receita do ganho (R${' '}
+                                {predicao.cotacaoArroba.toLocaleString('pt-BR', {
+                                  minimumFractionDigits: 2,
+                                })}
+                                /@
+                                {cotacaoCepea
+                                  ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
+                                  : ' fixa, sem cotação'}
+                                ):{' '}
+                                <strong style={{ color: '#10b981' }}>
+                                  R${' '}
+                                  {predicao.receitaBruta.toLocaleString('pt-BR', {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2,
+                                  })}
+                                </strong>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

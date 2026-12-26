@@ -9,17 +9,22 @@ import { BillingBanner } from '../Billing/BillingBanner';
 import { ImpersonationBar } from './ImpersonationBar';
 import { PendenciasDeEnvio, PendenciasDeEnvioProvider } from '../OfflineSync/PendenciasDeEnvio';
 import { EnvioDeFotos } from '../OfflineSync/EnvioDeFotos';
+import { PreparoAutomatico } from '../OfflineSync/PreparoAutomatico';
 import { BarraInferior } from './BarraInferior';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/TenantContext';
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 import { ReaceiteTermos } from '../Lgpd/ReaceiteTermos';
+import { AvisoDeLeitura } from '../Feedback/AvisoDeLeitura';
 import { ConvitesPendentes } from './ConvitesPendentes';
 import './Layout.css';
 import '../../styles/mobile.css';
-import { useLiveSync } from '../../contexts/useLiveSync';
+import { segurarAvisos, soltarQuandoATelaTerminar } from '../../lib/depoisDaTela';
 import { useMediaQuery, MOBILE_SHELL_QUERY } from '../../hooks/useMediaQuery';
+import { useCampoNoAparelho } from '../../hooks/useCampoNoAparelho';
+import { guardarEntrada } from '../../lib/entradaDoAparelho';
+import { TarefasAoLado } from '../Campo/TarefasAoLado';
 
 const estiloAviso: React.CSSProperties = {
   margin: '0 0 16px 0',
@@ -33,7 +38,9 @@ const estiloAviso: React.CSSProperties = {
 };
 
 export const Layout: React.FC = () => {
-  useLiveSync();
+  // avisos e contadores da moldura só consultam o banco depois do conteúdo da tela
+  useState(segurarAvisos);
+  useEffect(() => soltarQuandoATelaTerminar(), []);
   usePageLoadTracking(); // Track page load performance for all routes
   const location = useLocation();
   const navigate = useNavigate();
@@ -41,6 +48,12 @@ export const Layout: React.FC = () => {
   const [isKioskMode, setIsKioskMode] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const isMobile = useMediaQuery(MOBILE_SHELL_QUERY);
+  const { soCampo, aoLado } = useCampoNoAparelho();
+  useEffect(() => {
+    if (soCampo) {
+      guardarEntrada('campo');
+    }
+  }, [soCampo]);
   // A gaveta guarda a rota em que foi aberta: ao navegar, a rota muda e ela
   // fecha sozinha (derivado, sem setState em effect).
   const [mobileNavOpenAt, setMobileNavOpenAt] = useState<string | null>(null);
@@ -98,22 +111,25 @@ export const Layout: React.FC = () => {
   return (
     <PendenciasDeEnvioProvider>
       <div
-        className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+        className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''} ${soCampo ? 'so-campo' : ''} ${aoLado ? 'com-tarefas-ao-lado' : ''}`}
       >
         <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
         <PendenciasDeEnvio />
         <EnvioDeFotos />
+        <PreparoAutomatico />
 
         {isMobileNavOpen && (
           <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />
         )}
-        <Sidebar
-          isCollapsed={isSidebarCollapsed && !isMobile}
-          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          isMobile={isMobile}
-          isMobileOpen={isMobileNavOpen}
-          onCloseMobile={closeMobileNav}
-        />
+        {!soCampo && (
+          <Sidebar
+            isCollapsed={isSidebarCollapsed && !isMobile}
+            onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            isMobile={isMobile}
+            isMobileOpen={isMobileNavOpen}
+            onCloseMobile={closeMobileNav}
+          />
+        )}
         <main className="main-content">
           <ImpersonationBar />
           {settings.broadcast_active && settings.broadcast_message && (
@@ -127,15 +143,17 @@ export const Layout: React.FC = () => {
               </div>
             </div>
           )}
-          <Header
-            onOpenMobileMenu={() => setMobileNavOpenAt(location.pathname)}
-            isMobileMenuOpen={isMobileNavOpen}
-            onOpenProfile={() => setIsProfileOpen(true)}
-            onToggleKiosk={() => setIsKioskMode(true)}
-            onOpenCommandPalette={() =>
-              window.dispatchEvent(new CustomEvent('open-command-palette'))
-            }
-          />
+          {!soCampo && (
+            <Header
+              onOpenMobileMenu={() => setMobileNavOpenAt(location.pathname)}
+              isMobileMenuOpen={isMobileNavOpen}
+              onOpenProfile={() => setIsProfileOpen(true)}
+              onToggleKiosk={() => setIsKioskMode(true)}
+              onOpenCommandPalette={() =>
+                window.dispatchEvent(new CustomEvent('open-command-palette'))
+              }
+            />
+          )}
 
           <ProfileSidebar isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
@@ -152,8 +170,8 @@ export const Layout: React.FC = () => {
             )}
             {isGlobalMode && activeTenantId && (
               <div role="note" style={estiloAviso}>
-                Você está vendo todas as fazendas: para lançar um registro novo, escolha uma fazenda
-                em “Fazenda ativa”, no menu.
+                Você está vendo todas as fazendas: para lançar um registro novo, escolha uma fazenda{' '}
+                {soCampo ? 'no início do Campo.' : 'em “Fazenda ativa”, no menu.'}
               </div>
             )}
             {isOverdue && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
@@ -225,13 +243,19 @@ export const Layout: React.FC = () => {
                 </div>
               )}
 
-            <div className="page-transition-wrapper">
-              <Outlet />
+            <AvisoDeLeitura />
+            {/* a tela aberta fica sempre no mesmo lugar: girar o tablet não apaga o que foi digitado */}
+            <div className={aoLado ? 'campo-dividido' : undefined}>
+              {aoLado && <TarefasAoLado />}
+              <div className="page-transition-wrapper">
+                <Outlet />
+              </div>
             </div>
           </div>
         </main>
-        {isMobile && (
+        {(isMobile || soCampo) && (
           <BarraInferior
+            soCampo={soCampo}
             onAbrirMenu={() => setMobileNavOpenAt(location.pathname)}
             menuAberto={isMobileNavOpen}
           />

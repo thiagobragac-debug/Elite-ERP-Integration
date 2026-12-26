@@ -16,17 +16,30 @@ import { fetchAllRows } from '../../../utils/supabasePaging';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { diasEntre } from '../../../utils/estacaoMonta';
-import { IDADE_DESMAMA_DIAS, pesoDesmamaAjustado } from '../../../utils/desmama';
+import { pesoDesmamaAjustado } from '../../../utils/desmama';
+import { regrasDoAnimal, soDaEspecie, palavraDoPapel } from '../../../constants/especies';
 import { numero } from './estacao/tipos';
 import './estacao/Estacao.css';
 import { numeroBr } from '../../../utils/numeroDigitado';
 
+/** Desmama já lançada que se quer acertar: abre só esse bezerro, com a data e o peso gravados. */
+export interface DesmamaParaCorrigir {
+  id: string;
+  fazendaId: string;
+  data: string;
+  /** Primeira desmama deste animal, aberta pelo nome: muda só os títulos. */
+  nome?: string;
+}
+
 interface Bezerro {
   id: string;
   brinco: string;
+  nome: string | null;
   sexo: string | null;
+  especie_id: string | null;
   data_nascimento: string;
   mae_brinco: string | null;
+  mae_id: string | null;
   peso_inicial: number | null;
   lote_id: string | null;
   data_desmama: string | null;
@@ -45,30 +58,43 @@ const SEM_LOTE = '__sem_lote__';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
+  corrigir?: DesmamaParaCorrigir | null;
 }
 
-export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => {
+  const { activeTenantId, activeFarmId: fazendaAberta, especieId } = useFarmFilter();
+  const regraDaTela = regrasDoAnimal(especieId);
+  const ajusteDias = regraDaTela?.desmamaAjusteDias ?? 205;
+  const cria = palavraDoPapel('cria_macho', especieId);
+  const crias = palavraDoPapel('cria_macho', especieId, true);
+  const Cria = cria.charAt(0).toUpperCase() + cria.slice(1);
+  const Crias = crias.charAt(0).toUpperCase() + crias.slice(1);
+  const activeFarmId = corrigir?.fazendaId ?? fazendaAberta;
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
   const hoje = getTodayStr();
+  // cavalo é conhecido pelo nome, e o peso ajustado a tantos dias é conta de criação de corte
+  const peloNome = (b: Bezerro) => !!regrasDoAnimal(b.especie_id)?.identificaPeloNome;
+  const nomeDe = (b: Bezerro) => (peloNome(b) && b.nome?.trim()) || b.brinco;
 
-  const [data, setData] = useState(hoje);
+  const [data, setData] = useState(corrigir?.data ?? hoje);
   const [loteId, setLoteId] = useState('');
   const [destinoId, setDestinoId] = useState('');
   const [linhas, setLinhas] = useState<Record<string, Linha>>({});
 
   const { data: lotes = [] } = useQuery<{ id: string; nome: string }[]>({
-    queryKey: ['desmama_lotes', activeTenantId, activeFarmId],
+    queryKey: ['desmama_lotes', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     enabled: isOpen && !!activeFarmId,
     queryFn: async () => {
-      const { data: rows, error } = await supabase
-        .from('lotes')
-        .select('id, nome, status')
-        .eq('tenant_id', activeTenantId as string)
-        .eq('fazenda_id', activeFarmId as string)
-        .is('deleted_at', null)
-        .order('nome');
+      const { data: rows, error } = await soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId as string)
+          .eq('fazenda_id', activeFarmId as string)
+          .is('deleted_at', null),
+        especieId
+      ).order('nome');
       if (error) {
         throw error;
       }
@@ -81,34 +107,82 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
     isFetching,
     error: erroLista,
   } = useQuery<Bezerro[]>({
-    queryKey: ['desmama_bezerros', activeTenantId, activeFarmId, loteId, hoje],
-    enabled: isOpen && !!activeFarmId && !!loteId,
+    queryKey: [
+      'desmama_bezerros',
+      activeTenantId,
+      activeFarmId,
+      corrigir?.id ?? loteId,
+      hoje,
+      ...(especieId ? [especieId] : []),
+    ],
+    enabled: isOpen && !!activeFarmId && (!!corrigir || !!loteId),
     queryFn: () =>
       fetchAllRows<Bezerro>((de, ate) => {
         const q = supabase
           .from('animais')
           .select(
-            'id, brinco, sexo, data_nascimento, mae_brinco, peso_inicial, lote_id, data_desmama, peso_desmama'
+            'id, brinco, nome, sexo, especie_id, data_nascimento, mae_brinco, mae_id, peso_inicial, lote_id, data_desmama, peso_desmama'
           )
           .eq('tenant_id', activeTenantId as string)
           .eq('fazenda_id', activeFarmId as string)
           .in('status', ['ATIVO', 'QUARENTENA'])
-          .is('deleted_at', null)
-          .gte('data_nascimento', addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje);
-        return (loteId === SEM_LOTE ? q.is('lote_id', null) : q.eq('lote_id', loteId))
+          .is('deleted_at', null);
+        if (corrigir) {
+          return q.eq('id', corrigir.id).order('id').range(de, ate);
+        }
+        const doLote = soDaEspecie(q, especieId).gte(
+          'data_nascimento',
+          addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje
+        );
+        return (loteId === SEM_LOTE ? doLote.is('lote_id', null) : doLote.eq('lote_id', loteId))
           .order('brinco')
           .order('id')
           .range(de, ate);
       }),
   });
 
+  const comAjuste = bezerros.some((b) => !peloNome(b));
+  // mãe ligada pelo cadastro vale mais que o brinco digitado
+  const idsDasMaes = [...new Set(bezerros.flatMap((b) => (b.mae_id ? [b.mae_id] : [])))].sort();
+  const { data: maes = {} } = useQuery<Record<string, string>>({
+    queryKey: ['desmama_bezerros', 'maes', activeTenantId, idsDasMaes],
+    enabled: isOpen && idsDasMaes.length > 0,
+    queryFn: async () => {
+      const nomes: Record<string, string> = {};
+      for (let i = 0; i < idsDasMaes.length; i += 200) {
+        const { data: rows, error } = await supabase
+          .from('animais')
+          .select('id, brinco, nome, especie_id')
+          .eq('tenant_id', activeTenantId as string)
+          .in('id', idsDasMaes.slice(i, i + 200));
+        if (error) {
+          throw error;
+        }
+        for (const a of rows ?? []) {
+          nomes[a.id] =
+            (regrasDoAnimal(a.especie_id)?.identificaPeloNome && a.nome?.trim()) || a.brinco;
+        }
+      }
+      return nomes;
+    },
+  });
+
   // Por padrão entra quem está na idade e ainda não foi desmamado; o resto o usuário marca se quiser.
   const linhaDe = (b: Bezerro): Linha => {
+    if (corrigir) {
+      const gravado = b.peso_desmama ? numero(b.peso_desmama, 3) : '';
+      return linhas[b.id] ?? { marcado: true, peso: gravado };
+    }
     const idade = diasEntre(b.data_nascimento, data || hoje);
+    // Fora da idade da espécie o servidor pede confirmação (registrar_desmama).
+    const regra = regrasDoAnimal(b.especie_id);
     return (
       linhas[b.id] ?? {
         marcado:
-          !b.data_desmama && idade >= IDADE_DESMAMA_DIAS.min && idade <= IDADE_DESMAMA_DIAS.max,
+          !b.data_desmama &&
+          !!regra &&
+          idade >= regra.desmamaMinDias &&
+          idade <= regra.desmamaMaxDias,
         peso: '',
       }
     );
@@ -120,11 +194,13 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const semPeso = selecionados.filter((b) => !linhaDe(b).peso.trim()).length;
   const resumo = useMemo(() => {
     const ajustados = selecionados
+      .filter((b) => !peloNome(b))
       .map((b) =>
         pesoDesmamaAjustado(
           numeroBr(linhaDe(b).peso),
           diasEntre(b.data_nascimento, data || hoje),
-          b.peso_inicial
+          b.peso_inicial,
+          b.especie_id
         )
       )
       .filter((v): v is { kg: number; estimado: boolean } => v !== null);
@@ -143,13 +219,13 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const salvar = useMutation({
     mutationFn: async () => {
       if (selecionados.length === 0) {
-        throw new Error('Marque ao menos um bezerro.');
+        throw new Error(`Marque ao menos um ${cria}.`);
       }
       const ilegivel = selecionados.find(
         (b) => linhaDe(b).peso.trim() && !(numeroBr(linhaDe(b).peso) > 0)
       );
       if (ilegivel) {
-        throw new Error(`Confira o peso do bezerro ${ilegivel.brinco ?? ''}: use só números.`);
+        throw new Error(`Confira o peso do ${cria} ${nomeDe(ilegivel) ?? ''}: use só números.`);
       }
       // Sem sinal a desmama fica guardada no aparelho e sobe sozinha (mesma chave: não duplica).
       const chamar = (forcar: boolean) => {
@@ -182,7 +258,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
           ctx: {
             tenantId: activeTenantId as string,
             chave,
-            label: concordar(`Desmama · ${selecionados.length} bezerro(s) · ${formatDateBR(data)}`),
+            label: concordar(`Desmama · ${selecionados.length} ${cria}(s) · ${formatDateBR(data)}`),
             payload,
           },
         });
@@ -190,11 +266,11 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
       let resp = await chamar(false);
       if (!resp.queued && resp.error?.message?.startsWith('DESMAMA_CONFIRMAR:')) {
         const { error } = resp;
+        const regra = regrasDoAnimal(selecionados[0]?.especie_id);
+        const faixa = regra ? ` (${regra.desmamaMinDias} a ${regra.desmamaMaxDias} dias)` : '';
         const ok = await confirm({
-          title: 'Confirmar a desmama destes bezerros?',
-          description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${(
-            error.message ?? ''
-          )
+          title: `Confirmar a desmama destes ${crias}?`,
+          description: `Fora da idade usual${faixa} ou já desmamados: ${(error.message ?? '')
             .replace('DESMAMA_CONFIRMAR:', '')
             .trim()}.`,
           confirmText: 'Confirmar',
@@ -228,15 +304,15 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
         return;
       }
       toast.success(
-        r.desmamados === 1 ? '1 bezerro desmamado.' : `${r.desmamados} bezerros desmamados.`
+        r.desmamados === 1 ? `1 ${cria} desmamado.` : `${r.desmamados} ${crias} desmamados.`
       );
       if (r.sem_mae.length > 0) {
         toast(
-          `Sem mãe identificada: ${r.sem_mae.slice(0, 10).join(', ')}. A desmama ficou só no bezerro.`,
+          `Sem mãe identificada: ${r.sem_mae.slice(0, 10).join(', ')}. A desmama ficou só no ${cria}.`,
           { duration: 8000 }
         );
       }
-      for (const chave of ['report', 'estacao_monta_fatos', 'desmama_bezerros']) {
+      for (const chave of ['report', 'estacao_monta_fatos', 'desmama_bezerros', 'animal']) {
         queryClient.invalidateQueries({ queryKey: [chave] });
       }
       fechar();
@@ -252,14 +328,24 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
         e.preventDefault();
         salvar.mutate();
       }}
-      title="Desmamar lote"
-      subtitle="Data, peso e lote de recria dos bezerros"
+      title={
+        corrigir?.nome
+          ? `Desmamar ${corrigir.nome}`
+          : corrigir
+            ? 'Corrigir desmama'
+            : 'Desmamar lote'
+      }
+      subtitle={corrigir ? 'Data e peso da desmama' : `Data, peso e lote de recria dos ${crias}`}
       icon={Scale}
       size="large"
       submitLabel={
-        selecionados.length > 0
-          ? concordar(`Desmamar ${selecionados.length} bezerro(s)`)
-          : 'Desmamar'
+        corrigir
+          ? corrigir.nome
+            ? 'Desmamar'
+            : 'Salvar correção'
+          : selecionados.length > 0
+            ? concordar(`Desmamar ${selecionados.length} ${cria}(s)`)
+            : 'Desmamar'
       }
       submitDisabled={selecionados.length === 0}
       loading={salvar.isPending}
@@ -270,28 +356,30 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
         ) : (
           <>
             <div className="linha">
-              <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="desmama-lote">
-                  Lote dos bezerros
-                </label>
-                <select
-                  id="desmama-lote"
-                  className="tauze-input"
-                  value={loteId}
-                  onChange={(e) => {
-                    setLoteId(e.target.value);
-                    setLinhas({});
-                  }}
-                >
-                  <option value="">Escolha o lote</option>
-                  {lotes.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.nome}
-                    </option>
-                  ))}
-                  <option value={SEM_LOTE}>Bezerros sem lote</option>
-                </select>
-              </div>
+              {!corrigir && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="desmama-lote">
+                    Lote dos {crias}
+                  </label>
+                  <select
+                    id="desmama-lote"
+                    className="tauze-input"
+                    value={loteId}
+                    onChange={(e) => {
+                      setLoteId(e.target.value);
+                      setLinhas({});
+                    }}
+                  >
+                    <option value="">Escolha o lote</option>
+                    {lotes.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome}
+                      </option>
+                    ))}
+                    <option value={SEM_LOTE}>{Crias} sem lote</option>
+                  </select>
+                </div>
+              )}
               <div className="tauze-field-group">
                 <label className="tauze-label" htmlFor="desmama-data">
                   Data da desmama
@@ -305,34 +393,41 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   onChange={(e) => setData(e.target.value)}
                 />
               </div>
-              <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="desmama-destino">
-                  Lote de recria
-                </label>
-                <select
-                  id="desmama-destino"
-                  className="tauze-input"
-                  value={destinoId}
-                  onChange={(e) => setDestinoId(e.target.value)}
-                >
-                  <option value="">Continuam no mesmo lote</option>
-                  {lotes
-                    .filter((l) => l.id !== loteId)
-                    .map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.nome}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              {!corrigir && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="desmama-destino">
+                    Lote de recria
+                  </label>
+                  <select
+                    id="desmama-destino"
+                    className="tauze-input"
+                    value={destinoId}
+                    onChange={(e) => setDestinoId(e.target.value)}
+                  >
+                    <option value="">Continuam no mesmo lote</option>
+                    {lotes
+                      .filter((l) => l.id !== loteId)
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.nome}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {erroLista ? (
               <p className="estacao-aviso atencao">
-                Não foi possível carregar os bezerros: {(erroLista as Error).message}
+                Não foi possível carregar os {crias}: {(erroLista as Error).message}
               </p>
-            ) : loteId && isFetching ? (
+            ) : (corrigir || loteId) && isFetching ? (
               <p className="estacao-aviso">Carregando…</p>
+            ) : corrigir && bezerros.length === 0 ? (
+              <p className="estacao-aviso">
+                Este animal não está mais no rebanho desta fazenda: a desmama não pode ser
+                corrigida.
+              </p>
             ) : loteId && bezerros.length === 0 ? (
               <p className="estacao-aviso">
                 Nenhum animal com até 15 meses e data de nascimento informada neste lote.
@@ -340,13 +435,13 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
             ) : bezerros.length > 0 ? (
               <>
                 <div className="estacao-rolagem" style={{ maxHeight: 480 }}>
-                  <table className="estacao-tabela">
+                  <table className="tabela-quadro estacao-tabela">
                     <thead>
                       <tr>
                         <th>
                           <input
                             type="checkbox"
-                            aria-label="Marcar todos os bezerros"
+                            aria-label={`Marcar todos os ${crias}`}
                             checked={selecionados.length === bezerros.length}
                             onChange={(e) =>
                               setLinhas(
@@ -360,30 +455,35 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                             }
                           />
                         </th>
-                        <th>Bezerro</th>
+                        <th>{Cria}</th>
                         <th>Mãe</th>
                         <th className="num">Idade</th>
                         <th>Peso (kg)</th>
-                        <th className="num">Ajustado 205 d</th>
+                        {comAjuste && <th className="num">Ajustado {ajusteDias} d</th>}
                       </tr>
                     </thead>
                     <tbody>
                       {bezerros.map((b) => {
                         const l = linhaDe(b);
                         const idade = diasEntre(b.data_nascimento, data || hoje);
-                        const aj = pesoDesmamaAjustado(numeroBr(l.peso), idade, b.peso_inicial);
+                        const aj = pesoDesmamaAjustado(
+                          numeroBr(l.peso),
+                          idade,
+                          b.peso_inicial,
+                          b.especie_id
+                        );
                         return (
                           <tr key={b.id}>
                             <td>
                               <input
                                 type="checkbox"
-                                aria-label={`Desmamar ${b.brinco}`}
+                                aria-label={`Desmamar ${nomeDe(b)}`}
                                 checked={l.marcado}
                                 onChange={(e) => upd(b, { marcado: e.target.checked })}
                               />
                             </td>
                             <td>
-                              <strong>{b.brinco}</strong>{' '}
+                              <strong>{nomeDe(b)}</strong>{' '}
                               <span className="fraco">{b.sexo === 'F' ? 'fêmea' : 'macho'}</span>
                               {b.data_desmama && (
                                 <div className="fraco">
@@ -392,14 +492,14 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                                 </div>
                               )}
                             </td>
-                            <td>{b.mae_brinco ?? '—'}</td>
+                            <td>{(b.mae_id && maes[b.mae_id]) || b.mae_brinco || '—'}</td>
                             <td className="num">{idade} d</td>
                             <td>
                               <input
                                 className="tauze-input"
                                 style={{ width: 90 }}
                                 inputMode="decimal"
-                                aria-label={`Peso de ${b.brinco}`}
+                                aria-label={`Peso de ${nomeDe(b)}`}
                                 value={l.peso}
                                 onChange={(e) =>
                                   upd(b, {
@@ -409,10 +509,17 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                                 }
                               />
                             </td>
-                            <td className="num">
-                              {aj ? `${numero(aj.kg)} kg` : '—'}
-                              {aj?.estimado && <div className="fraco">nascer estimado: 30 kg</div>}
-                            </td>
+                            {comAjuste && (
+                              <td className="num">
+                                {aj && !peloNome(b) ? `${numero(aj.kg)} kg` : '—'}
+                                {aj?.estimado && !peloNome(b) && (
+                                  <div className="fraco">
+                                    nascer estimado:{' '}
+                                    {numero(regraDaTela?.pesoNascerPresumidoKg ?? 30)} kg
+                                  </div>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -420,10 +527,11 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   </table>
                 </div>
                 <p className="estacao-aviso">
-                  {resumo !== null && `Média ajustada a 205 dias: ${numero(resumo)} kg. `}
+                  {resumo !== null && `Média ajustada a ${ajusteDias} dias: ${numero(resumo)} kg. `}
                   {semPeso > 0 &&
+                    comAjuste &&
                     concordar(
-                      `${semPeso} marcado(s) sem peso: entram na taxa de desmama, mas não nos quilos por vaca.`
+                      `${semPeso} marcado(s) sem peso: entram na taxa de desmama, mas não nos quilos por ${palavraDoPapel('matriz', especieId)}.`
                     )}
                 </p>
               </>

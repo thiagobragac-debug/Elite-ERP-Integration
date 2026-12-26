@@ -38,6 +38,13 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
+import {
+  regrasDoAnimal,
+  soDaEspecie,
+  soQuemReproduz,
+  usaMetasDoGado,
+  palavraDoPapel,
+} from '../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../utils/animalUtils';
 import { hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -47,6 +54,7 @@ interface ReproductionFormProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: any) => void;
+  /** Sem `id` é lançamento novo que já abre preenchido. */
   initialData?: any;
   loading?: boolean;
   actionId?: number;
@@ -63,7 +71,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   actionId,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
+  const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
+  const nomeDoMacho = peloNome ? 'reprodutor' : palavraDoPapel('reprodutor', especieId);
   const { confirm } = useConfirm();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -72,6 +82,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const [idadeMesesAnimal, setIdadeMesesAnimal] = useState<number | null>(null);
   const [pesoAnimal, setPesoAnimal] = useState<number | null>(null);
   const [racaAnimal, setRacaAnimal] = useState<string | null>(null);
+  const [especieAnimal, setEspecieAnimal] = useState<string | null>(null);
+  const regra = regrasDoAnimal(especieAnimal);
   const [faseAnimal, setFaseAnimal] = useState<string | null>(null);
   const [rotuloAnimal, setRotuloAnimal] = useState<string | undefined>(undefined);
   // Histórico recente da matriz (concluídos, não excluídos) p/ avisos de manejo.
@@ -85,7 +97,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       // (minúsculas) nunca excluía ninguém e animais que já saíram apareciam na lista.
       let query = supabase
         .from('animais')
-        .select('id, brinco, raca, sexo, categoria, fase_atual')
+        .select('id, brinco, nome, raca, sexo, categoria, fase_atual')
         .eq('tenant_id', activeTenantId)
         .not(
           'status',
@@ -94,12 +106,17 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         );
 
       // BOV-B-07: o sexo é filtrado NO SERVIDOR, antes do limite (senão os machos ocupam a lista).
-      query = applyFarmFilter(query).or(
+      query = soQuemReproduz(soDaEspecie(applyFarmFilter(query), especieId), especieId).or(
         'sexo.ilike.f%,sexo.ilike.misto,categoria.ilike.vaca,categoria.ilike.novilha'
       );
 
       if (inputValue) {
-        query = query.ilike('brinco', `%${inputValue}%`);
+        const termo = inputValue.replace(/[,()%*\\:"']/g, ' ').trim();
+        // cavalo é achado pelo nome ou pela marca
+        query =
+          peloNome && termo
+            ? query.or(`brinco.ilike.%${termo}%,nome.ilike.%${termo}%`)
+            : query.ilike('brinco', `%${inputValue}%`);
       }
 
       const { data, error } = await query.order('brinco').limit(50);
@@ -110,7 +127,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       if (data) {
         return data.map((a) => ({
           value: a.id,
-          label: `${a.brinco} - ${a.raca || 'Sem Raça Especificada'}`,
+          label: `${a.brinco}${peloNome && a.nome && a.nome.trim().toUpperCase() !== a.brinco ? ` (${a.nome})` : ''} - ${a.raca || 'Sem Raça Especificada'}`,
         }));
       }
       return [];
@@ -240,7 +257,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     supabase
       .from('animais')
-      .select('id, brinco, sexo, peso_inicial')
+      .select('id, brinco, nome, sexo, peso_inicial')
       .eq('tenant_id', activeTenantId)
       .eq('parto_evento_id', initialData.id)
       .is('deleted_at', null)
@@ -254,6 +271,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           vivo: true,
           sexo: a.sexo === 'F' ? 'Fêmea' : 'Macho',
           brinco: a.brinco,
+          nome: a.nome,
           peso: a.peso_inicial ? String(a.peso_inicial) : '',
         }));
         const semCadastro = Math.max(0, (initialData.crias_vivas ?? 0) - vivas.length);
@@ -371,7 +389,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .is('deleted_at', null)
       .order('data_evento', { ascending: false })
       .limit(200);
-    q = applyFarmFilter(q);
+    q = soDaEspecie(applyFarmFilter(q), especieId);
     q.then(({ data }) => {
       if (!cancelado) {
         const vistos = new Set<string>();
@@ -408,7 +426,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .is('deleted_at', null)
       .order('brinco')
       .limit(100);
-    q = applyFarmFilter(q);
+    q = soDaEspecie(applyFarmFilter(q), especieId);
     q.then(({ data }) => {
       if (!cancelado) {
         setTouros((data as any[]) || []);
@@ -467,6 +485,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     if (!formData.animal_id || !activeTenantId) {
       queueMicrotask(() => {
         setRacaAnimal(null);
+        setEspecieAnimal(null);
         setFaseAnimal(null);
         setHistoricoAnimal([]);
       });
@@ -475,7 +494,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     supabase
       .from('animais')
-      .select('brinco, raca, fase_atual, aptidao_id, data_nascimento, peso_atual')
+      .select('brinco, raca, especie_id, fase_atual, aptidao_id, data_nascimento, peso_atual')
       .eq('tenant_id', activeTenantId)
       .eq('id', formData.animal_id)
       .maybeSingle()
@@ -484,6 +503,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           return;
         }
         setRacaAnimal(data?.raca ?? null);
+        setEspecieAnimal(data?.especie_id ?? null);
         setRotuloAnimal(
           data?.brinco ? `${data.brinco} - ${data.raca || 'Sem Raça Especificada'}` : undefined
         );
@@ -559,14 +579,14 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       formData.tipo_evento === 'Parto' &&
       formData.resultado !== 'Aborto' &&
       formData.resultado !== 'Natimorto';
-    const erroCria = comCria ? erroDasCrias(crias) : null;
+    const erroCria = comCria ? erroDasCrias(crias, especieAnimal) : null;
     if (erroCria) {
       toast.error(erroCria);
       return;
     }
 
     // Validar com Zod
-    const result = reproductionEventSchema.safeParse(formData);
+    const result = reproductionEventSchema(regra?.toqueMaxDias ?? Infinity).safeParse(formData);
 
     if (!result.success) {
       // Exibir o primeiro erro encontrado
@@ -580,7 +600,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     // Cobertura/inseminação em fêmea já prenha desperdiça sêmen/hormônio e pode
     // abortar a gestação (prostaglandina). Só bloqueia lançamento novo concluído.
     if (
-      !initialData &&
+      !initialData?.id &&
       formData.status === 'completed' &&
       (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') &&
       faseAnimal === 'Prenha'
@@ -592,7 +612,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     }
 
     // P1 (LIVE-26/37): parto e toque positivo com gestação impossível não passam em silêncio.
-    if (!initialData && formData.status === 'completed') {
+    if (!initialData?.id && formData.status === 'completed') {
       const diasDesde = (iso: string) =>
         Math.round(
           (new Date(`${formData.data_evento}T12:00:00`).getTime() -
@@ -611,7 +631,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         formData.tipo_evento === 'Palpação' &&
         formData.resultado_diagnostico === 'Prenha' &&
         !(parseInt(formData.dias_gestacao) > 0) &&
-        (diasCobertura === null || diasCobertura > 330)
+        (diasCobertura === null || diasCobertura > (regra?.coberturaAtePartoMaxDias ?? 0))
       ) {
         toast.error(
           'Esta matriz não tem cobertura registrada. Informe os dias de gestação vistos no toque para calcular o parto previsto.'
@@ -621,10 +641,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
 
       if (formData.tipo_evento === 'Parto' && comCria) {
         // Menos de ~200 dias não é parto de bovino (aborto tardio ou natimorto: usar o resultado correto).
-        if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < 200) {
+        const minimoDias = usaMetasDoGado(especieAnimal) ? 200 : (regra?.partoMinDias ?? 0);
+        if (diasCobertura !== null && diasCobertura >= 0 && diasCobertura < minimoDias) {
           toast.error(
             concordar(
-              `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: gestação bovina dura ~285–295 dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
+              `Parto ${diasCobertura} dia(s) após a última cobertura/IATF: a gestação dura cerca de ${diasGestacao(racaAnimal, especieAnimal) ?? 285} dias. Se a cria nasceu morta ou houve perda, escolha "Aborto" ou "Natimorto"; senão, corrija a data da cobertura.`
             )
           );
           return;
@@ -644,7 +665,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     }
 
     // REP-18: monta de matriz abaixo da idade/peso mínimos pede confirmação (não bloqueia).
-    if (!initialData && formData.status === 'completed' && formData.tipo_evento === 'Monta') {
+    if (!initialData?.id && formData.status === 'completed' && formData.tipo_evento === 'Monta') {
       const jovem = idadeMesesAnimal != null && idadeMesesAnimal < idadeMinimaCoberturaMeses;
       const leve =
         pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg;
@@ -692,25 +713,28 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     const toISO = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+    const gestacao = diasGestacao(racaAnimal, especieAnimal);
     if (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') {
       // Diagnóstico de gestação: ultrassom a partir de ~30 d; toque retal só ~60 d.
       const prevToque = new Date(year, month - 1, day);
-      prevToque.setDate(prevToque.getDate() + 30);
+      prevToque.setDate(prevToque.getDate() + (regra?.ultrassomDias ?? 30));
       prevDataStr = prevToque.toLocaleDateString('pt-BR');
       prevLabel = 'Diagnóstico (ultrassom) a partir de';
 
       // Parto esperado se já nascer desta cobertura (referência para o manejo).
-      const prevParto = new Date(year, month - 1, day);
-      prevParto.setDate(prevParto.getDate() + diasGestacao(racaAnimal));
-      prevPartoISO = toISO(prevParto);
+      if (gestacao) {
+        const prevParto = new Date(year, month - 1, day);
+        prevParto.setDate(prevParto.getDate() + gestacao);
+        prevPartoISO = toISO(prevParto);
+      }
     } else if (formData.tipo_evento === 'Palpação' && formData.resultado_diagnostico === 'Prenha') {
       const diasG = parseInt(formData.dias_gestacao) || 0;
-      if (diasG > 0) {
+      if (diasG > 0 && gestacao) {
         // Parto = data DO DIAGNÓSTICO + (gestação da raça − dias já gestados).
         // Antes partia de HOJE, então um toque lançado retroativamente saía com
         // previsão errada (e diferente da exibida na lista).
         const prevParto = new Date(year, month - 1, day);
-        const diasFaltantes = diasGestacao(racaAnimal) - diasG;
+        const diasFaltantes = gestacao - diasG;
         prevParto.setDate(prevParto.getDate() + diasFaltantes);
         prevDataStr = prevParto.toLocaleDateString('pt-BR');
         prevPartoISO = toISO(prevParto);
@@ -817,13 +841,15 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         onClose();
       }}
       onSubmit={handleSubmit}
-      title={initialData ? 'Editar Evento Reprodutivo' : 'Novo Evento Reprodutivo'}
+      title={initialData?.id ? 'Editar Evento Reprodutivo' : 'Novo Evento Reprodutivo'}
       subtitle={
-        initialData ? 'Atualize as informações do evento.' : 'Lance inseminações, toques ou partos.'
+        initialData?.id
+          ? 'Atualize as informações do evento.'
+          : 'Lance inseminações, toques ou partos.'
       }
       icon={Heart}
       loading={propsLoading || loading}
-      submitLabel={initialData ? 'Atualizar Evento' : 'Salvar Evento'}
+      submitLabel={initialData?.id ? 'Atualizar Evento' : 'Salvar Evento'}
     >
       {/* Em telas estreitas o menu de etapas vira uma faixa no topo (antes ocupava metade da largura). */}
       <style>{`
@@ -1071,7 +1097,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       selectedLabel={rotuloAnimal}
                       loadOptions={loadAnimais}
                       defaultOptions={true}
-                      placeholder="Busque pelo brinco ou ID..."
+                      placeholder={
+                        peloNome
+                          ? 'Busque pelo nome ou pela marca...'
+                          : 'Busque pelo brinco ou ID...'
+                      }
                     />
                   </div>
                   {formData.tipo_evento !== 'Secagem' && (
@@ -1275,12 +1305,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       )}
                       <div className="tauze-field-group">
                         <label className="tauze-label">
-                          <Hash size={14} /> Nome do Touro (Reprodutor)
+                          <Hash size={14} />{' '}
+                          {peloNome ? 'Nome do Reprodutor' : `Nome do ${nomeDoMacho} (Reprodutor)`}
                         </label>
                         <input
                           className="tauze-input"
                           type="text"
-                          placeholder="Escolha um touro cadastrado ou digite o do sêmen..."
+                          placeholder={`Escolha um ${nomeDoMacho} cadastrado ou digite o do sêmen...`}
                           list="repro-touros"
                           value={formData.touro}
                           onChange={(e) =>
@@ -1307,7 +1338,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                         )}
                         {touros.length === 0 && (
                           <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                            Nenhum touro cadastrado na fazenda; digite o nome do touro do sêmen.
+                            Nenhum {nomeDoMacho} cadastrado na fazenda; digite o nome do{' '}
+                            {nomeDoMacho} do sêmen.
                           </span>
                         )}
                       </div>
@@ -1380,7 +1412,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                               casas={0}
                               className="tauze-input"
                               min={1}
-                              max={300}
+                              max={regra?.toqueMaxDias}
                               placeholder="Ex: 45"
                               value={formData.dias_gestacao}
                               onChange={(e) =>
@@ -1476,6 +1508,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           {(!initialData?.id || criasCarregadas) && (
                             <CriasDoParto
                               crias={crias}
+                              especieId={especieAnimal}
                               onChange={(v) => setFormData({ ...formData, crias: v })}
                               cadastrar={formData.cadastrar_crias !== false}
                               onCadastrar={(v) => setFormData({ ...formData, cadastrar_crias: v })}

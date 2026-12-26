@@ -118,8 +118,7 @@ body.mobile-nav-open {
   }
 
   .layout .analytics-canvas,
-  .layout .recent-activity-panel,
-  .layout .card-main-content {
+  .layout .recent-activity-panel {
     min-width: 0;
     max-width: 100%;
   }

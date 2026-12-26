@@ -46,6 +46,6 @@ describe('rotaLiberadaComTesteVencido', () => {
     expect(rotaLiberadaComTesteVencido('/admin/assinatura')).toBe(true);
     expect(rotaLiberadaComTesteVencido('/admin/perfil')).toBe(true);
     expect(rotaLiberadaComTesteVencido('/painel')).toBe(false);
-    expect(rotaLiberadaComTesteVencido('/bovinocultura/animais')).toBe(false);
+    expect(rotaLiberadaComTesteVencido('/rebanho/animais')).toBe(false);
   });
 });

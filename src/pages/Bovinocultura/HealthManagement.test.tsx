@@ -5,8 +5,12 @@ import { MemoryRouter } from 'react-router-dom';
 import { HealthManagement } from './HealthManagement';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { supabase } from '../../lib/supabase';
 
 const mockConfirm = vi.fn().mockResolvedValue(true);
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('./components/SanidadePainelResumo', () => ({ SanidadePainelResumo: () => null }));
 vi.mock('../../contexts/ConfirmContext', () => ({
   useConfirm: () => ({ confirm: mockConfirm }),
@@ -14,6 +18,8 @@ vi.mock('../../contexts/ConfirmContext', () => ({
 }));
 
 const farmState = vi.hoisted(() => ({ canCreate: true }));
+/** O que o formulário (trocado por um botão) manda salvar, e o que o UPDATE recebeu. */
+const formulario = vi.hoisted(() => ({ dados: null as any, update: vi.fn() }));
 
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({
@@ -97,7 +103,11 @@ vi.mock('../../lib/supabase', () => ({
     rpc: vi.fn().mockResolvedValue({ error: null }),
     from: vi.fn().mockImplementation(() => ({
       insert: vi.fn().mockResolvedValue({ error: null }),
-      update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
+      update: formulario.update,
+      select: () => {
+        const q: any = { eq: () => q, maybeSingle: async () => ({ data: { id: 'm1' } }) };
+        return q;
+      },
       delete: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
     })),
   },
@@ -157,7 +167,7 @@ vi.mock('../../components/Forms/HealthForm', () => ({
   HealthForm: ({ isOpen, onClose, onSubmit }: any) =>
     isOpen ? (
       <div data-testid="mock-health-form">
-        <button onClick={() => onSubmit({ titulo: 'Nova Vacina Mock' })}>Salvar Mock</button>
+        <button onClick={() => onSubmit(formulario.dados)}>Salvar Mock</button>
         <button onClick={onClose}>Cancelar</button>
       </div>
     ) : null,
@@ -183,6 +193,58 @@ describe('HealthManagement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     farmState.canCreate = true;
+    formulario.dados = { titulo: 'Nova Vacina Mock' };
+    formulario.update.mockReturnValue({
+      eq: () => ({ eq: () => Promise.resolve({ error: null }) }),
+    });
+  });
+
+  const vacina = {
+    tipo: 'vacina',
+    status: 'REALIZADO',
+    titulo: 'Clostridiose',
+    produto: 'Vacina Reforço X',
+    lote_id: 'l1',
+    data_manejo: '2020-01-01',
+    reforco_dias: '30',
+  };
+  const salvar = async (chamada: string) => {
+    fireEvent.click(screen.getByText('Salvar Mock'));
+    await waitFor(() => expect(supabase.rpc).toHaveBeenCalledWith(chamada, expect.anything()));
+    return vi.mocked(supabase.rpc).mock.calls.find((c) => c[0] === chamada)![1] as any;
+  };
+
+  it('G19: confirmar um agendado com reforço manda os dias para a confirmação', async () => {
+    renderComponent();
+    fireEvent.click(screen.getAllByTitle('Editar')[2]);
+    formulario.dados = { ...vacina, produtos: [] };
+    const p = await salvar('rpc_confirm_health_event');
+    expect(p).toMatchObject({ p_id: '3', p_reforco_dias: 30 });
+    // não é coluna de sanidade: não pode ir no UPDATE
+    expect(formulario.update.mock.calls[0][0]).not.toHaveProperty('reforco_dias');
+  });
+
+  it('G19: confirmar sem reforço segue com a chamada de antes', async () => {
+    renderComponent();
+    fireEvent.click(screen.getAllByTitle('Editar')[2]);
+    formulario.dados = { ...vacina, produtos: [], reforco_dias: '' };
+    expect(await salvar('rpc_confirm_health_event')).not.toHaveProperty('p_reforco_dias');
+  });
+
+  it('G19: dose com conta do serviço não empresta o identificador dela ao reforço', async () => {
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: /NOVO REGISTRO/i }));
+    formulario.dados = {
+      ...vacina,
+      custo_servico: '50',
+      vencimento_servico: '2020-02-01',
+      produtos: [{ nome: 'Vacina X', produto_id: 'p1', quantidade: 1 }],
+    };
+    const { p_payload } = await salvar('register_health_event');
+    expect(p_payload).toHaveLength(2);
+    expect(p_payload[0].client_uuid).toBeTruthy();
+    expect(p_payload[1]).toMatchObject({ reforco_de: 0, status: 'PENDENTE' });
+    expect(p_payload[1].client_uuid).toBeUndefined();
   });
 
   it('SAN-20: manejo agendado vencido aparece como ATRASADO e sem "LIBERADO"', () => {

@@ -121,7 +121,7 @@ export const CarteiraIdadePanel: React.FC<{
             Nenhum título em aberto.
           </div>
         ) : (
-          <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr style={{ color: 'hsl(var(--text-muted))', textAlign: 'right' }}>
                 <th style={{ textAlign: 'left', padding: 6 }}>

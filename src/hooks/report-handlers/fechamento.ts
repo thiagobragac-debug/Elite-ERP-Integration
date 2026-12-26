@@ -2,6 +2,7 @@
  * REL-05: relatórios de fechamento do mês. Cada um chama uma função do servidor (somas no banco, sem teto de linhas
  * do navegador) com período obrigatório: o escolhido na tela de Relatórios ou, sem escolha, o mês atual.
  */
+import { valorNaMoeda } from '../../utils/contratoObjeto';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { getTodayStr } from '../../utils/date';
@@ -284,12 +285,43 @@ export const posicaoContratos: ReportHandler = criar({
     quantidade('A entregar', 'r_a_entregar', 2, false),
     quantidade('Fixado', 'r_fixado', 2, false),
     quantidade('A fixar', 'r_a_fixar', 2, false),
-    dinheiro('Valor fixado', 'r_valor_fixado'),
+    // a soma da coluna é só a dos contratos em real; os em dólar têm o próprio cartão
+    {
+      header: 'Valor fixado',
+      accessor: (r) =>
+        r.r_moeda === 'USD'
+          ? valorNaMoeda(Number(r.r_valor_fixado || 0), 'USD')
+          : brl(r.r_valor_fixado),
+      align: 'right',
+      soma: { de: (r) => (r.r_moeda === 'USD' ? 0 : r.r_valor_fixado), como: fmt },
+    },
     { header: 'Fim', accessor: (r) => dataBR(r.r_fim) },
   ],
   stats: (l) => [
     { label: 'Contratos vigentes', value: String(l.length) },
-    { label: 'Valor já fixado', value: fmt(soma(l, 'r_valor_fixado')) },
+    {
+      label: 'Valor já fixado',
+      value: fmt(
+        soma(
+          l.filter((r) => r.r_moeda !== 'USD'),
+          'r_valor_fixado'
+        )
+      ),
+    },
+    ...(l.some((r) => r.r_moeda === 'USD')
+      ? [
+          {
+            label: 'Valor já fixado em dólar',
+            value: valorNaMoeda(
+              soma(
+                l.filter((r) => r.r_moeda === 'USD'),
+                'r_valor_fixado'
+              ),
+              'USD'
+            ),
+          },
+        ]
+      : []),
   ],
 });
 

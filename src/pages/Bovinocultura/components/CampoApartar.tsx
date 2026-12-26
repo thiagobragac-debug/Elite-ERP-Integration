@@ -1,8 +1,8 @@
-import { concordar } from '../../../lib/concordar';
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-import { enfileirarOuExecutar, novaChave, usuarioAtualId } from '../../../lib/offlineJobHandlers';
-import { gruposDeApartacao } from '../../../lib/apartarCampo';
+import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
+import { MudancaParcial, mudarDeLote } from '../../../lib/apartarCampo';
+import { concordar } from '../../../lib/concordar';
 import { hojeBrasilia } from '../../../utils/date';
 
 interface Props {
@@ -10,99 +10,100 @@ interface Props {
   animais: { id: string; lote_id?: string | null }[];
   lotes: { id: string; nome: string }[];
   onFeito: () => void;
+  /** Parte foi e o servidor recusou o resto: quem já mudou sai dos escolhidos. */
+  onParte: (movidos: string[]) => void;
+  /** Tela larga: quem foi escolhido, à esquerda. */
+  children?: React.ReactNode;
 }
 
-/** Apartar: os animais escolhidos vão para outro lote (mesmas funções e fila das telas de lote). */
-export const CampoApartar: React.FC<Props> = ({ tenantId, animais, lotes, onFeito }) => {
-  const [destino, setDestino] = useState('');
+/** Mudar de lote: os animais escolhidos vão para outro lote (mesmas funções e fila das telas de lote). */
+export const CampoApartar: React.FC<Props> = ({
+  tenantId,
+  animais,
+  lotes,
+  onFeito,
+  onParte,
+  children,
+}) => {
+  const [destinoId, setDestinoId] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  const destino = lotes.find((l) => l.id === destinoId);
+
   const salvar = async () => {
-    const grupos = gruposDeApartacao(animais, destino);
-    if (grupos.length === 0) {
-      toast.error('Os animais escolhidos já estão nesse lote.');
+    if (!destino) {
+      toast.error('Escolha o lote.');
       return;
     }
     setSalvando(true);
     try {
-      const userId = (await usuarioAtualId()) ?? '';
-      const nome = lotes.find((l) => l.id === destino)?.nome ?? '';
-      const data = hojeBrasilia();
-      const motivo = 'Apartação no Modo Campo';
-      let naFila = false;
-      for (const g of grupos) {
-        const chave = novaChave();
-        const ctx = {
-          tenantId,
-          chave,
-          label: concordar(`Apartar ${g.ids.length} animal(is) para ${nome}`),
-        };
-        // eslint-disable-next-line no-await-in-loop
-        const r = await (g.origem
-          ? enfileirarOuExecutar('remanejar_animais', {
-              ...ctx,
-              payload: {
-                chave,
-                animalIds: g.ids,
-                sourceLotId: g.origem,
-                targetLotId: destino,
-                date: data,
-                motivo,
-                tenantId,
-                userId,
-                gtaConfirmada: false,
-              },
-            })
-          : enfileirarOuExecutar('associar_lote', {
-              ...ctx,
-              payload: {
-                chave,
-                animalIds: g.ids,
-                loteDestinoId: destino,
-                data,
-                motivo,
-                tenantId,
-                userId,
-              },
-            }));
-        naFila = naFila || r === 'queued';
+      const r = await mudarDeLote({
+        tenantId,
+        animais,
+        destino,
+        data: hojeBrasilia(),
+        motivo: 'Apartação no Campo',
+      });
+      if (r === 'nada') {
+        toast.error('Os animais escolhidos já estão nesse lote.');
+        return;
       }
       toast.success(
-        naFila ? 'Guardado neste aparelho: será enviado quando houver sinal.' : 'Animais apartados.'
+        r === 'queued'
+          ? 'Guardado neste aparelho: será enviado quando houver sinal.'
+          : concordar(`${animais.length} animal(is) em ${destino.nome}.`)
       );
       onFeito();
     } catch (e: any) {
-      toast.error(e?.message ?? 'Não foi possível apartar.');
+      toast.error(e?.message ?? 'Não foi possível mudar de lote.', { duration: 9000 });
+      if (e instanceof MudancaParcial) {
+        onParte(e.movidos);
+      }
     } finally {
       setSalvando(false);
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <select
-        className="tauze-input"
-        style={{ fontSize: 16, minHeight: 48 }}
-        aria-label="Lote de destino"
-        value={destino}
-        onChange={(e) => setDestino(e.target.value)}
-      >
-        <option value="">Para qual lote?</option>
-        {lotes.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.nome}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        className="primary-btn"
-        style={{ minHeight: 52 }}
-        disabled={salvando || !destino || animais.length === 0}
-        onClick={() => void salvar()}
-      >
-        {salvando ? 'Salvando…' : concordar(`Apartar ${animais.length} animal(is)`)}
-      </button>
-    </div>
+    <form
+      className="campo-form campo-painel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void salvar();
+      }}
+    >
+      {children}
+      <div className="campo-acao">
+        <div role="group" aria-label="Para qual lote?">
+          <div className="tauze-label">Para qual lote?</div>
+          <div className="campo-opcoes">
+            {lotes.map((l) => {
+              const jaEstao = animais.every((a) => a.lote_id === l.id);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={destinoId === l.id}
+                  disabled={jaEstao}
+                  onClick={() => setDestinoId(l.id)}
+                >
+                  {l.nome}
+                  {jaEstao && <small>já {animais.length === 1 ? 'está' : 'estão'} aqui</small>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <PeDoCampo>
+        <button type="submit" className="primary-btn" disabled={salvando}>
+          {salvando
+            ? 'Salvando…'
+            : concordar(
+                `Mudar ${animais.length} animal(is)${destino ? ` para ${destino.nome}` : ''}`
+              )}
+        </button>
+      </PeDoCampo>
+    </form>
   );
 };

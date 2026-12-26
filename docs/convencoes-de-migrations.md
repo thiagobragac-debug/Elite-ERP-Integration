@@ -47,6 +47,25 @@ A substituição de texto não deixa rastro no repositório: o arquivo da migrat
 - `node scripts/verificar-funcoes-repo-banco.cjs` — roda o comparador **e** recusa migrations novas (prefixo maior que a linha de base de 2027-04-02) que reescrevam função por `replace(pg_get_functiondef(...))` sem guarda md5. Use no fechamento de cada pacote que mexe em função, e depois de cada aplicação de migration. Precisa de `npx supabase db query --linked`; não precisa de `npm install`.
 - `node scripts/gerar-linha-de-base-funcoes.cjs --prefixo <AAAAMMDDhhmmss> --partes N --relatorio <arquivo.md>` — se um dia aparecer divergência de novo (alguém alterou direto no banco), gera nova linha de base com o corpo vivo + guarda md5. Só lê o banco; **quem aplica é o dono**.
 
+## Leitura rápida: permissão uma vez por consulta
+
+Política de leitura (`for select` ou `for all`) chama a função de sessão **dentro de `(select ...)`**:
+
+```sql
+-- certo: o banco resolve uma vez e reaproveita
+using (tenant_id = (select auth_helpers.get_auth_tenant()) or (select auth_helpers.is_saas_admin()))
+-- errado: consulta o perfil do usuário em cada linha lida
+using (tenant_id = auth_helpers.get_auth_tenant() or auth_helpers.is_saas_admin())
+```
+
+Vale para `get_auth_tenant`, `is_saas_admin`, `get_tenant_efetivo`, `auth.uid`, `fn_pode_modulo`, `fn_pode_ler_modulo_ou_tela` e `fn_pode_ler_estoque`. Função que recebe coluna da linha não entra.
+
+Medido em 24/12/2026 com 508 animais: contar as 162 tabelas como administrador da fazenda caiu de 20,4 s para 0,7 s, com o mesmo resultado (migration `20270506100000`).
+
+**Exceção ao `SET search_path`:** `fn_gmd_pares` e `fn_gmd_animais` não têm a cláusula, de propósito. Com ela o Postgres não embute a função na consulta e `vw_animais_metricas_dashboard` refaz as permissões para cada animal. Isso só é seguro porque as duas são `SECURITY INVOKER` e escrevem `public.` em toda tabela. Função `SECURITY DEFINER` continua com `SET search_path` obrigatório.
+
+Trava: `src/__tests__/unit/leituraRapidaPorPolitica.test.ts`.
+
 ## O que o comparador ignora
 
 Comentários, espaços, aspas, `public.` e maiúsculas/minúsculas. O cabeçalho (ordem de `LANGUAGE`/`SECURITY`/`SET`) é reescrito pelo banco e não entra na comparação; mudança só de cabeçalho (ex.: `SECURITY DEFINER`, `search_path`) **não** é detectada, por isso a guarda md5 compara `pg_get_functiondef` inteiro.

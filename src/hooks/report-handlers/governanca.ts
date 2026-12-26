@@ -3,14 +3,8 @@ import { concordar } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
-import {
-  todayBR,
-  fmtDateBR,
-  withTimeout,
-  buildSparkline,
-  FALHA_AO_CARREGAR,
-} from '../../utils/report-utils';
-import { cartao, num } from './base';
+import { todayBR, fmtDateBR, withTimeout, FALHA_AO_CARREGAR } from '../../utils/report-utils';
+import { cartao, comFalhas, num } from './base';
 import { parseLocalDate } from '../../utils/zootecnia';
 
 const ACOES: Record<string, string> = {
@@ -45,7 +39,10 @@ export const auditLogs: ReportHandler = async (
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    let query = supabase
+    // os mesmos filtros valem para a lista e para as contagens dos cartões
+    const filtros: ((q: any) => any)[] = [];
+    const filtrar = <Q>(q: Q): Q => filtros.reduce((atual, f) => f(atual), q as any);
+    const lista = supabase
       .from('audit_logs')
       .select(
         'id, action, entity, entity_id, description, created_at, user_id, user_email, old_data, new_data',
@@ -57,18 +54,41 @@ export const auditLogs: ReportHandler = async (
       .range(from, to);
 
     if (filters.action && filters.action !== 'ALL') {
-      query = query.eq('action', filters.action);
+      filtros.push((q) => q.eq('action', filters.action));
     }
     if (filters.module && filters.module !== 'ALL') {
-      query = query.eq('entity', filters.module);
+      filtros.push((q) => q.eq('entity', filters.module));
+    }
+    const autor = String(filters.user ?? '')
+      .replace(/[,()%*\\"]/g, ' ')
+      .trim();
+    if (autor) {
+      // quem saiu da empresa não está mais nos perfis: o e-mail guardado no próprio registro também vale
+      const { data: perfis, error: erroPerfis } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .or(`full_name.ilike.%${autor}%,email.ilike.%${autor}%`)
+        .limit(200);
+      if (erroPerfis) {
+        throw erroPerfis;
+      }
+      const ids = (perfis || []).map((p) => p.id);
+      const doAutor = [
+        `user_email.ilike.%${autor}%`,
+        ...(ids.length > 0 ? [`user_id.in.(${ids.join(',')})`] : []),
+      ].join(',');
+      filtros.push((q) => q.or(doAutor));
     }
     if (filters.dateStart) {
       // o dia é o de Brasília: sem o fuso, o que aconteceu das 21h à meia-noite trocava de dia
-      query = query.gte('created_at', `${String(filters.dateStart).slice(0, 10)}T00:00:00-03:00`);
+      const inicio = `${String(filters.dateStart).slice(0, 10)}T00:00:00-03:00`;
+      filtros.push((q) => q.gte('created_at', inicio));
     }
     if (filters.dateEnd) {
       // dia inteiro: sem isto o último dia do período ficava de fora
-      query = query.lte('created_at', `${String(filters.dateEnd).slice(0, 10)}T23:59:59.999-03:00`);
+      const fim = `${String(filters.dateEnd).slice(0, 10)}T23:59:59.999-03:00`;
+      filtros.push((q) => q.lte('created_at', fim));
     }
     if (filters.search) {
       // Vírgula/parênteses quebrariam a sintaxe do .or() do PostgREST.
@@ -94,11 +114,24 @@ export const auditLogs: ReportHandler = async (
             `and(entity.eq.pesagens,old_data->>animal_id.in.(${lista}))`
           );
         }
-        query = query.or(clausulas.join(','));
+        filtros.push((q) => q.or(clausulas.join(',')));
       }
     }
 
-    const { data, count, error } = await query;
+    const contar = (acao: string) =>
+      filtrar(
+        supabase
+          .from('audit_logs')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId)
+          .eq('action', acao)
+      );
+    const [{ data, count, error }, inclusoes, alteracoes, exclusoes] = await Promise.all([
+      filtrar(lista),
+      contar('INSERT'),
+      contar('UPDATE'),
+      contar('DELETE'),
+    ]);
     if (error) {
       throw error;
     }
@@ -157,7 +190,7 @@ export const auditLogs: ReportHandler = async (
       );
     }
 
-    return {
+    const relatorio = {
       data: logs.map((l) => ({
         id: l.id,
         table_name: l.entity,
@@ -172,9 +205,20 @@ export const auditLogs: ReportHandler = async (
           l.entity === 'pesagens' ? (brincoPorAnimal.get(registroDe(l).animal_id) ?? null) : null,
       })),
       columns,
-      stats: [cartao('Registros', num(count), 'No período e nos filtros escolhidos')],
+      stats: [
+        cartao('Registros', num(count), 'No período e nos filtros escolhidos'),
+        cartao('Inclusões', num(inclusoes.count), 'Cadastros e lançamentos novos'),
+        cartao('Alterações', num(alteracoes.count), 'Registros que mudaram'),
+        cartao('Exclusões', num(exclusoes.count), 'Registros apagados'),
+        // com filtro o número é um recorte; o histórico é o da organização inteira
+      ].map((c) => ({ ...c, semHistorico: filtros.length > 0 })),
       totalCount: count || 0,
     };
+    return comFalhas(relatorio, [
+      { falhou: inclusoes.error, oQue: 'as inclusões', cartoes: ['Inclusões'] },
+      { falhou: alteracoes.error, oQue: 'as alterações', cartoes: ['Alterações'] },
+      { falhou: exclusoes.error, oQue: 'as exclusões', cartoes: ['Exclusões'] },
+    ]);
   } catch (error: any) {
     console.error('[auditoria]', error);
     return { data: [], stats: [], columns, totalCount: 0, error: FALHA_AO_CARREGAR };
@@ -244,7 +288,6 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
         .maybeSingle();
       limiteUsuarios = Number((plano as any)?.users_limit) || 0;
     }
-    const spark = buildSparkline(logsRes.data || [], 'created_at', null);
 
     return {
       data: logsRes.data || [],
@@ -253,7 +296,7 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
           id: 'pendencias',
           label: 'Aprovações pendentes',
           subtitle: 'Itens aguardando decisão na Central de Aprovações',
-          sparkline: spark,
+          sparkline: [],
           value: pendentes,
           change: pendentes > 0 ? 'Aguardando decisão' : 'Nada pendente',
           trend: pendentes > 0 ? ('down' as const) : ('up' as const),
@@ -265,7 +308,7 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
           label: 'Usuários ativos',
           subtitle:
             limiteUsuarios > 0 ? 'Contra o limite do plano' : 'Plano sem limite de usuários',
-          sparkline: spark,
+          sparkline: [],
           value: limiteUsuarios > 0 ? `${userCount}/${limiteUsuarios}` : `${userCount}`,
           change: planoNome || 'Plano não identificado',
           trend: 'neutral' as const,
@@ -276,7 +319,7 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
           id: 'alertas',
           label: 'Sem acesso há 60 dias',
           subtitle: 'Usuários ativos que não entram: revise o acesso',
-          sparkline: spark,
+          sparkline: [],
           value: semAcesso,
           change: semAcesso > 0 ? 'Revise em Usuários' : 'Todos ativos',
           trend: semAcesso > 0 ? ('down' as const) : ('up' as const),
@@ -289,7 +332,7 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
           subtitle: concordar(
             `${comMfa} de ${userCount} usuário(s) com verificação em duas etapas`
           ),
-          sparkline: spark,
+          sparkline: [],
           value: `${coberturaMfa}%`,
           change: coberturaMfa >= 80 ? 'Boa cobertura' : 'Ative o 2FA da equipe',
           trend: coberturaMfa >= 80 ? ('up' as const) : ('down' as const),

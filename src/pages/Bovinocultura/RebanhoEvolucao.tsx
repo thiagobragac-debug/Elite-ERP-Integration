@@ -1,15 +1,23 @@
-import { concordar } from '../../lib/concordar';
-import React, { useMemo, useState } from 'react';
+import { concordar, quantos } from '../../lib/concordar';
+import React, { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Download } from 'lucide-react';
+import { Beef, LogIn, LogOut, Scale } from 'lucide-react';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { CartoesSemDados } from '../../components/Cards/CartoesSemDados';
+import { BotaoExportar, type FormatoExportacao } from '../../components/DataTable/BotaoExportar';
+import { TabelaResumo } from '../../components/DataTable/TabelaResumo';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
+import { TableSkeleton } from '../../components/Feedback/Skeleton';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { filtroDeEspecie } from '../../constants/especies';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { rotuloEra, type EraAnimal } from '../../utils/animalUtils';
+import { AcoesDaAba, PeriodoDaBarra, type AbaComPeriodoProps } from './components/partesDoPainel';
 
 interface LinhaEvolucao {
   sexo: string;
@@ -58,17 +66,20 @@ const COLUNAS: { chave: keyof Omit<LinhaEvolucao, 'sexo' | 'era'>; rotulo: strin
   { chave: 'saldo_final', rotulo: '= Saldo final' },
 ];
 
-const primeiroDiaDoMes = () => `${getTodayStr().slice(0, 8)}01`;
 const rotuloSexo = (s: string) => (s === 'M' ? 'Machos' : s === 'F' ? 'Fêmeas' : 'N/I');
 
 /**
- * Evolução do rebanho (REB-15): saldo inicial + nascimentos + compras − mortes − vendas = saldo final,
+ * Aba Evolução do Painel do rebanho (REB-15): saldo inicial + nascimentos + compras − mortes − vendas = saldo final,
  * por sexo e era. É o mesmo cálculo que o fechamento do mês usa (rebanho_fechar_periodo).
  */
-export const RebanhoEvolucao: React.FC = () => {
-  const { activeFarmId, activeTenantId } = useFarmFilter();
-  const [ini, setIni] = useState(primeiroDiaDoMes());
-  const [fim, setFim] = useState(getTodayStr());
+export const RebanhoEvolucao: React.FC<AbaComPeriodoProps> = ({
+  abas,
+  lugarDasAcoes,
+  periodo,
+  aoMudarPeriodo,
+}) => {
+  const { activeFarmId, activeTenantId, especieId } = useFarmFilter();
+  const { ini, fim } = periodo;
 
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -77,7 +88,7 @@ export const RebanhoEvolucao: React.FC = () => {
   // REB-10: rebanho importado antes de existir a opção "a fazenda já tinha" aparecia como nascimento
   const marcarImplantacao = async (marcar: boolean) => {
     if (!activeFarmId) {
-      toast.error('Escolha a fazenda no alto da tela antes de definir o saldo de implantação.');
+      toast.error('Escolha a fazenda no menu antes de definir o saldo de implantação.');
       return;
     }
     const ok = await confirm({
@@ -108,14 +119,22 @@ export const RebanhoEvolucao: React.FC = () => {
   };
 
   const periodoOk = !!ini && !!fim && ini <= fim;
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['rebanho_evolucao', activeTenantId, activeFarmId, ini, fim],
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: [
+      'rebanho_evolucao',
+      activeTenantId,
+      activeFarmId,
+      ini,
+      fim,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId && periodoOk,
     queryFn: async () => {
       const { data: r, error: e } = await supabase.rpc('rebanho_evolucao', {
         p_fazenda_id: (activeFarmId || null) as any,
         p_ini: ini,
         p_fim: fim,
+        ...filtroDeEspecie(especieId),
       });
       if (e) {
         throw e;
@@ -140,173 +159,178 @@ export const RebanhoEvolucao: React.FC = () => {
   }, [data]);
 
   const nome = `evolucao_rebanho_${ini}_${fim}`;
+  const exportar = (formato: FormatoExportacao) => {
+    if (formato === 'csv') {
+      exportToCSV(linhasExport, nome);
+    } else if (formato === 'excel') {
+      void exportToExcel(linhasExport, nome);
+    } else {
+      void exportToPDF(linhasExport, nome, 'Evolução do rebanho');
+    }
+  };
+
+  const tot = data?.totais;
+  const entradas = tot
+    ? (tot.implantacao ?? 0) +
+      tot.nascimentos +
+      tot.compras +
+      tot.transferencias_entrada +
+      tot.outras_entradas
+    : 0;
+  const saidas = tot
+    ? tot.mortes +
+      tot.vendas +
+      tot.abates +
+      tot.extravios +
+      tot.transferencias_saida +
+      tot.outras_saidas
+    : 0;
+
+  // coluna sem nenhum movimento no período só alarga a tabela; a exportação traz todas
+  const colunasDaTela = COLUNAS.filter(
+    (c) =>
+      c.chave === 'saldo_inicial' ||
+      c.chave === 'saldo_final' ||
+      !!tot?.[c.chave] ||
+      data?.linhas.some((l) => !!l[c.chave])
+  );
+  const numeroDaLinha = (n: number) => n.toLocaleString('pt-BR');
 
   return (
-    <div className="animate-slide-up" style={{ padding: '24px' }}>
-      <header className="page-header" style={{ marginBottom: '16px' }}>
-        <h1 className="page-title">Evolução do rebanho</h1>
-        <p className="page-subtitle">
-          Saldo inicial + nascimentos + compras − mortes − vendas = saldo final, por sexo e era.
-          Quem passa de 12, 24 ou 36 meses dentro do período muda de faixa: sai de uma linha e entra
-          na outra.
-        </p>
-      </header>
+    <>
+      {can('bovinocultura_animais', 'write') && (
+        <AcoesDaAba lugar={lugarDasAcoes}>
+          <button
+            type="button"
+            className="glass-btn secondary"
+            title={`Animais cadastrados até ${formatDateBR(fim)} deixam de contar como saldo de implantação`}
+            onClick={() => void marcarImplantacao(false)}
+          >
+            Desfazer implantação
+          </button>
+          <button
+            type="button"
+            className="glass-btn secondary"
+            title="Use quando o rebanho que a fazenda já tinha aparece como nascimento ou outra entrada"
+            onClick={() => void marcarImplantacao(true)}
+          >
+            Marcar saldo de implantação
+          </button>
+        </AcoesDaAba>
+      )}
 
-      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
-        <div className="tauze-field-group">
-          <label className="tauze-label">De</label>
-          <input
-            type="date"
-            className="tauze-input"
-            value={ini}
-            max={fim || undefined}
-            onChange={(e) => setIni(e.target.value)}
+      {tot ? (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Saldo inicial"
+            value={numeroDaLinha(tot.saldo_inicial)}
+            subtitle={`Cabeças em ${formatDateBR(ini)}`}
+            icon={Beef}
+            color="#3b82f6"
+          />
+          <TauzeStatCard
+            label="Entradas"
+            value={numeroDaLinha(entradas)}
+            subtitle={
+              tot.implantacao
+                ? `${numeroDaLinha(tot.implantacao)} do saldo de implantação`
+                : tot.outras_entradas > tot.nascimentos + tot.compras
+                  ? `${numeroDaLinha(tot.outras_entradas)} de outras entradas`
+                  : `${quantos(tot.nascimentos, 'nascimento', 'nascimentos')} · ${quantos(tot.compras, 'compra', 'compras')}`
+            }
+            icon={LogIn}
+            color="#10b981"
+          />
+          <TauzeStatCard
+            label="Saídas"
+            value={numeroDaLinha(saidas)}
+            subtitle={`${quantos(tot.mortes, 'morte', 'mortes')} · ${quantos(tot.vendas + tot.abates, 'vendida ou abatida', 'vendidas ou abatidas')}`}
+            icon={LogOut}
+            color="#ef4444"
+          />
+          <TauzeStatCard
+            label="Saldo final"
+            value={numeroDaLinha(tot.saldo_final)}
+            subtitle={`Cabeças em ${formatDateBR(fim)}`}
+            icon={Scale}
+            color="#f59e0b"
           />
         </div>
-        <div className="tauze-field-group">
-          <label className="tauze-label">Até</label>
-          <input
-            type="date"
-            className="tauze-input"
-            value={fim}
-            min={ini || undefined}
-            max={getTodayStr()}
-            onChange={(e) => setFim(e.target.value)}
-          />
-        </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
-          <button
-            className="glass-btn secondary"
-            disabled={linhasExport.length === 0}
-            onClick={() => exportToCSV(linhasExport, nome)}
-          >
-            <Download size={16} /> CSV
-          </button>
-          <button
-            className="glass-btn secondary"
-            disabled={linhasExport.length === 0}
-            onClick={() => void exportToExcel(linhasExport, nome)}
-          >
-            <Download size={16} /> Excel
-          </button>
-          <button
-            className="glass-btn secondary"
-            disabled={linhasExport.length === 0}
-            onClick={() => void exportToPDF(linhasExport, nome, 'Evolução do rebanho')}
-          >
-            <Download size={16} /> PDF
-          </button>
-        </div>
+      ) : (
+        <CartoesSemDados
+          rotulos={['Saldo inicial', 'Entradas', 'Saídas', 'Saldo final']}
+          carregando={isLoading}
+          falhou={!!error}
+        />
+      )}
+
+      <div className="tauze-controls-row">
+        {abas}
+        <PeriodoDaBarra periodo={periodo} hoje={getTodayStr()} aoMudar={aoMudarPeriodo} />
+        <div className="barra-folga" />
+        <BotaoExportar aoExportar={exportar} desabilitado={linhasExport.length === 0} />
       </div>
 
       {!periodoOk && (
-        <div role="alert" style={{ color: '#ef4444', fontSize: '13px' }}>
+        <p role="alert" className="aviso-da-tela erro">
           A data inicial não pode ser maior que a final.
-        </div>
+        </p>
       )}
       {error && (
-        <div role="alert" style={{ color: '#ef4444', fontSize: '13px' }}>
-          {(error as Error).message || 'Não foi possível calcular a evolução.'}
+        <div role="alert">
+          <FalhaAoCarregar oQue="a evolução do rebanho" aoTentar={() => void refetch()} />
         </div>
       )}
-      {isLoading && <div>Calculando…</div>}
+      {isLoading && <TableSkeleton />}
 
-      {data && (
+      {data && tot && (
         <>
           {data.sem_data_saida > 0 && (
-            <div
-              role="alert"
-              style={{ color: '#b45309', fontSize: '13px', marginBottom: '12px', fontWeight: 600 }}
-            >
+            <p role="alert" className="aviso-da-tela">
               {concordar(
                 `${data.sem_data_saida} animal(is) fora do rebanho estão sem data de saída: a evolução não fecha enquanto isso não for corrigido.`
               )}
-            </div>
+            </p>
           )}
-          {can('bovinocultura_animais', 'write') && (
-            <details style={{ marginBottom: '12px', fontSize: '13px' }}>
-              <summary style={{ cursor: 'pointer' }}>
-                O rebanho que a fazenda já tinha aparece como nascimento ou outra entrada?
-              </summary>
-              <p style={{ margin: '8px 0' }}>
-                Marque os animais cadastrados até {formatDateBR(fim)} como saldo de implantação:
-                eles entram no rebanho no dia do cadastro, numa coluna própria.
-              </p>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="glass-btn secondary"
-                  onClick={() => void marcarImplantacao(true)}
-                >
-                  Marcar como saldo de implantação
-                </button>
-                <button
-                  type="button"
-                  className="glass-btn secondary"
-                  onClick={() => void marcarImplantacao(false)}
-                >
-                  Desfazer
-                </button>
-              </div>
-            </details>
-          )}
-          <div style={{ overflowX: 'auto' }}>
-            <table className="data-table" style={{ width: '100%', fontSize: '13px' }}>
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'left' }}>Grupo</th>
-                  {COLUNAS.map((c) => (
-                    <th key={c.chave} style={{ textAlign: 'right' }}>
-                      {c.rotulo}
-                    </th>
-                  ))}
-                  <th style={{ textAlign: 'right' }}>Diferença</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.linhas.map((l) => (
-                  <tr key={`${l.sexo}-${l.era}`}>
-                    <td>
-                      {rotuloSexo(l.sexo)} · {rotuloEra(l.era)}
-                    </td>
-                    {COLUNAS.map((c) => (
-                      <td key={c.chave} style={{ textAlign: 'right' }}>
-                        {l[c.chave] ?? 0}
-                      </td>
-                    ))}
-                    <td
-                      style={{
-                        textAlign: 'right',
-                        color: l.diferenca !== 0 ? '#ef4444' : undefined,
-                      }}
-                    >
-                      {l.diferenca}
-                    </td>
-                  </tr>
-                ))}
-                <tr style={{ fontWeight: 800 }}>
-                  <td>Total</td>
-                  {COLUNAS.map((c) => (
-                    <td key={c.chave} style={{ textAlign: 'right' }}>
-                      {data.totais[c.chave] ?? 0}
-                    </td>
-                  ))}
-                  <td
-                    style={{
-                      textAlign: 'right',
-                      color: data.totais.diferenca !== 0 ? '#ef4444' : '#10b981',
-                    }}
-                  >
-                    {data.totais.diferenca}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <TabelaResumo
+            linhas={data.linhas}
+            chave={(l) => `${l.sexo}-${l.era}`}
+            vazio="Nenhum animal no rebanho neste período."
+            comTotal
+            colunas={[
+              {
+                titulo: 'Grupo',
+                valor: (l) => `${rotuloSexo(l.sexo)} · ${rotuloEra(l.era)}`,
+                total: 'Total',
+              },
+              ...colunasDaTela.map((c) => ({
+                titulo: c.rotulo,
+                numero: true,
+                valor: (l: LinhaEvolucao) => numeroDaLinha(l[c.chave] ?? 0),
+                total: numeroDaLinha(tot[c.chave] ?? 0),
+              })),
+              {
+                titulo: 'Diferença',
+                numero: true,
+                valor: (l: LinhaEvolucao) => (
+                  <span style={{ color: l.diferenca !== 0 ? '#ef4444' : undefined }}>
+                    {numeroDaLinha(l.diferenca)}
+                  </span>
+                ),
+                total: (
+                  <span style={{ color: tot.diferenca !== 0 ? '#ef4444' : '#10b981' }}>
+                    {numeroDaLinha(tot.diferenca)}
+                  </span>
+                ),
+              },
+            ]}
+          />
+          <p className="tabela-nota">
+            Quem passa de 12, 24 ou 36 meses dentro do período muda de faixa: sai de uma linha e
+            entra na outra. Colunas sem movimento ficam ocultas aqui e saem completas na exportação.
+          </p>
         </>
       )}
-    </div>
+    </>
   );
 };
-
-export default RebanhoEvolucao;

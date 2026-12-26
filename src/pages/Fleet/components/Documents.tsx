@@ -119,18 +119,8 @@ export const Documents: React.FC = () => {
 
   return (
     <div className="fleet-documents">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '12px',
-          marginBottom: '16px',
-        }}
-      >
-        <div
-          style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
-        >
+      <div className="tauze-controls-row">
+        <div className="barra-texto">
           Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso antes de vencer.
           {(vencidos > 0 || aVencer > 0) && (
             <strong style={{ color: vencidos > 0 ? '#dc2626' : '#b45309', marginLeft: '6px' }}>
@@ -140,7 +130,7 @@ export const Documents: React.FC = () => {
             </strong>
           )}
         </div>
-        <div className="tauze-search-wrapper" style={{ minWidth: '200px' }}>
+        <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
           <input
             className="tauze-search-input"

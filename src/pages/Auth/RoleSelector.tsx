@@ -37,7 +37,7 @@ export const RoleSelector: React.FC = () => {
   const handleChoice = (destination: 'erp' | 'saas') => {
     if (destination === 'erp') {
       // Vai direto para o dashboard executivo, evitando loop em '/'
-      navigate('/bovinocultura/dashboard', { replace: true });
+      navigate('/rebanho/dashboard', { replace: true });
     } else {
       navigate('/saas/tenants', { replace: true });
     }
@@ -343,14 +343,14 @@ export const RoleSelector: React.FC = () => {
                   fontWeight: 500,
                 }}
               >
-                Bovinocultura, frota, finanças,
+                Rebanho, frota, finanças,
                 <br />
                 compras e dashboards operacionais
               </div>
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-              {['Bovinocultura', 'Frotas', 'Finanças', 'BI'].map((t) => (
+              {['Rebanho', 'Frotas', 'Finanças', 'BI'].map((t) => (
                 <span
                   key={t}
                   style={{
@@ -543,7 +543,7 @@ export const RoleSelector: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <button className="logout-btn" onClick={logout}>
+        <button className="logout-btn" onClick={() => void logout()}>
           Sair da conta
         </button>
       </div>

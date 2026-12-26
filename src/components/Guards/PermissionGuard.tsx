@@ -6,6 +6,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { UpgradeRequired } from '../Feedback/UpgradeRequired';
 import { planoTemModulo } from '../../utils/planModules';
 import { planoSemRestricao } from '../../utils/menuAcesso';
+import { harasContratado, MODULO_HARAS } from '../../utils/haras';
 
 interface PermissionGuardProps {
   children: React.ReactNode;
@@ -76,6 +77,7 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
     bovinocultura: 'Bovinocultura',
     comercial: 'Venda & CRM',
     vendas: 'Venda & CRM',
+    haras: MODULO_HARAS,
   };
 
   const planSubmoduleMapping: Record<string, string> = {
@@ -121,6 +123,11 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
     } else {
       hasPlanPermission = planoTemModulo(planModules, mappedMainModule);
     }
+  }
+
+  // pago à parte: plano sem restrição de módulos também precisa contratar
+  if (mappedMainModule === MODULO_HARAS) {
+    hasPlanPermission = harasContratado(tenant);
   }
 
   if (!hasRolePermission || !hasPlanPermission) {

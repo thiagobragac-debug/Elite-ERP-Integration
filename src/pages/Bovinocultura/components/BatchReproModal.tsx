@@ -33,6 +33,7 @@ import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 import { eccValido } from '../../../utils/curral';
 import { FILTRO_CATEGORIA_TOURO } from '../../../utils/reproducao';
+import { regrasDoAnimal, soDaEspecie, palavraDoPapel } from '../../../constants/especies';
 import { STATUS_REBANHO_VIVO } from '../../../utils/animalUtils';
 import { addDaysISO } from '../../../utils/zootecnia';
 import { erroProdutosDoLote, produtosDoLote, type ItemDoLote } from '../../../utils/estoqueRepro';
@@ -98,7 +99,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   tenantId,
   animaisAlerta,
 }) => {
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, especieId } = useFarmFilter();
+  const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
+  const macho = palavraDoPapel('reprodutor', especieId).replace(/^./, (l) => l.toUpperCase());
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
   const { diasMinimosPosParto, diasGestacao, idadeMinimaCoberturaMeses } = useParametrosPecuaria();
   // BOV-B-02: uma dose de sêmen e os fármacos aplicados, por matriz, com baixa no estoque.
@@ -137,6 +140,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     if (activeFarmId) {
       q = q.eq('fazenda_id', activeFarmId);
     }
+    q = soDaEspecie(q, especieId);
     void q
       .order('brinco')
       .limit(100)
@@ -151,7 +155,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     return () => {
       cancelado = true;
     };
-  }, [isOpen, tenantId, activeFarmId]);
+  }, [isOpen, tenantId, activeFarmId, especieId]);
   const [inseminador, setInseminador] = useState('');
   const [metodo, setMetodo] = useState('Ultrassonografia');
   const [cadastrarCrias, setCadastrarCrias] = useState(true);
@@ -167,8 +171,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
   const fetchLots = async () => {
     // Buscar todos os lotes da fazenda e filtrar no frontend para evitar problemas com nulos no Supabase
-    const { data } = await applyFarmFilter(
-      supabase.from('lotes').select('id, nome, sexo_permitido, status')
+    const { data } = await soDaEspecie(
+      applyFarmFilter(supabase.from('lotes').select('id, nome, sexo_permitido, status')),
+      especieId
     );
 
     if (data) {
@@ -215,7 +220,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 (parte) =>
                   supabase
                     .from('animais')
-                    .select('id, brinco, raca, categoria, fase_atual, aptidao_id, data_nascimento')
+                    .select(
+                      'id, brinco, raca, especie_id, categoria, fase_atual, aptidao_id, data_nascimento'
+                    )
                     .in('id', parte)
                     .eq('sexo', 'F')
                     .eq('tenant_id', tenantId)
@@ -228,7 +235,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
             (from, to) =>
               supabase
                 .from('animais')
-                .select('id, brinco, raca, categoria, fase_atual, aptidao_id, data_nascimento')
+                .select(
+                  'id, brinco, raca, especie_id, categoria, fase_atual, aptidao_id, data_nascimento'
+                )
                 .eq('lote_id', lotId)
                 .ilike('status', 'ativo')
                 .eq('sexo', 'F')
@@ -406,14 +415,17 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
         );
         return;
       }
+      const toqueMax = (a: any) => regrasDoAnimal(a.especie_id)?.toqueMaxDias ?? Infinity;
       const invalida = selectedAnimals.find(
         (a) =>
           a.diagnostico === 'Prenha' &&
           a.dias_gestacao !== '' &&
-          (Number(a.dias_gestacao) < 1 || Number(a.dias_gestacao) > 300)
+          (Number(a.dias_gestacao) < 1 || Number(a.dias_gestacao) > toqueMax(a))
       );
       if (invalida) {
-        toast.error(`Dias de gestação inválidos para o brinco ${invalida.brinco} (1 a 300).`);
+        toast.error(
+          `Dias de gestação inválidos para o brinco ${invalida.brinco} (1 a ${toqueMax(invalida)}).`
+        );
         return;
       }
     }
@@ -422,7 +434,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       const vivas = selectedAnimals.filter(
         (a) => a.condicao_parto !== 'Aborto' && a.condicao_parto !== 'Natimorto'
       );
-      const erro = erroDasCrias(vivas.map((a) => a.cria));
+      const erro = erroDasCrias(
+        vivas.map((a) => a.cria),
+        vivas[0]?.especie_id // um lote tem uma espécie só
+      );
       if (erro) {
         toast.error(erro);
         return;
@@ -441,8 +456,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     }
     const produtos = produtosDoLote(semenDoLote, itensDoLote);
     // Previsão de parto pela raça, como no lançamento individual.
-    const previsaoParto = (animal: any, cobertura: string | null) =>
-      cobertura ? addDaysISO(cobertura, diasGestacao(animal.raca)) : null;
+    const previsaoParto = (animal: any, cobertura: string | null) => {
+      const gestacao = diasGestacao(animal.raca, animal.especie_id);
+      return cobertura && gestacao ? addDaysISO(cobertura, gestacao) : null;
+    };
 
     setLoading(true);
 
@@ -814,7 +831,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     <div className="tauze-field-group">
                       <label className="tauze-label">
                         <Hash size={14} />{' '}
-                        {eventType === 'IATF' ? 'Touro do sêmen' : 'Touro (reprodutor)'}
+                        {eventType === 'IATF' ? `${macho} do sêmen` : `${macho} (reprodutor)`}
                       </label>
                       <input
                         className="tauze-input"
@@ -1324,9 +1341,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                   },
                                 },
                                 ...(['sexo', 'peso', 'brinco'] as const).map((campo) => ({
-                                  header: { sexo: 'Sexo', peso: 'Peso (kg)', brinco: 'Brinco' }[
-                                    campo
-                                  ],
+                                  header: {
+                                    sexo: 'Sexo',
+                                    peso: 'Peso (kg)',
+                                    brinco: peloNome ? 'Nome' : 'Brinco',
+                                  }[campo],
                                   width: '110px',
                                   accessor: (item: any) => {
                                     const semCria =
@@ -1336,7 +1355,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                     const props = {
                                       className: 'tauze-input',
                                       style: { padding: '4px', height: '30px', fontSize: '12px' },
-                                      'aria-label': `${campo} da cria de ${item.brinco}`,
+                                      'aria-label': `${campo === 'brinco' && peloNome ? 'nome' : campo} da cria de ${item.brinco}`,
                                       disabled: semCria || (campo === 'brinco' && !cadastrarCrias),
                                       value: item.cria[campo],
                                       onChange: (
@@ -1362,7 +1381,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       <input
                                         {...props}
                                         inputMode={campo === 'peso' ? 'decimal' : undefined}
-                                        placeholder={campo === 'brinco' ? 'Provisório' : ''}
+                                        placeholder={
+                                          campo !== 'brinco'
+                                            ? ''
+                                            : peloNome
+                                              ? 'Pode dar depois'
+                                              : 'Provisório'
+                                        }
                                       />
                                     );
                                   },

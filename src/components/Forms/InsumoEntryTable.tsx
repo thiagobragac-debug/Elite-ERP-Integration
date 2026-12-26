@@ -15,6 +15,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { useEnvioUnico } from '../../hooks/useEnvioUnico';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { LeitorCodigoBarras } from './LeitorCodigoBarras';
@@ -385,6 +386,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
   /**
    * Confirma o vínculo manual ou sugerido, salvando no De-Para
    */
+  const { enviar } = useEnvioUnico();
   const handleConfirmMatch = async (item: InsumoItem) => {
     if (!item.produto_id || !activeTenantId) {
       return;
@@ -432,6 +434,9 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
     );
   };
 
+  // Com mais de um depósito quem escolhe é a pessoa: o primeiro da lista mandava sal para a farmácia.
+  const depositoUnico = depositos.length === 1 ? depositos[0].id : '';
+
   const handleAddItem = () => {
     const newItem: InsumoItem = {
       id: Math.random().toString(36).substr(2, 9),
@@ -442,7 +447,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       preco_unitario: 0,
       despesa_adicional: 0,
       desconto: 0,
-      deposito_id: depositos[0]?.id || '',
+      deposito_id: depositoUnico,
       total: 0,
       match_status: 'manual',
     };
@@ -479,7 +484,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           preco_unitario: preco,
           despesa_adicional: 0,
           desconto: 0,
-          deposito_id: depositos[0]?.id || '',
+          deposito_id: depositoUnico,
           total: preco,
           match_status: 'manual',
           tipo: produto.tipo,
@@ -791,7 +796,13 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                                       </div>
                                     ))
                                   ) : (
-                                    <div className="no-results">Nenhum produto encontrado</div>
+                                    <div className="no-results">
+                                      Nenhum produto encontrado.
+                                      {operationType === 'output' &&
+                                        ' Aqui só aparecem os marcados como “pode ser vendido” no cadastro do insumo.'}
+                                      {operationType === 'entry' &&
+                                        ' Aqui só aparecem os marcados como “pode ser comprado” no cadastro do insumo.'}
+                                    </div>
                                   )}
                                 </div>,
                                 document.body
@@ -803,7 +814,9 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                             <button
                               type="button"
                               title={`Confirmar vínculo com "${item.nome}" (Score: ${item.match_score}%)`}
-                              onClick={() => handleConfirmMatch(item)}
+                              onClick={() =>
+                                enviar(`vinculo-${item.id}`, () => handleConfirmMatch(item))
+                              }
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',

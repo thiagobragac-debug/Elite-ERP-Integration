@@ -60,6 +60,7 @@ const saasMenuItems: NavItem[] = [
       { title: 'Landing Page', href: '/saas/landing' },
       { title: 'Gateways de Pagamento', href: '/saas/settings' },
       { title: 'Comunicados Globais', href: '/saas/broadcast' },
+      { title: 'Criações', href: '/saas/criacoes' },
     ],
   },
 ];
@@ -78,6 +79,7 @@ const routeToModule: Record<string, string> = {
   '/saas/landing': 'Configurações',
   '/saas/settings': 'Configurações',
   '/saas/broadcast': 'Configurações',
+  '/saas/criacoes': 'Configurações',
 };
 
 const getModuleFromPath = (pathname: string): string => {

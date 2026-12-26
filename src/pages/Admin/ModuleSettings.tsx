@@ -54,7 +54,7 @@ export const ModuleSettings: React.FC = () => {
 
   const modules = [
     { id: 'sistema', label: 'Geral & Sistema' },
-    { id: 'bovinocultura', label: 'Bovinocultura' },
+    { id: 'bovinocultura', label: 'Rebanho' },
     { id: 'estoque', label: 'Estoque' },
     { id: 'financeiro', label: 'Financeiro' },
     { id: 'compras', label: 'Compras & Suprimentos' },

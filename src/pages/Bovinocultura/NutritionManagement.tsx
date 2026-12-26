@@ -1,5 +1,5 @@
+import { filtroDeEspecie, soDaEspecie, vendePorArroba } from '../../constants/especies';
 import { decimal, quantia } from '../../utils/format';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -47,9 +47,10 @@ import { NutricaoPorLote } from './components/NutricaoPorLote';
 import { LeituraCochoPanel } from './components/LeituraCochoPanel';
 import { SobraTratoModal, type SobraAlvo } from './components/SobraTratoModal';
 import { DataTratoModal, type DataTratoAlvo } from './components/DataTratoModal';
-import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { enviarTrato, mensagemErroTrato } from '../../lib/enviarTrato';
 import { eficienciaNoAlvo, eficienciaTrato, type CochoDia } from '../../utils/cocho';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData } from '../../hooks/useReportData';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { NutritionFilterModal } from './components/NutritionFilterModal';
@@ -78,59 +79,61 @@ interface Diet {
 
 /** Traduz as exceções do servidor (trigger de estoque e RPC de trato) para o usuário. */
 /** Hash curto e estável (djb2) para amarrar a chave de idempotência ao conteúdo do trato. */
-const hashTexto = (s: string): string => {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) {
-    h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  }
-  return (h >>> 0).toString(36);
-};
-
 const novoId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-
-const friendlyFeedError = (err: any): string => {
-  const msg: string = err?.message || String(err || '');
-  if (msg.includes('NEGATIVE_STOCK_PREVENTION')) {
-    const m = msg.match(/Saldo atual:\s*([\d.,-]+).*Quantidade solicitada:\s*([\d.,-]+)/);
-    return m
-      ? `Estoque insuficiente no depósito selecionado (saldo ${m[1]}, necessário ${m[2]}). Ajuste a quantidade ou escolha outro depósito.`
-      : 'Estoque insuficiente no depósito selecionado.';
-  }
-  // Saldo na data, mês fechado, insumo vencido, depósito em contagem...: tira o código técnico.
-  return traduzErroEstoque(msg);
-};
 
 export const NutritionManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   // Lançar trato baixa estoque e Nova dieta grava formulação: exigem escrita (igual a Sanidade/Confinamento).
   const podeEscrever = can('bovinocultura_nutricao', 'write');
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
-    useFarmFilter();
+  const {
+    activeFarm,
+    activeFarmId,
+    activeTenantId,
+    especieId,
+    applyFarmFilter,
+    canCreate,
+    insertPayload,
+  } = useFarmFilter();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
 
   // ── Lotes enriquecidos para o Simulador Nutricional ──────────────────────
-  const [lotesSimulador, setLotesSimulador] = useState<any[]>([]);
+  const [lotesDaTela, setLotesDaTela] = useState<any[]>([]);
+  // o simulador vende em arroba: lote de quem não é vendido assim não entra na lista
+  const lotesSimulador = lotesDaTela.filter((l) => vendePorArroba(l.especie_id));
   useEffect(() => {
     if (!activeFarm?.id) {
       return;
     }
     const fetchLotes = async () => {
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('vw_lotes_simulador')
-          .select('lote_id, nome, num_animais, peso_medio')
-          .eq('tenant_id', activeTenantId)
-      );
+      const [{ data, error }, especies] = await Promise.all([
+        applyFarmFilter(
+          supabase
+            .from('vw_lotes_simulador')
+            .select('lote_id, nome, num_animais, peso_medio')
+            .eq('tenant_id', activeTenantId)
+        ),
+        soDaEspecie(
+          applyFarmFilter(
+            supabase.from('lotes').select('id, especie_id').eq('tenant_id', activeTenantId)
+          ),
+          especieId
+        ),
+      ]);
       if (!error && data) {
-        setLotesSimulador(
-          data.map((row: any) => ({
+        const especieDoLote = new Map((especies.data ?? []).map((l: any) => [l.id, l.especie_id]));
+        const daCriacao = especieId
+          ? data.filter((row: any) => especieDoLote.has(row.lote_id))
+          : data;
+        setLotesDaTela(
+          daCriacao.map((row: any) => ({
             id: row.lote_id,
+            especie_id: especieDoLote.get(row.lote_id),
             nome: row.nome,
             num_animais: Number(row.num_animais),
             peso_medio: Number(row.peso_medio),
@@ -139,7 +142,7 @@ export const NutritionManagement: React.FC = () => {
       }
     };
     fetchLotes();
-  }, [activeFarm?.id]);
+  }, [activeFarm?.id, especieId]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
@@ -155,25 +158,7 @@ export const NutritionManagement: React.FC = () => {
     );
   };
   const [isModalOpen, setIsModalOpen] = useState(false);
-  // ?lancar=1: quem vem do Cocho do Modo Campo já chega com o lançamento aberto
-  const pediuTrato = searchParams.get('lancar') === '1';
-  const [isFeedModalOpen, setIsFeedModalOpen] = useState(pediuTrato);
-  // o atalho do menu também vale com esta tela já aberta
-  const [pedidoVisto, setPedidoVisto] = useState(pediuTrato);
-  if (pediuTrato !== pedidoVisto) {
-    setPedidoVisto(pediuTrato);
-    if (pediuTrato) {
-      setIsFeedModalOpen(true);
-    }
-  }
-  // usado uma vez: fica fora do endereço para recarregar ou voltar não reabrirem o formulário
-  useEffect(() => {
-    if (searchParams.has('lancar')) {
-      const resto = new URLSearchParams(searchParams);
-      resto.delete('lancar');
-      setSearchParams(resto, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
+  const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [selectedDiet, setSelectedDiet] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -282,10 +267,10 @@ export const NutritionManagement: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
-      toast.success(selectedDiet ? '✅ Dieta atualizada!' : '✅ Dieta formulada!');
+      toast.success(selectedDiet ? 'Dieta atualizada!' : 'Dieta formulada!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar dieta: ${err.message}`);
+      toast.error(`Erro ao salvar dieta: ${err.message}`);
     },
   });
 
@@ -301,94 +286,45 @@ export const NutritionManagement: React.FC = () => {
   // uma só vez (clique duplo, reenvio após queda de rede). Fica amarrada ao
   // CONTEÚDO do trato: se o usuário editar após uma falha, é outra chave.
   const feedAttemptRef = useRef<string | null>(null);
+  const fecharTrato = () => {
+    feedAttemptRef.current = null;
+    setIsFeedModalOpen(false);
+  };
 
   const saveFeedMutation = useMutation({
     mutationFn: async (payloads: any[]) => {
       if (!feedAttemptRef.current) {
         feedAttemptRef.current = novoId();
       }
-      const idempotencyKey = `${feedAttemptRef.current}:${hashTexto(JSON.stringify(payloads))}`;
-
-      const guardar = async (sentOnce: boolean, motivo: string) => {
-        await guardarTratoNutricao(payloads, {
-          tenantId: activeTenantId as string,
-          fazendaId: (activeFarmId as string | null) ?? null,
-          chave: idempotencyKey,
-          sentOnce,
-          motivo,
-        });
-        return { queued: true } as {
-          duplicado?: boolean;
-          tratos?: string[];
-          queued?: boolean;
-          aviso_duplicado?: { lote_id: string; numero_trato: number }[];
-        };
-      };
-
-      // Aparelho sabidamente sem rede: guarda direto, sem esperar o envio falhar.
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return guardar(false, 'Sem conexão');
-      }
-
-      // RPC transacional (ACID): tudo ou nada.
-      const enviar = (itens: any[]) =>
-        (supabase as any).rpc('apply_nutrition_feed', {
-          p_payload: itens,
-          p_tenant_id: activeTenantId,
-          p_fazenda_id: activeFarmId,
-          p_idempotency_key: idempotencyKey,
-        });
-      let { data, error, status } = await enviar(payloads);
-
-      // BOV-B-16: o servidor barra consumo implausível (% do peso vivo); com confirmação, grava o desvio.
-      if (error && String(error.message).includes('confirme o desvio')) {
-        const ok = await confirm({
-          title: 'Trato fora do esperado',
-          description: error.message,
-          confirmText: 'Lançar mesmo assim',
-        });
-        if (ok) {
-          ({ data, error, status } = await enviar(
-            payloads.map((p) => ({ ...p, confirmar_desvio: true, confirmar_ms: true }))
-          ));
-        }
-      }
-
-      if (error) {
-        // Rede ou sessão: não perde o trato; a chave de idempotência impede baixar o estoque 2x.
-        if (classifyError(error, status) !== 'rejected') {
-          return guardar(true, 'Sem conexão com o servidor');
-        }
-        throw error;
-      }
-      return data as {
-        duplicado?: boolean;
-        tratos?: string[];
-        queued?: boolean;
-        aviso_duplicado?: { lote_id: string; numero_trato: number }[];
-      } | null;
+      return enviarTrato(payloads, {
+        tenantId: activeTenantId as string,
+        fazendaId: (activeFarmId as string | null) ?? null,
+        tentativa: feedAttemptRef.current,
+        confirmarDesvio: (mensagem) =>
+          confirm({
+            title: 'Trato fora do esperado',
+            description: mensagem,
+            confirmText: 'Lançar mesmo assim',
+          }),
+      });
     },
     onSuccess: (result) => {
-      feedAttemptRef.current = null;
-      setIsFeedModalOpen(false);
+      fecharTrato();
       if (result?.queued) {
-        toast(
-          '📵 Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.',
-          {
-            duration: 8000,
-          }
-        );
+        toast('Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.', {
+          duration: 8000,
+        });
         return;
       }
       toast.success(
         result?.duplicado
-          ? '✅ Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'
-          : '✅ Trato lançado com sucesso!'
+          ? 'Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'
+          : 'Trato lançado com sucesso!'
       );
       if (!result?.duplicado && result?.aviso_duplicado?.length) {
         toast(
           concordar(
-            `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`
+            `${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`
           ),
           { duration: 9000 }
         );
@@ -396,7 +332,7 @@ export const NutritionManagement: React.FC = () => {
       atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao lançar trato: ${friendlyFeedError(err)}`);
+      toast.error(`Erro ao lançar trato: ${mensagemErroTrato(err)}`);
     },
   });
 
@@ -450,9 +386,9 @@ export const NutritionManagement: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Dieta arquivada. Histórico de tratos preservado.');
+      toast.success('Dieta arquivada. Histórico de tratos preservado.');
     },
-    onError: (err: any) => toast.error(`❌ Erro ao arquivar dieta: ${err.message}`),
+    onError: (err: any) => toast.error(`Erro ao arquivar dieta: ${err.message}`),
   });
 
   const deleteDietMutation = useMutation({
@@ -483,11 +419,11 @@ export const NutritionManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir dieta: ${err.message}`);
+      toast.error(`Erro ao excluir dieta: ${err.message}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Dieta excluída (arquivada para histórico).');
+      toast.success('Dieta excluída (arquivada para histórico).');
     },
   });
 
@@ -593,6 +529,7 @@ export const NutritionManagement: React.FC = () => {
       p_data_fim: tratosFim || null,
       p_lote_id: tratosLote || null,
       p_offset: offset,
+      ...filtroDeEspecie(especieId),
     });
     if (rpcError) {
       return { error: rpcError, rows: [] as any[], total: 0 };
@@ -635,6 +572,7 @@ export const NutritionManagement: React.FC = () => {
       tratosLote,
       tratosDieta,
       tratosPage,
+      ...(especieId ? [especieId] : []),
     ],
     queryFn: async (): Promise<{ rows: any[]; total: number }> => {
       // Busca (dieta, lote ou brinco), período, lote e dieta são feitos no servidor, sobre todo o histórico.
@@ -662,7 +600,7 @@ export const NutritionManagement: React.FC = () => {
         .order('created_at', { ascending: false })
         .limit(200);
 
-      q = applyFarmFilter(q);
+      q = soDaEspecie(applyFarmFilter(q), especieId);
       const { data, error } = await q;
       if (error) {
         throw error;
@@ -845,11 +783,11 @@ export const NutritionManagement: React.FC = () => {
     },
     onSuccess: () => {
       setEstornoAlvo(null);
-      toast.success('✅ Trato estornado: o estoque foi devolvido e o histórico atualizado.');
+      toast.success('Trato estornado: o estoque foi devolvido e o histórico atualizado.');
       atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`❌ Não foi possível estornar: ${friendlyFeedError(err)}`);
+      toast.error(`Não foi possível estornar: ${mensagemErroTrato(err)}`);
     },
   });
 
@@ -899,7 +837,7 @@ export const NutritionManagement: React.FC = () => {
       atualizarTratos();
     },
     onError: (err: any) =>
-      toast.error(`Não foi possível salvar a sobra: ${friendlyFeedError(err)}`),
+      toast.error(`Não foi possível salvar a sobra: ${mensagemErroTrato(err)}`),
   });
 
   // ── Data do trato (leva a saída de estoque e o custo para a nova data) ──
@@ -926,7 +864,7 @@ export const NutritionManagement: React.FC = () => {
       );
       atualizarTratos();
     },
-    onError: (err: any) => toast.error(`Não foi possível mudar a data: ${friendlyFeedError(err)}`),
+    onError: (err: any) => toast.error(`Não foi possível mudar a data: ${mensagemErroTrato(err)}`),
   });
 
   const tableColumns = [
@@ -1227,10 +1165,7 @@ export const NutritionManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Nutrição' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Nutrição' }]}
           />
           <h1 className="page-title">Nutrição</h1>
           <p className="page-subtitle">
@@ -1263,11 +1198,7 @@ export const NutritionManagement: React.FC = () => {
           )}
         </div>
       </header>
-
-      <DicaDePrimeiraVisita tela="trato">
-        Lance os quilos fornecidos por lote: o estoque dos ingredientes baixa junto e o custo vai
-        para os animais.
-      </DicaDePrimeiraVisita>
+      <SeletorDeCriacao />
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1447,6 +1378,7 @@ export const NutritionManagement: React.FC = () => {
           <LeituraCochoPanel
             tenantId={activeTenantId as string | null}
             fazendaId={(activeFarmId as string | null) ?? null}
+            especieId={especieId}
             podeEscrever={podeEscrever}
             onSobra={setSobraAlvo}
             onLancarTrato={() => setIsFeedModalOpen(true)}
@@ -1479,19 +1411,10 @@ export const NutritionManagement: React.FC = () => {
             <NutricaoPorLote
               tenantId={activeTenantId as string | null}
               fazendaId={(activeFarmId as string | null) ?? null}
+              especieId={especieId}
             />
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'flex-end',
-                gap: '12px',
-                marginBottom: '12px',
-              }}
-            >
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+            <div className="tauze-controls-row">
+              <label className="barra-campo">
                 De
                 <DateInput
                   className="tauze-input"
@@ -1501,9 +1424,7 @@ export const NutritionManagement: React.FC = () => {
                   style={{ width: '150px' }}
                 />
               </label>
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+              <label className="barra-campo">
                 Até
                 <DateInput
                   className="tauze-input"
@@ -1514,9 +1435,7 @@ export const NutritionManagement: React.FC = () => {
                   style={{ width: '150px' }}
                 />
               </label>
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+              <label className="barra-campo">
                 Lote
                 <select
                   className="tauze-input"
@@ -1525,16 +1444,14 @@ export const NutritionManagement: React.FC = () => {
                   style={{ minWidth: '170px' }}
                 >
                   <option value="">Todos os lotes</option>
-                  {lotesSimulador.map((l: any) => (
+                  {lotesDaTela.map((l: any) => (
                     <option key={l.id} value={l.id}>
                       {l.nome}
                     </option>
                   ))}
                 </select>
               </label>
-              <label
-                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
-              >
+              <label className="barra-campo">
                 Dieta
                 <select
                   className="tauze-input"
@@ -1552,7 +1469,7 @@ export const NutritionManagement: React.FC = () => {
               </label>
               <button
                 type="button"
-                className="icon-btn-secondary"
+                className="icon-btn-secondary com-numero"
                 onClick={() => {
                   setTratosIni(periodoPadraoTratos(hojeISO).ini);
                   setTratosFim(hojeISO);
@@ -1560,13 +1477,10 @@ export const NutritionManagement: React.FC = () => {
                   setTratosDieta('');
                   setSearchTerm('');
                 }}
-                style={{ height: '40px', padding: '0 12px', fontSize: '13px' }}
               >
                 Últimos 7 dias
               </button>
-              <span
-                style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', paddingBottom: '10px' }}
-              >
+              <span className="barra-texto">
                 {concordar(`${tratosTotal.toLocaleString('pt-BR')} trato(s) no período`)}
               </span>
             </div>
@@ -1700,10 +1614,7 @@ export const NutritionManagement: React.FC = () => {
 
       <BatchFeedForm
         isOpen={isFeedModalOpen && podeEscrever}
-        onClose={() => {
-          feedAttemptRef.current = null;
-          setIsFeedModalOpen(false);
-        }}
+        onClose={fecharTrato}
         onSubmit={handleFeedSubmit}
       />
 

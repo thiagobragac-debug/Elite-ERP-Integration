@@ -37,6 +37,7 @@ vi.mock('../../contexts/ThemeContext', () => ({
 
 vi.mock('../../contexts/TenantContext', () => ({
   TenantProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useTenantFarm: () => ({ activeFarm: { id: '1' }, farms: [] }),
   useTenant: () => ({
     farms: [
       { id: '1', name: 'Fazenda Teste', location: 'São Paulo', totalArea: 1000 },
@@ -90,7 +91,7 @@ describe('CommandPalette', () => {
     const campo = screen.getByPlaceholderText(/busque telas/i);
     for (const [texto, tarefa] of [
       ['morreu', 'Morreu'],
-      ['vacina', 'Manejo (vacina e remédio)'],
+      ['vacina', 'Vacinar ou tratar'],
       ['parto', 'Nasceu'],
     ]) {
       fireEvent.change(campo, { target: { value: texto } });

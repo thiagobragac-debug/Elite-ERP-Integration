@@ -76,7 +76,10 @@ const SEM_EFEITO = new Set<string>([]);
 
 describe('todos os relatórios com o banco simulado', () => {
   beforeEach(() => {
-    m.linhas = { 'rpc:rebanho_evolucao': { totais: { saldo_final: 0 } } };
+    m.linhas = {
+      'rpc:rebanho_evolucao': { totais: { saldo_final: 0 } },
+      'rpc:haras_registros': { pendencias: [], enviados: [], regras: [] },
+    };
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -161,14 +164,15 @@ describe('todos os relatórios com o banco simulado', () => {
     m.linhas['rpc:get_banking_consolidated_balance'] = { total_balance: 1000 };
     const a = await rodar('6', -1, { dateStart: '2025-01-01', dateEnd: '2025-01-31' });
     const valor = (r: any, id: string) => r.stats.find((s: any) => s.id === id);
-    expect(valor(a, 'entradas')).toMatchObject({ label: 'Entradas no período' });
-    expect(valor(a, 'entradas').value).toContain('100,00');
+    expect(valor(a, 'resultado')).toMatchObject({ label: 'Resultado do período (caixa)' });
+    expect(valor(a, 'resultado').value).toContain('70,00');
+    expect(valor(a, 'resultado').change).toMatch(/Entrou.*100,00.*saiu.*30,00/);
     expect(valor(a, 'runway').value).toBe('38,0 meses');
     const fluxos = a.chamadas.filter((c: Chamada) => c.alvo === 'rpc:financeiro_fluxo_caixa');
     expect(fluxos.some((c: Chamada) => c.metodos[0][1].p_inicio > '2026')).toBe(true);
     const tela = await rodar('fluxo-caixa', -1, { inicio: '2025-01-01', fim: '2025-01-31' });
-    expect(valor(tela, 'entradas')).toMatchObject({ label: 'Entradas no mês' });
-    expect(valor(tela, 'entradas').value).toContain('7,00');
+    expect(valor(tela, 'resultado')).toMatchObject({ label: 'Resultado do mês (caixa)' });
+    expect(valor(tela, 'resultado').change).toMatch(/Entrou.*7,00.*saiu.*25,00/);
   });
 
   it('resultado por lote vendido avisa quando não há custo lançado', async () => {

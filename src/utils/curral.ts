@@ -342,6 +342,24 @@ export function erroSanitario(
   return null;
 }
 
+/**
+ * Mesmo manejo salvo de novo (a segunda fazenda falhou, a resposta se perdeu) sai com o MESMO client_uuid:
+ * o servidor pula o que já gravou, em vez de aplicar e baixar o produto outra vez. `mapa` vive enquanto a
+ * tela estiver aberta e é limpo quando tudo entra.
+ */
+export function comUuidEstavel<T extends object>(
+  itens: T[],
+  fazendaId: string,
+  mapa: Map<string, string>
+): (T & { client_uuid: string })[] {
+  return itens.map((i) => {
+    const conteudo = `${fazendaId}|${JSON.stringify(i)}`;
+    const uuid = mapa.get(conteudo) ?? crypto.randomUUID();
+    mapa.set(conteudo, uuid);
+    return { ...i, client_uuid: uuid };
+  });
+}
+
 export interface ItemSanitarioMontado {
   animal_id?: string;
   animal_ids?: string[];

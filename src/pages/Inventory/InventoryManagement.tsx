@@ -1,3 +1,4 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
 import { AvisoRecebidosSemNota } from '../../components/AvisoRecebidosSemNota';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
@@ -39,6 +40,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { Paginacao } from '../../components/DataTable/Paginacao';
 import { InventoryFilterModal } from './components/InventoryFilterModal';
 import { decimal, formatNumber, quantia } from '../../utils/format';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -711,7 +713,7 @@ export const InventoryManagement: React.FC = () => {
     }
     if (!canCreate && !selectedProduct) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para cadastrar um novo produto. Em “Todas as fazendas”, a fazenda deve ser definida.'
+        'Selecione uma unidade específica para cadastrar um novo produto. Em “Todas as fazendas”, a fazenda deve ser definida.'
       );
       return;
     }
@@ -738,7 +740,7 @@ export const InventoryManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[Inventory] Erro ao registrar movimentação:', err);
-      toast.error(`❌ Erro ao registrar movimentação: ${traduzErroEstoque(err.message)}`);
+      toast.error(`Erro ao registrar movimentação: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -806,7 +808,7 @@ export const InventoryManagement: React.FC = () => {
         linha.Estoque_Minimo = item.estoque_minimo || 0;
         linha.Custo_Medio = item.custo_medio || 0;
         linha.Valor_Total = Number(item.estoque_atual || 0) * Number(item.custo_medio || 0);
-        linha.Localizacao = item.localizacao || 'Geral';
+        linha.Localizacao = item.localizacao || '';
         return linha;
       });
 
@@ -893,7 +895,7 @@ export const InventoryManagement: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro na operação: ${err.message}`);
+      toast.error(`Erro na operação: ${err.message}`);
     },
   });
 
@@ -933,7 +935,7 @@ export const InventoryManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[Inventory] Erro ao solicitar compra:', err);
-      toast.error(`❌ Erro ao solicitar compra: ${err.message || 'Erro desconhecido'}`);
+      toast.error(`Erro ao solicitar compra: ${err.message || 'Erro desconhecido'}`);
     },
   });
 
@@ -1029,8 +1031,8 @@ export const InventoryManagement: React.FC = () => {
         dashboardData && Number(dashboardData.capital_imobilizado) > 0
           ? Math.min(100, Math.log10(Number(dashboardData.capital_imobilizado)) * 15)
           : 0,
-      trend: 'up' as const,
-      change: 'Patrimônio em Insumos',
+      trend: 'neutral' as const,
+      change: 'Valor em estoque',
       periodLabel: 'Atual',
     },
     {
@@ -1042,12 +1044,13 @@ export const InventoryManagement: React.FC = () => {
         dashboardData && totalCount > 0
           ? (Number(dashboardData.itens_ruptura) / totalCount) * 100
           : 0,
-      trend: 'down' as const,
+      trend:
+        dashboardData && dashboardData.itens_ruptura > 0 ? ('down' as const) : ('neutral' as const),
       change:
         dashboardData && dashboardData.itens_ruptura > 0
           ? 'Itens abaixo do mínimo'
           : 'Sem rupturas',
-      periodLabel: 'Ação Necessária',
+      periodLabel: 'Atual',
     },
     {
       rota: '/estoque/lotes?faixa=ate30',
@@ -1064,7 +1067,7 @@ export const InventoryManagement: React.FC = () => {
         dashboardData && Number(dashboardData.itens_vencidos) > 0
           ? `${dashboardData.itens_vencidos} com lote vencido`
           : `Lotes que vencem em ${dashboardData?.dias_alerta_vencimento || 30} dias`,
-      periodLabel: 'Monitoramento Lote',
+      periodLabel: 'Atual',
     },
     {
       label: 'Giro de Estoque',
@@ -1075,7 +1078,7 @@ export const InventoryManagement: React.FC = () => {
       icon: Zap,
       color: '#3b82f6',
       progress: dashboardData ? Math.min(100, Number(dashboardData.giro_anual || 0) * 10) : 0,
-      trend: 'up' as const,
+      trend: 'neutral' as const,
       change: 'Consumo 90d projetado no ano',
       periodLabel: 'Giro anual',
     },
@@ -1159,7 +1162,7 @@ export const InventoryManagement: React.FC = () => {
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
             {item.tipo === 'servico'
               ? 'Sem Almoxarifado'
-              : item.localizacao || 'Almoxarifado Geral'}
+              : item.localizacao || 'Sem local definido'}
           </span>
           <span
             className="sub-meta"
@@ -1363,7 +1366,7 @@ export const InventoryManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Estoque & Insumos', href: '/estoque/dashboard' },
+              { label: 'Estoque', href: '/estoque/dashboard' },
               { label: 'Insumos & Serviços' },
             ]}
           />
@@ -1379,7 +1382,7 @@ export const InventoryManagement: React.FC = () => {
               onClick={() => {
                 if (!activeFarmId || isGlobalMode) {
                   toast.error(
-                    '⚠️ Selecione uma unidade/fazenda específica no alto do menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
+                    'Selecione uma unidade/fazenda específica no menu para lançar movimentações. Não é possível movimentar em “Todas as fazendas”.'
                   );
                   return;
                 }
@@ -1642,23 +1645,11 @@ export const InventoryManagement: React.FC = () => {
             }}
           />
         ) : (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
-            {products.length === 0 ? (
-              <div
-                className="user-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px',
-                  textAlign: 'center',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="cartoes-lista">
+            {loading ? (
+              <CartoesCarregando />
+            ) : products.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     margin: 0,
@@ -1743,7 +1734,7 @@ export const InventoryManagement: React.FC = () => {
                     key={p.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`user-card-premium ${isCritical ? 'stopped-badge' : 'active'}`}
+                    className={`cartao-lista ${isCritical ? 'stopped-badge' : 'active'}`}
                   >
                     <div className="card-left-section">
                       <div className="card-avatar">{getIcon(p.categoria)}</div>
@@ -1818,7 +1809,7 @@ export const InventoryManagement: React.FC = () => {
 
                     <div className="card-main-content">
                       <div className="card-header-info">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           <h3
                             style={{
                               fontSize: '16px',
@@ -1826,10 +1817,11 @@ export const InventoryManagement: React.FC = () => {
                               color: 'hsl(var(--text-main))',
                               margin: 0,
                             }}
+                            title={p.nome}
                           >
                             {p.nome}
                           </h3>
-                          <span className="card-role-badge" style={{ marginTop: '4px' }}>
+                          <span className="card-role-badge" style={{ alignSelf: 'flex-start' }}>
                             {isService ? 'SERVIÇO' : p.categoria || 'INSUMO'}
                           </span>
                         </div>
@@ -1837,11 +1829,11 @@ export const InventoryManagement: React.FC = () => {
                           className={`status-pill mini ${isCritical ? 'stopped' : 'active'}`}
                           style={{ fontSize: '8px', padding: '4px 8px', borderRadius: '6px' }}
                         >
-                          {isService ? '✓ Ativo' : isCritical ? '⚠️ Reposição' : '✓ Disponível'}
+                          {isService ? 'Ativo' : isCritical ? 'Reposição' : 'Disponível'}
                         </span>
                       </div>
 
-                      <div className="card-meta-grid" style={{ gap: '6px', marginTop: '8px' }}>
+                      <div className="card-meta-grid" style={{ gap: '6px' }}>
                         {isService ? (
                           <div className="meta-item">
                             <Zap
@@ -1868,7 +1860,7 @@ export const InventoryManagement: React.FC = () => {
                               </span>
                             </div>
 
-                            <div style={{ marginTop: '4px', marginBottom: '4px' }}>
+                            <div>
                               <div
                                 style={{
                                   height: '6px',
@@ -1904,7 +1896,7 @@ export const InventoryManagement: React.FC = () => {
                         </div>
 
                         {!isService && (
-                          <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+                          <div style={{ display: 'flex', gap: '4px' }}>
                             <span
                               style={{
                                 fontSize: '9px',
@@ -1950,7 +1942,7 @@ export const InventoryManagement: React.FC = () => {
                           <span>
                             {isService
                               ? 'Mão de Obra'
-                              : `Loc: ${p.localizacao || 'Almoxarifado Geral'}`}
+                              : `Local: ${p.localizacao || 'não definido'}`}
                           </span>
                         </div>
                       </div>
@@ -1960,7 +1952,7 @@ export const InventoryManagement: React.FC = () => {
               })
             )}
             {podeEscrever && (
-              <button className="add-product-card-premium" onClick={handleOpenCreate}>
+              <button className="cartao-novo" onClick={handleOpenCreate}>
                 <Plus size={32} />
                 <span>Novo item</span>
               </button>
@@ -1970,278 +1962,21 @@ export const InventoryManagement: React.FC = () => {
 
         {/* A visão em cards (padrão) não tinha paginação: só os 12 primeiros itens eram alcançáveis. */}
         {viewMode !== 'list' && totalCount > pageSize && (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '16px 0',
-            }}
-          >
-            <button
-              className="icon-btn-secondary"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              title="Página anterior"
-              style={{ width: 'auto', padding: '0 14px' }}
-            >
-              Anterior
-            </button>
-            <span style={{ fontSize: '12px', fontWeight: 700 }}>
-              Página {page} de {Math.max(1, Math.ceil(totalCount / pageSize))} ·{' '}
-              {quantos(totalCount, 'item', 'itens')}
-            </span>
-            <button
-              className="icon-btn-secondary"
-              disabled={page >= Math.ceil(totalCount / pageSize)}
-              onClick={() => setPage((p) => p + 1)}
-              title="Próxima página"
-              style={{ width: 'auto', padding: '0 14px' }}
-            >
-              Próxima
-            </button>
-          </div>
+          <Paginacao
+            solta
+            pagina={page}
+            total={totalCount}
+            porPagina={pageSize}
+            aoMudar={setPage}
+            carregando={loading}
+          />
         )}
       </div>
 
       <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
-        .user-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .user-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .user-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .user-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .user-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: hsl(var(--border-strong));
-          transition: 0.3s;
-        }
-
-        .user-card-premium.active::before {
-          background: #16a34a;
-          box-shadow: 4px 0 15px rgba(22, 163, 74, 0.3);
-        }
-
-        .user-card-premium.stopped-badge::before {
-          background: #ef4444;
-          box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3);
-        }
-
-        .user-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-          margin-bottom: 8px;
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          color: hsl(var(--text-main));
-          margin-bottom: 2px;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .card-role-badge {
-          display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          color: hsl(var(--brand));
-          background: hsl(var(--brand) / 0.1);
-          padding: 3px 8px;
-          border-radius: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .card-meta-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 4px;
-          margin-top: 6px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: hsl(var(--text-muted));
-          font-size: 11px;
-          font-weight: 600;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .meta-icon {
-          color: hsl(var(--brand));
-          flex-shrink: 0;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          transform: scale(1.1);
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.delete:hover {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: white;
-        }
-
         .tauze-label { display: block; font-size: 11px; font-weight: 800; color: #64748b; margin-bottom: 8px;}
         .tauze-input { width: 100%; padding: 12px 16px; border-radius: 12px; border: 1px solid hsl(var(--border)); font-size: 14px; transition: 0.2s; background: hsl(var(--bg-main)); color: #1e293b; font-weight: 600; }
         .tauze-input:focus { border-color: #3b82f6; background: hsl(var(--bg-card)); outline: none; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1); }
-
-        .add-product-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-product-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-product-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .add-product-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
       `}</style>
 
       <ProductForm

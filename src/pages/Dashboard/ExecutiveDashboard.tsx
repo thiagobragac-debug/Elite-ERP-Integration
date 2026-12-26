@@ -10,8 +10,9 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
+import { nomeDaEspecie } from '../../constants/telasPorEspecie';
 import { useExecutiveData } from './hooks/useExecutiveData';
-import { KPI_CATALOGO, KPI_PADRAO, montarKpi } from './kpiCatalog';
+import { KPI_CATALOGO, KPI_PADRAO, montarKpi, quatroIndicadores } from './kpiCatalog';
 import { salvarMeusIndicadores } from './meusIndicadores';
 import {
   ActivityFeed,
@@ -24,7 +25,6 @@ import { SeletorDeIndicadores } from './components/SeletorDeIndicadores';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { PrimeirosPassos } from '../../components/Onboarding/PrimeirosPassos';
 import { planoTemModulo } from '../../utils/planModules';
-import { LimiteAnimaisBanner } from '../Bovinocultura/components/LimiteAnimaisBanner';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import './ExecutiveDashboard.css';
 
@@ -38,24 +38,6 @@ export const ExecutiveDashboard: React.FC = () => {
   const { can } = usePermissions();
   const { tenant, userProfile, refreshProfile } = useTenant();
   const { activeFarm, isGlobalMode, canCreate } = useFarmFilter();
-  const {
-    data: d,
-    falhou,
-    carregandoFonte,
-    dreFalhou,
-    comErro,
-    atualizadoEm,
-    atualizando,
-    recarregar,
-    podeFinanceiro,
-    podeEstoque,
-    podePecuaria,
-    escopoVazio,
-  } = useExecutiveData();
-
-  const [isTVMode, setIsTVMode] = usePersistentState('ExecutiveDashboard_isTVMode', false);
-  const [metrica, setMetrica] = useState<MetricaGrafico>('gmd');
-
   // ── Preferência de indicadores: a da pessoa → o padrão da empresa → o do sistema
   const userId = (userProfile as { id?: string } | null)?.id ?? null;
   const idsEscolhidos = useMemo(() => {
@@ -63,18 +45,7 @@ export const ExecutiveDashboard: React.FC = () => {
     return salvos.find((l): l is string[] => Array.isArray(l) && l.length > 0) ?? KPI_PADRAO;
   }, [userProfile, tenant]);
 
-  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A das Configurações vale primeiro; senão, a dos
-  // lotes; sem nenhuma, a tela pede para definir (antes supunha 0,80 kg/dia para qualquer fazenda).
-  const gmdMeta = useMemo(() => {
-    const alvos = tenant?.settings?.metric_targets as
-      | Record<string, { mode?: string; manualValue?: number }>
-      | undefined;
-    const cfg = alvos?.gmd;
-    return cfg?.mode === 'manual' && Number(cfg.manualValue) > 0
-      ? Number(cfg.manualValue)
-      : d.gmdMetaLotes;
-  }, [tenant, d.gmdMetaLotes]);
-
+  const podeFinanceiro = can('financeiro', 'read');
   // Indicadores liberados para este usuário/plano
   const visiveis = useMemo(() => {
     const modulosDoPlano = (tenant?.plan_details?.modules || []) as string[];
@@ -91,19 +62,44 @@ export const ExecutiveDashboard: React.FC = () => {
     });
   }, [tenant, podeFinanceiro, can]);
 
-  const daLista = (ids: string[]) =>
-    ids
-      .map((id) => visiveis.find((k) => k.id === id))
-      .filter((k): k is (typeof visiveis)[number] => !!k);
-  // escolha antiga em que nada mais está liberado (mudou o perfil ou o plano) volta ao padrão
-  const escolhidos = daLista(idsEscolhidos);
-  const emUso = escolhidos.length > 0 ? escolhidos : daLista(KPI_PADRAO);
+  const emUso = quatroIndicadores(idsEscolhidos, visiveis);
+
+  // só os dados dos indicadores que estão na tela são consultados
+  const {
+    data: d,
+    falhou,
+    carregandoFonte,
+    comErro,
+    atualizadoEm,
+    atualizando,
+    recarregar,
+    podeEstoque,
+    podePecuaria,
+    criacaoPrincipal,
+    escopoVazio,
+  } = useExecutiveData(new Set(emUso.flatMap((k) => k.fontes)));
+
+  const [isTVMode, setIsTVMode] = usePersistentState('ExecutiveDashboard_isTVMode', false);
+  const [metrica, setMetrica] = useState<MetricaGrafico>('gmd');
+
+  // Meta de GMD: uma só fonte para a seta, o desvio e o texto. A das Configurações vale primeiro; senão, a dos
+  // lotes; sem nenhuma, a tela pede para definir (antes supunha 0,80 kg/dia para qualquer fazenda).
+  const gmdMeta = useMemo(() => {
+    const alvos = tenant?.settings?.metric_targets as
+      | Record<string, { mode?: string; manualValue?: number }>
+      | undefined;
+    const cfg = alvos?.gmd;
+    return cfg?.mode === 'manual' && Number(cfg.manualValue) > 0
+      ? Number(cfg.manualValue)
+      : d.gmdMetaLotes;
+  }, [tenant, d.gmdMetaLotes]);
+
   const kpis = emUso.map((def) => ({
     def,
     view: montarKpi(
       def,
       { d, gmdMeta, metaFalhou: falhou.has('metaGmd') },
-      { falhou, carregandoFonte, dreFalhou }
+      { falhou, carregandoFonte }
     ),
   }));
 
@@ -157,9 +153,12 @@ export const ExecutiveDashboard: React.FC = () => {
     : (activeFarm as { name?: string } | null)?.name;
 
   return (
-    <div className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}>
+    <div
+      className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}
+      // a TV é sempre escura: sem isto, no tema claro o gráfico ficava branco no meio do painel
+      data-theme={isTVMode ? 'dark' : undefined}
+    >
       {/* REP-09: faixa de aviso quando o rebanho passou do limite do plano (nascimentos seguem gravados). */}
-      <LimiteAnimaisBanner />
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
@@ -172,6 +171,8 @@ export const ExecutiveDashboard: React.FC = () => {
           <p className="page-subtitle">
             {nomeFazenda ? `${nomeFazenda} · ` : ''}Visão consolidada da operação e do que precisa
             de atenção hoje.
+            {criacaoPrincipal &&
+              ` Números do rebanho: ${nomeDaEspecie(criacaoPrincipal)}, a criação com mais animais.`}
           </p>
         </div>
         <div className="page-actions">
@@ -204,7 +205,7 @@ export const ExecutiveDashboard: React.FC = () => {
       )}
       {comErro && !atualizando && (
         <div className="erro-faixa" role="alert">
-          {falhou.size > 0 || dreFalhou
+          {falhou.size > 0
             ? 'Alguns números não carregaram. Use “Atualizar” para tentar de novo.'
             : 'A última atualização falhou. Os números na tela são os últimos que carregaram.'}
         </div>
@@ -356,8 +357,8 @@ export const ExecutiveDashboard: React.FC = () => {
         subtitle="Vale só para você, em qualquer aparelho."
         icon={SlidersHorizontal}
         submitLabel="Salvar meu painel"
-        submitDisabled={!rascunho?.length}
-        submitDisabledHint="Escolha ao menos um indicador"
+        submitDisabled={rascunho?.length !== emUso.length}
+        submitDisabledHint={`Escolha ${emUso.length} indicadores`}
         loading={salvando}
         dirty={rascunho !== null && rascunho.join() !== emUso.map((k) => k.id).join()}
       >

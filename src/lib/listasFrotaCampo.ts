@@ -1,5 +1,5 @@
 /**
- * Listas que o campo da Frota precisa para funcionar sem sinal. A tela e o "Preparar para o campo"
+ * Listas que o campo da Frota precisa para funcionar sem sinal. A tela e o preparo do campo
  * usam a mesma consulta e a mesma chave: o que um guarda, o outro acha.
  */
 import { supabase } from './supabase';

@@ -39,6 +39,7 @@ import {
   novaChave,
   type AssociarLotePayload,
 } from '../../lib/offlineJobHandlers';
+import { soDaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -418,7 +419,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
   onSubmit,
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId, isGlobalMode, especieId } = useFarmFilter();
   const { user } = useAuth();
 
   // Pode buscar quando há fazenda ativa ou está em modo global com tenant
@@ -451,14 +452,17 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
   const fetchLotes = async () => {
     setLoadingLotes(true);
     try {
-      const { data: lotesData, error } = await applyFarmFilter(
-        supabase
-          .from('lotes')
-          .select(
-            'id, nome, capacidade, descricao, sexo_permitido, exige_rastreabilidade, pastos(nome)'
-          )
-          .eq('tenant_id', activeTenantId)
-          .order('nome')
+      const { data: lotesData, error } = await soDaEspecie(
+        applyFarmFilter(
+          supabase
+            .from('lotes')
+            .select(
+              'id, nome, capacidade, descricao, sexo_permitido, exige_rastreabilidade, pastos(nome)'
+            )
+            .eq('tenant_id', activeTenantId)
+            .order('nome')
+        ),
+        especieId
       ).or('status.eq.ATIVO,status.is.null'); // só lote ATIVO recebe animais (pendente entra por "Processar")
 
       if (error || !lotesData) {
@@ -501,16 +505,19 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
     try {
       // REB-29: percorre todas as páginas (o servidor corta em 1.000) e ignora excluídos
       const data = await fetchAllRows<any>((from, to) =>
-        applyFarmFilter(
-          supabase
-            .from('animais')
-            .select(
-              'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
-            )
-            .eq('tenant_id', activeTenantId)
-            .eq('status', 'ATIVO')
-            .is('deleted_at', null)
-            .is('lote_id', null)
+        soDaEspecie(
+          applyFarmFilter(
+            supabase
+              .from('animais')
+              .select(
+                'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
+              )
+              .eq('tenant_id', activeTenantId)
+              .eq('status', 'ATIVO')
+              .is('deleted_at', null)
+              .is('lote_id', null)
+          ),
+          especieId
         )
           .order('brinco')
           .order('id')

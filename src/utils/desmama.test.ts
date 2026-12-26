@@ -24,6 +24,14 @@ describe('peso de desmama ajustado a 205 dias', () => {
 });
 
 describe('crias do parto', () => {
+  it('no cavalo a cria tem nome, não brinco', () => {
+    const repetido = [
+      { ...novaCria(), brinco: 'Estrela' },
+      { ...novaCria(), brinco: 'estrela ' },
+    ];
+    expect(erroDasCrias(repetido, 'equino')).toBe('O nome estrela está repetido nas crias.');
+    expect(erroDasCrias(repetido, 'bovino')).toMatch(/^O brinco/);
+  });
   it('valida peso e brinco repetido só nas vivas', () => {
     expect(erroDasCrias([{ ...novaCria(), peso: '95' }])).toMatch(/entre 1 e 90/);
     expect(

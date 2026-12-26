@@ -1,3 +1,5 @@
+import { CartoesCarregando } from '../../components/Feedback/CartoesCarregando';
+import { cadastroDaEspecie, regrasDoAnimal } from '../../constants/especies';
 import { quantia } from '../../utils/format';
 import { formatDateBR } from '../../utils/date';
 import { concordar, quantos } from '../../lib/concordar';
@@ -7,6 +9,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -28,7 +31,6 @@ import {
   Tag,
   Archive,
   RefreshCw,
-  Activity,
   AlertCircle,
   AlertTriangle,
   Clock,
@@ -50,6 +52,7 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { LotFilterModal } from './components/LotFilterModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { logAudit } from '../../utils/audit';
@@ -72,15 +75,8 @@ const EMPTY_TAB_TEXT: Record<string, string> = {
 export const LotManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const {
-    activeFarm,
-    isGlobalMode,
-    activeFarmId,
-    activeTenantId,
-    applyFarmFilter,
-    canCreate,
-    insertPayload,
-  } = useFarmFilter();
+  const { activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload, especieId } =
+    useFarmFilter();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -520,8 +516,7 @@ export const LotManagement: React.FC = () => {
       gmd_alvo: parseFloat(data.gmd_alvo) || 0,
       peso_alvo: parseFloat(data.peso_alvo) || 0,
       fazenda_id: data.fazenda_id || null,
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
+      ...(selectedLot ? {} : cadastroDaEspecie(especieId)),
       cor: data.cor || '#6366f1',
       dias_ciclo: parseInt(data.dias_ciclo) || null,
       peso_entrada: parseFloat(data.peso_entrada) || null,
@@ -559,7 +554,7 @@ export const LotManagement: React.FC = () => {
           activeFarmId || undefined,
           1,
           1000,
-          serverFilters
+          { ...serverFilters, especieId: especieId ?? undefined }
         );
         lotsToExport = all.data;
       }
@@ -667,7 +662,7 @@ export const LotManagement: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Finalidade / Categoria',
+      header: 'Finalidade',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
@@ -684,14 +679,14 @@ export const LotManagement: React.FC = () => {
               color: '#94a3b8',
             }}
           >
-            <Tag size={10} /> Bovinos
+            <Tag size={10} /> {regrasDoAnimal(item.especie_id)?.nome ?? 'Outra criação'}
           </span>
         </div>
       ),
       align: 'left' as const,
     },
     {
-      header: 'Capacidade & Ocupação',
+      header: 'Ocupação',
       accessor: (item: any) => {
         const currentAnimals = item.quantidade_animais || 0;
         const occupancy = item.capacidade
@@ -754,7 +749,7 @@ export const LotManagement: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Meta (GMD Alvo)',
+      header: 'Meta de GMD',
       accessor: (item: any) => (
         <div
           style={{
@@ -777,6 +772,7 @@ export const LotManagement: React.FC = () => {
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
+              whiteSpace: 'nowrap',
             }}
           >
             <TrendingUp size={10} /> {item.gmd_alvo ? `${quantia(item.gmd_alvo)} kg/d` : 'N/D'}
@@ -797,7 +793,7 @@ export const LotManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Ciclo / Dias de Uso',
+      header: 'Dias de uso',
       accessor: (item: any) => {
         let days = 0;
         if (item.data_inicio) {
@@ -815,6 +811,7 @@ export const LotManagement: React.FC = () => {
               color: '#64748b',
               fontWeight: 600,
               fontSize: '12px',
+              whiteSpace: 'nowrap',
             }}
           >
             <Calendar size={14} />
@@ -838,8 +835,8 @@ export const LotManagement: React.FC = () => {
             style={{ justifyContent: 'center', flexWrap: 'nowrap' }}
             title={lista.map((a) => `• ${a.texto}`).join('\n')}
           >
-            <span className={`lot-alert ${primeiro.nivel}`} style={{ maxWidth: 220 }}>
-              {primeiro.texto}
+            <span className={`lot-alert na-lista ${primeiro.nivel}`}>
+              <span>{primeiro.texto}</span>
             </span>
             {lista.length > 1 && <span className="lot-alert more">+{lista.length - 1}</span>}
           </div>
@@ -848,7 +845,7 @@ export const LotManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Status Operacional',
+      header: 'Status',
       accessor: (item: any) => {
         const st = (item.status || 'ATIVO').toUpperCase();
         const isActive = st === 'ATIVO';
@@ -875,10 +872,7 @@ export const LotManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Lotes' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Lotes' }]}
           />
           <h1 className="page-title">Lotes</h1>
           <p className="page-subtitle">
@@ -906,6 +900,7 @@ export const LotManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1076,7 +1071,9 @@ export const LotManagement: React.FC = () => {
         {viewMode === 'list' ? (
           <ModernTable
             emptyState={
-              hasActiveFilters ? (
+              error ? (
+                <FalhaAoCarregar oQue="os lotes" aoTentar={refresh} />
+              ) : hasActiveFilters ? (
                 <EmptyState
                   title="Nenhum lote encontrado"
                   description="Nenhum lote desta aba atende à busca e aos filtros aplicados."
@@ -1183,23 +1180,13 @@ export const LotManagement: React.FC = () => {
             )}
           />
         ) : (
-          <div className="lot-cards-grid animate-fade-in">
-            {filteredLots.length === 0 ? (
-              <div
-                className="lot-card-premium"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '20px',
-                  textAlign: 'center',
-                  gap: '6px',
-                  minHeight: '180px',
-                  height: '100%',
-                  boxShadow: 'none',
-                }}
-              >
+          <div className="cartoes-lista animate-fade-in">
+            {loading ? (
+              <CartoesCarregando />
+            ) : error && filteredLots.length === 0 ? (
+              <FalhaAoCarregar oQue="os lotes" aoTentar={refresh} />
+            ) : filteredLots.length === 0 ? (
+              <div className="cartao-lista vazio">
                 <div
                   style={{
                     margin: 0,
@@ -1302,7 +1289,7 @@ export const LotManagement: React.FC = () => {
                   return (
                     <div
                       key={l.id}
-                      className={`lot-card-premium ${slaCardClass}`}
+                      className={`cartao-lista ${slaCardClass}`}
                       style={{ animation: isSlaExpired ? 'pulse-border 2s infinite' : 'none' }}
                     >
                       <div
@@ -1317,7 +1304,7 @@ export const LotManagement: React.FC = () => {
                           zIndex: 2,
                         }}
                       />
-                      <div className="card-left-section" style={{ width: '120px' }}>
+                      <div className="card-left-section">
                         <div
                           className="card-avatar"
                           style={{
@@ -1373,6 +1360,7 @@ export const LotManagement: React.FC = () => {
                                 color: 'hsl(var(--text-main))',
                                 margin: 0,
                               }}
+                              title={l.nome}
                             >
                               {l.nome}
                             </h3>
@@ -1593,7 +1581,7 @@ export const LotManagement: React.FC = () => {
                 }
 
                 return (
-                  <div key={l.id} className={`lot-card-premium ${borderClass}`}>
+                  <div key={l.id} className={`cartao-lista ${borderClass}`}>
                     {/* Indicador de cor vertical personalizado */}
                     <div
                       style={{
@@ -1702,38 +1690,26 @@ export const LotManagement: React.FC = () => {
                     </div>
 
                     <div className="card-main-content">
+                      <div className="card-header-info">
+                        <h3 title={l.nome}>{l.nome}</h3>
+                        <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
+                      </div>
                       <div
-                        className="card-header-info"
-                        style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}
+                        className="lot-linha card-type-meta"
+                        title={l.finalidade || l.descricao || undefined}
                       >
-                        <div className="title-row" style={{ width: '100%' }}>
-                          <h3
-                            style={{
-                              fontSize: '16px',
-                              fontWeight: 800,
-                              color: 'hsl(var(--text-main))',
-                              width: '100%',
-                            }}
-                          >
-                            {l.nome}
-                          </h3>
-                        </div>
-                        <div
-                          className="meta-row"
-                          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                        >
-                          <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
-                          <div className="card-type-meta">
-                            {l.finalidade || l.descricao || 'Finalidade não definida'}
-                          </div>
-                        </div>
+                        {l.finalidade || l.descricao || 'Finalidade não definida'}
                       </div>
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>Ocupação atual</span>
+                          <span>
+                            {capacity > 0
+                              ? `${totalAnimals} de ${quantos(capacity, 'cabeça', 'cabeças')}`
+                              : quantos(totalAnimals, 'cabeça', 'cabeças')}
+                          </span>
                           <span className={occupancyPercent > 100 ? 'critical' : ''}>
-                            {Math.round(occupancyPercent)}%
+                            {capacity > 0 ? `${Math.round(occupancyPercent)}%` : 'sem capacidade'}
                           </span>
                         </div>
                         <div className="occ-bar-container">
@@ -1741,9 +1717,6 @@ export const LotManagement: React.FC = () => {
                             className={`occ-bar-fill ${occupancyPercent > 100 ? 'critical' : occupancyPercent > 80 ? 'warning' : ''}`}
                             style={{ width: `${Math.min(occupancyPercent, 100)}%` }}
                           />
-                        </div>
-                        <div className="occ-footer">
-                          {totalAnimals} / {capacity > 0 ? `${capacity} Cabeças` : '--- Cabeças'}
                         </div>
                       </div>
 
@@ -1776,8 +1749,8 @@ export const LotManagement: React.FC = () => {
                               {diasRestantes == null
                                 ? 'sem prazo'
                                 : diasRestantes >= 0
-                                  ? `${diasRestantes}d restantes`
-                                  : `${Math.abs(diasRestantes)}d de atraso`}
+                                  ? `faltam ${diasRestantes}d`
+                                  : `${Math.abs(diasRestantes)}d atraso`}
                             </span>
                           </div>
                           <div title="Peso-alvo de saída; a data é a projeção mantido o GMD real">
@@ -1786,7 +1759,7 @@ export const LotManagement: React.FC = () => {
                             <span className="perf-sub">
                               {projecao
                                 ? `proj. ${projecao.split('-').reverse().slice(0, 2).join('/')}`
-                                : 'sem projeção'}
+                                : 'sem data'}
                             </span>
                           </div>
                         </div>
@@ -1797,18 +1770,18 @@ export const LotManagement: React.FC = () => {
                           className="card-alerts"
                           title={alertas.map((a) => `• ${a.texto}`).join('\n')}
                         >
-                          {alertas.slice(0, 2).map((a, i) => (
-                            <span key={i} className={`lot-alert ${a.nivel}`}>
+                          {alertas.slice(0, 1).map((a) => (
+                            <span key={a.texto} className={`lot-alert ${a.nivel}`}>
                               {a.nivel === 'info' ? (
                                 <AlertCircle size={11} />
                               ) : (
                                 <AlertTriangle size={11} />
                               )}
-                              {a.texto}
+                              <span>{a.texto.replace(/ \(.*\)$/, '')}</span>
                             </span>
                           ))}
-                          {alertas.length > 2 && (
-                            <span className="lot-alert more">+{alertas.length - 2}</span>
+                          {alertas.length > 1 && (
+                            <span className="lot-alert more">+{alertas.length - 1}</span>
                           )}
                         </div>
                       )}
@@ -1829,12 +1802,6 @@ export const LotManagement: React.FC = () => {
                             {cvPeso != null ? `${cvPeso.toFixed(1).replace('.', ',')}%` : '---'}
                           </span>
                         </div>
-                        <div className="meta-item">
-                          <Activity size={12} />
-                          <span className="card-farm-meta">
-                            {isGlobalMode ? 'Multi-Fazenda' : activeFarm?.name || 'Fazenda 01'}
-                          </span>
-                        </div>
                       </div>
                     </div>
                   </div>
@@ -1842,7 +1809,7 @@ export const LotManagement: React.FC = () => {
               })
             )}
             {can('bovinocultura_lotes', 'write') && (
-              <button className="add-lot-card-premium" onClick={handleOpenCreate}>
+              <button className="cartao-novo" onClick={handleOpenCreate}>
                 <Plus size={32} />
                 <span>Novo lote</span>
               </button>
@@ -1923,186 +1890,14 @@ export const LotManagement: React.FC = () => {
           70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
           100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
         }
-        .lot-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .lot-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .lot-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        .lot-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 180px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          position: relative;
-          text-align: left;
-        }
-
-        .lot-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 6px;
-          background: #94a3b8;
-          transition: 0.3s;
-        }
-
-        .lot-card-premium.active::before {
-          background: #10b981;
-          box-shadow: 4px 0 15px rgba(16, 185, 129, 0.3);
-        }
-
-        .lot-card-premium.info-badge::before {
-          background: #3b82f6;
-          box-shadow: 4px 0 15px rgba(59, 130, 246, 0.3);
-        }
-
-        .lot-card-premium.warning-badge::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 15px rgba(245, 158, 11, 0.3);
-        }
-
-        .lot-card-premium.danger-badge::before {
-          background: #ef4444;
-          box-shadow: 4px 0 15px rgba(239, 68, 68, 0.3);
-        }
-
-        .lot-card-premium:hover {
-          transform: translateY(-6px);
-          box-shadow: var(--shadow-lg);
-          border-color: hsl(var(--brand) / 0.35);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 8px 20px rgba(0,0,0,0.1);
-          border: 1px solid hsl(var(--border));
-          margin-bottom: 8px;
-        }
-
-        .card-main-content {
-          min-width: 0; /* aviso longo não empurra o conteúdo para fora do cartão */
-          flex: 1;
-          padding: 12px 18px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-        }
-
-        .lot-card-premium .card-header-info .title-row {
-          display: flex;
-          justify-content: flex-start;
-          align-items: center;
-          margin-bottom: 4px;
-          gap: 8px;
-          min-width: 0;
-        }
-
-        .lot-card-premium .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
-          flex: 0 1 auto;
-        }
-
-        .lot-card-premium .status-pill.mini {
-          font-size: 9px;
-          padding: 3px 8px;
-          border-radius: 6px;
-          flex-shrink: 0;
-          white-space: nowrap;
-        }
-
-        .card-type-meta {
-          font-size: 10px;
-          font-weight: 800;
-          color: #94a3b8;
-        }
-
-        .card-occupation-section {
-          margin: 4px 0;
-        }
-
-        .occ-header {
-          display: flex;
-          justify-content: space-between;
-          font-size: 10px;
-          font-weight: 800;
-          margin-bottom: 2px;
-          color: #64748b;
-        }
-
-        .occ-header .critical { color: #ef4444; }
-
-        .occ-bar-container {
-          height: 6px;
-          background: hsl(var(--bg-main));
-          border-radius: 3px;
-          overflow: hidden;
-          margin-bottom: 2px;
-        }
-
-        .occ-bar-fill {
-          height: 100%;
-          background: #3b82f6;
-          border-radius: 3px;
-          transition: 0.5s;
-        }
-
-        .occ-bar-fill.warning { background: #f59e0b; }
-        .occ-bar-fill.critical { background: #ef4444; }
-
-        .occ-footer {
-          font-size: 10px;
-          font-weight: 600;
-          color: #94a3b8;
-        }
 
         .card-perf-grid {
           display: grid;
           grid-template-columns: repeat(3, 1fr);
-          gap: 6px;
-          margin: 8px 0 4px;
-          padding: 8px 10px;
+          gap: 4px;
+          margin: 0;
+          padding: 4px 8px;
+          line-height: 1.25;
           border-radius: 12px;
           background: hsl(var(--bg-main) / 0.5);
           border: 1px solid hsl(var(--border) / 0.6);
@@ -2111,122 +1906,24 @@ export const LotManagement: React.FC = () => {
         .perf-label { font-size: 9px; font-weight: 800;color: #94a3b8; }
         .card-perf-grid strong { font-size: 14px; font-weight: 900; color: hsl(var(--text-main)); }
         .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; }
+        .card-perf-grid span, .lot-linha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-        .card-alerts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+        .card-alerts { display: flex; gap: 4px; min-width: 0; }
+        .card-alerts:not(td *) .lot-alert > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .lot-alert {
           display: inline-flex; align-items: center; gap: 4px;
-          font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
-          max-width: 100%;
+          font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+          min-width: 0; max-width: 100%;
         }
+        .lot-alert > span { min-width: 0; line-height: 1.3; }
+        .lot-alert.na-lista { max-width: 170px; border-radius: 8px; text-align: left; }
+        @container tabela (min-width: 1100px) { .lot-alert.na-lista { min-width: 160px; } }
+        .lot-alert.more { flex-shrink: 0; }
         .lot-alert svg { flex-shrink: 0; }
         .lot-alert.danger { background: rgba(239,68,68,0.12); color: #ef4444; }
         .lot-alert.warning { background: rgba(245,158,11,0.14); color: #d97706; }
         .lot-alert.info { background: rgba(100,116,139,0.12); color: #64748b; }
         .lot-alert.more { background: transparent; color: #94a3b8; }
-
-        .card-footer-meta {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-top: auto;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 11px;
-          font-weight: 600;
-          color: #64748b;
-        }
-
-        .card-farm-meta {
-          color: #10b981;
-          font-weight: 800;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: #64748b;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: hsl(var(--brand));
-          color: white;
-          border-color: hsl(var(--brand));
-        }
-
-        .action-icon-btn.delete:hover { background: #ef4444; border-color: #ef4444; }
-
-        .add-lot-card-premium {
-          border: 2px dashed #e2e8f0;
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          background: transparent;
-          cursor: pointer;
-          color: #94a3b8;
-          transition: 0.2s;
-          min-height: 180px;
-          height: 100%;
-        }
-
-        .add-lot-card-premium:hover {
-          border-color: #10b981;
-          color: #10b981;
-          background: rgba(16, 185, 129, 0.02);
-        }
-
-        .add-lot-card-premium span { font-size: 11px; font-weight: 900; letter-spacing: 0.05em; }
-
-        [data-theme='dark'] .lot-card-premium,
-        [data-theme='dark'] .add-lot-card-premium {
-          background: hsl(var(--bg-main)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .card-left-section {
-          background: hsl(var(--bg-card) / 0.3) !important;
-          border-color: hsl(var(--border)) !important;
-        }
-
-        [data-theme='dark'] .card-avatar,
-        [data-theme='dark'] .action-icon-btn {
-          background: hsl(var(--bg-card)) !important;
-          border-color: hsl(var(--border)) !important;
-          color: hsl(var(--text-main)) !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn:hover {
-          background: hsl(var(--brand)) !important;
-          color: white !important;
-        }
-
-        [data-theme='dark'] .action-icon-btn.delete:hover {
-          background: #ef4444 !important;
-        }
       `}</style>
     </div>
   );

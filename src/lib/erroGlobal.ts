@@ -1,5 +1,6 @@
 import toast from 'react-hot-toast';
 import { assinaturaEstaSemEscrita } from '../utils/erros';
+import { SERVIDOR_DEMOROU } from './tempoEsgotado';
 
 const SEM_PERMISSAO = () =>
   `seu perfil não tem permissão para esta ação, ou sua assinatura está em modo consulta.${
@@ -37,6 +38,7 @@ export function traduzMensagemTecnica(texto: string): string {
       'algum valor informado não é aceito (confira quantidades, valores e datas).',
     ],
     [/invalid input syntax for type (\w+).*$/is, 'um dos campos tem um valor em formato inválido.'],
+    [/canceling statement due to.*$/is, SERVIDOR_DEMOROU],
     [/JWT expired.*$/is, 'sua sessão expirou. Entre novamente.'],
     [
       /(Failed to fetch|NetworkError when attempting to fetch resource).*$/is,

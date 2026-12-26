@@ -1,3 +1,4 @@
+import { regrasDoAnimal, usaMetasDoGado } from '../../../../constants/especies';
 import type { FatoMatriz, TouroEstacao } from '../../../../utils/estacaoMonta';
 
 export interface Estacao {
@@ -22,6 +23,10 @@ export interface AbaEstacaoProps {
   podeEscrever: boolean;
   aoMudar: () => void;
 }
+
+/** Passou deste prazo sem parto, a gestação não vingou. O do gado é o da própria conta da estação. */
+export const gestacaoLimiteDaEstacao = (especieId?: string | null): number | undefined =>
+  usaMetasDoGado(especieId) ? undefined : regrasDoAnimal(especieId)?.gestacaoMaxDias;
 
 export const numero = (v: number | null, casas = 1, sufixo = '') =>
   v === null

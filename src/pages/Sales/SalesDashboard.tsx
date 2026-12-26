@@ -5,7 +5,6 @@ import { useQuery } from '@tanstack/react-query';
 import type { SalesOrder, CepeaQuote, PriceAlert, Partner } from '../../types/pages';
 import {
   TrendingUp,
-  Users,
   DollarSign,
   Zap,
   Target,
@@ -29,6 +28,7 @@ import { montarFaturado, somaFaturado } from './faturado';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 import { dataBrasilia } from '../../utils/date';
+import { historicoPorMes } from '../../utils/historicoMensal';
 import { lerPorIds, lerTudo } from '../../utils/supabasePaging';
 
 export const SalesDashboard: React.FC = () => {
@@ -89,10 +89,20 @@ export const SalesDashboard: React.FC = () => {
         .gte('acerto_data', inicioAno)
         .order('id');
       acertosQuery = applyFarmFilter(acertosQuery);
-      const [notasRes, acertosRes] = await Promise.all([
+      const devolucoesQuery = supabase
+        .from('notas_saida_devolucoes')
+        .select('valor, created_at, notas_saida!inner(fazenda_id)')
+        .eq('tenant_id', activeTenantId)
+        .gte('created_at', `${inicioAno}T00:00:00-03:00`)
+        .order('id');
+      const [notasRes, acertosRes, devolucoesRes] = await Promise.all([
         lerTudo<any>(notasQuery),
         lerTudo<any>(acertosQuery),
+        lerTudo<any>(devolucoesQuery),
       ]);
+      if (devolucoesRes.error) {
+        throw devolucoesRes.error;
+      }
       const idsAcertos = (acertosRes.data || []).map((r: any) => r.id);
       const comNotaRes = idsAcertos.length
         ? {
@@ -110,7 +120,10 @@ export const SalesDashboard: React.FC = () => {
       const faturadoDocs = montarFaturado(
         (notasRes.data || []) as any[],
         (acertosRes.data || []) as any[],
-        new Set((comNotaRes.data || []).map((n: any) => n.romaneio_id))
+        new Set((comNotaRes.data || []).map((n: any) => n.romaneio_id)),
+        ((devolucoesRes.data || []) as any[]).filter(
+          (d) => isGlobalMode || d.notas_saida?.fazenda_id === activeFarmId
+        )
       );
 
       // MER-04: caixa de ajuste da B3 (soma dos ajustes lançados nas posições).
@@ -238,20 +251,20 @@ export const SalesDashboard: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Carteira de Parceiros',
+          label: 'Pedidos Entregues',
           value: '0',
-          icon: Users,
-          color: '#8b5cf6',
+          icon: TrendingUp,
+          color: '#f59e0b',
           progress: 0,
-          change: 'Ativos: 0',
+          change: '...',
           periodLabel: '...',
           sparkline: [],
         },
         {
-          label: 'Margem Operacional',
+          label: 'Caixa de ajuste da B3',
           value: '---',
-          icon: TrendingUp,
-          color: '#f59e0b',
+          icon: Target,
+          color: '#0ea5e9',
           progress: 0,
           change: '...',
           trend: 'up' as const,
@@ -260,7 +273,6 @@ export const SalesDashboard: React.FC = () => {
         },
       ];
     }
-    const { clients } = dashboardData;
     const allOrders = dashboardData.allOrders.filter(
       (o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status))
     );
@@ -330,9 +342,6 @@ export const SalesDashboard: React.FC = () => {
       };
     });
 
-    const activeClients =
-      clients?.filter((c: Partner) => String(c.status || '').toUpperCase() === 'ATIVO').length || 0;
-
     return [
       {
         label: 'Faturado no ano',
@@ -340,7 +349,10 @@ export const SalesDashboard: React.FC = () => {
         icon: DollarSign,
         color: '#10b981',
         progress: totalRevenue > 0 ? 100 : 0,
-        change: totalRevenue > 0 ? `${revChange > 0 ? '+' : ''}${decimal(revChange, 1)}%` : '---',
+        change:
+          totalRevenue > 0
+            ? `${revChange > 0 ? '+' : ''}${decimal(revChange, 1)}% em 30 dias`
+            : '---',
         trend: revChange >= 0 ? 'up' : 'down',
         periodLabel: 'Notas + acertos de romaneio',
         sparkline: totalRevenue > 0 ? sparklineData : [],
@@ -355,22 +367,12 @@ export const SalesDashboard: React.FC = () => {
             ? Math.min((pendingValue / (totalRevenue + pendingValue)) * 100, 100)
             : 0,
         change:
-          pendingValue > 0 ? `${pendChange > 0 ? '+' : ''}${decimal(pendChange, 1)}% novas` : '---',
+          pendingValue > 0
+            ? `${pendChange > 0 ? '+' : ''}${decimal(pendChange, 1)}% em 30 dias`
+            : '---',
         trend: pendChange >= 0 ? 'up' : 'down',
         periodLabel: 'Volume a Faturar',
         sparkline: pendingValue > 0 ? sparklinePipeline : [],
-      },
-      {
-        label: 'Carteira de Parceiros',
-        value: clients?.length || 0,
-        icon: Users,
-        color: '#8b5cf6',
-        progress: clients?.length ? (activeClients / clients.length) * 100 : 0,
-        change: `Ativos: ${activeClients}`,
-        trend: 'up' as const,
-        periodLabel: 'Base CRM',
-        // VEN-15: sem minigráfico — a rampa antiga era inventada (total−6 … total); só mostra série que vem de dado gravado.
-        sparkline: [],
       },
       {
         label: 'Pedidos Entregues',
@@ -383,9 +385,13 @@ export const SalesDashboard: React.FC = () => {
                 allOrders.length) *
               100
             : 0,
-        change: `de ${allOrders.length} pedidos no ano`,
-        periodLabel: 'Acumulado do ano',
-        sparkline: [],
+        change: `de ${allOrders.length} no ano`,
+        periodLabel: 'Mês a mês',
+        sparkline: historicoPorMes(
+          allOrders.filter((o: SalesOrder) => o.status === 'delivered'),
+          (o: SalesOrder) => o.created_at,
+          (doMes) => doMes.length
+        ),
       },
       (() => {
         const hedge = dashboardData.hedge ?? [];
@@ -407,7 +413,12 @@ export const SalesDashboard: React.FC = () => {
                   `${abertas.length} posição(ões) aberta(s) · margem R$ ${margem.toLocaleString('pt-BR')}`
                 )
               : 'Sem posição aberta',
-          trend: caixa >= 0 ? ('up' as const) : ('down' as const),
+          trend:
+            abertas.length === 0
+              ? ('neutral' as const)
+              : caixa >= 0
+                ? ('up' as const)
+                : ('down' as const),
           periodLabel: 'Ajustes lançados',
           sparkline: [],
         };
@@ -450,10 +461,10 @@ export const SalesDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Venda & CRM', href: '/vendas/dashboard' }, { label: 'Painel' }]}
+            paths={[{ label: 'Vendas', href: '/vendas/dashboard' }, { label: 'Painel' }]}
           />
 
-          <h1 className="page-title">Painel</h1>
+          <h1 className="page-title">Painel de vendas</h1>
           <p className="page-subtitle">
             Visão executiva da performance de vendas, saúde da carteira e auditoria de margens.
           </p>
@@ -469,17 +480,6 @@ export const SalesDashboard: React.FC = () => {
           </button>
         </div>
       </header>
-
-      <style>{`
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-        }
-        @media (max-width: 1024px) { .next-gen-kpi-grid { grid-template-columns: repeat(2, 1fr) !important; } }
-        @media (max-width: 640px) { .next-gen-kpi-grid { grid-template-columns: 1fr !important; } }
-      `}</style>
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -676,7 +676,7 @@ export const SalesDashboard: React.FC = () => {
                 </div>
               </div>
             ))}
-            {recentOrders.length === 0 && (
+            {!loading && recentOrders.length === 0 && (
               <div className="text-center py-4 text-xs font-bold text-slate-400">
                 Nenhuma movimentação recente
               </div>
@@ -692,7 +692,7 @@ export const SalesDashboard: React.FC = () => {
             </div>
           </div>
           <div className="distribution-list">
-            {carteira.total === 0 ? (
+            {loading ? null : carteira.total === 0 ? (
               <div className="text-center py-4 text-xs font-bold text-slate-400">
                 Nenhum cliente cadastrado
               </div>

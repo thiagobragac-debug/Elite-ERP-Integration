@@ -34,7 +34,7 @@ Cadastre, nesta ordem:
 4. **Fornecedores** (posto, oficina, transportadora) em **Compras > Fornecedores** e **clientes** em **Vendas > Clientes**.
 5. **Máquinas** e, depois, **Operadores** com o custo por hora e a validade da CNH.
 
-Três regras da frota ficam em **Administração > Configurações**, na parte de Bovinocultura:
+Três regras da frota ficam em **Administração > Configurações**, na parte de Rebanho:
 
 | Campo                                     | Opções                                             | Padrão   |
 | ----------------------------------------- | -------------------------------------------------- | -------- |
@@ -125,7 +125,7 @@ O registro fica sempre na fazenda da **máquina**. A baixa do diesel sai da faze
 
 ### Leitura suspeita
 
-O sistema compara a leitura nova com a última. Se a máquina teria andado mais de 24 horas por dia, ou mais de 1.200 km por dia (ajustável), ele avisa.
+O sistema compara a leitura nova com a última. Se a máquina teria andado mais de 24 horas por dia, ou mais de 1.200 km por dia (ajustável), ele avisa. A leitura marcada como suspeita fica fora do custo por hora, da depreciação, da conciliação do mês e do tempo entre falhas.
 
 - "Corrigir": volta para o campo. É o caso do dígito a mais.
 - "A leitura está certa": pede o motivo, que fica gravado no lançamento.
@@ -289,15 +289,18 @@ O "Relatório" soma por tipo, transportadora, caminhão e destino, e exporta em 
 Em **Máquinas no campo**:
 
 1. Toque em "Abastecer", "Apontar uso da máquina", "Avisar defeito ou quebra" ou "Checklist de saída".
-2. Escolha a máquina ou leia o QR.
-3. Escolha o dia: "Hoje", "Ontem" ou outra data.
-4. Preencha e salve.
+2. Escolha a máquina ou leia o QR. As últimas quatro usadas no aparelho aparecem em cima, a um toque.
+3. Preencha o que a tela pede: litros e medidor no abastecimento, atividade e horas (ou quilômetros) no uso.
+4. Confira a linha com o que já vem preenchido, como "Hoje, Tanque da sede, João". Toque em "Mudar" para trocar o dia, o tanque, o combustível, o lugar ou o nome.
+5. Salve.
+
+O tanque, o combustível, a atividade, o lugar e o nome são os últimos usados no aparelho. Na primeira vez, o nome é o da conta e, se a fazenda tem um tanque só, ele já vem escolhido.
 
 Sem sinal, o lançamento fica guardado no aparelho e sobe sozinho quando o sinal volta. Se o servidor recusar, o registro continua guardado com o motivo: você pode corrigir e reenviar, ou descartar.
 
 Dali só se abastece da bomba da fazenda. Abastecimento em posto é no escritório.
 
-"Avisar defeito ou quebra" abre uma ordem corretiva. Marque "A máquina está parada" se ela não pode trabalhar. Tocar duas vezes não abre duas ordens.
+"Avisar defeito ou quebra" abre uma ordem corretiva. Toque nos defeitos comuns ("Pneu", "Vazamento", "Não liga") ou escreva. Marque "A máquina está parada" se ela não pode trabalhar. Tocar duas vezes não abre duas ordens.
 
 ### Dar baixa em uma máquina
 

@@ -6,6 +6,7 @@ import * as logistica from './logistica';
 import * as frota from './frota';
 import * as governanca from './governanca';
 import * as listagens from './listagens';
+import * as haras from './haras';
 import * as rebanho from './relatoriosRebanho';
 import { livestockOverview } from './livestockOverview';
 import * as fechamento from './fechamento';
@@ -78,7 +79,35 @@ export const handlers: Record<string, ReportHandler> = {
   'movimentacao-rebanho': rebanho.movimentacaoRebanho,
   'ganho-por-lote': rebanho.ganhoPorLote,
   'fechamento-confinamento': rebanho.fechamentoConfinamento,
+
+  // Haras: só para quem contratou o módulo
+  'haras-estacao': haras.estacaoDoHaras,
+  'haras-plantel': haras.plantelDoHaras,
+  'haras-pendencias': haras.pendenciasDoHaras,
 };
+
+/** Telas e relatórios do Rebanho que mostram uma criação por vez. Pastos fica de fora: um pasto recebe todas. */
+export const SEGUEM_CRIACAO = new Set([
+  'sanidade-animal',
+  'confinamento',
+  'reproducao',
+  'dietas',
+  'animais',
+  'lotes',
+  'pesagens',
+  'livestock-overview',
+  '1',
+  '3',
+  '4',
+  '5',
+  'inventario-categoria',
+  'movimentacao-rebanho',
+  'ganho-por-lote',
+  'fechamento-confinamento',
+  'evolucao-desfrute',
+  'desmama',
+  'carencia-vigente',
+]);
 
 /**
  * Relatórios que já leem o conjunto inteiro para somar. O visualizador pede tudo de uma vez e pagina na tela, e a
@@ -112,4 +141,7 @@ export const LEEM_TUDO = new Set([
   'frota-vencimentos',
   'frota-paradas',
   'frota-operadores',
+  'haras-estacao',
+  'haras-plantel',
+  'haras-pendencias',
 ]);

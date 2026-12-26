@@ -571,6 +571,25 @@ describe('ModernTable Integration Tests', () => {
       expect(skeletonRows.length).toBe(10);
     });
 
+    it('carregando não desenha colunas: uma faixa por linha, para nada trocar de lugar ao chegar os dados', () => {
+      const { container } = render(
+        <ModernTable
+          data={[]}
+          columns={columns}
+          loading={true}
+          itemsPerPage={5}
+          selectable
+          actions={() => <button>Editar</button>}
+        />
+      );
+
+      expect(container.querySelector('table')).toHaveClass('carregando');
+      container.querySelectorAll('.skeleton-row').forEach((linha) => {
+        expect(linha.children).toHaveLength(1);
+        expect(linha.children[0]).toHaveAttribute('colspan', String(columns.length + 2));
+      });
+    });
+
     it('disables pagination buttons when loading', () => {
       render(<ModernTable data={mockData} columns={columns} loading={true} />);
 

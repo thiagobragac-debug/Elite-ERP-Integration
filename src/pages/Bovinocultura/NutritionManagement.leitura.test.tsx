@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NutritionManagement } from './NutritionManagement';
 
 const perfil = vi.hoisted(() => ({ acoes: ['read'] as string[] }));
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('../../hooks/usePermissions', () => ({
   usePermissions: () => ({ can: (_m: string, acao: string) => perfil.acoes.includes(acao) }),
 }));
@@ -63,7 +66,7 @@ vi.mock('../../lib/supabase', () => {
 const abrir = (aba: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[`/bovinocultura/nutricao?tab=${aba}`]}>
+      <MemoryRouter initialEntries={[`/rebanho/nutricao?tab=${aba}`]}>
         <NutritionManagement />
       </MemoryRouter>
     </QueryClientProvider>

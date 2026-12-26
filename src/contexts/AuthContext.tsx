@@ -50,9 +50,25 @@ interface AuthContextType {
     /** O Supabase exige confirmar o e-mail antes de entrar: não há sessão, a empresa é criada no primeiro acesso. */
     needsEmailConfirmation?: boolean;
   }>;
-  logout: () => Promise<void>;
+  /** `soNesteAparelho`: a saída por inatividade não derruba o celular de quem parou no escritório. */
+  logout: (opcoes?: { soNesteAparelho?: boolean }) => Promise<void>;
   loading: boolean;
 }
+
+/**
+ * Voltar para a aba faz o Supabase avisar de novo a mesma entrada. Sem mudança nos dados, o objeto continua o
+ * mesmo: trocá-lo refazia todas as conferências de acesso a cada volta.
+ */
+const manterSeIgual =
+  (novo: User) =>
+  (atual: User | null): User =>
+    atual &&
+    atual.id === novo.id &&
+    atual.name === novo.name &&
+    atual.email === novo.email &&
+    atual.role === novo.role
+      ? atual
+      : novo;
 
 /** Sem sinal, o Supabase insiste antes de desistir de sair: a tela não espera por ele. */
 const LIMITE_SAIR_MS = 5000;
@@ -145,12 +161,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (session?.user) {
         saiu.current = false;
         marcarRedeRuim(false);
-        setUser({
-          id: session.user.id,
-          name: session.user.user_metadata.full_name || session.user.email?.split('@')[0] || 'User',
-          email: session.user.email || '',
-          role: (session.user.user_metadata?.role as 'admin' | 'user') || 'user',
-        });
+        setUser(
+          manterSeIgual({
+            id: session.user.id,
+            name:
+              session.user.user_metadata.full_name || session.user.email?.split('@')[0] || 'User',
+            email: session.user.email || '',
+            role: (session.user.user_metadata?.role as 'admin' | 'user') || 'user',
+          })
+        );
 
         // Fetch AAL asynchronously but wait for it before dropping the loading shield
         try {
@@ -239,11 +258,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return { error };
   };
 
-  const logout = async () => {
+  const logout = async (opcoes?: { soNesteAparelho?: boolean }) => {
     let confirmado = false;
     try {
       const resposta = await Promise.race([
-        supabase.auth.signOut(),
+        supabase.auth.signOut({ scope: opcoes?.soNesteAparelho ? 'local' : 'global' }),
         new Promise<null>((r) => {
           setTimeout(() => r(null), LIMITE_SAIR_MS);
         }),

@@ -25,7 +25,7 @@ precacheAndRoute(self.__WB_MANIFEST);
 // Clean up outdated caches automatically
 cleanupOutdatedCaches();
 
-// Qualquer tela do app abre sem internet (ex.: /bovinocultura/campo): devolve o index.html guardado.
+// Qualquer tela do app abre sem internet (ex.: /rebanho/campo): devolve o index.html guardado.
 // Fora ficam a API e os endereços com extensão (arquivos como sitemap.xml).
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('index.html'), {

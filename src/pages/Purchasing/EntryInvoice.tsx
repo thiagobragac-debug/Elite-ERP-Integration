@@ -4,7 +4,6 @@ import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../../hooks/usePermissions';
-import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
   Plus,
@@ -22,6 +21,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { numerosEmPortugues } from '../../utils/numerosEmPortugues';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -40,7 +40,10 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
-import { buildSparkline } from '../../utils/report-utils';
+import { historicoPorMes, media, percentual, somar } from '../../utils/historicoMensal';
+import { mensagemErro } from '../../lib/mensagemErro';
+import { lerTudo } from '../../utils/supabasePaging';
+import { filtroNumeroOuParceiro } from './utils/filtrosCompras';
 
 export const EntryInvoice: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
@@ -75,18 +78,6 @@ export const EntryInvoice: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'INVOICES' | 'FISCAL') || 'INVOICES';
-  const setActiveTab = (tab: string) => {
-    setSearchParams(
-      (prev: URLSearchParams) => {
-        const n = new URLSearchParams(prev);
-        n.set('tab', tab);
-        return n;
-      },
-      { replace: true }
-    );
-  };
   const [selectedInvoice, setSelectedInvoice] = usePersistentState<any>(
     'EntryInvoice_selectedInvoice',
     null
@@ -108,7 +99,6 @@ export const EntryInvoice: React.FC = () => {
   );
   const [filterValues, setFilterValues] = useState({
     status: 'all',
-    suppliers: [],
     minAmount: 0,
     maxAmount: 100000,
     dateStart: '',
@@ -135,6 +125,42 @@ export const EntryInvoice: React.FC = () => {
 
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
 
+  // A lista, os cartões e a exportação usam o mesmo filtro.
+  const consultarNotas = async (colunas: string, contar = false) => {
+    let query: any = supabase
+      .from('notas_entrada')
+      .select(colunas, contar ? { count: 'exact' } : undefined)
+      .eq('tenant_id', activeTenantId as string);
+    query = applyFarmFilter(query);
+    const busca = await filtroNumeroOuParceiro(activeTenantId, debouncedSearch, 'numero_nota');
+    if (busca) {
+      query = query.or(busca);
+    }
+    // Divergência entre a nota e o pedido, aceita por quem tem aprovação de Compras.
+    if (showDivergences) {
+      query = query.not('divergencias', 'is', null);
+    }
+    if (filterValues.minAmount > 0) {
+      query = query.gte('valor_total', filterValues.minAmount);
+    }
+    // 100000 é o topo do controle deslizante e significa "sem teto": antes o teto valia
+    // sempre e escondia toda nota acima de R$ 100 mil.
+    if (filterValues.maxAmount < 100000) {
+      query = query.lte('valor_total', filterValues.maxAmount);
+    }
+    if (filterValues.dateStart) {
+      query = query.gte('data_emissao', filterValues.dateStart);
+    }
+    if (filterValues.dateEnd) {
+      query = query.lte('data_emissao', filterValues.dateEnd);
+    }
+    // Dentro de um objeto: consulta devolvida solta por função assíncrona seria executada aqui.
+    return { query: query.order('created_at', { ascending: false }).order('id') };
+  };
+  // '*' traz data de entrada, chave e observações: a edição e a coluna "Data de Entrada"
+  // precisam delas (antes vinham indefinidas).
+  const COLUNAS_DA_LISTA = '*, parceiros(nome, produtor_rural, tipo_pessoa)';
+
   // React Query Fetch
   const { data: queryData = { invoices: [], totalCount: 0 }, isLoading: loading } = useQuery({
     queryKey: [
@@ -145,44 +171,14 @@ export const EntryInvoice: React.FC = () => {
       page,
       debouncedSearch,
       filterValues,
-      activeTab,
+      showDivergences,
     ],
     queryFn: async () => {
       const from = (page - 1) * pageSize;
       const to = from + pageSize - 1;
 
-      let query = supabase
-        .from('notas_entrada')
-        // '*' traz data de entrada, chave e observações: a edição e a coluna "Data de Entrada"
-        // precisam delas (antes vinham indefinidas).
-        .select('*, parceiros(nome, produtor_rural, tipo_pessoa)', { count: 'exact' })
-        .eq('tenant_id', activeTenantId)
-        .order('created_at', { ascending: false })
-        .order('id')
-        .range(from, to);
-
-      query = applyFarmFilter(query);
-
-      if (debouncedSearch) {
-        query = query.ilike('numero_nota', `%${debouncedSearch}%`);
-      }
-
-      if (filterValues.minAmount > 0) {
-        query = query.gte('valor_total', filterValues.minAmount);
-      }
-      // 100000 é o topo do controle deslizante e significa "sem teto": antes o teto valia
-      // sempre e escondia toda nota acima de R$ 100 mil.
-      if (filterValues.maxAmount < 100000) {
-        query = query.lte('valor_total', filterValues.maxAmount);
-      }
-      if (filterValues.dateStart) {
-        query = query.gte('data_emissao', filterValues.dateStart);
-      }
-      if (filterValues.dateEnd) {
-        query = query.lte('data_emissao', filterValues.dateEnd);
-      }
-
-      const { data, count, error } = await query;
+      const { query } = await consultarNotas(COLUNAS_DA_LISTA, true);
+      const { data, count, error } = await query.range(from, to);
       if (error) {
         throw error;
       }
@@ -217,20 +213,48 @@ export const EntryInvoice: React.FC = () => {
   const { invoices } = queryData;
   const { totalCount } = queryData;
 
+  // Cartões: todas as notas do filtro, não só a página que está na tela.
+  const {
+    data: todas = [],
+    isLoading: carregandoCartoes,
+    isError: erroCartoes,
+  } = useQuery({
+    queryKey: [
+      'purchasing_invoices',
+      'cartoes',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      debouncedSearch,
+      filterValues,
+      showDivergences,
+    ],
+    queryFn: async () => {
+      const { query } = await consultarNotas(
+        'id, valor_total, pedido_id, impostos_xml, data_emissao, created_at'
+      );
+      const { data, error } = await lerTudo<any>(query);
+      if (error) {
+        throw error;
+      }
+      return data;
+    },
+    enabled: isReady,
+  });
+
   // Compute stats dynamically
-  const totalValor = invoices.reduce(
+  const totalValor = todas.reduce(
     (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
     0
   );
   // Aderência ao pedido: notas lançadas contra um pedido de compra (vínculo real).
-  const matchedWithOC = invoices.filter((n: any) => !!n.pedido_id).length;
+  const matchedWithOC = todas.filter((n: any) => !!n.pedido_id).length;
   // Impostos destacados no XML (ICMS, IPI, PIS, COFINS e, quando houver, CBS/IBS): crédito
   // potencial, a confirmar conforme o regime da empresa. Nota lançada à mão não tem o dado.
-  const notasComImpostos = invoices.filter((n: any) => n.impostos_xml);
-  const fiscalCredits = notasComImpostos.reduce((acc: number, n: any) => {
+  const notasComImpostos = todas.filter((n: any) => n.impostos_xml);
+  const impostosDe = (n: any) => {
     const i = n.impostos_xml || {};
     return (
-      acc +
       Number(i.vICMS || 0) +
       Number(i.vIPI || 0) +
       Number(i.vPIS || 0) +
@@ -238,7 +262,10 @@ export const EntryInvoice: React.FC = () => {
       Number(i.vCBS || 0) +
       Number(i.vIBS || 0)
     );
-  }, 0);
+  };
+  const fiscalCredits = somar(notasComImpostos, impostosDe);
+  const porMes = (calcular: (doMes: any[]) => number | null) =>
+    historicoPorMes(todas, (n: any) => n.data_emissao || n.created_at, calcular);
 
   const stats = [
     {
@@ -247,8 +274,9 @@ export const EntryInvoice: React.FC = () => {
       icon: FileText,
       color: '#10b981',
       progress: totalCount > 0 ? 100 : 0,
-      change: totalCount > 0 ? 'Total Localizado' : 'Sem notas',
-      sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+      change: totalCount > 0 ? 'Encontradas pelo filtro' : 'Sem notas',
+      sparkline: porMes((doMes) => doMes.length),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Impostos Destacados (XML)',
@@ -262,30 +290,30 @@ export const EntryInvoice: React.FC = () => {
         notasComImpostos.length > 0 && totalValor > 0
           ? Math.min(100, (fiscalCredits / totalValor) * 100)
           : 0,
-      trend: fiscalCredits > 0 ? ('up' as const) : ('neutral' as const),
+      trend: 'neutral' as const,
       change:
         notasComImpostos.length > 0
-          ? concordar(`${notasComImpostos.length} de ${invoices.length} nota(s) com XML`)
+          ? concordar(`${notasComImpostos.length} de ${todas.length} nota(s) com XML`)
           : 'Nenhuma nota com XML importado',
-      sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+      sparkline: porMes((doMes) => somar(doMes, impostosDe)),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Aderência ao Pedido',
       value:
-        invoices.length > 0
-          ? `${((matchedWithOC / (invoices.length || 1)) * 100).toFixed(0)}%`
-          : '---',
+        todas.length > 0 ? `${((matchedWithOC / (todas.length || 1)) * 100).toFixed(0)}%` : '---',
       icon: CheckCircle2,
       color: '#166634',
-      progress: invoices.length > 0 ? (matchedWithOC / (invoices.length || 1)) * 100 : 0,
-      change: invoices.length > 0 ? 'Compliance OC' : 'Sem notas',
-      sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+      progress: todas.length > 0 ? (matchedWithOC / (todas.length || 1)) * 100 : 0,
+      change: todas.length > 0 ? 'Notas com pedido vinculado' : 'Sem notas',
+      sparkline: porMes((doMes) => percentual(doMes, (n) => !!n.pedido_id)),
+      periodLabel: 'Mês a mês',
     },
     {
       label: 'Ticket Médio NF',
       value:
-        invoices.length > 0 && totalValor > 0
-          ? (totalValor / invoices.length).toLocaleString('pt-BR', {
+        todas.length > 0 && totalValor > 0
+          ? (totalValor / todas.length).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })
@@ -293,8 +321,9 @@ export const EntryInvoice: React.FC = () => {
       icon: Barcode,
       color: '#f59e0b',
       progress: 0,
-      change: invoices.length > 0 ? 'Valor médio por nota' : 'Sem notas',
-      sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+      change: todas.length > 0 ? 'Por nota' : 'Sem notas',
+      sparkline: porMes((doMes) => media(doMes, (n) => n.valor_total)),
+      periodLabel: 'Mês a mês',
     },
   ];
 
@@ -579,7 +608,7 @@ export const EntryInvoice: React.FC = () => {
         /DIVERGENCIA_PEDIDO/.test(texto) &&
         can('compras', 'approve') &&
         (await confirmar(
-          `A nota diverge do pedido:\n${texto.replace(/^.*DIVERGENCIA_PEDIDO:\s*/, '')}\n\nLançar com divergência? Ela fica registrada com o seu nome.`
+          `A nota diverge do pedido:\n${numerosEmPortugues(texto.replace(/^.*DIVERGENCIA_PEDIDO:\s*/, ''))}\n\nLançar com divergência? Ela fica registrada com o seu nome.`
         ))
       ) {
         await saveInvoiceMutation.mutateAsync({ ...data, aceitar_divergencias: true });
@@ -617,7 +646,7 @@ export const EntryInvoice: React.FC = () => {
           : msg.includes('NOTA_COM_COMPENSACAO')
             ? 'Há adiantamento compensado nas parcelas desta nota. Estorne a compensação em Financeiro > Adiantamentos antes de excluir.'
             : msg.includes('NOTA_DE_COMPRA_DE_ANIMAIS')
-              ? 'Esta nota foi gerada por uma compra de animais. Para desfazê-la, exclua (ou cancele) a compra em Bovinocultura > Compras.'
+              ? 'Esta nota foi gerada por uma compra de animais. Para desfazê-la, exclua (ou cancele) a compra em Rebanho > Compras.'
               : `Erro ao excluir nota fiscal: ${msg}`
       );
     },
@@ -641,16 +670,29 @@ export const EntryInvoice: React.FC = () => {
     deleteInvoiceMutation.mutate(id);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // Todas as notas do filtro, não só a página que está na tela.
+    let linhas: any[];
+    try {
+      const { query } = await consultarNotas(COLUNAS_DA_LISTA);
+      const { data, error } = await lerTudo<any>(query);
+      if (error) {
+        throw error;
+      }
+      linhas = data;
+    } catch (err) {
+      toast.error(`Exportação cancelada: ${mensagemErro(err)}`);
+      return;
+    }
     // Impostos destacados no XML (valor do fornecedor, não o crédito apurado). Nota sem XML: vazio.
     const imp = (item: any, k: string) =>
       item.impostos_xml && item.impostos_xml[k] != null ? Number(item.impostos_xml[k]) : '';
-    const exportData = invoices.map((item) => ({
+    const exportData = linhas.map((item) => ({
       Numero_Nota: item.numero_nota,
       Fornecedor: item.parceiros?.nome || '-',
       Data_Emissao: item.data_emissao ? formatDateBR(item.data_emissao) : '-',
       Valor_Total: item.valor_total || 0,
-      Status: item.status || '-',
+      Pedido_Vinculado: item.pedido_id ? 'Sim' : 'Não',
       ICMS: imp(item, 'vICMS'),
       ST: imp(item, 'vST'),
       IPI: imp(item, 'vIPI'),
@@ -865,7 +907,11 @@ export const EntryInvoice: React.FC = () => {
         <div className="page-actions">
           <button
             className={`glass-btn secondary ${showDivergences ? 'active' : ''}`}
-            onClick={() => setShowDivergences(!showDivergences)}
+            title="Notas lançadas com diferença em relação ao pedido"
+            onClick={() => {
+              setShowDivergences(!showDivergences);
+              setPage(1);
+            }}
             style={
               showDivergences
                 ? {
@@ -878,7 +924,7 @@ export const EntryInvoice: React.FC = () => {
             }
           >
             <Activity size={18} />
-            {showDivergences ? 'Auditoria ativa' : 'Divergências'}
+            {showDivergences ? 'Só com divergência' : 'Divergências'}
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
@@ -890,7 +936,7 @@ export const EntryInvoice: React.FC = () => {
       </header>
 
       <div className="next-gen-kpi-grid">
-        {loading
+        {loading || carregandoCartoes
           ? Array(4)
               .fill(0)
               .map((_, i) => (
@@ -901,41 +947,26 @@ export const EntryInvoice: React.FC = () => {
                   value=""
                   icon={FileText}
                   color=""
-                  periodLabel="Mes Atual"
+                  periodLabel="Pelo filtro"
                 />
               ))
           : stats.map((stat, idx) => (
               <TauzeStatCard
                 key={idx}
                 label={stat.label}
-                value={stat.value}
+                value={erroCartoes ? '---' : stat.value}
                 icon={stat.icon}
                 color={stat.color}
-                progress={stat.progress}
-                change={stat.change || '---'}
+                progress={erroCartoes ? 0 : stat.progress}
+                change={erroCartoes ? 'Não foi possível calcular' : stat.change || '---'}
                 trend={stat.trend === 'neutral' ? undefined : stat.trend}
                 sparkline={stat.sparkline}
-                periodLabel="Mes Atual"
+                periodLabel="Pelo filtro"
               />
             ))}
       </div>
 
       <div className="tauze-controls-row">
-        <div className="tauze-tab-group">
-          <button
-            className={`tauze-tab-item ${activeTab === 'INVOICES' ? 'active' : ''}`}
-            onClick={() => setActiveTab('INVOICES')}
-          >
-            Notas de Entrada
-          </button>
-          <button
-            className={`tauze-tab-item ${activeTab === 'FISCAL' ? 'active' : ''}`}
-            onClick={() => setActiveTab('FISCAL')}
-          >
-            Processamento Fiscal
-          </button>
-        </div>
-
         <div className="tauze-search-wrapper">
           <Search size={18} className="s-icon" />
           <input
@@ -943,7 +974,10 @@ export const EntryInvoice: React.FC = () => {
             className="tauze-search-input"
             placeholder="Filtrar por número da nota ou parceiro..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
 
@@ -1007,34 +1041,30 @@ export const EntryInvoice: React.FC = () => {
       </div>
 
       <PurchasingFilterModal
+        tela="notas"
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
-        setFilters={setFilterValues}
+        setFilters={(v: typeof filterValues) => {
+          setFilterValues(v);
+          setPage(1);
+        }}
       />
 
       <div className="management-content">
         <ModernTable
           emptyState={
             !searchTerm &&
-            filterValues.status === 'all' &&
+            !showDivergences &&
             filterValues.minAmount === 0 &&
+            filterValues.maxAmount >= 100000 &&
             !filterValues.dateStart &&
-            !filterValues.dateEnd &&
-            !filterValues.onlyDelayed ? (
+            !filterValues.dateEnd ? (
               <EmptyState
-                title={
-                  activeTab === 'INVOICES'
-                    ? 'Nenhuma nota de entrada registrada'
-                    : 'Nenhuma nota aguardando processamento fiscal'
-                }
-                description={
-                  activeTab === 'INVOICES'
-                    ? 'Não há notas fiscais lançadas no momento.'
-                    : 'As rotinas fiscais estão em dia.'
-                }
-                actionLabel={activeTab === 'INVOICES' ? 'Lançar Nota' : undefined}
-                onAction={activeTab === 'INVOICES' ? handleOpenCreate : undefined}
+                title="Nenhuma nota de entrada registrada"
+                description="Não há notas fiscais lançadas no momento."
+                actionLabel="Lançar Nota"
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={FileText}
               />
             ) : (

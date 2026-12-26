@@ -247,7 +247,9 @@ export const ReservasReceitasModal: React.FC<{ isOpen: boolean; onClose: () => v
                   value={rDep}
                   onChange={(e) => setRDep(e.target.value)}
                 >
-                  <option value="">Depósito</option>
+                  <option value="">
+                    {activeFarmId ? 'Depósito' : 'Escolha uma fazenda para reservar'}
+                  </option>
                   {depositos.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.nome}

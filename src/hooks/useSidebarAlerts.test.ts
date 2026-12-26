@@ -25,6 +25,7 @@ vi.mock('../lib/supabase', () => {
 });
 
 import { supabase } from '../lib/supabase';
+import { esquecer, lerDeHoje } from '../lib/umaVezPorDia';
 
 describe('useSidebarAlerts hook', () => {
   let queryClient: QueryClient;
@@ -38,6 +39,7 @@ describe('useSidebarAlerts hook', () => {
       },
     });
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   const wrapper = ({ children }: { children: React.ReactNode }) =>
@@ -103,5 +105,35 @@ describe('useSidebarAlerts hook', () => {
       expect(result.current.loading).toBe(false);
     });
     expect(result.current.alerts.configuracoes).toBe(2);
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
+
+    // outra abertura do sistema no mesmo dia: usa o que foi guardado
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const outra = renderHook(() => useSidebarAlerts(), { wrapper });
+    await waitFor(() => expect(outra.result.current.alerts.configuracoes).toBe(2));
+    expect(supabase.rpc).toHaveBeenCalledTimes(1);
+
+    // certificado trocado: confere de novo
+    esquecer('certificados');
+    (supabase.rpc as any).mockResolvedValue({ data: [], error: null });
+    await queryClient.invalidateQueries({ queryKey: ['certificados-alerta'] });
+    await waitFor(() => expect(outra.result.current.alerts.configuracoes).toBe(0));
+    expect(supabase.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it('falha ao ler os certificados não fica guardada nem derruba os outros avisos', async () => {
+    const builder: any = {};
+    ['select', 'eq', 'neq', 'in', 'lt', 'gt', 'gte'].forEach((m) => {
+      builder[m] = vi.fn(() => builder);
+    });
+    builder.then = (ok: any, erro: any) =>
+      Promise.resolve({ data: [], count: 3, error: null }).then(ok, erro);
+    (supabase.from as any).mockImplementation(() => builder);
+    (supabase.rpc as any).mockResolvedValue({ data: null, error: { message: 'sem resposta' } });
+    const { result } = renderHook(() => useSidebarAlerts(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.alerts.lotes).toBe(3);
+    expect(result.current.alerts.configuracoes).toBe(3);
+    expect(lerDeHoje('aparelho', 'certificados', 'tenant-123')).toBeNull();
   });
 });

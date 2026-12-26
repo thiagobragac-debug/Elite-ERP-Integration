@@ -1,7 +1,8 @@
+import { faltaMarcarCriacao } from '../../utils/especiesDaFazenda';
 import { formatDateBR } from '../../utils/date';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   TrendingUp,
   Check,
@@ -12,7 +13,6 @@ import {
   HardDrive,
   Activity,
   MapPin,
-  Clock,
   Search,
   Filter,
   Receipt,
@@ -25,8 +25,10 @@ import { useTenant } from '../../contexts/TenantContext';
 import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
 import { UsoDoEstoqueCard } from './components/UsoDoEstoqueCard';
+import { UsoDosAnimaisCard } from './components/UsoDosAnimaisCard';
+import { useUsoDosAnimais } from '../../hooks/useLimiteAnimais';
 import { UsoDaFrotaCard } from './components/UsoDaFrotaCard';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { isValidUUID } from '../../utils/validation';
 import { BillingFilterModal } from './components/BillingFilterModal';
@@ -59,6 +61,7 @@ import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/troc
 import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
+import { harasContratado, MODULO_HARAS } from '../../utils/haras';
 import { mensagemAmigavel } from '../../utils/erros';
 import { situacaoDaAssinatura, vigenciaDoPlano } from '../../utils/situacaoAssinatura';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
@@ -67,7 +70,7 @@ const corDoTom = (tom: 'ok' | 'aviso' | 'erro') =>
   tom === 'ok' ? '#10b981' : tom === 'aviso' ? '#f59e0b' : '#ef4444';
 
 export const TenantBilling: React.FC = () => {
-  const { tenant } = useTenant();
+  const { tenant, farms } = useTenant();
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -169,6 +172,17 @@ export const TenantBilling: React.FC = () => {
     diasEmAtraso: atrasoDias,
   });
   const [erroCarga, setErroCarga] = useState<string | null>(null);
+  /** Carregando ou falhou: os zeros iniciais não são números do cliente e não podem aparecer. */
+  const semNumeros = loading || !!erroCarga;
+  // Mesma conta que bloqueia o cadastro. Com várias criações, o cartão mostra a mais perto do limite.
+  const animais = useUsoDosAnimais();
+  const animaisNoTopo = animais.linhas[0];
+  const { refetch: recontarAnimais } = animais;
+  useEffect(() => {
+    if (recarregar > 0) {
+      void recontarAnimais();
+    }
+  }, [recarregar, recontarAnimais]);
   const [billingStats, setBillingStats] = useState({
     usersCount: 0,
     usersLimit: 0,
@@ -178,9 +192,6 @@ export const TenantBilling: React.FC = () => {
     daysLeft: null as number | null,
     legendaVigencia: 'Sem data de renovação',
     activeModules: '0/8',
-    /** null = não foi possível contar */
-    animalsCount: 0 as number | null,
-    animalsLimit: 0,
     farmsCount: 0,
     farmsLimit: 0,
   });
@@ -552,7 +563,10 @@ export const TenantBilling: React.FC = () => {
         const { count: usersCount } = await supabase
           .from('profiles_view')
           .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', tenant.id);
+          .eq('tenant_id', tenant.id)
+          // mesma conta do limite no servidor: quem está bloqueado e o suporte não ocupam vaga
+          .eq('status', 'active')
+          .or('base_role.is.null,base_role.neq.SAAS_ADMIN');
 
         const uCount = usersCount || 0;
         const currentPlanObj = plansData?.find((p: any) => p.name === tenant.plano);
@@ -560,21 +574,7 @@ export const TenantBilling: React.FC = () => {
         // Use os limites consolidados que já incluem Add-ons calculados no TenantContext
         const uLimit = tenant?.plan_details?.users_limit || currentPlanObj?.users_limit || 0;
         const sLimit = tenant?.plan_details?.storage_limit || currentPlanObj?.storage_gb || 0;
-        const aLimit = tenant?.plan_details?.animals_limit || currentPlanObj?.animals_limit || 0;
         const fLimit = currentPlanObj?.farms_limit || 0;
-        // Mesma regra do limite no servidor (fn_animais_no_rebanho), que o usuário logado não pode chamar:
-        // pela RPC o cartão mostrava sempre 0 e o aviso de 90% nunca aparecia.
-        const { count: animaisUsados, error: erroAnimais } = await supabase
-          .from('animais')
-          .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', tenant.id)
-          .is('deleted_at', null)
-          .or(
-            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO,A_CHEGAR)'
-          );
-        if (erroAnimais) {
-          console.error('TenantBilling: animais não contados:', erroAnimais);
-        }
         const { count: fazendasUsadas } = await supabase
           .from('fazendas')
           .select('id', { count: 'exact', head: true })
@@ -604,11 +604,14 @@ export const TenantBilling: React.FC = () => {
           ? tenant.plan_details.modules
           : [];
         // LIVE-42: conta só módulos que existem no catálogo (antes aparecia "11 de 10").
-        const idsDoCatalogo = new Set(SAAS_MODULES.map((m) => m.id));
+        const catalogo = SAAS_MODULES.filter(
+          (m) => m.id !== MODULO_HARAS || harasContratado(tenant)
+        );
+        const idsDoCatalogo = new Set(catalogo.map((m) => m.id));
         const mainModulesCount = new Set(
           tenantModules.filter((m: string) => !m.includes(':') && idsDoCatalogo.has(m))
         ).size;
-        const totalModules = SAAS_MODULES.length;
+        const totalModules = catalogo.length;
 
         setBillingStats({
           usersCount: uCount,
@@ -618,8 +621,6 @@ export const TenantBilling: React.FC = () => {
           daysLeft: vigencia.dias,
           legendaVigencia: vigencia.legenda,
           activeModules: `${mainModulesCount}/${totalModules}`,
-          animalsCount: erroAnimais ? null : (animaisUsados ?? 0),
-          animalsLimit: aLimit,
           farmsCount: fazendasUsadas || 0,
           farmsLimit: fLimit,
         });
@@ -637,8 +638,6 @@ export const TenantBilling: React.FC = () => {
           daysLeft: null,
           legendaVigencia: 'Sem data de renovação',
           activeModules: '0/8',
-          animalsCount: null,
-          animalsLimit: 0,
           farmsCount: 0,
           farmsLimit: 0,
         });
@@ -850,70 +849,65 @@ export const TenantBilling: React.FC = () => {
         </div>
       )}
 
-      <div className="next-gen-kpi-grid" style={{ marginBottom: '32px' }}>
+      <div className="next-gen-kpi-grid">
         <CartaoDeUso
+          carregando={loading}
           label="Usuários ativos"
           usado={billingStats.usersCount}
+          indisponivel={!!erroCarga}
           limite={billingStats.usersLimit}
           icon={Users}
           unidade=""
         />
         <CartaoDeUso
-          label="Animais"
-          usado={billingStats.animalsCount ?? 0}
-          indisponivel={billingStats.animalsCount === null}
-          limite={billingStats.animalsLimit}
+          carregando={loading || animais.carregando}
+          label={animais.linhas.length > 1 ? `Animais: ${animaisNoTopo.nome}` : 'Animais'}
+          usado={animaisNoTopo?.usados ?? 0}
+          indisponivel={!!erroCarga || animais.falhou || !animaisNoTopo}
+          limite={animaisNoTopo?.limite ?? 0}
+          foraDoPlano={animaisNoTopo?.foraDoPlano}
           icon={Activity}
           unidade=""
         />
         <CartaoDeUso
+          carregando={loading}
           label="Fazendas"
           usado={billingStats.farmsCount}
+          indisponivel={!!erroCarga}
           limite={billingStats.farmsLimit}
           icon={MapPin}
           unidade=""
         />
         <CartaoDeUso
+          carregando={loading}
           label="Armazenamento"
           usado={bytesParaGb(billingStats.storageBytes ?? 0)}
           textoUsado={formatarBytes(billingStats.storageBytes ?? 0)}
-          indisponivel={billingStats.storageBytes === null}
+          indisponivel={!!erroCarga || billingStats.storageBytes === null}
           limite={billingStats.storageLimit}
           icon={HardDrive}
           unidade=" GB"
         />
-        <TauzeStatCard
-          label="Vigência do plano"
-          value={
-            billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias')
-          }
-          change={billingStats.legendaVigencia}
-          trend={billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? 'down' : 'neutral'}
-          icon={Clock}
-          color={
-            billingStats.daysLeft !== null && billingStats.daysLeft < 5 ? '#ef4444' : '#10b981'
-          }
-          periodLabel="Renovação"
-          progress={Math.min(100, Math.round(((billingStats.daysLeft ?? 0) / 30) * 100))}
-          sparkline={[]}
-        />
-        <TauzeStatCard
-          label="Módulos ativos"
-          value={billingStats.activeModules.replace('/', ' de ')}
-          change={`${billingStats.activeModules.replace('/', ' de ')} módulos no plano`}
-          trend="neutral"
-          icon={LayoutGrid}
-          color="#3b82f6"
-          periodLabel="No seu plano"
-          progress={Math.round(
-            (Number(billingStats.activeModules.split('/')[0]) /
-              Math.max(1, Number(billingStats.activeModules.split('/')[1]))) *
-              100
-          )}
-          sparkline={[]}
-        />
       </div>
 
+      <NumerosDeApoio
+        titulo="Seu plano"
+        itens={[
+          {
+            rotulo: 'Vigência do plano',
+            valor:
+              billingStats.daysLeft === null ? '—' : quantos(billingStats.daysLeft, 'dia', 'dias'),
+            detalhe: semNumeros ? '' : billingStats.legendaVigencia,
+          },
+          {
+            rotulo: 'Módulos ativos',
+            valor: semNumeros ? '—' : billingStats.activeModules.replace('/', ' de '),
+            detalhe: 'Incluídos no seu plano',
+          },
+        ]}
+      />
+
+      <UsoDosAnimaisCard linhas={animais.linhas} />
       {tenant?.id && isValidUUID(tenant.id) && <UsoDoEstoqueCard tenantId={tenant.id} />}
       {tenant?.id && isValidUUID(tenant.id) && <UsoDaFrotaCard tenantId={tenant.id} />}
 
@@ -929,15 +923,7 @@ export const TenantBilling: React.FC = () => {
         <EncerramentoDaContaCard tenantId={tenant.id} aoMudar={() => setRecarregar((n) => n + 1)} />
       )}
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="tauze-controls-row">
         <div className="tauze-tab-group">
           <button
             className={`tauze-tab-item ${activeTab === 'plan' ? 'active' : ''}`}
@@ -1078,7 +1064,7 @@ export const TenantBilling: React.FC = () => {
                   <div style={{ display: 'flex', gap: '40px', justifyContent: 'flex-end' }}>
                     <div style={{ textAlign: 'center' }}>
                       <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 900 }}>
-                        {billingStats.usersCount}/{billingStats.usersLimit}
+                        {semNumeros ? '—' : `${billingStats.usersCount}/${billingStats.usersLimit}`}
                       </h4>
                       <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: 700 }}>
                         Usuários
@@ -1086,7 +1072,7 @@ export const TenantBilling: React.FC = () => {
                     </div>
                     <div style={{ textAlign: 'center' }}>
                       <h4 style={{ margin: 0, fontSize: '22px', fontWeight: 900 }}>
-                        {billingStats.storageBytes === null
+                        {semNumeros || billingStats.storageBytes === null
                           ? '—'
                           : formatarBytes(billingStats.storageBytes)}
                       </h4>
@@ -1358,8 +1344,8 @@ export const TenantBilling: React.FC = () => {
                       if (typeLower === 'module' || typeLower === 'módulo') {
                         const planModules = tenant?.plan_details?.modules;
                         if (planModules === null) {
-                          // Plano irrestrito/legado -> Tem acesso a tudo. Não vende módulo extra.
-                          return false;
+                          // Plano irrestrito/legado -> Tem acesso a tudo, menos ao Haras, que é pago à parte.
+                          return addon.metadata?.module_id === MODULO_HARAS;
                         } else if (Array.isArray(planModules)) {
                           // Se tiver module_id
                           if (addon.metadata?.module_id) {
@@ -1478,6 +1464,16 @@ export const TenantBilling: React.FC = () => {
                           >
                             {addon.description}
                           </p>
+                          {['ativo', 'cancelado'].includes(situacao) &&
+                            faltaMarcarCriacao(
+                              addon.metadata?.criacao,
+                              farms?.map((f: any) => f.especies)
+                            ) && (
+                              <p style={{ fontSize: '13px', marginBottom: '16px' }}>
+                                Falta um passo: diga em qual fazenda você cria estes animais.{' '}
+                                <Link to="/admin/config">Abrir Fazendas</Link>
+                              </p>
+                            )}
                           <div
                             style={{
                               display: 'flex',

@@ -274,17 +274,19 @@ export interface ValorAMercado {
 
 /**
  * Contrato de venda sem preço fixado, em arrobas, de boi: quantidade × cotação do boi gordo (R$/@ de
- * carcaça). Sem quantidade, sem cotação ou em outra unidade/produto, não há o que marcar a mercado.
+ * carcaça) somada ao diferencial de base combinado (R$/@, com sinal). Sem quantidade, sem cotação ou em outra unidade/produto, não há o que marcar a mercado.
  */
 export function valorAMercado(
   quantidade: number | null | undefined,
   unidade: string | null | undefined,
   produto: string | null | undefined,
-  precoArroba: number | null | undefined
+  precoArroba: number | null | undefined,
+  diferencial = 0
 ): ValorAMercado | null {
   const q = Number(quantidade);
-  const p = Number(precoArroba);
-  if (!(q > 0) || !(p > 0) || unidade !== '@') {
+  const cotacao = Number(precoArroba);
+  const p = cotacao + diferencial;
+  if (!(q > 0) || !(cotacao > 0) || !(p > 0) || unidade !== '@') {
     return null;
   }
   if (produto && !/boi|gordo|bovin|novilh|vaca/i.test(produto)) {

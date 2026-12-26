@@ -12,7 +12,7 @@ import { lerLinhaDigitavel } from '../../lib/boletoPix';
 export type TipoTitulo = 'payable' | 'receivable';
 
 export const CENTROS_CUSTO = [
-  { value: 'bovinocultura', label: 'Bovinocultura (lotes / animais)' },
+  { value: 'bovinocultura', label: 'Rebanho (lotes / animais)' },
   { value: 'lavoura', label: 'Lavoura (talhões / glebas)' },
   { value: 'frota', label: 'Frota (tratores / máquinas)' },
   { value: 'infra', label: 'Infraestrutura / manutenção geral' },
@@ -422,11 +422,11 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 
 /** Origens gravadas em `origem_modulo`: documentos sem coluna própria no título (FIN-06). */
 const ORIGENS_POR_MODULO: Record<string, { nome: string; rota: string }> = {
-  sanidade: { nome: 'Serviço veterinário (Sanidade)', rota: '/bovinocultura/sanidade' },
-  reforma_pasto: { nome: 'Reforma de pasto', rota: '/bovinocultura/pasto' },
+  sanidade: { nome: 'Serviço veterinário (Sanidade)', rota: '/rebanho/sanidade' },
+  reforma_pasto: { nome: 'Reforma de pasto', rota: '/rebanho/pasto' },
   entrada_estoque: { nome: 'Entrada de estoque sem nota', rota: '/estoque/movimentacao' },
   venda_maquina: { nome: 'Venda de máquina (Frota)', rota: '/frota/maquina' },
-  indenizacao: { nome: 'Indenização de animal', rota: '/bovinocultura/animal' },
+  indenizacao: { nome: 'Indenização de animal', rota: '/rebanho/animal' },
 };
 
 /** De onde o título veio (o Financeiro recebe títulos de Compras, Vendas, Romaneio, Frota, Sanidade...). */
@@ -476,10 +476,10 @@ export function rotaDaOrigem(t: any): string | null {
     return '/compras/nota';
   }
   if (t?.compra_id) {
-    return '/bovinocultura/compras';
+    return '/rebanho/compras';
   }
   if (t?.romaneio_id) {
-    return '/bovinocultura/romaneios';
+    return '/rebanho/romaneios';
   }
   if (t?.nota_saida_id) {
     return '/vendas/notas';

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { abreInicio } from '../../lib/visitante';
+import { abreInicio, voltaDoLogin } from '../../lib/visitante';
 import { montarContato } from './Contato';
 import { montarPlanos, type DadosDoSite } from './dados';
 import { textoDoAdmin, TITULO } from './conteudo';
@@ -210,6 +210,23 @@ describe('carregamento da visita', () => {
     expect(abreInicio('/login')).toBe(false);
     localStorage.setItem('sb-abc-auth-token', '{}');
     expect(abreInicio('/')).toBe(false);
+  });
+
+  it('quem volta do Google ou do link do e-mail entra no sistema, não na página do site', () => {
+    localStorage.clear();
+    try {
+      window.history.replaceState(null, '', '/#access_token=a.b.c&refresh_token=d&type=signup');
+      expect(voltaDoLogin()).toBe('entrou');
+      expect(abreInicio('/')).toBe(false);
+      window.history.replaceState(null, '', '/?error=access_denied&error_description=x');
+      expect(voltaDoLogin()).toBe('recusado');
+      expect(abreInicio('/')).toBe(false);
+      window.history.replaceState(null, '', '/#planos');
+      expect(voltaDoLogin()).toBeNull();
+      expect(abreInicio('/')).toBe(true);
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('nenhum estilo busca fonte em outro site', () => {

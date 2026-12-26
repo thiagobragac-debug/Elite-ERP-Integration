@@ -10,9 +10,7 @@ import {
   AlertCircle,
   DollarSign,
   ClipboardList,
-  UploadCloud,
   Layers,
-  Target,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { InsumoEntryTable } from './InsumoEntryTable';
@@ -54,7 +52,6 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
       title: initialData?.title || '',
       requester: initialData?.requester || '',
       cost_center: initialData?.cost_center || '',
-      project: initialData?.project || '',
       deadline: initialData?.deadline || todayLocalISO(),
       priority: initialData?.priority || 'medium',
       justification: initialData?.justification || '',
@@ -84,7 +81,6 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
         title: initialData.titulo || '',
         requester: initialData.solicitante || '',
         cost_center: initialData.departamento || '',
-        project: initialData.projeto || '',
         deadline: initialData.data_limite || todayLocalISO(),
         priority: prioridadeGravada === 'urgente' ? 'urgent' : prioridadeGravada,
         justification: initialData.descricao || '',
@@ -123,6 +119,16 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
     }
     if (!formData.requester.trim()) {
       showValidationAlert('Informe quem está solicitando a compra.');
+      return;
+    }
+
+    // Na edição a data gravada pode já ter passado: só a data trocada é conferida.
+    if (
+      formData.deadline &&
+      formData.deadline < todayMin &&
+      formData.deadline !== (initialData?.data_limite || initialData?.deadline)
+    ) {
+      showValidationAlert('A data limite já passou. Escolha hoje ou uma data futura.');
       return;
     }
 
@@ -182,7 +188,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Building2 size={14} /> Empresa / Unidade Solicitante
+              <Building2 size={14} /> Empresa (filtra os depósitos dos itens)
             </label>
             <SearchableSelect
               value={formData.company_id}
@@ -209,7 +215,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
           </div>
         </div>
 
-        <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
+        <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
               <User size={14} /> Requerente
@@ -238,22 +244,6 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
                   ? [{ value: formData.cost_center, label: formData.cost_center }]
                   : []),
                 ...centrosCusto.opcoes,
-              ]}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Target size={14} /> Safra / Projeto
-            </label>
-            <SearchableSelect
-              value={formData.project}
-              onChange={(val: any) => setFormData({ ...formData, project: val })}
-              options={[
-                { value: '', label: 'Opcional (Sem rateio)' },
-                { value: 'Safra Soja 2025/26', label: 'Safra Soja 2025/26' },
-                { value: 'Safra Milho Inverno', label: 'Safra Milho Inverno' },
-                { value: 'Projeto Irrigação', label: 'Projeto Irrigação' },
               ]}
             />
           </div>
@@ -359,48 +349,6 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
             }}
           >
             <InsumoEntryTable items={items} onChange={setItems} companyId={formData.company_id} />
-          </div>
-        </div>
-      </section>
-
-      {/* PASSO 03: EVIDÊNCIAS E ANEXOS */}
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <div className="tauze-section-badge">PASSO 03</div>
-          <h4 className="tauze-section-title">Evidências e Orçamentos (Opcional)</h4>
-        </div>
-        <div className="tauze-input-grid grid-col-1">
-          <div
-            style={{
-              border: '2px dashed hsl(var(--border))',
-              borderRadius: '16px',
-              padding: '32px',
-              textAlign: 'center',
-              background: 'hsl(var(--bg-main))',
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-            }}
-            onMouseEnter={(e) => (e.currentTarget.style.borderColor = 'hsl(var(--brand))')}
-            onMouseLeave={(e) => (e.currentTarget.style.borderColor = 'hsl(var(--border))')}
-          >
-            <UploadCloud
-              size={32}
-              style={{ color: 'hsl(var(--text-muted))', margin: '0 auto 12px' }}
-            />
-            <h4
-              style={{
-                fontSize: '13px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-main))',
-                margin: '0 0 4px',
-              }}
-            >
-              Arraste e solte seus arquivos aqui
-            </h4>
-            <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', margin: 0 }}>
-              Anexe orçamentos prévios (PDF) ou fotos da máquina quebrada (JPG, PNG) para agilizar a
-              aprovação.
-            </p>
           </div>
         </div>
       </section>

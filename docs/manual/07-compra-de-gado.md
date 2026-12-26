@@ -6,14 +6,14 @@ Registra a compra de animais do começo ao fim: fornecedor, nota, GTA, preço, p
 
 Tela do módulo:
 
-| Menu                        | Endereço               | Para que serve                                                    |
-| --------------------------- | ---------------------- | ----------------------------------------------------------------- |
-| Rebanho > Compras & Entrada | /bovinocultura/compras | Registrar compra, embarque, chegada, identificação e cancelamento |
+| Menu                        | Endereço         | Para que serve                                                    |
+| --------------------------- | ---------------- | ----------------------------------------------------------------- |
+| Rebanho > Compras & Entrada | /rebanho/compras | Registrar compra, embarque, chegada, identificação e cancelamento |
 
 Quem tem acesso:
 
-- **Perfil:** permissão de compras da Bovinocultura. Com leitura a pessoa vê a lista. Com gravação aparecem **Nova compra**, chegada, identificação e edição. O botão **Excluir** só aparece para quem tem permissão de exclusão.
-- **Plano:** precisa ter o módulo de Bovinocultura. Se o plano do cliente lista telas uma a uma, a tela de compras acompanha o módulo.
+- **Perfil:** permissão de compras do Rebanho. Com leitura a pessoa vê a lista. Com gravação aparecem **Nova compra**, chegada, identificação e edição. O botão **Excluir** só aparece para quem tem permissão de exclusão.
+- **Plano:** precisa ter o módulo Rebanho. Se o plano do cliente lista telas uma a uma, a tela de compras acompanha o módulo.
 
 ## Antes de começar
 
@@ -38,7 +38,7 @@ No alto ficam quatro cartões:
 
 As abas são **Todos**, **Pendentes**, **Em Trânsito**, **Concluídos** e **Cancelados**. A busca aceita lote, nota ou fornecedor. **Filtros Avançados** separa por situação, fornecedor e período. A lista sai em Excel ou PDF.
 
-Com uma fazenda escolhida no alto da tela, a lista mostra só as compras dela.
+Com uma fazenda escolhida no menu, a lista mostra só as compras dela.
 
 ### Registrar uma compra rápida (uma tela só)
 
@@ -125,7 +125,7 @@ Tudo entra junto. Se uma parte falha, nada fica gravado.
 - Nota repetida para o mesmo fornecedor.
 - Brinco ou chip repetido na lista ou já em uso na fazenda.
 - Parcelas que não fecham com o valor da compra (diferença maior que R$ 0,05).
-- Compra acima do limite de animais do plano.
+- Compra acima do limite de animais do plano. A mensagem diz quantas vagas restam.
 - Perfil sem permissão de gravação.
 
 Se a soma dos pesos individuais ficar mais de 10% longe do peso da balança, a tela pede confirmação, sem recusar.
@@ -183,7 +183,7 @@ Depois que os animais e as contas foram criados, quantidade, valores, nota e for
 
 ### Cancelar ou excluir uma compra
 
-- **Cancelar compra** aparece em compra Pendente ou Em Trânsito. A compra fica no histórico como **Cancelada**.
+- **Cancelar compra** aparece em compra Pendente ou Em Trânsito. A compra fica no histórico como **Cancelada**. O botão só aparece para quem pode excluir.
 - **Excluir** apaga a compra de vez.
 
 Nos dois casos, saem as contas a pagar em aberto, os animais, as pesagens e os valores somados ao lote. Prefira cancelar: o histórico continua disponível.
@@ -270,9 +270,7 @@ Os animais que chegam com quarentena ficam separados até o fim do prazo. Quando
 - A chegada não tem estorno.
 - A entrada por planilha dentro da compra ainda não existe. Use a digitação rápida, ou o lote fechado com identificação depois.
 - A confirmação de peso fora da faixa na chegada acontece só na tela.
-- Excluir uma compra que usou uma nota já lançada: a leitura do código indica que a nota também é apagada. O cancelamento preserva a nota. Use **Cancelar compra** nesse caso.
-- O botão **Cancelar compra** aparece para quem só tem gravação, mas o servidor pede permissão de exclusão e recusa.
-- O texto da quarentena na compra diz que os animais não entram em lote nesse período. Se você escolheu um lote de destino, ele já fica gravado nos animais desde a compra.
+- Excluir uma compra apaga a nota só se foi a própria compra que a criou. Nota lançada antes é apenas desvinculada.
 - O sistema calcula o Funrural igual para toda finalidade (cria, recria, engorda). A regra para casos especiais depende do contador.
 - Os percentuais padrão do Funrural precisam ser conferidos pelo contador.
 - O sistema não consulta a GTA no órgão de defesa sanitária nem a nota na Sefaz. Ele confere só o formato e as datas.

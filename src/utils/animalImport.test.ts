@@ -441,3 +441,33 @@ describe('aspas no meio do texto', () => {
     ]);
   });
 });
+
+describe('planilha de búfalos', () => {
+  const ctx = {
+    especieId: 'bubalino',
+    hoje: '2026-12-25',
+    lotes: [],
+    pastos: [],
+    racas: ['Murrah'],
+  };
+  const ler = (sexo: string, categoria: string) =>
+    validarPlanilha(
+      [
+        ['brinco', 'sexo', 'raca', 'categoria'],
+        ['B1', sexo, 'murrah', categoria],
+      ],
+      ctx
+    ).linhas[0];
+
+  it('aceita as categorias do búfalo e recusa as do gado e as do outro sexo', () => {
+    expect(ler('F', 'bufala').payload).toMatchObject({ categoria: 'Búfala', raca: 'Murrah' });
+    expect(ler('F', 'Vaca').erros[0]).toContain('não reconhecida');
+    expect(ler('M', 'Búfala').erros[0]).toContain('é de fêmea');
+  });
+
+  it('o modelo traz raça de búfalo e passa na própria validação', () => {
+    const modelo = parseCsvText(modeloCsv('bubalino'));
+    expect(modelo.flat()).not.toContain('Nelore');
+    expect(validarPlanilha(modelo, ctx).comErro).toBe(0);
+  });
+});

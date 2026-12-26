@@ -22,7 +22,7 @@ DECLARE
     'SELECT public.financeiro_resumo_titulos(''pagar'', NULL)',
     'SELECT * FROM public.financeiro_custo_por_lote(NULL)',
     'SELECT * FROM public.financeiro_projecao_vendas(NULL)',
-    'SELECT public.periodo_contabil_resumo(NULL, 2099, 1)',
+    'SELECT public.periodo_contabil_resumo(NULL, 2001, 1)',
     'SELECT public.adiantamentos_saldo(gen_random_uuid(), ''CLIENTE'')',
     'SELECT * FROM public.sanidade_calendario_pendencias(30)',
     'SELECT public.get_animal_timeline(gen_random_uuid(), 5)',
@@ -41,7 +41,7 @@ BEGIN
     CREATE FUNCTION public.zz03_grava(p_marca text, p_mes int) RETURNS text LANGUAGE plpgsql AS $g$
     BEGIN
       PERFORM public.salvar_protocolo_sanitario_template(NULL, NULL, p_marca, NULL, NULL, '[]'::jsonb);
-      PERFORM public.periodo_contabil_fechar(NULL, 2099, p_mes);
+      PERFORM public.periodo_contabil_fechar(NULL, 2001, p_mes);
       RETURN '';
     EXCEPTION WHEN OTHERS THEN RETURN SQLERRM; END $g$
   $f$;
@@ -54,7 +54,7 @@ BEGIN
           FROM public.protocolo_sanitario_templates t WHERE t.nome = p_marca
         UNION ALL
         SELECT CASE q.tenant_id WHEN %L THEN 'proprio' WHEN %L THEN 'A' WHEN %L THEN 'B' ELSE 'outro' END
-          FROM public.periodos_contabeis q WHERE q.ano = 2099 AND q.mes = p_mes
+          FROM public.periodos_contabeis q WHERE q.ano = 2001 AND q.mes = p_mes
       ) x
     $g$
   $f$, v_own, v_a, v_b, v_own, v_a, v_b);

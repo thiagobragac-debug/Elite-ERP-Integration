@@ -62,6 +62,9 @@ export const EXEMPLO_DOSE = 'Por animal: 5 ml. Por peso: 1 ml/50 kg.';
 
 /** Motivo para não aceitar a dose, ou null. */
 export const erroDaDose = (dose: unknown, unidadeEstoque?: string | null): string | null => {
+  if (/^\s*[-−]\s*\d/.test(String(dose ?? ''))) {
+    return `A dose não pode ser negativa. ${EXEMPLO_DOSE}`;
+  }
   const d = lerDose(dose);
   if (d === null || (d !== 'invalida' && d.valor <= 0)) {
     return `Informe a dose. ${EXEMPLO_DOSE}`;

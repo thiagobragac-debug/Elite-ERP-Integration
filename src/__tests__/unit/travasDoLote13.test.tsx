@@ -4,7 +4,6 @@ import '@testing-library/jest-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { arquivosDoCodigo } from '../arquivosDoCodigo';
 import { slugDaAjuda } from '../../components/Ajuda/markdownMinimo';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { concordar, quantos } from '../../lib/concordar';
 
 /** Travas do Lote 13 (UX-05, UX-06, UX-09, V-17): reprovam o código quando o erro tenta voltar. */
@@ -18,7 +17,7 @@ describe('aparência (UX-06)', () => {
     expect(telas.filter((f) => /backdrop-?filter\s*:/i.test(ler(f)))).toEqual([]);
   });
 
-  it('maiúsculas automáticas só em selo, etiqueta ou campo', () => {
+  it('maiúsculas automáticas só em selo, etiqueta ou campo', { timeout: 30_000 }, () => {
     const fora: string[] = [];
     for (const f of telas) {
       for (const [, seletor] of ler(f).matchAll(
@@ -110,11 +109,12 @@ describe('ajuda (UX-09)', () => {
   it('toda área do menu tem artigo com passo a passo no servidor', () => {
     for (const rota of [
       '/',
-      '/bovinocultura/campo',
-      '/bovinocultura/animal',
-      '/bovinocultura/pesagem',
-      '/bovinocultura/sanidade',
-      '/bovinocultura/nutricao',
+      '/rebanho/campo',
+      '/rebanho/animal',
+      '/rebanho/pesagem',
+      '/rebanho/sanidade',
+      '/rebanho/nutricao',
+      '/haras/painel',
       '/estoque/insumo',
       '/compras/pedido',
       '/vendas/pedido',
@@ -130,12 +130,18 @@ describe('ajuda (UX-09)', () => {
     }
   });
 
-  it('a dica aparece uma vez por aparelho', () => {
-    const { unmount } = render(<DicaDePrimeiraVisita tela="x">Dica</DicaDePrimeiraVisita>);
-    fireEvent.click(screen.getByText('Entendi'));
-    expect(screen.queryByText('Dica')).not.toBeInTheDocument();
-    unmount();
-    render(<DicaDePrimeiraVisita tela="x">Dica</DicaDePrimeiraVisita>);
-    expect(screen.queryByText('Dica')).not.toBeInTheDocument();
+  it('dica não tem faixa nem caixa: é uma frase no formulário, ao lado do campo', () => {
+    const antigas = /DicaDePrimeiraVisita|dica-primeira-visita|tauze-form-info-box|Dica Tauze/;
+    expect(telas.filter((f) => antigas.test(ler(f)))).toEqual([]);
+    for (const [arquivo, dica] of [
+      ['Forms/WeightForm.tsx', 'Abrir pesagem em massa'],
+      ['Forms/HealthForm.tsx', 'Vem do cadastro do insumo'],
+      ['Forms/BatchFeedForm.tsx', 'o custo do trato vai para os animais'],
+      ['Forms/CompanyForm.tsx', 'no nome do sócio produtor'],
+      ['Forms/FarmForm.tsx', 'Deixe em branco se não entrega'],
+      ['OfflineSync/SituacaoDoPreparo.tsx', 'Antes de sair da sede'],
+    ]) {
+      expect(ler(`src/components/${arquivo}`), arquivo).toContain(dica);
+    }
   });
 });

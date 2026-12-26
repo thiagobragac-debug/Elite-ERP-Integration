@@ -6,7 +6,7 @@ A Nutrição guarda as dietas da fazenda, registra o que foi para o cocho e most
 
 Telas:
 
-- **Bovinocultura > Nutrição** (`/bovinocultura/nutricao`), com quatro abas:
+- **Rebanho > Nutrição** (`/rebanho/nutricao`), com quatro abas:
   - **"Dietas Ativas"** (`?tab=DIETAS`): fórmulas, custo e situação de cada dieta.
   - **"Matérias Primas"** (`?tab=INSUMOS`): ingredientes que estão no estoque, com saldo e custo médio.
   - **"Histórico de Tratos"** (`?tab=TRATOS`): tudo o que foi fornecido, com custo e sobra.
@@ -15,7 +15,7 @@ Telas:
 - **"Nova dieta"** (janela "Nova Dieta / Formulação"): criação da fórmula.
 - **"Simulador"** (janela "Simulador Nutricional"): projeção de consumo, custo e ganho.
 - **"Limites"** (janela "Limites e exigências da nutrição"): avisos de segurança da dieta.
-- **Campo > "Trato"** e **Campo > "Nota de cocho"** (`/bovinocultura/campo`): lançamento no celular, inclusive sem sinal.
+- **Campo > "Trato"** e **Campo > "Cocho"** (`/rebanho/campo`): lançamento no celular, inclusive sem sinal.
 
 Quem tem acesso:
 
@@ -27,13 +27,13 @@ Quem tem acesso:
 | Veterinário         | sim | sim             | não                |
 | Administrador geral | sim | sim             | sim                |
 
-Plano: a tela aparece quando o plano inclui a parte de Sanidade da Bovinocultura.
+Plano: a tela aparece quando o plano inclui a parte de Sanidade do Rebanho.
 
-Com "todas as fazendas" escolhido no topo, a tela só consulta. Para lançar, escolha uma fazenda.
+Com "todas as fazendas" escolhido no menu, a tela só consulta. Para lançar, escolha uma fazenda.
 
 ## Antes de começar
 
-1. **Fazenda** escolhida no topo.
+1. **Fazenda** escolhida no menu.
 2. **Ingredientes** cadastrados no Estoque e com entrada lançada. A Nutrição não cadastra produto: na aba "Matérias Primas", o botão "Ir para Estoque" leva ao cadastro.
 3. **Composição do ingrediente** no cadastro do produto: matéria seca, proteína (PB), energia (NDT), fibra (FDN), se é volumoso, carência e peso por unidade em kg. Sem o peso por unidade, um produto controlado em saco não vira kg e o trato é recusado.
 4. **Depósito** com saldo.
@@ -165,7 +165,7 @@ O que é recusado:
 
 Onde: **Campo > "Trato"** ou a própria tela Nutrição. O lançamento fica guardado no aparelho e é enviado quando o sinal volta. A mesma regra vale para a nota do cocho e para a sobra.
 
-Atenção: sem sinal o sistema não para para pedir a confirmação de consumo acima de 3,5% do peso vivo. Confira a quantidade antes de salvar. O desvio fica anotado no trato.
+A confirmação de consumo acima de 3,5% do peso vivo aparece também sem sinal, para o trato que você está lançando.
 
 ### Registrar a sobra de cocho
 
@@ -198,7 +198,7 @@ Para corrigir **quantidade**, **dieta** ou **lote**, estorne e lance de novo.
 
 ### Dar nota do cocho
 
-Onde: aba **"Leitura de Cocho"** ou **Campo > "Nota de cocho"**.
+Onde: aba **"Leitura de Cocho"** ou **Campo > "Cocho"**.
 
 1. Escolha o "Dia". Marque "Só lotes confinados", se quiser.
 2. No lote, abra "Dar nota do cocho".
@@ -216,7 +216,7 @@ Onde: aba **"Leitura de Cocho"** ou **Campo > "Nota de cocho"**.
 4. Se precisar, mude "Ajuste do próximo trato (%)", entre −50 e +50, e escreva uma observação.
 5. Clique em "Salvar nota".
 
-Nota com data futura é recusada. Os três percentuais podem ser mudados em **Administração > Configurações > Bovinocultura > "Parâmetros Zootécnicos"**.
+Nota com data futura é recusada. Os três percentuais podem ser mudados em **Administração > Configurações > Rebanho > "Parâmetros Zootécnicos"**.
 
 Os cartões da aba mostram "Cochos lidos no dia", "Eficiência do trato (7 dias)" e "Sobra de cocho (7 dias)".
 
@@ -236,7 +236,6 @@ O simulador é uma projeção. Ele não grava nada.
 
 ### Ler os indicadores e exportar
 
-- **"Dietas Formuladas":** quantidade de dietas.
 - **"Diária média (R$/cab/dia)":** custo de trato dos últimos 30 dias por animal e por dia.
 - **"Conversão Alimentar (CA)":** kg de matéria seca para cada kg de ganho.
 - **"Consumo de MS (dieta total)"** e **"Suplemento a Pasto"**.
@@ -330,7 +329,7 @@ Os cenários dos 14 lotes foram rodados em 24/12/2026. Os cenários com `pct` no
 
 ## Limites e pendências
 
-- **Trato sem sinal** entra sem a confirmação de consumo acima de 3,5% do peso vivo. O desvio só fica anotado.
+- **Vários tratos sem sinal no mesmo dia:** cada um é conferido sozinho. Se só a soma passar de 3,5% do peso vivo, entram sem pergunta, com o desvio anotado.
 - **Trato com data antiga** confere o saldo de hoje, não o saldo daquele dia. O estoque pode ficar com um histórico negativo no passado sem aviso.
 - O sistema não formula a dieta sozinho. Ele calcula e avisa; a fórmula é do nutricionista.
 - Os limites e as exigências são referências. Ajuste com o responsável técnico.

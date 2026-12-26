@@ -29,7 +29,7 @@ describe('busca global (UX-04)', () => {
       cliente: c,
       tenantId: 't',
       aplicarFazenda: (q) => q,
-      destinosVisiveis: new Set(['/bovinocultura/animal']),
+      destinosVisiveis: new Set(['/rebanho/animal']),
     });
     expect(r).toEqual([]);
     expect(c.chamadas).toEqual([]);
@@ -44,10 +44,10 @@ describe('busca global (UX-04)', () => {
       cliente: c,
       tenantId: 't',
       aplicarFazenda: (q) => q,
-      destinosVisiveis: new Set(['/bovinocultura/animal']), // sem Financeiro
+      destinosVisiveis: new Set(['/rebanho/animal']), // sem Financeiro
     });
     expect(c.chamadas).toEqual(['animais']);
     expect(r).toHaveLength(1);
-    expect(r[0].path).toBe('/bovinocultura/animal/a1');
+    expect(r[0].path).toBe('/rebanho/animal/a1');
   });
 });

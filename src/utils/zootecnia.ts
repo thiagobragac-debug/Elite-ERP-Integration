@@ -10,10 +10,22 @@
  *  - @ de carcaça = 15 kg
  *  - GMD só existe entre duas pesagens em dias DIFERENTES (mesmo dia => null)
  */
+import {
+  categoriasDaEspecie,
+  ESPECIE_DO_CADASTRO,
+  METAS_POR_RACA,
+  temAbate,
+  regrasDoAnimal,
+  usaMetasDoGado,
+  type EspecieId,
+  nomeDaCategoria,
+  temControleDeVermes,
+} from '../constants/especies';
+import { KG_POR_ARROBA, semAcento } from '../constants/livestock';
 import { numeroBr } from './numeroDigitado';
 
 /** Peso (kg) de uma arroba de carcaça. */
-export const ARROBA_CARCACA_KG = 15;
+export const ARROBA_CARCACA_KG = KG_POR_ARROBA;
 
 // ── Raça / sexo ─────────────────────────────────────────────────────────────
 
@@ -27,21 +39,6 @@ export const normalizeBreedKey = (raca?: string | null): string =>
 export const isFemale = (sexo?: string | null): boolean => {
   const s = (sexo || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   return s === 'F' || s === 'FEMEA';
-};
-
-/** Peso vivo-alvo de abate (kg) por raça e sexo. */
-export const SLAUGHTER_TARGET_BY_BREED: Record<string, { macho: number; femea: number }> = {
-  nelore: { macho: 480, femea: 420 },
-  brangus: { macho: 510, femea: 450 },
-  angus: { macho: 520, femea: 460 },
-  brahman: { macho: 500, femea: 430 },
-  simental: { macho: 540, femea: 470 },
-  limousin: { macho: 530, femea: 460 },
-  hereford: { macho: 510, femea: 450 },
-  gir: { macho: 470, femea: 400 },
-  guzera: { macho: 480, femea: 410 },
-  girolando: { macho: 450, femea: 380 },
-  default: { macho: 500, femea: 440 },
 };
 
 /** Rendimento de carcaça estimado (%) por raça. */
@@ -59,12 +56,6 @@ export const CARCASS_YIELD_BY_BREED: Record<string, number> = {
   default: 52,
 };
 
-export const getSlaughterTarget = (raca?: string | null, sexo?: string | null): number => {
-  const lookup =
-    SLAUGHTER_TARGET_BY_BREED[normalizeBreedKey(raca)] ?? SLAUGHTER_TARGET_BY_BREED.default;
-  return isFemale(sexo) ? lookup.femea : lookup.macho;
-};
-
 export const getCarcassYield = (raca?: string | null): number =>
   CARCASS_YIELD_BY_BREED[normalizeBreedKey(raca)] ?? CARCASS_YIELD_BY_BREED.default;
 
@@ -74,21 +65,24 @@ export const arrobasCarcaca = (pesoVivoKg: number, rendimentoPct: number): numbe
 
 // ── Limites de peso por categoria ───────────────────────────────────────────
 
-export const WEIGHT_LIMITS: Record<string, { min: number; max: number }> = {
-  BEZERRO: { min: 20, max: 300 },
-  BEZERRA: { min: 20, max: 280 },
-  GARROTE: { min: 80, max: 480 },
-  NOVILHA: { min: 80, max: 420 },
-  NOVILHO: { min: 150, max: 550 },
-  TOURO: { min: 200, max: 900 },
-  VACA: { min: 200, max: 750 },
-  BOI: { min: 200, max: 900 },
-  default: { min: 15, max: 1200 },
-};
+/** Aceita na pesagem de uma espécie que esta versão não conhece: só barra erro de digitação. */
+const FAIXA_SEM_ESPECIE = { min: 5, max: 1500 };
 
-export const getWeightLimits = (categoria?: string | null): { min: number; max: number } => {
-  const key = (categoria || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
-  return WEIGHT_LIMITS[key] ?? WEIGHT_LIMITS.default;
+export const getWeightLimits = (
+  categoria?: string | null,
+  especieId?: string | null
+): { min: number; max: number } => {
+  const regra = regrasDoAnimal(especieId);
+  if (!regra) {
+    return FAIXA_SEM_ESPECIE;
+  }
+  const alvo = semAcento(categoria || '');
+  return (
+    categoriasDaEspecie(especieId).find((c) => semAcento(c.nome) === alvo)?.pesoKg ?? {
+      min: regra.pesoMinKg,
+      max: regra.pesoMaxKg,
+    }
+  );
 };
 
 // ── Variação entre pesagens ─────────────────────────────────────────────────
@@ -255,7 +249,7 @@ export const projectDaysToTarget = (
   if (pesoAtual >= alvo) {
     return 0;
   }
-  if (gmd == null || !(gmd > 0)) {
+  if (gmd == null || !(gmd > 0) || !Number.isFinite(alvo)) {
     return null;
   }
   return Math.ceil((alvo - pesoAtual) / gmd);
@@ -263,14 +257,15 @@ export const projectDaysToTarget = (
 
 // ── Classes de peso (curva do lote) ─────────────────────────────────────────
 
-/** Limites (kg) das classes — o SQL (get_lot_weight_performance) usa os mesmos. */
-export const WEIGHT_CLASS_LIMITS = { light: 350, recria: 450, ready: 520 } as const;
-
+/**
+ * O servidor (get_lot_weight_performance) separa pela meta de abate de CADA animal (70%, 90% e 100%), não por
+ * quilos fixos: a novilha de 400 kg pode estar pronta e o boi de 400 kg ainda em recria.
+ */
 export const WEIGHT_CLASS_LABELS = {
-  light: `Bezerros / Leves (< ${WEIGHT_CLASS_LIMITS.light} kg)`,
-  recria: `Recria (${WEIGHT_CLASS_LIMITS.light} – ${WEIGHT_CLASS_LIMITS.recria} kg)`,
-  termination: `Terminação (${WEIGHT_CLASS_LIMITS.recria} – ${WEIGHT_CLASS_LIMITS.ready} kg)`,
-  ready: `Pronto para o abate (≥ ${WEIGHT_CLASS_LIMITS.ready} kg)`,
+  light: 'Bezerros / Leves (abaixo de 70% da meta de abate)',
+  recria: 'Recria (de 70% a 90% da meta)',
+  termination: 'Terminação (de 90% a 100% da meta)',
+  ready: 'Pronto para o abate (na meta ou acima)',
 } as const;
 
 // ── Animais elegíveis para pesagem ──────────────────────────────────────────
@@ -350,22 +345,33 @@ export const custoPorKg = (
 
 /**
  * Meta de peso para abate (kg): UMA fonte para lista, dossiê e pesagem.
- * O macho usa o "peso do boi gordo" das Configurações > Bovinocultura (o mesmo que classifica a
+ * O macho usa o "peso do boi gordo" das Configurações > Rebanho (o mesmo que classifica a
  * categoria "Boi Gordo"). A fêmea usa a mesma meta ajustada pela proporção fêmea/macho da raça
  * (Nelore: 420 ÷ 480). Antes havia três metas diferentes para o mesmo animal (500 na lista,
  * 450 no dossiê, e a da raça na pesagem) e a tabela por raça nunca era usada.
+ * Outra espécie usa a meta dela; espécie que esta versão não conhece nunca fica pronta (Infinity).
  */
 export const metaAbateKg = (
   raca?: string | null,
   sexo?: string | null,
-  pesoBoiGordo?: number | null
+  pesoBoiGordo?: number | null,
+  especieId?: string | null
 ): number => {
+  const regra = regrasDoAnimal(especieId);
+  if (!regra || !temAbate(especieId)) {
+    return Infinity;
+  }
   const base =
-    Number(pesoBoiGordo) > 0 ? Number(pesoBoiGordo) : SLAUGHTER_TARGET_BY_BREED.default.macho;
+    usaMetasDoGado(especieId) && Number(pesoBoiGordo) > 0
+      ? Number(pesoBoiGordo)
+      : regra.pesoTerminadoKg;
   if (!isFemale(sexo)) {
     return base;
   }
-  const t = SLAUGHTER_TARGET_BY_BREED[normalizeBreedKey(raca)] ?? SLAUGHTER_TARGET_BY_BREED.default;
+  const chave = normalizeBreedKey(raca);
+  const metas = METAS_POR_RACA[(especieId || ESPECIE_DO_CADASTRO.especie_id) as EspecieId];
+  const daRaca = Object.entries(metas).find(([nome]) => normalizeBreedKey(nome) === chave)?.[1];
+  const t = daRaca ?? { macho: regra.pesoTerminadoKg, femea: regra.pesoTerminadoFemeaKg };
   return Math.round(base * (t.femea / t.macho));
 };
 
@@ -378,9 +384,10 @@ export const metaAbateKg = (
  */
 export const limitesDePesagem = (
   categoria?: string | null,
-  pesoAnterior?: number | null
+  pesoAnterior?: number | null,
+  especieId?: string | null
 ): { min: number; max: number } => {
-  const base = getWeightLimits(categoria);
+  const base = getWeightLimits(categoria, especieId);
   const prev = Number(pesoAnterior);
   if (!Number.isFinite(prev) || prev <= 0) {
     return base;
@@ -434,28 +441,30 @@ export const PESO_NASCER_PADRAO_KG = 30;
 /**
  * Peso ajustado aos 205 dias: ((Pdesmama − Pnascer) ÷ idade) × 205 + Pnascer.
  * É o que permite comparar bezerros pesados em idades diferentes (e a base do ranking de
- * matrizes e touros). Devolve null fora da janela de desmama ou com dados inválidos.
+ * matrizes e touros). Outra espécie usa a idade, a janela e o peso ao nascer dela. Devolve null fora da janela de desmama ou com dados inválidos.
  */
 export const pesoAjustado205 = (
   pesoNoDiaKg: number,
   idadeDias: number,
-  pesoNascerKg?: number | null
+  pesoNascerKg?: number | null,
+  especieId?: string | null
 ): number | null => {
-  if (
-    !(pesoNoDiaKg > 0) ||
-    !(idadeDias >= JANELA_DESMAMA_DIAS.min) ||
-    idadeDias > JANELA_DESMAMA_DIAS.max
-  ) {
+  const regra = usaMetasDoGado(especieId) ? null : regrasDoAnimal(especieId);
+  const janela = regra
+    ? { min: regra.desmamaMinDias, max: regra.desmamaMaxDias }
+    : JANELA_DESMAMA_DIAS;
+  if (!(pesoNoDiaKg > 0) || !(idadeDias >= janela.min) || idadeDias > janela.max) {
     return null;
   }
   const nascer =
     Number(pesoNascerKg) > 0 && Number(pesoNascerKg) < pesoNoDiaKg
       ? Number(pesoNascerKg)
-      : PESO_NASCER_PADRAO_KG;
+      : (regra?.pesoNascerPresumidoKg ?? PESO_NASCER_PADRAO_KG);
   if (nascer >= pesoNoDiaKg) {
     return null;
   }
-  return ((pesoNoDiaKg - nascer) / idadeDias) * IDADE_AJUSTE_DESMAMA_DIAS + nascer;
+  const ajuste = regra?.desmamaAjusteDias ?? IDADE_AJUSTE_DESMAMA_DIAS;
+  return ((pesoNoDiaKg - nascer) / idadeDias) * ajuste + nascer;
 };
 
 /**
@@ -467,10 +476,16 @@ export const elegivelAbate = (a: {
   categoria?: string | null;
   finalidade?: string | null;
   situacao_reprodutiva?: string | null;
+  especie_id?: string | null;
 }): boolean => {
   const categoria = String(a.categoria ?? '');
   const finalidade = String(a.finalidade ?? '');
-  if (/^bezerr|^touro/i.test(categoria) || /repro|leite|matriz/i.test(finalidade)) {
+  const reprodutor = nomeDaCategoria('reprodutor', a.especie_id);
+  // Cordeiro e cabrito vão para o abate; carneiro e bode de cobertura não.
+  const fora = temControleDeVermes(a.especie_id)
+    ? categoria === reprodutor
+    : /^bezerr|^touro/i.test(categoria);
+  if (fora || /repro|leite|matriz/i.test(finalidade)) {
     return false;
   }
   if (String(a.situacao_reprodutiva ?? '').toUpperCase() === 'PRENHA') {

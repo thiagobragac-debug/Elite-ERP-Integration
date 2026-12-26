@@ -179,7 +179,7 @@ export const PLANTAS_DANINHAS_OPTIONS = [
 // ---------------------------------------------------------------------------
 
 // REB-33: adubo químico comum não tem carência de 30 dias (isso é de bula de defensivo): padrão 3 dias,
-// configurável em Configurações > Bovinocultura; a carência de produto (bula) vai em carencia_ate.
+// configurável em Configurações > Rebanho; a carência de produto (bula) vai em carencia_ate.
 export const CARENCIA_QUIMICA_DIAS = 3;
 export const CARENCIA_ATENCAO_DIAS = 90; // dias para alerta de re-adubação
 /** Limite de segurança para a carência informada de um produto (bula). */
@@ -296,6 +296,9 @@ export function pressaoNivel(pct: number): { nivel: PressaoNivel; label: string 
 /** Array para .in('status', ANIMAL_STATUS_ATIVO) — cobre variações históricas */
 export const ANIMAL_STATUS_ATIVO = ['ATIVO', 'Ativo', 'ativo'] as const;
 
+/** O que a tela mostra quando o animal não tem raça informada. Nunca inventar uma raça no lugar. */
+export const SEM_RACA = 'Sem raça';
+
 // ---------------------------------------------------------------------------
 // Constantes zootécnicas — fonte única (não redefinir nos componentes)
 // ---------------------------------------------------------------------------
@@ -303,27 +306,14 @@ export const ANIMAL_STATUS_ATIVO = ['ATIVO', 'Ativo', 'ativo'] as const;
 /** 1 arroba = 15 kg de CARCAÇA (unidade oficial do mercado de boi gordo). */
 export const KG_POR_ARROBA = 15;
 
+/** "@ viva" de mercado: 30 kg de peso vivo (metade vira carcaça). */
+export const KG_VIVO_POR_ARROBA = KG_POR_ARROBA * 2;
+
 /** Rendimento de carcaça padrão (%) p/ converter peso vivo em carcaça. Zebuíno terminado: 50–54%. */
 export const RENDIMENTO_CARCACA_PADRAO = 52;
 
 /** 1 UA (Unidade Animal) = 450 kg de peso vivo. */
 export const UA_KG = 450;
-
-/** UA de um animal pelo peso vivo; sem peso, pela categoria (mesmos valores do servidor) ou 1 UA. */
-export function uaFromPeso(peso: unknown, categoria?: string | null): number {
-  const p = typeof peso === 'number' ? peso : parseFloat(String(peso ?? ''));
-  if (Number.isFinite(p) && p > 0) {
-    return p / UA_KG;
-  }
-  const c = (categoria || '').toLowerCase();
-  if (c.startsWith('bezerr')) {
-    return 0.3;
-  }
-  if (c.startsWith('garrote') || c.startsWith('novilh')) {
-    return 0.6;
-  }
-  return c.startsWith('touro') ? 1.25 : 1;
-}
 
 /** Capacidade de suporte total do pasto (UA) = área × UA/ha (padrão se não informado). */
 export function capacidadeTotalUA(area: unknown, capacidadeUaHa: unknown): number {
@@ -351,7 +341,7 @@ export const CAPACIDADE_UA_HA_PADRAO_TXT = CAPACIDADE_UA_HA_PADRAO.toLocaleStrin
 export const GESTACAO_DIAS_PADRAO = 285;
 
 // ---------------------------------------------------------------------------
-// Parâmetros zootécnicos configuráveis (Configurações > Bovinocultura)
+// Parâmetros zootécnicos configuráveis (Configurações > Rebanho)
 // Guardados em fazendas.configuracoes.pecuaria; valores ausentes/inválidos
 // caem nestes padrões.
 // ---------------------------------------------------------------------------
@@ -365,8 +355,8 @@ export const CA_LIMITES_PADRAO = { excelente: 6, adequado: 7.5, alto: 9 } as con
 export type CaLimites = { excelente: number; adequado: number; alto: number };
 
 /**
- * Gestação média por raça (dias) — valores de REFERÊNCIA da literatura,
- * editáveis em Configurações > Bovinocultura. Zebuínos gestam mais que taurinos.
+ * Gestação média por raça de bovino (dias), igual à tabela `especies_racas` do banco — valores de REFERÊNCIA da literatura,
+ * editáveis em Configurações > Rebanho. Zebuínos gestam mais que taurinos.
  */
 export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
   { raca: 'Nelore', dias: 290, grupo: 'Zebuíno' },
@@ -395,37 +385,14 @@ export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
 /** Categoria de estoque do sêmen: o produto guarda a raça do touro doador (produtos.raca_semen). */
 export const CATEGORIAS_SEMEN = /s[eê]men(?!t)/i;
 
-const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-
-/** Dias de gestação para a raça: valor editado pela fazenda > referência da raça > padrão geral. */
-export function diasGestacaoPorRaca(
-  raca?: string | null,
-  overrides?: Record<string, number | string> | null
-): number {
-  if (raca) {
-    const alvo = semAcento(raca);
-    if (overrides) {
-      for (const [k, v] of Object.entries(overrides)) {
-        const n = Number(v);
-        if (semAcento(k) === alvo && n >= 250 && n <= 320) {
-          return n;
-        }
-      }
-    }
-    const ref = RACAS_GESTACAO.find((r) => semAcento(r.raca) === alvo);
-    if (ref) {
-      return ref.dias;
-    }
-  }
-  return GESTACAO_DIAS_PADRAO;
-}
+export const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 export interface ParametrosPecuaria {
   rendimentoCarcacaPct: number;
   quebraEmbarquePct: number;
   caLimites: CaLimites;
   gestacaoPorRaca: Record<string, number | string>;
-  /** Limites da classificação automática de categoria (Configurações > Bovinocultura). */
+  /** Limites da classificação automática de categoria (Configurações > Rebanho). */
   pesoBoiGordo: number;
   pesoVaca: number;
   idadeVaca: number;
@@ -563,7 +530,7 @@ export function pesoVivoParaArrobas(
     return 0;
   }
   if (base === 'viva') {
-    return pesoVivoKg / (KG_POR_ARROBA * 2);
+    return pesoVivoKg / KG_VIVO_POR_ARROBA;
   }
   const rend = rendimentoCarcacaPct > 0 ? rendimentoCarcacaPct : RENDIMENTO_CARCACA_PADRAO;
   return (pesoVivoKg * (rend / 100)) / KG_POR_ARROBA;

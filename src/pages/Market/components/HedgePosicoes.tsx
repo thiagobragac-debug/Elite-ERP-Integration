@@ -228,7 +228,7 @@ export const HedgePosicoes: React.FC<{
         <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>Nenhuma posição registrada.</p>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+          <table className="tabela-quadro">
             <thead>
               <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                 <th>Contrato</th>
@@ -276,6 +276,14 @@ export const HedgePosicoes: React.FC<{
                       : `Encerrada a R$ ${Number(p.preco_saida).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} em ${formatDateBR(p.data_saida || '')}`}
                   </td>
                   <td>
+                    {/* Vale também depois de encerrada: o ajuste do encerramento é dinheiro na corretora. */}
+                    {podeEscrever && (
+                      <AjustesHedgeNoFinanceiro
+                        origem="POSICAO"
+                        paiId={p.id}
+                        versao={`${p.status}-${p.ajustes_qtd}-${p.ajuste_total}`}
+                      />
+                    )}
                     {p.status === 'ABERTA' && podeEscrever && (
                       <div
                         style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}
@@ -321,11 +329,6 @@ export const HedgePosicoes: React.FC<{
                         >
                           Lançar ajuste
                         </button>
-                        <AjustesHedgeNoFinanceiro
-                          origem="POSICAO"
-                          paiId={p.id}
-                          versao={`${p.ajustes_qtd}-${p.ajuste_total}`}
-                        />
                         {p.ajustes_qtd > 0 && (
                           <button
                             type="button"

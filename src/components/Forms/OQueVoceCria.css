@@ -1,0 +1,68 @@
+/* Usa a cor do texto em volta: serve no painel claro, no escuro e no primeiro acesso. */
+.o-que-cria {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.o-que-cria > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.o-que-cria > legend:not(.tauze-label) {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.o-que-cria-opcoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.o-que-cria-opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.o-que-cria-opcao:has(input:checked) {
+  border-color: hsl(var(--brand));
+  background: hsl(var(--brand) / 0.1);
+}
+
+.o-que-cria-opcao:has(input:disabled) {
+  cursor: default;
+}
+
+.o-que-cria-opcao input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: hsl(var(--brand));
+}
+
+.o-que-cria-opcao small,
+.o-que-cria > small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.o-que-cria > small {
+  margin-top: 8px;
+}
+
+.o-que-cria a {
+  color: inherit;
+  text-decoration: underline;
+}

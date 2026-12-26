@@ -2,10 +2,9 @@
  * V-11: valor do animal que já estava na fazenda quando o sistema começou a ser usado. Sem ele, a venda aparece
  * com margem maior do que a real.
  */
-export type UnidadeValor = 'CAB' | 'ARROBA';
+import { KG_VIVO_POR_ARROBA } from '../constants/livestock';
 
-/** 1 @ viva = 30 kg de peso vivo (a mesma conta do cadastro de compra). */
-const KG_VIVO_POR_ARROBA = 30;
+export type UnidadeValor = 'CAB' | 'ARROBA';
 
 /** Valor por cabeça a partir de R$/cabeça ou R$/@ viva. Sem preço, ou sem peso para a @, não há valor. */
 export function valorPorCabeca(

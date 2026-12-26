@@ -429,7 +429,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 min={0}
                 max={180}
                 className="tauze-input"
-                placeholder="Vazio = padrão da empresa (Configurações > Bovinocultura)"
+                placeholder="Vazio = padrão da empresa (Configurações > Rebanho)"
                 value={formData.adubacao_dias}
                 onChange={(e) => setFormData({ ...formData, adubacao_dias: e.target.value })}
               />

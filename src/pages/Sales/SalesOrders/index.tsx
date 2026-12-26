@@ -25,7 +25,7 @@ import { OrdersKanban } from './OrdersKanban';
 import { FilterControls } from './FilterControls';
 import { useSalesData } from './useSalesData';
 import { useSalesMutations } from './useSalesMutations';
-import { useFilters } from './useFilters';
+import { situacoesDaAba, useFilters } from './useFilters';
 import type { SalesOrder, SalesOrderFormData, SalesOrderStatus, HistoryItem } from './types';
 import { hasDraftForKey } from '../../../hooks/useFormDraft';
 import { formatDateBR } from '../../../utils/date';
@@ -123,7 +123,7 @@ export const SalesOrders: React.FC = () => {
   const handleSubmit = async (data: SalesOrderFormData) => {
     if (!canCreate && !selectedOrder) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para registrar um pedido. Em “Todas as fazendas”, defina a fazenda emitente antes de prosseguir.'
+        'Selecione uma unidade específica para registrar um pedido. Em “Todas as fazendas”, defina a fazenda emitente antes de prosseguir.'
       );
       return false;
     }
@@ -331,6 +331,7 @@ export const SalesOrders: React.FC = () => {
         ) : (
           <OrdersKanban
             orders={orders}
+            situacoes={situacoesDaAba(activeTab)}
             updatingStatus={updatingStatus}
             onViewHistory={handleViewHistory}
             onEdit={handleOpenEdit}

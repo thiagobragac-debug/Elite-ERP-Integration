@@ -53,4 +53,43 @@ describe('TauzeStatCard', () => {
 
     expect(screen.getByTestId('custom-child')).toBeInTheDocument();
   });
+
+  it('mostra uma linha de apoio só; o texto completo fica ao parar o mouse', () => {
+    const { container } = render(
+      <TauzeStatCard
+        label="Peso Médio"
+        value="359,3 kg"
+        subtitle="Rendimento de 52%"
+        change="12,5 @ por cabeça"
+        icon={Activity}
+        color="#000"
+      />
+    );
+    expect(screen.getByText('12,5 @ por cabeça')).toHaveClass('kpi-apoio', 'neutral');
+    expect(screen.queryByText('Rendimento de 52%')).not.toBeInTheDocument();
+    expect(container.querySelector('.kpi-text-info')).toHaveAttribute(
+      'title',
+      'Rendimento de 52% · 12,5 @ por cabeça'
+    );
+  });
+
+  it('as barras ficam no cartão com um dia só e também sem histórico', () => {
+    const { container, rerender } = render(
+      <TauzeStatCard
+        label="A"
+        value="1"
+        icon={Activity}
+        color="#000"
+        sparkline={[
+          { value: 1, label: '24/12' },
+          { value: 2, label: '24/12' },
+        ]}
+      />
+    );
+    expect(container.querySelector('.kpi-sem-barras')).toBeNull();
+    expect(screen.getAllByText('24/12')).toHaveLength(1);
+    rerender(<TauzeStatCard label="A" value="1" change="---" icon={Activity} color="#000" />);
+    expect(container.querySelector('.kpi-sem-barras')).not.toBeNull();
+    expect(container.querySelector('.kpi-apoio')).toBeNull();
+  });
 });

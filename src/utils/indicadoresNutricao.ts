@@ -52,10 +52,10 @@ export function cartaoConversao(
       subtitle: `${plural(d.ca_animais, 'animal', 'animais')} com dieta total entre duas pesagens (90 dias)`,
       change:
         ca <= limites.excelente
-          ? '✓ Excelente'
+          ? 'Excelente'
           : ca <= limites.adequado
-            ? '⚠ Adequado'
-            : '⚑ Revisar dieta',
+            ? 'Adequado'
+            : 'Revisar dieta',
       trend: ca <= limites.adequado ? 'up' : 'down',
     };
   }

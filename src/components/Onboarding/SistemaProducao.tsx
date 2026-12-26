@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
+import { ESPECIE_DO_CADASTRO } from '../../constants/especies';
 import { supabase } from '../../lib/supabase';
 import { SISTEMAS_PRODUCAO } from './sistemasProducao';
 
@@ -12,7 +13,9 @@ export const SistemaProducao: React.FC<{
   tenantId: string;
   atual: string;
   semLotes: boolean;
-}> = ({ tenantId, atual, semLotes }) => {
+  /** A conta só cria bovinos: não precisa dizer de que criação é a pergunta. */
+  soGado: boolean;
+}> = ({ tenantId, atual, semLotes, soGado }) => {
   const qc = useQueryClient();
   const salvar = useMutation({
     mutationFn: async (id: string) => {
@@ -57,6 +60,7 @@ export const SistemaProducao: React.FC<{
               tenant_id: tenantId,
               fazenda_id: fazendas[0].id,
               nome,
+              ...ESPECIE_DO_CADASTRO,
             }))
           );
           if (e4) {
@@ -76,7 +80,7 @@ export const SistemaProducao: React.FC<{
     <label
       style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 12 }}
     >
-      O que você faz?
+      {soGado ? 'O que você faz?' : 'Como você trabalha com o gado?'}
       <select
         className="tauze-input"
         style={{ maxWidth: 260 }}

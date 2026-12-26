@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
+import { lerUltimaAtividade, registrarAtividade } from '../lib/ultimaAtividade';
 import toast from 'react-hot-toast';
 
 // Aplica no app do cliente as chaves da aba Administração › Usuários › Segurança
@@ -20,10 +21,12 @@ export const useSecurityEnforcer = () => {
 
   const [politica, setPolitica] = useState<any>(null);
   const [segundosParaSair, setSegundosParaSair] = useState<number | null>(null);
-  const timerAviso = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const timerSair = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const timerContagem = useRef<ReturnType<typeof setInterval> | null>(null);
   const emAviso = useRef(false);
+  // `logout` muda a cada atualização do contexto: pela referência, a contagem não recomeça à toa
+  const sair = useRef(logout);
+  useEffect(() => {
+    sair.current = logout;
+  }, [logout]);
 
   const papel = String(userProfile?.role ?? '').toUpperCase();
 
@@ -91,61 +94,50 @@ export const useSecurityEnforcer = () => {
     };
   }, [user, politica, userProfile, papel, logout]);
 
-  const limparTimers = useCallback(() => {
-    [timerAviso, timerSair].forEach((t) => {
-      if (t.current) {
-        clearTimeout(t.current);
-        t.current = null;
-      }
-    });
-    if (timerContagem.current) {
-      clearInterval(timerContagem.current);
-      timerContagem.current = null;
-    }
-  }, []);
-
-  const armar = useCallback(() => {
-    limparTimers();
+  const continuarSessao = useCallback(() => {
+    registrarAtividade();
     emAviso.current = false;
     setSegundosParaSair(null);
-    timerAviso.current = setTimeout(() => {
-      emAviso.current = true;
-      const fim = Date.now() + AVISO_INATIVIDADE_MS;
-      setSegundosParaSair(Math.ceil(AVISO_INATIVIDADE_MS / 1000));
-      timerContagem.current = setInterval(() => {
-        setSegundosParaSair(Math.max(0, Math.ceil((fim - Date.now()) / 1000)));
-      }, 1000);
-    }, LIMITE_INATIVIDADE_MS - AVISO_INATIVIDADE_MS);
-    timerSair.current = setTimeout(() => {
-      limparTimers();
-      setSegundosParaSair(null);
-      toast.error('Sessão encerrada por inatividade (30 min).');
-      void logout();
-    }, LIMITE_INATIVIDADE_MS);
-  }, [limparTimers, logout]);
+  }, []);
 
-  // 3. Inatividade (só quando a chave está ligada). Durante o aviso, só o botão "Continuar" renova.
+  // 3. Inatividade (só quando a chave está ligada). O tempo é um só para todas as abas do aparelho.
+  // Durante o aviso, só o botão "Continuar" renova (nesta ou em outra aba).
   const ligado = !!user && politica?.inactivity_30m === true;
   useEffect(() => {
     if (!ligado) {
-      limparTimers();
+      emAviso.current = false;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- chave desligada: some o aviso
       setSegundosParaSair(null);
       return;
     }
-    armar();
+    continuarSessao();
+    const conferir = () => {
+      const agora = Date.now();
+      const restante = lerUltimaAtividade(agora) + LIMITE_INATIVIDADE_MS - agora;
+      if (restante <= 0) {
+        clearInterval(relogio);
+        emAviso.current = false;
+        setSegundosParaSair(null);
+        toast.error('Sessão encerrada por inatividade (30 min).');
+        void sair.current({ soNesteAparelho: true });
+        return;
+      }
+      emAviso.current = restante <= AVISO_INATIVIDADE_MS;
+      setSegundosParaSair(emAviso.current ? Math.ceil(restante / 1000) : null);
+    };
+    const relogio = setInterval(conferir, 1000);
     const eventos = ['mousedown', 'keydown', 'scroll', 'touchstart'];
     const atividade = () => {
       if (!emAviso.current) {
-        armar();
+        registrarAtividade();
       }
     };
     eventos.forEach((e) => document.addEventListener(e, atividade));
     return () => {
-      limparTimers();
+      clearInterval(relogio);
       eventos.forEach((e) => document.removeEventListener(e, atividade));
     };
-  }, [ligado, armar, limparTimers, location.pathname]);
+  }, [ligado, continuarSessao, location.pathname]);
 
-  return { segundosParaSair, continuarSessao: armar };
+  return { segundosParaSair, continuarSessao };
 };

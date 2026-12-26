@@ -252,7 +252,7 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
         )}
 
-        <table style={{ width: '100%', marginTop: 10, borderCollapse: 'collapse' }}>
+        <table className="tabela-quadro" style={{ marginTop: 10 }}>
           <thead>
             <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
               <th style={celula}>Ano</th>
@@ -297,7 +297,7 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
         <h4 style={{ margin: '18px 0 8px', fontSize: 13 }}>
           Apuração (a validar){loading ? ' — carregando…' : ''}
         </h4>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className="tabela-quadro">
           <thead>
             <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
               <th style={celula}>Nota</th>

@@ -1,6 +1,12 @@
+import { SERVIDOR_DEMOROU, TEMPO_ESGOTADO } from './tempoEsgotado';
+import { numerosEmPortugues } from '../utils/numerosEmPortugues';
+
 /** Traduz as mensagens técnicas do razão de estoque para algo que o usuário entenda. */
 export function traduzErroEstoque(mensagem?: string): string {
   const m = mensagem || 'Erro desconhecido';
+  if (TEMPO_ESGOTADO.test(m)) {
+    return SERVIDOR_DEMOROU;
+  }
   const regraNova = /(?:AUTORECEBIMENTO|ENTRADA_ACIMA_DO_LIMITE|ENTRADA_PAGA): (.*)$/s.exec(m);
   if (regraNova) {
     return regraNova[1].trim();
@@ -56,7 +62,7 @@ export function traduzErroEstoque(mensagem?: string): string {
   }
   const retro = /SALDO_RETROATIVO: (.*)$/s.exec(m);
   if (retro) {
-    return retro[1].trim();
+    return numerosEmPortugues(retro[1].trim());
   }
   const comSaldo = /DEPOSITO_COM_SALDO: (.*)$/s.exec(m);
   if (comSaldo) {
@@ -86,7 +92,7 @@ export function traduzErroEstoque(mensagem?: string): string {
     return 'informe o depósito da movimentação.';
   }
   if (m.includes('DATA_FUTURA')) {
-    return 'a data da entrada está no futuro. Use a data em que o produto chegou.';
+    return 'a data do lançamento está no futuro. Use hoje ou o dia em que aconteceu.';
   }
   if (m.includes('TIPO_INVALIDO')) {
     return 'tipo de movimentação inválido.';

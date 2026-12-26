@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
+import { useEnvioUnico } from '../../hooks/useEnvioUnico';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -396,6 +397,7 @@ export const BankReconciliation: React.FC = () => {
     aposMudanca();
   };
 
+  const { enviar } = useEnvioUnico();
   const confirmarSugestao = async (l: Linha) => {
     const s = sugestoes.get(l.id);
     if (!s) {
@@ -526,7 +528,11 @@ export const BankReconciliation: React.FC = () => {
                 ? 'Confirmar: já está lançado no sistema (o saldo não muda)'
                 : 'Confirmar a sugestão'
             }
-            onClick={() => (sugestoesMov.has(l.id) ? confirmarMovimento(l) : confirmarSugestao(l))}
+            onClick={() =>
+              enviar(`linha-${l.id}`, () =>
+                sugestoesMov.has(l.id) ? confirmarMovimento(l) : confirmarSugestao(l)
+              )
+            }
           >
             <CheckCircle2 size={18} />
           </button>
@@ -553,7 +559,11 @@ export const BankReconciliation: React.FC = () => {
           </>
         )}
         {l.status !== 'PENDENTE' && (
-          <button className="action-dot edit" title="Desfazer" onClick={() => desfazer(l)}>
+          <button
+            className="action-dot edit"
+            title="Desfazer"
+            onClick={() => enviar(`linha-${l.id}`, () => desfazer(l))}
+          >
             <Undo2 size={18} />
           </button>
         )}
@@ -776,9 +786,6 @@ export const BankReconciliation: React.FC = () => {
       <IgnorarLinhaPanel linha={ignorar} onClose={() => setIgnorar(null)} onDone={aposMudanca} />
 
       <style>{`
-        .next-gen-kpi-grid { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 20px !important; margin-bottom: 32px !important; }
-        @media (max-width: 1400px) { .next-gen-kpi-grid { grid-template-columns: repeat(2, 1fr) !important; } }
-        @media (max-width: 768px) { .next-gen-kpi-grid { grid-template-columns: 1fr !important; } }
         .primary-btn.disabled { opacity: 0.6; pointer-events: none; }
       `}</style>
     </div>

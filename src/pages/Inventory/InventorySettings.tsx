@@ -296,6 +296,7 @@ export const NcmSettingsTab: React.FC<{
           actions={(ncm: NCM) => (
             <>
               <button
+                title="Editar"
                 className="icon-btn-secondary"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -305,6 +306,7 @@ export const NcmSettingsTab: React.FC<{
                 <Edit2 size={16} />
               </button>
               <button
+                title="Excluir"
                 className="icon-btn-secondary"
                 onClick={(e) => {
                   e.stopPropagation();

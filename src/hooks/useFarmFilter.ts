@@ -3,6 +3,7 @@ import { useTenantFarm, useTenantProfile } from '../contexts/TenantContext';
 import type { Farm } from '../types/tenant';
 import { podeVisaoGlobal } from '../utils/farmAccess';
 import { isValidUUID } from '../utils/validation';
+import { useCriacao } from './useCriacao';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SupabaseQuery = any;
@@ -14,6 +15,10 @@ interface FarmFilterReturn {
   activeFarmId: string | null;
   activeTenantId: string | null;
   activeFarm: Farm | null;
+  /** Criação aberta no seletor do Rebanho; null quando a fazenda só tem gado. */
+  especieId: string | null;
+  /** Criações da fazenda aberta; em "Todas as fazendas", as de todas elas. */
+  especies: string[];
   farms: Array<{ id: string }>;
   canCreate: boolean;
   insertPayload: {
@@ -35,6 +40,7 @@ interface FarmFilterReturn {
 export const useFarmFilter = (): FarmFilterReturn => {
   const { isGlobalMode, activeFarmId, activeTenantId, activeFarm, farms } = useTenantFarm();
   const { userProfile } = useTenantProfile();
+  const { especieId, especies } = useCriacao();
 
   // UX-01: `permissoes` pode ser lista (formato antigo) ou objeto (formato atual); nunca lança erro.
   const veTodas = podeVisaoGlobal(userProfile);
@@ -133,6 +139,8 @@ export const useFarmFilter = (): FarmFilterReturn => {
     activeFarmId,
     activeTenantId,
     activeFarm,
+    especieId,
+    especies,
     farms,
     canCreate,
     insertPayload,

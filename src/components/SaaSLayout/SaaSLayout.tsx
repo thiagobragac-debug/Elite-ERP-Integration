@@ -5,8 +5,8 @@ import { Header } from '../Layout/Header';
 import { AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import '../Layout/Layout.css'; // Reuse layout styles for structure
-import { useLiveSync } from '../../contexts/useLiveSync';
 import { useSecurityEnforcer } from '../../hooks/useSecurityEnforcer';
+import { AvisoInatividade } from '../Guards/ContaGuard';
 
 interface SaaSLayoutProps {
   children: React.ReactNode;
@@ -16,8 +16,7 @@ export const SaaSLayout: React.FC<SaaSLayoutProps> = ({ children }) => {
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const { settings } = useSystemSettings();
-  useLiveSync();
-  useSecurityEnforcer();
+  const { segundosParaSair, continuarSessao } = useSecurityEnforcer();
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -44,6 +43,9 @@ export const SaaSLayout: React.FC<SaaSLayoutProps> = ({ children }) => {
         <Header />
         <div className="page-container">{children}</div>
       </main>
+      {segundosParaSair !== null && (
+        <AvisoInatividade segundos={segundosParaSair} onContinuar={continuarSessao} />
+      )}
     </div>
   );
 };

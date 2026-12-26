@@ -20,7 +20,6 @@ import {
   Layers,
   Keyboard,
   Calculator,
-  Upload,
   Plus,
   Trash2,
   Search,
@@ -40,6 +39,13 @@ import {
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { FreteVinculado } from '../../../../components/Frete/FreteVinculado';
 import { useTenantFarm } from '../../../../contexts/TenantContext';
+import { useCriacao } from '../../../../hooks/useCriacao';
+import {
+  daMesmaEspecie,
+  RACAS_POR_ESPECIE,
+  usaMetasDoGado,
+  type EspecieId,
+} from '../../../../constants/especies';
 import { supabase } from '../../../../lib/supabase';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
@@ -68,6 +74,7 @@ import {
   FORMA_NEGOCIACAO_LABEL,
   PRECO_NEGOCIACAO_LABEL,
   categoriaDoAnimalComprado,
+  categoriasDaCompra,
   idadePadraoMeses,
   nascimentoEstimado,
   precoArrobaEquivalente,
@@ -277,6 +284,9 @@ const mensagemErroCompra = (err: any): string => {
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Há adiantamento compensado nas parcelas desta compra. Estorne a compensação em Financeiro > Adiantamentos antes de cancelar.';
   }
+  if (/não inclui a criação/i.test(msg)) {
+    return msg;
+  }
   if (/limite de \d+ animais do plano seria ultrapassado/i.test(msg)) {
     // A mensagem do servidor já diz quantas vagas restam.
     return `${msg.replace(/\.$/, '')}. Faça upgrade do plano ou reduza a quantidade.`;
@@ -295,6 +305,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   initialData,
 }) => {
   const { activeTenantId, activeFarmId } = useTenantFarm();
+  const { especieId } = useCriacao();
+  const racasDaCompra = usaMetasDoGado(especieId)
+    ? ['Nelore', 'Angus', 'Brahman', 'Gir', 'Girolando', 'Cruzamento Industrial', 'Misto']
+    : [
+        ...(RACAS_POR_ESPECIE[especieId as EspecieId] ?? []).map((r) => r.raca),
+        'Sem raça definida',
+      ];
   // FRO-05: frete de transportadora já lançado na Frota e ligado a esta compra (trava o campo de frete daqui)
   const { data: freteNaFrota = 0 } = useQuery({
     queryKey: ['frota_fretes', 'terceiro_da_compra', initialData?.id],
@@ -644,7 +661,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     // (só Ativo/Pendente recebem animais) é feito na lista exibida.
     supabase
       .from('lotes')
-      .select('id, nome, fazenda_id, status')
+      .select('id, nome, fazenda_id, status, especie_id')
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
       .order('nome')
@@ -725,10 +742,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       lotes.filter(
         (l) =>
           loteAceitaAnimais(l.status) &&
+          daMesmaEspecie(especieId)(l) &&
           (!formData.fazenda_destino_id || l.fazenda_id === formData.fazenda_destino_id) &&
           l.nome?.toLowerCase().includes(loteSearch.toLowerCase())
       ),
-    [lotes, loteSearch, formData.fazenda_destino_id]
+    [lotes, loteSearch, formData.fazenda_destino_id, especieId]
   );
 
   // Edição com animais/contas já gerados: quantidade, valores, NF e fornecedor não mudam.
@@ -1014,7 +1032,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     // ── Pré-validações da entrada dos animais (antes de gravar QUALQUER coisa) ──
     let gridRows: GridAnimal[] = [];
     if (!isEdit) {
-      const erroEntrada = validarEntradaAnimais(formData);
+      const erroEntrada = validarEntradaAnimais({ ...formData, especie_id: especieId });
       if (erroEntrada) {
         avisarErro(erroEntrada);
         return;
@@ -1237,7 +1255,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             return calc;
           }
         }
-        return categoriaDoAnimalComprado(formData.categoria_predominante, s);
+        return categoriaDoAnimalComprado(formData.categoria_predominante, s, especieId);
       };
       const base = {
         fazenda_id: fazendaId,
@@ -1421,6 +1439,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             ...payload,
             id: loteCompraId,
             status: 'PENDENTE',
+            ...(especieId ? { especie_id: especieId } : {}),
             forma_negociacao: formData.forma_negociacao,
             preco_negociado: parseFloat(formData.preco_arroba) || null,
             base_peso:
@@ -1998,13 +2017,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         }}
       >
         <option value="">Selecione...</option>
-        <option value="Bezerro">Bezerro (0–12m)</option>
-        <option value="Novilha">Novilha (13–24m)</option>
-        <option value="Garrote">Garrote (13–24m)</option>
-        <option value="Boi">Boi (25–36m)</option>
-        <option value="Vaca">Vaca (&gt; 36m)</option>
-        <option value="Touro">Touro (&gt; 36m)</option>
-        <option value="Misto">Misto</option>
+        {categoriasDaCompra(especieId).map((c) => (
+          <option key={c.valor} value={c.valor}>
+            {c.rotulo}
+          </option>
+        ))}
       </select>
     </div>
   );
@@ -2715,6 +2732,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         preco={Number(formData.preco_arroba)}
                         base="viva"
                         verbo="comprou"
+                        especieId={especieId}
                       />
                     )}
                   </div>
@@ -3151,13 +3169,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       onChange={(e) => set('raca_predominante', e.target.value)}
                     >
                       <option value="">Selecione...</option>
-                      <option value="Nelore">Nelore</option>
-                      <option value="Angus">Angus</option>
-                      <option value="Brahman">Brahman</option>
-                      <option value="Gir">Gir</option>
-                      <option value="Girolando">Girolando</option>
-                      <option value="Cruzamento Industrial">Cruzamento Industrial</option>
-                      <option value="Misto">Misto</option>
+                      {racasDaCompra.map((raca) => (
+                        <option key={raca} value={raca}>
+                          {raca}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="tauze-field-group">
@@ -3343,8 +3359,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       }}
                     >
                       <strong>Os animais ficam em QUARENTENA</strong> pelo prazo escolhido, contado
-                      da chegada, e não entram em embarque nem em lote nesse período. No fim do
-                      prazo o sistema libera sozinho (ATIVO).
+                      da chegada, e não entram em embarque nesse período. O lote de destino
+                      escolhido aqui já vale desde a compra. No fim do prazo o sistema libera
+                      sozinho (ATIVO).
                     </div>
                   </div>
                 )}
@@ -4224,9 +4241,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         border: '1px solid hsl(var(--border))',
                       }}
                     >
-                      <table
-                        style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}
-                      >
+                      <table className="tabela-quadro">
                         <thead
                           style={{
                             position: 'sticky',
@@ -4375,58 +4390,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       </table>
                     </div>
                   )}
-                </div>
-              )}
-
-              {/* ─── Modo: Importar Planilha ─── */}
-              {formData.desm_mode === 'excel' && (
-                <div>
-                  <p
-                    style={{
-                      color: 'hsl(var(--text-muted))',
-                      fontSize: '13px',
-                      marginBottom: '16px',
-                    }}
-                  >
-                    Colunas obrigatórias: <strong>Brinco, Sexo, Peso</strong>. Opcionais: RFID, Data
-                    Nascimento.
-                  </p>
-                  <div
-                    style={{
-                      border: '2px dashed hsl(var(--border))',
-                      borderRadius: '12px',
-                      padding: '48px 24px',
-                      textAlign: 'center',
-                      cursor: 'pointer',
-                      background: 'hsl(var(--bg-main))',
-                    }}
-                  >
-                    <Upload
-                      size={32}
-                      style={{ color: 'hsl(var(--text-muted))', margin: '0 auto 12px' }}
-                    />
-                    <p
-                      style={{
-                        fontWeight: 600,
-                        marginBottom: '8px',
-                        color: 'hsl(var(--text-main))',
-                      }}
-                    >
-                      Clique para selecionar ou arraste o arquivo aqui
-                    </p>
-                    <p style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-                      .xlsx · .xls · .csv
-                    </p>
-                  </div>
-                  <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
-                      className="glass-btn secondary"
-                      style={{ fontSize: '13px' }}
-                    >
-                      Baixar Planilha Modelo
-                    </button>
-                  </div>
                 </div>
               )}
             </div>

@@ -3,6 +3,7 @@ import { perguntar } from '../../lib/dialogos';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
+import { useEnvioUnico } from '../../hooks/useEnvioUnico';
 import { useTenant } from '../../contexts/TenantContext';
 
 interface Tecnico {
@@ -43,6 +44,7 @@ export const CampoTecnico: React.FC<{
   const nome = String(value || '').trim();
   const novo = !!nome && !tecnicos.some((t) => t.nome.toLowerCase() === nome.toLowerCase());
 
+  const { enviar, ocupado } = useEnvioUnico();
   const cadastrar = async () => {
     const registro = await perguntar(`CRMV ou registro de ${nome} (opcional):`);
     if (registro === null) {
@@ -81,7 +83,8 @@ export const CampoTecnico: React.FC<{
       {novo && (
         <button
           type="button"
-          onClick={cadastrar}
+          disabled={ocupado('tecnico')}
+          onClick={() => enviar('tecnico', cadastrar)}
           style={{
             background: 'none',
             border: 'none',

@@ -7,7 +7,7 @@ export interface Pergunta {
 export const PERGUNTAS: Pergunta[] = [
   {
     q: 'O sistema funciona sem internet no campo?',
-    a: 'Nas tarefas de campo, sim: pesagem em lote, manejo sanitário, trato, abastecimento, eventos reprodutivos, remanejamento e o checklist diário da frota. Com sinal, toque em "Preparar para o campo" no menu: o sistema guarda no aparelho os animais, lotes, produtos, máquinas e saldos da fazenda. Sem sinal, você abre a tela, lança, e os registros ficam guardados e são enviados sozinhos quando a conexão volta, sem duplicar. As demais telas (financeiro, relatórios, cadastros) precisam de internet.',
+    a: 'Nas tarefas de campo, sim: pesagem em lote, manejo sanitário, trato, abastecimento, eventos reprodutivos, remanejamento e o checklist diário da frota. Com sinal, o sistema guarda sozinho no celular ou tablet os animais, lotes, produtos, máquinas e saldos da fazenda. Sem sinal, você abre a tela, lança, e os registros ficam guardados e são enviados sozinhos quando a conexão volta, sem duplicar. As demais telas (financeiro, relatórios, cadastros) precisam de internet.',
   },
   {
     q: 'Quais balanças e bastões funcionam?',

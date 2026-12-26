@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabase';
 import type { GrupoRebanho } from '../../../utils/valorRebanho';
 import type { FatosLote, PontoSerie } from '../homeCalc';
+import { filtroDeEspecie } from '../../../constants/especies';
 
 export interface PainelAgregado {
   rebanho: GrupoRebanho[];
@@ -17,6 +18,7 @@ const arred = (v: unknown, casas: number) =>
 export function traduzirPainel(r: any): PainelAgregado {
   return {
     rebanho: (r.rebanho || []).map((g: any) => ({
+      especieId: g.especie_id ?? null,
       categoria: g.categoria,
       corte: !!g.corte,
       cabecas: Number(g.cabecas),
@@ -53,13 +55,15 @@ const NAO_EXISTE = new Set(['PGRST202', '42883']);
 /** PNL-05: números do rebanho já somados no servidor. null = a função ainda não existe; outro erro é lançado. */
 export async function lerPainelAgregado(
   tenantId: string,
-  fazendas: string[] | null
+  fazendas: string[] | null,
+  especieId?: string | null
 ): Promise<PainelAgregado | null> {
   const { data, error } = await supabase.rpc(
     'get_painel_executivo' as any,
     {
       p_tenant_id: tenantId,
       p_fazendas: fazendas,
+      ...filtroDeEspecie(especieId),
     } as any
   );
   if (error) {

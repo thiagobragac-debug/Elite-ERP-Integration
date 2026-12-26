@@ -1,6 +1,6 @@
 /**
  * Consultas do carrinho de consumo (depósitos e produtos), separadas da tela para o
- * "Preparar para o campo" guardar no aparelho exatamente o que o carrinho vai pedir (UX-03).
+ * o preparo do campo guardar no aparelho exatamente o que o carrinho vai pedir (UX-03).
  */
 import { lerTudo } from '../utils/supabasePaging';
 import { supabase } from './supabase';

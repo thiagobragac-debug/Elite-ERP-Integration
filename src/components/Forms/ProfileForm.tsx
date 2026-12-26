@@ -5,8 +5,6 @@ import {
   Shield,
   CheckCircle2,
   FileText,
-  Globe,
-  MapPin,
   Eye,
   Edit2,
   CheckSquare,
@@ -14,6 +12,8 @@ import {
   Copy,
 } from 'lucide-react';
 import { acoesRequisicao } from '../../lib/estoqueConsultas';
+import { useTenantCore } from '../../contexts/TenantContext';
+import { harasContratado, MODULO_HARAS } from '../../utils/haras';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 
@@ -26,41 +26,6 @@ interface ProfileFormProps {
 }
 
 const MODULES = [
-  { id: 'bovinocultura', label: 'Bovinocultura & Lotes', actions: ['read', 'write', 'delete'] },
-  { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
-  // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
-  { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
-  {
-    id: 'financeiro_estorno',
-    label: 'Financeiro: estornar e ajustar saldo',
-    actions: ['read', 'write'],
-  },
-  {
-    id: 'comercial',
-    label: 'Comercial & Contratos',
-    actions: ['read', 'write', 'approve', 'delete'],
-  },
-  {
-    id: 'compras',
-    label: 'Suprimentos & Compras',
-    actions: ['read', 'write', 'approve', 'delete'],
-  },
-  {
-    id: 'logistica',
-    label: 'Estoque & Armazéns',
-    actions: ['read', 'write', 'approve', 'delete'],
-  },
-  // EST-25: quem só requisita materiais (celular do campo). O servidor pede a ação `create`.
-  {
-    id: 'logistica_requisicao',
-    label: 'Estoque: só requisitar materiais',
-    actions: ['read', 'write'],
-  },
-  { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
-  // FRO-24: quem não marcar estas duas segue a permissão geral da Frota; marcar restringe só a tela.
-  { id: 'frota_fretes', label: 'Frota: fretes', actions: ['read', 'write', 'delete'] },
-  { id: 'frota_bomba', label: 'Frota: bomba interna', actions: ['read', 'write', 'delete'] },
-  { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
   // ADM-11: a Administração se divide como o servidor já divide (fn_pode_modulo).
   {
     id: 'admin_users',
@@ -74,6 +39,43 @@ const MODULES = [
   },
   { id: 'admin_billing', label: 'Administração: assinatura e faturas', actions: ['read', 'write'] },
   { id: 'admin_audit', label: 'Administração: auditoria', actions: ['read'] },
+  { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
+  { id: 'bovinocultura', label: 'Rebanho & Lotes', actions: ['read', 'write', 'delete'] },
+  // só aparece para quem contratou; o cadastro dos animais segue a permissão do Rebanho
+  { id: 'haras', label: 'Haras', actions: ['read', 'write'] },
+  { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
+  // FRO-24: quem não marcar estas duas segue a permissão geral da Frota; marcar restringe só a tela.
+  { id: 'frota_fretes', label: 'Frota: fretes', actions: ['read', 'write', 'delete'] },
+  { id: 'frota_bomba', label: 'Frota: bomba interna', actions: ['read', 'write', 'delete'] },
+  {
+    id: 'logistica',
+    label: 'Estoque & Armazéns',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  // EST-25: quem só requisita materiais (celular do campo). O servidor pede a ação `create`.
+  {
+    id: 'logistica_requisicao',
+    label: 'Estoque: só requisitar materiais',
+    actions: ['read', 'write'],
+  },
+  {
+    id: 'compras',
+    label: 'Suprimentos & Compras',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  {
+    id: 'comercial',
+    label: 'Comercial & Contratos',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  { id: 'financeiro', label: 'Gestão Financeira', actions: ['read', 'write', 'approve', 'delete'] },
+  // FIN-05: quem não marcar estas duas segue a permissão geral do Financeiro; marcar só "ver" tira a ação.
+  { id: 'financeiro_baixa', label: 'Financeiro: baixar títulos', actions: ['read', 'write'] },
+  {
+    id: 'financeiro_estorno',
+    label: 'Financeiro: estornar e ajustar saldo',
+    actions: ['read', 'write'],
+  },
 ];
 
 const ADMIN_IDS = MODULES.filter((m) => m.id.startsWith('admin_')).map((m) => m.id);
@@ -165,10 +167,14 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   initialData,
   actionId,
 }) => {
+  const { tenant } = useTenantCore();
+  // sem o Haras contratado, a chave dele não vai para o perfil: quem não é administrador teria o cadastro recusado
+  const modulos = MODULES.filter(
+    (m) => m.id !== MODULO_HARAS.toLowerCase() || harasContratado(tenant)
+  );
   const INITIAL_FORM = {
     nome: '',
     descricao: '',
-    is_global: false,
     permissoes: {} as Record<string, string[]>, // Ex: { pecuaria: ['read', 'write'], financeiro: ['read'] }
   };
 
@@ -198,7 +204,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     } else if (Array.isArray(initialData.permissoes)) {
       // Formato legado (array): 'all' vira acesso total; o resto é mapeado módulo a módulo.
       const legado = initialData.permissoes.map((p: unknown) => String(p).toLowerCase());
-      MODULES.forEach((m) => {
+      modulos.forEach((m) => {
         if (
           legado.includes('all') ||
           legado.includes(m.id) ||
@@ -213,7 +219,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     setFormData({
       nome: initialData.nome || '',
       descricao: initialData.descricao || '',
-      is_global: initialData.is_global || false,
       permissoes: perms,
     });
     queueMicrotask(() => setSelectedTemplate('none'));
@@ -228,7 +233,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
     const newPerms: Record<string, string[]> = {};
     if (templateId === 'admin') {
-      MODULES.forEach((m) => (newPerms[m.id] = [...m.actions]));
+      modulos.forEach((m) => (newPerms[m.id] = [...m.actions]));
     } else if (templateId === 'cfo') {
       newPerms.financeiro = ['read', 'write', 'approve', 'delete'];
       newPerms.compras = ['read', 'approve'];
@@ -237,7 +242,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.logistica = ['read'];
       newPerms.frota = ['read'];
     } else if (templateId === 'gerente_fazenda') {
-      MODULES.forEach((m) => {
+      modulos.forEach((m) => {
         if (!m.id.startsWith('admin_') && m.id !== 'financeiro') {
           newPerms[m.id] = m.actions.filter((a) => a !== 'delete');
         }
@@ -248,7 +253,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.logistica = ['read', 'write'];
       newPerms.frota = ['read', 'write'];
     } else if (templateId === 'proprietario') {
-      MODULES.forEach((m) => {
+      modulos.forEach((m) => {
         newPerms[m.id] = m.id.startsWith('admin_')
           ? m.actions.filter((a) => a !== 'delete')
           : [...m.actions];
@@ -280,7 +285,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       );
       newPerms.admin_audit = ['read'];
     } else if (templateId === 'auditor') {
-      MODULES.forEach((m) => (newPerms[m.id] = ['read']));
+      modulos.forEach((m) => (newPerms[m.id] = ['read']));
     }
 
     if (newPerms.logistica_requisicao) {
@@ -297,11 +302,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       }));
     }
 
-    setFormData((prev) => ({
-      ...prev,
-      permissoes: newPerms,
-      is_global: templateId === 'admin' || templateId === 'cfo',
-    }));
+    setFormData((prev) => ({ ...prev, permissoes: newPerms }));
   };
 
   const toggleAction = (moduleId: string, action: string) => {
@@ -379,7 +380,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   };
 
   const linhasMatriz: { id: string; label: string; actions: string[]; sub?: boolean }[] = [];
-  MODULES.forEach((m) => {
+  modulos.forEach((m) => {
     linhasMatriz.push(m);
     if (m.id === 'bovinocultura' && personalizarBov) {
       BOV_TELAS.forEach((t) =>
@@ -528,78 +529,10 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                 </span>
               </span>
             </label>
-          </section>
-
-          <section
-            className="tauze-form-section"
-            style={{
-              margin: 0,
-              padding: '24px',
-              background: 'hsl(var(--bg-card))',
-              borderRadius: '16px',
-              border: '1px solid hsl(var(--border))',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-main))',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                borderBottom: '1px solid hsl(var(--border))',
-                paddingBottom: '12px',
-                marginBottom: '20px',
-              }}
-            >
-              <Globe size={16} color="hsl(var(--brand))" />
-              Escopo Territorial
-            </div>
-
-            <div
-              className="tauze-form-radio-group"
-              style={{ flexDirection: 'column', margin: 0, gap: '8px' }}
-            >
-              <div
-                className={`tauze-form-radio-item ${formData.is_global ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, is_global: true })}
-                style={{
-                  padding: '12px',
-                  display: 'flex',
-                  justifyContent: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <Globe size={18} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 800, fontSize: '12px' }}>
-                    Holding (Todas as Fazendas)
-                  </div>
-                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                    Vê dados de todos os CNPJs.
-                  </div>
-                </div>
-              </div>
-              <div
-                className={`tauze-form-radio-item ${!formData.is_global ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, is_global: false })}
-                style={{
-                  padding: '12px',
-                  display: 'flex',
-                  justifyContent: 'flex-start',
-                  gap: '12px',
-                }}
-              >
-                <MapPin size={18} />
-                <div style={{ textAlign: 'left' }}>
-                  <div style={{ fontWeight: 800, fontSize: '12px' }}>Unidade (Restrito)</div>
-                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                    Preso à unidade logada.
-                  </div>
-                </div>
-              </div>
-            </div>
+            <p style={{ margin: '12px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+              O perfil define o que a pessoa faz. Quais fazendas ela vê se define no cadastro do
+              usuário, em &quot;Fazendas Permitidas&quot;.
+            </p>
           </section>
         </div>
 
@@ -639,7 +572,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
               overflow: 'hidden',
             }}
           >
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'center' }}>
+            <table className="tabela-quadro" style={{ textAlign: 'center' }}>
               <thead>
                 <tr
                   style={{

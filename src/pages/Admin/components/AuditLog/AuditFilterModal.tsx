@@ -21,10 +21,10 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
     return null;
   }
 
-  const severityOptions = [
-    { id: 'low', label: 'Baixa (Insert)', color: '#10b981' },
-    { id: 'medium', label: 'Média (Update)', color: '#3b82f6' },
-    { id: 'high', label: 'Alta (Delete)', color: '#ef4444' },
+  const acoes = [
+    { id: 'INSERT', label: 'Criação', color: '#10b981' },
+    { id: 'UPDATE', label: 'Alteração', color: '#3b82f6' },
+    { id: 'DELETE', label: 'Exclusão', color: '#ef4444' },
   ];
 
   const handleClear = () => {
@@ -34,7 +34,6 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
       user: '',
       dateStart: '',
       dateEnd: '',
-      severity: 'all',
     });
   };
 
@@ -94,35 +93,35 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
         <div className="tauze-sidebar-body">
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Severidade do Evento <AlertCircle size={14} />
+              O que foi feito <AlertCircle size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
               <button
-                className={`tauze-tag-chip ${filters.severity === 'all' ? 'active' : ''}`}
-                onClick={() => setFilters({ ...filters, severity: 'all' })}
+                className={`tauze-tag-chip ${filters.action === 'ALL' ? 'active' : ''}`}
+                onClick={() => setFilters({ ...filters, action: 'ALL' })}
                 style={{ width: '100%', justifyContent: 'space-between', padding: '12px 16px' }}
               >
-                <span>Todas as Severidades</span>
-                {filters.severity === 'all' && <Check size={14} />}
+                <span>Tudo</span>
+                {filters.action === 'ALL' && <Check size={14} />}
               </button>
-              {severityOptions.map((opt) => (
+              {acoes.map((opt) => (
                 <button
                   key={opt.id}
                   style={{
                     padding: '12px 16px',
                     fontSize: '11px',
                     fontWeight: 800,
-                    color: filters.severity === opt.id ? 'white' : 'hsl(var(--text-muted))',
-                    background: filters.severity === opt.id ? opt.color : 'hsl(var(--bg-card))',
+                    color: filters.action === opt.id ? 'white' : 'hsl(var(--text-muted))',
+                    background: filters.action === opt.id ? opt.color : 'hsl(var(--bg-card))',
                     borderRadius: '12px',
                     border: '1px solid',
-                    borderColor: filters.severity === opt.id ? opt.color : 'hsl(var(--border))',
+                    borderColor: filters.action === opt.id ? opt.color : 'hsl(var(--border))',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                   }}
-                  onClick={() => setFilters({ ...filters, severity: opt.id })}
+                  onClick={() => setFilters({ ...filters, action: opt.id })}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <div
@@ -135,7 +134,7 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
                     />
                     <span>{opt.label}</span>
                   </div>
-                  {filters.severity === opt.id && <Check size={14} />}
+                  {filters.action === opt.id && <Check size={14} />}
                 </button>
               ))}
             </div>

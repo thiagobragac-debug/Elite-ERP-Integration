@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { ehPerfilDeCampo, filtrarMenuPorAcesso } from '../../utils/menuAcesso';
+import { filtrarMenuPorAcesso, planoInclui } from '../../utils/menuAcesso';
+import { destinoDoCampo, LINHAS_DO_CAMPO } from '../../constants/tarefasDoCampo';
 import {
   Home,
   Beef,
-  Trees,
   HelpCircle,
   Settings,
   Activity,
@@ -26,11 +26,14 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
 import { useTenantFarm, useTenantProfile, useTenantCore } from '../../contexts/TenantContext';
 import { supabase } from '../../lib/supabase';
+import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useSidebarAlerts } from '../../hooks/useSidebarAlerts';
 import { useFrotaAlerts } from '../../hooks/useFrotaAlerts';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useCriacao } from '../../hooks/useCriacao';
+import { harasContratado } from '../../utils/haras';
+import { IconeHaras } from './IconeHaras';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
-import { PrepararParaCampo } from './PrepararParaCampo';
 import './Sidebar.css';
 
 /** Preferências de alerta da sidebar — tipagem explícita */
@@ -74,86 +77,64 @@ interface NavItem {
   permission?: string;
   /** Só para quem aprova (e não vê a Administração, onde a Central também aparece). */
   soAprovador?: boolean;
+  /** Módulo pago à parte: não aparece nem em plano sem restrição. */
+  soContratado?: boolean;
   subItems?: SubItem[];
+  /** Uma linha só no menu: as telas dele ficam na tela de início, e aqui servem à busca e ao acesso. */
+  linhaUnica?: boolean;
 }
-
-/** Tarefas do dia a dia no curral (UX-04). O mesmo grupo alimenta o botão "Lançar" do celular. */
-const TAREFAS_DO_CAMPO: SubItem[] = [
-  {
-    title: 'Todas as tarefas',
-    href: '/bovinocultura/campo',
-    permission: 'bovinocultura_animais',
-    plano: 'Bovinocultura:Modo Campo',
-  },
-  {
-    title: 'Pesar',
-    href: '/bovinocultura/campo?tarefa=pesar',
-    permission: 'bovinocultura_pesagem',
-    plano: 'Bovinocultura:Pesagens & GMD',
-  },
-  {
-    title: 'Manejo (vacina e remédio)',
-    href: '/bovinocultura/campo?tarefa=tratar',
-    permission: 'bovinocultura_sanidade',
-    plano: 'Bovinocultura:Sanidade',
-  },
-  {
-    title: 'Nasceu',
-    href: '/bovinocultura/campo?tarefa=nasceu',
-    permission: 'bovinocultura_animais',
-    plano: 'Bovinocultura:Animais',
-  },
-  {
-    title: 'Morreu',
-    href: '/bovinocultura/campo?tarefa=morreu',
-    permission: 'bovinocultura_animais',
-    plano: 'Bovinocultura:Animais',
-  },
-  {
-    title: 'Mudar lote',
-    href: '/bovinocultura/campo?tarefa=apartar',
-    permission: 'bovinocultura_lotes',
-    plano: 'Bovinocultura:Lotes',
-  },
-  {
-    title: 'Mudar de pasto',
-    href: '/bovinocultura/campo?tarefa=mover',
-    permission: 'bovinocultura_pastos',
-    plano: 'Bovinocultura:Pastos',
-  },
-  {
-    title: 'Trato',
-    href: '/bovinocultura/nutricao?lancar=1',
-    permission: 'bovinocultura_nutricao',
-    plano: 'Bovinocultura:Nutrição',
-  },
-  {
-    title: 'Nota de cocho',
-    href: '/bovinocultura/campo?tarefa=cocho',
-    permission: 'bovinocultura_nutricao',
-    plano: 'Bovinocultura:Nutrição',
-  },
-  {
-    title: 'Abastecer',
-    href: '/frota/campo?tarefa=abastecer',
-    permission: 'frota_abastecimento',
-    plano: 'Máquina & Frota:Abastecimentos',
-  },
-].map((t) => ({
-  ...t,
-  escrita: true,
-  // a rota do Modo Campo é guardada pela permissão de Animais
-  tambem: t.href.startsWith('/bovinocultura/campo') ? 'bovinocultura_animais' : undefined,
-}));
 
 export const menuItems: NavItem[] = [
   { title: 'Dashboard', rotulo: 'Início', icon: Home, href: '/painel' },
-  { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
   {
-    // a rotina de quem está no curral, cada tarefa a um toque; cada linha segue o plano da tela dela
+    // a rotina de quem está no curral: as tarefas ficam na tela do Campo, cada uma com o plano dela
     title: 'Campo',
     icon: Beef,
-    subItems: TAREFAS_DO_CAMPO,
+    linhaUnica: true,
+    subItems: LINHAS_DO_CAMPO,
+  },
+  { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
+  {
+    title: 'Administração',
+    icon: Settings,
+    permission: 'admin',
+    subItems: [
+      {
+        title: 'Painel',
+        href: '/admin/intelligence',
+        permission: 'admin_users',
+        anyOf: ['admin_users', 'admin_config'],
+      },
+      { title: 'Aprovações', href: '/aprovacoes', permission: 'admin_config' },
+      { title: 'Usuários', href: '/admin/usuarios', permission: 'admin_users' },
+      { title: 'Empresas & Fazendas', href: '/admin/config', permission: 'admin_config' },
+      { title: 'Configurações', href: '/admin/configuracoes', permission: 'admin_config' },
+      {
+        title: 'Configuração fiscal',
+        href: '/admin/configuracao-fiscal',
+        permission: 'admin_config',
+      },
+      { title: 'Assinatura & Planos', href: '/admin/assinatura', permission: 'admin_billing' },
+      { title: 'Integrações', href: '/admin/integracoes', permission: 'admin_config' },
+      {
+        title: 'Contabilidade',
+        href: '/admin/contabilidade',
+        permission: 'financeiro',
+      },
+      { title: 'Logs de Auditoria', href: '/admin/auditoria', permission: 'admin_audit' },
+    ],
+  },
+  {
+    title: 'Mercado',
+    icon: Globe,
+    permission: 'mercado',
+    subItems: [
+      { title: 'Cotações', href: '/mercado/indicadores' },
+      { title: 'Gráficos e médias', href: '/mercado/analise' },
+      { title: 'Sazonalidade', href: '/mercado/sazonalidade' },
+      { title: 'Ofertas por praça', href: '/mercado/ofertas' },
+      { title: 'Calculadora de Base', href: '/mercado/b3' },
+    ],
   },
   {
     title: 'Bovinocultura',
@@ -162,57 +143,74 @@ export const menuItems: NavItem[] = [
     permission: 'bovinocultura',
     subItems: [
       {
-        title: 'Painel do rebanho',
-        href: '/bovinocultura/dashboard',
-        permission: 'bovinocultura_dashboard',
+        // visão geral, evolução e indicadores: basta poder ver uma das abas
+        title: 'Painel',
+        href: '/rebanho/dashboard',
+        anyOf: ['bovinocultura_dashboard', 'bovinocultura_animais'],
+        plano: 'Bovinocultura:Painel do rebanho',
       },
-      { title: 'Animais', href: '/bovinocultura/animal', permission: 'bovinocultura_animais' },
-      {
-        title: 'Evolução do rebanho',
-        href: '/bovinocultura/evolucao',
-        permission: 'bovinocultura_animais',
-      },
-      {
-        title: 'Indicadores do rebanho',
-        href: '/bovinocultura/indicadores',
-        permission: 'bovinocultura_dashboard',
-      },
-      { title: 'Lotes', href: '/bovinocultura/lote', permission: 'bovinocultura_lotes' },
+      { title: 'Animais', href: '/rebanho/animal', permission: 'bovinocultura_animais' },
+      { title: 'Lotes', href: '/rebanho/lote', permission: 'bovinocultura_lotes' },
+      { title: 'Pastos', href: '/rebanho/pasto', permission: 'bovinocultura_pastos' },
       {
         title: 'Pesagens & GMD',
-        href: '/bovinocultura/pesagem',
+        href: '/rebanho/pesagem',
         permission: 'bovinocultura_pesagem',
       },
-      { title: 'Nutrição', href: '/bovinocultura/nutricao', permission: 'bovinocultura_nutricao' },
-      { title: 'Sanidade', href: '/bovinocultura/sanidade', permission: 'bovinocultura_sanidade' },
+      { title: 'Nutrição', href: '/rebanho/nutricao', permission: 'bovinocultura_nutricao' },
+      { title: 'Sanidade', href: '/rebanho/sanidade', permission: 'bovinocultura_sanidade' },
       {
         title: 'Reprodução',
-        href: '/bovinocultura/reproducao',
+        href: '/rebanho/reproducao',
         permission: 'bovinocultura_reproducao',
       },
       {
         title: 'Confinamento',
-        href: '/bovinocultura/confinamento',
+        href: '/rebanho/confinamento',
         permission: 'bovinocultura_confinamento',
       },
       {
         title: 'Compras & Entrada',
-        href: '/bovinocultura/compras',
+        href: '/rebanho/compras',
         permission: 'bovinocultura_compras',
       },
       {
         title: 'Embarques & Romaneios',
-        href: '/bovinocultura/romaneios',
+        href: '/rebanho/romaneios',
         permission: 'bovinocultura_romaneios',
       },
     ],
   },
   {
-    title: 'Pastos',
-    icon: Trees,
-    href: '/bovinocultura/pasto',
-    permission: 'bovinocultura_pastos',
-    plano: 'Bovinocultura:Pastos',
+    title: 'Haras',
+    icon: IconeHaras,
+    permission: 'haras',
+    soContratado: true,
+    subItems: [
+      {
+        title: 'Painel',
+        href: '/haras/painel',
+        anyOf: ['bovinocultura_reproducao', 'bovinocultura_animais'],
+      },
+      { title: 'Plantel', href: '/haras/plantel', permission: 'bovinocultura_animais' },
+      { title: 'Reprodução', href: '/haras/reproducao', permission: 'bovinocultura_reproducao' },
+      { title: 'Potros', href: '/haras/potros', permission: 'bovinocultura_animais' },
+      { title: 'Saúde', href: '/haras/saude', permission: 'bovinocultura_sanidade' },
+      { title: 'Registros', href: '/haras/registros', permission: 'bovinocultura_animais' },
+    ],
+  },
+  {
+    title: 'Máquina & Frota',
+    rotulo: 'Máquinas',
+    icon: Truck,
+    permission: 'frota',
+    subItems: [
+      { title: 'Painel', href: '/frota/dashboard' },
+      { title: 'Máquinas no campo', href: '/frota/campo' },
+      { title: 'Máquinas & Equipamentos', href: '/frota/maquina' },
+      { title: 'Abastecimentos', href: '/frota/abastecimento', permission: 'frota_abastecimento' },
+      { title: 'Manutenções', href: '/frota/manutencao', permission: 'frota_manutencao' },
+    ],
   },
   {
     title: 'Estoque',
@@ -296,68 +294,14 @@ export const menuItems: NavItem[] = [
       { title: 'LCDPR', href: '/financeiro/lcdpr' },
     ],
   },
-  {
-    title: 'Máquina & Frota',
-    rotulo: 'Máquinas',
-    icon: Truck,
-    permission: 'frota',
-    subItems: [
-      { title: 'Painel', href: '/frota/dashboard' },
-      { title: 'Máquinas no campo', href: '/frota/campo' },
-      { title: 'Máquinas & Equipamentos', href: '/frota/maquina' },
-      { title: 'Abastecimentos', href: '/frota/abastecimento', permission: 'frota_abastecimento' },
-      { title: 'Manutenções', href: '/frota/manutencao', permission: 'frota_manutencao' },
-    ],
-  },
-  {
-    title: 'Mercado',
-    icon: Globe,
-    permission: 'mercado',
-    subItems: [
-      { title: 'Cotações', href: '/mercado/indicadores' },
-      { title: 'Gráficos e médias', href: '/mercado/analise' },
-      { title: 'Sazonalidade', href: '/mercado/sazonalidade' },
-      { title: 'Ofertas por praça', href: '/mercado/ofertas' },
-      { title: 'Calculadora de Base', href: '/mercado/b3' },
-    ],
-  },
   { title: 'Relatórios', icon: FileText, href: '/relatorios' },
-  {
-    title: 'Administração',
-    icon: Settings,
-    permission: 'admin',
-    subItems: [
-      {
-        title: 'Painel',
-        href: '/admin/intelligence',
-        permission: 'admin_users',
-        anyOf: ['admin_users', 'admin_config'],
-      },
-      { title: 'Aprovações', href: '/aprovacoes', permission: 'admin_config' },
-      { title: 'Usuários', href: '/admin/usuarios', permission: 'admin_users' },
-      { title: 'Empresas & Fazendas', href: '/admin/config', permission: 'admin_config' },
-      { title: 'Configurações', href: '/admin/configuracoes', permission: 'admin_config' },
-      {
-        title: 'Configuração fiscal',
-        href: '/admin/configuracao-fiscal',
-        permission: 'admin_config',
-      },
-      { title: 'Assinatura & Planos', href: '/admin/assinatura', permission: 'admin_billing' },
-      { title: 'Integrações', href: '/admin/integracoes', permission: 'admin_config' },
-      {
-        title: 'Contabilidade',
-        href: '/admin/contabilidade',
-        permission: 'financeiro',
-      },
-      { title: 'Logs de Auditoria', href: '/admin/auditoria', permission: 'admin_audit' },
-    ],
-  },
 ];
 
 /** Maps URL prefix → sidebar module title */
 const routeToModule: Record<string, string> = {
   '/admin': 'Administração',
-  '/bovinocultura': 'Bovinocultura',
+  '/rebanho': 'Bovinocultura',
+  '/haras': 'Haras',
   '/frota': 'Máquina & Frota',
   '/compras': 'Compra & Cotação',
   '/vendas': 'Venda & CRM',
@@ -367,15 +311,16 @@ const routeToModule: Record<string, string> = {
 
 /** Returns the module title that matches the current pathname, or empty string */
 const getModuleFromPath = (pathname: string): string => {
-  if (/^\/(bovinocultura|frota)\/campo/.test(pathname)) {
+  if (/^\/(rebanho|frota)\/campo/.test(pathname)) {
     return 'Campo';
-  }
-  if (pathname.startsWith('/bovinocultura/pasto')) {
-    return '';
   }
   const match = Object.entries(routeToModule).find(([prefix]) => pathname.startsWith(prefix));
   return match ? match[1] : '';
 };
+
+/** Endereço de um item sem lista aberta: o do próprio item ou, no Campo, a primeira tela que a pessoa usa. */
+const destinoDaLinha = (item: NavItem): string =>
+  item.linhaUnica ? destinoDoCampo(item.subItems ?? []) : item.href || '#';
 
 /** Atalho com parâmetro (Pesar, Morreu) só acende com a tarefa certa aberta. */
 const ehATelaAtual = (href: string, atual: { pathname: string; search: string }): boolean =>
@@ -444,8 +389,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     const { userProfile } = useTenantProfile();
     const [pendingApprovals, setPendingApprovals] = useState(0);
 
+    const depoisDaTela = useDepoisDaTela();
     const { alerts } = useSidebarAlerts();
-    const { preventivasVencidas } = useFrotaAlerts();
+    const { preventivasVencidas } = useFrotaAlerts(planoInclui(tenant, 'Frota') && depoisDaTela);
     const alertPrefs = useMemo<AlertPrefs>(() => {
       // Configurações › Sistema grava para a empresa toda; o do perfil é de antes
       const raw = (tenant?.settings?.sidebar_alerts ?? userProfile?.settings?.sidebar_alerts) as
@@ -458,7 +404,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     }, [tenant?.settings, userProfile?.settings]);
 
     useEffect(() => {
-      if (!activeTenantId) {
+      if (!activeTenantId || !depoisDaTela) {
         return;
       }
       const fetchPending = async () => {
@@ -471,33 +417,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         setPendingApprovals(count || 0);
       };
       fetchPending();
-
-      const subscription = supabase
-        .channel('approval-queue-sidebar')
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'approval_queue',
-            filter: `tenant_id=eq.${activeTenantId}`,
-          },
-          fetchPending
-        )
-        .subscribe();
-
-      return () => {
-        subscription.unsubscribe();
-      };
-    }, [activeTenantId]);
+    }, [activeTenantId, depoisDaTela]);
 
     // Helper para checar permissão (agora utiliza a Matriz de CRUD)
     const { can } = usePermissions();
+    const { especieId } = useCriacao(harasContratado(tenant) ? 'equino' : undefined);
 
     // Dynamically compute the menu items the user has access to
     const filteredMenuItems = useMemo(
-      () => filtrarMenuPorAcesso(menuItems, { can, tenant }),
-      [tenant, can]
+      () => filtrarMenuPorAcesso(menuItems, { can, tenant, especieId }),
+      [tenant, can, especieId]
     );
 
     // When the user navigates to a new module section, automatically open it
@@ -536,16 +465,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       if (path.startsWith('/relatorios')) {
         return { moduleName: 'Relatórios', ModuleIcon: FileText, moduleBg: '#374151' };
       }
-      return { moduleName: 'Bovinocultura', ModuleIcon: Activity, moduleBg: 'hsl(var(--brand))' };
+      return { moduleName: 'Rebanho', ModuleIcon: Activity, moduleBg: 'hsl(var(--brand))' };
     }, [location.pathname]);
-
-    // quem vive no curral já encontra as tarefas à vista
-    const deCampo = ehPerfilDeCampo(can);
-    const [abriuCampo, setAbriuCampo] = useState(false);
-    if (deCampo && !abriuCampo) {
-      setAbriuCampo(true);
-      setOpenMenus((prev) => (prev.includes('Campo') ? prev : [...prev, 'Campo']));
-    }
 
     const toggleMenu = useCallback((title: string) => {
       setOpenMenus((prev) =>
@@ -593,102 +514,6 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           )}
         </div>
 
-        <div className="sidebar-fazenda">
-          <div className="farm-selector-wrapper">
-            <button
-              className={`tenant-badge ${isFarmSelectorOpen ? 'active' : ''} ${isGlobalMode ? 'global' : ''}`}
-              onClick={() => setIsFarmSelectorOpen(!isFarmSelectorOpen)}
-            >
-              {isGlobalMode ? (
-                <Globe size={14} style={{ color: '#38bdf8', flexShrink: 0 }} />
-              ) : (
-                <div className="tenant-dot" />
-              )}
-              <span
-                style={{
-                  flex: 1,
-                  textAlign: 'left',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {isGlobalMode ? 'Todas as fazendas' : activeFarm?.name || 'Escolher fazenda'}
-              </span>
-              <ChevronDown
-                size={14}
-                className={`selector-arrow ${isFarmSelectorOpen ? 'up' : ''}`}
-              />
-            </button>
-
-            <AnimatePresence>
-              {isFarmSelectorOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  className="farm-dropdown"
-                >
-                  <div className="dropdown-header">Fazenda ativa</div>
-                  <div className="farm-list">
-                    {/* ── Global Mode Option (UX-01: só com a permissão e 2+ fazendas) ── */}
-                    {canGlobalView && (
-                      <button
-                        className={`farm-option global-option ${isGlobalMode ? 'active' : ''}`}
-                        onClick={() => {
-                          setGlobalMode(true);
-                          setIsFarmSelectorOpen(false);
-                        }}
-                      >
-                        <Globe size={14} style={{ flexShrink: 0 }} />
-                        <span style={{ flex: 1 }}>Todas as fazendas</span>
-                      </button>
-                    )}
-
-                    {/* ── Divider ── */}
-                    <div
-                      style={{
-                        height: '1px',
-                        background: 'rgba(255,255,255,0.08)',
-                        margin: '4px 0',
-                      }}
-                    />
-                    <div
-                      style={{
-                        fontSize: '9px',
-                        fontWeight: 800,
-                        color: 'rgba(255,255,255,0.4)',
-                        padding: '4px 12px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <Building2 size={10} /> Uma fazenda
-                    </div>
-
-                    {/* ── Individual Farms ── */}
-                    {farms.map((farm) => (
-                      <button
-                        key={farm.id}
-                        className={`farm-option ${!isGlobalMode && activeFarm?.id === farm.id ? 'active' : ''}`}
-                        onClick={() => {
-                          setActiveFarm(farm);
-                          setIsFarmSelectorOpen(false);
-                        }}
-                      >
-                        <div className="option-dot" />
-                        <span>{farm.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-          <PrepararParaCampo />
-        </div>
-
         <nav
           className="sidebar-nav"
           onClick={(e) => {
@@ -700,7 +525,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         >
           {filteredMenuItems.map((item) => (
             <div key={item.title} className="menu-group">
-              {item.subItems ? (
+              {item.subItems && !item.linhaUnica ? (
                 <>
                   <button
                     className={`menu-button ${openMenus.includes(item.title) ? 'open' : ''}`}
@@ -813,8 +638,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 </>
               ) : (
                 <Link
-                  to={item.href || '#'}
-                  className={`menu-button standalone ${location.pathname === item.href ? 'active' : ''}`}
+                  to={destinoDaLinha(item)}
+                  className={`menu-button standalone ${location.pathname === destinoDaLinha(item).split('?')[0] ? 'active' : ''}`}
                 >
                   <div className="menu-button-content">
                     <item.icon size={20} className="menu-icon" />
@@ -828,6 +653,101 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             </div>
           ))}
         </nav>
+
+        <div className="sidebar-fazenda">
+          <div className="farm-selector-wrapper">
+            <button
+              className={`tenant-badge ${isFarmSelectorOpen ? 'active' : ''} ${isGlobalMode ? 'global' : ''}`}
+              onClick={() => setIsFarmSelectorOpen(!isFarmSelectorOpen)}
+            >
+              {isGlobalMode ? (
+                <Globe size={14} style={{ color: '#38bdf8', flexShrink: 0 }} />
+              ) : (
+                <div className="tenant-dot" />
+              )}
+              <span
+                style={{
+                  flex: 1,
+                  textAlign: 'left',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {isGlobalMode ? 'Todas as fazendas' : activeFarm?.name || 'Escolher fazenda'}
+              </span>
+              <ChevronDown
+                size={14}
+                className={`selector-arrow ${isFarmSelectorOpen ? 'up' : ''}`}
+              />
+            </button>
+
+            <AnimatePresence>
+              {isFarmSelectorOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  className="farm-dropdown"
+                >
+                  <div className="dropdown-header">Fazenda ativa</div>
+                  <div className="farm-list">
+                    {/* ── Global Mode Option (UX-01: só com a permissão e 2+ fazendas) ── */}
+                    {canGlobalView && (
+                      <button
+                        className={`farm-option global-option ${isGlobalMode ? 'active' : ''}`}
+                        onClick={() => {
+                          setGlobalMode(true);
+                          setIsFarmSelectorOpen(false);
+                        }}
+                      >
+                        <Globe size={14} style={{ flexShrink: 0 }} />
+                        <span style={{ flex: 1 }}>Todas as fazendas</span>
+                      </button>
+                    )}
+
+                    {/* ── Divider ── */}
+                    <div
+                      style={{
+                        height: '1px',
+                        background: 'rgba(255,255,255,0.08)',
+                        margin: '4px 0',
+                      }}
+                    />
+                    <div
+                      style={{
+                        fontSize: '9px',
+                        fontWeight: 800,
+                        color: 'rgba(255,255,255,0.4)',
+                        padding: '4px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <Building2 size={10} /> Uma fazenda
+                    </div>
+
+                    {/* ── Individual Farms ── */}
+                    {farms.map((farm) => (
+                      <button
+                        key={farm.id}
+                        className={`farm-option ${!isGlobalMode && activeFarm?.id === farm.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setActiveFarm(farm);
+                          setIsFarmSelectorOpen(false);
+                        }}
+                      >
+                        <div className="option-dot" />
+                        <span>{farm.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
 
         {isMobile && (
           <button

@@ -7,6 +7,8 @@ import {
   AsyncSearchableSelect,
   type Option,
 } from '../../../../components/Forms/AsyncSearchableSelect';
+import { soDaEspecie, soQuemReproduz, palavraDoPapel } from '../../../../constants/especies';
+import { useCriacao } from '../../../../hooks/useCriacao';
 import { supabase } from '../../../../lib/supabase';
 import { exportToExcel } from '../../../../utils/export';
 import { formatDateBR, getTodayStr } from '../../../../utils/date';
@@ -31,14 +33,15 @@ const PILULA: Record<SituacaoMatriz, string> = {
   FORA: 'stopped',
 };
 
-const origemDaPrenhez = (f: FatoMatriz) => {
+const origemDaPrenhez = (f: FatoMatriz, especieId?: string | null) => {
   if (!f.toque_prenha_data && !f.parto_data) {
     return '';
   }
   if (f.prenhez_tipo === 'IATF') {
     return `IATF${f.prenhez_touro ? ` · ${f.prenhez_touro}` : ''}`;
   }
-  return f.prenhez_touro ? `Touro ${f.prenhez_touro}` : 'Touro (monta não vista)';
+  const macho = palavraDoPapel('reprodutor', especieId).replace(/^./, (l) => l.toUpperCase());
+  return f.prenhez_touro ? `${macho} ${f.prenhez_touro}` : `${macho} (monta não vista)`;
 };
 
 interface Recusa {
@@ -52,6 +55,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
   podeEscrever,
   aoMudar,
 }) => {
+  const { especieId } = useCriacao();
   const hoje = getTodayStr();
   const entradaPadrao =
     hoje < estacao.data_inicio
@@ -90,15 +94,17 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
   const falhadas = linhas.filter((l) => l.situacao === 'FALHADA');
 
   const { data: lotes = [] } = useQuery<{ id: string; nome: string }[]>({
-    queryKey: ['estacao_lotes_femeas', estacao.fazenda_id],
+    queryKey: ['estacao_lotes_femeas', estacao.fazenda_id, ...(especieId ? [especieId] : [])],
     enabled: incluindo,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('lotes')
-        .select('id, nome, sexo_permitido, status')
-        .eq('fazenda_id', estacao.fazenda_id)
-        .is('deleted_at', null)
-        .order('nome');
+      const { data, error } = await soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome, sexo_permitido, status')
+          .eq('fazenda_id', estacao.fazenda_id)
+          .is('deleted_at', null),
+        especieId
+      ).order('nome');
       if (error) {
         throw error;
       }
@@ -110,15 +116,19 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
   });
 
   const buscarMatriz = async (texto: string): Promise<Option[]> => {
-    let q = supabase
-      .from('animais')
-      .select('id, brinco, categoria')
-      .eq('fazenda_id', estacao.fazenda_id)
-      .eq('sexo', 'F')
-      .in('status', ['ATIVO', 'QUARENTENA'])
-      .is('deleted_at', null)
+    let q = soDaEspecie(
+      supabase
+        .from('animais')
+        .select('id, brinco, categoria')
+        .eq('fazenda_id', estacao.fazenda_id)
+        .eq('sexo', 'F')
+        .in('status', ['ATIVO', 'QUARENTENA'])
+        .is('deleted_at', null),
+      especieId
+    )
       .order('brinco')
       .limit(30);
+    q = soQuemReproduz(q, especieId);
     if (texto.trim()) {
       q = q.ilike('brinco', `%${texto.trim().replace(/[%,()]/g, '')}%`);
     }
@@ -206,7 +216,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
 
   return (
     <>
-      <div className="estacao-barra">
+      <div className="tauze-controls-row">
         <input
           className="tauze-input"
           placeholder="Buscar brinco"
@@ -230,7 +240,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
             ) : null;
           })}
         </select>
-        <div style={{ flex: 1 }} />
+        <div className="barra-folga" />
         {falhadas.length > 0 && (
           <button type="button" className="secondary-btn" onClick={exportarFalhadas}>
             <Download size={14} /> Falhadas para descarte ({falhadas.length})
@@ -245,12 +255,13 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
 
       {linhas.length === 0 ? (
         <p className="estacao-aviso">
-          Nenhuma matriz na estação. Inclua os lotes postos com touro; quem recebe IATF ou monta
-          dentro do período entra sozinha.
+          Nenhuma matriz na estação. Inclua os lotes postos com{' '}
+          {palavraDoPapel('reprodutor', especieId)}; quem recebe IATF ou monta dentro do período
+          entra sozinha.
         </p>
       ) : (
         <div className="estacao-rolagem">
-          <table className="estacao-tabela">
+          <table className="tabela-quadro estacao-tabela">
             <thead>
               <tr>
                 <th>Matriz</th>
@@ -280,7 +291,7 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
                   </td>
                   <td className="num">{f.inseminacoes.length || '—'}</td>
                   <td>{f.toque ? `${f.toque} · ${formatDateBR(f.toque_data)}` : '—'}</td>
-                  <td>{origemDaPrenhez(f) || '—'}</td>
+                  <td>{origemDaPrenhez(f, especieId) || '—'}</td>
                   <td>
                     <span className={`status-pill ${PILULA[situacao]}`}>
                       {ROTULO_SITUACAO[situacao]}
@@ -403,14 +414,14 @@ export const EstacaoMatrizes: React.FC<AbaEstacaoProps> = ({
             />
           </div>
           <p className="estacao-aviso">
-            Prenhas e novilhas abaixo da idade ou do peso mínimo ficam de fora. Vaca parida com
-            bezerro ao pé entra normalmente.
+            Prenhas e {palavraDoPapel('jovem_femea', especieId, true)} abaixo da idade ou do peso
+            mínimo ficam de fora. Matriz parida com cria ao pé entra normalmente.
           </p>
           {recusadas.length > 0 && (
             <div>
               <h4 className="estacao-titulo">Não entraram ({recusadas.length})</h4>
               <div className="estacao-rolagem" style={{ maxHeight: 260, marginTop: 8 }}>
-                <table className="estacao-tabela">
+                <table className="tabela-quadro estacao-tabela">
                   <tbody>
                     {recusadas.map((r) => (
                       <tr key={r.brinco}>

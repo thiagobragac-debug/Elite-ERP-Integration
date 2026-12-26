@@ -195,7 +195,15 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
     return null;
   }
   return (
-    <div style={{ marginTop: 4 }}>
+    <div
+      className="card-detalhes"
+      ref={(el) => {
+        // cortado em 4 linhas no cartão: o texto inteiro aparece ao passar o mouse
+        if (el) {
+          el.title = Array.from(el.children, (l) => l.textContent).join('\n');
+        }
+      }}
+    >
       {linhas.map((l) => (
         <div key={l.chave} className="card-type-meta" style={linha}>
           {l.node}

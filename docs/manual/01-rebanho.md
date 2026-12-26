@@ -6,16 +6,14 @@ O módulo Rebanho guarda cada animal, onde ele está, quanto pesa e o que aconte
 
 Telas:
 
-| Menu                                   | Endereço                     | Para que serve                                                   |
-| -------------------------------------- | ---------------------------- | ---------------------------------------------------------------- |
-| **Rebanho > "Painel do rebanho"**      | `/bovinocultura/dashboard`   | Resumo do dia: cabeças, ganho, lotação, carência, fila de manejo |
-| **Rebanho > "Animais"**                | `/bovinocultura/animal`      | Lista, cadastro, importação, baixa                               |
-| Ficha do animal ("Dossiê")             | `/bovinocultura/animal/...`  | Tudo sobre um animal                                             |
-| **Rebanho > "Evolução do rebanho"**    | `/bovinocultura/evolucao`    | Quantas cabeças havia, entraram, saíram e ficaram                |
-| **Rebanho > "Indicadores do rebanho"** | `/bovinocultura/indicadores` | Mortalidade, desfrute, arrobas, declaração de rebanho            |
-| **Rebanho > "Lotes"**                  | `/bovinocultura/lote`        | Grupos de animais, metas e resultado                             |
-| **Rebanho > "Pesagens & GMD"**         | `/bovinocultura/pesagem`     | Pesagens e ganho de peso                                         |
-| **Pastos**                             | `/bovinocultura/pasto`       | Áreas, lotação, adubação, reforma                                |
+| Menu                           | Endereço              | Para que serve                                                                                                                                                             |
+| ------------------------------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rebanho > "Painel"**         | `/rebanho/dashboard`  | Três abas: Visão geral (resumo do dia), Evolução (quantas cabeças havia, entraram, saíram e ficaram) e Indicadores (mortalidade, desfrute, arrobas, declaração de rebanho) |
+| **Rebanho > "Animais"**        | `/rebanho/animal`     | Lista, cadastro, importação, baixa                                                                                                                                         |
+| Ficha do animal ("Dossiê")     | `/rebanho/animal/...` | Tudo sobre um animal                                                                                                                                                       |
+| **Rebanho > "Lotes"**          | `/rebanho/lote`       | Grupos de animais, metas e resultado                                                                                                                                       |
+| **Rebanho > "Pesagens & GMD"** | `/rebanho/pesagem`    | Pesagens e ganho de peso                                                                                                                                                   |
+| **Rebanho > "Pastos"**         | `/rebanho/pasto`      | Áreas, lotação, adubação, reforma                                                                                                                                          |
 
 GMD quer dizer ganho médio diário, em quilos por dia. UA quer dizer unidade animal, igual a 450 kg de peso vivo.
 
@@ -29,24 +27,86 @@ Quem tem acesso, nos perfis padrão:
 | Veterinário                     | sim | sim             | não     |
 | Comprador, Financeiro, Contador | não | não             | não     |
 
-Cada tela tem a própria permissão, então o administrador pode liberar só Pesagens, por exemplo. "Evolução do rebanho" segue a permissão de Animais. "Indicadores do rebanho" segue a do Painel. Valores em reais só aparecem para quem pode ver o Financeiro.
+Cada tela tem a própria permissão, então o administrador pode liberar só Pesagens, por exemplo. No Painel, a aba "Evolução" segue a permissão de Animais; "Visão geral" e "Indicadores" seguem a do Painel. Quem não pode ver uma aba não a encontra na tela. Valores em reais só aparecem para quem pode ver o Financeiro.
 
-Plano: as telas aparecem quando o plano inclui a parte correspondente da Bovinocultura. "Evolução do rebanho" e "Indicadores do rebanho" vêm junto com o módulo.
+Plano: as telas aparecem quando o plano inclui a parte correspondente do Rebanho. No Painel, "Visão geral" e "Indicadores" dependem do Painel no plano, e "Evolução", de Animais.
 
 ## Antes de começar
 
 1. **Fazenda** cadastrada, com área total e área útil, e escolhida no topo.
-2. **Raças** em **Configurações > Bovinocultura > "Raças"**. Também dá para criar a raça no cadastro do animal.
+2. **Raças** em **Configurações > Rebanho > "Raças"**. Também dá para criar a raça no cadastro do animal.
 3. **Pastos**, com área e capacidade.
 4. **Lotes**. O lote pode ter um pasto padrão.
-5. **Parâmetros** em **Configurações > Bovinocultura > "Parâmetros Zootécnicos"**: peso do boi gordo, rendimento de carcaça, janela do GMD, quebra de jejum, idade de vaca, meses da seca e capacidade na seca. Se não mexer, valem os padrões citados em "Regras de cálculo".
+5. **Parâmetros** em **Configurações > Rebanho > "Parâmetros Zootécnicos"**: peso do boi gordo, rendimento de carcaça, janela do GMD, quebra de jejum, idade de vaca, meses da seca e capacidade na seca. Se não mexer, valem os padrões citados em "Regras de cálculo".
 6. Uma **planilha** com o rebanho atual, se for importar.
 
 ## Como usar
 
+### Trocar de criação
+
+Hoje só há bovinos, então este seletor não aparece para ninguém. Quando a fazenda tiver mais de uma criação, uma barra abaixo do título mostra o nome de cada uma. Toque para trocar.
+
+- A escolha vale para todas as telas do Rebanho e fica guardada no aparelho, para cada fazenda. Em "Todas as fazendas" aparecem as criações de todas.
+- O menu mostra só as telas que a criação usa. Animal, lote, confinamento e compra novos são gravados na criação aberta.
+- Listas, médias, exportações e a escolha de lote ou de animal nas janelas trazem só a criação aberta. Dietas e estações de monta aparecem em todas.
+- "Importar rebanho" aparece com bovinos ou búfalos abertos, e a planilha grava só a criação aberta.
+- Pastos não tem o seletor, porque o pasto pode misturar criações. O Campo também não: procure pelo brinco ou pelo nome.
+
+### Tropa: cavalos, muares e jumentos
+
+Ainda não está aberta a clientes. Com a Tropa escolhida no seletor:
+
+- O cadastro pede o **nome**. "Marca ou número" e peso são opcionais. Sem marca, o animal aparece nas listas pelo nome em maiúsculas, e dois animais vivos da mesma fazenda não podem ter o mesmo.
+- **Tipo**: cavalo ou égua, burro ou mula, jumento ou jumenta. A categoria sai do tipo, da idade e do sexo: Potro, Potra, Égua, Cavalo, Garanhão, Burro, Mula, Jumento, Jumenta. Garanhão é o macho inteiro com a função "Reprodução".
+- **Função**, **peão responsável** e **registro na associação** ficam no cadastro e na ficha.
+- Burro e mula não entram em cobertura nem podem ser mãe ou pai. A cria de égua com jumento já nasce como burro ou mula.
+- Sem peso lançado, a ficha mostra "Não pesado". No Painel e nos Indicadores não aparecem arrobas nem previsão de abate; no lugar das arrobas há "Animais no rebanho".
+- Não há arroba, previsão de abate, lote, pesagem em massa, nutrição nem confinamento.
+- Em Sanidade há dois manejos a mais: "Casqueamento / ferrageamento" e "Dentes". O calendário sanitário é separado do gado e tem um modelo próprio, que entra desativado para o veterinário revisar.
+- Na cobertura, a idade mínima é de 24 meses e o descanso depois do parto é de 5 dias. Os mínimos das Configurações valem só para o gado.
+- O que cada fazenda cria é marcado em **Administração > "Empresas & Fazendas"**.
+
+### Búfalos
+
+Ainda não estão abertos a clientes. Só búfalo de corte; leite não. Com os Búfalos escolhidos no seletor, as telas são as mesmas do gado, com estas diferenças:
+
+- **Categorias**: Bezerro, Bezerra, Garrote, Novilho, Novilha, Búfala, Touro, Búfalo Magro e Búfalo Gordo. A fêmea passa a Búfala no primeiro parto ou com 42 meses.
+- **Raças**: Murrah, Mediterrâneo, Jafarabadi e Carabao. O parto previsto usa a gestação da raça, entre 308 e 325 dias.
+- **Arroba**: vale, com rendimento de carcaça de 50%. O rendimento e o peso do boi gordo das Configurações são só do gado.
+- **Preço**: o sistema só tem a cotação do boi. Por isso o búfalo não mostra margem estimada, comparação com a CEPEA nem ponto de equilíbrio. O custo da arroba aparece normalmente.
+- **Cobertura**: a partir de 18 meses e 30 dias depois do parto.
+- **Calendário sanitário**: os modelos de cria, recria e engorda são os do gado, mas os itens são separados. Entram desativados para o veterinário revisar.
+- A venda sai por **romaneio de embarque**, como a do gado.
+
+### Ovinos e caprinos
+
+Ainda não estão abertos a clientes. São duas criações separadas no seletor e um só limite de cabeças, que soma as duas. As telas são as mesmas do gado, com estas diferenças:
+
+- **Categorias de ovinos**: Cordeiro, Cordeira, Borrego, Borrega, Ovelha, Carneiro, Capão e Ovino Gordo.
+- **Categorias de caprinos**: Cabrito, Cabrita, Bodete, Marrã, Cabra, Bode, Capão e Caprino Gordo.
+- **Parto**: aceita até quatro crias de uma vez, cada uma com sexo, brinco e peso. O parto é previsto para 150 dias depois da cobertura.
+- **Peso**: aceita a partir de 0,5 kg. A balança por Bluetooth só lê a partir de 5 kg; abaixo disso, digite.
+- **Desmama**: o peso é ajustado para 90 dias de idade, e não 205.
+- **Venda**: não há arroba. No acerto do romaneio, escolha quilo de carcaça, quilo vivo, por cabeça ou valor fechado. A nota sai em quilos.
+- **Confinamento**: não existe para estas criações nesta versão.
+- **Calendário sanitário**: o modelo é próprio e entra desativado para o veterinário revisar. Ele não tem vermífugo, que vai pela nota de anemia.
+
+#### Controlar vermes e anemia
+
+1. Em **Rebanho > Sanidade**, abra a aba "Vermes e anemia".
+2. Toque em "Avaliar lote" e escolha o lote e a data.
+3. Compare a cor de dentro da pálpebra com o cartão e dê a nota de 1 (vermelha) a 5 (branca). Se fez exame de fezes, informe os ovos por grama.
+4. Toque em "Gravar notas". Quem recebeu nota 3, 4 ou 5 já fica marcado.
+5. Na barra do pé da página, toque em "Vermifugar". Se houver fêmea prenhe entre os marcados, a barra avisa para conferir a bula.
+
+- Depois da dose, o animal sai de "Para vermifugar" sozinho.
+- A avaliação vale 30 dias. Depois disso o animal volta para "Sem avaliação".
+- "Avaliar descarte" mostra quem teve três notas de 3 a 5, ou oito doses, em seis meses.
+- A avaliação precisa de sinal. Ela ainda não está no Campo.
+
 ### Ler o Painel do rebanho
 
-Onde: **Rebanho > "Painel do rebanho"**. O botão "Sincronizar" recarrega os números. "Gerenciar rebanho" abre a lista de animais.
+Onde: **Rebanho > "Painel"**, aba "Visão geral". O botão "Sincronizar" recarrega os números. "Gerenciar rebanho" abre a lista de animais.
 
 Cartões:
 
@@ -60,9 +120,9 @@ Outros blocos:
 
 - **"Previsão de abate"** em 30, 60 e 90 dias. Só entra gado de engorda de lote com GMD medido.
 - **"Lotes sem pesagem recente"**: alerta após 35 dias no confinamento e 60 dias a pasto.
-- **"Performance do Rebanho (GMD)"**: gráfico de 30 ou 90 dias.
-- **"Fila de Manejo"**: até 15 manejos sanitários pendentes. "Ver agenda completa" abre a Sanidade.
-- **"Taxa de Prenhez"** e **"Autonomia Silo"**, que mostra a ração que acaba primeiro.
+- **"Ganho de peso por semana (GMD)"**: gráfico de 30 ou 90 dias.
+- **"Fila de manejo"**: até 15 manejos sanitários pendentes. "Ver agenda completa" abre a Sanidade.
+- **"Taxa de prenhez"** e **"Autonomia do silo"**, que mostra a ração que acaba primeiro.
 
 ### Cadastrar um animal
 
@@ -105,7 +165,7 @@ O que recusa:
 - entrada no futuro ou antes do nascimento;
 - mãe que não é fêmea, pai que não é macho, mãe mais nova que a cria;
 - lote cheio, de outra fazenda, ou que não aceita o sexo; pasto em reforma ou em carência;
-- cadastro acima do limite de animais do plano. Nascimento registrado como parto continua sendo aceito.
+- cadastro acima do limite de animais do plano para aquela criação. Nascimento registrado como parto continua sendo aceito.
 
 Cuidados:
 
@@ -137,11 +197,11 @@ Abas da tela Animais: "No rebanho" (padrão), "Quarentena", "Em embarque / trân
 1. Busque em "Buscar por brinco, nome, chip, lote...".
 2. Use "Filtros Avançados" para sexo, lote, raça, peso, idade, sem lote, sem pasto, sem pesagem há N dias, origem e finalidade.
 3. Marque os animais, ou "Selecionar todos do filtro".
-4. Escolha a ação: "Manejo em Massa" (até 500), "Castrar", "Marcar descarte", "Colocar em quarentena", "Liberar da quarentena" ou "Registrar baixa".
+4. Escolha a ação na barra que aparece embaixo da página: "Manejo em Massa" (até 500), "Castrar", "Marcar descarte", "Colocar em quarentena", "Liberar da quarentena" ou "Registrar baixa".
 
 Mudar o filtro limpa a seleção.
 
-Por padrão, a lista **esconde animais em carência** quando a etiqueta "Ocultando animais em carência (N)" aparece. Toque nela para mostrar todos.
+Na barra de filtros, o botão com escudo e número mostra **quantos animais estão em carência**. Verde: eles estão escondidos. Toque para mostrar ou esconder.
 
 A exportação ("Excel (.CSV)", "Excel (.xlsx)", "PDF") traz todos do filtro, não só a página.
 
@@ -174,7 +234,7 @@ Correções que ficam na ficha:
 
 - **"Desfazer baixa"**: só para baixa lançada à mão (venda se desfaz no romaneio). Motivo com 5 letras ou mais. É recusado se a indenização já foi recebida.
 - **"Registrar indenização"**: quando o dinheiro entrar, com laudo ou B.O. Só aí vira receita. "Desfazer indenização" volta atrás.
-- **"ESTORNAR MOV. DE LOTE"**: desfaz a última troca de lote. O pasto não volta sozinho.
+- **"Estornar mov. de lote"**: desfaz a última troca de lote. O pasto não volta sozinho.
 
 ### Criar e acompanhar um lote
 
@@ -229,7 +289,7 @@ Onde: **Rebanho > "Pesagens & GMD"**.
 
 Se já houver pesagem no dia, a tela oferece "Substituir". Variação acima de 30% pede confirmação. Peso fora da faixa da categoria é recusado.
 
-**Muitas pesagens:** "Pesagem em massa". Está explicado no [Modo Campo](02-modo-campo.md).
+**Muitas pesagens:** "Pesagem em massa". Está explicada no manual do [Campo](02-modo-campo.md). Um animal por vez, no curral: **Campo > "Pesar"**.
 
 **Balança:** "Configurar Balança" liga a balança ao aparelho.
 
@@ -239,7 +299,7 @@ Se já houver pesagem no dia, a tela oferece "Substituir". Variação acima de 3
 
 ### Cadastrar um pasto
 
-Onde: **Pastos > "Novo Pasto"**.
+Onde: **Rebanho > Pastos > "Novo Pasto"**.
 
 1. Obrigatórios: fazenda, "Nome do Pasto", "Área (ha)", capacidade em UA por hectare e "Forrageira / Capim".
 2. Opcionais: coordenadas, "Contorno (arquivo KML)" (até 5 MB), degradação, custos por hectare, alturas de entrada e saída do gado, prazos de ocupação e descanso, "Re-adubar a cada (dias)".
@@ -261,7 +321,7 @@ Regras: pasto em reforma ou em carência recusa. Pasto em descanso pergunta e pa
 
 ### Adubar, roçar, aplicar herbicida ou medir o capim
 
-Onde: **Pastos**, no cartão, botão **"Manejo / Rotação"**. Abre "Lançar Manejo de Pastagem".
+Onde: **Rebanho > Pastos**, no cartão, botão **"Manejo / Rotação"**. Abre "Lançar Manejo de Pastagem".
 
 1. "Tipo de Manejo": Adubação, Calagem, Roçada, Herbicida, Defensivo ou Medição de altura do capim.
 2. Herbicida e defensivo: "Carência do produto (dias)" é obrigatória, de 1 a 365, conforme a bula.
@@ -301,9 +361,9 @@ No alto da tela aparecem: "Superlotação", "Acima da capacidade da seca", "Em r
 
 ### Conferir a evolução do rebanho
 
-Onde: **Rebanho > "Evolução do rebanho"**.
+Onde: **Rebanho > "Painel"**, aba "Evolução".
 
-1. Escolha "De" e "Até". O padrão é do dia 1º do mês até hoje.
+1. Escolha "De" e "Até". O padrão é de 1º de janeiro até hoje, e o período escolhido vale também para a aba "Indicadores".
 2. Leia da esquerda para a direita: saldo inicial, entradas, saídas e saldo final, por sexo e idade.
 3. A coluna **"Diferença"** precisa ser zero.
 
@@ -315,15 +375,15 @@ Transferências entre fazendas só aparecem com uma fazenda escolhida. Com todas
 
 ### Ver indicadores e tirar a declaração
 
-Onde: **Rebanho > "Indicadores do rebanho"**. O padrão é de 1º de janeiro até hoje.
+Onde: **Rebanho > "Painel"**, aba "Indicadores". O padrão é de 1º de janeiro até hoje.
 
-Mostra "Mortalidade", "Desfrute", "Lotação média", "Arrobas produzidas", "Arrobas por hectare por ano", "Idade e peso de venda e abate", o estoque por idade e as mortes por causa.
+Os 4 cartões mostram "Mortalidade", "Desfrute", "Lotação média" e "Arrobas produzidas". Em "Outros números do período" ficam "Arrobas por hectare por ano", "Arrobas perdidas" e "Idade e peso de venda e abate". Abaixo vêm o estoque por idade e as mortes por causa.
 
 **"Declaração de rebanho"** gera um PDF com o estoque por sexo e idade na data final. Confira com o órgão do seu estado antes de usar como documento oficial.
 
 ### Fechar o mês do rebanho
 
-Onde: **Configurações > Bovinocultura > "Fechamento do Rebanho"**. Precisa de permissão de Configurações.
+Onde: **Configurações > Rebanho > "Fechamento do Rebanho"**. Precisa de permissão de Configurações.
 
 1. Escolha o ano e a fazenda.
 2. Toque em "Fechar" no mês. O mês precisa ter terminado, a diferença da evolução precisa ser zero e nenhum animal pode ter saído sem data.
@@ -401,7 +461,7 @@ Exemplo: 300 para 450 kg a 52%: (234 menos 144) ÷ 15 = 6 arrobas. R$ 900 ÷ 6 =
 | Manejo de pasto com produto      | Estoque, Custos                 | Saída do depósito e custo no pasto                            | "Estornar manejo"                 |
 | Manejo de pasto com máquina      | Frota                           | Horas de uso                                                  | "Estornar manejo"                 |
 | Reforma com serviço de terceiros | Financeiro                      | Conta a pagar                                                 | "Desfazer etapa", se não foi paga |
-| Troca de lote                    | Nutrição, Custos                | A partir da data, o animal divide o custo do novo lote        | "ESTORNAR MOV. DE LOTE"           |
+| Troca de lote                    | Nutrição, Custos                | A partir da data, o animal divide o custo do novo lote        | "Estornar mov. de lote"           |
 | Fechar o mês                     | Sanidade, Reprodução, Embarques | Trava lançamentos daquele mês                                 | "Reabrir", com motivo             |
 
 O que o Rebanho **recebe**:
@@ -469,8 +529,7 @@ Diferenças entre telas que você pode notar:
 - **"Previsão de Abate" da ficha** usa o ganho da primeira à última pesagem. A lista de animais usa o ganho recente. As datas podem não bater.
 - **"Custo / @ Produzida" da ficha** usa 50% de rendimento fixo. O do lote usa o rendimento configurado.
 - **Exportação de Animais**: as arrobas saem com 50% de rendimento fixo, mesmo que a tela use outro.
-- **"Performance do Lote"**: os rótulos das classes dizem 350, 450 e 520 kg, mas a contagem é proporcional à meta de cada animal (70%, 90% e 100%).
-- **Animal sem raça** aparece como "Nelore" ou "Mestiço" no cartão. É só o texto: preencha a raça.
+- **Animal sem raça** aparece como "Sem raça" no cartão. Preencha a raça: ela muda a meta de abate, o rendimento e a previsão de parto.
 - Os textos que falam em "21 dias" não mudam se o intervalo for alterado em Configurações.
 
 Outros limites:
@@ -490,7 +549,7 @@ Outros limites:
 Faltam duas pesagens com pelo menos 21 dias entre elas, dentro de 120 dias.
 
 **Cadastrei 200 animais e a evolução mostra 200 nascimentos.**
-São animais que a fazenda já tinha. Em "Evolução do rebanho", use "Marcar como saldo de implantação".
+São animais que a fazenda já tinha. Em **Rebanho > "Painel"**, aba "Evolução", use "Marcar como saldo de implantação".
 
 **Comprei gado e ele não aparece na lista.**
 Enquanto não chegar, ele fica na aba "A chegar". Confirme a chegada em "Compras & Entrada".
@@ -508,7 +567,7 @@ Certo. Fêmea vira vaca quando pare ou passa de 36 meses. Se ela já pariu antes
 O pasto está em carência. O cartão mostra quantos dias faltam. Se o prazo foi digitado errado, estorne o manejo e lance de novo.
 
 **A vaca morreu mês passado e o mês está fechado.**
-Peça para reabrir o mês em **Configurações > Bovinocultura > "Fechamento do Rebanho"**, lance a morte e feche de novo.
+Peça para reabrir o mês em **Configurações > Rebanho > "Fechamento do Rebanho"**, lance a morte e feche de novo.
 
 **A margem do boi vendido deu 100%.**
 Ele foi cadastrado sem valor de origem. Informe o "Valor do animal na implantação" ou o valor de compra na ficha.

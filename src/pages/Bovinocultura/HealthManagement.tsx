@@ -1,5 +1,6 @@
+import { VermesPainel } from './components/VermesPainel';
+import { temControleDeVermes } from '../../constants/especies';
 import { mensagemErro } from '../../lib/mensagemErro';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -31,6 +32,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -40,15 +42,22 @@ import { SanidadePainelResumo } from './components/SanidadePainelResumo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { FalhaAoCarregar } from '../../components/Feedback/FalhaAoCarregar';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
 import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { CasosClinicosModal } from './components/CasosClinicosModal';
 import { ReservasReceitasModal } from './components/ReservasReceitasModal';
-import { normalizarTipoManejo, tipoPadraoDaCategoria } from '../../constants/sanidade';
+import {
+  criaReforco,
+  ehProcedimento,
+  normalizarTipoManejo,
+  tipoPadraoDaCategoria,
+} from '../../constants/sanidade';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAreaDosAnimais } from '../../lib/criacaoDaRota';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -58,6 +67,7 @@ import {
   toLocalISODate,
 } from '../../utils/zootecnia';
 import { fmtDateBR } from '../../utils/report-utils';
+import { esquecer } from '../../lib/umaVezPorDia';
 import { calcConsumoTotal } from '../../components/Forms/ConsumptionCart';
 
 /** Data 'YYYY-MM-DD' -> dd/mm/aaaa sem deslocamento de fuso; '—' se vazia. */
@@ -90,8 +100,16 @@ interface HealthRecord {
 }
 
 export const HealthManagement: React.FC = () => {
-  const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
-    useFarmFilter();
+  const {
+    activeFarm,
+    activeFarmId,
+    activeTenantId,
+    especieId,
+    applyFarmFilter,
+    canCreate,
+    insertPayload,
+  } = useFarmFilter();
+  const area = useAreaDosAnimais();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const navigate = useNavigate();
@@ -106,7 +124,12 @@ export const HealthManagement: React.FC = () => {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'MANEJOS' | 'PROTOCOLOS') || 'MANEJOS';
+  // Vermes e anemia só existe em ovinos e caprinos: em outra criação o endereço abre os manejos.
+  const abaPedida = searchParams.get('tab') || 'MANEJOS';
+  const comVermes = temControleDeVermes(especieId);
+  const activeTab = abaPedida === 'VERMES' && !comVermes ? 'MANEJOS' : abaPedida;
+  const naAbaVermes = activeTab === 'VERMES';
+  const [avaliandoVermes, setAvaliandoVermes] = useState(false);
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -159,8 +182,12 @@ export const HealthManagement: React.FC = () => {
 
   // Busca/filtros/aba vão para o SERVIDOR (antes só a página de 12 era filtrada).
   const serverFilters = React.useMemo(
-    () => ({ ...filterValues, searchTerm: debouncedSearchTerm, tab: activeTab }),
-    [filterValues, debouncedSearchTerm, activeTab]
+    () => ({
+      ...filterValues,
+      searchTerm: debouncedSearchTerm,
+      tab: naAbaVermes ? 'MANEJOS' : activeTab,
+    }),
+    [filterValues, debouncedSearchTerm, activeTab, naAbaVermes]
   );
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -217,11 +244,12 @@ export const HealthManagement: React.FC = () => {
       if (context?.previousData) {
         queryClient.setQueryData(['report'], context.previousData);
       }
-      toast.error(`❌ Erro ao excluir registro: ${mensagemErro(err)}`);
+      toast.error(`Erro ao excluir registro: ${mensagemErro(err)}`);
     },
     onSuccess: () => {
+      esquecer('quarentena');
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Registro sanitário excluído!');
+      toast.success('Registro sanitário excluído!');
     },
   });
 
@@ -238,10 +266,10 @@ export const HealthManagement: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsProtocolsModalOpen(false);
-      toast.success('✅ Protocolo aplicado com sucesso!');
+      toast.success('Protocolo aplicado com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao aplicar protocolo: ${err.message}`);
+      toast.error(`Erro ao aplicar protocolo: ${err.message}`);
     },
   });
 
@@ -297,7 +325,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '3',
         date: event.data_manejo,
-        title: `🥩 Carência Abate — ${quantos(diasAbate, 'dia', 'dias')}`,
+        title: `Carência Abate — ${quantos(diasAbate, 'dia', 'dias')}`,
         subtitle:
           event.status !== 'REALIZADO'
             ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
@@ -319,7 +347,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '4',
         date: event.data_manejo,
-        title: `🥛 Carência Leite — ${quantos(diasLeite, 'dia', 'dias')}`,
+        title: `Carência Leite — ${quantos(diasLeite, 'dia', 'dias')}`,
         subtitle:
           event.status !== 'REALIZADO'
             ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
@@ -337,7 +365,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '5',
         date: event.data_manejo,
-        title: '🔗 Origem: Protocolo Reprodutivo',
+        title: 'Origem: Protocolo Reprodutivo',
         subtitle: `Gerado automaticamente via Protocolo ID ${protocolRef[1]}. Acesse Reprodução > Protocolos para gerenciar.`,
         value: 'PROTOCOLO',
         status: 'info',
@@ -349,7 +377,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '5b',
         date: event.data_manejo,
-        title: '🧪 Frasco aplicado',
+        title: 'Frasco aplicado',
         subtitle: [
           event.lote_produto ? `Lote ${event.lote_produto}` : null,
           event.validade_produto ? `validade ${fmtDateBR(event.validade_produto)}` : null,
@@ -378,7 +406,7 @@ export const HealthManagement: React.FC = () => {
       items.push({
         id: '7',
         date: event.data_manejo,
-        title: `👨‍⚕️ Responsável: ${event.veterinario}`,
+        title: `Responsável: ${event.veterinario}`,
         subtitle: event.receituario
           ? `Receituário: ${event.receituario}`
           : 'Sem receituário registrado',
@@ -635,6 +663,9 @@ export const HealthManagement: React.FC = () => {
         // O formulário de edição não tem campo de custo: sem isto o UPDATE gravava
         // custo = 0 por cima do custo do registro a cada edição.
         delete updatePayload.custo;
+        // Não é coluna do manejo: vai para a confirmação, que agenda o reforço na mesma gravação.
+        const reforcoDias = Number(updatePayload.reforco_dias) || 0;
+        delete updatePayload.reforco_dias;
         // A origem (calendário, protocolo reprodutivo...) é de quem criou o manejo: editar não a troca por "MANUAL".
         delete updatePayload.origem;
         // Trocou a seleção guardada por um animal ou por um lote: vale o alvo novo.
@@ -702,6 +733,7 @@ export const HealthManagement: React.FC = () => {
             p_tenant_id: activeTenantId,
             // SAN-14: no modo "todas as fazendas" vale a fazenda do próprio registro.
             p_fazenda_id: (selectedEvent.fazenda_id as string | null) || activeFarmId,
+            ...(reforcoDias > 0 ? { p_reforco_dias: reforcoDias } : {}),
           });
           if (confirmError) {
             console.error(
@@ -734,27 +766,32 @@ export const HealthManagement: React.FC = () => {
       }
     },
     onSuccess: () => {
+      esquecer('quarentena'); // manejo de quarentena encerrado libera o animal
       queryClient.invalidateQueries({ queryKey: ['report'] });
       // Invalida o dossie de TODOS os animais afetados (por animal_id ou lote)
       queryClient.invalidateQueries({ queryKey: ['animal_costs'] });
       queryClient.invalidateQueries({ queryKey: ['animal_weights'] });
       setIsModalOpen(false);
       toast.success(
-        selectedEvent ? '✅ Registro sanitário atualizado!' : '✅ Registro sanitário cadastrado!'
+        selectedEvent ? 'Registro sanitário atualizado!' : 'Registro sanitário cadastrado!'
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar registro sanitário: ${traduzErroEstoque(err.message)}`);
+      toast.error(`Erro ao salvar registro sanitário: ${traduzErroEstoque(err.message)}`);
     },
   });
 
   // Reforço vacinal: o formulário promete "uma revacinação será cobrada na agenda",
   // então grava de verdade um manejo PENDENTE em data + reforco_dias para cada
-  // produto (só em registro novo de vacina já REALIZADA).
+  // produto em registro novo de vacina já REALIZADA. Na confirmação de um agendado quem cria é o
+  // servidor (junto com a baixa, sem dobrar se for reenviado): aqui só seguem os dias.
   const comReforco = (data: any, base: any[]): any[] => {
     const dias = parseInt(String(data.reforco_dias));
-    if (selectedEvent || data.tipo !== 'vacina' || data.status !== 'REALIZADO' || !(dias > 0)) {
+    if (!criaReforco(data.tipo, data.status, selectedEvent?.status) || !(dias > 0)) {
       return base;
+    }
+    if (selectedEvent) {
+      return base.map((p) => ({ ...p, reforco_dias: dias }));
     }
     const dataReforco = addDaysISO(data.data_manejo, dias);
     if (!dataReforco) {
@@ -764,6 +801,8 @@ export const HealthManagement: React.FC = () => {
       ...p,
       // SAN-18: liga o reforço ao manejo de origem (posição no mesmo envio); excluir a dose cancela o reforço pendente.
       reforco_de: i,
+      // é outro manejo: com o identificador da dose o servidor o tomaria por repetido e não gravaria
+      client_uuid: undefined,
       custo_servico: undefined,
       titulo: `Reforço: ${p.titulo || p.produto || 'Vacina'}`,
       data_manejo: dataReforco,
@@ -896,7 +935,7 @@ export const HealthManagement: React.FC = () => {
           // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
           // (campo "produto" do formulário) não pode se perder.
           observacao:
-            data.tipo === 'cirurgia' && data.produto
+            ehProcedimento(data.tipo) && data.produto
               ? `Procedimento: ${data.produto}${data.observacao ? ` — ${data.observacao}` : ''}`
               : data.observacao,
           status: data.status,
@@ -932,7 +971,7 @@ export const HealthManagement: React.FC = () => {
         status: data.status,
       };
       const vinculo = marcarServico(data, payload);
-      await saveHealthMutation.mutateAsync(payload);
+      await saveHealthMutation.mutateAsync(comReforco(data, [payload]));
       await lancarContaDoServico(data, vinculo);
     }
   };
@@ -956,7 +995,7 @@ export const HealthManagement: React.FC = () => {
             activeFarmId || undefined,
             pagina,
             BLOCO,
-            serverFilters
+            { ...serverFilters, especieId: especieId ?? undefined }
           );
           const dados = (bloco.data || []) as unknown as HealthRecord[];
           total = Number(bloco.totalCount ?? dados.length);
@@ -1003,17 +1042,42 @@ export const HealthManagement: React.FC = () => {
     }
   };
 
+  const abas = (
+    <div className="tauze-tab-group">
+      <button
+        className={`tauze-tab-item ${activeTab === 'MANEJOS' ? 'active' : ''}`}
+        onClick={() => setActiveTab('MANEJOS')}
+      >
+        Manejos Sanitários
+      </button>
+      <button
+        className={`tauze-tab-item ${activeTab === 'PROTOCOLOS' ? 'active' : ''}`}
+        onClick={() => setActiveTab('PROTOCOLOS')}
+      >
+        De protocolos
+      </button>
+      {comVermes && (
+        <button
+          className={`tauze-tab-item ${naAbaVermes ? 'active' : ''}`}
+          onClick={() => setActiveTab('VERMES')}
+        >
+          Vermes e anemia
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="health-mgmt-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Sanidade' },
+              { label: area.nome, href: area.inicio },
+              { label: area.haras ? 'Saúde' : 'Sanidade' },
             ]}
           />
-          <h1 className="page-title">Sanidade</h1>
+          <h1 className="page-title">{area.haras ? 'Saúde' : 'Sanidade'}</h1>
           <p className="page-subtitle">
             Rastreabilidade de vacinas, tratamentos e controle de carência medicamentosa em tempo
             real.
@@ -1063,184 +1127,187 @@ export const HealthManagement: React.FC = () => {
               className="primary-btn"
               disabled={!canCreate}
               title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
-              onClick={handleOpenCreate}
+              onClick={naAbaVermes ? () => setAvaliandoVermes(true) : handleOpenCreate}
             >
               <Plus size={18} />
-              Novo registro
+              {naAbaVermes ? 'Avaliar lote' : 'Novo registro'}
             </button>
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
-      <SanidadePainelResumo fazendaId={activeFarmId || null} />
+      {naAbaVermes ? (
+        <VermesPainel
+          tenantId={activeTenantId || ''}
+          fazendaId={activeFarmId || null}
+          especieId={especieId as string}
+          insertPayload={insertPayload}
+          podeEscrever={can('bovinocultura_sanidade', 'write')}
+          abas={abas}
+          avaliando={avaliandoVermes}
+          onAvaliar={setAvaliandoVermes}
+        />
+      ) : (
+        <>
+          <div className="next-gen-kpi-grid">
+            {loading
+              ? Array(4)
+                  .fill(0)
+                  .map((_, i) => <KPISkeleton key={i} />)
+              : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
+          </div>
 
-      <DicaDePrimeiraVisita tela="sanidade">
-        Ao lançar um remédio, a carência vem do cadastro do insumo e o animal fica bloqueado para
-        abate até a data certa.
-      </DicaDePrimeiraVisita>
+          <SanidadePainelResumo fazendaId={activeFarmId || null} especieId={especieId} />
 
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
-      </div>
+          <div className="tauze-controls-row">
+            {abas}
 
-      <div className="tauze-controls-row">
-        <div className="tauze-tab-group">
-          <button
-            className={`tauze-tab-item ${activeTab === 'MANEJOS' ? 'active' : ''}`}
-            onClick={() => setActiveTab('MANEJOS')}
-          >
-            Manejos Sanitários
-          </button>
-          <button
-            className={`tauze-tab-item ${activeTab === 'PROTOCOLOS' ? 'active' : ''}`}
-            onClick={() => setActiveTab('PROTOCOLOS')}
-          >
-            De protocolos
-          </button>
-        </div>
+            <div className="tauze-search-wrapper">
+              <Search size={18} className="s-icon" />
+              <input
+                type="text"
+                className="tauze-search-input"
+                placeholder="Filtrar por protocolo ou fármaco..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
 
-        <div className="tauze-search-wrapper">
-          <Search size={18} className="s-icon" />
-          <input
-            type="text"
-            className="tauze-search-input"
-            placeholder="Filtrar por protocolo ou fármaco..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-
-        <div className="tauze-filter-group">
-          <button
-            className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
-            title="Filtros Avançados"
-            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-          >
-            <Filter size={20} />
-          </button>
-
-          <div className="export-dropdown-container">
-            <button
-              className="icon-btn-secondary"
-              title="Exportar"
-              onClick={() => {
-                const menu = document.getElementById('export-menu-health');
-                if (menu) {
-                  menu.classList.toggle('active');
-                }
-              }}
-            >
-              <FileText size={20} />
-            </button>
-            <div id="export-menu-health" className="export-menu">
+            <div className="tauze-filter-group">
               <button
-                onClick={() => {
-                  handleExport('csv');
-                  document.getElementById('export-menu-health')?.classList.remove('active');
-                }}
+                className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
+                title="Filtros Avançados"
+                onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
               >
-                Excel (.CSV)
+                <Filter size={20} />
               </button>
-              <button
-                onClick={() => {
-                  handleExport('excel');
-                  document.getElementById('export-menu-health')?.classList.remove('active');
-                }}
-              >
-                Excel (.xlsx)
-              </button>
-              <button
-                onClick={() => {
-                  handleExport('pdf');
-                  document.getElementById('export-menu-health')?.classList.remove('active');
-                }}
-              >
-                PDF
-              </button>
+
+              <div className="export-dropdown-container">
+                <button
+                  className="icon-btn-secondary"
+                  title="Exportar"
+                  onClick={() => {
+                    const menu = document.getElementById('export-menu-health');
+                    if (menu) {
+                      menu.classList.toggle('active');
+                    }
+                  }}
+                >
+                  <FileText size={20} />
+                </button>
+                <div id="export-menu-health" className="export-menu">
+                  <button
+                    onClick={() => {
+                      handleExport('csv');
+                      document.getElementById('export-menu-health')?.classList.remove('active');
+                    }}
+                  >
+                    Excel (.CSV)
+                  </button>
+                  <button
+                    onClick={() => {
+                      handleExport('excel');
+                      document.getElementById('export-menu-health')?.classList.remove('active');
+                    }}
+                  >
+                    Excel (.xlsx)
+                  </button>
+                  <button
+                    onClick={() => {
+                      handleExport('pdf');
+                      document.getElementById('export-menu-health')?.classList.remove('active');
+                    }}
+                  >
+                    PDF
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      <HealthFilterModal
-        isOpen={showAdvancedFilters}
-        onClose={() => setShowAdvancedFilters(false)}
-        filters={filterValues}
-        setFilters={setFilterValues}
-      />
+          <HealthFilterModal
+            isOpen={showAdvancedFilters}
+            onClose={() => setShowAdvancedFilters(false)}
+            filters={filterValues}
+            setFilters={setFilterValues}
+          />
 
-      <div className="management-content">
-        <ModernTable
-          mobileCards
-          emptyState={
-            <EmptyState
-              title="Nenhum registro sanitário"
-              description="Nenhum manejo ou protocolo foi lançado para esta unidade. Inicie o controle sanitário registrando a primeira vacinação ou tratamento."
-              actionLabel="Novo Registro"
-              onAction={can('bovinocultura_sanidade', 'write') ? handleOpenCreate : undefined}
-              icon={HeartPulse}
+          <div className="management-content">
+            <ModernTable
+              mobileCards
+              emptyState={
+                error ? (
+                  <FalhaAoCarregar oQue="os manejos sanitários" aoTentar={refresh} />
+                ) : (
+                  <EmptyState
+                    title="Nenhum registro sanitário"
+                    description="Nenhum manejo ou protocolo foi lançado para esta unidade. Inicie o controle sanitário registrando a primeira vacinação ou tratamento."
+                    actionLabel="Novo Registro"
+                    onAction={can('bovinocultura_sanidade', 'write') ? handleOpenCreate : undefined}
+                    icon={HeartPulse}
+                  />
+                )
+              }
+              data={events}
+              columns={tableColumns}
+              loading={loading}
+              hideHeader={true}
+              totalCount={totalCount}
+              currentPage={page}
+              onPageChange={setPage}
+              itemsPerPage={pageSize}
+              searchPlaceholder="Filtrar por protocolo ou fármaco..."
+              actions={(item) => (
+                <div className="modern-actions">
+                  <button
+                    className="action-dot info"
+                    onClick={() => handleViewDetails(item)}
+                    title="Detalhes"
+                  >
+                    <History size={18} />
+                  </button>
+                  {idProtocoloReprodutivo(item) !== null && (
+                    <button
+                      className="action-dot info"
+                      onClick={() => {
+                        const id = idProtocoloReprodutivo(item);
+                        navigate(
+                          id
+                            ? `/rebanho/reproducao/protocolos/${id}`
+                            : '/rebanho/reproducao?tab=PROTOCOLOS'
+                        );
+                      }}
+                      title="Abrir protocolo (a baixa é feita pela etapa do protocolo)"
+                    >
+                      <ShieldCheck size={18} />
+                    </button>
+                  )}
+                  {idProtocoloReprodutivo(item) === null &&
+                    can('bovinocultura_sanidade', 'write') && (
+                      <button
+                        className="action-dot edit"
+                        onClick={() => handleOpenEdit(item)}
+                        title="Editar"
+                      >
+                        <Edit3 size={18} />
+                      </button>
+                    )}
+                  {can('bovinocultura_sanidade', 'delete') && (
+                    <button
+                      className="action-dot delete"
+                      onClick={() => handleDelete(item.id)}
+                      title="Excluir"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+              )}
             />
-          }
-          data={events}
-          columns={tableColumns}
-          loading={loading}
-          hideHeader={true}
-          totalCount={totalCount}
-          currentPage={page}
-          onPageChange={setPage}
-          itemsPerPage={pageSize}
-          searchPlaceholder="Filtrar por protocolo ou fármaco..."
-          actions={(item) => (
-            <div className="modern-actions">
-              <button
-                className="action-dot info"
-                onClick={() => handleViewDetails(item)}
-                title="Detalhes"
-              >
-                <History size={18} />
-              </button>
-              {idProtocoloReprodutivo(item) !== null && (
-                <button
-                  className="action-dot info"
-                  onClick={() => {
-                    const id = idProtocoloReprodutivo(item);
-                    navigate(
-                      id
-                        ? `/bovinocultura/reproducao/protocolos/${id}`
-                        : '/bovinocultura/reproducao?tab=PROTOCOLOS'
-                    );
-                  }}
-                  title="Abrir protocolo (a baixa é feita pela etapa do protocolo)"
-                >
-                  <ShieldCheck size={18} />
-                </button>
-              )}
-              {idProtocoloReprodutivo(item) === null && can('bovinocultura_sanidade', 'write') && (
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-              )}
-              {can('bovinocultura_sanidade', 'delete') && (
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
-              )}
-            </div>
-          )}
-        />
-      </div>
+          </div>
+        </>
+      )}
 
       <HealthForm
         isOpen={isModalOpen}
@@ -1321,49 +1388,6 @@ export const HealthManagement: React.FC = () => {
           applyProtocolMutation.mutate(insertions);
         }}
       />
-      <style>{`
-        .export-dropdown-container {
-          position: relative;
-        }
-
-        .export-menu {
-          position: absolute;
-          top: 100%;
-          right: 0;
-          background: hsl(var(--bg-card));
-          border: 1px solid hsl(var(--border));
-          border-radius: 12px;
-          box-shadow: 0 10px 25px rgba(0,0,0,0.1);
-          z-index: 100;
-          display: none;
-          flex-direction: column;
-          padding: 8px;
-          min-width: 160px;
-          margin-top: 8px;
-        }
-
-        .export-menu.active {
-          display: flex;
-        }
-
-        .export-menu button {
-          padding: 10px 16px;
-          text-align: left;
-          background: transparent;
-          border: none;
-          border-radius: 8px;
-          font-size: 13px;
-          font-weight: 600;
-          color: #475569;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .export-menu button:hover {
-          background: hsl(var(--bg-main));
-          color: #0f172a;
-        }
-      `}</style>
     </div>
   );
 };

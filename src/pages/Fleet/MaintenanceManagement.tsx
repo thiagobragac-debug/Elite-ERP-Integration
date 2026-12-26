@@ -238,10 +238,7 @@ export const MaintenanceManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Máquina & Frota', href: '/frota/dashboard' },
-              { label: 'Manutenções' },
-            ]}
+            paths={[{ label: 'Máquinas', href: '/frota/dashboard' }, { label: 'Manutenções' }]}
           />
           <h1 className="page-title">Manutenções</h1>
           <p className="page-subtitle">
@@ -479,12 +476,20 @@ export const MaintenanceManagement: React.FC = () => {
             actions={(item) => (
               <div className="modern-actions">
                 {podeEscrever && (
-                  <button className="action-dot edit" onClick={() => handleOpenEdit(item)}>
+                  <button
+                    title="Editar"
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                  >
                     <Edit3 size={18} />
                   </button>
                 )}
                 {podeExcluir && (
-                  <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
+                  <button
+                    title="Excluir"
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                  >
                     <Trash2 size={18} />
                   </button>
                 )}

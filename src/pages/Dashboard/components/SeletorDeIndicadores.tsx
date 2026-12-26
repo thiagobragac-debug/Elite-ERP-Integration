@@ -1,6 +1,11 @@
 import React from 'react';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
-import { MODELOS_DE_PAINEL, type KpiDef } from '../kpiCatalog';
+import {
+  INDICADORES_POR_TELA,
+  MODELOS_DE_PAINEL,
+  quatroIndicadores,
+  type KpiDef,
+} from '../kpiCatalog';
 import './SeletorDeIndicadores.css';
 
 /** PNL-04: escolha e ordem dos indicadores. Usado no próprio painel (por pessoa) e nas Configurações (padrão da empresa). */
@@ -13,6 +18,7 @@ export const SeletorDeIndicadores: React.FC<{
   const lista = escolhidos.map((id) => porId.get(id)).filter((k): k is KpiDef => !!k);
   const ids = lista.map((k) => k.id);
   const fora = disponiveis.filter((k) => !ids.includes(k.id));
+  const cheio = lista.length >= INDICADORES_POR_TELA;
   const mover = (i: number, passo: number) => {
     const nova = [...ids];
     [nova[i], nova[i + passo]] = [nova[i + passo], nova[i]];
@@ -25,7 +31,7 @@ export const SeletorDeIndicadores: React.FC<{
         <legend>Começar por um modelo</legend>
         <div className="seletor-modelos">
           {MODELOS_DE_PAINEL.map((m) => {
-            const doModelo = m.ids.filter((id) => porId.has(id));
+            const doModelo = quatroIndicadores(m.ids, disponiveis).map((k) => k.id);
             return (
               <button
                 key={m.nome}
@@ -41,8 +47,15 @@ export const SeletorDeIndicadores: React.FC<{
       </fieldset>
 
       <fieldset>
-        <legend>No painel, nesta ordem</legend>
-        {lista.length === 0 && <p>Nenhum escolhido: o painel usa o modelo Ciclo completo.</p>}
+        <legend>
+          No painel, nesta ordem ({lista.length} de {INDICADORES_POR_TELA})
+        </legend>
+        {!cheio && (
+          <p>
+            O painel mostra sempre {INDICADORES_POR_TELA}. O que faltar aqui é completado com o
+            modelo Ciclo completo.
+          </p>
+        )}
         <ol>
           {lista.map((k, i) => (
             <li key={k.id}>
@@ -81,6 +94,7 @@ export const SeletorDeIndicadores: React.FC<{
       {fora.length > 0 && (
         <fieldset>
           <legend>Fora do painel</legend>
+          {cheio && <p>Para pôr outro, tire um dos {INDICADORES_POR_TELA} acima.</p>}
           <ul>
             {fora.map((k) => (
               <li key={k.id}>
@@ -91,6 +105,7 @@ export const SeletorDeIndicadores: React.FC<{
                 <button
                   type="button"
                   aria-label={`Pôr ${k.label} no painel`}
+                  disabled={cheio}
                   onClick={() => onChange([...ids, k.id])}
                 >
                   <Plus size={16} />

@@ -357,7 +357,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           supabase
             .from('fazendas')
             .select(
-              'id, unidade_id, tenant_id, nome, ie_produtor, area_total, area_ha, localizacao, peso_abate_kg'
+              'id, unidade_id, tenant_id, nome, ie_produtor, area_total, area_ha, localizacao, peso_abate_kg, especies'
             )
             .eq('tenant_id', tenantData.id),
         ]);
@@ -407,7 +407,8 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               if (metadata.users) {
                 extraUsers += Number(metadata.users);
               }
-              if (metadata.animals) {
+              // pacote de outra criação não aumenta o limite do gado; o por criação vem do servidor
+              if (metadata.animals && (metadata.criacao || 'bovinos') === 'bovinos') {
                 extraAnimals += Number(metadata.animals);
               }
               if (metadata.storage_gb) {
@@ -460,6 +461,8 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             animals_limit: (safePlanData.animals_limit || 0) + extraAnimals,
             storage_limit: (safePlanData.storage_gb || 0) + extraStorage,
             modules: consolidatedModules,
+            // o que foi contratado à parte: plano sem lista de módulos perderia esta informação acima
+            modulos_adicionais: activatedAddonModules,
           };
         } // END of if(tenantData.plano)
 
@@ -503,6 +506,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               totalArea: f.area_total || f.area_ha || 0,
               location: f.localizacao || '',
               pesoAbateKg: f.peso_abate_kg || 450,
+              especies: f.especies,
             }))
             .sort(porNome);
 

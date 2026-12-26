@@ -4,6 +4,9 @@ import '@testing-library/jest-dom';
 import { AnimalForm } from './AnimalForm';
 import { vi } from 'vitest';
 
+vi.mock('../../hooks/useCriacao', () => ({
+  useCriacao: () => ({ especies: ['bovino'], escolhida: 'bovino', especieId: null }),
+}));
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ activeTenantId: 'tenant-1' }),
 }));

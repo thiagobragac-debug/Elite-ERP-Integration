@@ -6,23 +6,23 @@ Cuida da saída do gado da fazenda. Você monta a carga, informa comprador e GTA
 
 Tela do módulo:
 
-| Menu                            | Endereço                 | Para que serve                                                            |
-| ------------------------------- | ------------------------ | ------------------------------------------------------------------------- |
-| Rebanho > Embarques & Romaneios | /bovinocultura/romaneios | Montar embarque, acompanhar, concluir, acertar, estornar e ver rendimento |
+| Menu                            | Endereço           | Para que serve                                                            |
+| ------------------------------- | ------------------ | ------------------------------------------------------------------------- |
+| Rebanho > Embarques & Romaneios | /rebanho/romaneios | Montar embarque, acompanhar, concluir, acertar, estornar e ver rendimento |
 
 Quem tem acesso:
 
-- **Perfil:** permissão de romaneios da Bovinocultura. Gravação para embarcar, dar saída, concluir e acertar. Exclusão para cancelar e estornar.
-- **Plano:** precisa ter o módulo de Bovinocultura com a tela de romaneios.
+- **Perfil:** permissão de romaneios do Rebanho. Gravação para embarcar, dar saída, concluir e acertar. Exclusão para cancelar e estornar.
+- **Plano:** precisa ter o módulo Rebanho com a tela de romaneios.
 - Liberar embarque com pendência do calendário sanitário exige também gravação em Sanidade.
 - O aviso de animal sem custo de origem só aparece para quem vê o Financeiro.
 
 ## Antes de começar
 
-- Escolha **uma fazenda** no alto da tela. O botão **Novo embarque** não funciona com todas as fazendas ao mesmo tempo.
+- Escolha **uma fazenda** no menu. O botão **Novo embarque** não funciona com todas as fazendas ao mesmo tempo.
 - Os animais precisam estar **ativos** na fazenda. Animal em quarentena ou "A chegar" não embarca.
 - Tenha em mãos o número da **GTA** e os dados do comprador. O comprador pode ser cadastrado durante o embarque.
-- Confira em **Configurações > Bovinocultura** o rendimento de carcaça, a quebra no embarque, o peso mínimo de abate e a capacidade dos caminhões. Eles entram nas contas e nos avisos.
+- Confira em **Configurações > Rebanho** o rendimento de carcaça, a quebra no embarque, o peso mínimo de abate e a capacidade dos caminhões. Eles entram nas contas e nos avisos.
 - Confira na **Configuração fiscal** a base do Funrural na venda.
 - Para ligar a venda a um contrato, ele precisa estar ativo e aprovado em **Vendas > Contratos & Hedge**.
 
@@ -86,7 +86,7 @@ O que o sistema recusa ou pede para confirmar:
 Detalhes:
 
 - A carência conta remédio e também a dieta ou suplemento. No caso da dieta, conta a partir do último dia em que o animal comeu o produto.
-- Na venda viva em carência, a lista de animais fica gravada no romaneio e sai no PDF. A fazenda pode escolher bloquear, em **Configurações > Bovinocultura**.
+- Na venda viva em carência, a lista de animais fica gravada no romaneio e sai no PDF. A fazenda pode escolher bloquear, em **Configurações > Rebanho**.
 - A justificativa sanitária precisa de pelo menos 10 letras e fica registrada na auditoria.
 - A tela também avisa sobre capacidade do caminhão, peso mínimo de abate e pesagem com mais de 60 dias.
 
@@ -290,9 +290,7 @@ Clique em **Baixar PDF**. O documento traz animais, transporte, GTA, chegada, ac
 
 - O sistema não emite a GTA nem a nota eletrônica. Você digita os números.
 - A validade da GTA é informativa: não achei recusa de embarque por GTA vencida no servidor.
-- A tela de rendimento diz que considera acertos "por categoria ou por animal". O acerto por categoria não grava a carcaça de cada animal e, pela leitura do código, não aparece nesse quadro.
-- O filtro de valor usa sempre o valor estimado, mesmo quando a lista mostra o valor acertado.
-- No resumo do embarque, a linha "@ × R$" só bate com o total quando o preço é por arroba. Por kg, por cabeça ou valor fechado, vale o total mostrado.
+- O rendimento de abate usa só acertos por animal. O acerto por categoria não grava a carcaça de cada um.
 - Editar um romaneio não recalcula valor nem troca animais.
 - Os pesos digitados no embarque não entram como pesagem na ficha.
 - Os percentuais do Funrural devem ser confirmados com o contador.

@@ -41,6 +41,7 @@ import {
   erroDeRede,
   guardarNoAparelho,
   type MoverPastoAnimaisPayload,
+  type MoverPastoLotePayload,
 } from '../../lib/offlineJobHandlers';
 import { numeroDoCampo } from './PastureManejoForm';
 import { STATUS_OCUPA_PASTO, atualizarStatusPasto, fetchLotacaoPorPasto } from './pastureOccupancy';
@@ -52,9 +53,9 @@ import {
   normalizePastureStatus,
   CAPACIDADE_UA_HA_PADRAO,
   CAPACIDADE_UA_HA_PADRAO_TXT,
-  uaFromPeso,
   capacidadeTotalUA,
 } from '../../constants/livestock';
+import { uaFromPeso } from '../../constants/especies';
 import { hojeBrasilia } from '../../utils/date';
 import { calcAge } from '../../utils/animalUtils';
 
@@ -445,7 +446,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
-  // mesmo escopo que o "Preparar para o campo" usa nas chaves
+  // mesmo escopo que o preparo do campo usa nas chaves
   const escopoCampo = isGlobalMode ? 'global' : activeFarmId;
   const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const { user } = useAuth();
@@ -516,14 +517,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     if (res.error) {
       console.error('[PastureRelocateForm] fetchPastures error:', res.error);
     }
-    // REB-45: sem sinal, usa a última cópia guardada no aparelho ("Preparar para o campo" / última abertura).
+    // REB-45: sem sinal, usa a última cópia guardada no aparelho (preparo do campo / última abertura).
     const chave = chaveListaCampo('pastos_form', activeTenantId, activeFarmId);
     const { data, doCache } = await listaComCache<any>(chave, () => Promise.resolve(res));
     if (data && !doCache) {
       setPastures(data);
       return;
     }
-    // sem sinal: vale o que for mais novo entre a última abertura e o "Preparar para o campo"
+    // sem sinal: vale o que for mais novo entre a última abertura e o preparo do campo
     const copia = copiaMaisRecente(
       await cacheGet<any[]>(chave),
       await cacheGet<any[]>(CHAVES_CAMPO.pastos(activeTenantId || '', escopoCampo))
@@ -544,7 +545,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
           (from, to) =>
             supabase
               .from('animais')
-              .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id')
+              .select(
+                'id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, lote_id, especie_id'
+              )
               .eq('tenant_id', activeTenantId)
               .eq('pasto_id', pastureId)
               .in('status', STATUS_OCUPA_PASTO as unknown as string[])
@@ -733,7 +736,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     return doLoteNoPasto.length === sel.length ? { id: loteId, nome: info.nome } : null;
   }, [selectedAnimals, animals, lotesInfo, sourcePastureId]);
 
-  const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual, animal.categoria);
+  const getAnimalUa = (animal: any) =>
+    uaFromPeso(animal.peso_atual, animal.categoria, animal.especie_id);
 
   const selectedUaTotal = useMemo(
     () =>
@@ -848,23 +852,30 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     if (!activeTenantId) {
       return false;
     }
-    const payload: MoverPastoAnimaisPayload = {
-      chave: `mover-pasto:${tentativaRef.current}`,
-      tenantId: activeTenantId,
-      animalIds: selectedAnimals,
-      pastoOrigem: sourcePastureId || null,
+    const chave = `mover-pasto:${tentativaRef.current}`;
+    const comum = {
+      chave,
       pastoDestino: targetPastureId,
       data: date,
       motivo,
       alturaSaidaCm: sourcePastureId ? numeroDoCampo(alturaSaida) : null,
       alturaEntradaCm: numeroDoCampo(alturaEntrada),
     };
+    // Lote inteiro vai como lote, igual ao envio com sinal: só assim o pasto do LOTE muda junto.
+    const payload: MoverPastoAnimaisPayload | MoverPastoLotePayload = loteInteiro
+      ? { ...comum, loteId: loteInteiro.id }
+      : {
+          ...comum,
+          tenantId: activeTenantId,
+          animalIds: selectedAnimals,
+          pastoOrigem: sourcePastureId || null,
+        };
     try {
-      await guardarNoAparelho('mover_pasto_animais', {
+      await guardarNoAparelho(loteInteiro ? 'mover_pasto_lote' : 'mover_pasto_animais', {
         tenantId: activeTenantId,
-        chave: payload.chave,
+        chave,
         label: concordar(
-          `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`
+          `Troca de pasto · ${loteInteiro ? `lote ${loteInteiro.nome}, ` : ''}${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`
         ),
         payload,
         sentOnce: true,
@@ -893,7 +904,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       // RPC só: entra inteira ou não entra. A mesma chave nas tentativas desta confirmação evita repetir
       // a movimentação se a rede cair depois de gravar.
       const { data, error } = loteInteiro
-        ? await supabase.rpc('mover_lote_de_pasto', {
+        ? await supabase.rpc('mover_lote_de_pasto_idem', {
+            p_chave: `mover-pasto:${tentativaRef.current}`,
             p_lote_id: loteInteiro.id,
             p_pasto_destino: targetPastureId,
             p_data: date,
@@ -1000,11 +1012,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={handleConfirm}
-      title="Remanejamento de Pasto"
-      subtitle="Transfira animais entre piquetes e pastagens com rastreabilidade total."
+      title="Mudar de pasto"
+      subtitle="Leva os animais de um pasto para outro e guarda o histórico."
       icon={ArrowRightLeft}
       loading={submitting}
-      submitLabel={`Revisar Remanejamento (${selectedAnimals.length})`}
+      submitLabel={`Revisar (${selectedAnimals.length})`}
       submitDisabled={!canSubmit}
       customFooter={
         <div
@@ -1016,6 +1028,20 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             gap: '16px',
           }}
         >
+          {/* escrito, e não em dica de mouse: no celular a dica não aparece */}
+          {submitDisabledReason && (
+            <span
+              role="status"
+              style={{
+                flex: '1 1 100px',
+                minWidth: 0,
+                fontSize: '13px',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              {submitDisabledReason}
+            </span>
+          )}
           <button type="button" className="glass-btn secondary" onClick={onClose}>
             Cancelar
           </button>
@@ -1023,7 +1049,6 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             type="submit"
             className="primary-btn"
             disabled={!canSubmit || submitting}
-            title={submitDisabledReason || undefined}
             style={{
               boxShadow: canSubmit ? '0 8px 20px hsl(var(--brand) / 0.2)' : 'none',
               opacity: !canSubmit ? 0.5 : 1,
@@ -1031,7 +1056,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             }}
           >
             <Save size={18} />
-            {submitting ? 'Processando...' : `Revisar Remanejamento (${selectedAnimals.length})`}
+            {submitting ? 'Processando...' : `Revisar (${selectedAnimals.length})`}
           </button>
         </div>
       }
@@ -1483,7 +1508,10 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                       <span className="p-brinco-adv" style={{ minWidth: '70px', fontSize: '13px' }}>
                         #{animal.brinco}
                       </span>
-                      <span className="p-raca-adv" style={{ minWidth: '90px', fontSize: '11px' }}>
+                      <span
+                        className="p-raca-adv"
+                        style={{ flex: '1 1 60px', minWidth: 0, fontSize: '11px' }}
+                      >
                         {animal.raca || '\u2014'}
                       </span>
                       {animal.categoria && <span className="p-tag">{animal.categoria}</span>}
@@ -1524,11 +1552,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         .tauze-selection-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
         .text-btn-sm { background: none; border: none; font-size: 10px; font-weight: 800; color: hsl(var(--brand)); cursor: pointer;display: inline-flex; align-items: center; }
         .tauze-animal-picker { max-height: 400px; overflow-y: auto; background: hsl(var(--bg-main)); border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; }
-        .picker-list-adv { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-        .picker-list-item { display: flex; align-items: center; padding: 10px 14px; background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 12px; cursor: pointer; transition: all 0.15s; }
+        .picker-list-adv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+        .picker-list-item { display: flex; flex-wrap: wrap; row-gap: 4px; min-width: 0; align-items: center; padding: 10px 14px; background: hsl(var(--bg-card)); border: 1px solid hsl(var(--border)); border-radius: 12px; cursor: pointer; transition: all 0.15s; }
         .picker-list-item:hover { border-color: hsl(var(--brand)); box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
         .picker-list-item.active { border-color: hsl(var(--brand)); background: hsl(var(--brand) / 0.05); }
-        .p-info-row { display: flex; align-items: center; gap: 12px; flex: 1; margin-left: 12px; }
+        .p-info-row { display: flex; align-items: center; gap: 12px; flex: 1 1 200px; min-width: 0; margin-left: 12px; }
         .p-stats-row { display: flex; align-items: center; gap: 16px; margin-left: auto; }
         .p-stats-row span { font-size: 11px; font-weight: 700; color: hsl(var(--text-muted)); display: flex; align-items: center; gap: 4px; }
         .p-check-adv { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex-shrink: 0; color: hsl(var(--brand)); }

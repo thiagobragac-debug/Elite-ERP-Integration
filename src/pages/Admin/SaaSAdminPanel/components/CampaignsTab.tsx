@@ -174,15 +174,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
       exit={{ opacity: 0, y: -10 }}
       style={{ width: '100%' }}
     >
-      <div
-        className="dashboard-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-          gap: '24px',
-          marginBottom: '32px',
-        }}
-      >
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Total de Campanhas"
           value={campaignsList.length.toString()}
@@ -331,7 +323,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
             )}
           />
         ) : (
-          <div className="user-cards-grid">
+          <div className="cartoes-lista">
             {filteredCampaignsFinal.map((camp) => {
               const isExpired = new Date(camp.end_date) < new Date();
               const isActive = camp.is_active && !isExpired;
@@ -341,16 +333,16 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                   key={camp.id}
-                  className={`tenant-card-premium ${isActive ? 'active' : 'stopped'}`}
+                  className={`cartao-lista ${isActive ? 'active' : 'stopped'}`}
                   onClick={() => {
                     setSelectedCampaign(camp);
                     setIsCampaignModalOpen(true);
                   }}
                   style={{ cursor: 'pointer' }}
                 >
-                  <div className="tenant-card-left-section">
+                  <div className="card-left-section">
                     <div
-                      className="tenant-card-avatar"
+                      className="card-avatar"
                       style={{
                         background: 'rgba(16, 185, 129, 0.1)',
                         color: '#10b981',
@@ -358,9 +350,9 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                     >
                       <Tag size={24} />
                     </div>
-                    <div className="tenant-card-bottom-actions">
+                    <div className="card-bottom-actions">
                       <button
-                        className="tenant-action-icon-btn"
+                        className="action-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedCampaign(camp);
@@ -373,9 +365,9 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                     </div>
                   </div>
 
-                  <div className="tenant-card-main-content">
-                    <div className="tenant-card-header-info">
-                      <h3>{camp.name}</h3>
+                  <div className="card-main-content">
+                    <div className="card-header-info">
+                      <h3 title={camp.name}>{camp.name}</h3>
                       <span
                         className={`status-pill ${isActive ? 'active' : 'neutral'}`}
                         style={{
@@ -401,7 +393,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                     </div>
 
                     <div
-                      className="tenant-card-meta-grid"
+                      className="card-meta-grid"
                       style={{
                         marginTop: 'auto',
                         paddingTop: '12px',
@@ -411,7 +403,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                       }}
                     >
                       <div
-                        className="tenant-meta-item"
+                        className="meta-item"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -425,7 +417,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
                         Início: {new Date(camp.start_date).toLocaleDateString('pt-BR')}
                       </div>
                       <div
-                        className="tenant-meta-item"
+                        className="meta-item"
                         style={{
                           display: 'flex',
                           alignItems: 'center',

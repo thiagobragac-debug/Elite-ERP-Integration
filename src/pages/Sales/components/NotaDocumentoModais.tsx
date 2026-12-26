@@ -3,6 +3,7 @@
  * Só chamam as funções do servidor; o sistema não emite nota na SEFAZ nem gera nota de devolução (alinhar com o contador).
  */
 import React, { useEffect, useState } from 'react';
+import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { traduzErroVendas } from '../../../lib/vendasErros';
@@ -51,7 +52,11 @@ export const DevolucaoVendaModal: React.FC<{
   const [itens, setItens] = useState<ItemNota[]>([]);
   const [qtd, setQtd] = useState<Record<string, string>>({});
   const [motivo, setMotivo] = useState('');
-  const [salvando, setSalvando] = useState(false);
+  const { enviar, ocupado, idDoEnvio, concluirEnvio } = useEnvioUnico();
+  const salvando = ocupado('devolucao');
+  // outra nota é outra devolução: não reaproveita a chave da tentativa anterior
+  const notaId = nota?.id;
+  useEffect(() => () => concluirEnvio('devolucao'), [notaId, concluirEnvio]);
 
   useEffect(() => {
     if (!nota) {
@@ -112,18 +117,24 @@ export const DevolucaoVendaModal: React.FC<{
       toast.error('Informe o motivo da devolução (mínimo 5 caracteres).');
       return;
     }
-    setSalvando(true);
     const { data, error } = await supabase.rpc('registrar_devolucao_venda', {
       p_nota: nota.id,
       p_itens: linhas.map((x) => ({ item_id: x.i.id, quantidade: x.q })),
       p_motivo: motivo.trim(),
+      p_chave: idDoEnvio('devolucao'),
     });
-    setSalvando(false);
     if (error) {
       toast.error(`Não foi possível registrar: ${traduzErroVendas(error)}`);
       return;
     }
     const r = data as any;
+    concluirEnvio('devolucao');
+    if (r.repetida) {
+      toast.success('Esta devolução já estava registrada.');
+      onDone();
+      onClose();
+      return;
+    }
     toast.success(
       `Devolução registrada: ${formatCurrency(Number(r.valor_devolvido))} — abatido em títulos ${formatCurrency(Number(r.abatido_em_titulos))}${
         Number(r.credito_do_cliente) > 0
@@ -138,8 +149,14 @@ export const DevolucaoVendaModal: React.FC<{
 
   return (
     <div style={fundo} onClick={onClose}>
-      <div style={caixa} onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
+      <div
+        style={caixa}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-devolucao"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="titulo-devolucao" style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
           Devolução da nota {nota.numero_nota}
         </h3>
         <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
@@ -199,7 +216,11 @@ export const DevolucaoVendaModal: React.FC<{
           <button className="secondary-btn" onClick={onClose}>
             Voltar
           </button>
-          <button className="primary-btn" disabled={salvando} onClick={confirmar}>
+          <button
+            className="primary-btn"
+            disabled={salvando}
+            onClick={() => enviar('devolucao', confirmar)}
+          >
             {salvando ? 'Registrando...' : 'Registrar devolução'}
           </button>
         </div>
@@ -256,8 +277,14 @@ export const AnotarDocumentoModal: React.FC<{
 
   return (
     <div style={fundo} onClick={onClose}>
-      <div style={caixa} onClick={(e) => e.stopPropagation()}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
+      <div
+        style={caixa}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-documento"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 id="titulo-documento" style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
           Documento fiscal da nota {nota.numero_nota}
         </h3>
         <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>

@@ -1,5 +1,6 @@
 import { quantos } from '../../../../lib/concordar';
 import { useState, useEffect } from 'react';
+import { cartaoSemDados } from '../../../../components/Cards/cartaoSemDados';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../../lib/supabase';
@@ -79,7 +80,11 @@ export function useUserManagementState() {
     dateStart: '',
     dateEnd: '',
   });
-  const [stats, setStats] = useState<any[]>([]);
+  const [stats, setStats] = useState<any[]>(() =>
+    ['Usuários', 'Usaram Hoje', 'Compliance Segurança', 'Proteção MFA'].map((label) =>
+      cartaoSemDados({ label })
+    )
+  );
 
   const isAdmin =
     userProfile?.role === 'SAAS_ADMIN' ||
@@ -356,7 +361,7 @@ export function useUserManagementState() {
       const activeEmails = new Set(
         (activeLogs || []).map((l: any) => l.user_email).filter(Boolean)
       );
-      const activeToday = Math.max(1, activeEmails.size);
+      const activeToday = activeEmails.size;
       const mfaCompliant = processedUsers.filter((u: any) => u.mfa_enabled).length;
       const securityScore = Math.floor((mfaCompliant / (totalUsers || 1)) * 100);
 
@@ -367,45 +372,19 @@ export function useUserManagementState() {
           icon: Users,
           color: '#10b981',
           progress: 100,
-          change: 'cadastrados',
+          change: 'Cadastrados',
           periodLabel: 'Na empresa',
           sparkline: [],
         },
         {
-          label: 'Acessos Hoje',
-          value: activeToday > 1 ? activeToday : 0,
+          label: 'Usaram Hoje',
+          value: activeToday,
           icon: Monitor,
           color: '#3b82f6',
-          progress: activeToday > 1 ? 100 : 0,
-          change: 'Sessões Ativas',
-          periodLabel: 'Sessões Ativas',
-          sparkline:
-            activeToday > 1
-              ? [
-                  {
-                    value: Math.max(1, activeToday - 5),
-                    label: `${Math.max(1, activeToday - 5)} sess.`,
-                  },
-                  {
-                    value: Math.max(1, activeToday - 4),
-                    label: `${Math.max(1, activeToday - 4)} sess.`,
-                  },
-                  {
-                    value: Math.max(1, activeToday - 3),
-                    label: `${Math.max(1, activeToday - 3)} sess.`,
-                  },
-                  {
-                    value: Math.max(1, activeToday - 2),
-                    label: `${Math.max(1, activeToday - 2)} sess.`,
-                  },
-                  {
-                    value: Math.max(1, activeToday - 1),
-                    label: `${Math.max(1, activeToday - 1)} sess.`,
-                  },
-                  { value: activeToday, label: `${activeToday} sess.` },
-                  { value: activeToday, label: `Hoje: ${activeToday}` },
-                ]
-              : [],
+          progress: Math.min(100, Math.round((activeToday / (totalUsers || 1)) * 100)),
+          change: 'Gravaram algo no sistema',
+          periodLabel: 'Desde a meia-noite',
+          sparkline: [],
         },
         {
           label: 'Compliance Segurança',
@@ -413,38 +392,10 @@ export function useUserManagementState() {
           icon: ShieldCheck,
           color: securityScore > 80 ? '#10b981' : '#f59e0b',
           progress: securityScore > 0 ? securityScore : 0,
-          change: securityScore > 0 ? (securityScore > 80 ? 'Excelente' : 'Ação Requerida') : '---',
-          periodLabel: 'Score Atual',
-          sparkline:
-            securityScore > 0
-              ? [
-                  {
-                    value: Math.max(10, securityScore - 20),
-                    label: `${Math.max(10, securityScore - 20)}%`,
-                  },
-                  {
-                    value: Math.max(15, securityScore - 15),
-                    label: `${Math.max(15, securityScore - 15)}%`,
-                  },
-                  {
-                    value: Math.max(20, securityScore - 10),
-                    label: `${Math.max(20, securityScore - 10)}%`,
-                  },
-                  {
-                    value: Math.max(30, securityScore - 7),
-                    label: `${Math.max(30, securityScore - 7)}%`,
-                  },
-                  {
-                    value: Math.max(40, securityScore - 4),
-                    label: `${Math.max(40, securityScore - 4)}%`,
-                  },
-                  {
-                    value: Math.max(50, securityScore - 2),
-                    label: `${Math.max(50, securityScore - 2)}%`,
-                  },
-                  { value: securityScore, label: `Hoje: ${securityScore}%` },
-                ]
-              : [],
+          change:
+            securityScore > 0 ? (securityScore > 80 ? 'Excelente' : 'Precisa de ação') : '---',
+          periodLabel: 'Atual',
+          sparkline: [],
         },
         {
           label: 'Proteção MFA',
@@ -452,39 +403,14 @@ export function useUserManagementState() {
           icon: Lock,
           color: '#8b5cf6',
           progress: mfaCompliant > 0 ? (mfaCompliant / (totalUsers || 1)) * 100 : 0,
-          change: '2FA Habilitado',
-          periodLabel: 'Autenticação Forte',
-          sparkline:
-            mfaCompliant > 0
-              ? [
-                  { value: 0, label: '0 MFA' },
-                  {
-                    value: Math.round(mfaCompliant * 0.2),
-                    label: `${Math.round(mfaCompliant * 0.2)} MFA`,
-                  },
-                  {
-                    value: Math.round(mfaCompliant * 0.4),
-                    label: `${Math.round(mfaCompliant * 0.4)} MFA`,
-                  },
-                  {
-                    value: Math.round(mfaCompliant * 0.6),
-                    label: `${Math.round(mfaCompliant * 0.6)} MFA`,
-                  },
-                  {
-                    value: Math.round(mfaCompliant * 0.75),
-                    label: `${Math.round(mfaCompliant * 0.75)} MFA`,
-                  },
-                  {
-                    value: Math.round(mfaCompliant * 0.9),
-                    label: `${Math.round(mfaCompliant * 0.9)} MFA`,
-                  },
-                  { value: mfaCompliant, label: `Hoje: ${mfaCompliant} users` },
-                ]
-              : [],
+          change: 'Com verificação em duas etapas',
+          periodLabel: 'Atual',
+          sparkline: [],
         },
       ]);
     } catch (err: any) {
       console.error('UserManagement: Error fetching data:', err);
+      setStats((atuais) => atuais.map(({ label }) => cartaoSemDados({ label }, true)));
     } finally {
       setLoading(false);
     }

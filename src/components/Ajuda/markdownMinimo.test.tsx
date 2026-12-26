@@ -14,12 +14,12 @@ describe('markdownMinimo', () => {
     expect(container.textContent).toContain('<script>x</script>');
   });
   it('escolhe o artigo pela rota', () => {
-    expect(slugDaAjuda('/bovinocultura/animal/1')).toBe('bovinocultura');
+    expect(slugDaAjuda('/rebanho/animal/1')).toBe('rebanho');
     expect(slugDaAjuda('/admin/usuarios')).toBe('admin');
     expect(slugDaAjuda('/')).toBe('inicio');
-    expect(slugDaAjuda('/bovinocultura/campo')).toBe('campo');
-    expect(slugDaAjuda('/bovinocultura/compras')).toBe('compras');
-    expect(slugDaAjuda('/bovinocultura/romaneios')).toBe('vendas');
+    expect(slugDaAjuda('/rebanho/campo')).toBe('campo');
+    expect(slugDaAjuda('/rebanho/compras')).toBe('compras');
+    expect(slugDaAjuda('/rebanho/romaneios')).toBe('vendas');
     expect(slugDaAjuda('/painel')).toBe('inicio');
   });
 });

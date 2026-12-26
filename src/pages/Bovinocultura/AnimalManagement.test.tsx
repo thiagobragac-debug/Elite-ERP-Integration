@@ -253,8 +253,8 @@ describe('AnimalManagement', () => {
   it('renders animal list (default Todos)', () => {
     renderComponent();
 
-    expect(screen.getByText('#001')).toBeInTheDocument();
-    expect(screen.getByText('#002')).toBeInTheDocument();
+    expect(screen.getByText('001')).toBeInTheDocument();
+    expect(screen.getByText('002')).toBeInTheDocument();
   });
 
   it('filters animals when switching to No rebanho tab', () => {
@@ -263,7 +263,7 @@ describe('AnimalManagement', () => {
     const ativosTab = screen.getByRole('button', { name: 'No rebanho' });
     fireEvent.click(ativosTab);
 
-    expect(screen.getByText('#001')).toBeInTheDocument();
+    expect(screen.getByText('001')).toBeInTheDocument();
   });
 
   it('filters by search term', () => {
@@ -272,7 +272,7 @@ describe('AnimalManagement', () => {
     const searchInput = screen.getByPlaceholderText('Buscar por brinco, nome, chip, lote...');
     fireEvent.change(searchInput, { target: { value: 'Angus' } });
 
-    expect(screen.getByText('#002')).toBeInTheDocument();
+    expect(screen.getByText('002')).toBeInTheDocument();
   });
 
   it('opens animal form modal when clicking Novo Animal', () => {
@@ -282,6 +282,16 @@ describe('AnimalManagement', () => {
     fireEvent.click(createBtns[createBtns.length - 1]); // click the primary btn
 
     expect(screen.getByTestId('animal-form-mock')).toBeInTheDocument();
+  });
+
+  it('acima do limite do plano, Novo Animal explica o motivo em vez de não fazer nada', () => {
+    queryClient.setQueryData(['animais-vagas', 'tenant-1'], { limite: 500, usados: 507, vagas: 0 });
+    const { container } = renderComponent();
+
+    const cabecalho = container.querySelector('.page-header') as HTMLElement;
+    fireEvent.click(within(cabecalho).getByRole('button', { name: /Novo Animal/i }));
+
+    expect(String(h.toast.error.mock.calls[0]?.[0])).toContain('Limite de 500 animais');
   });
 
   it('switches to list view and interacts with buttons', () => {
@@ -372,23 +382,25 @@ describe('AnimalManagement', () => {
   it('modo cards também tem paginação (antes só mostrava a primeira página)', () => {
     renderComponent();
     fireEvent.click(screen.getByTitle('Visualização em Cards'));
-    const pager = screen.getByTestId('paginacao-cards');
-    expect(within(pager).getByText(/Página 1 de 1/)).toBeInTheDocument();
-    expect(within(pager).getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    const pager = screen.getByTestId('paginacao');
+    expect(pager).toHaveTextContent(/Mostrando 1-/);
+    expect(within(pager).getByRole('button', { name: 'Página anterior' })).toBeDisabled();
   });
 
   it('chip de carência avisa quantos estão ocultos e o clique mostra todos', async () => {
     renderComponent();
     const chip = await screen.findByTestId('chip-carencia');
     // REB-20: por padrão a lista mostra todos (inclusive em carência); "só aptos" é opt-in
-    expect(chip).toHaveTextContent('Mostrando animais em carência (3)');
+    expect(chip).toHaveAttribute('title', 'Ocultar animais em carência (3)');
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    expect(chip.closest('.tauze-controls-row')).not.toBeNull();
     expect(ultimaChamadaUseReportData().filters.sanidadeOk).toBe(false);
 
     fireEvent.click(chip);
     await waitFor(() => {
       expect(ultimaChamadaUseReportData().filters.sanidadeOk).toBe(true);
     });
-    expect(screen.getByTestId('chip-carencia')).toHaveTextContent('Ocultando animais em carência');
+    expect(screen.getByTestId('chip-carencia')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('sem permissão de escrita esconde Novo, Importar, Manejo, Editar, Baixa e Excluir', () => {
@@ -505,6 +517,29 @@ describe('AnimalManagement', () => {
       expect(String(h.toast.error.mock.calls[0][0])).toContain('Nada foi exportado');
     });
 
+    it('as ações dos selecionados ficam na barra flutuante, e o cabeçalho não muda', async () => {
+      const { container } = renderComponent();
+      fireEvent.click(screen.getByTitle('Visualização em Lista'));
+      const cabecalho = container.querySelector('.page-header .page-actions') as HTMLElement;
+      const antes = cabecalho.textContent;
+
+      fireEvent.click(screen.getAllByRole('checkbox')[1]);
+      const barra = await screen.findByTestId('barra-selecao');
+      expect(cabecalho.textContent).toBe(antes);
+      // depois da lista: é o que faz a barra flutuar no pé da página
+      expect(
+        screen.getByRole('table').compareDocumentPosition(barra) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(within(barra).getByRole('button', { name: 'Manejo em massa' })).toBeInTheDocument();
+      fireEvent.click(within(barra).getByRole('button', { name: 'Mais ações' }));
+      for (const acao of [/Castrar/, /descarte/, /Registrar baixa/]) {
+        expect(within(barra).getAllByRole('menuitem', { name: acao })).toHaveLength(1);
+      }
+
+      fireEvent.click(within(barra).getByRole('button', { name: 'Cancelar' }));
+      expect(screen.queryByTestId('barra-selecao')).not.toBeInTheDocument();
+    });
+
     it('selecionar todos do filtro carrega o filtro inteiro e alimenta a baixa em massa', async () => {
       vi.mocked(animaisHandler).mockResolvedValueOnce({
         data: mockAnimals,
@@ -518,12 +553,12 @@ describe('AnimalManagement', () => {
       // marca uma linha (o 1º checkbox é o do cabeçalho)
       fireEvent.click(screen.getAllByRole('checkbox')[1]);
       const barra = await screen.findByTestId('barra-selecao');
-      expect(barra).toHaveTextContent('1 animal selecionado.');
+      expect(barra).toHaveTextContent('1Animal selecionado');
 
       fireEvent.click(within(barra).getByRole('button', { name: /Selecionar todos do filtro/ }));
       await waitFor(() =>
         expect(screen.getByTestId('barra-selecao')).toHaveTextContent(
-          'Todos os 3 animais do filtro estão selecionados.'
+          '3Animais selecionados (todo o filtro)'
         )
       );
       expect(vi.mocked(animaisHandler).mock.calls[0][4]).toEqual(
@@ -531,7 +566,8 @@ describe('AnimalManagement', () => {
       );
 
       // baixa em massa recebe os 3 (o modal filtra os elegíveis)
-      fireEvent.click(screen.getByRole('button', { name: /Registrar baixa \(3\)/ }));
+      fireEvent.click(within(barra).getByRole('button', { name: 'Mais ações' }));
+      fireEvent.click(within(barra).getByRole('menuitem', { name: 'Registrar baixa' }));
       expect(screen.getByTestId('baixa-mock')).toHaveTextContent('001,002,003');
     });
   });

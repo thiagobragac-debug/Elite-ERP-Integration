@@ -4,11 +4,18 @@ import { CalendarCheck, CalendarPlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
+import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
+import {
+  ESPECIE_DO_CADASTRO,
+  filtroDeEspecie,
+  soDaEspecie,
+  nomeDaCategoria,
+} from '../../../constants/especies';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, hojeBrasilia } from '../../../utils/date';
-import { TIPOS_MANEJO } from '../../../constants/sanidade';
+import { tiposDeManejo } from '../../../constants/sanidade';
 import { MODELOS_CALENDARIO, OBS_MODELO } from '../../../utils/sanidadeProtocolo';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
 import { lerTudo, lerPorIds } from '../../../utils/supabasePaging';
@@ -80,7 +87,7 @@ export const CalendarioSanitarioModal: React.FC<{
   onClose: () => void;
   onChange?: () => void;
 }> = ({ isOpen, onClose, onChange }) => {
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { activeTenantId, activeFarmId, especieId } = useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
   const canWrite = can('bovinocultura_sanidade', 'write');
@@ -95,8 +102,11 @@ export const CalendarioSanitarioModal: React.FC<{
   const carregar = useCallback(async () => {
     const db = supabase as any;
     const [it, pe, pr] = await Promise.all([
-      db.from('calendario_sanitario').select('*').order('nome'),
-      db.rpc('sanidade_calendario_pendencias', { p_dias_aviso: 30 }),
+      soDaEspecie(db.from('calendario_sanitario').select('*'), especieId).order('nome'),
+      db.rpc('sanidade_calendario_pendencias', {
+        p_dias_aviso: 30,
+        ...filtroDeEspecie(especieId),
+      }),
       lerTudo<any>(
         db
           .from('produtos')
@@ -115,7 +125,7 @@ export const CalendarioSanitarioModal: React.FC<{
     }
     setPendencias(pe.error ? [] : (pe.data ?? []));
     setProdutos(pr.data ?? []);
-  }, []);
+  }, [especieId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -167,6 +177,7 @@ export const CalendarioSanitarioModal: React.FC<{
 
   const foraDoPrazo = pendencias.filter((p) => p.situacao === 'FORA_DO_PRAZO').length;
 
+  const { enviar, ocupado } = useEnvioUnico();
   const agendar = async (g: (typeof grupos)[number]) => {
     if (!activeTenantId) {
       return;
@@ -268,7 +279,11 @@ export const CalendarioSanitarioModal: React.FC<{
     const db = supabase as any;
     const { error } = editandoId
       ? await db.from('calendario_sanitario').update(campos).eq('id', editandoId)
-      : await db.from('calendario_sanitario').insert({ tenant_id: activeTenantId, ...campos });
+      : await db.from('calendario_sanitario').insert({
+          tenant_id: activeTenantId,
+          ...(especieId ? { especie_id: especieId } : {}),
+          ...campos,
+        });
     setSalvando(false);
     if (error) {
       toast.error(
@@ -329,23 +344,33 @@ export const CalendarioSanitarioModal: React.FC<{
       return;
     }
     let novos = 0;
+    let falha = '';
     for (const m of modelo.itens) {
       // eslint-disable-next-line no-await-in-loop
       const { error } = await (supabase as any).from('calendario_sanitario').insert({
         tenant_id: activeTenantId,
+        ...(especieId ? { especie_id: especieId } : {}),
         ...m,
         ativo: false,
         observacao: OBS_MODELO,
       });
       if (!error) {
         novos += 1;
+      } else if (error.code !== '23505') {
+        // 23505: o item já estava no calendário
+        falha = error.message;
       }
     }
-    toast.success(
-      novos
-        ? concordar(`${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`)
-        : 'Esse modelo já estava no calendário.'
-    );
+    if (falha) {
+      toast.error(`Parte do modelo não entrou no calendário: ${falha}`, { duration: 9000 });
+    }
+    if (novos || !falha) {
+      toast.success(
+        novos
+          ? concordar(`${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`)
+          : 'Esse modelo já estava no calendário.'
+      );
+    }
     await carregar();
     onChange?.();
   };
@@ -385,6 +410,9 @@ export const CalendarioSanitarioModal: React.FC<{
       .join(' · ') || 'Todo o rebanho ativo';
 
   const ativos = itens.filter((i) => i.ativo).length;
+  const modelos = (Object.keys(MODELOS_CALENDARIO) as (keyof typeof MODELOS_CALENDARIO)[]).filter(
+    (k) => MODELOS_CALENDARIO[k].especies.includes(especieId ?? ESPECIE_DO_CADASTRO.especie_id)
+  );
 
   return (
     <SidePanel
@@ -464,7 +492,8 @@ export const CalendarioSanitarioModal: React.FC<{
                         <button
                           type="button"
                           className="glass-btn secondary"
-                          onClick={() => agendar(g)}
+                          disabled={ocupado('agendar')}
+                          onClick={() => enviar('agendar', () => agendar(g))}
                           title="Cria um manejo pendente para estes animais"
                         >
                           <CalendarPlus size={14} /> Agendar para estes animais
@@ -550,12 +579,13 @@ export const CalendarioSanitarioModal: React.FC<{
               <span style={{ fontSize: 12, color: 'hsl(var(--muted-foreground))' }}>
                 Modelos sugeridos (revisar com o veterinário):
               </span>
-              {(Object.keys(MODELOS_CALENDARIO) as (keyof typeof MODELOS_CALENDARIO)[]).map((k) => (
+              {modelos.map((k) => (
                 <button
                   key={k}
                   type="button"
                   className="glass-btn secondary"
-                  onClick={() => usarModelo(k)}
+                  disabled={ocupado('modelo')}
+                  onClick={() => enviar('modelo', () => usarModelo(k))}
                 >
                   {MODELOS_CALENDARIO[k].rotulo}
                 </button>
@@ -620,7 +650,7 @@ export const CalendarioSanitarioModal: React.FC<{
                   value={form.tipo}
                   onChange={(e) => setForm({ ...form, tipo: e.target.value })}
                 >
-                  {TIPOS_MANEJO.map((t) => (
+                  {tiposDeManejo(especieId).map((t) => (
                     <option key={t.value} value={t.value}>
                       {t.label}
                     </option>
@@ -635,7 +665,7 @@ export const CalendarioSanitarioModal: React.FC<{
                   id="cal-cat"
                   className="tauze-input"
                   value={form.categoria}
-                  placeholder="Ex.: Bezerro"
+                  placeholder={`Ex.: ${nomeDaCategoria('cria_macho', especieId) ?? 'Bezerro'}`}
                   onChange={(e) => setForm({ ...form, categoria: e.target.value })}
                 />
               </div>

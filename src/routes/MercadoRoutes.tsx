@@ -1,6 +1,6 @@
 import React from 'react';
 import { Route, Outlet, Navigate } from 'react-router-dom';
-import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
+import { S as espera } from './carregando';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 
@@ -24,9 +24,7 @@ const MarketB3Calculator = React.lazy(() =>
   import('../pages/Market/MarketB3Calculator').then((m) => ({ default: m.MarketB3Calculator }))
 );
 
-const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'chart') => (
-  <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
-);
+const S = (msg: string, variant: Parameters<typeof espera>[1] = 'chart') => espera(msg, variant);
 
 export const mercadoRoutes = (
   <Route

@@ -22,6 +22,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
+import { soDaEspecie, soQuemReproduz } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { lerTudo, fetchAllRows } from '../../utils/supabasePaging';
@@ -123,7 +124,7 @@ interface ProtocolFormProps {
 export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) => {
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
-  const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
+  const { activeTenantId, activeFarmId, applyFarmFilter, especieId } = useFarmFilter();
 
   const [step, setStep] = useState(1);
 
@@ -202,15 +203,17 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   });
 
   const { data: lotes = [] } = useQuery<Lote[]>({
-    queryKey: ['lotes_select', activeTenantId],
+    queryKey: ['lotes_select', activeTenantId, ...(especieId ? [especieId] : [])],
     enabled: !!activeTenantId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('lotes')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId!)
-        .is('deleted_at', null)
-        .order('nome');
+      const { data, error } = await soDaEspecie(
+        supabase
+          .from('lotes')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId!)
+          .is('deleted_at', null),
+        especieId
+      ).order('nome');
       if (error) {
         throw error;
       }
@@ -289,7 +292,13 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   // Busca individual no SERVIDOR (a lista inteira passava de 1000 linhas e era cortada).
   const termoBusca = useDebounce(animalSearch.trim(), 300);
   const { data: animaisBusca = [], isFetching: buscandoAnimais } = useQuery<Animal[]>({
-    queryKey: ['animais_busca_protocolo', activeTenantId, activeFarmId, termoBusca],
+    queryKey: [
+      'animais_busca_protocolo',
+      activeTenantId,
+      activeFarmId,
+      termoBusca,
+      ...(especieId ? [especieId] : []),
+    ],
     enabled: !!activeTenantId && (selMode === 'individual' || selMode === 'hibrido'),
     queryFn: async () => {
       let q = supabase
@@ -300,7 +309,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
         .eq('status', 'ATIVO')
         .is('deleted_at', null);
       // REP-14: a busca individual respeita a fazenda selecionada (protocolo é de uma fazenda só).
-      q = applyFarmFilter(q);
+      q = soQuemReproduz(soDaEspecie(applyFarmFilter(q), especieId), especieId);
       if (termoBusca) {
         // vírgula, parênteses e curingas quebram a sintaxe do filtro .or() do PostgREST
         const t = termoBusca.replace(/[,()%*\\:"']/g, ' ').trim();

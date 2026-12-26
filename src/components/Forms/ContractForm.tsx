@@ -23,6 +23,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { extrairObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 import { hojeBrasilia } from '../../utils/date';
+import { decimal } from '../../utils/format';
 import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
 
 interface ContractFormProps {
@@ -438,7 +439,11 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               <input
                 className="tauze-input"
                 type="text"
-                value="[Valor em aberto: o preço será fixado depois]"
+                value={
+                  formData.product_quantity > 0 && formData.product_price > 0
+                    ? `[Valor em aberto. Referência para a aprovação: ${formData.currency} ${decimal(arredonda(formData.product_quantity * formData.product_price))}]`
+                    : '[Valor em aberto: o preço será fixado depois]'
+                }
                 readOnly
                 style={{
                   fontWeight: '800',

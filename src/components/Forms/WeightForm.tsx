@@ -1,3 +1,6 @@
+import { arrobasVivas, soDaEspecie } from '../../constants/especies';
+import { useCriacao } from '../../hooks/useCriacao';
+import { SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
 import { quantos } from '../../lib/concordar';
@@ -38,11 +41,9 @@ import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { TIPOS_PESAGEM, gmdDoPar, textoGmdAjustado } from '../../utils/curral';
 import {
   FILTRO_ANIMAL_PESAVEL,
-  arrobasCarcaca,
   classifyVariation,
   computeGmd,
   daysBetween,
-  getCarcassYield,
   metaAbateKg,
   limitesDePesagem,
   gmdLevel,
@@ -56,6 +57,8 @@ interface WeightFormProps {
   onClose: () => void;
   /** Deve REJEITAR (throw) quando o salvamento falhar, para o painel não fechar nem apagar o rascunho. */
   onSubmit: (data: any) => void | Promise<unknown>;
+  /** Troca este formulário pela pesagem em massa. */
+  onPesarLote?: () => void;
   initialData?: any;
   loading?: boolean;
   actionId?: number;
@@ -140,10 +143,12 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   isOpen,
   onClose,
   onSubmit,
+  onPesarLote,
   initialData,
   actionId,
 }) => {
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
+  const { especieId } = useCriacao();
   const { quebraJejumPct, pesoBoiGordo } = useParametrosPecuaria();
   const [animals, setAnimals] = useState<any[]>([]);
   // Pesagens do animal, da mais recente para a mais antiga; null = ainda não carregou.
@@ -242,7 +247,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           let q = supabase
             .from('animais')
             .select(
-              'id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento, data_entrada'
+              'id, brinco, peso_inicial, peso_atual, created_at, raca, especie_id, categoria, sexo, data_nascimento, data_entrada'
             )
             .eq('tenant_id', activeTenantId)
             // Animais excluídos (soft-delete) não podem receber pesagem.
@@ -253,7 +258,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           if (!isGlobalMode && activeFarm?.id) {
             q = q.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
           }
-          return q.range(from, to) as any;
+          return soDaEspecie(q, especieId).range(from, to) as any;
         });
       } catch (e: any) {
         toast.error(`Erro ao carregar animais: ${e.message}`);
@@ -282,19 +287,25 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       const today = getTodayStr();
 
       // Contador total
-      const { count } = await supabase
-        .from('pesagens')
-        .select('id', { count: 'exact', head: true })
-        .eq('tenant_id', activeTenantId)
-        .eq('data_pesagem', today);
+      const { count } = await soDaEspecie(
+        supabase
+          .from('pesagens')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('data_pesagem', today),
+        especieId
+      );
       setTodayCount(count || 0);
 
       // Smart Session History: últimos 8 animais pesados hoje com dados do animal
-      const { data: sessionData } = await supabase
-        .from('pesagens')
-        .select('animal_id, peso, animais(brinco, raca, categoria, sexo)')
-        .eq('tenant_id', activeTenantId)
-        .eq('data_pesagem', today)
+      const { data: sessionData } = await soDaEspecie(
+        supabase
+          .from('pesagens')
+          .select('animal_id, peso, animais(brinco, raca, categoria, sexo)')
+          .eq('tenant_id', activeTenantId)
+          .eq('data_pesagem', today),
+        especieId
+      )
         .order('created_at', { ascending: false })
         .limit(8);
 
@@ -464,7 +475,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
+    const limits = limitesDePesagem(
+      animalSelected?.categoria,
+      Number(lastWeighing?.peso) || null,
+      animalSelected?.especie_id
+    );
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
         `⚠️ Peso ${quantia(pesoNum)} kg fora do intervalo esperado para esta categoria (${limits.min}–${quantia(limits.max)} kg). Verifique o valor.`
@@ -635,14 +650,16 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const isTypoWarning = variationLevel === 'confirm';
   const isMildWarning = variationLevel === 'warn';
 
-  // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
-  const slaughterTarget = metaAbateKg(animalSelected?.raca, animalSelected?.sexo, pesoBoiGordo);
-  const carcassYield = getCarcassYield(animalSelected?.raca);
+  // Meta e arrobas vêm do módulo zootécnico compartilhado
+  const slaughterTarget = metaAbateKg(
+    animalSelected?.raca,
+    animalSelected?.sexo,
+    pesoBoiGordo,
+    animalSelected?.especie_id
+  );
   const isSlaughterTargetReached = hasWeight && newWeightVal >= slaughterTarget;
-  // Arrobas de peso vivo (informativo): pesoVivo / 30
-  const arrobasVivo = hasWeight ? newWeightVal / 30 : 0;
-  // Arrobas de carcaça (base de negócio): pesoVivo × rendimento% / 15
-  const arrobasCarcacaVal = hasWeight ? arrobasCarcaca(newWeightVal, carcassYield) : 0;
+  // Arrobas de peso vivo (informativo)
+  const arrobasVivo = hasWeight ? arrobasVivas(newWeightVal, animalSelected?.especie_id) : null;
 
   const lastDateStr = lastWeighing?.data_pesagem;
   const currDateObj = parseLocalDate(formData.data_pesagem) ?? new Date();
@@ -773,6 +790,19 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           <div className="tauze-section-header">
             <div className="tauze-section-badge">SEÇÃO 01</div>
             <h4 className="tauze-section-title">Dados da Pesagem</h4>
+            {/* some quando a pessoa começa a preencher: trocar de janela perderia o digitado */}
+            {onPesarLote &&
+              !initialData &&
+              !animalSelected &&
+              !formData.peso &&
+              !formData.observacao && (
+                <p className="dica-do-formulario">
+                  É um lote inteiro?{' '}
+                  <button type="button" onClick={onPesarLote}>
+                    Abrir pesagem em massa
+                  </button>
+                </p>
+              )}
           </div>
 
           <div className="tauze-input-grid" style={{ gridTemplateColumns: '3fr 2fr 1.5fr' }}>
@@ -1174,7 +1204,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                           marginTop: '2px',
                                         }}
                                       >
-                                        {a.raca || 'Nelore'}
+                                        {a.raca || SEM_RACA}
                                         {a.categoria ? ` · ${a.categoria}` : ''}
                                       </div>
                                     </div>
@@ -1226,7 +1256,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     transition: 'border-color 0.2s, box-shadow 0.2s',
                   }}
                 />
-                {hasWeight && (
+                {arrobasVivo !== null && (
                   <div
                     className="animate-fade-in"
                     style={{
@@ -1305,7 +1335,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
                   {historico.length > 0
                     ? 'Este animal não tem pesagem antes desta data: não há com o que comparar.'
-                    : 'Primeira pesagem deste animal.'}
+                    : 'Primeira pesagem deste animal: o ganho por dia aparece a partir da segunda.'}
                 </span>
               )}
             </div>
@@ -1838,12 +1868,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
               <label
                 className="tauze-label"
                 htmlFor="weight-jejum"
-                title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Bovinocultura).`}
+                title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Rebanho).`}
                 style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
               >
                 <input
                   id="weight-jejum"
                   type="checkbox"
+                  style={{ width: 'auto' }}
                   checked={!!formData.em_jejum}
                   onChange={(e) => setFormData({ ...formData, em_jejum: e.target.checked })}
                 />

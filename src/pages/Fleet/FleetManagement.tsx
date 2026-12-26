@@ -4,58 +4,10 @@ import { hojeBrasilia } from '../../utils/date';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { confirmar } from '../../lib/dialogos';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { historicoPorMes, somar } from '../../utils/historicoMensal';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 // Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
-const tempoLocal = (v: any): number =>
-  new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
-
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => tempoLocal(a[dateField]) - tempoLocal(b[dateField]));
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = tempoLocal(sorted[0][dateField]);
-  let last = tempoLocal(sorted[sorted.length - 1][dateField]);
-  // Ensure at least 7 days spread if all records are on the same day to avoid duplicate labels
-  if (last - first < 86400000 * 7) {
-    last = first + 86400000 * 7;
-  }
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = tempoLocal(r[dateField]);
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
-
 function formatPlural(count: number, singular: string, plural: string) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
@@ -334,7 +286,7 @@ export const FleetManagement: React.FC = () => {
         applyFarmFilter(
           supabase
             .from('abastecimentos')
-            .select('litros, maquina_id, created_at')
+            .select('litros, maquina_id, data')
             .eq('tenant_id', activeTenantId)
             .gte('data', desde)
             .order('id')
@@ -358,7 +310,7 @@ export const FleetManagement: React.FC = () => {
           progress: 0,
           trend: 'none' as const,
           change: 'Sem máquinas',
-          periodLabel: 'Frota Geral',
+          periodLabel: 'Situação atual',
           sparkline: [],
         },
         {
@@ -369,7 +321,7 @@ export const FleetManagement: React.FC = () => {
           progress: 0,
           trend: 'none' as const,
           change: 'Frota operacional',
-          periodLabel: 'Parada Técnica',
+          periodLabel: 'Situação atual',
           sparkline: [],
         },
         {
@@ -421,7 +373,7 @@ export const FleetManagement: React.FC = () => {
         change: `${emOperacao} em operação${
           baixadas > 0 ? ` · ${formatPlural(baixadas, 'baixada', 'baixadas')}` : ''
         }`,
-        periodLabel: 'Frota Geral',
+        periodLabel: 'Situação atual',
         sparkline: [],
       },
       {
@@ -433,7 +385,7 @@ export const FleetManagement: React.FC = () => {
         trend: 'none' as const,
         change:
           emManutencao > 0 ? formatPlural(emManutencao, 'parada', 'paradas') : 'Nenhum parado',
-        periodLabel: 'Parada Técnica',
+        periodLabel: 'Situação atual',
         sparkline: [],
       },
       {
@@ -442,10 +394,17 @@ export const FleetManagement: React.FC = () => {
         icon: Activity,
         color: totalLitros > 0 ? '#f59e0b' : '#94a3b8',
         progress: totalLitros > 0 ? Math.min(100, (totalLitros / 1000) * 10) : 0,
-        trend: totalLitros > 0 ? ('up' as const) : ('none' as const),
-        change: avgConsumo > 0 ? `Média: ${avgConsumo.toFixed(0)}L/máq.` : 'Sem dados no período',
-        periodLabel: 'Últimos 12 meses',
-        sparkline: fuelData.length > 0 ? buildSparkline(fuelData, 'created_at', 'litros') : [],
+        trend: 'none' as const,
+        change:
+          avgConsumo > 0
+            ? `Média de ${avgConsumo.toFixed(0)} L por máquina`
+            : 'Sem dados no período',
+        periodLabel: 'Mês a mês',
+        sparkline: historicoPorMes(
+          fuelData,
+          (f: any) => f.data,
+          (doMes) => somar(doMes, (f) => f.litros)
+        ),
       },
       {
         label: 'Disponibilidade',
@@ -572,7 +531,7 @@ export const FleetManagement: React.FC = () => {
   const handleSubmit = async (formData: any) => {
     if (!formData.unidade_id && !canCreate && !selectedMachine) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para cadastrar um novo ativo. Em “Todas as fazendas”, a fazenda proprietária deve ser definida.'
+        'Selecione uma unidade específica para cadastrar um novo ativo. Em “Todas as fazendas”, a fazenda proprietária deve ser definida.'
       );
       return;
     }
@@ -899,7 +858,7 @@ export const FleetManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Status Operacional',
+      header: 'Status',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span className={`status-pill ${infoStatusMaquina(item.status).classe}`}>
@@ -929,7 +888,7 @@ export const FleetManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Máquina & Frota', href: '/frota/dashboard' },
+              { label: 'Máquinas', href: '/frota/dashboard' },
               { label: 'Máquinas & Equipamentos' },
             ]}
           />
@@ -948,59 +907,82 @@ export const FleetManagement: React.FC = () => {
         </div>
       </header>
 
-      <div className="tauze-tab-group" style={{ marginBottom: '16px' }}>
-        <button
-          className={`tauze-tab-item ${aba === 'maquinas' ? 'active' : ''}`}
-          onClick={() => setAba('maquinas')}
-        >
-          Máquinas
-        </button>
-        <button
-          className={`tauze-tab-item ${aba === 'uso' ? 'active' : ''}`}
-          onClick={() => setAba('uso')}
-        >
-          Apontamento de uso
-        </button>
-        {can('frota_fretes', 'read') && (
+      <div className="next-gen-kpi-grid">
+        {loading
+          ? Array(4)
+              .fill(0)
+              .map((_, i) => <KPISkeleton key={i} />)
+          : stats.map((stat, idx) => (
+              <TauzeStatCard
+                key={idx}
+                label={stat.label}
+                value={stat.value}
+                icon={stat.icon}
+                color={stat.color}
+                progress={stat.progress}
+                change={stat.change}
+                periodLabel={stat.periodLabel}
+                sparkline={stat.sparkline}
+                trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
+              />
+            ))}
+      </div>
+
+      <div className="tauze-controls-row">
+        <div className="tauze-tab-group">
           <button
-            className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
-            onClick={() => setAba('fretes')}
+            className={`tauze-tab-item ${aba === 'maquinas' ? 'active' : ''}`}
+            onClick={() => setAba('maquinas')}
           >
-            Fretes
+            Máquinas
           </button>
-        )}
-        <button
-          className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
-          onClick={() => setAba('operadores')}
-        >
-          Operadores
-        </button>
-        <button
-          className={`tauze-tab-item ${aba === 'documentos' ? 'active' : ''}`}
-          onClick={() => setAba('documentos')}
-        >
-          Documentos
-        </button>
-        <button
-          className={`tauze-tab-item ${aba === 'pneus' ? 'active' : ''}`}
-          onClick={() => setAba('pneus')}
-        >
-          Pneus
-        </button>
-        {can('frota_bomba', 'read') && (
           <button
-            className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
-            onClick={() => setAba('bomba')}
+            className={`tauze-tab-item ${aba === 'uso' ? 'active' : ''}`}
+            onClick={() => setAba('uso')}
           >
-            Bomba interna
+            Apontamento de uso
           </button>
-        )}
-        <button
-          className={`tauze-tab-item ${aba === 'checklist' ? 'active' : ''}`}
-          onClick={() => setAba('checklist')}
-        >
-          Checklist
-        </button>
+          {can('frota_fretes', 'read') && (
+            <button
+              className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
+              onClick={() => setAba('fretes')}
+            >
+              Fretes
+            </button>
+          )}
+          <button
+            className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
+            onClick={() => setAba('operadores')}
+          >
+            Operadores
+          </button>
+          <button
+            className={`tauze-tab-item ${aba === 'documentos' ? 'active' : ''}`}
+            onClick={() => setAba('documentos')}
+          >
+            Documentos
+          </button>
+          <button
+            className={`tauze-tab-item ${aba === 'pneus' ? 'active' : ''}`}
+            onClick={() => setAba('pneus')}
+          >
+            Pneus
+          </button>
+          {can('frota_bomba', 'read') && (
+            <button
+              className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
+              onClick={() => setAba('bomba')}
+            >
+              Bomba interna
+            </button>
+          )}
+          <button
+            className={`tauze-tab-item ${aba === 'checklist' ? 'active' : ''}`}
+            onClick={() => setAba('checklist')}
+          >
+            Checklist
+          </button>
+        </div>
       </div>
 
       {aba === 'uso' && (
@@ -1023,29 +1005,8 @@ export const FleetManagement: React.FC = () => {
       {aba === 'checklist' && <Checklist />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
-        <div className="next-gen-kpi-grid">
-          {loading
-            ? Array(4)
-                .fill(0)
-                .map((_, i) => <KPISkeleton key={i} />)
-            : stats.map((stat, idx) => (
-                <TauzeStatCard
-                  key={idx}
-                  label={stat.label}
-                  value={stat.value}
-                  icon={stat.icon}
-                  color={stat.color}
-                  progress={stat.progress}
-                  change={stat.change}
-                  periodLabel={stat.periodLabel}
-                  sparkline={stat.sparkline}
-                  trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
-                />
-              ))}
-        </div>
-
         <div className="tauze-controls-row">
-          <div className="tauze-search-wrapper" style={{ flex: 1 }}>
+          <div className="tauze-search-wrapper">
             <Search size={18} className="s-icon" />
             <input
               type="text"
@@ -1234,30 +1195,13 @@ export const FleetManagement: React.FC = () => {
             />
           ) : (
             <>
-              <div className="user-cards-grid">
+              <div className="cartoes-lista">
                 {(() => {
                   const filteredMachines = machines;
 
                   if (filteredMachines.length === 0) {
                     return (
-                      <div
-                        className="user-card-premium"
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          textAlign: 'center',
-                          padding: '20px',
-                          background: 'hsl(var(--bg-card))',
-                          border: '1px solid hsl(var(--border))',
-                          borderRadius: '24px',
-                          gap: '6px',
-                          minHeight: '180px',
-                          height: '100%',
-                          boxShadow: 'none',
-                        }}
-                      >
+                      <div className="cartao-lista vazio">
                         <div
                           style={{
                             width: '40px',
@@ -1316,7 +1260,7 @@ export const FleetManagement: React.FC = () => {
                   return filteredMachines.map((m) => (
                     <div
                       key={m.id}
-                      className={`user-card-premium ${m.status === 'active' ? 'active' : m.status === 'maintenance' || m.status === 'reforming' ? 'warning-badge' : m.status === 'broken' ? 'danger-badge' : 'inactive-badge'}`}
+                      className={`cartao-lista ${m.status === 'active' ? 'active' : m.status === 'maintenance' || m.status === 'reforming' ? 'warning-badge' : m.status === 'broken' ? 'danger-badge' : 'inactive-badge'}`}
                     >
                       <div className="card-left-section">
                         <div className="card-avatar">
@@ -1389,11 +1333,15 @@ export const FleetManagement: React.FC = () => {
                               gap: '8px',
                             }}
                           >
-                            <h3 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <h3
+                              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+                              title={m.nome}
+                            >
                               <span
                                 style={{
                                   width: '8px',
                                   height: '8px',
+                                  flexShrink: 0,
                                   borderRadius: '50%',
                                   backgroundColor: m.status === 'active' ? '#10b981' : '#94a3b8',
                                   boxShadow:
@@ -1403,7 +1351,9 @@ export const FleetManagement: React.FC = () => {
                                 }}
                                 title={infoStatusMaquina(m.status).rotulo}
                               />
-                              {m.nome}
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {m.nome}
+                              </span>
                             </h3>
                           </div>
                           <span className="card-role-badge">{m.categoria || 'Geral'}</span>
@@ -1500,153 +1450,6 @@ export const FleetManagement: React.FC = () => {
       </div>
 
       <style>{`
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
-        .card-left-section {
-          width: 130px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          border-right: 1px solid hsl(var(--border));
-        }
-
-        .card-avatar {
-          width: 56px;
-          height: 56px;
-          background: #0f172a;
-          color: white;
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: 900;
-          margin-bottom: 8px;
-          box-shadow: 0 10px 20px rgba(15, 23, 42, 0.2);
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 12px 16px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          min-width: 0;
-        }
-
-        .card-header-info h3 {
-          font-size: 16px;
-          font-weight: 900;
-          color: hsl(var(--text-main));
-          margin-bottom: 2px;
-          letter-spacing: -0.02em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .card-role-badge {
-          display: inline-block;
-          font-size: 9px;
-          font-weight: 800;
-          color: hsl(var(--brand));
-          background: hsl(var(--brand) / 0.1);
-          padding: 3px 8px;
-          border-radius: 6px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .card-meta-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 4px;
-          margin-top: 6px;
-        }
-
-        .meta-item {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          color: hsl(var(--text-muted));
-          font-size: 11px;
-          font-weight: 600;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .meta-icon {
-          color: #16a34a;
-          flex-shrink: 0;
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-wrap: nowrap;
-          justify-content: center;
-          gap: 6px;
-          width: 100%;
-          margin-top: 8px;
-        }
-
-        .action-icon-btn {
-          width: 32px;
-          height: 32px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          background: #0f172a;
-          color: white;
-          transform: scale(1.1);
-        }
-
-        .action-icon-btn.delete:hover {
-          background: #ef4444;
-          border-color: #ef4444;
-          color: white;
-        }
-
         .maintenance-countdown-tauze {
           margin-top: 6px;
           padding: 6px 12px;

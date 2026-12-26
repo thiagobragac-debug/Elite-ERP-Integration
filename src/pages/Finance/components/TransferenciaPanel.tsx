@@ -4,6 +4,8 @@ import { ArrowRightLeft, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { useConfirm } from '../../../contexts/ConfirmContext';
+import { useEnvioUnico } from '../../../hooks/useEnvioUnico';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -16,6 +18,7 @@ interface Conta {
   banco: string;
   descricao: string | null;
   saldo_atual: number;
+  limite_credito: number | null;
 }
 interface Mov {
   id: string;
@@ -37,6 +40,8 @@ export const TransferenciaPanel: React.FC<{
   onDone: () => void;
 }> = ({ isOpen, onClose, onDone }) => {
   const { activeTenantId } = useTenant();
+  const { confirm } = useConfirm();
+  const { enviar } = useEnvioUnico();
   const [contas, setContas] = useState<Conta[]>([]);
   const [recentes, setRecentes] = useState<
     { id: string; data: string; valor: number; descricao: string }[]
@@ -55,7 +60,7 @@ export const TransferenciaPanel: React.FC<{
     const [c, m] = await Promise.all([
       supabase
         .from('contas_bancarias')
-        .select('id, banco, descricao, saldo_atual')
+        .select('id, banco, descricao, saldo_atual, limite_credito')
         .eq('tenant_id', activeTenantId)
         .neq('ativa', false)
         .order('banco'),
@@ -118,6 +123,23 @@ export const TransferenciaPanel: React.FC<{
     if (data > getTodayStr()) {
       return toast.error('A data da transferência não pode ser futura.');
     }
+    const conta = contas.find((c) => c.id === origem);
+    const depois = Number(conta?.saldo_atual || 0) - v;
+    if (conta && depois < 0) {
+      const limite = Number(conta.limite_credito || 0);
+      const seguir = await confirm({
+        title: 'A conta vai ficar negativa',
+        description: `${conta.descricao || conta.banco} tem ${brl(Number(conta.saldo_atual || 0))} e ficará com ${brl(depois)}${
+          limite > 0 ? ` (limite de crédito: ${brl(limite)})` : ''
+        }.`,
+        confirmText: 'Transferir mesmo assim',
+        cancelText: 'Voltar',
+        variant: 'warning',
+      });
+      if (!seguir) {
+        return;
+      }
+    }
     setLoading(true);
     try {
       const { error } = await supabase.rpc('financeiro_transferir', {
@@ -164,7 +186,10 @@ export const TransferenciaPanel: React.FC<{
       size="medium"
       isOpen={isOpen}
       onClose={onClose}
-      onSubmit={confirmar}
+      onSubmit={(e) => {
+        e?.preventDefault?.();
+        void enviar('transferir', () => confirmar());
+      }}
       title="Transferir entre contas"
       subtitle="Entre contas da própria fazenda (banco, caixa, poupança)"
       icon={ArrowRightLeft}
@@ -249,7 +274,7 @@ export const TransferenciaPanel: React.FC<{
                   type="button"
                   className="action-dot edit"
                   title="Estornar"
-                  onClick={() => estornar(t.id)}
+                  onClick={() => enviar(`estornar-${t.id}`, () => estornar(t.id))}
                 >
                   <Undo2 size={16} />
                 </button>

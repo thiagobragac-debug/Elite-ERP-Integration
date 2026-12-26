@@ -90,7 +90,7 @@ interface RomaneioKpiRow {
 }
 
 /** Valor do romaneio: o líquido do acerto quando existe, senão a estimativa do embarque. */
-const valorDoRomaneio = (
+export const valorDoRomaneio = (
   r: Pick<RomaneioKpiRow, 'valor_estimado' | 'acerto_data' | 'valor_liquido'>
 ) => (r.acerto_data ? num(r.valor_liquido) : num(r.valor_estimado));
 

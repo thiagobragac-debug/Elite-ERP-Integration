@@ -13,9 +13,9 @@ describe('Web Vitals Route Context', () => {
     vi.clearAllMocks();
   });
 
-  it('should extract route from /bovinocultura/animais path', () => {
+  it('should extract route from /rebanho/animais path', () => {
     Object.defineProperty(window, 'location', {
-      value: { pathname: '/bovinocultura/animais' },
+      value: { pathname: '/rebanho/animais' },
       writable: true,
       configurable: true,
     });
@@ -27,8 +27,8 @@ describe('Web Vitals Route Context', () => {
       parts[0].slice(1) +
       (parts[1] ? ` - ${parts[1].charAt(0).toUpperCase() + parts[1].slice(1)}` : '');
 
-    expect(route).toBe('/bovinocultura/animais');
-    expect(pageName).toBe('Bovinocultura - Animais');
+    expect(route).toBe('/rebanho/animais');
+    expect(pageName).toBe('Rebanho - Animais');
   });
 
   it('should extract route from root path', () => {
@@ -104,23 +104,23 @@ describe('Web Vitals Integration Requirements', () => {
   it('should include route, page, and metric name in analytics (Requirement 17.2)', () => {
     // This test verifies that each Web Vital metric sent to analytics includes:
     // - metric_name: The name of the metric (LCP, INP, CLS, FCP, TTFB)
-    // - route: The current route path (e.g., /bovinocultura/animais)
+    // - route: The current route path (e.g., /rebanho/animais)
     // - page: The page name (e.g., Bovinocultura - Animais)
 
     const mockEvent = {
       metric_name: 'LCP',
       value: 2000,
       rating: 'good',
-      route: '/bovinocultura/animais',
-      page: 'Bovinocultura - Animais',
+      route: '/rebanho/animais',
+      page: 'Rebanho - Animais',
     };
 
     expect(mockEvent).toHaveProperty('metric_name');
     expect(mockEvent).toHaveProperty('route');
     expect(mockEvent).toHaveProperty('page');
     expect(mockEvent.metric_name).toBe('LCP');
-    expect(mockEvent.route).toBe('/bovinocultura/animais');
-    expect(mockEvent.page).toBe('Bovinocultura - Animais');
+    expect(mockEvent.route).toBe('/rebanho/animais');
+    expect(mockEvent.page).toBe('Rebanho - Animais');
   });
 
   it('should send metrics to PostHog with correct structure', () => {
@@ -132,8 +132,8 @@ describe('Web Vitals Integration Requirements', () => {
         value: 2000,
         rating: 'good',
         navigation_type: 'navigate',
-        route: '/bovinocultura/animais',
-        page: 'Bovinocultura - Animais',
+        route: '/rebanho/animais',
+        page: 'Rebanho - Animais',
       },
     };
 
@@ -148,8 +148,8 @@ describe('Web Vitals Integration Requirements', () => {
     const mockGAEvent = {
       event_category: 'Web Vitals',
       metric_name: 'LCP',
-      page_route: '/bovinocultura/animais',
-      page_name: 'Bovinocultura - Animais',
+      page_route: '/rebanho/animais',
+      page_name: 'Rebanho - Animais',
       value: 2000,
       metric_rating: 'good',
     };

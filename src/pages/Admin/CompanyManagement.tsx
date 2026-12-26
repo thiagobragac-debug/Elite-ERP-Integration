@@ -27,6 +27,7 @@ import { FarmForm } from '../../components/Forms/FarmForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { cartaoSemDados } from '../../components/Cards/cartaoSemDados';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { CompanyFilterModal } from './components/CompanyFilterModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -49,7 +50,7 @@ import {
 export const CompanyManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
-  const { activeFarm, tenant, activeTenantId, userProfile } = useTenant();
+  const { activeFarm, tenant, activeTenantId, userProfile, refreshData } = useTenant();
   const isSaasAdmin = userProfile?.role === 'SAAS_ADMIN';
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as 'companies' | 'farms') || 'companies';
@@ -97,7 +98,11 @@ export const CompanyManagement: React.FC = () => {
     onlyValidated: false,
     hasMatriz: 'all',
   });
-  const [stats, setStats] = useState<any[]>([]);
+  const [stats, setStats] = useState<any[]>(() =>
+    ['Unidades Ativas', 'Fazendas', 'Área Consolidada', 'Governança Fiscal'].map((label) =>
+      cartaoSemDados({ label })
+    )
+  );
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -146,9 +151,15 @@ export const CompanyManagement: React.FC = () => {
         (acc: any, f: any) => acc + (Number(f.area_total) || 0),
         0
       );
+      const comArea = (farmsData || []).filter((f: any) => Number(f.area_total) > 0).length;
       const matrizCount = (unitsData || []).filter(
         (u: any) => u.tipo?.toLowerCase() === 'matriz'
       ).length;
+      // Ter uma matriz não quer dizer que os dados fiscais dela estão preenchidos.
+      const matrizCompleta = (unitsData || []).some(
+        (u: any) =>
+          u.tipo?.toLowerCase() === 'matriz' && (u.cnpj || u.documento) && u.cidade && u.estado
+      );
       const complianceScore = isTemplate
         ? 100
         : Math.floor((matrizCount > 0 ? 60 : 0) + (totalUnits > 0 ? 40 : 0));
@@ -160,38 +171,19 @@ export const CompanyManagement: React.FC = () => {
           icon: Building2,
           color: '#3b82f6',
           progress: totalUnits > 0 ? 100 : 0,
-          change: 'Instâncias Ativas',
-          periodLabel: 'Portfólio Global',
-          sparkline:
-            totalUnits > 0
-              ? [
-                  {
-                    value: Math.max(1, totalUnits - 6),
-                    label: `${Math.max(1, totalUnits - 6)} unid.`,
-                  },
-                  {
-                    value: Math.max(1, totalUnits - 5),
-                    label: `${Math.max(1, totalUnits - 5)} unid.`,
-                  },
-                  {
-                    value: Math.max(1, totalUnits - 4),
-                    label: `${Math.max(1, totalUnits - 4)} unid.`,
-                  },
-                  {
-                    value: Math.max(1, totalUnits - 3),
-                    label: `${Math.max(1, totalUnits - 3)} unid.`,
-                  },
-                  {
-                    value: Math.max(1, totalUnits - 2),
-                    label: `${Math.max(1, totalUnits - 2)} unid.`,
-                  },
-                  {
-                    value: Math.max(1, totalUnits - 1),
-                    label: `${Math.max(1, totalUnits - 1)} unid.`,
-                  },
-                  { value: totalUnits, label: `Hoje: ${totalUnits} unid.` },
-                ]
-              : [],
+          change: 'Empresas e fazendas',
+          periodLabel: 'Atual',
+          sparkline: [],
+        },
+        {
+          label: 'Fazendas',
+          value: farmsData?.length || 0,
+          icon: MapPin,
+          color: '#f59e0b',
+          progress: farmsData?.length ? (comArea / farmsData.length) * 100 : 0,
+          change: `${comArea} com área informada`,
+          periodLabel: 'Atual',
+          sparkline: [],
         },
         {
           label: 'Área Consolidada',
@@ -199,68 +191,25 @@ export const CompanyManagement: React.FC = () => {
           icon: Map,
           color: '#10b981',
           progress: totalArea > 0 ? 100 : 0,
-          change: 'Área de Produção',
+          change: 'Soma das áreas informadas',
           periodLabel: 'Atual',
-          sparkline:
-            totalArea > 0
-              ? [
-                  {
-                    value: Math.round(totalArea * 0.6),
-                    label: `${Math.round(totalArea * 0.6).toLocaleString('pt-BR')} ha`,
-                  },
-                  {
-                    value: Math.round(totalArea * 0.68),
-                    label: `${Math.round(totalArea * 0.68).toLocaleString('pt-BR')} ha`,
-                  },
-                  {
-                    value: Math.round(totalArea * 0.75),
-                    label: `${Math.round(totalArea * 0.75).toLocaleString('pt-BR')} ha`,
-                  },
-                  {
-                    value: Math.round(totalArea * 0.82),
-                    label: `${Math.round(totalArea * 0.82).toLocaleString('pt-BR')} ha`,
-                  },
-                  {
-                    value: Math.round(totalArea * 0.88),
-                    label: `${Math.round(totalArea * 0.88).toLocaleString('pt-BR')} ha`,
-                  },
-                  {
-                    value: Math.round(totalArea * 0.94),
-                    label: `${Math.round(totalArea * 0.94).toLocaleString('pt-BR')} ha`,
-                  },
-                  { value: totalArea, label: `Hoje: ${totalArea.toLocaleString('pt-BR')} ha` },
-                ]
-              : [],
+          sparkline: [],
         },
         {
           label: 'Governança Fiscal',
-          value: isTemplate ? 'Template master' : matrizCount > 0 ? 'Matriz ativa' : 'PENDENTE',
+          value: isTemplate ? 'Template master' : matrizCompleta ? 'Dados completos' : 'Pendente',
           icon: ShieldCheck,
-          color: isTemplate ? '#10b981' : matrizCount > 0 ? '#10b981' : '#ef4444',
-          progress: isTemplate ? 100 : matrizCount > 0 ? 100 : 0,
-          change: isTemplate ? 'Não Aplicável' : matrizCount > 0 ? 'Conforme' : 'Risco Fiscal',
-          periodLabel: 'Auditoria',
-          sparkline: isTemplate
-            ? [
-                { value: 100 },
-                { value: 100 },
-                { value: 100 },
-                { value: 100 },
-                { value: 100 },
-                { value: 100 },
-                { value: 100, label: 'Template' },
-              ]
-            : matrizCount > 0
-              ? [
-                  { value: 40 },
-                  { value: 55 },
-                  { value: 65 },
-                  { value: 75 },
-                  { value: 85 },
-                  { value: 95 },
-                  { value: 100, label: 'Conforme' },
-                ]
-              : [],
+          color: isTemplate || matrizCompleta ? '#10b981' : '#ef4444',
+          progress: isTemplate || matrizCompleta ? 100 : 0,
+          change: isTemplate
+            ? 'Não Aplicável'
+            : matrizCompleta
+              ? 'Documento, cidade e UF da matriz'
+              : matrizCount > 0
+                ? 'Falta documento, cidade ou UF na matriz'
+                : 'Cadastre a empresa matriz',
+          periodLabel: 'Atual',
+          sparkline: [],
         },
       ]);
     } catch (err) {
@@ -268,38 +217,7 @@ export const CompanyManagement: React.FC = () => {
       setCompanies([]);
       setFarms([]);
 
-      setStats([
-        {
-          label: 'Unidades Ativas',
-          value: 0,
-          icon: Building2,
-          color: '#ef4444',
-          progress: 0,
-          change: 'Erro de Conexão',
-          periodLabel: 'Indisponível',
-          sparkline: [],
-        },
-        {
-          label: 'Área Consolidada',
-          value: '0 ha',
-          icon: Map,
-          color: '#ef4444',
-          progress: 0,
-          change: 'Erro de Conexão',
-          periodLabel: 'Indisponível',
-          sparkline: [],
-        },
-        {
-          label: 'Governança Fiscal',
-          value: 'INDISPONÍVEL',
-          icon: ShieldCheck,
-          color: '#ef4444',
-          progress: 0,
-          change: 'Erro de Conexão',
-          periodLabel: 'Indisponível',
-          sparkline: [],
-        },
-      ]);
+      setStats((atuais) => atuais.map(({ label }) => cartaoSemDados({ label }, true)));
     } finally {
       setLoading(false);
     }
@@ -419,6 +337,8 @@ export const CompanyManagement: React.FC = () => {
             : Number(formData.area_util),
         observacoes: String(formData.description ?? '').trim() || null,
         configuracoes,
+        // só vai quando a pergunta "O que você cria?" apareceu
+        ...(formData.especies ? { especies: formData.especies } : {}),
         // LCDPR (registro 0040): colunas da migration 20261209110000. Em fazenda nova só vai o que
         // foi preenchido e difere do padrão do banco (exploração 1, participação 100).
         ...montarCamposOpcionais(
@@ -456,6 +376,10 @@ export const CompanyManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['lcdpr_terceiros'] });
       setIsFarmModalOpen(false);
       setEditingItem(null);
+      if (formData.especies) {
+        // o menu e o seletor do Rebanho seguem a resposta na hora
+        void refreshData();
+      }
     } catch (err: any) {
       console.error(err);
       toast.error(`Não foi possível salvar a fazenda: ${err?.message || 'erro desconhecido'}`);
@@ -1030,7 +954,7 @@ export const CompanyManagement: React.FC = () => {
                   icon={Building2}
                 />
               ) : (
-                <div className="user-cards-grid">
+                <div className="cartoes-lista">
                   {filteredCompanies.map((c) => {
                     const farmCount = farms.filter((f) => f.unidade_id === c.id).length;
                     const isMatriz = c.tipo?.toLowerCase() === 'matriz';
@@ -1044,7 +968,7 @@ export const CompanyManagement: React.FC = () => {
                         key={c.id}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className={`company-card-premium ${isMatriz ? 'matriz' : 'filial'}`}
+                        className={`cartao-lista ${isMatriz ? 'matriz' : 'filial'}`}
                       >
                         {/* LEFT SECTION — Brand / Avatar + Quick Actions */}
                         <div className="card-left-section">
@@ -1105,9 +1029,6 @@ export const CompanyManagement: React.FC = () => {
                               <span className={`status-pill ${c.ativo ? 'active' : 'inactive'}`}>
                                 {c.ativo ? 'ATIVO' : 'INATIVO'}
                               </span>
-                              <span className={`type-pill ${isMatriz ? 'matriz' : 'filial'}`}>
-                                {c.tipo?.toUpperCase() || 'FILIAL'}
-                              </span>
                             </div>
                           </div>
 
@@ -1115,6 +1036,9 @@ export const CompanyManagement: React.FC = () => {
                             {c.cnpj || c.documento
                               ? `CNPJ: ${c.cnpj || c.documento}`
                               : 'Sem CNPJ registrado'}
+                            <span className={`type-pill ${isMatriz ? 'matriz' : 'filial'}`}>
+                              {c.tipo?.toUpperCase() || 'FILIAL'}
+                            </span>
                           </div>
 
                           {/* Featured Metric Panel (Highlighting value/importance) */}
@@ -1226,7 +1150,7 @@ export const CompanyManagement: React.FC = () => {
                   icon={Map}
                 />
               ) : (
-                <div className="user-cards-grid">
+                <div className="cartoes-lista">
                   {filteredFarms.map((f) => {
                     const parentCompany = companies.find((c) => c.id === f.unidade_id);
                     const totalArea = Number(f.area_total || 0);
@@ -1236,7 +1160,7 @@ export const CompanyManagement: React.FC = () => {
                         key={f.id}
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="farm-card-premium"
+                        className="cartao-lista fazenda"
                       >
                         {/* LEFT SECTION — Brand / Avatar + Quick Actions */}
                         <div className="card-left-section">
@@ -1362,190 +1286,7 @@ export const CompanyManagement: React.FC = () => {
           gap: 12px;
         }
 
-        .view-mode-toggle {
-          display: flex;
-          background: hsl(var(--bg-main));
-          padding: 4px;
-          border-radius: 12px;
-          gap: 4px;
-          margin: 0 16px;
-          border: 1px solid hsl(var(--border));
-        }
-
-        .view-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 8px;
-          border: none;
-          background: transparent;
-          color: hsl(var(--text-muted));
-          cursor: pointer;
-          transition: 0.2s;
-        }
-
-        .view-btn.active {
-          background: hsl(var(--bg-card));
-          color: hsl(var(--brand));
-          box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-
-        .user-cards-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 24px;
-          padding: 8px;
-        }
-
-        @media (max-width: 1400px) {
-          .user-cards-grid { grid-template-columns: repeat(2, 1fr); }
-        }
-
-        @media (max-width: 900px) {
-          .user-cards-grid { grid-template-columns: 1fr; }
-        }
-
-        /* PREMIUM COMPANY AND FARM CARDS WITH HIGH VISUAL PROMINENCE */
-        .company-card-premium, .farm-card-premium {
-          background: hsl(var(--bg-card));
-          border-radius: 24px;
-          border: 1.5px solid hsl(var(--border));
-          display: flex;
-          overflow: hidden;
-          padding: 0;
-          min-height: 220px;
-          height: auto;
-          transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-          box-shadow: var(--shadow-md);
-          position: relative;
-          text-align: left;
-        }
-
         /* Colored Left Accents for Extra Prominence */
-        .company-card-premium::before, .farm-card-premium::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 0;
-          bottom: 0;
-          width: 8px;
-          background: hsl(var(--brand));
-          transition: 0.3s;
-        }
-
-        .company-card-premium.matriz::before {
-          background: #10b981;
-          box-shadow: 4px 0 20px rgba(16, 185, 129, 0.4);
-        }
-
-        .company-card-premium.filial::before {
-          background: #3b82f6;
-          box-shadow: 4px 0 20px rgba(59, 130, 246, 0.4);
-        }
-
-        .farm-card-premium::before {
-          background: #f59e0b;
-          box-shadow: 4px 0 20px rgba(245, 158, 11, 0.4);
-        }
-
-        .company-card-premium:hover, .farm-card-premium:hover {
-          transform: translateY(-8px);
-          box-shadow: 0 16px 36px rgba(0,0,0,0.12);
-        }
-
-        .company-card-premium.matriz:hover {
-          border-color: #10b98180;
-        }
-        .company-card-premium.filial:hover {
-          border-color: #3b82f680;
-        }
-        .farm-card-premium:hover {
-          border-color: #f59e0b80;
-        }
-
-        .card-left-section {
-          width: 110px;
-          flex-shrink: 0;
-          background: hsl(var(--bg-main) / 0.6);
-          border-right: 1px solid hsl(var(--border) / 0.5);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          padding: 20px 10px;
-          justify-content: space-between;
-        }
-
-        .card-avatar {
-          width: 54px;
-          height: 54px;
-          border-radius: 18px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: var(--shadow-sm);
-        }
-
-        .company-card-premium.matriz .card-avatar {
-          background: rgba(16, 185, 129, 0.1);
-          color: #10b981;
-          border: 1.5px solid rgba(16, 185, 129, 0.25);
-        }
-
-        .company-card-premium.filial .card-avatar {
-          background: rgba(59, 130, 246, 0.1);
-          color: #3b82f6;
-          border: 1.5px solid rgba(59, 130, 246, 0.25);
-        }
-
-        .farm-card-premium .card-avatar {
-          background: rgba(245, 158, 11, 0.1);
-          color: #f59e0b;
-          border: 1.5px solid rgba(245, 158, 11, 0.25);
-        }
-
-        .card-bottom-actions {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          width: 100%;
-          align-items: center;
-        }
-
-        .action-icon-btn {
-          width: 34px;
-          height: 34px;
-          border-radius: 10px;
-          border: 1px solid hsl(var(--border));
-          background: hsl(var(--bg-card));
-          color: hsl(var(--text-muted));
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: all 0.2s;
-        }
-
-        .action-icon-btn:hover {
-          color: hsl(var(--text-main));
-          background: hsl(var(--bg-main));
-          transform: scale(1.05);
-        }
-
-        .action-icon-btn.delete:hover {
-          color: #ef4444;
-          border-color: rgba(239, 68, 68, 0.2);
-          background: rgba(239, 68, 68, 0.05);
-        }
-
-        .card-main-content {
-          flex: 1;
-          padding: 20px;
-          display: flex;
-          flex-direction: column;
-          min-width: 0;
-        }
 
         .card-header-row {
           display: flex;
@@ -1573,25 +1314,6 @@ export const CompanyManagement: React.FC = () => {
           align-items: center;
         }
 
-        .status-pill {
-          font-size: 9px;
-          font-weight: 900;
-          padding: 3px 8px;
-          border-radius: 20px;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .status-pill.active {
-          background: rgba(22, 163, 74, 0.12);
-          color: #16a34a;
-        }
-
-        .status-pill.inactive {
-          background: rgba(239, 68, 68, 0.12);
-          color: #ef4444;
-        }
-
         .type-pill {
           font-size: 9px;
           font-weight: 900;
@@ -1612,19 +1334,21 @@ export const CompanyManagement: React.FC = () => {
         }
 
         .entity-sub-info {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
           font-size: 10px;
           font-weight: 800;
           color: hsl(var(--text-muted));
-          margin-bottom: 12px;
         }
 
         /* FEATURED METRIC HIGHLIGHTS */
         .featured-metric-panel {
           background: hsl(var(--bg-main) / 0.7);
           border: 1px solid hsl(var(--border) / 0.7);
-          border-radius: 16px;
-          padding: 12px 14px;
-          margin-bottom: 16px;
+          border-radius: 12px;
+          padding: 8px 14px;
         }
 
         .featured-metric-panel.area-highlight {
@@ -1646,10 +1370,6 @@ export const CompanyManagement: React.FC = () => {
         }
 
         /* Progress bars & linkages */
-        .progress-section {
-          margin-bottom: 16px;
-        }
-
         .progress-label-row {
           display: flex;
           justify-content: space-between;

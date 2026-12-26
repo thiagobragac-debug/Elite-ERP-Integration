@@ -305,7 +305,7 @@ export const FleetDashboard: React.FC = () => {
         color: 'hsl(var(--brand))',
         progress: availability,
         trend: 'none' as const,
-        change: total > 0 ? 'Máquinas aptas a trabalhar agora' : 'Sem máquinas',
+        change: total > 0 ? 'Máquinas aptas a trabalhar' : 'Sem máquinas',
         periodLabel: 'Situação atual',
         sparkline: [],
         isEmpty: total === 0,
@@ -328,7 +328,7 @@ export const FleetDashboard: React.FC = () => {
           totalTCO === 0
             ? 'Sem custos registrados'
             : doze
-              ? 'Combustível, oficina, peças, notas e depreciação'
+              ? 'Com a depreciação'
               : 'Combustível + Oficina',
         periodLabel: doze ? 'Últimos 12 meses' : 'Custo Acumulado',
         sparkline: [],
@@ -341,8 +341,7 @@ export const FleetDashboard: React.FC = () => {
         color: '#10b981',
         progress: 0,
         trend: 'none' as const,
-        change:
-          mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva em máquina de horímetro',
+        change: mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva',
         periodLabel: 'Intervalo entre falhas',
         sparkline: [],
         isEmpty: mtbf === 0,
@@ -373,10 +372,7 @@ export const FleetDashboard: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Frota & Máquinas', href: '/frota/dashboard' },
-              { label: 'Painel da frota' },
-            ]}
+            paths={[{ label: 'Máquinas', href: '/frota/dashboard' }, { label: 'Painel da frota' }]}
           />
           <h1 className="page-title">Painel da frota</h1>
           <p className="page-subtitle">
@@ -590,7 +586,7 @@ export const FleetDashboard: React.FC = () => {
           </div>
 
           <div className="activity-list">
-            {recentActivities.length === 0 && (
+            {!loading && recentActivities.length === 0 && (
               <div className="text-center py-4 text-xs font-bold text-slate-400">
                 Nenhuma atividade recente
               </div>
@@ -624,26 +620,6 @@ export const FleetDashboard: React.FC = () => {
 
       <style>{`
         .fleet-hub {
-        }
-
-        .next-gen-kpi-grid {
-          display: grid !important;
-          grid-template-columns: repeat(4, 1fr) !important;
-          gap: 20px !important;
-          margin-bottom: 32px !important;
-          width: 100% !important;
-        }
-
-        @media (max-width: 1024px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-          }
-        }
-
-        @media (max-width: 640px) {
-          .next-gen-kpi-grid {
-            grid-template-columns: 1fr !important;
-          }
         }
 
         .fleet-hub-grid {

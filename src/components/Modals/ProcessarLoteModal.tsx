@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
+import { soDaEspecie } from '../../constants/especies';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useAuth } from '../../contexts/AuthContext';
 import { hojeBrasilia, formatDateBR } from '../../utils/date';
@@ -83,7 +84,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
   lote,
   onSuccess,
 }) => {
-  const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
+  const { activeTenantId, activeFarmId, applyFarmFilter, especieId } = useFarmFilter();
   const { user } = useAuth();
 
   /* ── Stepper ── */
@@ -135,14 +136,17 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
       setLoadingAnimals(true);
       try {
         const data = await fetchAllRows<any>((from, to) =>
-          applyFarmFilter(
-            supabase
-              .from('animais')
-              .select('id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual')
-              .eq('tenant_id', activeTenantId)
-              .eq('status', 'ATIVO')
-              .is('deleted_at', null)
-              .is('lote_id', null)
+          soDaEspecie(
+            applyFarmFilter(
+              supabase
+                .from('animais')
+                .select('id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual')
+                .eq('tenant_id', activeTenantId)
+                .eq('status', 'ATIVO')
+                .is('deleted_at', null)
+                .is('lote_id', null)
+            ),
+            especieId
           )
             .order('brinco')
             .order('id')
@@ -540,7 +544,7 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
                             <AlertTriangle size={11} /> Divergência: NF prevê {lote.quantidade_nota}{' '}
                             cab.{' '}
                             <a
-                              href="/bovinocultura/compras"
+                              href="/rebanho/compras"
                               target="_blank"
                               rel="noreferrer"
                               style={{ color: 'inherit', textDecoration: 'underline' }}

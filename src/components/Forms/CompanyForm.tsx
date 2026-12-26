@@ -16,8 +16,6 @@ import {
   CreditCard,
   ChevronDown,
   ChevronUp,
-  CheckCircle2,
-  AlertTriangle,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { fetchCNPJData } from '../../utils/cnpj';
@@ -73,9 +71,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
     cidade: '',
     estado: '',
     pais: 'Brasil',
-    inscricao_estadual: '',
-    cnae: '',
-    situacao_cadastral: '',
     socio_cpf: '',
     socio_nome: '',
     socio_ind_sit_esp: 0,
@@ -133,9 +128,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
       cidade: initialData.cidade || '',
       estado: initialData.estado || '',
       pais: initialData.pais || 'Brasil',
-      inscricao_estadual: initialData.inscricao_estadual || '',
-      cnae: initialData.cnae || '',
-      situacao_cadastral: initialData.situacao_cadastral || '',
       socio_cpf: initialData.socio_cpf || '',
       socio_nome: initialData.socio_nome || '',
       socio_ind_sit_esp: initialData.socio_ind_sit_esp ?? 0,
@@ -174,8 +166,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
         cidade: data.municipio,
         estado: data.uf,
         pais: 'Brasil',
-        cnae: (data as any).cnae_fiscal_descricao || '01.11-3-02 - Cultivo de Milho',
-        situacao_cadastral: (data as any).descricao_situacao_cadastral || 'ATIVA',
       }));
     } catch {
       showValidationAlert(
@@ -319,24 +309,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                 </button>
               )}
             </div>
-            {formData.situacao_cadastral && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '6px' }}>
-                {formData.situacao_cadastral === 'ATIVA' ? (
-                  <CheckCircle2 size={12} color="#10b981" />
-                ) : (
-                  <AlertTriangle size={12} color="#ef4444" />
-                )}
-                <span
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 800,
-                    color: formData.situacao_cadastral === 'ATIVA' ? '#10b981' : '#ef4444',
-                  }}
-                >
-                  SITUAÇÃO: {formData.situacao_cadastral}
-                </span>
-              </div>
-            )}
           </div>
 
           <div className="tauze-field-group span-1">
@@ -346,34 +318,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
             <input
               type="text"
               className="tauze-input"
-              placeholder="Ex: Agrobovinocultura Matriz Ltda"
+              placeholder="Ex: Agropecuária Matriz Ltda"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
-            />
-          </div>
-        </div>
-
-        <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
-          <div className="tauze-field-group span-1">
-            <label className="tauze-label">Inscrição Estadual (IE)</label>
-            <input
-              type="text"
-              className="tauze-input"
-              placeholder="000.000.000.000"
-              value={formData.inscricao_estadual}
-              onChange={(e) => setFormData({ ...formData, inscricao_estadual: e.target.value })}
-            />
-          </div>
-
-          <div className="tauze-field-group span-2">
-            <label className="tauze-label">CNAE Principal</label>
-            <input
-              type="text"
-              className="tauze-input"
-              placeholder="Código e Descrição da Atividade Econômica"
-              value={formData.cnae}
-              onChange={(e) => setFormData({ ...formData, cnae: e.target.value })}
             />
           </div>
         </div>
@@ -597,16 +545,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
 
           {lcdprOpen && (
             <div style={{ padding: '24px' }}>
-              <div className="tauze-field-group full-width" style={{ marginBottom: '16px' }}>
-                <div className="tauze-form-info-box">
-                  <p>
-                    Quando a empresa possui <strong>CNPJ</strong>, o Livro Caixa Digital do Produtor
-                    Rural (LCDPR) é declarado em nome do <strong>sócio produtor rural</strong>{' '}
-                    (pessoa física).
-                  </p>
-                </div>
-              </div>
-
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group span-1">
                   <label className="tauze-label">
@@ -622,6 +560,10 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                       setFormData({ ...formData, socio_cpf: maskCPF(e.target.value) })
                     }
                   />
+                  <p className="dica-do-formulario">
+                    Empresa com CNPJ entrega o Livro Caixa Digital (LCDPR) no nome do sócio produtor
+                    rural.
+                  </p>
                 </div>
 
                 <div className="tauze-field-group span-1">
@@ -731,15 +673,6 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
 
           {contadorOpen && (
             <div style={{ padding: '24px' }}>
-              <div className="tauze-field-group full-width" style={{ marginBottom: '16px' }}>
-                <div className="tauze-form-info-box">
-                  <p>
-                    Os dados do contador são vinculados à <strong>Matriz</strong> e aplicados
-                    automaticamente a todas as filiais na geração do arquivo LCDPR (Registro 9999).
-                  </p>
-                </div>
-              </div>
-
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group span-1">
                   <label className="tauze-label">
@@ -755,6 +688,9 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                       setFormData({ ...formData, contador_cpf: maskCPF(e.target.value) })
                     }
                   />
+                  <p className="dica-do-formulario">
+                    Fica na Matriz e vale para todas as filiais no arquivo do LCDPR (Registro 9999).
+                  </p>
                 </div>
 
                 <div className="tauze-field-group span-1">

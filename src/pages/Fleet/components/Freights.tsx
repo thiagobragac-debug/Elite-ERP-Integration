@@ -1,3 +1,4 @@
+import { arrobasDeCarcaca, rendimentoDaEspecie, vendePorArroba } from '../../../constants/especies';
 import { concordar } from '../../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -17,6 +18,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { useOperators } from '../hooks/useOperators';
 import { FreightReport } from './FreightReport';
 import {
@@ -60,8 +62,11 @@ export const Freights: React.FC = () => {
     useFreights();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const podeEscrever = can('frota', 'write');
-  const podeExcluir = can('frota', 'delete');
+  // o servidor exige a permissão de fretes além da geral; prestação a terceiros gera conta a receber
+  const podeEscrever = can('frota', 'write') && can('frota_fretes', 'write');
+  const podeExcluir = can('frota', 'delete') && can('frota_fretes', 'delete');
+  const podeNoTipo = (f: Frete, acao: 'write' | 'delete') =>
+    f.tipo !== 'PRESTACAO' || can('financeiro', acao);
 
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<{
@@ -197,7 +202,7 @@ export const Freights: React.FC = () => {
             Custo dos animais vendidos (maquinário e frete, congelado no mês da baixa)
           </div>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
+            <table className="tabela-quadro">
               <thead>
                 <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                   <th style={{ padding: '8px 14px' }}>Mês</th>
@@ -338,12 +343,12 @@ export const Freights: React.FC = () => {
         ]}
         actions={(f: Frete) => (
           <div className="modern-actions">
-            {podeEscrever && (
+            {podeEscrever && podeNoTipo(f, 'write') && (
               <button className="action-dot edit" title="Editar" onClick={() => editar(f)}>
                 <Edit3 size={18} />
               </button>
             )}
-            {podeExcluir && (
+            {podeExcluir && podeNoTipo(f, 'delete') && (
               <button className="action-dot delete" title="Excluir" onClick={() => apagar(f)}>
                 <Trash2 size={18} />
               </button>
@@ -416,6 +421,7 @@ export const FreightForm: React.FC<FormProps> = ({
   onSubmit,
 }) => {
   const { ativos: operadoresAtivos } = useOperators();
+  const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const inicial =
     opcoes.compras.find((c) => c.id === origemInicial.compra) ||
     opcoes.romaneios.find((r) => r.id === origemInicial.romaneio) ||
@@ -475,9 +481,18 @@ export const FreightForm: React.FC<FormProps> = ({
   const origens = tipo === 'COMPRA' ? opcoes.compras : tipo === 'VENDA' ? opcoes.romaneios : [];
   const origemDoc = origens.find((o) => o.id === origemDocId) || null;
   const freteNaCompra = tipo === 'COMPRA' && !!origemDoc?.freteNaCompra;
+  const especieId =
+    origemDoc?.especie_id ?? opcoes.lotes.find((l: any) => l.id === loteId)?.especie_id;
   // prévia do total: o servidor refaz a conta (a arroba usa o rendimento de carcaça da fazenda)
   const qtdBase =
-    base === 'KM' ? Number(km) : base === 'CABECA' ? Number(cabecas) : (Number(peso) * 0.52) / 15;
+    base === 'KM'
+      ? Number(km)
+      : base === 'CABECA'
+        ? Number(cabecas)
+        : (arrobasDeCarcaca(
+            Number(peso) * (rendimentoDaEspecie(rendimentoCarcacaPct, especieId) / 100),
+            especieId
+          ) ?? 0);
   const totalTerceiro =
     base === 'VIAGEM' ? Number(valorTerc) || 0 : Math.round(qtdBase * Number(unitario) * 100) / 100;
 
@@ -526,7 +541,9 @@ export const FreightForm: React.FC<FormProps> = ({
           ? 'Informe os km rodados.'
           : base === 'CABECA'
             ? 'Informe quantas cabeças foram transportadas.'
-            : 'Informe o peso da carga para calcular as arrobas.'
+            : vendePorArroba(especieId)
+              ? 'Informe o peso da carga para calcular as arrobas.'
+              : 'Estes animais não são vendidos por arroba. Cobre por viagem, km ou cabeça.'
       );
       return;
     }
@@ -613,7 +630,12 @@ export const FreightForm: React.FC<FormProps> = ({
                 <button
                   key={t}
                   type="button"
-                  disabled={!!item && item.tipo !== t}
+                  disabled={(!!item && item.tipo !== t) || (t === 'PRESTACAO' && !podeFinanceiro)}
+                  title={
+                    t === 'PRESTACAO' && !podeFinanceiro
+                      ? 'Gera conta a receber: exige permissão no Financeiro'
+                      : undefined
+                  }
                   onClick={() => {
                     setTipo(t);
                     if (t !== tipo) {
@@ -829,7 +851,9 @@ export const FreightForm: React.FC<FormProps> = ({
               <SearchableSelect
                 value={base}
                 onChange={(v: any) => setBase(v)}
-                options={BASES_COBRANCA}
+                options={BASES_COBRANCA.filter(
+                  (b) => b.value !== 'ARROBA' || vendePorArroba(especieId)
+                )}
               />
             </div>
             {base === 'VIAGEM' ? (

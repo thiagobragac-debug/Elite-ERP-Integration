@@ -275,10 +275,13 @@ export const MFAEnroll: React.FC = () => {
         .mfa-cartao h1 { font-size: 1.5rem; font-weight: 800; margin: 0 0 10px; }
         .mfa-cartao p { color: #94a3b8; line-height: 1.55; margin: 0 0 20px; font-size: 14px; }
         .mfa-form { text-align: left; }
-        .mfa-codigo { width: 100%; box-sizing: border-box; padding: 16px; border-radius: 14px; border: 2px solid rgba(255,255,255,.12);
+        .mfa-cartao .mfa-codigo { width: 100%; box-sizing: border-box; padding: 16px; border-radius: 14px; border: 2px solid rgba(255,255,255,.12);
           background: rgba(0,0,0,.25); color: #fff; font-size: 2rem; font-weight: 800; text-align: center; letter-spacing: .4em; margin-bottom: 16px; }
-        .mfa-codigo-texto { font-size: 1.4rem; letter-spacing: .15em; }
-        .mfa-codigo:focus { outline: none; border-color: #10b981; }
+        .mfa-cartao .mfa-codigo::placeholder { color: #64748b; opacity: 1; }
+        .mfa-cartao .mfa-codigo-texto { font-size: 1.4rem; letter-spacing: .15em; }
+        /* a regra geral pinta de branco o campo selecionado ou sob o mouse: aqui a letra é branca */
+        .mfa-cartao .mfa-codigo:hover, .mfa-cartao .mfa-codigo:focus { background: rgba(0,0,0,.25); }
+        .mfa-cartao .mfa-codigo:focus { outline: none; border-color: #10b981; }
         .mfa-primario { width: 100%; padding: 14px; border: none; border-radius: 14px; background: #10b981; color: #fff;
           font-size: 1rem; font-weight: 800; cursor: pointer; }
         .mfa-primario:disabled { opacity: .5; cursor: not-allowed; }
@@ -286,7 +289,7 @@ export const MFAEnroll: React.FC = () => {
         .mfa-erro { background: rgba(239,68,68,.12); color: #fca5a5; padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 14px; }
         .mfa-dica { font-size: 12px; margin-top: 16px; margin-bottom: 0; }
         .mfa-dica-linha { display: flex; gap: 8px; align-items: center; justify-content: center; color: #cbd5e1; font-size: 13px; margin-bottom: 18px; }
-        .mfa-sair { display: inline-flex; gap: 6px; align-items: center; margin-top: 22px; background: none; border: none;
+        .mfa-sair { display: flex; gap: 6px; align-items: center; margin: 22px auto 0; background: none; border: none;
           color: #64748b; cursor: pointer; font-size: 13px; }
         .mfa-sair:hover { color: #f8fafc; }
       `}</style>

@@ -553,14 +553,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       )}
 
       <div style={{ overflowX: 'auto' }}>
-        <table
-          style={{
-            width: '100%',
-            borderCollapse: 'collapse',
-            tableLayout: 'fixed',
-            minWidth: mode === 'formulation' ? '100%' : '0',
-          }}
-        >
+        <table className="tabela-quadro">
           <thead>
             <tr>
               <th

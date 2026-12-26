@@ -1,3 +1,4 @@
+import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -12,7 +13,17 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import {
+  cadastroDaEspecie,
+  ESPECIE_DO_CADASTRO,
+  RACAS_POR_ESPECIE,
+  soDaEspecie,
+  usaMetasDoGado,
+  type EspecieId,
+  pesagemMinKg,
+} from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
+import { foiTempoEsgotado } from '../../../lib/tempoEsgotado';
 import { useTenantFarm } from '../../../contexts/TenantContext';
 import { getTodayStr } from '../../../utils/date';
 import { chunk } from '../../../utils/supabasePaging';
@@ -20,6 +31,7 @@ import { CampoValorImplantacao } from '../../../components/Forms/CampoValorImpla
 import { preencherValorImplantacao, type UnidadeValor } from '../../../utils/valorImplantacao';
 import {
   IMPORT_BLOCK_SIZE,
+  IMPORT_MIN_BLOCK_SIZE,
   IMPORT_COLUMNS,
   IMPORT_MAX_ROWS,
   lerPlanilha,
@@ -40,7 +52,11 @@ interface AnimalImportModalProps {
   /** Limite de animais do plano e quantos o rebanho já tem (aviso prévio; o servidor é quem confere). */
   animalsLimit: number;
   animalsAtuais: number;
+  /** Vagas que o servidor informou, com a tolerância do plano. Sem elas, vale a conta limite menos rebanho. */
+  vagas?: number;
   onImported: (importados: number) => void;
+  /** Criação aberta; vazio = a fazenda só tem gado. */
+  especieId?: string | null;
 }
 
 type Etapa = 'upload' | 'preview' | 'importando' | 'concluido';
@@ -74,6 +90,8 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   activeFarmId,
   animalsLimit,
   animalsAtuais,
+  vagas,
+  especieId,
   onImported,
 }) => {
   const { farms, isGlobalMode } = useTenantFarm();
@@ -122,16 +140,16 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
 
   // Lotes, pastos, raças e categorias que a planilha pode citar
   const { data: contexto } = useQuery({
-    queryKey: ['animal-import-contexto', activeTenantId, fazendaId],
+    queryKey: ['animal-import-contexto', activeTenantId, fazendaId, especieId ?? null],
     enabled: isOpen && !!activeTenantId && !!fazendaId,
     staleTime: 60_000,
     queryFn: async () => {
       const filtroFazenda = `fazenda_id.eq.${fazendaId},fazenda_id.is.null`;
       const [lotes, pastos, racas, categorias] = await Promise.all([
-        supabase
-          .from('lotes')
-          .select('id, nome, status')
-          .eq('tenant_id', activeTenantId)
+        soDaEspecie(
+          supabase.from('lotes').select('id, nome, status').eq('tenant_id', activeTenantId),
+          especieId || ESPECIE_DO_CADASTRO.especie_id
+        )
           .or(filtroFazenda)
           .is('deleted_at', null)
           .in('status', ['ATIVO', 'PENDENTE', 'Ativo', 'Pendente']),
@@ -154,11 +172,17 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
           .eq('modulo', 'bovinocultura')
           .eq('is_active', true),
       ]);
+      // o cadastro de raças e categorias da fazenda é do gado; as outras criações usam a tabela delas
+      const doGado = usaMetasDoGado(especieId);
       return {
         lotes: (lotes.data ?? []) as { id: string; nome: string }[],
         pastos: (pastos.data ?? []) as { id: string; nome: string }[],
-        racas: ((racas.data ?? []) as { nome: string }[]).map((r) => r.nome),
-        categorias: ((categorias.data ?? []) as { nome: string }[]).map((c) => c.nome),
+        racas: doGado
+          ? ((racas.data ?? []) as { nome: string }[]).map((r) => r.nome)
+          : (RACAS_POR_ESPECIE[especieId as EspecieId] ?? []).map((r) => r.raca),
+        categorias: doGado
+          ? ((categorias.data ?? []) as { nome: string }[]).map((c) => c.nome)
+          : [],
       };
     },
   });
@@ -167,6 +191,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     () =>
       matriz && contexto
         ? validarPlanilha(matriz, {
+            especieId,
             hoje: getTodayStr(),
             lotes: contexto.lotes,
             pastos: contexto.pastos,
@@ -174,7 +199,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
             categorias: contexto.categorias,
           })
         : null,
-    [matriz, contexto]
+    [matriz, contexto, especieId]
   );
 
   const linhasValidas = useMemo(
@@ -197,7 +222,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   const passaDoLimite =
     Number.isFinite(animalsLimit) &&
     animalsLimit < 999999 &&
-    animalsAtuais + linhasValidas.length > animalsLimit;
+    linhasValidas.length > (vagas ?? animalsLimit - animalsAtuais);
 
   const abrirArquivo = async (file: File | undefined | null) => {
     if (!file) {
@@ -260,18 +285,29 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       }
       let pendentes = blocos[b];
       const tamanhoInicial = pendentes.length;
+      let tamanho = pendentes.length;
       for (
         let tentativa = 0;
         tentativa < MAX_TENTATIVAS_POR_BLOCO && pendentes.length > 0;
         tentativa++
       ) {
+        const envio = pendentes.slice(0, tamanho);
+        const aguardando = pendentes.slice(tamanho);
         const { data, error } = await supabase.rpc('rpc_importar_animais', {
           p_tenant_id: activeTenantId,
           p_fazenda_id: fazendaId,
-          p_linhas: pendentes,
+          p_linhas: usaMetasDoGado(especieId)
+            ? envio
+            : envio.map((l) => ({ ...l, ...cadastroDaEspecie(especieId) })),
         });
 
         if (error) {
+          // o servidor cancelou por demora e nada deste envio ficou gravado: tenta com metade
+          if (foiTempoEsgotado(error) && envio.length > IMPORT_MIN_BLOCK_SIZE) {
+            tamanho = Math.max(IMPORT_MIN_BLOCK_SIZE, Math.floor(envio.length / 2));
+            tentativa--;
+            continue;
+          }
           // "Linha N (brinco X): ..." = falha de uma linha específica: tira e tenta o resto.
           const m = /^Linha (\d+)/.exec(error.message || '');
           const alvo = m ? pendentes.find((p) => p.linha === Number(m[1])) : undefined;
@@ -280,7 +316,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
             pendentes = pendentes.filter((p) => p !== alvo);
             continue;
           }
-          res.interrompidoPor = error.message || 'Erro ao gravar o bloco.';
+          res.interrompidoPor = foiTempoEsgotado(error)
+            ? 'O servidor demorou demais neste envio e nada dele foi gravado. Tente de novo em alguns minutos com as linhas que faltaram.'
+            : error.message || 'Erro ao gravar o bloco.';
           res.naoProcessadas = pendentes.length + blocos.slice(b + 1).flat().length;
           break blocosLoop;
         }
@@ -297,10 +335,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
         };
 
         if (r.ok) {
-          res.importados += Number(r.importados ?? pendentes.length);
+          res.importados += Number(r.importados ?? envio.length);
           res.categoriasAjustadas += Number(r.categorias_ajustadas ?? 0);
-          pendentes = [];
-          break;
+          pendentes = aguardando;
+          tentativa--; // andou: não gasta tentativa
+          continue;
         }
         if (r.codigo === 'LIMITE_PLANO') {
           res.limitePlano = {
@@ -349,7 +388,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
     );
   };
 
-  const baixarModelo = () => baixarArquivo('modelo_importacao_rebanho.csv', modeloCsv());
+  const baixarModelo = () => baixarArquivo('modelo_importacao_rebanho.csv', modeloCsv(especieId));
 
   const fechar = () => {
     if (etapa === 'importando') {
@@ -571,7 +610,10 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
               <div style={{ color: 'hsl(var(--text-muted))' }}>{IMPORT_COLUMNS.join(' · ')}</div>
               <ul style={{ margin: '8px 0 10px 16px', padding: 0 }}>
                 <li>Obrigatórias: brinco, sexo (M ou F) e raça.</li>
-                <li>Datas no formato DD/MM/AAAA. Peso em kg (5 a 1500).</li>
+                <li>
+                  Datas no formato DD/MM/AAAA. Peso em kg ({quantia(pesagemMinKg(especieId))} a
+                  1500).
+                </li>
                 <li>
                   Lote e pasto pelo nome já cadastrado. Categoria é opcional: o sistema calcula por
                   idade, sexo e peso e ela acompanha o crescimento do animal.

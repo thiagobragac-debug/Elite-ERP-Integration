@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fuel, Gauge, Timer } from 'lucide-react';
+import { Fuel, Gauge, TriangleAlert, Timer } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CampoNumero } from '../../components/Form/CampoNumero';
 import { supabase } from '../../lib/supabase';
+import { MaisDados } from '../../components/Campo/MaisDados';
+import { guardarNoCampo, lerDoCampo, nomeDoDia } from '../../lib/campoMemoria';
+import { useTenantProfile } from '../../contexts/TenantContext';
+import { CabecalhoDaTarefa, PeDoCampo } from '../../components/Campo/MolduraDoCampo';
+import { destinoDoCampo, INICIO_DO_CAMPO } from '../../constants/tarefasDoCampo';
+import { useTarefasDoCampo } from '../../hooks/useTarefasDoCampo';
+import { useSemToqueDuplo } from '../../hooks/useSemToqueDuplo';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { formatDateBR, getTodayStr } from '../../utils/date';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
@@ -49,20 +56,28 @@ const lembrar = (k: string, v?: string) => {
   }
 };
 
-const grande: React.CSSProperties = {
-  minHeight: 56,
-  fontSize: 18,
-  fontWeight: 700,
-  borderRadius: 12,
-  width: '100%',
-};
+const MAX_RECENTES = 4;
 
 type Modo = 'menu' | 'abastecer' | 'apontar' | 'defeito';
+const PEDIDOS: Modo[] = ['abastecer', 'apontar', 'defeito'];
+const TITULO: Record<Modo, string> = {
+  menu: 'Máquinas',
+  abastecer: 'Abastecer',
+  apontar: 'Apontar uso',
+  defeito: 'Avisar defeito',
+};
 
 /** Tela de campo (FRO-21): poucos toques, botões grandes, listas guardadas para abrir sem sinal. */
 export const CampoFrota: React.FC = () => {
+  // cada tarefa pedida pelo endereço começa limpa, também com esta tela já aberta
+  const { key, search } = useLocation();
+  return <MaquinasNoCampo key={new URLSearchParams(search).has('tarefa') ? key : 'lista'} />;
+};
+
+const MaquinasNoCampo: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
+  const { userProfile } = useTenantProfile();
   const { motorizadas } = useMaquinasOpcoes();
   const { operadores } = useOperators();
   const { saveEntry, isSaving, opcoes, fila: filaUso, corrigirGuardado } = useUsageLog();
@@ -70,17 +85,13 @@ export const CampoFrota: React.FC = () => {
   // destino no formato "lote:<id>" ou "pasto:<id>", lembrado no aparelho
   const [destinoLembrado, setDestino] = useState(lembrar('destino'));
   const [params] = useSearchParams();
-  // atalho "Abastecer" do menu; vale também com esta tela já aberta
-  const { key: visita } = useLocation();
-  const modoPedido: Modo = params.get('tarefa') === 'abastecer' ? 'abastecer' : 'menu';
+  // atalho "Abastecer" do menu
+  const modoPedido: Modo = PEDIDOS.find((m) => m === params.get('tarefa')) ?? 'menu';
+  // de onde a pessoa veio: quem não usa o rebanho tem aqui o próprio início
+  const inicioDoCampo = destinoDoCampo(useTarefasDoCampo());
+  const temInicio = inicioDoCampo === INICIO_DO_CAMPO;
   const [modo, setModo] = useState<Modo>(modoPedido);
-  const [visitaVista, setVisitaVista] = useState(visita);
-  if (visita !== visitaVista) {
-    setVisitaVista(visita);
-    if (modoPedido !== 'menu') {
-      setModo(modoPedido);
-    }
-  }
+  const semToqueDuplo = useSemToqueDuplo(modo);
   // QR da máquina abre esta tela já com a máquina escolhida
   const [maquina, setMaquina] = useState(params.get('maquina') || '');
   const [litros, setLitros] = useState('');
@@ -88,8 +99,11 @@ export const CampoFrota: React.FC = () => {
   const [cheio, setCheio] = useState(false);
   const [tanqueLembrado, setTanque] = useState(lembrar('tanque'));
   const [produto, setProduto] = useState(lembrar('produto'));
-  const [responsavel, setResponsavel] = useState(lembrar('responsavel'));
-  const [atividade, setAtividade] = useState(ATIVIDADES[0]);
+  // quem está usando o aparelho, até alguém trocar o nome
+  const [responsavel, setResponsavel] = useState(
+    lembrar('responsavel') || userProfile?.full_name || ''
+  );
+  const [atividade, setAtividade] = useState(lembrar('atividade') || ATIVIDADES[0]);
   const [horas, setHoras] = useState('');
   // veículo: hodômetro na saída e na chegada (opcional; no lugar dos quilômetros rodados)
   const [saida, setSaida] = useState('');
@@ -101,7 +115,7 @@ export const CampoFrota: React.FC = () => {
   const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  const { data: tanques = [] } = useQuery({
+  const { data: tanques = [], isSuccess: tanquesProntos } = useQuery({
     queryKey: ['campo_tanques', activeTenantId, activeFarmId],
     enabled: !!activeTenantId && modo === 'abastecer',
     queryFn: async () => {
@@ -113,8 +127,14 @@ export const CampoFrota: React.FC = () => {
     },
   });
 
-  // o tanque lembrado pode ser de outra fazenda: sem aparecer na lista, não vale
-  const tanque = tanques.some((t) => t.id === tanqueLembrado) ? tanqueLembrado : '';
+  // o tanque lembrado pode ser de outra fazenda: sem aparecer na lista, não vale. Só há um? É ele, menos ao
+  // corrigir, em que trocar o tanque sem a pessoa ver mudaria o lançamento
+  let tanque = '';
+  if (tanques.some((t) => t.id === tanqueLembrado)) {
+    tanque = tanqueLembrado;
+  } else if (tanques.length === 1 && !corrigindo) {
+    tanque = tanques[0].id;
+  }
 
   const { data: produtos = [], isSuccess: produtosProntos } = useQuery({
     queryKey: ['campo_produtos_tanque', activeTenantId, tanque],
@@ -195,15 +215,23 @@ export const CampoFrota: React.FC = () => {
     }
     setMaquina(id);
   };
+  /** Aberta pelo início do Campo, a tarefa volta para lá; aberta por esta lista, volta para a lista. */
+  const sairDaTarefa = () => {
+    if (temInicio && !corrigindo && modo !== 'menu' && modo === modoPedido) {
+      navigate(INICIO_DO_CAMPO, { replace: true });
+      return;
+    }
+    setModo('menu');
+  };
   /** Salvou (ou desistiu de corrigir): o próximo lançamento começa do zero, sem repetir a máquina. */
   const recomecar = () => {
     limparNumeros();
     setMaquina('');
     setDia(getTodayStr());
     setCorrigindo(null);
-    setModo('menu');
+    sairDaTarefa();
   };
-  const voltar = () => (corrigindo ? recomecar() : setModo('menu'));
+  const voltar = () => (corrigindo ? recomecar() : sairDaTarefa());
 
   // se só há um combustível no tanque, já vem escolhido
   const comSaldo = produtos.filter((p) => p.saldo > 0);
@@ -216,6 +244,10 @@ export const CampoFrota: React.FC = () => {
   )
     ? destinoLembrado
     : '';
+  const nomeDoDestino = destino
+    ? (tipoLembrado === 'lote' ? opcoes.lotes : opcoes.pastos).find((x: any) => x.id === idLembrado)
+        ?.nome
+    : '';
 
   const opcoesMaquina = useMemo(() => {
     const lista = motorizadas.map((m) => ({
@@ -227,6 +259,16 @@ export const CampoFrota: React.FC = () => {
       ? [{ id: maquina, rotulo: ultima.nome as string }, ...lista]
       : lista;
   }, [motorizadas, maquina, ultima]);
+
+  // as últimas usadas neste aparelho ficam a um toque
+  const chaveMaquinas = `maquinas:${activeTenantId}`;
+  const [usadas, setUsadas] = useState(() => lerDoCampo<string[]>(chaveMaquinas) ?? []);
+  const recentes = usadas.flatMap((id) => opcoesMaquina.find((m) => m.id === id) ?? []);
+  const usou = () => {
+    const lista = [maquina, ...usadas.filter((id) => id !== maquina)].slice(0, MAX_RECENTES);
+    setUsadas(lista);
+    guardarNoCampo(chaveMaquinas, lista);
+  };
 
   const conferirMaquinaEDia = () => {
     if (semFicha) {
@@ -314,6 +356,7 @@ export const CampoFrota: React.FC = () => {
         queryClient.invalidateQueries({ queryKey: ['campo_leitura'] });
         queryClient.invalidateQueries({ queryKey: ['frota_maquinas_opcoes'] });
       }
+      usou();
       recomecar();
     } catch (err: any) {
       toast.error(`Abastecimento não registrado: ${traduzErroEstoque(err?.message)}`);
@@ -362,6 +405,7 @@ export const CampoFrota: React.FC = () => {
     avisarCnh(responsavel);
     lembrar('responsavel', responsavel);
     lembrar('destino', destino);
+    lembrar('atividade', atividade);
     const dados = {
       maquina_id: maquina,
       data: dia,
@@ -375,7 +419,12 @@ export const CampoFrota: React.FC = () => {
       observacao: null,
     };
     if (!corrigindo) {
-      saveEntry(dados, { onSuccess: recomecar });
+      saveEntry(dados, {
+        onSuccess: () => {
+          usou();
+          recomecar();
+        },
+      });
       return;
     }
     // o que veio do escritório tem campos que esta tela não mostra: continuam como estavam
@@ -463,6 +512,18 @@ export const CampoFrota: React.FC = () => {
 
   const campoMaquina = (
     <div style={{ marginBottom: 12 }}>
+      {!maquina && recentes.length > 0 && (
+        <div role="group" aria-label="Últimas usadas" style={{ marginBottom: 12 }}>
+          <span className="tauze-label">Últimas usadas</span>
+          <div className="campo-opcoes">
+            {recentes.map((m) => (
+              <button key={m.id} type="button" onClick={() => trocarMaquina(m.id)}>
+                {m.rotulo}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <label style={{ display: 'block' }}>
         <span className="tauze-label">Máquina</span>
         <select
@@ -502,7 +563,7 @@ export const CampoFrota: React.FC = () => {
   );
 
   return (
-    <div style={{ maxWidth: 480, margin: '0 auto', padding: 16 }} data-testid="campo-frota">
+    <div className="campo" data-testid="campo-frota" {...semToqueDuplo}>
       <datalist id="campo-operadores">
         {operadores
           .filter((o) => o.ativo)
@@ -510,7 +571,14 @@ export const CampoFrota: React.FC = () => {
             <option key={o.id} value={o.nome} />
           ))}
       </datalist>
-      <h2 style={{ marginTop: 0 }}>Frota no campo</h2>
+      {modo === 'menu' && !temInicio ? (
+        <h1>{TITULO.menu}</h1>
+      ) : (
+        <CabecalhoDaTarefa
+          titulo={TITULO[modo]}
+          onVoltar={modo === 'menu' ? () => navigate(INICIO_DO_CAMPO) : voltar}
+        />
+      )}
       {modo === 'menu' && (
         <>
           <PendenciasAparelho
@@ -570,253 +638,284 @@ export const CampoFrota: React.FC = () => {
         </>
       )}
       {modo === 'menu' && (
-        <div style={{ display: 'grid', gap: 12 }}>
-          <button className="primary-btn" style={grande} onClick={() => setModo('abastecer')}>
-            <Fuel size={22} /> Abastecer
-          </button>
-          <button className="primary-btn" style={grande} onClick={() => setModo('apontar')}>
-            <Timer size={22} /> Apontar uso da máquina
-          </button>
-          <button className="glass-btn secondary" style={grande} onClick={() => setModo('defeito')}>
-            Avisar defeito ou quebra
-          </button>
-          <button
-            className="glass-btn secondary"
-            style={grande}
-            onClick={() =>
-              navigate(`/frota/maquina?aba=checklist${maquina ? `&maquina=${maquina}` : ''}`)
-            }
-          >
-            <Gauge size={22} /> Checklist de saída
-          </button>
-        </div>
+        <ul className="campo-tarefas">
+          <li>
+            <button type="button" onClick={() => setModo('abastecer')}>
+              <Fuel size={24} /> Abastecer
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => setModo('apontar')}>
+              <Timer size={24} /> Apontar uso da máquina
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => setModo('defeito')}>
+              <TriangleAlert size={24} /> Avisar defeito ou quebra
+            </button>
+          </li>
+          <li>
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/frota/maquina?aba=checklist${maquina ? `&maquina=${maquina}` : ''}`)
+              }
+            >
+              <Gauge size={24} /> Checklist de saída
+            </button>
+          </li>
+        </ul>
       )}
       {modo === 'defeito' && (
-        <div>
-          {campoMaquina}
-          <DefeitoCampo
-            key={corrigindo || 'novo'}
-            maquinaId={maquina}
-            maquina={maq}
-            responsavel={responsavel}
-            inicial={defeitoEmCorrecao}
-            onSalvar={filaDefeito.salvar}
-            onSalvo={recomecar}
-            onVoltar={voltar}
-          />
+        <div className="campo-painel">
+          <div className="campo-ficha">{campoMaquina}</div>
+          <div className="campo-acao">
+            <DefeitoCampo
+              key={corrigindo || 'novo'}
+              maquinaId={maquina}
+              maquina={maq}
+              responsavel={responsavel}
+              inicial={defeitoEmCorrecao}
+              onSalvar={filaDefeito.salvar}
+              onSalvo={() => {
+                usou();
+                recomecar();
+              }}
+            />
+          </div>
         </div>
       )}
       {modo === 'abastecer' && (
-        <div>
-          {campoMaquina}
-          <DiaDoServico valor={dia} onChange={setDia} />
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">Tanque</span>
-            <select
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 18 }}
-              value={tanque}
-              onChange={(e) => setTanque(e.target.value)}
-            >
-              <option value="">Escolha...</option>
-              {tanques.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-          {tanque && produtosProntos && produtos.length === 0 && (
-            <div role="alert" style={{ marginBottom: 12, color: '#b91c1c', fontWeight: 700 }}>
-              Não há combustível cadastrado neste tanque. Peça ao escritório para lançar a entrada
-              do diesel; enquanto isso, escolha outro tanque.
-            </div>
-          )}
-          {tanque && produtos.length > 0 && comSaldo.length === 0 && (
-            <div style={{ marginBottom: 12, color: '#b45309', fontWeight: 700 }}>
-              No sistema este tanque está zerado: falta lançar a entrada do diesel. Pode lançar o
-              abastecimento; se for recusado, ele fica guardado para reenviar depois.
-            </div>
-          )}
-          {produtos.length > 1 && (
+        <div className="campo-painel">
+          <div className="campo-ficha">{campoMaquina}</div>
+          <div className="campo-acao">
+            {tanque && produtosProntos && produtos.length === 0 && (
+              <div role="alert" style={{ marginBottom: 12, color: '#b91c1c', fontWeight: 700 }}>
+                Não há combustível cadastrado neste tanque. Peça ao escritório para lançar a entrada
+                do diesel; enquanto isso, escolha outro tanque.
+              </div>
+            )}
+            {tanque && produtos.length > 0 && comSaldo.length === 0 && (
+              <div style={{ marginBottom: 12, color: '#b45309', fontWeight: 700 }}>
+                No sistema este tanque está zerado: falta lançar a entrada do diesel. Pode lançar o
+                abastecimento; se for recusado, ele fica guardado para reenviar depois.
+              </div>
+            )}
             <label style={{ display: 'block', marginBottom: 12 }}>
-              <span className="tauze-label">Combustível</span>
-              <select
+              <span className="tauze-label">Litros</span>
+              <CampoNumero
+                casas={2}
                 className="tauze-input"
-                style={{ minHeight: 52, fontSize: 18 }}
-                value={produtoEfetivo}
-                onChange={(e) => setProduto(e.target.value)}
-              >
-                <option value="">Escolha...</option>
-                {produtos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nome}
-                    {p.saldo > 0 ? '' : ' (zerado no sistema)'}
-                  </option>
-                ))}
-              </select>
+                style={{ minHeight: 52, fontSize: 22 }}
+                min="0"
+                value={litros}
+                onChange={(e) => setLitros(e.target.value)}
+              />
             </label>
-          )}
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">Litros</span>
-            <CampoNumero
-              casas={2}
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 22 }}
-              min="0"
-              value={litros}
-              onChange={(e) => setLitros(e.target.value)}
-            />
-          </label>
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">
-              {emKm ? 'Hodômetro (km)' : 'Horímetro (h)'}
-              {leituraAtual > 0 ? `, última leitura: ${textoLeitura}` : ''}
-            </span>
-            <CampoNumero
-              casas={1}
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 22 }}
-              min="0"
-              value={leitura}
-              onChange={(e) => setLeitura(e.target.value)}
-            />
-          </label>
-          <label style={{ display: 'block', marginBottom: 12, fontSize: 18 }}>
-            <input type="checkbox" checked={cheio} onChange={(e) => setCheio(e.target.checked)} />{' '}
-            Encheu o tanque?
-          </label>
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">Quem abasteceu</span>
-            <input
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 18 }}
-              value={responsavel}
-              onChange={(e) => setResponsavel(e.target.value)}
-            />
-          </label>
-          <button className="primary-btn" style={grande} disabled={enviando} onClick={abastecer}>
-            {enviando ? 'Salvando...' : 'Salvar'}
-          </button>
-          <button
-            className="glass-btn secondary"
-            style={{ ...grande, marginTop: 8 }}
-            onClick={voltar}
-          >
-            Voltar
-          </button>
+            <label style={{ display: 'block', marginBottom: 12 }}>
+              <span className="tauze-label">
+                {emKm ? 'Hodômetro (km)' : 'Horímetro (h)'}
+                {leituraAtual > 0 ? `, última leitura: ${textoLeitura}` : ''}
+              </span>
+              <CampoNumero
+                casas={1}
+                className="tauze-input"
+                style={{ minHeight: 52, fontSize: 22 }}
+                min="0"
+                value={leitura}
+                onChange={(e) => setLeitura(e.target.value)}
+              />
+            </label>
+            <label className="campo-marcar">
+              <input type="checkbox" checked={cheio} onChange={(e) => setCheio(e.target.checked)} />
+              Encheu o tanque?
+            </label>
+            <MaisDados
+              resumo={[
+                nomeDoDia(dia),
+                tanques.find((t) => t.id === tanque)?.nome ?? 'sem tanque',
+                produtos.length > 1 &&
+                  (produtos.find((p) => p.id === produtoEfetivo)?.nome ?? 'sem combustível'),
+                responsavel.trim(),
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              abrir={
+                tanquesProntos &&
+                (!tanque || (produtosProntos && produtos.length > 1 && !produtoEfetivo))
+              }
+            >
+              <DiaDoServico valor={dia} onChange={setDia} />
+              <label style={{ display: 'block', marginBottom: 12 }}>
+                <span className="tauze-label">Tanque</span>
+                <select
+                  className="tauze-input"
+                  style={{ minHeight: 52, fontSize: 18 }}
+                  value={tanque}
+                  onChange={(e) => setTanque(e.target.value)}
+                >
+                  <option value="">Escolha...</option>
+                  {tanques.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {produtos.length > 1 && (
+                <label style={{ display: 'block', marginBottom: 12 }}>
+                  <span className="tauze-label">Combustível</span>
+                  <select
+                    className="tauze-input"
+                    style={{ minHeight: 52, fontSize: 18 }}
+                    value={produtoEfetivo}
+                    onChange={(e) => setProduto(e.target.value)}
+                  >
+                    <option value="">Escolha...</option>
+                    {produtos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                        {p.saldo > 0 ? '' : ' (zerado no sistema)'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label style={{ display: 'block', marginBottom: 12 }}>
+                <span className="tauze-label">Quem abasteceu</span>
+                <input
+                  className="tauze-input"
+                  style={{ minHeight: 52, fontSize: 18 }}
+                  value={responsavel}
+                  onChange={(e) => setResponsavel(e.target.value)}
+                />
+              </label>
+            </MaisDados>
+          </div>
+          <PeDoCampo>
+            <button className="primary-btn" disabled={enviando} onClick={abastecer}>
+              {enviando ? 'Salvando...' : 'Salvar'}
+            </button>
+          </PeDoCampo>
         </div>
       )}
       {modo === 'apontar' && (
-        <div>
-          {campoMaquina}
-          <DiaDoServico valor={dia} onChange={setDia} />
-          <span className="tauze-label">Atividade</span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            {(ATIVIDADES.includes(atividade) ? ATIVIDADES : [atividade, ...ATIVIDADES]).map((a) => (
-              <button
-                key={a}
-                className={atividade === a ? 'primary-btn' : 'glass-btn secondary'}
-                style={{ minHeight: 48, fontSize: 16, borderRadius: 10, padding: '0 14px' }}
-                onClick={() => setAtividade(a)}
-              >
-                {a}
-              </button>
-            ))}
-          </div>
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">
-              Onde foi feito{exigeDestino(atividade) ? '' : ' (opcional)'}
-            </span>
-            <select
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 18 }}
-              value={destino}
-              onChange={(e) => setDestino(e.target.value)}
-            >
-              <option value="">Sem lote ou pasto</option>
-              <optgroup label="Lotes">
-                {opcoes.lotes.map((l: any) => (
-                  <option key={l.id} value={`lote:${l.id}`}>
-                    {l.nome}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Pastos">
-                {opcoes.pastos.map((p: any) => (
-                  <option key={p.id} value={`pasto:${p.id}`}>
-                    {p.nome}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
-          {emKm && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {(
-                [
-                  ['Hodômetro na saída', saida, setSaida],
-                  ['Hodômetro na chegada', chegada, setChegada],
-                ] as const
-              ).map(([rotulo, valor, mudar]) => (
-                <label key={rotulo} style={{ display: 'block', marginBottom: 12 }}>
-                  <span className="tauze-label">{rotulo}</span>
-                  <CampoNumero
-                    casas={1}
-                    className="tauze-input"
-                    style={{ minHeight: 52, fontSize: 22 }}
-                    min="0"
-                    placeholder={leituraAtual > 0 ? textoLeitura : ''}
-                    value={valor}
-                    onChange={(e) => mudar(e.target.value)}
-                  />
-                </label>
-              ))}
+        <div className="campo-painel">
+          <div className="campo-ficha">{campoMaquina}</div>
+          <div className="campo-acao">
+            <div role="group" aria-label="Atividade">
+              <span className="tauze-label">Atividade</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                {(ATIVIDADES.includes(atividade) ? ATIVIDADES : [atividade, ...ATIVIDADES]).map(
+                  (a) => (
+                    <button
+                      key={a}
+                      className={atividade === a ? 'primary-btn' : 'glass-btn secondary'}
+                      style={{ minHeight: 48, fontSize: 16, borderRadius: 10, padding: '0 14px' }}
+                      onClick={() => setAtividade(a)}
+                    >
+                      {a}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
-          )}
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">
-              {emKm ? 'Ou só os quilômetros rodados' : 'Horas trabalhadas'}
-            </span>
-            <CampoNumero
-              casas={1}
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 22 }}
-              min="0"
-              disabled={emKm && saida !== '' && chegada !== ''}
-              value={
-                emKm && saida !== '' && chegada !== ''
-                  ? Math.max(Number(chegada) - Number(saida), 0)
-                  : horas
+            {emKm && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                {(
+                  [
+                    ['Hodômetro na saída', saida, setSaida],
+                    ['Hodômetro na chegada', chegada, setChegada],
+                  ] as const
+                ).map(([rotulo, valor, mudar]) => (
+                  <label key={rotulo} style={{ display: 'block', marginBottom: 12 }}>
+                    <span className="tauze-label">{rotulo}</span>
+                    <CampoNumero
+                      casas={1}
+                      className="tauze-input"
+                      style={{ minHeight: 52, fontSize: 22 }}
+                      min="0"
+                      placeholder={leituraAtual > 0 ? textoLeitura : ''}
+                      value={valor}
+                      onChange={(e) => mudar(e.target.value)}
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+            <label style={{ display: 'block', marginBottom: 12 }}>
+              <span className="tauze-label">
+                {emKm ? 'Ou só os quilômetros rodados' : 'Horas trabalhadas'}
+              </span>
+              <CampoNumero
+                casas={1}
+                className="tauze-input"
+                style={{ minHeight: 52, fontSize: 22 }}
+                min="0"
+                disabled={emKm && saida !== '' && chegada !== ''}
+                value={
+                  emKm && saida !== '' && chegada !== ''
+                    ? Math.max(Number(chegada) - Number(saida), 0)
+                    : horas
+                }
+                onChange={(e) => setHoras(e.target.value)}
+              />
+            </label>
+            <MaisDados
+              resumo={[nomeDoDia(dia), nomeDoDestino, responsavel.trim()]
+                .filter(Boolean)
+                .join(', ')}
+              abrir={
+                exigeDestino(atividade) &&
+                !destino &&
+                opcoes.lotes.length + opcoes.pastos.length > 0
               }
-              onChange={(e) => setHoras(e.target.value)}
-            />
-          </label>
-          <label style={{ display: 'block', marginBottom: 12 }}>
-            <span className="tauze-label">Operador</span>
-            <input
-              list="campo-operadores"
-              className="tauze-input"
-              style={{ minHeight: 52, fontSize: 18 }}
-              value={responsavel}
-              onChange={(e) => setResponsavel(e.target.value)}
-            />
-          </label>
-          <button
-            className="primary-btn"
-            style={grande}
-            disabled={isSaving || enviando}
-            onClick={apontar}
-          >
-            {isSaving || enviando ? 'Salvando...' : 'Salvar'}
-          </button>
-          <button
-            className="glass-btn secondary"
-            style={{ ...grande, marginTop: 8 }}
-            onClick={voltar}
-          >
-            Voltar
-          </button>
+            >
+              <DiaDoServico valor={dia} onChange={setDia} />
+              <label style={{ display: 'block', marginBottom: 12 }}>
+                <span className="tauze-label">
+                  Onde foi feito{exigeDestino(atividade) ? '' : ' (opcional)'}
+                </span>
+                <select
+                  className="tauze-input"
+                  style={{ minHeight: 52, fontSize: 18 }}
+                  value={destino}
+                  onChange={(e) => setDestino(e.target.value)}
+                >
+                  <option value="">Sem lote ou pasto</option>
+                  <optgroup label="Lotes">
+                    {opcoes.lotes.map((l: any) => (
+                      <option key={l.id} value={`lote:${l.id}`}>
+                        {l.nome}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Pastos">
+                    {opcoes.pastos.map((p: any) => (
+                      <option key={p.id} value={`pasto:${p.id}`}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </label>
+              <label style={{ display: 'block', marginBottom: 12 }}>
+                <span className="tauze-label">Operador</span>
+                <input
+                  list="campo-operadores"
+                  className="tauze-input"
+                  style={{ minHeight: 52, fontSize: 18 }}
+                  value={responsavel}
+                  onChange={(e) => setResponsavel(e.target.value)}
+                />
+              </label>
+            </MaisDados>
+          </div>
+          <PeDoCampo>
+            <button className="primary-btn" disabled={isSaving || enviando} onClick={apontar}>
+              {isSaving || enviando ? 'Salvando...' : 'Salvar'}
+            </button>
+          </PeDoCampo>
         </div>
       )}
     </div>

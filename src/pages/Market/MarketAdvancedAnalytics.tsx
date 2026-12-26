@@ -1,3 +1,4 @@
+import { historicoPorFaixa } from '../../utils/historicoMensal';
 import { decimal } from '../../utils/format';
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
@@ -232,6 +233,9 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     return pts.map((d) => ({ value: d.value, label: d.displayDate }));
   };
 
+  const porFaixa = (calcular: (faixa: typeof data) => number | null) =>
+    historicoPorFaixa(data, (d) => d.displayDate, calcular);
+
   const kpis = [
     {
       label: 'Cotação Atual',
@@ -254,7 +258,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       color: '#ef4444',
       progress: 100,
       change: extremePoints?.max ? extremePoints.max.displayDate : '—',
-      sparkline: sparkFromData(),
+      sparkline: porFaixa((faixa) => Math.max(...faixa.map((d) => d.value))),
       periodLabel: extremePoints?.max ? extremePoints.max.displayDate : 'Período',
     },
     {
@@ -264,7 +268,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       color: '#3b82f6',
       progress: 0,
       change: extremePoints?.min ? extremePoints.min.displayDate : '—',
-      sparkline: sparkFromData(),
+      sparkline: porFaixa((faixa) => Math.min(...faixa.map((d) => d.value))),
       periodLabel: extremePoints?.min ? extremePoints.min.displayDate : 'Período',
     },
     {
@@ -282,6 +286,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               : 'Alta oscilação'
           : '—',
       periodLabel: 'Análise Técnica',
+      sparkline: porFaixa(volatilidadeAnual),
     },
   ];
 
@@ -322,7 +327,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       )}
 
       {/* KPI Dashboard padronizado */}
-      <div className="next-gen-kpi-grid" style={{ marginBottom: '24px' }}>
+      <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
               .fill(0)
@@ -343,42 +348,14 @@ export const MarketAdvancedAnalytics: React.FC = () => {
             ))}
       </div>
 
-      <div
-        className="panel-header-tauze"
-        style={{
-          background: 'hsl(var(--bg-main))',
-          padding: '16px',
-          borderRadius: '16px',
-          border: '1px solid hsl(var(--border))',
-          marginBottom: '24px',
-          height: 'fit-content',
-          flex: 'none',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '24px',
-            alignItems: 'flex-end',
-            width: '100%',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '250px' }}>
-            <label
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Indicador
-            </label>
+      <div className="tauze-controls-row">
+        <>
+          <div className="barra-campo">
+            <span>Indicador</span>
             <select
               value={indicator}
               onChange={(e) => setIndicator(e.target.value)}
               className="market-select-tauze"
-              style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
               {comSerie(indicadores).map((i) => (
                 <option key={i.id} value={i.id}>
@@ -390,19 +367,10 @@ export const MarketAdvancedAnalytics: React.FC = () => {
             </select>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Filtro Rápido (Ano)
-            </label>
+          <div className="barra-campo">
+            <span>Ano</span>
             <select
               className="market-select-tauze"
-              style={{ height: '42px', padding: '0 12px' }}
               onChange={(e) => {
                 const year = e.target.value;
                 if (year) {
@@ -423,101 +391,65 @@ export const MarketAdvancedAnalytics: React.FC = () => {
             </select>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Período Customizado (De / Até)
-            </label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <DateInput
-                type="date"
-                className="market-select-tauze"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                style={{ height: '42px', padding: '0 12px' }}
-              />
-              <DateInput
-                type="date"
-                className="market-select-tauze"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                style={{ height: '42px', padding: '0 12px' }}
-              />
+          <div className="barra-campo" style={{ flexShrink: 1 }}>
+            <span>Período</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ width: '150px' }}>
+                <DateInput
+                  type="date"
+                  className="market-select-tauze"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </div>
+              <div style={{ width: '150px' }}>
+                <DateInput
+                  type="date"
+                  className="market-select-tauze"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
           <div
             style={{
               display: 'flex',
-              gap: '16px',
+              flexWrap: 'wrap',
+              gap: '12px 16px',
               alignItems: 'center',
-              height: '42px',
-              paddingLeft: '24px',
-              borderLeft: '1px solid hsl(var(--border))',
-              flex: 1,
+              flex: '1 1 auto',
               justifyContent: 'space-between',
             }}
           >
-            <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  color: 'hsl(var(--text-main))',
-                }}
-              >
+            <div
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 16px', alignItems: 'center' }}
+            >
+              <label className="barra-marcar">
                 <input
                   type="checkbox"
                   checked={showBollinger}
                   onChange={(e) => setShowBollinger(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#14b8a6' }}
+                  style={{ accentColor: '#14b8a6' }}
                 />
                 Bollinger (20d)
               </label>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  color: 'hsl(var(--text-main))',
-                }}
-              >
+              <label className="barra-marcar">
                 <input
                   type="checkbox"
                   checked={showMMA7}
                   onChange={(e) => setShowMMA7(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#f59e0b' }}
+                  style={{ accentColor: '#f59e0b' }}
                 />
                 Média 7 dias
               </label>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  color: 'hsl(var(--text-main))',
-                }}
-              >
+              <label className="barra-marcar">
                 <input
                   type="checkbox"
                   checked={showMMA30}
                   onChange={(e) => setShowMMA30(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#8b5cf6' }}
+                  style={{ accentColor: '#8b5cf6' }}
                 />
                 Média 30 dias
               </label>
@@ -525,15 +457,8 @@ export const MarketAdvancedAnalytics: React.FC = () => {
 
             <div className="export-dropdown-container" style={{ position: 'relative' }}>
               <button
-                className="glass-btn secondary icon-only"
+                className="icon-btn-secondary"
                 title="Exportar Série Histórica"
-                style={{
-                  height: '42px',
-                  width: '42px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
                 onClick={() => setExportOpen((v) => !v)}
               >
                 <FileText size={18} />
@@ -569,7 +494,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+        </>
       </div>
 
       <div className="admin-intelligence-grid" style={{ gridTemplateColumns: '1fr' }}>

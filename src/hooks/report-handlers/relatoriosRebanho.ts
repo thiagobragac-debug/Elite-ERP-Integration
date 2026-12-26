@@ -2,6 +2,7 @@
 import { concordar, quantos } from '../../lib/concordar';
 import { supabase } from '../../lib/supabase';
 import type { ColunaRelatorio, ReportHandler } from '../../types/reports';
+import { filtroDeEspecie, rendimentoDaEspecie, soDaEspecie } from '../../constants/especies';
 import { calculateAnimalCategory } from '../../utils/animalUtils';
 import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import {
@@ -49,6 +50,7 @@ const textoDoPeriodo = (p: { inicio: string; fim: string }) => `${br(p.inicio)} 
 interface AnimalLido extends AnimalDoPeriodo {
   categoria: string | null;
   categoria_manual: boolean | null;
+  especie_id: string | null;
   castrado: boolean | null;
   finalidade: string | null;
   numero_partos: number | null;
@@ -77,7 +79,7 @@ interface AnimalLido extends AnimalDoPeriodo {
 
 const COLUNAS_ANIMAL =
   'id, sexo, data_nascimento, fazenda_id, status, origem, lote_compra_id, baixa_tipo, baixa_data, data_entrada, ' +
-  'created_at, updated_at, categoria, categoria_manual, castrado, finalidade, numero_partos, peso_atual, peso_inicial, ' +
+  'created_at, updated_at, categoria, categoria_manual, especie_id, castrado, finalidade, numero_partos, peso_atual, peso_inicial, ' +
   'baixa_peso_kg, baixa_documento, origem_documento, origem_parceiro_nome, ' +
   'fornecedor:parceiros!animais_fornecedor_id_fkey(nome), ' +
   'compra:lotes_compra!animais_lote_compra_id_fkey(data_chegada, data_compra, gta_numero, gta, nota_fiscal, fornecedor:parceiros!lotes_compra_fornecedor_id_fkey(nome)), ' +
@@ -86,14 +88,19 @@ const COLUNAS_ANIMAL =
 const diaBrasilia = (instante: unknown) => hojeBrasilia(new Date(String(instante)));
 
 /** Trechos de permanência do rebanho inteiro. O que saiu antes de `desde` nem é lido. */
-async function lerPermanencias(tenantId: string, fazendaId: string | undefined, desde: string) {
+async function lerPermanencias(
+  tenantId: string,
+  fazendaId: string | undefined,
+  desde: string,
+  especieId?: string
+) {
   const [animais, transferencias] = await Promise.all([
     lerPaginasEmParalelo<Linha>(
       (de, ate) =>
-        supabase
-          .from('animais')
-          .select(COLUNAS_ANIMAL)
-          .eq('tenant_id', tenantId)
+        soDaEspecie(
+          supabase.from('animais').select(COLUNAS_ANIMAL).eq('tenant_id', tenantId),
+          especieId
+        )
           .is('deleted_at', null)
           .or(`baixa_data.is.null,baixa_data.gte.${desde}`)
           .order('id')
@@ -137,11 +144,17 @@ async function lerPermanencias(tenantId: string, fazendaId: string | undefined, 
 }
 
 /** Totais da tela Evolução do Rebanho, para conferir. null = não deu para conferir. */
-async function evolucaoOficial(fazendaId: string | undefined, inicio: string, fim: string) {
+async function evolucaoOficial(
+  fazendaId: string | undefined,
+  inicio: string,
+  fim: string,
+  especieId?: string
+) {
   const { data, error } = await supabase.rpc('rebanho_evolucao', {
     p_fazenda_id: fazendaId ?? null,
     p_ini: inicio,
     p_fim: fim,
+    ...filtroDeEspecie(especieId),
   } as any);
   return error ? null : ((data as any)?.totais as Record<string, number> | null);
 }
@@ -167,9 +180,9 @@ export const inventarioPorCategoria: ReportHandler = async (
   const pedido = dataDoFiltro(filters.dateEnd);
   const dia = pedido && pedido < hoje ? pedido : hoje;
   const [trechos, parametros, oficial] = await Promise.all([
-    lerPermanencias(tenantId, fazendaId, dia),
+    lerPermanencias(tenantId, fazendaId, dia, filters.especieId),
     fetchParametrosPecuaria(tenantId),
-    evolucaoOficial(fazendaId, dia, dia),
+    evolucaoOficial(fazendaId, dia, dia, filters.especieId),
   ]);
   const presentes = presentesEm(trechos, dia).map((t) => t.animal);
 
@@ -180,10 +193,10 @@ export const inventarioPorCategoria: ReportHandler = async (
     corte.setMonth(corte.getMonth() - 18);
     const pesagens = await lerPaginasEmParalelo<Linha>(
       (de, ate) =>
-        supabase
-          .from('pesagens')
-          .select('animal_id, peso')
-          .eq('tenant_id', tenantId)
+        soDaEspecie(
+          supabase.from('pesagens').select('animal_id, peso').eq('tenant_id', tenantId),
+          filters.especieId
+        )
           .is('deleted_at', null)
           .gte('data_pesagem', hojeBrasilia(corte))
           .lte('data_pesagem', dia)
@@ -210,9 +223,15 @@ export const inventarioPorCategoria: ReportHandler = async (
                 peso || Number(a.peso_inicial) || 0,
                 mesesEm(a.data_nascimento, dia) ?? 0,
                 parametros,
-                { castrado: a.castrado, partos: a.numero_partos, finalidade: a.finalidade }
+                {
+                  castrado: a.castrado,
+                  partos: a.numero_partos,
+                  finalidade: a.finalidade,
+                  especieId: a.especie_id,
+                }
               );
         return {
+          especie_id: a.especie_id,
           categoria: calculada && calculada !== 'N/I' ? calculada : a.categoria,
           finalidade: a.finalidade,
           peso_atual: peso,
@@ -272,7 +291,7 @@ export const inventarioPorCategoria: ReportHandler = async (
             somaDe(linhas, (l) => l.arrobas),
             0
           ),
-          `Rendimento de carcaça de ${num(parametros.rendimentoCarcacaPct, 1)}%`
+          `Rendimento de carcaça de ${num(rendimentoDaEspecie(parametros.rendimentoCarcacaPct, filters.especieId as string | undefined), 1)}%`
         ),
       ],
       meta: {
@@ -303,8 +322,8 @@ export const evolucaoDesfrute: ReportHandler = async (
 ) => {
   const p = periodoDe(filters);
   const [trechos, oficial] = await Promise.all([
-    lerPermanencias(tenantId, fazendaId, p.inicio),
-    evolucaoOficial(fazendaId, p.inicio, p.fim),
+    lerPermanencias(tenantId, fazendaId, p.inicio, filters.especieId),
+    evolucaoOficial(fazendaId, p.inicio, p.fim, filters.especieId),
   ]);
   const r = evolucaoRebanho(trechos, p.inicio, p.fim);
   const cabecas = (header: string, campo: string): ColunaRelatorio => ({
@@ -359,8 +378,8 @@ export const movimentacaoRebanho: ReportHandler = async (
 ) => {
   const p = periodoDe(filters);
   const [trechos, oficial, fazendas] = await Promise.all([
-    lerPermanencias(tenantId, fazendaId, p.inicio),
-    evolucaoOficial(fazendaId, p.inicio, p.fim),
+    lerPermanencias(tenantId, fazendaId, p.inicio, filters.especieId),
+    evolucaoOficial(fazendaId, p.inicio, p.fim, filters.especieId),
     fazendaId
       ? supabase.from('fazendas').select('id, nome').eq('tenant_id', tenantId)
       : Promise.resolve({ data: [] as { id: string; nome: string }[], error: null }),
@@ -475,7 +494,7 @@ async function lerPesagens(
   tenantId: string,
   fazendaId: string | undefined,
   p: { inicio: string | null; fim: string },
-  filtros: { lote?: string; busca?: string } = {}
+  filtros: { lote?: string; busca?: string; especieId?: string } = {}
 ) {
   const consulta = () => {
     let q = supabase
@@ -490,7 +509,7 @@ async function lerPesagens(
     if (fazendaId) {
       q = q.eq('fazenda_id', fazendaId);
     }
-    return q;
+    return soDaEspecie(q, filtros.especieId);
   };
   const doPeriodo = await lerPaginasEmParalelo<PesagemLida>((de, ate) => {
     let q = consulta().lte('data_pesagem', p.fim);
@@ -536,6 +555,7 @@ export const ganhoDePeso: ReportHandler = async (
   const { doPeriodo, anteriores } = await lerPesagens(tenantId, fazendaId, p, {
     lote: filters.lote && filters.lote !== 'all' ? String(filters.lote) : undefined,
     busca: String(filters.searchTerm ?? '').trim() || undefined,
+    especieId: filters.especieId,
   });
   const lotes = new Map<string, string>();
   const idsLote = [
@@ -624,7 +644,9 @@ export const ganhoPorLote: ReportHandler = async (
   filters = {}
 ) => {
   const p = periodoDe(filters);
-  const { doPeriodo, anteriores } = await lerPesagens(tenantId, fazendaId, p);
+  const { doPeriodo, anteriores } = await lerPesagens(tenantId, fazendaId, p, {
+    especieId: filters.especieId,
+  });
   // quem já saiu conta no lote em que terminou
   const loteDe = (x: PesagemLida) => x.animais.lote_id ?? x.animais.lote_saida_id;
   const todas = [...anteriores, ...doPeriodo].map((x) => ({
@@ -758,6 +780,7 @@ export const fechamentoConfinamento: ReportHandler = async (
       .eq('status', 'archived')
       .gte('data_fim', p.inicio)
       .lte('data_fim', p.fim);
+    q = soDaEspecie(q, filters.especieId);
     if (fazendaId) {
       q = q.eq('fazenda_id', fazendaId);
     }

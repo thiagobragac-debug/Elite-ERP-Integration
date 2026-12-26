@@ -1,3 +1,4 @@
+import { rendimentoDaEspecie, usaMetasDoGado, vendePorArroba } from '../../../constants/especies';
 import { quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -173,7 +174,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
             { icon: '🚚', duration: 8000 }
           );
           onClose();
-          navigate(`/bovinocultura/romaneios?lote=${selectedPen.lote_id}`);
+          navigate(`/rebanho/romaneios?lote=${selectedPen.lote_id}`);
           return;
         }
       }
@@ -216,11 +217,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
 
     // Parâmetro configurável (antes lia activeFarm.rendimento_carcaca, campo
     // que nunca é preenchido, e caía sempre em 52).
-    const rendimentoCarcaca = rendimentoCarcacaPct;
+    const rendimentoCarcaca = rendimentoDaEspecie(rendimentoCarcacaPct, selectedPen.especie_id);
     // Arrobas Produzidas (ganho em @ de carcaça): carcaça de saída − carcaça de entrada, cada uma
     // com o seu rendimento. Antes: ganho de peso vivo × rendimento médio (subestimava ~25%).
     const arrobasProduzidas =
-      pesoSaida > 0 && !semPesoEntrada
+      pesoSaida > 0 && !semPesoEntrada && vendePorArroba(selectedPen.especie_id)
         ? arrobasProduzidasPorAnimal(pesoEntrada, pesoSaida, rendimentoCarcaca) * cabecas
         : 0;
 
@@ -294,7 +295,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const { live: cepea } = useCepea();
   const fonteMercado = useFonteMercado();
   const custoArroba = numeroOuNulo(previa?.custo_arroba);
-  const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
+  const precoArroba =
+    usaMetasDoGado(selectedPen?.especie_id) && cepea?.valorNum && cepea.valorNum > 0
+      ? cepea.valorNum
+      : null;
 
   const canSubmitStep2 = fechamentoStats
     ? fechamentoStats.isDateValid &&
@@ -1197,8 +1201,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                         onClose();
                         navigate(
                           loteEncerradoId
-                            ? `/bovinocultura/romaneios?lote=${loteEncerradoId}`
-                            : '/bovinocultura/romaneios'
+                            ? `/rebanho/romaneios?lote=${loteEncerradoId}`
+                            : '/rebanho/romaneios'
                         );
                       }}
                     >
@@ -1216,7 +1220,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                       className="primary-btn"
                       onClick={() => {
                         onClose();
-                        navigate('/bovinocultura/animal');
+                        navigate('/rebanho/animal');
                       }}
                     >
                       Ir para Animais
@@ -1232,7 +1236,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   className="secondary-btn"
                   onClick={() => {
                     onClose();
-                    navigate('/bovinocultura/pesagem');
+                    navigate('/rebanho/pesagem');
                   }}
                 >
                   Ir para Pesagens & GMD

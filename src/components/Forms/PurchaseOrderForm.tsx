@@ -12,12 +12,8 @@ import {
   Truck,
   CreditCard,
   ShoppingCart,
-  Banknote,
-  Wallet,
   ClipboardList,
-  MapPin,
   TrendingDown,
-  Settings,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { InsumoEntryTable } from './InsumoEntryTable';
@@ -26,9 +22,9 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { normalizarPropostas, brl } from '../../pages/Purchasing/utils/cotacao';
-import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
+import { hojeBrasilia } from '../../utils/date';
 import { exigeJustificativaSemCotacao } from '../../pages/Purchasing/utils/devolucao';
-import { CampoNumero, CampoMoeda } from '../Form/CampoNumero';
+import { CampoMoeda } from '../Form/CampoNumero';
 
 const todayLocalISO = () => hojeBrasilia();
 
@@ -55,8 +51,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const [cotacoes, setCotacoes] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
-  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
-  const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [items, setItems] = useState<any[]>(initialData?.itens || []);
   // EST-04: limite da empresa para comprar sem cotação (0 = desligado)
   const [limiteSemCotacao, setLimiteSemCotacao] = useState(0);
@@ -81,7 +75,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     initialState: {
       quotation_id: initialData?.quotation_id || '',
       company_id: initialData?.company_id || activeCompany?.id || '',
-      nature_of_operation: initialData?.nature_of_operation || 'Compra para Industrialização',
       order_number: initialData?.order_number || '',
       supplier_id: initialData?.supplier_id || '',
       date: initialData?.date || todayLocalISO(),
@@ -90,13 +83,8 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       freight_value: initialData?.freight_value || '',
       discount: initialData?.discount || '',
       total_value: initialData?.total_value || '0',
-      delivery_instructions: initialData?.delivery_instructions || '',
       description: initialData?.description || '', // Old notes
-      payment_condition: initialData?.payment_condition || 'vista',
       payment_method: initialData?.payment_method || 'Boleto',
-      installments: initialData?.installments || 1,
-      bank_account_id: initialData?.bank_account_id || '',
-      generate_financial: initialData ? initialData.generate_financial : false,
     },
     isOpen,
     isEditMode: !!initialData,
@@ -192,14 +180,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       freight_type: frete > 0 ? 'FOB' : prev.freight_type,
       freight_value: frete > 0 ? String(frete) : '',
       delivery_date: prev.delivery_date || entrega,
-      // LIVE-25: insumo de estoque (ração, sal, medicamento) é consumo da atividade, não industrialização.
-      // Só sugere; o comprador troca se for outro caso.
-      nature_of_operation:
-        prev.nature_of_operation === 'Compra para Industrialização' &&
-        doGrupo.length > 0 &&
-        doGrupo.every((m) => m.produtos?.is_storable)
-          ? 'Compra para Uso e Consumo'
-          : prev.nature_of_operation,
     }));
     // Cotação feita por embalagem (ex.: "Saco 25 kg"): o item do pedido mantém a embalagem e o
     // fator, para o estoque entrar na unidade base na hora do recebimento.
@@ -211,6 +191,24 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         'produto_id',
         doGrupo.map((m) => m.produto_id)
       );
+    // O depósito escolhido na solicitação acompanha o item até o recebimento.
+    const idSolicitacao = doGrupo.find((m) => m.solicitacao_id)?.solicitacao_id;
+    const { data: solicitacao } = idSolicitacao
+      ? await supabase
+          .from('solicitacoes_compra')
+          .select('itens')
+          .eq('id', idSolicitacao)
+          .maybeSingle()
+      : { data: null };
+    const itensPedidos: any[] = Array.isArray(solicitacao?.itens) ? solicitacao.itens : [];
+    const depositoDe = (m: any): string => {
+      const naPosicao = itensPedidos[Number(m.solicitacao_item_idx ?? -1)];
+      const item =
+        naPosicao?.produto_id === m.produto_id
+          ? naPosicao
+          : itensPedidos.find((i) => i.produto_id === m.produto_id);
+      return item?.deposito_id || '';
+    };
     setItems(
       doGrupo.map((m) => {
         const prop = normalizarPropostas(m).find((pr) => pr.vencedor)!;
@@ -236,7 +234,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
           preco_unitario: prop.preco,
           despesa_adicional: 0,
           desconto: 0,
-          deposito_id: '',
+          deposito_id: depositoDe(m),
           total: quantidade * prop.preco,
           match_status: 'manual',
           tipo: m.produtos?.tipo,
@@ -251,22 +249,10 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     }
   };
 
-  const fetchBankAccounts = async () => {
-    const { data } = await supabase
-      .from('contas_bancarias')
-      .select('id, banco, descricao')
-      .eq('tenant_id', activeTenantId)
-      .order('banco');
-    if (data) {
-      setBankAccounts(data);
-    }
-  };
-
   useEffect(() => {
     if (activeTenantId) {
       queueMicrotask(() => {
         fetchSuppliers();
-        fetchBankAccounts();
         fetchCotacoes();
       });
     }
@@ -285,10 +271,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   // Reseta todo o estado ao fechar o painel (evita dados do último lançamento persistirem)
   useEffect(() => {
     if (!isOpen && !initialData) {
-      queueMicrotask(() => {
-        setItems([]);
-        setInstallmentsList([]);
-      });
+      queueMicrotask(() => setItems([]));
     }
   }, [isOpen]);
 
@@ -311,10 +294,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         freight_value: initialData.frete_valor != null ? String(initialData.frete_valor) : '',
         discount: initialData.desconto != null ? String(initialData.desconto) : '',
         description: initialData.observacoes || '',
-        payment_condition: 'vista',
         payment_method: initialData.forma_pagamento || 'Boleto',
-        installments: 1,
-        generate_financial: false,
       }));
       setItems(Array.isArray(initialData.itens) ? initialData.itens : []);
     });
@@ -351,41 +331,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     totalLiquido,
     formData.quotation_id || initialData?.cotacao_id
   );
-
-  const generateInstallments = () => {
-    const count = formData.installments;
-    const valuePerInstallment = parseFloat((totalLiquido / count).toFixed(2));
-    const newList = [];
-
-    for (let i = 1; i <= count; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() + 30 * i);
-      newList.push({
-        id: i,
-        dueDate: hojeMaisDiasBrasilia(30 * i),
-        value:
-          i === count
-            ? parseFloat((totalLiquido - valuePerInstallment * (count - 1)).toFixed(2))
-            : valuePerInstallment,
-      });
-    }
-    setInstallmentsList(newList);
-  };
-
-  // Handle installment generation
-  useEffect(() => {
-    if (formData.payment_condition === 'prazo' && totalLiquido > 0) {
-      queueMicrotask(generateInstallments);
-    } else {
-      queueMicrotask(() => setInstallmentsList([]));
-    }
-  }, [formData.payment_condition, formData.installments, totalLiquido]);
-
-  const updateInstallment = (id: number, field: string, value: any) => {
-    setInstallmentsList((prev) =>
-      prev.map((inst) => (inst.id === id ? { ...inst, [field]: value } : inst))
-    );
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -436,7 +381,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         ...formData,
         justificativa_sem_cotacao: precisaJustificar ? justificativa.trim() : '',
         itens: itensValidos,
-        installmentsList,
         total_value: totalLiquido,
         solicitation_id:
           cotacoes.find((m) => m.id === formData.quotation_id)?.solicitacao_id || null,
@@ -475,14 +419,14 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         <div
           className="tauze-input-grid"
           style={{
-            gridTemplateColumns: '1.4fr 0.9fr 0.8fr 0.9fr 1fr',
+            gridTemplateColumns: '1.4fr 0.8fr 0.9fr 1fr',
             gap: '16px',
             marginBottom: '16px',
           }}
         >
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Building2 size={14} /> Empresa / Unidade Compradora
+              <Building2 size={14} /> Empresa (filtra os depósitos dos itens)
             </label>
             <SearchableSelect
               value={formData.company_id}
@@ -490,23 +434,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
               options={[
                 { value: '', label: 'Selecione a empresa...' },
                 ...(companies || []).map((c) => ({ value: String(c.id), label: String(c.name) })),
-              ]}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Settings size={14} /> Natureza da Operação
-            </label>
-            <SearchableSelect
-              value={formData.nature_of_operation}
-              onChange={(val: any) => setFormData({ ...formData, nature_of_operation: val })}
-              options={[
-                { value: 'Compra para Industrialização', label: 'Compra para Industrialização' },
-                { value: 'Compra para Uso e Consumo', label: 'Compra para Uso e Consumo' },
-                { value: 'Compra para Comercialização', label: 'Compra para Comercialização' },
-                { value: 'Compra para Ativo Imobilizado', label: 'Compra para Ativo Imobilizado' },
-                { value: 'Devolução de Venda', label: 'Devolução de Venda' },
               ]}
             />
           </div>
@@ -761,31 +688,9 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       <section className="tauze-form-section">
         <div className="tauze-section-header">
           <div className="tauze-section-badge">PASSO 03</div>
-          <h4 className="tauze-section-title">Faturamento e Contas a Pagar</h4>
+          <h4 className="tauze-section-title">Pagamento e Observações</h4>
         </div>
-        <div
-          className="tauze-input-grid"
-          style={{
-            gridTemplateColumns:
-              formData.payment_condition === 'prazo'
-                ? '1.5fr 1.5fr 1fr 2fr 1.2fr'
-                : '1fr 1fr 1.5fr 1.2fr',
-          }}
-        >
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Banknote size={14} /> Condição Comercial
-            </label>
-            <SearchableSelect
-              value={formData.payment_condition}
-              onChange={(val: any) => setFormData({ ...formData, payment_condition: val })}
-              options={[
-                { value: 'vista', label: 'À Vista' },
-                { value: 'prazo', label: 'Parcelado / A Prazo' },
-              ]}
-            />
-          </div>
-
+        <div className="tauze-input-grid" style={{ gridTemplateColumns: '1fr 2fr' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
               <CreditCard size={14} /> Meio de Pagamento
@@ -801,215 +706,18 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
                 { value: 'Dinheiro', label: 'Dinheiro' },
               ]}
             />
+            <small style={{ color: 'hsl(var(--text-muted))' }}>
+              Condição e parcelas são informadas na nota de entrada, que gera a conta a pagar.
+            </small>
           </div>
-
-          {formData.payment_condition === 'prazo' && (
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Hash size={14} /> N° de Parcelas
-              </label>
-              <CampoNumero
-                casas={0}
-                className="tauze-input"
-                min="1"
-                max="48"
-                value={formData.installments}
-                onChange={(e) =>
-                  setFormData({ ...formData, installments: parseInt(e.target.value) || 1 })
-                }
-                required
-              />
-            </div>
-          )}
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Wallet size={14} /> Conta Bancária / Caixa de Origem
-            </label>
-            <SearchableSelect
-              value={formData.bank_account_id}
-              onChange={(val: any) => setFormData({ ...formData, bank_account_id: val })}
-              options={[
-                { value: '', label: 'Selecione a conta...' },
-                ...(bankAccounts || []).map((account) => ({
-                  value: String(account.id),
-                  label: String(account.descricao || account.banco),
-                })),
-              ]}
-            />
-          </div>
-
-          <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                background: 'hsl(var(--brand)/0.05)',
-                padding: '0 16px',
-                height: '48px',
-                borderRadius: '14px',
-                border: '1px dashed hsl(var(--brand)/0.3)',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={formData.generate_financial}
-                onChange={(e) => setFormData({ ...formData, generate_financial: e.target.checked })}
-                style={{
-                  width: '18px',
-                  height: '18px',
-                  cursor: 'pointer',
-                  accentColor: 'hsl(var(--brand))',
-                  flexShrink: 0,
-                }}
-              />
-              <span
-                style={{
-                  fontWeight: '700',
-                  color: 'hsl(var(--brand))',
-                  fontSize: '11px',
-                  lineHeight: 1.2,
-                }}
-              >
-                Gerar Financeiro
-              </span>
-            </label>
-          </div>
-        </div>
-
-        {formData.payment_condition === 'prazo' && installmentsList.length > 0 && (
-          <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
-            <div className="tauze-field-group" style={{ padding: '8px 0' }}>
-              <div
-                style={{
-                  fontSize: '11px',
-                  fontWeight: '800',
-                  color: 'hsl(var(--text-muted))',
-                  marginBottom: '12px',
-                }}
-              >
-                Cronograma de Pagamento
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                {installmentsList.map((inst, index) => (
-                  <div
-                    key={inst.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      background: 'hsl(var(--bg-card))',
-                      padding: '8px',
-                      borderRadius: '8px',
-                      border: '1px solid hsl(var(--border))',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        fontWeight: '800',
-                        color: 'hsl(var(--brand))',
-                        width: '30px',
-                      }}
-                    >
-                      {index + 1}ª
-                    </span>
-                    <DateInput
-                      type="date"
-                      className="tauze-input"
-                      style={{ height: '32px', padding: '0 8px', fontSize: '12px', flex: 1 }}
-                      value={inst.dueDate}
-                      onChange={(e) => updateInstallment(inst.id, 'dueDate', e.target.value)}
-                    />
-                    <div style={{ position: 'relative', flex: 1 }}>
-                      <span
-                        style={{
-                          position: 'absolute',
-                          left: '8px',
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          fontSize: '10px',
-                          fontWeight: '800',
-                          color: 'hsl(var(--text-muted))',
-                        }}
-                      >
-                        R$
-                      </span>
-                      <CampoNumero
-                        className="tauze-input"
-                        style={{
-                          height: '32px',
-                          padding: '0 8px 0 24px',
-                          fontSize: '12px',
-                          width: '100%',
-                        }}
-                        value={inst.value}
-                        onChange={(e) =>
-                          updateInstallment(inst.id, 'value', parseFloat(e.target.value) || 0)
-                        }
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div
-                style={{
-                  marginTop: '16px',
-                  textAlign: 'right',
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  color:
-                    installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) ===
-                    totalLiquido.toFixed(2)
-                      ? 'green'
-                      : 'red',
-                }}
-              >
-                Soma das Parcelas:{' '}
-                {installmentsList
-                  .reduce((acc, i) => acc + i.value, 0)
-                  .toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                {installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) !==
-                  totalLiquido.toFixed(2) && (
-                  <span style={{ display: 'block', fontSize: '10px', marginTop: '4px' }}>
-                    (Divergente do total do pedido)
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <h4 className="tauze-section-title" style={{ fontSize: '13px' }}>
-            Observações e Instruções
-          </h4>
-        </div>
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <MapPin size={14} /> Instruções e Local de Entrega
+              <FileText size={14} /> Observações e Instruções de Entrega
             </label>
             <textarea
               className="tauze-input tauze-textarea"
-              placeholder="Ex: Entregar na Fazenda Santa Cruz, Barracão 3. Horário de descarga até as 16h."
-              value={formData.delivery_instructions}
-              onChange={(e) => setFormData({ ...formData, delivery_instructions: e.target.value })}
-              style={{ minHeight: '60px' }}
-            />
-          </div>
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <FileText size={14} /> Observações Adicionais
-            </label>
-            <textarea
-              className="tauze-input tauze-textarea"
-              placeholder="Anotações gerais..."
+              placeholder="Ex: entregar no Barracão 3, descarga até as 16h."
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               style={{ minHeight: '60px' }}

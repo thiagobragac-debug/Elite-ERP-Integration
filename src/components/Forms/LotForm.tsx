@@ -1,3 +1,11 @@
+import { useCriacao } from '../../hooks/useCriacao';
+import {
+  arrobasDeCarcaca,
+  regrasDoAnimal,
+  vendePorArroba,
+  temControleDeVermes,
+} from '../../constants/especies';
+import { KG_POR_ARROBA } from '../../constants/livestock';
 import { quantia } from '../../utils/format';
 import { quantos } from '../../lib/concordar';
 import { showValidationAlert } from '../../utils/validationAlert';
@@ -113,6 +121,7 @@ interface LotFormProps {
 }
 
 export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, initialData }) => {
+  const { especieId: especieAberta } = useCriacao();
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [pesoAlvoEditadoManualmente, setPesoAlvoEditadoManualmente] = useState(false);
   const [pesoCarcacaEditadoManualmente, setPesoCarcacaEditadoManualmente] = useState(false);
@@ -308,7 +317,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     const pa = parseFloat(formData.peso_alvo),
       rend = parseFloat(formData.meta_rendimento_carcaca);
     if (!isNaN(pa) && !isNaN(rend) && pa > 0 && rend > 0) {
-      const arr = ((pa * rend) / 100 / 15).toFixed(1);
+      const arr = arrobasDeCarcaca((pa * rend) / 100, initialData?.especie_id)?.toFixed(1) ?? '';
       if (arr !== formData.peso_carcaca_alvo) {
         setFormData((prev) => ({ ...prev, peso_carcaca_alvo: arr }));
       }
@@ -365,7 +374,13 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     }
   }
 
-  const metasComErro = useMemo(() => errosDasMetas(formData), [formData]);
+  // espécie que esta versão não conhece: a tela não opina, quem confere é o servidor
+  const regras = regrasDoAnimal(initialData?.especie_id);
+  const miudos = temControleDeVermes(initialData?.especie_id ?? especieAberta);
+  const metasComErro = useMemo(
+    () => (regras ? errosDasMetas(formData, regras) : []),
+    [formData, regras]
+  );
 
   const sectionProgress = useMemo(
     () => ({
@@ -395,9 +410,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       showValidationAlert(parsed.error); // Evita toast duplicado
       return;
     }
-    const errosMetas = errosDasMetas(formData);
-    if (errosMetas.length > 0) {
-      showValidationAlert(errosMetas);
+    if (metasComErro.length > 0) {
+      showValidationAlert(metasComErro);
       return;
     }
 
@@ -716,8 +730,11 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 { value: '', label: 'Não especificado' },
                 { value: 'PASTO', label: 'A Pasto' },
                 { value: 'SEMI-CONFINAMENTO', label: 'Semi-confinamento / Suplementado' },
-                { value: 'CONFINAMENTO', label: 'Confinamento (Intensivo)' },
-                { value: 'CREEP-FEEDING', label: 'Creep-feeding (Bezerros)' },
+                ...(miudos ? [] : [{ value: 'CONFINAMENTO', label: 'Confinamento (Intensivo)' }]),
+                {
+                  value: 'CREEP-FEEDING',
+                  label: `Creep-feeding (${miudos ? 'crias' : 'Bezerros'})`,
+                },
               ]}
             />
           </div>
@@ -730,10 +747,15 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               onChange={(val: any) => setFormData({ ...formData, programa_bonificacao: val })}
               options={[
                 { value: '', label: 'Nenhum / Padrão' },
-                { value: 'COTA_HILTON', label: 'Cota Hilton' },
-                { value: 'ANGUS_CERTIFICADO', label: 'Carne Angus Certificada' },
-                { value: 'PRECOCE_MS', label: 'Precoce MS' },
-                { value: 'BOI_EUROPA', label: 'Boi Europa (Trace)' },
+                // Os programas são todos de carne bovina.
+                ...(miudos
+                  ? []
+                  : [
+                      { value: 'COTA_HILTON', label: 'Cota Hilton' },
+                      { value: 'ANGUS_CERTIFICADO', label: 'Carne Angus Certificada' },
+                      { value: 'PRECOCE_MS', label: 'Precoce MS' },
+                      { value: 'BOI_EUROPA', label: 'Boi Europa (Trace)' },
+                    ]),
               ]}
             />
           </div>
@@ -885,37 +907,39 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               }
             />
           </div>
-          <div className="tauze-field-group">
-            <label
-              className="tauze-label"
-              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-            >
-              <span>
-                <Scale size={14} /> Carcaça-alvo (@)
-              </span>
-              {autoBadge(
-                !!(formData.peso_alvo && formData.meta_rendimento_carcaca),
-                pesoCarcacaEditadoManualmente,
-                () => setPesoCarcacaEditadoManualmente(false)
+          {vendePorArroba(initialData?.especie_id) && (
+            <div className="tauze-field-group">
+              <label
+                className="tauze-label"
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <span>
+                  <Scale size={14} /> Carcaça-alvo (@)
+                </span>
+                {autoBadge(
+                  !!(formData.peso_alvo && formData.meta_rendimento_carcaca),
+                  pesoCarcacaEditadoManualmente,
+                  () => setPesoCarcacaEditadoManualmente(false)
+                )}
+              </label>
+              <CampoNumero
+                casas={1}
+                className="tauze-input"
+                placeholder="Ex: 15,0"
+                value={formData.peso_carcaca_alvo}
+                onChange={(e) => {
+                  setPesoCarcacaEditadoManualmente(true);
+                  setFormData({ ...formData, peso_carcaca_alvo: e.target.value });
+                }}
+              />
+              {Number(formData.peso_carcaca_alvo) > 0 && (
+                <small style={{ color: '#64748b' }}>
+                  ≈ {(Number(formData.peso_carcaca_alvo) * KG_POR_ARROBA).toLocaleString('pt-BR')}{' '}
+                  kg de carcaça (1 @ = {KG_POR_ARROBA} kg)
+                </small>
               )}
-            </label>
-            <CampoNumero
-              casas={1}
-              className="tauze-input"
-              placeholder="Ex: 15,0"
-              value={formData.peso_carcaca_alvo}
-              onChange={(e) => {
-                setPesoCarcacaEditadoManualmente(true);
-                setFormData({ ...formData, peso_carcaca_alvo: e.target.value });
-              }}
-            />
-            {Number(formData.peso_carcaca_alvo) > 0 && (
-              <small style={{ color: '#64748b' }}>
-                ≈ {(Number(formData.peso_carcaca_alvo) * 15).toLocaleString('pt-BR')} kg de carcaça
-                (1 @ = 15 kg)
-              </small>
-            )}
-          </div>
+            </div>
+          )}
           <div className="tauze-field-group">
             <label
               className="tauze-label"

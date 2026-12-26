@@ -6,6 +6,7 @@
  */
 import { concordar } from './concordar';
 import { supabase } from './supabase';
+import { esquecer } from './umaVezPorDia';
 import { chunk } from '../utils/supabasePaging';
 import { formatDateBR } from '../utils/date';
 import {
@@ -276,6 +277,7 @@ export const executarManejoSanitario: JobHandler = async (job) => {
       }) as unknown as PromiseLike<ResultadoSupabase>,
       TIMEOUT_ENVIO_MS
     )) as ResultadoSupabase;
+    esquecer('quarentena');
     return falhaDe(res) ?? { type: 'done' };
   } catch (e) {
     return { type: 'retry', reason: msgErro(e), sent: true };
@@ -741,6 +743,34 @@ export const executarSobraTrato: JobHandler = (job) => {
   );
 };
 
+export interface ControleDaEguaPayload {
+  chave: string;
+  dados: {
+    animal_id: string;
+    data: string;
+    foliculo_mm: number | null;
+    edema: string | null;
+    ovulou: boolean;
+    feito: string;
+    garanhao_id: string | null;
+    garanhao_nome: string | null;
+    observacao: string | null;
+    semen_produto_id?: string | null;
+    semen_deposito_id?: string | null;
+    semen_doses?: number | null;
+  };
+}
+
+/** Haras: controle da égua no cio. A cobertura, quando houve, é lançada pelo servidor na mesma gravação. */
+export const executarControleDaEgua: JobHandler = (job) => {
+  const p = job.payload as ControleDaEguaPayload;
+  return executarRpcIdem(
+    'haras_controle_salvar',
+    { p_chave: p.chave, p_dados: p.dados },
+    { recusaSuccessFalse: false, msgRecusa: 'O servidor recusou o controle.' }
+  );
+};
+
 export const jobHandlers: JobHandlers = {
   pesagens_insert: executarPesagens,
   health_event: executarManejoSanitario,
@@ -756,6 +786,7 @@ export const jobHandlers: JobHandlers = {
   desmamar_bezerros: executarDesmama,
   leitura_cocho: executarLeituraCocho,
   sobra_trato: executarSobraTrato,
+  haras_controle: executarControleDaEgua,
 };
 
 // ─── Pontos de entrada para as telas ─────────────────────────────────────────
@@ -779,8 +810,8 @@ export async function usuarioAtualId(): Promise<string | null> {
   }
 }
 
-async function enviar(job: OfflineJob): Promise<'saved' | 'queued'> {
-  return submitOrQueue(job, { handlers: jobHandlers });
+async function enviar(job: OfflineJob, isOnline?: () => boolean): Promise<'saved' | 'queued'> {
+  return submitOrQueue(job, { handlers: jobHandlers, isOnline });
 }
 
 /**
@@ -789,7 +820,7 @@ async function enviar(job: OfflineJob): Promise<'saved' | 'queued'> {
  */
 export async function salvarPesagens(
   rows: PesagemRow[],
-  opts: { brincos?: Record<string, string>; label?: string } = {}
+  opts: { brincos?: Record<string, string>; label?: string; temSinal?: () => boolean } = {}
 ): Promise<'saved' | 'queued'> {
   const userId = await usuarioAtualId();
   if (!userId) {
@@ -806,7 +837,7 @@ export async function salvarPesagens(
       ),
     payload: { rows, brincos: opts.brincos },
   });
-  return enviar(job);
+  return enviar(job, opts.temSinal);
 }
 
 /** Registra manejo sanitário (uma chamada por fazenda), ou guarda no aparelho. */

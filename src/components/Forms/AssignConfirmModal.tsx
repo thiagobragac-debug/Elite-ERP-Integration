@@ -63,6 +63,9 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmar vínculo ao lote"
           style={{
             position: 'fixed',
             inset: 0,

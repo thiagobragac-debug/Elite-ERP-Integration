@@ -19,6 +19,8 @@ export interface RascunhoPesagem {
   emJejum: boolean;
   /** Chave da sessão já enviada em parte: repetir com ela não duplica remanejamento. */
   sessaoId: string | null;
+  /** O que essa sessão já gravou ou pôs na fila: salvar de novo não repete (ver `executarSessaoCurral`). */
+  feitas?: string[];
   salvoEm: string;
   linhas: Record<string, LinhaDigitada>;
 }

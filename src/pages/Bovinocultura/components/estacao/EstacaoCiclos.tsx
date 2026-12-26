@@ -53,7 +53,7 @@ export const EstacaoCiclos: React.FC<{ estacaoId: string }> = ({ estacaoId }) =>
   const maxParto = Math.max(1, ...data.paricao.flatMap((m) => [m.previstos, m.nascidos]));
   return (
     <div style={{ display: 'grid', gap: 20, marginTop: 20 }}>
-      <table style={{ width: '100%', fontSize: 13 }}>
+      <table className="tabela-quadro">
         <caption style={{ textAlign: 'left', fontWeight: 800 }}>
           Prenhez por ciclo de 21 dias
         </caption>
@@ -83,7 +83,7 @@ export const EstacaoCiclos: React.FC<{ estacaoId: string }> = ({ estacaoId }) =>
         </tbody>
       </table>
       {data.paricao.length > 0 && (
-        <table style={{ width: '100%', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <caption style={{ textAlign: 'left', fontWeight: 800 }}>
             Curva de parição (previstos e nascidos)
           </caption>

@@ -90,7 +90,7 @@ export const MachineLubricants: React.FC<{ maquinaId: string }> = ({ maquinaId }
         Lubrificantes por compartimento
       </h4>
       {consumo && consumo.length > 0 ? (
-        <table style={{ width: '100%', fontSize: 13 }}>
+        <table className="tabela-quadro">
           <tbody>
             {consumo.map((c) => (
               <tr key={c.compartimento}>

@@ -1,8 +1,10 @@
+import { historicoNoFimDoMes, historicoPorMes, somar } from '../../../utils/historicoMensal';
 import { decimal, quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useTenantFarm } from '../../../contexts/TenantContext';
+import { SeletorDeCriacao } from '../components/SeletorDeCriacao';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Breadcrumb } from '../../../components/Navigation/Breadcrumb';
 import {
@@ -41,7 +43,7 @@ import {
   KG_POR_ARROBA_VIVA,
   quarentenaAte,
 } from './utils/purchaseRules';
-import { liberarQuarentenaVencida } from './utils/quarentena';
+import { esquecer } from '../../../lib/umaVezPorDia';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 
 /** Título da compra com adiantamento compensado: diz o que fazer em vez do texto técnico do banco. */
@@ -132,47 +134,6 @@ export const PurchaseManagement: React.FC = () => {
     enabled: !!activeTenantId,
   });
 
-  // Ao abrir a tela: animais de compras com quarentena vencida voltam a ATIVO.
-  useEffect(() => {
-    if (!activeTenantId) {
-      return;
-    }
-    let cancelado = false;
-    liberarQuarentenaVencida(activeTenantId).then((n) => {
-      if (cancelado || n <= 0) {
-        return;
-      }
-      toast.success(concordar(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`));
-      queryClient.invalidateQueries({ queryKey: ['report'] });
-    });
-    return () => {
-      cancelado = true;
-    };
-  }, [activeTenantId, queryClient]);
-
-  // Build sparkline from lotes by month
-  const sparkline = useMemo(() => {
-    const byMonth: Record<string, number> = {};
-    lotes.forEach((l: any) => {
-      if (!l.data_compra || l.status === 'CANCELADO') {
-        return;
-      }
-      const key = l.data_compra.slice(0, 7); // YYYY-MM
-      byMonth[key] = (byMonth[key] || 0) + (l.quantidade_cabecas || 0);
-    });
-    return Object.entries(byMonth)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-8)
-      .map(([month, value]) => ({
-        value,
-        label: new Date(
-          Number(month.slice(0, 4)),
-          Number(month.slice(5, 7)) - 1,
-          1
-        ).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }),
-      }));
-  }, [lotes]);
-
   const filteredLotes = useMemo(() => {
     return lotes.filter((lote: any) => {
       const fornecedorNome = Array.isArray(lote.parceiro)
@@ -239,6 +200,9 @@ export const PurchaseManagement: React.FC = () => {
     const emTransito = lotes.filter((l: any) => l.status === 'EM_TRANSITO').length;
     const concluidos = lotes.filter((l: any) => l.status === 'CONCLUIDO').length;
     const custoMedioCabeca = totalCabecas > 0 ? investimentoTotal / totalCabecas : 0;
+    const cabecas = (l: any) => l.quantidade_cabecas;
+    const porMes = (calcular: (doMes: any[]) => number | null) =>
+      historicoPorMes(validos, (l: any) => l.data_compra, calcular);
 
     return [
       {
@@ -248,9 +212,9 @@ export const PurchaseManagement: React.FC = () => {
         color: '#3b82f6',
         subtitle: 'Cabeças (exclui cancelados)',
         change: validos.length > 0 ? quantos(validos.length, 'lote', 'lotes') : 'Sem compras',
-        trend: validos.length > 0 ? ('up' as const) : ('down' as const),
-        sparkline,
-        periodLabel: 'Histórico',
+        trend: 'neutral' as const,
+        sparkline: porMes((doMes) => somar(doMes, cabecas)),
+        periodLabel: 'Mês a mês',
       },
       {
         label: 'Investimento Total',
@@ -262,8 +226,9 @@ export const PurchaseManagement: React.FC = () => {
         color: '#10b981',
         subtitle: 'Custo real: lote − desconto + frete FOB + comissão',
         change: concluidos > 0 ? `${concluidos} concluídos` : 'Nenhum concluído',
-        trend: concluidos > 0 ? ('up' as const) : ('down' as const),
-        periodLabel: 'Histórico',
+        trend: 'neutral' as const,
+        periodLabel: 'Mês a mês',
+        sparkline: porMes((doMes) => somar(doMes, custoTotalAquisicao)),
       },
       {
         label: 'Lotes em Trânsito',
@@ -272,8 +237,14 @@ export const PurchaseManagement: React.FC = () => {
         color: '#f59e0b',
         subtitle: 'Aguardando chegada',
         change: emTransito > 0 ? 'Em deslocamento' : 'Nenhum em trânsito',
-        trend: emTransito > 0 ? ('up' as const) : ('down' as const),
-        periodLabel: 'Histórico',
+        trend: 'neutral' as const,
+        periodLabel: 'Mês a mês',
+        sparkline: historicoNoFimDoMes(
+          validos,
+          (l: any) => l.data_compra,
+          (l: any) => (l.status === 'EM_TRANSITO' ? null : l.data_chegada || l.data_compra),
+          (lista) => lista.length
+        ),
       },
       {
         label: 'Custo Médio / Cabeça',
@@ -286,10 +257,14 @@ export const PurchaseManagement: React.FC = () => {
         subtitle: 'Custo real ÷ cabeças compradas',
         change: totalCabecas > 0 ? quantos(totalCabecas, 'cabeça', 'cabeças') : 'Sem dados',
         trend: undefined,
-        periodLabel: 'Histórico',
+        periodLabel: 'Mês a mês',
+        sparkline: porMes((doMes) => {
+          const total = somar(doMes, cabecas);
+          return total > 0 ? somar(doMes, custoTotalAquisicao) / total : null;
+        }),
       },
     ];
-  }, [lotes, sparkline]);
+  }, [lotes]);
 
   const tableColumns = useMemo(
     () => [
@@ -426,8 +401,8 @@ export const PurchaseManagement: React.FC = () => {
                       {ate
                         ? encerrada
                           ? `QUARENTENA ENCERRADA EM ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
-                          : `⚠ QUARENTENA ATÉ ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
-                        : `⚠ QUARENTENA (${quantos(item.dias_quarentena || 14, 'dia', 'dias')} após a chegada)`}
+                          : `QUARENTENA ATÉ ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+                        : `QUARENTENA (${quantos(item.dias_quarentena || 14, 'dia', 'dias')} após a chegada)`}
                     </span>
                   );
                 })()}
@@ -465,8 +440,11 @@ export const PurchaseManagement: React.FC = () => {
     setIsModalOpen(true);
   };
   const [busyId, setBusyId] = useState<string | null>(null);
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+  const invalidate = () => {
+    // compra com chegada antiga já nasce com a quarentena vencida: a próxima tela confere de novo
+    esquecer('quarentena');
+    return queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+  };
 
   // Valida os efeitos da compra (animais ainda no rebanho + parcelas do Contas a Pagar).
   // Bloqueia se algum animal já saiu do rebanho ou se há parcela paga.
@@ -516,7 +494,7 @@ export const PurchaseManagement: React.FC = () => {
       const ok = await confirm({
         title: 'Excluir definitivamente esta compra?',
         description: concordar(
-          `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A nota de entrada gerada por esta compra também será apagada. Esta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`
+          `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A nota de entrada criada por esta compra também será apagada (uma nota já lançada e apenas vinculada é mantida). Esta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`
         ),
         confirmText: 'Excluir',
         cancelText: 'Voltar',
@@ -534,9 +512,9 @@ export const PurchaseManagement: React.FC = () => {
         throw error;
       }
       invalidate();
-      toast.success('✅ Compra excluída.');
+      toast.success('Compra excluída.');
     } catch (err: any) {
-      toast.error(`❌ ${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
+      toast.error(`${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
     } finally {
       setBusyId(null);
     }
@@ -597,9 +575,9 @@ export const PurchaseManagement: React.FC = () => {
       }
       invalidate();
       // (a conclusão sai antes, pelo modal de chegada: ver confirmarChegada)
-      toast.success(novo === 'EM_TRANSITO' ? '🚚 Embarque registrado.' : 'Compra cancelada.');
+      toast.success(novo === 'EM_TRANSITO' ? 'Embarque registrado.' : 'Compra cancelada.');
     } catch (err: any) {
-      toast.error(`❌ ${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
+      toast.error(`${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
     } finally {
       setBusyId(null);
     }
@@ -633,7 +611,7 @@ export const PurchaseManagement: React.FC = () => {
       const quebra = (data as any)?.quebra_transporte_pct;
       const mortos = Number((data as any)?.mortos || 0);
       toast.success(
-        `✅ Chegada registrada${
+        `Chegada registrada${
           quebra != null
             ? ` — quebra de transporte de ${Number(quebra).toLocaleString('pt-BR')}%`
             : ' — compra concluída'
@@ -641,7 +619,7 @@ export const PurchaseManagement: React.FC = () => {
       );
       setChegadaItem(null);
     } catch (err: any) {
-      toast.error(`❌ ${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
+      toast.error(`${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
     } finally {
       setBusyId(null);
     }
@@ -682,7 +660,7 @@ export const PurchaseManagement: React.FC = () => {
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Rebanho', href: '/rebanho/dashboard' },
               { label: 'Compras & Entrada' },
             ]}
           />
@@ -700,6 +678,7 @@ export const PurchaseManagement: React.FC = () => {
           )}
         </div>
       </header>
+      <SeletorDeCriacao />
 
       {/* 2. KPI GRID */}
       <div className="next-gen-kpi-grid">
@@ -895,7 +874,8 @@ export const PurchaseManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {podeEditar && aberto && (
+                {/* Desfaz animais e contas: o servidor exige a permissão de exclusão. */}
+                {can('bovinocultura_compras', 'delete') && aberto && (
                   <button
                     className="action-dot delete"
                     disabled={bloqueado}
@@ -956,7 +936,7 @@ export const PurchaseManagement: React.FC = () => {
         }}
         onSubmit={() => {
           setIsModalOpen(false);
-          queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+          invalidate();
         }}
         initialData={selectedLote}
       />

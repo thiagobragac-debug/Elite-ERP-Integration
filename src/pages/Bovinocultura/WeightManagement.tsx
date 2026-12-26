@@ -1,6 +1,7 @@
+import { soDaEspecie, vendePorArroba } from '../../constants/especies';
+import { KG_POR_ARROBA, SEM_RACA } from '../../constants/livestock';
 import { decimal, quantia } from '../../utils/format';
 import { semSinalAgora } from '../../lib/conexao';
-import { DicaDePrimeiraVisita } from '../../components/Ajuda/DicaDePrimeiraVisita';
 import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -26,6 +27,7 @@ import {
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { SeletorDeCriacao } from './components/SeletorDeCriacao';
 import { useReportData } from '../../hooks/useReportData';
 import { WeightForm } from '../../components/Forms/WeightForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -88,8 +90,10 @@ interface WeightRecord {
 const LotPerformanceView: React.FC<{
   tenantId: string;
   lotId: string;
+  /** Espécie do lote escolhido; sem lote, a do cadastro. */
+  especieId?: string | null;
   fazendaId?: string | null;
-}> = ({ tenantId, lotId, fazendaId }) => {
+}> = ({ tenantId, lotId, especieId, fazendaId }) => {
   const { pesoBoiGordo } = useParametrosPecuaria();
   // ── Preço da @ (R$/@ de CARCAÇA): por tenant, persistido no localStorage ──
   const priceKey = arrobaPriceStorageKey(tenantId);
@@ -254,10 +258,12 @@ const LotPerformanceView: React.FC<{
     : 'Raça padrão';
   const carcassYield = getCarcassYield(rawDominantBreed);
   // Meta pela raça dominante (macho). O banco não devolve o sexo agregado do lote.
-  const targetWeight = metaAbateKg(rawDominantBreed, 'M', pesoBoiGordo);
+  const targetWeight = metaAbateKg(rawDominantBreed, 'M', pesoBoiGordo, especieId);
 
   // @ de CARCAÇA = peso vivo × rendimento da raça ÷ 15 (o preço da @ de mercado é de carcaça)
   const avgArroba = arrobasCarcaca(avgWeight, carcassYield);
+  // quem não é vendido por arroba fica sem os cartões de @ e de valor
+  const porArroba = vendePorArroba(especieId);
   // Valor comercial: apenas se preço configurado
   const estimatedValuePerHead = arrobaPrice ? avgArroba * arrobaPrice : null;
   const totalLotValue = estimatedValuePerHead ? estimatedValuePerHead * count : null;
@@ -276,7 +282,13 @@ const LotPerformanceView: React.FC<{
       className="animate-scale-up"
     >
       {/* Dynamic Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${porArroba ? 4 : 2}, 1fr)`,
+          gap: '20px',
+        }}
+      >
         {/* Card 1: GMD Médio */}
         <div
           style={{
@@ -381,129 +393,152 @@ const LotPerformanceView: React.FC<{
           </div>
         </div>
 
-        {/* Card 2: Peso Estimado em @ */}
-        <div
-          style={{
-            background:
-              'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
-            border: '1.5px solid hsl(var(--border) / 0.5)',
-            borderRadius: '16px',
-            padding: '20px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            minHeight: '120px',
-          }}
-        >
-          <div>
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Arrobas de Carcaça por Cabeça (@)
-            </span>
+        {porArroba && (
+          <>
+            {/* Card 2: Peso Estimado em @ */}
             <div
               style={{
-                fontSize: '26px',
-                fontWeight: 900,
-                color: 'hsl(var(--brand))',
-                marginTop: '8px',
+                background:
+                  'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
+                border: '1.5px solid hsl(var(--border) / 0.5)',
+                borderRadius: '16px',
+                padding: '20px',
                 display: 'flex',
-                alignItems: 'baseline',
-                gap: '4px',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                minHeight: '120px',
               }}
             >
-              {decimal(avgArroba, 1)}
-              <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--brand))' }}>
-                @
-              </span>
-            </div>
-          </div>
-          <div style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
-            Peso médio {avgWeight.toFixed(0)} kg × rendimento {carcassYield}% ({breedLabel}) ÷ 15
-          </div>
-        </div>
-
-        {/* Card 3: Valor Comercial Estimado */}
-        <div
-          style={{
-            background:
-              'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
-            border: '1.5px solid hsl(var(--border) / 0.5)',
-            borderRadius: '16px',
-            padding: '20px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            minHeight: '120px',
-          }}
-        >
-          <div>
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: 800,
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              Valor Comercial do Lote
-            </span>
-            <div
-              style={{
-                fontSize: totalLotValue ? '22px' : '15px',
-                fontWeight: 900,
-                color: totalLotValue ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
-                marginTop: '8px',
-              }}
-            >
-              {totalLotValue
-                ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                : 'Defina o preço da @ de carcaça'}
-            </div>
-          </div>
-          {/* Editor de preço da arroba */}
-          <div className="arroba-price-editor">
-            {editingPrice ? (
-              <>
-                <span>R$/@ =</span>
-                <CampoNumero
-                  className="arroba-price-input"
-                  value={priceInput}
-                  onChange={(e) => setPriceInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handlePriceConfirm();
-                    }
-                    if (e.key === 'Escape') {
-                      setEditingPrice(false);
-                    }
-                  }}
-                  autoFocus
-                  min={1}
-                  placeholder="ex: 290"
-                />
-                <button
-                  onClick={handlePriceConfirm}
+              <div>
+                <span
                   style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'hsl(142 71% 45%)',
+                    fontSize: '11px',
                     fontWeight: 800,
-                    fontSize: '12px',
+                    color: 'hsl(var(--text-muted))',
                   }}
                 >
-                  OK
-                </button>
-                {cepea?.valorNum ? (
+                  Arrobas de Carcaça por Cabeça (@)
+                </span>
+                <div
+                  style={{
+                    fontSize: '26px',
+                    fontWeight: 900,
+                    color: 'hsl(var(--brand))',
+                    marginTop: '8px',
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    gap: '4px',
+                  }}
+                >
+                  {decimal(avgArroba, 1)}
+                  <span style={{ fontSize: '14px', fontWeight: 800, color: 'hsl(var(--brand))' }}>
+                    @
+                  </span>
+                </div>
+              </div>
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
+                Peso médio {avgWeight.toFixed(0)} kg × rendimento {carcassYield}% ({breedLabel}) ÷{' '}
+                {KG_POR_ARROBA}
+              </div>
+            </div>
+
+            {/* Card 3: Valor Comercial Estimado */}
+            <div
+              style={{
+                background:
+                  'linear-gradient(135deg, hsl(var(--bg-card)) 0%, hsl(var(--bg-main) / 0.5) 100%)',
+                border: '1.5px solid hsl(var(--border) / 0.5)',
+                borderRadius: '16px',
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                minHeight: '120px',
+              }}
+            >
+              <div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 800,
+                    color: 'hsl(var(--text-muted))',
+                  }}
+                >
+                  Valor Comercial do Lote
+                </span>
+                <div
+                  style={{
+                    fontSize: totalLotValue ? '22px' : '15px',
+                    fontWeight: 900,
+                    color: totalLotValue ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
+                    marginTop: '8px',
+                  }}
+                >
+                  {totalLotValue
+                    ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : 'Defina o preço da @ de carcaça'}
+                </div>
+              </div>
+              {/* Editor de preço da arroba */}
+              <div className="arroba-price-editor">
+                {editingPrice ? (
+                  <>
+                    <span>R$/@ =</span>
+                    <CampoNumero
+                      className="arroba-price-input"
+                      value={priceInput}
+                      onChange={(e) => setPriceInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          handlePriceConfirm();
+                        }
+                        if (e.key === 'Escape') {
+                          setEditingPrice(false);
+                        }
+                      }}
+                      autoFocus
+                      min={1}
+                      placeholder="ex: 290"
+                    />
+                    <button
+                      onClick={handlePriceConfirm}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: 'hsl(142 71% 45%)',
+                        fontWeight: 800,
+                        fontSize: '12px',
+                      }}
+                    >
+                      OK
+                    </button>
+                    {cepea?.valorNum ? (
+                      <button
+                        type="button"
+                        title={`Usar a cotação (${fonteMercado.rotulo}) de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
+                        onClick={() => {
+                          setPriceInput(String(cepea.valorNum));
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          color: 'hsl(var(--brand))',
+                          fontWeight: 700,
+                          fontSize: '11px',
+                        }}
+                      >
+                        {fonteMercado.rotuloCurto} {cepea.valor}
+                        {sufixoCotacaoVelha(cepea.isoDate)}
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
                   <button
-                    type="button"
-                    title={`Usar a cotação (${fonteMercado.rotulo}) de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
                     onClick={() => {
-                      setPriceInput(String(cepea.valorNum));
+                      setEditingPrice(true);
+                      setPriceInput(String(arrobaPrice ?? ''));
                     }}
                     style={{
                       background: 'none',
@@ -512,39 +547,20 @@ const LotPerformanceView: React.FC<{
                       color: 'hsl(var(--brand))',
                       fontWeight: 700,
                       fontSize: '11px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
                     }}
                   >
-                    {fonteMercado.rotuloCurto} {cepea.valor}
-                    {sufixoCotacaoVelha(cepea.isoDate)}
+                    {arrobaPrice
+                      ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)`
+                      : 'Definir preço da @'}
                   </button>
-                ) : null}
-              </>
-            ) : (
-              <button
-                onClick={() => {
-                  setEditingPrice(true);
-                  setPriceInput(String(arrobaPrice ?? ''));
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'hsl(var(--brand))',
-                  fontWeight: 700,
-                  fontSize: '11px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                {arrobaPrice
-                  ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)`
-                  : 'Definir preço da @'}
-              </button>
-            )}
-          </div>
-        </div>
-
+                )}
+              </div>
+            </div>
+          </>
+        )}
         {/* Card 4: Projeção de Abate */}
         <div
           style={{
@@ -796,7 +812,7 @@ const LotPerformanceView: React.FC<{
                     <div
                       style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
                     >
-                      {item.raca || 'Mestiço'} • Último Peso: {decimal(item.peso, 1)} kg
+                      {item.raca || SEM_RACA} • Último Peso: {decimal(item.peso, 1)} kg
                     </div>
                   </div>
                 </div>
@@ -847,7 +863,8 @@ const friendlyWeightError = (err: any): string => {
 export const WeightManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const { activeFarmId, activeTenantId, applyFarmFilter, insertPayload } = useFarmFilter();
+  const { activeFarmId, activeTenantId, applyFarmFilter, insertPayload, especieId } =
+    useFarmFilter();
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -927,13 +944,13 @@ export const WeightManagement: React.FC = () => {
   }, [activeTenantId]);
 
   const { data: lots = [] } = useQuery({
-    queryKey: ['lotes', activeTenantId, activeFarmId],
+    queryKey: ['lotes', activeTenantId, activeFarmId, ...(especieId ? [especieId] : [])],
     queryFn: async () => {
       if (!activeTenantId) {
         return [];
       }
-      const query = supabase.from('lotes').select('id, nome, status');
-      const { data, error } = await applyFarmFilter(query);
+      const query = supabase.from('lotes').select('id, nome, status, especie_id');
+      const { data, error } = await soDaEspecie(applyFarmFilter(query), especieId);
       if (error) {
         throw error;
       }
@@ -1057,7 +1074,8 @@ export const WeightManagement: React.FC = () => {
   // Sem nenhuma pesagem, "Peso médio por animal" não pode dizer "N animais pesados": o
   // servidor conta animais com peso_atual > 0 (que pode vir só do peso de cadastro).
   const statsExibidos = React.useMemo(() => {
-    if (!stats || stats.length === 0) {
+    // consulta que falhou também vem com "---": não é fazenda sem pesagem
+    if (error || !stats || stats.length === 0) {
       return stats;
     }
     // "Peso Total Rebanho" é do rebanho todo (não muda com o filtro). O 1º card conta as pesagens
@@ -1078,7 +1096,7 @@ export const WeightManagement: React.FC = () => {
           }
         : s
     );
-  }, [stats]);
+  }, [stats, error]);
 
   /** Entrada do animal na fazenda (compra ou cadastro) — mesma regra do gatilho do servidor. */
   const buscarEntradaAnimal = async (
@@ -1314,13 +1332,10 @@ export const WeightManagement: React.FC = () => {
       const all: any[] = [];
       const size = 500;
       for (let p = 1; p <= 40; p++) {
-        const res: any = await pesagensHandler(
-          activeTenantId,
-          activeFarmId || undefined,
-          p,
-          size,
-          reportFilters
-        );
+        const res: any = await pesagensHandler(activeTenantId, activeFarmId || undefined, p, size, {
+          ...reportFilters,
+          especieId,
+        });
         const chunkRows: any[] = res.data || [];
         all.push(...chunkRows);
         if (chunkRows.length < size || all.length >= (res.totalCount || 0)) {
@@ -1510,7 +1525,12 @@ export const WeightManagement: React.FC = () => {
         accessor: (item: any) => {
           const peso = Number(item.peso);
           // Mesma meta da lista de animais e do dossiê (Configurações, por sexo e raça)
-          const targetWeight = metaAbateKg(item.animais?.raca, item.animais?.sexo, pesoBoiGordo);
+          const targetWeight = metaAbateKg(
+            item.animais?.raca,
+            item.animais?.sexo,
+            pesoBoiGordo,
+            item.animais?.especie_id
+          );
           if (item.animais && !elegivelAbate(item.animais)) {
             return <div style={{ textAlign: 'center' }}>—</div>;
           }
@@ -1580,10 +1600,7 @@ export const WeightManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
-              { label: 'Pesagens & GMD' },
-            ]}
+            paths={[{ label: 'Rebanho', href: '/rebanho/dashboard' }, { label: 'Pesagens & GMD' }]}
           />
           <h1 className="page-title">Pesagens & GMD</h1>
           <p className="page-subtitle">
@@ -1626,11 +1643,7 @@ export const WeightManagement: React.FC = () => {
           )}
         </div>
       </header>
-
-      <DicaDePrimeiraVisita tela="pesagem">
-        Para um lote inteiro use “Pesagem em massa”. O ganho por dia aparece a partir da segunda
-        pesagem do animal.
-      </DicaDePrimeiraVisita>
+      <SeletorDeCriacao />
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -1879,6 +1892,7 @@ export const WeightManagement: React.FC = () => {
           <LotPerformanceView
             tenantId={activeTenantId || ''}
             lotId={selectedLotId}
+            especieId={(lots as any[]).find((l) => l.id === selectedLotId)?.especie_id}
             fazendaId={activeFarmId}
           />
         ) : (
@@ -1951,6 +1965,10 @@ export const WeightManagement: React.FC = () => {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
+        onPesarLote={() => {
+          setIsModalOpen(false);
+          setIsBatchModalOpen(true);
+        }}
         initialData={selectedWeight}
       />
 

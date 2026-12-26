@@ -114,7 +114,11 @@ describe('FuelManagement', () => {
   it('renders stats correctly', async () => {
     renderComponent();
     await waitFor(() => {
-      expect(screen.getAllByText('150 L').length).toBeGreaterThan(0); // 100 + 50
+      expect(
+        screen.getAllByText(
+          (_, el) => el?.className === 'kpi-value-tauze' && el.textContent === '150 L'
+        ).length
+      ).toBeGreaterThan(0); // 100 + 50
       expect(screen.getAllByText('R$ 800,00').length).toBeGreaterThan(0); // 500 + 300
     });
   });

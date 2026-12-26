@@ -227,6 +227,9 @@ const CheckoutConteudo = ({
 
   return createPortal(
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pagamento"
       style={{
         position: 'fixed',
         inset: 0,

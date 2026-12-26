@@ -1,5 +1,6 @@
 import { semSinalAgora } from '../../../lib/conexao';
 import { supabase } from '../../../lib/supabase';
+import { getTodayStr } from '../../../utils/date';
 import { perguntar } from '../../../lib/dialogos';
 import { medidorAtual, unidadeMedidor, type MaquinaMedidor } from '../../../utils/manutencaoFrota';
 
@@ -21,7 +22,12 @@ const KM_POR_DIA = 1200;
 const ESPERA_MS = 5000;
 
 /** Conferência no próprio aparelho, com a última leitura guardada nele. */
-export function avisoLeituraSemSinal({ leitura, uso, maquina }: LeituraInformada): string | null {
+export function avisoLeituraSemSinal({
+  leitura,
+  uso,
+  maquina,
+  data,
+}: LeituraInformada): string | null {
   if (!maquina) {
     return null;
   }
@@ -30,6 +36,10 @@ export function avisoLeituraSemSinal({ leitura, uso, maquina }: LeituraInformada
   const salto = Number(leitura || 0) - atual;
   if (atual > 0 && salto > SALTO_SEM_SINAL[un]) {
     return `A leitura ${n(Number(leitura))} ${un} está ${n(salto)} ${un} acima da última conhecida (${n(atual)} ${un}). Confira se não há um dígito a mais; se estiver certa, diga o motivo.`;
+  }
+  // no dia de hoje o medidor não anda para trás; em dia passado, a leitura menor é normal
+  if (Number(leitura) > 0 && salto < 0 && data === getTodayStr()) {
+    return `A leitura ${n(Number(leitura))} ${un} é menor que a última conhecida (${n(atual)} ${un}). Confira o número; se estiver certo, diga o motivo.`;
   }
   if (un === 'km' && !leitura && Number(uso || 0) > KM_POR_DIA) {
     return `${n(Number(uso))} km num dia é mais do que um veículo roda. Confira o número; se estiver certo, diga o motivo.`;

@@ -87,15 +87,16 @@ BEGIN
   IF v IS DISTINCT FROM LA THEN RAISE EXCEPTION 'FALHA rpc_estornar_baixa: % lote %', j, v; END IF;
   PERFORM set_config('tauze.mover_animal', '', true);
 
-  -- encerrar o confinamento liberando os animais tira o lote deles
+  -- encerrar o confinamento para PASTO: exige o pasto, e os animais seguem no lote, no pasto escolhido (CONF-04)
   INSERT INTO lotes (tenant_id, fazenda_id, nome, status) VALUES (T, F, 'ZZ20G CONF', 'ATIVO') RETURNING id INTO LC;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, raca, status, peso_inicial, peso_atual, data_nascimento, lote_id)
     SELECT T, F, 'ZZ20G-K' || g, 'M', 'Nelore', 'ATIVO', 400, 500, h - 700, LC FROM generate_series(1, 2) g;
   INSERT INTO confinamento (tenant_id, fazenda_id, nome_curral, capacidade_animais, dof_alvo, data_inicio, lote_id, peso_entrada, status)
     VALUES (T, F, 'ZZ20G Curral', 10, 100, h - 100, LC, 400, 'active') RETURNING id INTO cf;
-  j := encerrar_ciclo_confinamento(cf, T, h, 520, 'PASTO', NULL, true);
-  SELECT count(*) INTO n FROM animais WHERE lote_id = LC AND deleted_at IS NULL;
-  IF n <> 0 THEN RAISE EXCEPTION 'FALHA encerrar_ciclo_confinamento: % ainda no lote (%)', n, j; END IF;
+  PERFORM pg_temp.recusa('encerrar para pasto sem dizer qual', format($q$SELECT encerrar_ciclo_confinamento(%L, %L, %L, 520, 'PASTO', NULL, true)$q$, cf, T, h), 'PASTO_DESTINO');
+  j := encerrar_ciclo_confinamento(cf, T, h, 520, 'PASTO', NULL, true, PB);
+  SELECT count(*) INTO n FROM animais WHERE lote_id = LC AND pasto_id = PB AND deleted_at IS NULL;
+  IF n <> 2 THEN RAISE EXCEPTION 'FALHA encerrar_ciclo_confinamento: % no lote e no pasto escolhido, esperado 2 (%)', n, j; END IF;
   PERFORM set_config('tauze.mover_animal', '', true);
 
   -- 3. manutenção por SQL: com o sinal, passa

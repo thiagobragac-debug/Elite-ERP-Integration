@@ -2,6 +2,7 @@ import { quantos } from '../../lib/concordar';
 import React, { useState, useEffect } from 'react';
 
 import { supabase } from '../../lib/supabase';
+import { esquecer } from '../../lib/umaVezPorDia';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -125,6 +126,12 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
 
   const loading = loadingCerts || loadingEmpresas;
 
+  const atualizarCertificados = () => {
+    esquecer('certificados'); // o aviso do menu é conferido uma vez por dia
+    queryClient.invalidateQueries({ queryKey: ['certificados-alerta', activeTenantId] });
+    queryClient.invalidateQueries({ queryKey: ['certificados_digitais', activeTenantId] });
+  };
+
   // Mutation: Upsert Certificado
   const upsertMutation = useMutation({
     mutationFn: async (payload: any) => {
@@ -149,7 +156,7 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
       clearDraft();
       setIsModalOpen(false);
       setFormData({ company_id: '', titular: '', cnpj_cpf: '', senha: '', pfx_base64: '' });
-      queryClient.invalidateQueries({ queryKey: ['certificados_digitais', activeTenantId] });
+      atualizarCertificados();
     },
     onError: (err: any) => {
       toast.error(err.message || 'Erro ao salvar certificado');
@@ -170,7 +177,7 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
     },
     onSuccess: () => {
       toast.success('Certificado excluído');
-      queryClient.invalidateQueries({ queryKey: ['certificados_digitais', activeTenantId] });
+      atualizarCertificados();
     },
     onError: () => {
       toast.error('Erro ao excluir');

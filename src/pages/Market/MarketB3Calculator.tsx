@@ -1,7 +1,7 @@
 import { concordar } from '../../lib/concordar';
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Activity, Globe, Layers, Scale, Wallet } from 'lucide-react';
+import { Activity, Globe, Layers, Scale } from 'lucide-react';
 import {
   ComposedChart,
   Line,
@@ -14,12 +14,13 @@ import {
   ReferenceLine,
 } from 'recharts';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { NumerosDeApoio } from '../../components/Cards/NumerosDeApoio';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useBoiGordoCepea } from '../../hooks/useMarketData';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import { dataBR, formatarCotacao, lerNumeroBR } from '../../lib/marketIndicators';
 import { faixasSemColeta, quebrarNasLacunas, rotuloDoTs } from '../../lib/serieCotacoes';
-import { AVISO_SEM_BASE, descreverPrecoPraca } from '../../lib/precoPraca';
+import { AVISO_SEM_BASE, descreverPrecoPraca, resumirPrecoPraca } from '../../lib/precoPraca';
 import { useFonteMercado, usePrecoPraca } from '../../hooks/useMercado';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
@@ -135,7 +136,7 @@ export const MarketB3Calculator: React.FC = () => {
 
   return (
     <div className="admin-intelligence-page animate-slide-up">
-      <header className="page-header" style={{ marginBottom: '24px' }}>
+      <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
             paths={[
@@ -156,6 +157,7 @@ export const MarketB3Calculator: React.FC = () => {
         <TauzeStatCard
           label="Preço da sua praça"
           value={formatarCotacao(precoPraca)}
+          change={resumirPrecoPraca(praca)}
           subtitle={descreverPrecoPraca(praca)}
           icon={Activity}
           color="#3b82f6"
@@ -320,34 +322,27 @@ export const MarketB3Calculator: React.FC = () => {
       </div>
 
       {cobertura && (
-        <div className="next-gen-kpi-grid">
-          <TauzeStatCard
-            label="Margem total a depositar"
-            value={margemTotal !== null ? `R$ ${fmtNum(margemTotal, 2)}` : '---'}
-            subtitle={
-              margemTotal !== null
-                ? concordar(`${cobertura.contratos} contrato(s)`)
-                : 'Informe a margem por contrato'
-            }
-            icon={Wallet}
-            color="#0ea5e9"
-            progress={100}
-            periodLabel="R$"
-          />
-          <TauzeStatCard
-            label="Preço travado líquido"
-            value={travado !== null ? formatarCotacao(travado) : '---'}
-            subtitle={
-              travado !== null
-                ? 'Futuro + base da praça − custos por @'
-                : 'Precisa do preço da praça e de ao menos 1 contrato'
-            }
-            icon={Scale}
-            color="#10b981"
-            progress={100}
-            periodLabel="R$/@"
-          />
-        </div>
+        <NumerosDeApoio
+          titulo="Resultado da proteção"
+          itens={[
+            {
+              rotulo: 'Margem total a depositar',
+              valor: margemTotal !== null ? `R$ ${fmtNum(margemTotal, 2)}` : '---',
+              detalhe:
+                margemTotal !== null
+                  ? concordar(`${cobertura.contratos} contrato(s)`)
+                  : 'Informe a margem por contrato',
+            },
+            {
+              rotulo: 'Preço travado líquido',
+              valor: travado !== null ? `${formatarCotacao(travado)}/@` : '---',
+              detalhe:
+                travado !== null
+                  ? 'Futuro + base da praça − custos por @'
+                  : 'Precisa do preço da praça e de ao menos 1 contrato',
+            },
+          ]}
+        />
       )}
 
       {cenarios.length > 0 && (
@@ -363,7 +358,7 @@ export const MarketB3Calculator: React.FC = () => {
               </div>
             </div>
           </div>
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', marginTop: 12 }}>
+          <table className="tabela-quadro" style={{ marginTop: 12 }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
                 <th>Preço</th>

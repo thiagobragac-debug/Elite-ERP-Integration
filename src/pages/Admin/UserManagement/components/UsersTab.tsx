@@ -1,3 +1,4 @@
+import { CartoesCarregando } from '../../../../components/Feedback/CartoesCarregando';
 import React from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -140,26 +141,11 @@ export const UsersTab: React.FC<UsersTabProps> = ({
           )}
         />
       ) : (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
-          {filteredUsers.length === 0 ? (
-            <div
-              className="user-card-premium"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                textAlign: 'center',
-                padding: '20px',
-                background: 'hsl(var(--bg-card))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: '24px',
-                gap: '6px',
-                minHeight: '180px',
-                height: '100%',
-                boxShadow: 'none',
-              }}
-            >
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="cartoes-lista">
+          {loading ? (
+            <CartoesCarregando />
+          ) : filteredUsers.length === 0 ? (
+            <div className="cartao-lista vazio">
               <div
                 style={{
                   width: '40px',
@@ -226,18 +212,9 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                 key={user.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={`user-card-premium ${user.status === 'active' ? 'active' : ''}`}
+                className={`cartao-lista ${user.status === 'active' ? 'active' : ''}`}
               >
-                <div
-                  className="card-left-section"
-                  style={{
-                    padding: '16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
+                <div className="card-left-section">
                   {(() => {
                     const isUserAdmin =
                       user.profile?.toLowerCase().includes('admin') ||
@@ -256,12 +233,12 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                     className={`status-pill ${user.status === 'active' ? 'active' : 'stopped'}`}
                     style={{ marginTop: '8px', fontSize: '9px' }}
                   >
-                    {user.status === 'active' ? '● Online' : '○ Offline'}
+                    {user.status === 'active' ? 'Conta ativa' : 'Conta bloqueada'}
                   </span>
                 </div>
                 <div className="card-main-content">
                   <div className="card-header-info">
-                    <h3>{user.name}</h3>
+                    <h3 title={user.name}>{user.name}</h3>
                     <span className="card-role-badge">{user.profile || 'Usuário'}</span>
                   </div>
 
@@ -396,7 +373,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
               </motion.div>
             ))
           )}
-          <button className="add-user-card-premium" onClick={() => setIsUserModalOpen(true)}>
+          <button className="cartao-novo" onClick={() => setIsUserModalOpen(true)}>
             <Plus size={32} />
             <span>Novo usuário</span>
           </button>
