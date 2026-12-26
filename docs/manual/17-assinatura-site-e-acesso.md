@@ -131,7 +131,11 @@ Perfil, fazendas e permissões são próprios de cada empresa.
 
 ### Sessão aberta e parada
 
-Se a empresa usa a saída por inatividade, depois de um tempo parado aparece "Você ainda está aí?". Clique em "Continuar conectado". Sem resposta, a sessão encerra. No celular sem sinal, o tempo também conta.
+Se a empresa usa a saída por inatividade, depois de um tempo parado aparece "Você ainda está aí?". Clique em "Continuar conectado". Sem resposta, a sessão encerra. São 30 minutos sem clicar, digitar ou rolar a tela, e o aviso vem no último minuto.
+
+- O tempo é um só para todas as abas do aparelho: usar uma mantém as outras abertas.
+- Essa saída vale só para o aparelho parado. O botão "Sair" encerra em todos os aparelhos.
+- No celular sem sinal, o tempo também conta.
 
 ### Ver o plano e o uso
 

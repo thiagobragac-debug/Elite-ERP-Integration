@@ -543,7 +543,7 @@ export const RoleSelector: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <button className="logout-btn" onClick={logout}>
+        <button className="logout-btn" onClick={() => void logout()}>
           Sair da conta
         </button>
       </div>

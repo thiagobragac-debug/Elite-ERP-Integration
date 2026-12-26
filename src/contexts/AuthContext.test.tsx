@@ -55,7 +55,22 @@ describe('AuthContext - Analytics Integration', () => {
     // Verify that resetUser was called
     expect(resetUser).toHaveBeenCalled();
     expect(clearSentryContext).toHaveBeenCalled();
-    expect(supabase.auth.signOut).toHaveBeenCalled();
+    // o botão "Sair" encerra em todos os aparelhos
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'global' });
+  });
+
+  it('saída por inatividade encerra só neste aparelho', async () => {
+    const { supabase } = await import('../lib/supabase');
+    const { result } = renderHook(() => useAuth(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <AuthProvider>{children}</AuthProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.logout({ soNesteAparelho: true });
+    });
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
   });
 
   it('should clear user state after logout', async () => {

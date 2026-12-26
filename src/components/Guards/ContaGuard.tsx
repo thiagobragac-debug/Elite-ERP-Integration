@@ -15,7 +15,7 @@ import { semRede } from '../../lib/contaOffline';
 
 export const CHAVE_ORGANIZACAO_ESCOLHIDA = 'tauze_org_escolhida';
 
-const AvisoInatividade: React.FC<{ segundos: number; onContinuar: () => void }> = ({
+export const AvisoInatividade: React.FC<{ segundos: number; onContinuar: () => void }> = ({
   segundos,
   onContinuar,
 }) => (
