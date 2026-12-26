@@ -997,6 +997,11 @@
       max-width: 94px;
       margin-inline: auto;
     }
+    /* com um botão de texto na frente: ele em cima e os quatro desenhos embaixo */
+    .actions-wrapper:has(> .haras-acao):has(> :nth-child(5)) {
+      gap: 4px 2px;
+      max-width: 128px;
+    }
   }
 }
 

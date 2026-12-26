@@ -218,6 +218,7 @@ beforeEach(() => {
       { id: 'r1', nome: 'Safira', brinco: 'S', status: 'ATIVO', haras_papel: null },
       { id: 'r2', nome: 'Matriz', brinco: 'M', status: 'ATIVO', haras_papel: 'matriz' },
       { id: 'r3', nome: 'Cheia', brinco: 'C', status: 'ATIVO', situacao_reprodutiva: 'PRENHA' },
+      { id: 'r4', nome: 'Potra', brinco: 'P', status: 'ATIVO', data_nascimento: dia(-150) },
     ],
   };
   h.respostas = {
@@ -314,6 +315,7 @@ describe('Embrião comprado: o painel', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Já na receptora/ }));
     await screen.findByRole('option', { name: 'Safira' });
     expect(screen.queryByRole('option', { name: 'Matriz' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Potra' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Cheia' })).toBeNull();
     escreve('Égua que chegou prenhe', 'r1');
     data('Dia da transferência', dia(-40));

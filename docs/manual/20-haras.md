@@ -91,7 +91,7 @@ O laudo da transferência sai em PDF, para o veterinário assinar. "Desfazer a t
 2. Escolha como chegou:
    - **Congelado**: fica guardado até você transferir.
    - **Fresco**: ao gravar, a transferência já abre.
-   - **Já na receptora**: a égua veio prenhe. Cadastre a égua antes, em **Plantel**.
+   - **Já na receptora**: a égua veio prenhe. Cadastre a égua antes, em **Plantel**. A lista mostra éguas de 24 meses ou mais, sem prenhez.
 3. Informe a doadora, o registro dela, a raça e o garanhão. A doadora fica só como mãe de fora: não entra no plantel nem conta no limite.
 4. Informe de quem comprou, o valor e o pagamento. "Criar conta a pagar" lança a conta no Financeiro. "Já lancei no Financeiro" não cria outra.
 5. Anexe a nota fiscal e o laudo, se já tiver. O que faltar aparece em **Registros > "Pendências"**, com o botão "Anexar".
@@ -194,7 +194,7 @@ Já vêm com prazo pronto: Quarto de Milha, Paint Horse, Puro-Sangue Inglês e M
 
 Os cenários ficam em `supabase/tests`. Todos rodaram no banco em uso, desfeitos no fim, em 25 e 26/12/2026.
 
-Lançados pelas telas: controle da égua pelo escritório e pelo Campo, inseminação com dose do estoque, ultrassom, congelar embrião, excluir controle com cobertura, nascimento, nome do potro, desmama, doma, envio do registro e desfazer, prazo de outra raça, foto, documento, genealogia, guardar sêmen, modelo do calendário sanitário, casqueamento, transferência de embrião e desfazer, troca entre Lida e Criação.
+Lançados pelas telas: controle da égua pelo escritório e pelo Campo, inseminação com dose do estoque, ultrassom, congelar embrião, excluir controle com cobertura, nascimento, nome do potro, desmama, doma, envio do registro e desfazer, prazo de outra raça, foto, documento, genealogia, guardar sêmen, modelo do calendário sanitário, casqueamento, transferência de embrião e desfazer, troca entre Lida e Criação, compra de embrião congelado, fresco e já na receptora, nota e laudo anexados, papel dispensado, conta a pagar, exclusão da compra e nascimento do potro de embrião comprado.
 
 ## Limites e pendências
 
@@ -204,7 +204,7 @@ Lançados pelas telas: controle da égua pelo escritório e pelo Campo, insemina
 - O mesmo adicional não pode ser contratado duas vezes. Quem passar do limite precisa de um pacote de animais do Haras.
 - Cocheiras, hospedagem de cavalo de terceiro e venda de cobertura ou de embrião não existem ainda.
 - O sistema não envia nada à associação.
-- A compra de embrião foi testada por cenário e teste automático. Falta lançar uma pela tela, com arquivo, no banco em uso.
+- A transferência de um embrião comprado, da lista até a receptora, foi testada por cenário. Pela tela falta uma receptora no dia certo.
 
 ## Dúvidas comuns
 

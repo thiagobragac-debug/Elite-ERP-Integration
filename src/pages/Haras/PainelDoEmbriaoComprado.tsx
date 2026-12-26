@@ -10,7 +10,7 @@ import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { usePermissions } from '../../hooks/usePermissions';
 import { atualizarCadastro } from '../../lib/cadastrosAtualizados';
 import { supabase } from '../../lib/supabase';
-import { STATUS_REBANHO_VIVO, statusDoAnimal } from '../../utils/animalUtils';
+import { calculateIdadeMeses, STATUS_REBANHO_VIVO, statusDoAnimal } from '../../utils/animalUtils';
 import { formatDateBR, getTodayStr, somarDiasData } from '../../utils/date';
 import { formatCurrency } from '../../utils/format';
 import { somarMesesData, type ModoDaCompra } from '../../utils/haras';
@@ -158,7 +158,11 @@ interface EguaDoPlantel {
   status: string | null;
   haras_papel: string | null;
   situacao_reprodutiva: string | null;
+  data_nascimento: string | null;
 }
+
+/** Potra não chega prenhe. Entre esta idade e os 30 meses da receptora, o banco avisa e deixa confirmar. */
+const MESES_PARA_CHEGAR_PRENHE = 24;
 
 /** Éguas que podem ter chegado com o embrião: receptoras ou sem papel escolhido, e ainda sem prenhez lançada. */
 const useEguasQueChegaram = (conta: string | null, fazenda: string | null, ligado: boolean) =>
@@ -168,7 +172,9 @@ const useEguasQueChegaram = (conta: string | null, fazenda: string | null, ligad
     queryFn: async () => {
       let q = supabase
         .from('animais')
-        .select('id, nome, brinco, raca, status, haras_papel, situacao_reprodutiva')
+        .select(
+          'id, nome, brinco, raca, status, haras_papel, situacao_reprodutiva, data_nascimento'
+        )
         .eq('tenant_id', conta as string)
         .eq('especie_id', 'equino')
         .eq('haras_uso', 'criacao')
@@ -187,7 +193,8 @@ const useEguasQueChegaram = (conta: string | null, fazenda: string | null, ligad
         (e) =>
           (STATUS_REBANHO_VIVO as readonly string[]).includes(statusDoAnimal(e.status)) &&
           (!e.haras_papel || e.haras_papel === 'receptora') &&
-          e.situacao_reprodutiva !== 'PRENHA'
+          e.situacao_reprodutiva !== 'PRENHA' &&
+          (!e.data_nascimento || calculateIdadeMeses(e.data_nascimento) >= MESES_PARA_CHEGAR_PRENHE)
       );
     },
   });
