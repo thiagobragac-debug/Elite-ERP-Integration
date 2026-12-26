@@ -1703,3 +1703,79 @@
 .actions-wrapper:has(.haras-acao) {
   align-items: center;
 }
+
+/* Haras: quadro dos potros, uma coluna por etapa */
+.haras-quadro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.haras-quadro > section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--bg-card));
+}
+
+.haras-quadro header,
+.haras-quadro-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.haras-quadro header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.haras-quadro header span,
+.haras-quadro .sub-meta,
+.haras-quadro-linha > span:first-child {
+  font-size: 13px;
+  color: hsl(var(--text-muted));
+}
+
+.haras-quadro article {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.haras-quadro .haras-acao {
+  justify-content: center;
+  width: 100%;
+}
+
+.haras-grafico {
+  height: 280px;
+}
+
+.haras-marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.haras-marca input,
+.haras-receptoras input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}

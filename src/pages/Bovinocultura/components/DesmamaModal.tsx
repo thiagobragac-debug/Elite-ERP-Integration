@@ -27,6 +27,8 @@ export interface DesmamaParaCorrigir {
   id: string;
   fazendaId: string;
   data: string;
+  /** Primeira desmama deste animal, aberta pelo nome: muda só os títulos. */
+  nome?: string;
 }
 
 interface Bezerro {
@@ -278,7 +280,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
           { duration: 8000 }
         );
       }
-      for (const chave of ['report', 'estacao_monta_fatos', 'desmama_bezerros']) {
+      for (const chave of ['report', 'estacao_monta_fatos', 'desmama_bezerros', 'animal']) {
         queryClient.invalidateQueries({ queryKey: [chave] });
       }
       fechar();
@@ -294,13 +296,21 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose, corrigir }) => 
         e.preventDefault();
         salvar.mutate();
       }}
-      title={corrigir ? 'Corrigir desmama' : 'Desmamar lote'}
+      title={
+        corrigir?.nome
+          ? `Desmamar ${corrigir.nome}`
+          : corrigir
+            ? 'Corrigir desmama'
+            : 'Desmamar lote'
+      }
       subtitle={corrigir ? 'Data e peso da desmama' : `Data, peso e lote de recria dos ${crias}`}
       icon={Scale}
       size="large"
       submitLabel={
         corrigir
-          ? 'Salvar correção'
+          ? corrigir.nome
+            ? 'Desmamar'
+            : 'Salvar correção'
           : selecionados.length > 0
             ? concordar(`Desmamar ${selecionados.length} ${cria}(s)`)
             : 'Desmamar'

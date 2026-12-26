@@ -114,6 +114,9 @@ export interface ArquivoDoCavalo {
 }
 
 export const BALDE_DOS_ARQUIVOS = 'animais-arquivos';
+/** Listas do plantel inteiro que mudam quando um arquivo entra ou sai. */
+export const CHAVE_DOS_DOCUMENTOS = ['animal', 'haras-documentos'];
+export const CHAVE_DOS_REGISTROS = ['animal', 'haras-registros'];
 export const chaveDosArquivos = (animalId: string) => ['animal', 'haras-arquivos', animalId];
 
 export const useArquivosDoCavalo = (animalId: string) =>

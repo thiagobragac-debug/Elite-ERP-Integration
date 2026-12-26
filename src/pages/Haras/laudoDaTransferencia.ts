@@ -3,9 +3,11 @@ import { formatDateBR } from '../../utils/date';
 import { textoSimples } from '../../utils/relatorioPdf';
 import type { EmbriaoDaEstacao } from '../../utils/haras';
 
+const A_PREENCHER = '________________________';
+type GruposDoLaudo = [string, [string, string][]][];
+
 /** O que vai no laudo, em grupos. O que falta sai como linha para preencher à mão. */
-export const linhasDoLaudo = (e: EmbriaoDaEstacao): [string, [string, string][]][] => {
-  const A_PREENCHER = '________________________';
+export const linhasDoLaudo = (e: EmbriaoDaEstacao): GruposDoLaudo => {
   const cavalo = (nome: string | null, registro: string | null): string =>
     [nome, registro && registro !== nome && `registro ou identificação ${registro}`]
       .filter(Boolean)
@@ -41,8 +43,34 @@ export const linhasDoLaudo = (e: EmbriaoDaEstacao): [string, [string, string][]]
   ];
 };
 
+/** Coleta com embriões congelados: um laudo para todos, com o dia da cobertura de onde a associação conta o prazo. */
+export const linhasDoLaudoDaColeta = (
+  embrioes: EmbriaoDaEstacao[],
+  cobertura: string | null
+): GruposDoLaudo => {
+  const [, coleta] = linhasDoLaudo(embrioes[0]);
+  return [
+    [
+      'Embriões congelados',
+      embrioes.map((e) => [
+        e.codigo ?? A_PREENCHER,
+        e.congelado_em ? `congelado em ${formatDateBR(e.congelado_em)}` : 'a fresco',
+      ]),
+    ],
+    [
+      coleta[0],
+      [['Data da cobertura', cobertura ? formatDateBR(cobertura) : A_PREENCHER], ...coleta[1]],
+    ],
+  ];
+};
+
 /** Uma página, pronta para assinar. Não é formulário de associação: serve de base para o que ela pedir. */
-export const baixarLaudoDaTransferencia = async (e: EmbriaoDaEstacao): Promise<void> => {
+const baixarLaudo = async (
+  titulo: string,
+  grupos: GruposDoLaudo,
+  veterinario: string | null,
+  arquivo: string
+): Promise<void> => {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const emitente = emitenteAtual();
@@ -50,7 +78,7 @@ export const baixarLaudoDaTransferencia = async (e: EmbriaoDaEstacao): Promise<v
   let y = 24;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
-  doc.text('Laudo de transferência de embrião', MARGEM, y);
+  doc.text(titulo, MARGEM, y);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   y += 7;
@@ -63,7 +91,7 @@ export const baixarLaudoDaTransferencia = async (e: EmbriaoDaEstacao): Promise<v
     MARGEM,
     y
   );
-  for (const [grupo, linhas] of linhasDoLaudo(e)) {
+  for (const [grupo, linhas] of grupos) {
     y += 13;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
@@ -83,8 +111,27 @@ export const baixarLaudoDaTransferencia = async (e: EmbriaoDaEstacao): Promise<v
   }
   y += 40;
   doc.line(MARGEM, y, MARGEM + 85, y);
-  doc.text(textoSimples(e.transferencia_vet || 'Veterinário responsável'), MARGEM, y + 6);
+  doc.text(textoSimples(veterinario || 'Veterinário responsável'), MARGEM, y + 6);
   doc.text('CRMV:', MARGEM, y + 13);
   doc.text('Local e data:', MARGEM + 95, y + 6);
-  doc.save(`laudo_transferencia_${e.codigo ?? 'embriao'}.pdf`);
+  doc.save(arquivo);
 };
+
+export const baixarLaudoDaTransferencia = (e: EmbriaoDaEstacao): Promise<void> =>
+  baixarLaudo(
+    'Laudo de transferência de embrião',
+    linhasDoLaudo(e),
+    e.transferencia_vet,
+    `laudo_transferencia_${e.codigo ?? 'embriao'}.pdf`
+  );
+
+export const baixarLaudoDaColeta = (
+  embrioes: EmbriaoDaEstacao[],
+  cobertura: string | null
+): Promise<void> =>
+  baixarLaudo(
+    'Laudo de coleta de embrião congelado',
+    linhasDoLaudoDaColeta(embrioes, cobertura),
+    embrioes[0].coleta_vet,
+    `laudo_coleta_${embrioes[0].codigo ?? 'embriao'}.pdf`
+  );

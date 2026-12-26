@@ -12,6 +12,7 @@ import {
   TrendingUp,
   Wrench,
   UserX,
+  CalendarClock,
 } from 'lucide-react';
 import { descreveProxima, type ItemPlano } from '../../utils/manutencaoFrota';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
@@ -22,6 +23,9 @@ import { supabase } from '../../lib/supabase';
 import { useDepoisDaTela } from '../../lib/depoisDaTela';
 import { useTenant } from '../../contexts/TenantContext';
 import { planoInclui } from '../../utils/menuAcesso';
+import { harasContratado } from '../../utils/haras';
+import { buscarAvisosDoHaras } from '../../lib/buscarAvisosDoHaras';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useLimiteAnimais, type LimiteAnimais } from '../../hooks/useLimiteAnimais';
 
@@ -44,6 +48,8 @@ export const NotificationCenter: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const { userProfile, tenant } = useTenant();
   const temFrota = planoInclui(tenant, 'Frota');
+  const { can } = usePermissions();
+  const temHaras = harasContratado(tenant) && can('haras', 'read');
   const [open, setOpen] = useState(false);
   // Estado local só do que o usuário fez (dispensar / marcar como lida); a lista vem da query
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
@@ -92,7 +98,7 @@ export const NotificationCenter: React.FC = () => {
 
   const validTenant = !!activeTenantId && isValidUUID(activeTenantId);
   const { data: fetched, isLoading } = useQuery({
-    queryKey: ['notifications', activeTenantId, activeFarmId, temFrota],
+    queryKey: ['notifications', activeTenantId, activeFarmId, temFrota, temHaras],
     enabled: ready && validTenant,
     staleTime: 2 * 60 * 1000,
     queryFn: () => fetchNotifications(),
@@ -408,6 +414,21 @@ export const NotificationCenter: React.FC = () => {
           );
         } catch (e) {
           console.warn('[Notificações] Controles da frota indisponíveis', e);
+        }
+      }
+
+      // Haras: prazo da associação, parto próximo e éguas do dia. Falha silenciosa, como na Frota.
+      if (temHaras) {
+        try {
+          const doHaras = await buscarAvisosDoHaras(activeFarmId || null, {
+            registros: can('bovinocultura_animais', 'read'),
+            reproducao: can('bovinocultura_reproducao', 'read'),
+          });
+          doHaras
+            .slice(0, 15)
+            .forEach((a) => notes.push({ ...a, read: false, icon: CalendarClock }));
+        } catch (e) {
+          console.warn('[Notificações] Haras indisponível', e);
         }
       }
 

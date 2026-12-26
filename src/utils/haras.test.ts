@@ -49,7 +49,13 @@ describe('módulo Haras', () => {
       modules: ['Bovinocultura', 'Haras'],
       modulos_adicionais: ['Haras'],
     });
-    expect(telas(com, 'Haras')).toEqual(['/haras/plantel', '/haras/reproducao', '/haras/saude']);
+    expect(telas(com, 'Haras')).toEqual([
+      '/haras/plantel',
+      '/haras/reproducao',
+      '/haras/potros',
+      '/haras/saude',
+      '/haras/registros',
+    ]);
     expect(telas(com, 'Bovinocultura')).toEqual(telas(sem, 'Bovinocultura'));
   });
 

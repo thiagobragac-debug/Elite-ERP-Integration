@@ -20,6 +20,12 @@ const HealthManagement = React.lazy(() =>
 const LidaECriacao = React.lazy(() =>
   import('../pages/Haras/LidaECriacao').then((m) => ({ default: m.LidaECriacao }))
 );
+const Potros = React.lazy(() =>
+  import('../pages/Haras/Potros').then((m) => ({ default: m.Potros }))
+);
+const Registros = React.lazy(() =>
+  import('../pages/Haras/Registros').then((m) => ({ default: m.Registros }))
+);
 
 const tela = (permissao: string, carregando: string, conteudo: React.ReactNode) => (
   <PermissionGuard permission={permissao}>
@@ -59,6 +65,14 @@ export const harasRoutes = (
         'Carregando reprodução...',
         <ReproductionManagement />
       )}
+    />
+    <Route
+      path="potros"
+      element={tela('bovinocultura_animais', 'Carregando potros...', <Potros />)}
+    />
+    <Route
+      path="registros"
+      element={tela('bovinocultura_animais', 'Carregando registros...', <Registros />)}
     />
     <Route
       path="saude"

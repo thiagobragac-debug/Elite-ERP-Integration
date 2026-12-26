@@ -9,8 +9,11 @@ import { SidePanel } from '../../components/Layout/SidePanel';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useTenantFarm } from '../../contexts/TenantContext';
 import { formatDateBR } from '../../utils/date';
+import { EscolhaDaEgua } from './CamposDosPaineis';
 import { abrirArquivo, enviarArquivo, excluirArquivo, usarComoPrincipal } from './gravarArquivos';
 import {
+  CHAVE_DOS_DOCUMENTOS,
+  CHAVE_DOS_REGISTROS,
   chaveDosArquivos,
   NOME_DO_ARQUIVO,
   useArquivosDoCavalo,
@@ -82,26 +85,32 @@ export const BotaoDeFotos: React.FC<{ animalId: string; className?: string; rotu
   );
 };
 
-const PainelDoDocumento: React.FC<{ animalId: string; aoFechar: () => void }> = ({
-  animalId,
-  aoFechar,
-}) => {
+/** Sem `animalId` a pessoa escolhe o animal no próprio painel. */
+export const PainelDoDocumento: React.FC<{
+  animalId?: string;
+  animais?: { id: string; nome: string }[];
+  aoFechar: () => void;
+}> = ({ animalId, animais = [], aoFechar }) => {
   const { activeTenantId } = useTenantFarm();
   const queryClient = useQueryClient();
   const [tipo, setTipo] = useState<TipoDeArquivo>('registro');
   const [data, setData] = useState('');
   const [arquivo, setArquivo] = useState<File | null>(null);
+  const [escolhido, setEscolhido] = useState('');
+  const dono = animalId ?? escolhido;
   const [enviando, setEnviando] = useState(false);
 
   const enviar = async () => {
-    if (!arquivo || !activeTenantId) {
+    if (!arquivo || !dono || !activeTenantId) {
       return;
     }
     setEnviando(true);
     try {
-      await enviarArquivo(activeTenantId, animalId, arquivo, tipo, data);
+      await enviarArquivo(activeTenantId, dono, arquivo, tipo, data);
       toast.success('Documento guardado.');
-      queryClient.invalidateQueries({ queryKey: chaveDosArquivos(animalId) });
+      queryClient.invalidateQueries({ queryKey: chaveDosArquivos(dono) });
+      queryClient.invalidateQueries({ queryKey: CHAVE_DOS_DOCUMENTOS });
+      queryClient.invalidateQueries({ queryKey: CHAVE_DOS_REGISTROS });
       aoFechar();
     } catch (err) {
       toast.error(mensagem(err));
@@ -124,10 +133,13 @@ const PainelDoDocumento: React.FC<{ animalId: string; aoFechar: () => void }> = 
       icon={FileText}
       submitLabel="Guardar"
       loading={enviando}
-      submitDisabled={!arquivo}
-      submitDisabledHint="Escolha o arquivo."
+      submitDisabled={!arquivo || !dono}
+      submitDisabledHint={dono ? 'Escolha o arquivo.' : 'Escolha o animal.'}
     >
-      <section className="tauze-form-section">
+      <section className="tauze-form-section haras-campos">
+        {!animalId && (
+          <EscolhaDaEgua rotulo="Animal" eguas={animais} valor={escolhido} aoMudar={setEscolhido} />
+        )}
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
             <label className="tauze-label" htmlFor="documento-tipo">

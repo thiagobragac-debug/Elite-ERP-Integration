@@ -259,6 +259,23 @@ export const ReproductionManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  // Haras > Potros > Registrar nascimento: abre direto o parto
+  useEffect(() => {
+    if (searchParams.get('novo') !== 'parto' || !activeTenantId) {
+      return;
+    }
+    setSearchParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        n.delete('novo');
+        return n;
+      },
+      { replace: true }
+    );
+    queueMicrotask(() => abrirPreenchido({ tipo_evento: 'Parto' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, activeTenantId]);
+
   const handleOpenEdit = (event: any) => {
     setSelectedEvent(event);
     setFormActionId(Date.now());
