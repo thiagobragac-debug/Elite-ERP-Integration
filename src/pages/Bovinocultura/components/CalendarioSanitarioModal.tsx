@@ -344,6 +344,7 @@ export const CalendarioSanitarioModal: React.FC<{
       return;
     }
     let novos = 0;
+    let falha = '';
     for (const m of modelo.itens) {
       // eslint-disable-next-line no-await-in-loop
       const { error } = await (supabase as any).from('calendario_sanitario').insert({
@@ -355,13 +356,21 @@ export const CalendarioSanitarioModal: React.FC<{
       });
       if (!error) {
         novos += 1;
+      } else if (error.code !== '23505') {
+        // 23505: o item já estava no calendário
+        falha = error.message;
       }
     }
-    toast.success(
-      novos
-        ? concordar(`${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`)
-        : 'Esse modelo já estava no calendário.'
-    );
+    if (falha) {
+      toast.error(`Parte do modelo não entrou no calendário: ${falha}`, { duration: 9000 });
+    }
+    if (novos || !falha) {
+      toast.success(
+        novos
+          ? concordar(`${novos} sugestão(ões) adicionada(s), desativadas. Revise e ative.`)
+          : 'Esse modelo já estava no calendário.'
+      );
+    }
     await carregar();
     onChange?.();
   };

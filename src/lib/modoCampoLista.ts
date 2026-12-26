@@ -13,10 +13,12 @@ export function podeTerParido(
     sexo?: string | null;
     data_nascimento?: string | null;
     situacao_reprodutiva?: string | null;
+    tipo_id?: string | null;
   },
   hojeIso: string
 ): boolean {
-  if (a.sexo && !/^f/i.test(a.sexo)) {
+  // burro e mula não reproduzem: o servidor recusaria o parto
+  if ((a.sexo && !/^f/i.test(a.sexo)) || a.tipo_id === 'muar') {
     return false;
   }
   if (!a.data_nascimento || /prenh/i.test(String(a.situacao_reprodutiva ?? ''))) {

@@ -186,4 +186,28 @@ describe('cadastro de animal da tropa', () => {
     await waitFor(() => expect(salvar).toHaveBeenCalled());
     expect(salvar.mock.calls[0][0]).toMatchObject({ brinco: 'LUA', categoria: 'Égua' });
   });
+
+  it.each([
+    ['ganha nome', 'Estrela', 'ESTRELA'],
+    ['continua sem nome', '', 'CRIA-AURORA-26'],
+  ])('potro com código do parto que %s', async (_caso, nome, brinco) => {
+    abrir({
+      id: 'a1',
+      nome: '',
+      brinco: 'CRIA-AURORA-26',
+      especie_id: 'equino',
+      tipo_id: 'cavalo',
+      sexo: 'F',
+      raca: 'Crioulo',
+      fazenda_id: 'fazenda-1',
+      status: 'ATIVO',
+      data_nascimento: '2018-01-10',
+      data_entrada: '2020-01-10',
+    });
+    await waitFor(() => expect(screen.getByLabelText(/Marca ou número/)).toHaveValue(''));
+    fireEvent.change(screen.getByLabelText(/Nome do Animal/), { target: { value: nome } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(salvar).toHaveBeenCalled());
+    expect(salvar.mock.calls[0][0]).toMatchObject({ brinco });
+  });
 });

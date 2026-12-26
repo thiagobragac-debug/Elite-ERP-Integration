@@ -6,6 +6,7 @@ import {
   regrasDoAnimal,
   temAbate,
   pesagemMinKg,
+  comoSeChama,
 } from '../../constants/especies';
 import { decimal, quantia } from '../../utils/format';
 import { concordar, quantos } from '../../lib/concordar';
@@ -654,6 +655,7 @@ export const AnimalManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       queryClient.invalidateQueries({ queryKey: ['animal'] });
       queryClient.invalidateQueries({ queryKey: ['animais-vagas'] });
+      queryClient.invalidateQueries({ queryKey: ['haras'] });
       setIsModalOpen(false);
 
       const isUpdate = result?.isUpdate;
@@ -982,6 +984,7 @@ export const AnimalManagement: React.FC = () => {
       toast.success('✅ Animal excluído!');
       // Disparar background fetch para garantir que a paginação se reajuste
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['haras'] });
       queryClient.invalidateQueries({ queryKey: ['animal'] });
     },
     onError: (err: any, deletedId, context: any) => {
@@ -999,11 +1002,12 @@ export const AnimalManagement: React.FC = () => {
     if (!podeExcluir) {
       return;
     }
-    const brincoExcluir = (animals ?? []).find((a: any) => a.id === id)?.brinco;
+    const alvo = (animals ?? []).find((a: any) => a.id === id);
+    const chamado = alvo ? comoSeChama(alvo) : '';
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: brincoExcluir
-        ? `Tem certeza que deseja excluir o animal #${brincoExcluir}?`
+      description: chamado
+        ? `Tem certeza que deseja excluir o animal ${chamado}?`
         : 'Tem certeza que deseja excluir este animal?',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
@@ -1223,10 +1227,14 @@ export const AnimalManagement: React.FC = () => {
                   <span className="main-text" style={{ fontWeight: 800 }}>
                     {item.brinco}
                   </span>
-                  {item.brinco_provisorio && (
+                  {item.brinco_provisorio && !(peloNome && item.nome) && (
                     <span
                       className="status-pill pending"
-                      title="Brinco provisório da compra: identifique o animal com o brinco definitivo."
+                      title={
+                        peloNome
+                          ? 'Ainda sem nome: dê o nome no cadastro do animal.'
+                          : 'Brinco provisório: identifique o animal com o brinco definitivo.'
+                      }
                       style={{ fontSize: '9px', padding: '2px 6px' }}
                     >
                       Provisório
@@ -1893,11 +1901,14 @@ export const AnimalManagement: React.FC = () => {
                       tom: 'danger',
                       ajuda: 'Carência sanitária ativa: não pode ir para o abate.',
                     },
-                    (a as { brinco_provisorio?: boolean }).brinco_provisorio && {
-                      texto: 'Brinco provisório',
-                      tom: 'pending',
-                      ajuda: 'Brinco da compra: identifique o animal com o brinco definitivo.',
-                    },
+                    (a as { brinco_provisorio?: boolean }).brinco_provisorio &&
+                      !(peloNome && a.nome) && {
+                        texto: peloNome ? 'Sem nome' : 'Brinco provisório',
+                        tom: 'pending',
+                        ajuda: peloNome
+                          ? 'Dê o nome no cadastro do animal.'
+                          : 'Identifique o animal com o brinco definitivo.',
+                      },
                     a.emDescarte && {
                       texto: 'Descarte',
                       tom: 'pending',

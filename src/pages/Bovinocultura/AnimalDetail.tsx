@@ -56,6 +56,7 @@ import {
   papelDoCavalo,
   usoDoCavalo,
 } from '../../utils/haras';
+import { idadeNoDia } from '../../utils/harasRegistros';
 import { FichaDoCavalo } from '../Haras/FichaDoCavalo';
 import { TOM_DO_PAPEL } from '../Haras/colunasDoPlantel';
 import { buscarGenealogia, NOME_DO_PARENTE, type Posicao } from '../Haras/useFichaDoCavalo';
@@ -550,7 +551,10 @@ export const AnimalDetail: React.FC = () => {
       exigirLinhaAtualizada(atualizadas, lidoEm);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['animal', id] });
+      // o nome e a situação aparecem também nas listas do Rebanho e do Haras
+      for (const chave of ['animal', 'report', 'haras']) {
+        queryClient.invalidateQueries({ queryKey: [chave] });
+      }
       setIsEditModalOpen(false);
       toast.success('Animal atualizado com sucesso!');
     },
@@ -836,7 +840,10 @@ export const AnimalDetail: React.FC = () => {
   const apresentacao = `${[
     animal.raca,
     String(animal.pelagem ?? '').toLowerCase(),
-    animal.data_nascimento && idadeEmTexto(mesesDeVida),
+    animal.data_nascimento &&
+      (mesesDeVida > 0
+        ? idadeEmTexto(mesesDeVida)
+        : idadeNoDia(animal.data_nascimento, hojeBrasilia())),
   ]
     .filter(Boolean)
     .join(', ')}.${
@@ -976,7 +983,7 @@ export const AnimalDetail: React.FC = () => {
               `Desmamado em ${parseLocalDate(animal.data_desmama)?.toLocaleDateString('pt-BR')}${
                 animal.peso_desmama ? ` com ${formatNumber(Number(animal.peso_desmama))} kg` : ''
               }${
-                animal.peso_ajustado_205
+                animal.peso_ajustado_205 && !peloNome
                   ? ` (ajustado a ${diasDesmama} dias: ${formatNumber(Number(animal.peso_ajustado_205))} kg${
                       animal.peso_ajustado_estimado
                         ? `, com ${quantia(regrasDoAnimal(animal.especie_id)?.pesoNascerPresumidoKg ?? 30)} kg ao nascer estimados`
@@ -984,7 +991,10 @@ export const AnimalDetail: React.FC = () => {
                     })`
                   : ''
               }.`,
-            animal.brinco_provisorio && 'Brinco provisório: troque na marcação.',
+            animal.brinco_provisorio &&
+              (peloNome
+                ? !animal.nome && 'Ainda sem nome: dê o nome no cadastro.'
+                : 'Brinco provisório: troque na marcação.'),
             animal.raca_a_confirmar &&
               `Raça a confirmar: nem o ${nomeDoPai} nem o sêmen usados têm raça cadastrada (informe a raça do ${nomeDoPai} no rebanho ou a raça do sêmen no cadastro do produto).`,
           ]
@@ -993,7 +1003,7 @@ export const AnimalDetail: React.FC = () => {
         </div>
       )}
 
-      {desmama205 && !animal?.data_desmama && (
+      {desmama205 && !peloNome && !animal?.data_desmama && (
         <div
           style={{
             margin: '-4px 0 16px',
@@ -1895,7 +1905,10 @@ export const AnimalDetail: React.FC = () => {
         activeFarmId={activeFarmId || ''}
         insertPayload={insertPayload}
         onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['animal', id] });
+          // 'report' também: a vacina lançada aqui sai de "Fazer hoje" no Painel do Haras
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal_timeline', id] });
           queryClient.invalidateQueries({ queryKey: ['animal_weights', id] });
           queryClient.invalidateQueries({ queryKey: ['animal_costs', id] });
           queryClient.invalidateQueries({ queryKey: ['animal_custo_motor', id] });

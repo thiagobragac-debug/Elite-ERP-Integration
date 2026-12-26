@@ -100,6 +100,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   animaisAlerta,
 }) => {
   const { applyFarmFilter, especieId } = useFarmFilter();
+  const peloNome = !!regrasDoAnimal(especieId)?.identificaPeloNome;
   const macho = palavraDoPapel('reprodutor', especieId).replace(/^./, (l) => l.toUpperCase());
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
   const { diasMinimosPosParto, diasGestacao, idadeMinimaCoberturaMeses } = useParametrosPecuaria();
@@ -1340,9 +1341,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                   },
                                 },
                                 ...(['sexo', 'peso', 'brinco'] as const).map((campo) => ({
-                                  header: { sexo: 'Sexo', peso: 'Peso (kg)', brinco: 'Brinco' }[
-                                    campo
-                                  ],
+                                  header: {
+                                    sexo: 'Sexo',
+                                    peso: 'Peso (kg)',
+                                    brinco: peloNome ? 'Nome' : 'Brinco',
+                                  }[campo],
                                   width: '110px',
                                   accessor: (item: any) => {
                                     const semCria =
@@ -1352,7 +1355,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                     const props = {
                                       className: 'tauze-input',
                                       style: { padding: '4px', height: '30px', fontSize: '12px' },
-                                      'aria-label': `${campo} da cria de ${item.brinco}`,
+                                      'aria-label': `${campo === 'brinco' && peloNome ? 'nome' : campo} da cria de ${item.brinco}`,
                                       disabled: semCria || (campo === 'brinco' && !cadastrarCrias),
                                       value: item.cria[campo],
                                       onChange: (
@@ -1378,7 +1381,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       <input
                                         {...props}
                                         inputMode={campo === 'peso' ? 'decimal' : undefined}
-                                        placeholder={campo === 'brinco' ? 'Provisório' : ''}
+                                        placeholder={
+                                          campo !== 'brinco'
+                                            ? ''
+                                            : peloNome
+                                              ? 'Pode dar depois'
+                                              : 'Provisório'
+                                        }
                                       />
                                     );
                                   },

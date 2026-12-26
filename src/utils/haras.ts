@@ -111,11 +111,14 @@ export const SITUACAO_DA_EGUA: Record<string, { texto: string; tom: string }> = 
   VAZIA: { texto: 'Vazia', tom: 'neutral' },
 };
 
-/** "12 anos", "5 meses". */
+/** "12 anos", "5 meses", "Menos de 1 mês". */
 export const idadeEmTexto = (meses: number): string => {
   const anos = Math.floor(meses / 12);
   if (anos >= 1) {
     return anos === 1 ? '1 ano' : `${anos} anos`;
+  }
+  if (meses < 1) {
+    return 'Menos de 1 mês';
   }
   return meses === 1 ? '1 mês' : `${meses} meses`;
 };

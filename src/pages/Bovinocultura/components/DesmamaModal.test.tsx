@@ -110,4 +110,35 @@ describe('DesmamaModal: corrigir uma desmama lançada', () => {
     });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
+
+  it('potro: nome, mãe ligada no cadastro e nada de peso ajustado', async () => {
+    m.bezerros = [
+      {
+        id: 'b1',
+        brinco: 'ZZH-JASMIM',
+        nome: 'Jasmim',
+        especie_id: 'equino',
+        sexo: 'F',
+        data_nascimento: '2025-01-10',
+        mae_brinco: null,
+        mae_id: 'b1',
+        peso_inicial: null,
+        data_desmama: null,
+        peso_desmama: null,
+      },
+    ];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <DesmamaModal
+          isOpen
+          onClose={vi.fn()}
+          corrigir={{ id: 'b1', fazendaId: 'f1', data: '2025-08-10', nome: 'Jasmim' }}
+        />
+      </QueryClientProvider>
+    );
+    fireEvent.change(await screen.findByLabelText('Peso de Jasmim'), { target: { value: '140' } });
+    // a lista e a mãe vêm da mesma tabela: o nome aparece nas duas colunas
+    await waitFor(() => expect(screen.getAllByText('Jasmim')).toHaveLength(2));
+    expect(screen.queryByText(/Ajustado|Média ajustada|nascer estimado/)).toBeNull();
+  });
 });

@@ -8,6 +8,7 @@ import { DiaDoServico } from '../../Fleet/components/DiaDoServico';
 import { PeDoCampo } from '../../../components/Campo/MolduraDoCampo';
 import { DadosDaFicha } from '../../../components/Campo/DadosDaFicha';
 import { quantia } from '../../../utils/format';
+import { regrasDoAnimal } from '../../../constants/especies';
 import { erroDasCrias, maximoDeCrias, novaCria, type CriaParto } from './CriasDoParto';
 
 interface Props {
@@ -16,6 +17,7 @@ interface Props {
   mae: {
     id: string;
     brinco?: string;
+    nome?: string | null;
     fazenda_id?: string | null;
     especie_id?: string | null;
     categoria?: string | null;
@@ -95,6 +97,8 @@ export const CampoNasceu: React.FC<Props> = ({
   const [salvando, setSalvando] = useState(false);
   const [chave] = useState(() => `repro:campo:${crypto.randomUUID()}`);
 
+  const peloNome = !!regrasDoAnimal(mae.especie_id)?.identificaPeloNome;
+
   const mudar = (i: number, patch: Partial<CriaParto>) =>
     setCrias((p) => p.map((c, k) => (k === i ? { ...c, ...patch } : c)));
 
@@ -110,7 +114,11 @@ export const CampoNasceu: React.FC<Props> = ({
     const usado = crias.find((c) => c.vivo && c.brinco.trim() && brincoEmUso(c.brinco));
     const erro =
       erroDasCrias(crias, mae.especie_id) ??
-      (usado ? `O brinco ${usado.brinco.trim()} já é de outro animal. Confira o número.` : null);
+      (usado
+        ? peloNome
+          ? `Já existe um animal com o nome ${usado.brinco.trim()}. Use outro.`
+          : `O brinco ${usado.brinco.trim()} já é de outro animal. Confira o número.`
+        : null);
     if (erro) {
       toast.error(erro);
       return;
@@ -145,7 +153,11 @@ export const CampoNasceu: React.FC<Props> = ({
     <div className="campo-form campo-painel">
       <div className="campo-ficha">
         <div className="campo-animal">
-          <div>Matriz {mae.brinco ?? '—'}</div>
+          <div>
+            {peloNome
+              ? mae.nome?.trim() || mae.brinco || 'Mãe sem nome'
+              : `Matriz ${mae.brinco ?? '—'}`}
+          </div>
           <button type="button" className="campo-link" onClick={onTrocarMae}>
             Trocar
           </button>
@@ -207,7 +219,7 @@ export const CampoNasceu: React.FC<Props> = ({
                   />
                 </label>
                 <label className="tauze-label" style={rotulo}>
-                  Brinco (se já tem)
+                  {peloNome ? 'Nome (se já tem)' : 'Brinco (se já tem)'}
                   <input
                     className="tauze-input"
                     style={campo}
@@ -259,7 +271,9 @@ export const CampoNasceu: React.FC<Props> = ({
         </MaisDados>
         {crias.some((c) => c.vivo && !c.brinco.trim()) && (
           <p className="campo-aviso">
-            Sem brinco, a cria recebe um provisório com o número da mãe. Troque quando brincar.
+            {peloNome
+              ? 'Sem nome, a cria aparece com o nome da mãe e o ano. Dê o nome depois, no cadastro.'
+              : 'Sem brinco, a cria recebe um provisório com o número da mãe. Troque quando brincar.'}
           </p>
         )}
       </div>

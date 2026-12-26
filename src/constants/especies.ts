@@ -306,6 +306,15 @@ export const regrasDaEspecie = (especieId?: string | null): RegrasDaEspecie | nu
 export const regrasDoAnimal = (especieId?: string | null): RegrasDaEspecie | null =>
   regrasDaEspecie(especieId || ESPECIE_DO_CADASTRO.especie_id);
 
+/** Como a pessoa chama o animal: o cavalo pelo nome, os outros pelo brinco. */
+export const comoSeChama = (a: {
+  brinco?: string | null;
+  nome?: string | null;
+  especie_id?: string | null;
+}): string =>
+  (regrasDoAnimal(a.especie_id)?.identificaPeloNome && a.nome?.trim()) ||
+  (a.brinco ? `#${a.brinco}` : '');
+
 /** false também para a espécie que esta versão não conhece: ela nunca entra em conta de arroba. */
 export const vendePorArroba = (especieId?: string | null): boolean =>
   regrasDoAnimal(especieId)?.vendePorArroba ?? false;

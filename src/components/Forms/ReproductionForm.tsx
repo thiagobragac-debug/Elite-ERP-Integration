@@ -257,7 +257,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     supabase
       .from('animais')
-      .select('id, brinco, sexo, peso_inicial')
+      .select('id, brinco, nome, sexo, peso_inicial')
       .eq('tenant_id', activeTenantId)
       .eq('parto_evento_id', initialData.id)
       .is('deleted_at', null)
@@ -271,6 +271,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           vivo: true,
           sexo: a.sexo === 'F' ? 'Fêmea' : 'Macho',
           brinco: a.brinco,
+          nome: a.nome,
           peso: a.peso_inicial ? String(a.peso_inicial) : '',
         }));
         const semCadastro = Math.max(0, (initialData.crias_vivas ?? 0) - vivas.length);

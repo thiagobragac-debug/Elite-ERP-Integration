@@ -152,6 +152,7 @@ describe('Papel no plantel (igual a fn_haras_papel)', () => {
     expect(envio('F', '')).toBeNull();
   });
   it('idade em palavras', () => {
+    expect(idadeEmTexto(0)).toBe('Menos de 1 mês');
     expect([idadeEmTexto(1), idadeEmTexto(5), idadeEmTexto(12), idadeEmTexto(150)]).toEqual([
       '1 mês',
       '5 meses',

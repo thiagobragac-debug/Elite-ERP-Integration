@@ -14,6 +14,7 @@ describe('listas do Modo Campo', () => {
       { sexo: 'F', data_nascimento: '2025-10-01', situacao_reprodutiva: 'PRENHA' },
       true,
     ],
+    ['mula adulta', { sexo: 'F', data_nascimento: '2018-05-10', tipo_id: 'muar' }, false],
     ['macho', { sexo: 'M', data_nascimento: '2020-05-10' }, false],
   ])('%s pode ter parido? %o', (_n, animal, esperado) => {
     expect(podeTerParido(animal, hoje)).toBe(esperado);

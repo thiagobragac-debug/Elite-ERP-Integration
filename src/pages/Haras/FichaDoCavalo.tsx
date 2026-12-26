@@ -12,10 +12,11 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { fichaDoAnimal } from '../../lib/criacaoDaRota';
 import { supabase } from '../../lib/supabase';
 import { calculateIdadeMeses, statusDoAnimal, statusRotulo } from '../../utils/animalUtils';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { formatCurrency } from '../../utils/format';
-import { idadeEmTexto, nomeDoPapel, papelDoCavalo } from '../../utils/haras';
+import { idadeNoDia } from '../../utils/harasRegistros';
+import { nomeDoPapel, papelDoCavalo } from '../../utils/haras';
 import { FichaReprodutiva } from '../Bovinocultura/components/FichaReprodutiva';
 import { ArquivosDoCavalo, BotaoDeFotos } from './ArquivosDoCavalo';
 import { ArvoreGenealogica } from './ArvoreGenealogica';
@@ -136,7 +137,7 @@ export const FichaDoCavalo: React.FC<Props> = ({
             <Link to={fichaDoAnimal(true, c.id)}>{nomeDaCria(c)}</Link>
           </strong>
           <span className="sub-meta">
-            {c.data_nascimento ? idadeEmTexto(calculateIdadeMeses(c.data_nascimento)) : 'Sem idade'}
+            {c.data_nascimento ? idadeNoDia(c.data_nascimento, getTodayStr()) : 'Sem idade'}
           </span>
         </div>
       ),

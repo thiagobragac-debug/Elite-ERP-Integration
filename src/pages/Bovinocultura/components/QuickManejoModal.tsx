@@ -1,7 +1,7 @@
 import { decimal, quantia } from '../../../utils/format';
 import { concordar, quantos } from '../../../lib/concordar';
 import React, { useState, useEffect } from 'react';
-import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
+import { ehProcedimento, tiposDeManejoForm } from '../../../constants/sanidade';
 import { buscarProdutosDoCarrinho } from '../../../lib/carrinhoCampo';
 import {
   Scale,
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { CampoNumero } from '../../../components/Form/CampoNumero';
-import { daMesmaEspecie, pesagemMinKg } from '../../../constants/especies';
+import { comoSeChama, daMesmaEspecie, pesagemMinKg } from '../../../constants/especies';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -565,6 +565,10 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
   };
 
+  // casco e dentes são serviço: não levam produto do estoque, dose nem carência
+  const servico = ehProcedimento(healthData.tipo);
+  const soTropa = animals.length > 0 && animals.every((a) => a.especie_id === 'equino');
+
   const resumoDose = resumoDaDose(
     healthData.dose,
     animals.map((a) => (a as { peso_atual?: number | null }).peso_atual),
@@ -576,11 +580,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       setErrorMsg('Por favor, informe o título/descrição do manejo.');
       return;
     }
-    if (!healthData.produto_id) {
+    if (!servico && !healthData.produto_id) {
       setErrorMsg('Por favor, selecione o produto do estoque.');
       return;
     }
     if (
+      !servico &&
       healthData.status !== 'PENDENTE' &&
       healthData.validade_produto &&
       healthData.validade_produto < healthData.data_manejo
@@ -590,10 +595,12 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     }
     // Sem dose o estoque baixava 1 unidade POR ANIMAL (300 cabeças = 300 frascos).
     // Vale também para o agendado: a confirmação depois usa esta mesma dose (SAN-02).
-    const erroDose = erroDaDose(
-      healthData.dose,
-      availableProducts.find((p) => p.id === healthData.produto_id)?.unidade
-    );
+    const erroDose = servico
+      ? null
+      : erroDaDose(
+          healthData.dose,
+          availableProducts.find((p) => p.id === healthData.produto_id)?.unidade
+        );
     if (erroDose) {
       setErrorMsg(erroDose);
       return;
@@ -618,15 +625,19 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
           tipo: healthData.tipo,
           titulo: healthData.titulo,
           data_manejo: healthData.data_manejo,
-          produto: healthData.produto,
-          produto_id: healthData.produto_id,
-          deposito_id: depositoId || undefined,
-          dose: healthData.dose || null,
-          via_aplicacao: healthData.via_aplicacao || null,
-          local_aplicacao: healthData.local_aplicacao || null,
-          carencia_abate_dias: parseInt(healthData.carencia_dias) || 0,
-          lote_produto: healthData.lote_produto.trim() || undefined,
-          validade_produto: healthData.validade_produto || undefined,
+          ...(servico
+            ? { produto: healthData.titulo }
+            : {
+                produto: healthData.produto,
+                produto_id: healthData.produto_id,
+                deposito_id: depositoId || undefined,
+                dose: healthData.dose || null,
+                via_aplicacao: healthData.via_aplicacao || null,
+                local_aplicacao: healthData.local_aplicacao || null,
+                carencia_abate_dias: parseInt(healthData.carencia_dias) || 0,
+                lote_produto: healthData.lote_produto.trim() || undefined,
+                validade_produto: healthData.validade_produto || undefined,
+              }),
           observacao:
             healthData.observacao ||
             (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
@@ -692,7 +703,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       title="Manejo Rápido"
       subtitle={
         animals.length === 1
-          ? `Registrar evento zootécnico para o animal #${animals[0].brinco}`
+          ? `Registrar evento zootécnico para o animal ${comoSeChama(animals[0])}`
           : `Registrar evento em lote para ${quantos(animals.length, 'animal selecionado', 'animais selecionados')}`
       }
       icon={Activity}
@@ -1018,10 +1029,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               value={healthData.tipo}
               onChange={(val) => setHealthData({ ...healthData, tipo: val })}
               disabled={isSubmitting}
-              options={TIPOS_MANEJO_FORM.filter((t) => t.value !== 'cirurgia').map((t) => ({
-                value: t.value,
-                label: t.label,
-              }))}
+              options={tiposDeManejoForm(soTropa ? 'equino' : null)
+                .filter((t) => t.value !== 'cirurgia')
+                .map((t) => ({ value: t.value, label: t.label }))}
             />
           </div>
 
@@ -1046,7 +1056,15 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             <input
               className="tauze-input"
               type="text"
-              placeholder="Ex: Vacinação contra Febre Aftosa"
+              placeholder={
+                healthData.tipo === 'casco'
+                  ? 'Ex: Casqueamento e ferradura nova'
+                  : healthData.tipo === 'dentes'
+                    ? 'Ex: Grosagem dos dentes'
+                    : soTropa
+                      ? 'Ex: Vacina contra influenza'
+                      : 'Ex: Vacinação contra Febre Aftosa'
+              }
               value={healthData.titulo}
               onChange={(e) => setHealthData({ ...healthData, titulo: e.target.value })}
               required
@@ -1054,182 +1072,194 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
             />
           </div>
 
-          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-            <label className="tauze-label">
-              <Sparkles size={14} /> Fármaco / Produto (Estoque)
-            </label>
-            <SearchableSelect
-              value={healthData.produto_id}
-              onChange={(val: string) => {
-                const prod = availableProducts.find((p) => p.id === val);
-                if (prod) {
-                  setHealthData({
-                    ...healthData,
-                    produto_id: prod.id,
-                    produto: prod.nome,
-                    produto_custo_medio: Number(prod.custo_medio || 0),
-                    // o servidor aplica a carência do cadastro; mostrar 0 fazia parecer que não havia (V-15)
-                    carencia_dias: String(
-                      Math.max(
-                        Number(prod.carencia_abate_dias) || 0,
-                        Number(prod.carencia_dias) || 0
-                      )
-                    ),
-                  });
-                  // SAN-13: sugere o depósito com maior saldo do produto (o usuário pode trocar)
-                  if (depositos.length > 1) {
-                    void supabase
-                      .from('saldos_estoque')
-                      .select('deposito_id, quantidade')
-                      .eq('produto_id', prod.id)
-                      .in(
-                        'deposito_id',
-                        depositos.map((d) => d.id)
-                      )
-                      .gt('quantidade', 0)
-                      .order('quantidade', { ascending: false })
-                      .limit(1)
-                      .then(({ data }) => {
-                        const melhor = (data as Array<{ deposito_id: string }> | null)?.[0];
-                        if (melhor) {
-                          setDepositoId((atual) => atual || melhor.deposito_id);
-                        }
-                      });
-                  }
-                }
-              }}
-              options={availableProducts.map((p) => ({
-                value: p.id,
-                label: `${p.nome} (${p.unidade || 'UN'}) — R$ ${decimal(p.custo_medio || 0, 2)}/un`,
-              }))}
-              placeholder="Selecione o produto do estoque..."
-              disabled={isSubmitting}
-            />
-            {depositos.length > 1 && (
-              <div style={{ marginTop: '8px' }}>
-                <label className="tauze-label">Depósito de onde baixa o estoque</label>
+          {!servico && (
+            <>
+              <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                <label className="tauze-label">
+                  <Sparkles size={14} /> Fármaco / Produto (Estoque)
+                </label>
                 <SearchableSelect
-                  value={depositoId}
-                  onChange={(v: string) => setDepositoId(v)}
-                  options={[
-                    { value: '', label: 'Padrão da fazenda' },
-                    ...depositos.map((d) => ({ value: d.id, label: d.nome })),
-                  ]}
-                  placeholder="Padrão da fazenda"
+                  value={healthData.produto_id}
+                  onChange={(val: string) => {
+                    const prod = availableProducts.find((p) => p.id === val);
+                    if (prod) {
+                      setHealthData({
+                        ...healthData,
+                        produto_id: prod.id,
+                        produto: prod.nome,
+                        produto_custo_medio: Number(prod.custo_medio || 0),
+                        // o servidor aplica a carência do cadastro; mostrar 0 fazia parecer que não havia (V-15)
+                        carencia_dias: String(
+                          Math.max(
+                            Number(prod.carencia_abate_dias) || 0,
+                            Number(prod.carencia_dias) || 0
+                          )
+                        ),
+                      });
+                      // SAN-13: sugere o depósito com maior saldo do produto (o usuário pode trocar)
+                      if (depositos.length > 1) {
+                        void supabase
+                          .from('saldos_estoque')
+                          .select('deposito_id, quantidade')
+                          .eq('produto_id', prod.id)
+                          .in(
+                            'deposito_id',
+                            depositos.map((d) => d.id)
+                          )
+                          .gt('quantidade', 0)
+                          .order('quantidade', { ascending: false })
+                          .limit(1)
+                          .then(({ data }) => {
+                            const melhor = (data as Array<{ deposito_id: string }> | null)?.[0];
+                            if (melhor) {
+                              setDepositoId((atual) => atual || melhor.deposito_id);
+                            }
+                          });
+                      }
+                    }
+                  }}
+                  options={availableProducts.map((p) => ({
+                    value: p.id,
+                    label: `${p.nome} (${p.unidade || 'UN'}) — R$ ${decimal(p.custo_medio || 0, 2)}/un`,
+                  }))}
+                  placeholder="Selecione o produto do estoque..."
+                  disabled={isSubmitting}
+                />
+                {depositos.length > 1 && (
+                  <div style={{ marginTop: '8px' }}>
+                    <label className="tauze-label">Depósito de onde baixa o estoque</label>
+                    <SearchableSelect
+                      value={depositoId}
+                      onChange={(v: string) => setDepositoId(v)}
+                      options={[
+                        { value: '', label: 'Padrão da fazenda' },
+                        ...depositos.map((d) => ({ value: d.id, label: d.nome })),
+                      ]}
+                      placeholder="Padrão da fazenda"
+                      disabled={isSubmitting}
+                    />
+                  </div>
+                )}
+                {healthData.produto_custo_medio > 0 && (
+                  <div
+                    style={{
+                      fontSize: '10px',
+                      color: '#10b981',
+                      fontWeight: 700,
+                      marginTop: '4px',
+                    }}
+                  >
+                    ✅ Custo unitário: R$ {decimal(healthData.produto_custo_medio, 2)}
+                  </div>
+                )}
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Dose {animals.length > 1 ? 'por animal' : ''}
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  placeholder="Ex.: 5 ml ou 1 ml/50 kg"
+                  value={healthData.dose}
+                  onChange={(e) => setHealthData({ ...healthData, dose: e.target.value })}
+                  disabled={isSubmitting}
+                />
+                {resumoDose && (
+                  <div
+                    style={{
+                      fontSize: '10px',
+                      color: 'hsl(var(--text-muted))',
+                      fontWeight: 700,
+                      marginTop: '4px',
+                    }}
+                  >
+                    {resumoDose}
+                  </div>
+                )}
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Lote do frasco
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  placeholder="Ex: L2406-A"
+                  maxLength={60}
+                  value={healthData.lote_produto}
+                  onChange={(e) => setHealthData({ ...healthData, lote_produto: e.target.value })}
                   disabled={isSubmitting}
                 />
               </div>
-            )}
-            {healthData.produto_custo_medio > 0 && (
-              <div
-                style={{ fontSize: '10px', color: '#10b981', fontWeight: 700, marginTop: '4px' }}
-              >
-                ✅ Custo unitário: R$ {decimal(healthData.produto_custo_medio, 2)}
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Validade do frasco
+                </label>
+                <input
+                  className="tauze-input"
+                  type="date"
+                  value={healthData.validade_produto}
+                  onChange={(e) =>
+                    setHealthData({ ...healthData, validade_produto: e.target.value })
+                  }
+                  disabled={isSubmitting}
+                />
               </div>
-            )}
-          </div>
 
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Hash size={14} /> Dose {animals.length > 1 ? 'por animal' : ''}
-            </label>
-            <input
-              className="tauze-input"
-              type="text"
-              placeholder="Ex.: 5 ml ou 1 ml/50 kg"
-              value={healthData.dose}
-              onChange={(e) => setHealthData({ ...healthData, dose: e.target.value })}
-              disabled={isSubmitting}
-            />
-            {resumoDose && (
-              <div
-                style={{
-                  fontSize: '10px',
-                  color: 'hsl(var(--text-muted))',
-                  fontWeight: 700,
-                  marginTop: '4px',
-                }}
-              >
-                {resumoDose}
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Activity size={14} /> Via de Aplicação
+                </label>
+                <SearchableSelect
+                  value={healthData.via_aplicacao}
+                  onChange={(val) => setHealthData({ ...healthData, via_aplicacao: val })}
+                  disabled={isSubmitting}
+                  options={[
+                    { value: 'IM', label: 'Intramuscular (IM)' },
+                    { value: 'SC', label: 'Subcutânea (SC)' },
+                    { value: 'ORAL', label: 'Oral' },
+                    { value: 'TOPICO', label: 'Tópico' },
+                    { value: 'IV', label: 'Intravenosa (IV)' },
+                  ]}
+                />
               </div>
-            )}
-          </div>
 
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Hash size={14} /> Lote do frasco
-            </label>
-            <input
-              className="tauze-input"
-              type="text"
-              placeholder="Ex: L2406-A"
-              maxLength={60}
-              value={healthData.lote_produto}
-              onChange={(e) => setHealthData({ ...healthData, lote_produto: e.target.value })}
-              disabled={isSubmitting}
-            />
-          </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <AlertCircle size={14} /> Carência (Dias)
+                </label>
+                <CampoNumero
+                  casas={0}
+                  className="tauze-input"
+                  min="0"
+                  placeholder="0"
+                  value={healthData.carencia_dias}
+                  onChange={(e) => setHealthData({ ...healthData, carencia_dias: e.target.value })}
+                  disabled={isSubmitting}
+                />
+              </div>
 
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Hash size={14} /> Validade do frasco
-            </label>
-            <input
-              className="tauze-input"
-              type="date"
-              value={healthData.validade_produto}
-              onChange={(e) => setHealthData({ ...healthData, validade_produto: e.target.value })}
-              disabled={isSubmitting}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Activity size={14} /> Via de Aplicação
-            </label>
-            <SearchableSelect
-              value={healthData.via_aplicacao}
-              onChange={(val) => setHealthData({ ...healthData, via_aplicacao: val })}
-              disabled={isSubmitting}
-              options={[
-                { value: 'IM', label: 'Intramuscular (IM)' },
-                { value: 'SC', label: 'Subcutânea (SC)' },
-                { value: 'ORAL', label: 'Oral' },
-                { value: 'TOPICO', label: 'Tópico' },
-                { value: 'IV', label: 'Intravenosa (IV)' },
-              ]}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <AlertCircle size={14} /> Carência (Dias)
-            </label>
-            <CampoNumero
-              casas={0}
-              className="tauze-input"
-              min="0"
-              placeholder="0"
-              value={healthData.carencia_dias}
-              onChange={(e) => setHealthData({ ...healthData, carencia_dias: e.target.value })}
-              disabled={isSubmitting}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Hash size={14} /> Local de Aplicação
-            </label>
-            <input
-              className="tauze-input"
-              type="text"
-              placeholder="Ex: Tábua do pescoço"
-              value={healthData.local_aplicacao}
-              onChange={(e) => setHealthData({ ...healthData, local_aplicacao: e.target.value })}
-              disabled={isSubmitting}
-            />
-          </div>
-
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Local de Aplicação
+                </label>
+                <input
+                  className="tauze-input"
+                  type="text"
+                  placeholder="Ex: Tábua do pescoço"
+                  value={healthData.local_aplicacao}
+                  onChange={(e) =>
+                    setHealthData({ ...healthData, local_aplicacao: e.target.value })
+                  }
+                  disabled={isSubmitting}
+                />
+              </div>
+            </>
+          )}
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Activity size={14} /> Status

@@ -16,9 +16,16 @@ export const CHAVE_DO_HARAS = 'haras';
 export const useRelerReproducao = () => {
   const queryClient = useQueryClient();
   return () =>
-    [CHAVE_DO_HARAS, 'animal', 'animal_ficha_reprodutiva', 'report', 'estacao_monta_fatos'].forEach(
-      (k) => void queryClient.invalidateQueries({ queryKey: [k] })
-    );
+    [
+      CHAVE_DO_HARAS,
+      'animal',
+      'animal_ficha_reprodutiva',
+      'animal_costs',
+      'animal_custo_motor',
+      'animal_timeline',
+      'report',
+      'estacao_monta_fatos',
+    ].forEach((k) => void queryClient.invalidateQueries({ queryKey: [k] }));
 };
 
 export interface MesDaEstacao {

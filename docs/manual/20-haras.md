@@ -94,7 +94,7 @@ As doses entram no Estoque.
 
 ### Registrar o nascimento e acompanhar o potro
 
-1. Em **Haras > Potros**, toque em "Registrar nascimento" e escolha a égua.
+1. Em **Haras > Potros**, toque em "Registrar nascimento" e escolha a égua. Dê o nome do potro, se já tiver. Sem nome, ele aparece como CRIA, a mãe e o ano, até você dar o nome no cadastro.
 2. O potro entra em "Ao pé da mãe". Use os botões do cartão para desmamar, começar a doma e atualizar a doma. O término entra em "Atualizar doma".
 
 O peso é lançado no Campo, em "Pesar". A curva aparece com duas pesagens.
@@ -162,19 +162,21 @@ Já vêm com prazo pronto: Quarto de Milha, Paint Horse, Puro-Sangue Inglês e M
 
 ## O que foi testado
 
-| Assunto                                                 | Como foi conferido | Onde está a prova                                                   | Situação    |
-| ------------------------------------------------------- | ------------------ | ------------------------------------------------------------------- | ----------- |
-| Contratar, limite, Lida e Criação                       | Cenário de banco   | `cenario_especies_etapa7_parte1.sql`                                | testado     |
-| Plantel, ficha, genealogia e arquivos                   | Cenário e teste    | `cenario_especies_etapa7_parte2.sql`, `FichaDoCavalo.test.tsx`      | testado     |
-| Controle, cobertura, ultrassom e parto                  | Cenário e teste    | `cenario_especies_etapa7_parte3.sql`, `Reproducao.test.tsx`         | testado     |
-| Embriões, receptoras e sêmen                            | Cenário e teste    | `cenario_especies_etapa7_parte4.sql`, `Embrioes.test.tsx`           | testado     |
-| Potros, registros, prazos e avisos                      | Cenário e teste    | `cenario_especies_etapa7_parte5.sql`, `PotrosERegistros.test.tsx`   | testado     |
-| Painel e relatórios                                     | Teste automático   | `PainelDoHaras.test.tsx`, `src/hooks/report-handlers/haras.test.ts` | testado     |
-| Usar tudo, cancelar e contratar de novo sem perder nada | Cenário de banco   | `cenario_especies_etapa7_parte6.sql`                                | testado     |
-| Telas do Haras com o banco em uso, só consulta          | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                  | testado     |
-| Lançar pelas telas, no banco em uso                     | Nunca testado      | Não há registro                                                     | não testado |
+| Assunto                                                 | Como foi conferido | Onde está a prova                                                   | Situação |
+| ------------------------------------------------------- | ------------------ | ------------------------------------------------------------------- | -------- |
+| Contratar, limite, Lida e Criação                       | Cenário de banco   | `cenario_especies_etapa7_parte1.sql`                                | testado  |
+| Plantel, ficha, genealogia e arquivos                   | Cenário e teste    | `cenario_especies_etapa7_parte2.sql`, `FichaDoCavalo.test.tsx`      | testado  |
+| Controle, cobertura, ultrassom e parto                  | Cenário e teste    | `cenario_especies_etapa7_parte3.sql`, `Reproducao.test.tsx`         | testado  |
+| Embriões, receptoras e sêmen                            | Cenário e teste    | `cenario_especies_etapa7_parte4.sql`, `Embrioes.test.tsx`           | testado  |
+| Potros, registros, prazos e avisos                      | Cenário e teste    | `cenario_especies_etapa7_parte5.sql`, `PotrosERegistros.test.tsx`   | testado  |
+| Painel e relatórios                                     | Teste automático   | `PainelDoHaras.test.tsx`, `src/hooks/report-handlers/haras.test.ts` | testado  |
+| Usar tudo, cancelar e contratar de novo sem perder nada | Cenário de banco   | `cenario_especies_etapa7_parte6.sql`                                | testado  |
+| Telas do Haras com o banco em uso, só consulta          | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                  | testado  |
+| Lançar pelas telas, no banco em uso (lista abaixo)      | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                  | testado  |
 
 Os cenários ficam em `supabase/tests`. Todos rodaram no banco em uso, desfeitos no fim, em 25 e 26/12/2026.
+
+Lançados pelas telas: controle da égua pelo escritório e pelo Campo, inseminação com dose do estoque, ultrassom, congelar embrião, excluir controle com cobertura, nascimento, nome do potro, desmama, doma, envio do registro e desfazer, prazo de outra raça, foto, documento, genealogia, guardar sêmen, modelo do calendário sanitário, casqueamento, transferência de embrião e desfazer, troca entre Lida e Criação.
 
 ## Limites e pendências
 

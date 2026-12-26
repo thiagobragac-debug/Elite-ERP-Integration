@@ -163,6 +163,14 @@ const identificacaoDe = (d: { brinco?: string; nome?: string; especie_id?: strin
         .toUpperCase()
     : '');
 
+/** Potro cadastrado pelo parto sem nome: "CRIA-mãe-ano" sai assim que ele ganha nome ou marca. */
+const codigoDeCriaSemNome = (d?: { brinco?: string | null; especie_id?: string | null } | null) =>
+  d?.brinco &&
+  regrasDoAnimal(d.especie_id)?.identificaPeloNome &&
+  /^CRIA-.+-\d{2}(-\d+)?$/.test(d.brinco)
+    ? d.brinco
+    : '';
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface AnimalFormProps {
   isOpen: boolean;
@@ -270,7 +278,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           identificacaoDe({
             nome: initialData.nome,
             especie_id: initialData.especie_id || criacaoAberta,
-          }) === initialData.brinco
+          }) === initialData.brinco || codigoDeCriaSemNome(initialData)
             ? ''
             : initialData.brinco || '',
         brinco_eletronico: initialData.brinco_eletronico
@@ -732,7 +740,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   // ── FIX #5: Validação de brinco duplicado no onBlur ──────────────────────
   // Mesma regra do banco (ux_animais_brinco_rebanho_vivo): o número só está ocupado se for de um
   // animal vivo da mesma fazenda. Quem já saiu (ou está sendo corrigido depois da saída) não conta.
-  const identificacao = identificacaoDe({ ...formData, especie_id: especieDoAnimal });
+  const identificacao =
+    identificacaoDe({ ...formData, especie_id: especieDoAnimal }) ||
+    codigoDeCriaSemNome(initialData);
   const brincoEmUso = async (): Promise<boolean> => {
     if (
       !identificacao ||
