@@ -20,6 +20,9 @@ const HealthManagement = React.lazy(() =>
 const LidaECriacao = React.lazy(() =>
   import('../pages/Haras/LidaECriacao').then((m) => ({ default: m.LidaECriacao }))
 );
+const PainelDoHaras = React.lazy(() =>
+  import('../pages/Haras/PainelDoHaras').then((m) => ({ default: m.PainelDoHaras }))
+);
 const Potros = React.lazy(() =>
   import('../pages/Haras/Potros').then((m) => ({ default: m.Potros }))
 );
@@ -45,7 +48,20 @@ export const harasRoutes = (
       </PermissionGuard>
     }
   >
-    <Route index element={<Navigate to="/haras/plantel" replace />} />
+    <Route index element={<Navigate to="/haras/painel" replace />} />
+    <Route
+      path="painel"
+      element={
+        <PermissionGuard
+          permission="haras"
+          anyOf={['bovinocultura_reproducao', 'bovinocultura_animais']}
+        >
+          <React.Suspense fallback={S('Carregando painel...')}>
+            <PainelDoHaras />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
     <Route
       path="plantel"
       element={tela('bovinocultura_animais', 'Carregando plantel...', <AnimalManagement />)}

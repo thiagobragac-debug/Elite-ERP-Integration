@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Baby, HeartPulse, Search } from 'lucide-react';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { BotaoExportar, type FormatoExportacao } from '../../components/DataTable/BotaoExportar';
@@ -160,6 +160,38 @@ export const ListasDaReproducao: React.FC<Props> = ({
       });
     }
   };
+
+  // Painel do haras > Abrir: chega com ?egua= e já abre o lançamento dela
+  const [parametros, setParametros] = useSearchParams();
+  const eguaPedida = parametros.get('egua');
+  const pronta = !consulta.isLoading;
+  useEffect(() => {
+    if (!eguaPedida || !pronta) {
+      return;
+    }
+    setParametros(
+      (antes) => {
+        const n = new URLSearchParams(antes);
+        n.delete('egua');
+        return n;
+      },
+      { replace: true }
+    );
+    const egua = acompanhamento.data?.eguas.find((e) => e.id === eguaPedida);
+    const prenhe = prenhezes.data?.find((p) => p.id === eguaPedida);
+    const achada = noAcompanhamento ? egua : prenhe;
+    if (!achada) {
+      return;
+    }
+    if (!podeLancar) {
+      queueMicrotask(() => aoBuscar(achada.nome));
+    } else if (noAcompanhamento) {
+      queueMicrotask(() => cumprir(achada as EguaAcompanhada));
+    } else {
+      queueMicrotask(() => aoAbrirPainel({ tipo: 'ultrassom', eguaId: eguaPedida }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eguaPedida, pronta]);
 
   const vazio = consulta.isError ? (
     <FalhaAoCarregar

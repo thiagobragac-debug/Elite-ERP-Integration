@@ -522,6 +522,12 @@ export const AnimalManagement: React.FC = () => {
       });
       return;
     }
+    // Painel do haras > Novo animal
+    if (searchParams.get('novo') === 'animal' && podeEscrever) {
+      window.history.replaceState({}, '', window.location.pathname);
+      queueMicrotask(handleOpenCreate);
+      return;
+    }
     const id = searchParams.get('id');
     if (!id || !(animals?.length > 0)) {
       return;

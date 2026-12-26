@@ -46,6 +46,8 @@ export interface ContextoDeHoje {
   fazendaId: string | null;
   /** O mesmo filtro das outras telas: a fazenda aberta, ou todas as da pessoa. */
   filtro: (query: any) => any;
+  /** Só os itens do calendário desta criação; sem ela, os de todas. */
+  especieId?: string;
 }
 
 type Resposta<T> = Promise<{ data: T[] | null; error?: unknown }>;
@@ -80,7 +82,7 @@ interface Pendencia {
   agendado_para: string | null;
 }
 
-async function buscarVacinas(c: ContextoDeHoje): Resposta<VacinaDeHoje> {
+export async function buscarVacinas(c: ContextoDeHoje): Resposta<VacinaDeHoje> {
   const db = supabase as any;
   const hoje = hojeBrasilia();
   const { data, error } = await lerTudo<Pendencia>(
@@ -101,12 +103,13 @@ async function buscarVacinas(c: ContextoDeHoje): Resposta<VacinaDeHoje> {
   if (data.length === 0) {
     return { data: [] };
   }
+  const doCalendario = db
+    .from('calendario_sanitario')
+    .select('id, produto_id, mes_campanha')
+    .eq('tenant_id', c.tenantId)
+    .in('id', [...new Set(data.map((p) => p.item_id))]);
   const [itens, daFazenda] = await Promise.all([
-    db
-      .from('calendario_sanitario')
-      .select('id, produto_id, mes_campanha')
-      .eq('tenant_id', c.tenantId)
-      .in('id', [...new Set(data.map((p) => p.item_id))]),
+    c.especieId ? doCalendario.eq('especie_id', c.especieId) : doCalendario,
     // a função do banco responde pela empresa inteira
     c.fazendaId
       ? lerPorIds<{ id: string }>([...new Set(data.map((p) => p.animal_id))], (bloco) =>
@@ -117,9 +120,13 @@ async function buscarVacinas(c: ContextoDeHoje): Resposta<VacinaDeHoje> {
   if (itens.error) {
     return { data: null, error: itens.error };
   }
+  const daCriacao = c.especieId ? new Set((itens.data ?? []).map((i: any) => i.id)) : null;
   return {
     data: agruparVacinas(
-      data.filter((p) => !daFazenda || daFazenda.has(p.animal_id)),
+      data.filter(
+        (p) =>
+          (!daFazenda || daFazenda.has(p.animal_id)) && (!daCriacao || daCriacao.has(p.item_id))
+      ),
       itens.data ?? [],
       hoje
     ),

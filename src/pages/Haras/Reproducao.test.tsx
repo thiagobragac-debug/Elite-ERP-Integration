@@ -166,6 +166,51 @@ describe('Reprodução do Haras', () => {
     expect(screen.getAllByText('Sumida').length).toBeGreaterThan(0);
   });
 
+  it('aberta pelo painel do haras, já traz o lançamento daquela égua, uma vez só', async () => {
+    const abrirPainel = vi.fn();
+    const inseminar = vi.fn();
+    const buscar = vi.fn();
+    const lista = (
+      em: string,
+      podeLancar = true,
+      aba: 'ACOMPANHAMENTO' | 'PRENHEZES' = 'ACOMPANHAMENTO'
+    ) =>
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <MemoryRouter initialEntries={[em]}>
+            <ListasDaReproducao
+              aba={aba}
+              aoMudarAba={vi.fn()}
+              busca=""
+              aoBuscar={buscar}
+              podeLancar={podeLancar}
+              aoAbrirPainel={abrirPainel}
+              aoInseminar={inseminar}
+              aoRegistrarParto={vi.fn()}
+            />
+          </MemoryRouter>
+        </QueryClientProvider>
+      );
+    lista('/?egua=Aurora');
+    await waitFor(() => expect(inseminar).toHaveBeenCalledTimes(1));
+    expect(inseminar).toHaveBeenCalledWith(expect.objectContaining({ id: 'Aurora' }));
+    lista('/?egua=Coberta');
+    await waitFor(() =>
+      expect(abrirPainel).toHaveBeenLastCalledWith({ tipo: 'ultrassom', eguaId: 'Coberta' })
+    );
+    lista('/?tab=PRENHEZES&egua=Prenhe', true, 'PRENHEZES');
+    await waitFor(() =>
+      expect(abrirPainel).toHaveBeenLastCalledWith({ tipo: 'ultrassom', eguaId: 'Prenhe' })
+    );
+    // quem só vê: a lista já vem com a égua, sem abrir lançamento
+    abrirPainel.mockClear();
+    lista('/?egua=Coberta', false);
+    await waitFor(() => expect(buscar).toHaveBeenCalledWith('Coberta'));
+    expect(abrirPainel).not.toHaveBeenCalled();
+  });
+
   it('ultrassom fora da regra: pergunta antes de forçar', async () => {
     h.falha = 'Ainda não completou 14 dias. Só com lançar forçado.';
     const fechar = vi.fn();

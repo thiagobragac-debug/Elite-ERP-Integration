@@ -76,7 +76,10 @@ const ARTIGOS: [RegExp, string][] = [
   [/^\/rebanho\/nutricao/, 'trato'],
   [/^\/rebanho\/compra/, 'compras'],
   [/^\/rebanho\/(romaneio|embarque)/, 'vendas'],
-  [/^\/(rebanho|estoque|financeiro|admin|frota|compras|vendas|mercado|relatorios)(\/|$)/, '$1'],
+  [
+    /^\/(rebanho|haras|estoque|financeiro|admin|frota|compras|vendas|mercado|relatorios)(\/|$)/,
+    '$1',
+  ],
 ];
 
 /** Artigo de ajuda da rota (public/ajuda/<nome>.md); sem artigo próprio, "inicio". */

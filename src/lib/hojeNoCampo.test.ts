@@ -1,9 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./supabase', () => ({ supabase: {} }));
+const banco = vi.hoisted(() => ({ tabelas: {} as Record<string, any[]>, filtros: [] as any[] }));
+vi.mock('./supabase', () => {
+  const consulta = (nome: string) => {
+    const c: any = { then: (ok: any) => ok({ data: banco.tabelas[nome] ?? [], error: null }) };
+    for (const m of ['select', 'eq', 'neq', 'or', 'in', 'order', 'range']) {
+      c[m] = (...a: any[]) => {
+        banco.filtros.push([nome, m, ...a]);
+        return c;
+      };
+    }
+    return c;
+  };
+  return { supabase: { rpc: consulta, from: consulta } };
+});
 
 import {
   agruparVacinas,
+  buscarVacinas,
   enumerar,
   lotesDaNota,
   lotesDoTrato,
@@ -133,6 +147,29 @@ describe('vacinas do calendário', () => {
     expect(resto).toEqual([]);
     expect(g.animais.map((a) => a.id)).toEqual(['a1', 'a2']);
     expect(g.venceu).toBe('2026-12-20');
+  });
+
+  it('o painel do haras só recebe os itens da criação dele', async () => {
+    const p = (item: string, animal: string) => ({
+      item_id: item,
+      item_nome: item,
+      animal_id: animal,
+      situacao: 'VENCIDA',
+      vencimento: '2026-12-01',
+      agendado_para: null,
+    });
+    banco.tabelas = {
+      sanidade_calendario_pendencias: [p('casco', 'cavalo'), p('aftosa', 'boi')],
+      // o banco devolve só o item da criação pedida
+      calendario_sanitario: [{ id: 'casco', produto_id: null, mes_campanha: null }],
+    };
+    const c = { tenantId: 't', fazendaId: null, filtro: (q: any) => q };
+    const doHaras = await buscarVacinas({ ...c, especieId: 'equino' });
+    expect(doHaras.data?.map((v) => v.nome)).toEqual(['casco']);
+    expect(banco.filtros).toContainEqual(['calendario_sanitario', 'eq', 'especie_id', 'equino']);
+    banco.filtros = [];
+    expect((await buscarVacinas(c)).data).toHaveLength(2);
+    expect(banco.filtros.some((f) => f[2] === 'especie_id')).toBe(false);
   });
 
   it('fora do mês da campanha ou marcada para outro dia não entra hoje', () => {

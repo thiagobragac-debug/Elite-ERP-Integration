@@ -327,7 +327,7 @@ export const Potros: React.FC = () => {
     <div className="animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb paths={[{ label: 'Haras', href: '/haras/plantel' }, { label: 'Potros' }]} />
+          <Breadcrumb paths={[{ label: 'Haras', href: '/haras/painel' }, { label: 'Potros' }]} />
           <h1 className="page-title">Potros</h1>
           <p className="page-subtitle">
             Do nascimento à doma. O potro muda de coluna quando você lança a etapa.

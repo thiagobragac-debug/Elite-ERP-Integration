@@ -76,7 +76,10 @@ const SEM_EFEITO = new Set<string>([]);
 
 describe('todos os relatórios com o banco simulado', () => {
   beforeEach(() => {
-    m.linhas = { 'rpc:rebanho_evolucao': { totais: { saldo_final: 0 } } };
+    m.linhas = {
+      'rpc:rebanho_evolucao': { totais: { saldo_final: 0 } },
+      'rpc:haras_registros': { pendencias: [], enviados: [], regras: [] },
+    };
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });

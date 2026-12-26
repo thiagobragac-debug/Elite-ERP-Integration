@@ -8,6 +8,8 @@ import {
   BarChart3,
   ClipboardList,
   DollarSign,
+  FileText,
+  HeartPulse,
   Layers,
   Package,
   Settings,
@@ -20,9 +22,10 @@ import {
 } from 'lucide-react';
 import { TIPOS_MANEJO } from '../../constants/sanidade';
 import { STATUS_OS } from '../../utils/manutencaoFrota';
+import { nomeDoPapel, type PapelNoPlantel } from '../../utils/haras';
 import { planoTemModulo } from '../../utils/planModules';
 
-type CategoriaRelatorio = 'livestock' | 'finance' | 'fleet' | 'supply' | 'sales' | 'gov';
+type CategoriaRelatorio = 'livestock' | 'haras' | 'finance' | 'fleet' | 'supply' | 'sales' | 'gov';
 
 export interface RelatorioCatalogo {
   id: string;
@@ -38,6 +41,8 @@ export interface RelatorioCatalogo {
   resumoSemFiltro?: boolean;
   /** Não separa por fazenda: o documento diz isso em vez de levar o nome da fazenda escolhida. */
   daEmpresa?: boolean;
+  /** Além da permissão da categoria, esta. */
+  permissao?: string;
 }
 
 /** Só entra filtro que a lista, o resumo, a planilha e o PDF respeitam. */
@@ -57,6 +62,16 @@ const PECUARIA = {
   color: '#10b981',
   categoryLabel: 'PECUÁRIA',
 };
+const PAPEIS_DO_PLANTEL: PapelNoPlantel[] = [
+  'garanhao',
+  'doadora',
+  'matriz',
+  'receptora',
+  'potro',
+  'outro',
+  'lida',
+];
+const HARAS = { category: 'haras' as const, color: '#166534', categoryLabel: 'HARAS' };
 const FINANCEIRO = {
   category: 'finance' as const,
   color: '#3b82f6',
@@ -239,6 +254,47 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     icon: Shield,
     desc: 'Animais que hoje não podem ser embarcados e quando cada um libera.',
     tags: ['Zootécnico'],
+  },
+  {
+    ...HARAS,
+    id: 'haras-estacao',
+    permissao: 'bovinocultura_reproducao',
+    filtros: [{ id: 'searchTerm', tipo: 'busca', rotulo: 'Égua ou garanhão' }],
+    resumoSemFiltro: true,
+    title: 'Estação de Monta do Haras',
+    icon: HeartPulse,
+    desc: 'Cada égua com o garanhão, o último exame, o parto previsto e o próximo passo.',
+    tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...HARAS,
+    id: 'haras-plantel',
+    permissao: 'bovinocultura_animais',
+    filtros: [
+      { id: 'searchTerm', tipo: 'busca', rotulo: 'Nome, raça ou registro' },
+      {
+        id: 'papel',
+        tipo: 'opcao',
+        rotulo: 'Função',
+        opcoes: PAPEIS_DO_PLANTEL.map((p) => ({ valor: p, rotulo: nomeDoPapel(p) })),
+        vazio: 'Todos da criação',
+      },
+    ],
+    title: 'Plantel do Haras',
+    icon: ClipboardList,
+    desc: 'Cavalos da criação com função, registro, pai, mãe e dono. Os da lida entram pelo filtro.',
+    tags: ['Zootécnico'],
+  },
+  {
+    ...HARAS,
+    id: 'haras-pendencias',
+    permissao: 'bovinocultura_animais',
+    filtros: [{ id: 'searchTerm', tipo: 'busca', rotulo: 'Animal, associação ou dono' }],
+    resumoSemFiltro: true,
+    title: 'Pendências de Registro',
+    icon: FileText,
+    desc: 'O que falta enviar a cada associação, animal por animal, com o prazo.',
+    tags: ['Operacional'],
   },
   {
     ...FINANCEIRO,
@@ -601,6 +657,7 @@ export const TAGS_RELATORIOS = [...new Set(CATALOGO_RELATORIOS.flatMap((r) => r.
 // mesma regra nas tabelas; aqui só se evita oferecer relatório que viria vazio).
 const CATEGORIA_PARA_PERMISSAO: Record<CategoriaRelatorio, string[]> = {
   livestock: ['bovinocultura'],
+  haras: ['haras'],
   finance: ['financeiro'],
   fleet: ['frota'],
   supply: ['logistica', 'compras'],
@@ -612,6 +669,7 @@ const CATEGORIA_PARA_PERMISSAO: Record<CategoriaRelatorio, string[]> = {
 // comparado ao pé da letra, os planos que usam "Pecuária" não viam nenhum relatório do rebanho.
 const CATEGORIA_PARA_PLANO: Record<CategoriaRelatorio, string[]> = {
   livestock: ['Bovinocultura'],
+  haras: ['Haras'],
   finance: ['Financeiro & Banco'],
   fleet: ['Máquina & Frota'],
   supply: ['Compra & Cotação', 'Estoque'],
@@ -622,11 +680,16 @@ const CATEGORIA_PARA_PLANO: Record<CategoriaRelatorio, string[]> = {
 /** Relatórios que o perfil pode ler e o plano inclui. `modulosDoPlano` nulo ou vazio = plano sem restrição. */
 export const relatoriosDisponiveis = (
   can: (modulo: string, acao: 'read') => boolean,
-  modulosDoPlano: string[] | null
+  modulosDoPlano: string[] | null,
+  comHaras = false
 ): RelatorioCatalogo[] =>
   CATALOGO_RELATORIOS.filter(
     (r) =>
       CATEGORIA_PARA_PERMISSAO[r.category].some((m) => can(m, 'read')) &&
-      (!modulosDoPlano?.length ||
-        CATEGORIA_PARA_PLANO[r.category].some((m) => planoTemModulo(modulosDoPlano, m)))
+      (!r.permissao || can(r.permissao, 'read')) &&
+      // o Haras é pago à parte: plano sem restrição também precisa contratar
+      (r.category === 'haras'
+        ? comHaras
+        : !modulosDoPlano?.length ||
+          CATEGORIA_PARA_PLANO[r.category].some((m) => planoTemModulo(modulosDoPlano, m)))
   );

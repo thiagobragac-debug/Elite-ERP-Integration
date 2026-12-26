@@ -46,11 +46,11 @@ export const useAcompanhamento = (ligado = true) => {
   });
 };
 
-export const usePrenhezes = () => {
+export const usePrenhezes = (ligado = true) => {
   const { activeTenantId, activeFarmId } = useFarmFilter();
   return useQuery({
     queryKey: [CHAVE_DO_HARAS, 'prenhezes', activeTenantId, activeFarmId],
-    enabled: !!activeTenantId,
+    enabled: ligado && !!activeTenantId,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('haras_prenhezes', {
         p_fazenda: activeFarmId || null,
@@ -63,11 +63,11 @@ export const usePrenhezes = () => {
   });
 };
 
-export const useResumoDaEstacao = () => {
+export const useResumoDaEstacao = (ligado = true) => {
   const { activeTenantId, activeFarmId } = useFarmFilter();
   return useQuery({
     queryKey: [CHAVE_DO_HARAS, 'estacao', activeTenantId, activeFarmId],
-    enabled: !!activeTenantId,
+    enabled: ligado && !!activeTenantId,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('haras_reproducao_resumo', {
         p_fazenda: activeFarmId || null,

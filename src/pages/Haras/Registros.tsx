@@ -283,9 +283,7 @@ export const Registros: React.FC = () => {
     <div className="animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb
-            paths={[{ label: 'Haras', href: '/haras/plantel' }, { label: 'Registros' }]}
-          />
+          <Breadcrumb paths={[{ label: 'Haras', href: '/haras/painel' }, { label: 'Registros' }]} />
           <h1 className="page-title">Registros</h1>
           <p className="page-subtitle">
             O que cada associação pede, com o prazo contado pelo sistema. Quem envia é você.

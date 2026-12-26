@@ -249,6 +249,14 @@ O que quer dizer cada marca:
 | Posição de Contratos de Venda | contratado, entregue, fixado e a fixar                      | Hoje    |
 | Funrural Retido no Período    | base, alíquota e valor por venda, para o contador           | Mês     |
 
+**Haras (3)**, só com o módulo contratado
+
+| Relatório                 | O que mostra                                                                 | Datas   |
+| ------------------------- | ---------------------------------------------------------------------------- | ------- |
+| Estação de Monta do Haras | cada égua com garanhão, último exame, parto previsto e próximo passo         | Estação |
+| Plantel do Haras          | função, registro, pai, mãe e dono de cada cavalo da criação                  | Hoje    |
+| Pendências de Registro    | o que falta enviar à associação, um animal por linha, com o prazo de cada um | Hoje    |
+
 **Governança (1)**
 
 | Relatório        | O que mostra                               | Datas   |

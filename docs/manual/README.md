@@ -13,6 +13,10 @@ Escrito em 24/12/2026 a partir do sistema como ele está hoje. Cada arquivo diz 
 7. [Compra de gado](07-compra-de-gado.md)
 8. [Embarques e romaneios](08-embarques-e-romaneios.md)
 
+## Criação de cavalos
+
+20. [Haras](20-haras.md): painel, plantel, reprodução das éguas, potros e prazos das associações
+
 ## Comercial
 
 9. [Vendas](09-vendas.md)

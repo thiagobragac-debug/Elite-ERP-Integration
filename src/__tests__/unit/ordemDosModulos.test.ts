@@ -63,6 +63,6 @@ describe('ordem dos módulos', () => {
     const ordem = [
       ...tela.matchAll(/accessibleReports\.some\(\(r\) => r\.category === '(\w+)'\)/g),
     ].map((m) => m[1]);
-    expect(ordem).toEqual(['livestock', 'fleet', 'supply', 'sales', 'finance', 'gov']);
+    expect(ordem).toEqual(['livestock', 'haras', 'fleet', 'supply', 'sales', 'finance', 'gov']);
   });
 });

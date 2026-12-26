@@ -187,6 +187,11 @@ export const menuItems: NavItem[] = [
     permission: 'haras',
     soContratado: true,
     subItems: [
+      {
+        title: 'Painel',
+        href: '/haras/painel',
+        anyOf: ['bovinocultura_reproducao', 'bovinocultura_animais'],
+      },
       { title: 'Plantel', href: '/haras/plantel', permission: 'bovinocultura_animais' },
       { title: 'Reprodução', href: '/haras/reproducao', permission: 'bovinocultura_reproducao' },
       { title: 'Potros', href: '/haras/potros', permission: 'bovinocultura_animais' },

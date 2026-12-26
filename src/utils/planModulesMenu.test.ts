@@ -19,6 +19,7 @@ const ACOMPANHAM_O_MODULO = new Set([
   'Mercado:Ofertas por praça',
   'Mercado:Calculadora de Base',
   'Bovinocultura:Modo Campo',
+  'Haras:Painel',
   'Haras:Plantel',
   'Haras:Reprodução',
   'Haras:Potros',

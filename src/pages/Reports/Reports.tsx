@@ -25,6 +25,8 @@ import { nomeDaEspecie } from '../../constants/telasPorEspecie';
 import { SEGUEM_CRIACAO } from '../../hooks/report-handlers';
 import { avisoExportacaoCortada, fetchReportForExport } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
+import { IconeHaras } from '../../components/Sidebar/IconeHaras';
+import { harasContratado } from '../../utils/haras';
 import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
 import { ReportFilterModal } from './components/ReportFilterModal';
@@ -46,7 +48,7 @@ export const Reports: React.FC = () => {
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, especieId } = useFarmFilter();
   const { can } = usePermissions();
   const [activeCategory, setActiveCategory] = useState<
-    'all' | 'finance' | 'livestock' | 'fleet' | 'supply' | 'sales' | 'gov'
+    'all' | 'finance' | 'livestock' | 'haras' | 'fleet' | 'supply' | 'sales' | 'gov'
   >('all');
   const [selectedReport, setSelectedReport] = useState<any>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -176,7 +178,8 @@ export const Reports: React.FC = () => {
     const semRestricao = planoSemRestricao(tenant);
     return relatoriosDisponiveis(
       can,
-      semRestricao ? null : (tenant?.plan_details?.modules ?? null)
+      semRestricao ? null : (tenant?.plan_details?.modules ?? null),
+      harasContratado(tenant)
     );
   }, [tenant, can]);
 
@@ -287,6 +290,18 @@ export const Reports: React.FC = () => {
                     <span>Pecuária & Manejo</span>
                     <span className="count">
                       {accessibleReports.filter((r) => r.category === 'livestock').length}
+                    </span>
+                  </button>
+                )}
+                {accessibleReports.some((r) => r.category === 'haras') && (
+                  <button
+                    className={`nav-item-btn ${activeCategory === 'haras' ? 'active' : ''}`}
+                    onClick={() => setActiveCategory('haras')}
+                  >
+                    <IconeHaras size={16} />
+                    <span>Haras</span>
+                    <span className="count">
+                      {accessibleReports.filter((r) => r.category === 'haras').length}
                     </span>
                   </button>
                 )}

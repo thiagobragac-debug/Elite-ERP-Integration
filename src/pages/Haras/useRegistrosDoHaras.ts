@@ -14,11 +14,11 @@ import { useRelerReproducao } from './useReproducaoDoHaras';
 
 /* As chaves começam por 'animal': mudar a ficha, a reprodução ou os arquivos já manda reler. */
 
-export const useRegistros = () => {
+export const useRegistros = (ligado = true) => {
   const { activeTenantId, activeFarmId } = useFarmFilter();
   return useQuery({
     queryKey: [...CHAVE_DOS_REGISTROS, activeTenantId, activeFarmId],
-    enabled: !!activeTenantId,
+    enabled: ligado && !!activeTenantId,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('haras_registros', {
         p_fazenda: activeFarmId || null,

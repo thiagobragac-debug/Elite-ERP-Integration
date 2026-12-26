@@ -114,6 +114,7 @@ describe('ajuda (UX-09)', () => {
       '/rebanho/pesagem',
       '/rebanho/sanidade',
       '/rebanho/nutricao',
+      '/haras/painel',
       '/estoque/insumo',
       '/compras/pedido',
       '/vendas/pedido',

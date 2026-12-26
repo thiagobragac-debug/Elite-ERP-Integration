@@ -108,7 +108,7 @@ export const LidaECriacao: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Haras', href: '/haras/plantel' }, { label: 'Lida e Criação' }]}
+            paths={[{ label: 'Haras', href: '/haras/painel' }, { label: 'Lida e Criação' }]}
           />
           <h1 className="page-title">Lida e Criação</h1>
           <p className="page-subtitle">

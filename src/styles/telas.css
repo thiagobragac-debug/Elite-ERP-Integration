@@ -1142,6 +1142,18 @@
   color: hsl(var(--text-main));
 }
 
+.tabela-resumo-apoio {
+  margin: -10px 0 0;
+  padding: 0 20px 14px;
+  font-size: 0.8125rem;
+  color: hsl(var(--text-muted));
+}
+
+.tabela-resumo-rodape {
+  padding: 12px 20px;
+  border-top: 1px solid hsl(var(--border));
+}
+
 .tabela-resumo-vazia {
   margin: 0;
   padding: 28px 20px;

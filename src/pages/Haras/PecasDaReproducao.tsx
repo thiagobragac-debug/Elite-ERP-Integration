@@ -16,10 +16,12 @@ import { getTodayStr } from '../../utils/date';
 import {
   aptidaoDaReceptora,
   diaCurto,
-  diasEntre,
   passoDaEgua,
+  type EguaAcompanhada,
+  type EguaPrenhe,
   type SemenDoHaras,
 } from '../../utils/haras';
+import { DIAS_DO_PARTO, partosPrevistos } from '../../utils/harasPainel';
 import {
   useAcompanhamento,
   useEmbrioes,
@@ -81,9 +83,8 @@ export const AbasDaReproducao: React.FC<{
   </div>
 );
 
-const DIAS_DO_PARTO = 60;
 export const POUCAS_DOSES = 3;
-const NAO_CARREGOU = 'Não foi possível carregar';
+export const NAO_CARREGOU = 'Não foi possível carregar';
 const decimal = (n: number) =>
   n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const taxa = (m: Pick<MesDaEstacao, 'cobertas' | 'prenhes'>) =>
@@ -91,7 +92,7 @@ const taxa = (m: Pick<MesDaEstacao, 'cobertas' | 'prenhes'>) =>
 const media = (m: Pick<MesDaEstacao, 'ciclos' | 'prenhezes'>) =>
   m.prenhezes > 0 ? m.ciclos / m.prenhezes : null;
 
-const Carregando: React.FC = () => (
+export const CartoesCarregando: React.FC = () => (
   <div className="next-gen-kpi-grid">
     {[0, 1, 2, 3].map((i) => (
       <KPISkeleton key={i} />
@@ -100,36 +101,65 @@ const Carregando: React.FC = () => (
 );
 const plural = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
 
-const IndicadoresDasEguas: React.FC = () => {
+/** Também abre o Painel do haras. `falha` diz por que não há número. */
+export const CartaoEguasParaHoje: React.FC<{ eguas?: EguaAcompanhada[]; falha?: string }> = ({
+  eguas,
+  falha = NAO_CARREGOU,
+}) => {
   const hoje = getTodayStr();
+  const ativas = eguas?.filter((e) => e.ativa);
+  return (
+    <TauzeStatCard
+      label="Éguas para hoje"
+      value={ativas ? ativas.filter((e) => passoDaEgua(e, hoje)?.paraHoje).length : '---'}
+      change={ativas ? `de ${ativas.length} em acompanhamento` : falha}
+      icon={CalendarCheck}
+      color="#166534"
+      periodLabel="Sem histórico"
+    />
+  );
+};
+
+export const CartaoPartos: React.FC<{ prenhezes?: EguaPrenhe[]; falha?: string }> = ({
+  prenhezes,
+  falha = NAO_CARREGOU,
+}) => {
+  const hoje = getTodayStr();
+  const partos = prenhezes && partosPrevistos(prenhezes, hoje);
+  return (
+    <TauzeStatCard
+      label={`Partos em ${DIAS_DO_PARTO} dias`}
+      value={partos ? partos.length : '---'}
+      change={
+        !partos
+          ? falha
+          : partos.length === 0
+            ? 'Nenhum previsto'
+            : `o primeiro em ${diaCurto(partos[0].parto_previsto, hoje)}`
+      }
+      icon={Baby}
+      color="#7c3aed"
+      periodLabel="Sem histórico"
+    />
+  );
+};
+
+const IndicadoresDasEguas: React.FC = () => {
   const acompanhamento = useAcompanhamento();
   const estacao = useResumoDaEstacao();
   const prenhezes = usePrenhezes();
   if (acompanhamento.isLoading || estacao.isLoading || prenhezes.isLoading) {
-    return <Carregando />;
+    return <CartoesCarregando />;
   }
-  const ativas = acompanhamento.data?.eguas.filter((e) => e.ativa);
-  const paraHoje = ativas?.filter((e) => passoDaEgua(e, hoje)?.paraHoje).length;
   const e = estacao.data;
   const taxaAtual = e ? taxa(e) : null;
   const mediaAtual = e ? media(e) : null;
   const barras = (conta: (m: MesDaEstacao) => number | null) =>
     (e?.serie ?? []).map((m) => ({ value: conta(m), label: rotuloDoMes(m.mes) }));
-  const partos = prenhezes.data
-    ?.map((p) => p.parto_previsto)
-    .filter((d): d is string => !!d && diasEntre(hoje, d) <= DIAS_DO_PARTO)
-    .sort();
 
   return (
     <div className="next-gen-kpi-grid">
-      <TauzeStatCard
-        label="Éguas para hoje"
-        value={paraHoje ?? '---'}
-        change={ativas ? `de ${ativas.length} em acompanhamento` : NAO_CARREGOU}
-        icon={CalendarCheck}
-        color="#166534"
-        periodLabel="Sem histórico"
-      />
+      <CartaoEguasParaHoje eguas={acompanhamento.data?.eguas} />
       <TauzeStatCard
         label="Prenhez na estação"
         value={taxaAtual === null ? '---' : `${taxaAtual}%`}
@@ -158,20 +188,7 @@ const IndicadoresDasEguas: React.FC = () => {
         sparkline={barras(media)}
         periodLabel="Mês a mês"
       />
-      <TauzeStatCard
-        label={`Partos em ${DIAS_DO_PARTO} dias`}
-        value={partos ? partos.length : '---'}
-        change={
-          !partos
-            ? NAO_CARREGOU
-            : partos.length === 0
-              ? 'Nenhum previsto'
-              : `o primeiro em ${diaCurto(partos[0], hoje)}`
-        }
-        icon={Baby}
-        color="#7c3aed"
-        periodLabel="Sem histórico"
-      />
+      <CartaoPartos prenhezes={prenhezes.data} />
     </div>
   );
 };
@@ -180,7 +197,7 @@ const IndicadoresDosEmbrioes: React.FC = () => {
   const hoje = getTodayStr();
   const { data, isLoading } = useEmbrioes();
   if (isLoading) {
-    return <Carregando />;
+    return <CartoesCarregando />;
   }
   const r = data?.resumo;
   const taxaDe = r && r.examinados > 0 ? Math.round((100 * r.confirmados) / r.examinados) : null;
@@ -256,7 +273,7 @@ const IndicadoresDosEmbrioes: React.FC = () => {
 const IndicadoresDoSemen: React.FC = () => {
   const { data, isLoading } = useSemen();
   if (isLoading) {
-    return <Carregando />;
+    return <CartoesCarregando />;
   }
   const soma = (conta: (s: SemenDoHaras) => number) => data?.reduce((t, s) => t + conta(s), 0) ?? 0;
   const doses = soma((s) => s.doses);

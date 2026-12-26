@@ -50,6 +50,7 @@ describe('módulo Haras', () => {
       modulos_adicionais: ['Haras'],
     });
     expect(telas(com, 'Haras')).toEqual([
+      '/haras/painel',
       '/haras/plantel',
       '/haras/reproducao',
       '/haras/potros',

@@ -15,7 +15,7 @@ export const useCriacaoDaRota = (): CriacaoDaRota => useContext(CriacaoDaRotaCon
 export const useAreaDosAnimais = () => {
   const haras = useCriacaoDaRota().fixa === 'equino';
   return haras
-    ? { haras, nome: 'Haras', inicio: '/haras/plantel', lista: '/haras/plantel', titulo: 'Plantel' }
+    ? { haras, nome: 'Haras', inicio: '/haras/painel', lista: '/haras/plantel', titulo: 'Plantel' }
     : {
         haras,
         nome: 'Rebanho',
