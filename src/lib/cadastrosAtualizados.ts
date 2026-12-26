@@ -56,6 +56,7 @@ export const CONSULTAS_POR_CADASTRO = {
     'parceiros-crm',
     'prestadores_sanidade',
     'compradores_romaneio',
+    'haras_fornecedores',
     'parceiros_comissionado',
     'contas-recorrentes-opcoes',
     'adiant-parceiros',

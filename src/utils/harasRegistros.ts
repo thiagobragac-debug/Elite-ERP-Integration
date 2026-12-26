@@ -1,28 +1,39 @@
-import { diaCurto, diasEntre, idadeEmTexto, type PassoDaEgua } from './haras';
+import { diaCurto, diasEntre, idadeEmTexto, type ModoDaCompra, type PassoDaEgua } from './haras';
 import { somarDiasData } from './date';
 
 type Tom = PassoDaEgua['tom'];
 
 // ─── Registros e prazos das associações ─────────────────────────────────────
 
-export type TipoDeEnvio = 'cobertura' | 'nascimento' | 'vistoria' | 'embriao_congelado';
+export type TipoDeEnvio =
+  | 'cobertura'
+  | 'nascimento'
+  | 'vistoria'
+  | 'embriao_congelado'
+  | TipoDaCompra;
+/** O que a associação pede de um embrião comprado: não é de nenhum animal do plantel. */
+export type TipoDaCompra = 'cobertura_compra' | 'laudo_compra' | 'nota_compra';
 
 /** Uma coisa a enviar, como haras_registros devolve. */
 export interface Pendencia {
   tipo: TipoDeEnvio;
-  animal_id: string;
-  evento_id: string | null;
-  embriao_id: string | null;
+  /** Vazio nas pendências de uma compra, que trazem `compra_id`. */
+  animal_id?: string | null;
+  evento_id?: string | null;
+  embriao_id?: string | null;
+  compra_id?: string | null;
+  modo?: ModoDaCompra;
+  fornecedor?: string | null;
   nome: string;
   registro: string | null;
-  dono: string | null;
+  dono?: string | null;
   raca: string;
   associacao: string | null;
   /** Dia do nascimento ou da cobertura. */
   dia: string | null;
   garanhao: string | null;
   embrioes: string | null;
-  gestacao: number | null;
+  gestacao?: number | null;
   prazo: string | null;
   so_dono: boolean;
   perde: boolean;
@@ -31,7 +42,8 @@ export interface Pendencia {
 export interface EnvioFeito {
   id: string;
   tipo: TipoDeEnvio;
-  animal_id: string;
+  animal_id: string | null;
+  compra_id?: string | null;
   nome: string;
   associacao: string | null;
   prazo: string | null;
@@ -77,6 +89,9 @@ export const NOME_DO_ENVIO: Record<TipoDeEnvio, string> = {
   nascimento: 'Pedido de registro do potro',
   vistoria: 'Vistoria do nascimento',
   embriao_congelado: 'Laudo do embrião congelado',
+  cobertura_compra: 'Comunicação da cobertura',
+  laudo_compra: 'Laudo de quem vendeu o embrião',
+  nota_compra: 'Nota fiscal do embrião',
 };
 
 /** Uma linha da tela: as coberturas do mesmo prazo e os embriões da mesma coleta vão juntos. */
@@ -84,6 +99,8 @@ export interface LinhaPendente {
   chave: string;
   tipo: TipoDeEnvio;
   titulo: string;
+  /** O que fazer, quando o título sozinho não diz. */
+  apoio?: string;
   itens: Pendencia[];
   associacao: string | null;
   raca: string;
@@ -100,6 +117,21 @@ const semAcento = (t: string) => t.trim().toLowerCase();
 export const regraDaRaca = (regras: RegraDaRaca[], raca: string): RegraDaRaca | undefined =>
   regras.find((r) => semAcento(r.raca) === semAcento(raca));
 
+const daCompra = (p: Pendencia): { titulo: string; apoio?: string } | null => {
+  if (!p.compra_id) {
+    return null;
+  }
+  const comprado = p.modo === 'congelado' ? 'embrião congelado comprado' : 'embrião comprado';
+  return p.tipo === 'cobertura_compra'
+    ? { titulo: NOME_DO_ENVIO[p.tipo], apoio: 'confira se quem vendeu já enviou' }
+    : p.tipo === 'laudo_compra'
+      ? {
+          titulo: `Laudo da ${p.modo === 'receptora' ? 'transferência' : 'coleta'}, com quem vendeu`,
+          apoio: comprado,
+        }
+      : { titulo: NOME_DO_ENVIO[p.tipo], apoio: comprado };
+};
+
 export const linhasPendentes = (
   dados: Pick<RegistrosDoHaras, 'pendencias' | 'regras'>
 ): LinhaPendente[] => {
@@ -115,7 +147,7 @@ export const linhasPendentes = (
         ? [p.tipo, semAcento(p.raca), p.prazo].join('|')
         : p.tipo === 'embriao_congelado'
           ? [p.tipo, p.animal_id, p.dia].join('|')
-          : [p.tipo, p.animal_id].join('|');
+          : [p.tipo, p.compra_id ?? p.animal_id].join('|');
     const linha = linhas.get(chave);
     if (linha) {
       linha.itens.push(p);
@@ -125,6 +157,7 @@ export const linhasPendentes = (
       chave,
       tipo: p.tipo,
       titulo: semestre ? `Coberturas do ${semestre}º semestre` : NOME_DO_ENVIO[p.tipo],
+      ...daCompra(p),
       itens: [p],
       associacao: p.associacao,
       raca: p.raca,
@@ -173,6 +206,10 @@ export const detalheDoPrazo = (l: LinhaPendente, hoje: string): string | undefin
   return l.abre && l.abre > hoje ? `Envio abre em ${diaCurto(l.abre, hoje)}` : undefined;
 };
 
+/** "E-26-05, E-26-06" → "E-26-05 e E-26-06". */
+export const codigosPorExtenso = (codigos: string | null): string =>
+  (codigos ?? '').replace(/, ([^,]+)$/, ' e $1');
+
 /** "7 éguas" ou o nome do animal, e o que ajuda a reconhecer. */
 export const quemEnvia = (
   l: LinhaPendente,
@@ -180,6 +217,17 @@ export const quemEnvia = (
 ): { principal: string; apoio?: string } => {
   const [p] = l.itens;
   const quando = p.dia ? diaCurto(p.dia, hoje) : null;
+  if (p.compra_id) {
+    return {
+      principal: codigosPorExtenso(p.embrioes),
+      apoio:
+        l.tipo === 'cobertura_compra'
+          ? `${p.nome} × ${p.garanhao}`
+          : [p.fornecedor ?? p.nome, quando && `cobertura em ${quando}`]
+              .filter(Boolean)
+              .join(' · '),
+    };
+  }
   if (l.tipo === 'nascimento') {
     return { principal: p.nome, apoio: quando ? `nasceu em ${quando}` : undefined };
   }

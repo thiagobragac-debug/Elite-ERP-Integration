@@ -85,6 +85,21 @@ Vale a partir de 14 dias. Antes disso o sistema recusa, a não ser que a pessoa 
 
 O laudo da transferência sai em PDF, para o veterinário assinar. "Desfazer a transferência" devolve o embrião. Excluir a coleta apaga os embriões dela.
 
+### Lançar embrião comprado de fora
+
+1. Em **Reprodução > "Embriões"**, toque em "Embrião comprado".
+2. Escolha como chegou:
+   - **Congelado**: fica guardado até você transferir.
+   - **Fresco**: ao gravar, a transferência já abre.
+   - **Já na receptora**: a égua veio prenhe. Cadastre a égua antes, em **Plantel**.
+3. Informe a doadora, o registro dela, a raça e o garanhão. A doadora fica só como mãe de fora: não entra no plantel nem conta no limite.
+4. Informe de quem comprou, o valor e o pagamento. "Criar conta a pagar" lança a conta no Financeiro. "Já lancei no Financeiro" não cria outra.
+5. Anexe a nota fiscal e o laudo, se já tiver. O que faltar aparece em **Registros > "Pendências"**, com o botão "Anexar".
+
+O embrião comprado segue os mesmos passos do embrião da casa. O potro sai com a raça do embrião e com a doadora como mãe. A ficha dele mostra a origem e quanto o embrião custou.
+
+Para desfazer, use "Excluir a compra" na linha do embrião. A conta a pagar em aberto sai junto. O sistema recusa se a conta já tem pagamento, se um embrião já foi transferido ou se a receptora tem lançamento depois da compra.
+
 ### Guardar sêmen
 
 1. Em **Reprodução > "Sêmen"**, toque em "Guardar sêmen".
@@ -138,6 +153,8 @@ O dia da ovulação é o dia zero. Dele saem as datas:
 
 Sem ovulação lançada, conta do dia da cobertura. Na receptora, desconta a idade do embrião. Exemplo: ovulou em 01/10, a coleta é em 08/10 ou 09/10 e o ultrassom a partir de 15/10.
 
+O valor do embrião comprado conta no custo da receptora durante a gestação e passa para o potro no dia do nascimento. Se nascerem dois, divide. Se a prenhez não vingar, fica na receptora, e a lista mostra a perda. Embrião guardado ainda não está no custo de nenhum animal. A compra não conta como coleta nos indicadores.
+
 - **Estação:** de 1º de julho a 30 de junho.
 - **Prenhez na estação:** éguas prenhes dividido por éguas cobertas. Exemplo: 11 de 18 são 61%.
 - **Coberturas por prenhez:** cios cobertos com resultado dividido por prenhezes.
@@ -162,17 +179,18 @@ Já vêm com prazo pronto: Quarto de Milha, Paint Horse, Puro-Sangue Inglês e M
 
 ## O que foi testado
 
-| Assunto                                                 | Como foi conferido | Onde está a prova                                                   | Situação |
-| ------------------------------------------------------- | ------------------ | ------------------------------------------------------------------- | -------- |
-| Contratar, limite, Lida e Criação                       | Cenário de banco   | `cenario_especies_etapa7_parte1.sql`                                | testado  |
-| Plantel, ficha, genealogia e arquivos                   | Cenário e teste    | `cenario_especies_etapa7_parte2.sql`, `FichaDoCavalo.test.tsx`      | testado  |
-| Controle, cobertura, ultrassom e parto                  | Cenário e teste    | `cenario_especies_etapa7_parte3.sql`, `Reproducao.test.tsx`         | testado  |
-| Embriões, receptoras e sêmen                            | Cenário e teste    | `cenario_especies_etapa7_parte4.sql`, `Embrioes.test.tsx`           | testado  |
-| Potros, registros, prazos e avisos                      | Cenário e teste    | `cenario_especies_etapa7_parte5.sql`, `PotrosERegistros.test.tsx`   | testado  |
-| Painel e relatórios                                     | Teste automático   | `PainelDoHaras.test.tsx`, `src/hooks/report-handlers/haras.test.ts` | testado  |
-| Usar tudo, cancelar e contratar de novo sem perder nada | Cenário de banco   | `cenario_especies_etapa7_parte6.sql`                                | testado  |
-| Telas do Haras com o banco em uso, só consulta          | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                  | testado  |
-| Lançar pelas telas, no banco em uso (lista abaixo)      | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                  | testado  |
+| Assunto                                                 | Como foi conferido | Onde está a prova                                                          | Situação |
+| ------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------- | -------- |
+| Contratar, limite, Lida e Criação                       | Cenário de banco   | `cenario_especies_etapa7_parte1.sql`                                       | testado  |
+| Plantel, ficha, genealogia e arquivos                   | Cenário e teste    | `cenario_especies_etapa7_parte2.sql`, `FichaDoCavalo.test.tsx`             | testado  |
+| Controle, cobertura, ultrassom e parto                  | Cenário e teste    | `cenario_especies_etapa7_parte3.sql`, `Reproducao.test.tsx`                | testado  |
+| Embriões, receptoras e sêmen                            | Cenário e teste    | `cenario_especies_etapa7_parte4.sql`, `Embrioes.test.tsx`                  | testado  |
+| Embrião comprado de fora                                | Cenário e teste    | `cenario_especies_etapa7_embriao_comprado.sql`, `EmbriaoComprado.test.tsx` | testado  |
+| Potros, registros, prazos e avisos                      | Cenário e teste    | `cenario_especies_etapa7_parte5.sql`, `PotrosERegistros.test.tsx`          | testado  |
+| Painel e relatórios                                     | Teste automático   | `PainelDoHaras.test.tsx`, `src/hooks/report-handlers/haras.test.ts`        | testado  |
+| Usar tudo, cancelar e contratar de novo sem perder nada | Cenário de banco   | `cenario_especies_etapa7_parte6.sql`                                       | testado  |
+| Telas do Haras com o banco em uso, só consulta          | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                         | testado  |
+| Lançar pelas telas, no banco em uso (lista abaixo)      | Uso pelas telas    | Conta de teste 1224, em 26/12/2026                                         | testado  |
 
 Os cenários ficam em `supabase/tests`. Todos rodaram no banco em uso, desfeitos no fim, em 25 e 26/12/2026.
 
@@ -181,11 +199,12 @@ Lançados pelas telas: controle da égua pelo escritório e pelo Campo, insemina
 ## Limites e pendências
 
 - Os dias da coleta, da receptora e do ultrassom ainda precisam da confirmação de um veterinário de reprodução equina.
-- Embrião comprado de fora não tem entrada.
+- Embrião comprado: importação de outro país e devolução da receptora a quem vendeu não têm tela.
 - Fotos e documentos precisam de sinal. Só o controle da égua tem fila sem sinal.
 - O mesmo adicional não pode ser contratado duas vezes. Quem passar do limite precisa de um pacote de animais do Haras.
 - Cocheiras, hospedagem de cavalo de terceiro e venda de cobertura ou de embrião não existem ainda.
 - O sistema não envia nada à associação.
+- A compra de embrião foi testada por cenário e teste automático. Falta lançar uma pela tela, com arquivo, no banco em uso.
 
 ## Dúvidas comuns
 

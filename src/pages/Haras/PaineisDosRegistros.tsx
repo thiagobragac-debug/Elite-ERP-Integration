@@ -21,7 +21,8 @@ import { Celula } from './PecasDaReproducao';
 import { useEmbrioes } from './useReproducaoDoHaras';
 import { useGravarRegistro } from './useRegistrosDoHaras';
 
-const chaveDo = (p: Pendencia) => p.embriao_id ?? p.evento_id ?? p.animal_id;
+const chaveDo = (p: Pendencia) =>
+  (p.embriao_id ?? p.evento_id ?? p.compra_id ?? p.animal_id) as string;
 
 /** Marca o que já foi enviado. O sistema não envia nada à associação: quem envia é a pessoa. */
 export const PainelDoEnvio: React.FC<{ linha: LinhaPendente; aoFechar: () => void }> = ({
@@ -31,6 +32,8 @@ export const PainelDoEnvio: React.FC<{ linha: LinhaPendente; aoFechar: () => voi
   const hoje = getTodayStr();
   const { gravar, salvando } = useGravarRegistro();
   const congelado = linha.tipo === 'embriao_congelado';
+  // a comunicação da cobertura de um embrião comprado é de quem vendeu
+  const deQuemVendeu = linha.tipo === 'cobertura_compra';
   const { data: embrioes } = useEmbrioes(congelado);
   const [foraDaLista, setForaDaLista] = useState<string[]>([]);
   const [dispensado, setDispensado] = useState(false);
@@ -49,11 +52,12 @@ export const PainelDoEnvio: React.FC<{ linha: LinhaPendente; aoFechar: () => voi
     const ok = await gravar(
       'haras_registro_enviar',
       {
-        p_itens: escolhidos.map(({ tipo, animal_id, evento_id, embriao_id }) => ({
+        p_itens: escolhidos.map(({ tipo, animal_id, evento_id, embriao_id, compra_id }) => ({
           tipo,
           animal_id,
           evento_id,
           embriao_id,
+          compra_id,
         })),
         p_dados: { enviado_em: dispensado ? null : dia, dispensado, protocolo, observacao },
       },
@@ -145,6 +149,7 @@ export const PainelDoEnvio: React.FC<{ linha: LinhaPendente; aoFechar: () => voi
                     `${linha.tipo === 'nascimento' || linha.tipo === 'vistoria' ? 'nasceu' : 'cobertura'} em ${diaCurto(i.dia, hoje)}`,
                   i.garanhao,
                   !congelado && i.embrioes && `embriões ${i.embrioes}`,
+                  i.fornecedor && `comprado de ${i.fornecedor}`,
                   linha.so_dono && i.dono && `dono: ${i.dono}`,
                 ]
                   .filter(Boolean)
@@ -171,10 +176,10 @@ export const PainelDoEnvio: React.FC<{ linha: LinhaPendente; aoFechar: () => voi
           </span>
           <div className="haras-opcoes" role="group" aria-labelledby="envio-feito">
             <button type="button" aria-pressed={!dispensado} onClick={() => setDispensado(false)}>
-              Já enviei
+              {deQuemVendeu ? 'Já foi enviada' : 'Já enviei'}
             </button>
             <button type="button" aria-pressed={dispensado} onClick={() => setDispensado(true)}>
-              Não vou enviar
+              {deQuemVendeu ? 'Não vai ser enviada' : 'Não vou enviar'}
             </button>
           </div>
         </div>

@@ -26,7 +26,7 @@ export const linhasDoLaudo = (e: EmbriaoDaEstacao): GruposDoLaudo => {
     [
       'Coleta',
       [
-        ['Data', formatDateBR(e.coletado_em)],
+        ['Data', e.coletado_em ? formatDateBR(e.coletado_em) : A_PREENCHER],
         ['Doadora', cavalo(e.doadora_nome, e.doadora_registro)],
         ['Garanhão', cavalo(e.garanhao_nome, e.garanhao_registro)],
         ['Veterinário', e.coleta_vet || A_PREENCHER],

@@ -1711,6 +1711,102 @@
   height: 18px;
   margin: 0;
 }
+/* Haras: embrião comprado, um formulário longo dividido em partes */
+.haras-secao {
+  padding-top: 20px;
+  border-top: 1px solid hsl(var(--border));
+}
+.haras-secao h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.haras-secao .haras-vazio {
+  margin: 0;
+}
+/* o campo do garanhão não é um tauze-field-group: mesma distância do nome ao campo */
+.haras-secao .tauze-input-grid > div:not(.tauze-field-group, .haras-papel) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.haras-cartoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.haras-cartoes input {
+  accent-color: hsl(var(--brand));
+}
+.haras-cartoes legend {
+  grid-column: 1 / -1;
+}
+.haras-cartoes label {
+  align-items: flex-start;
+  min-height: 0;
+  padding: 12px 14px;
+}
+.haras-cartoes label:has(input:checked) {
+  background: hsl(var(--brand) / 0.1);
+}
+.tauze-input-grid.haras-tres {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.haras-papel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+}
+.haras-papel > .haras-celula {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.haras-papel > label {
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+.haras-papel input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.haras-papeis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.haras-papel > label:focus-within {
+  outline: 2px solid hsl(var(--brand));
+  outline-offset: 2px;
+}
+/* origem e custo do potro que nasceu de embrião */
+.haras-pares {
+  margin: 0;
+}
+.haras-pares > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+}
+.haras-pares > div + div {
+  border-top: 1px solid hsl(var(--border));
+}
+.haras-pares dt {
+  color: hsl(var(--text-muted));
+}
+.haras-pares dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 /* botão com texto e ícones na mesma linha da tabela */
 .actions-wrapper:has(.haras-acao) {
   align-items: center;

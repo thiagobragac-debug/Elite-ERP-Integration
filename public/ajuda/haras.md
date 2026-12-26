@@ -12,6 +12,12 @@
 - **Doadora e receptora:** escolha em **Papel no plantel**, no cadastro da égua. O resto o sistema decide pela idade e pelo sexo.
 - **Pais e avós de fora:** na ficha, em **Genealogia**.
 
+## Embrião comprado
+
+1. Em **Reprodução**, aba **Embriões**, toque em **Embrião comprado**.
+2. Diga se veio congelado, fresco ou já na receptora.
+3. O que faltar de nota e laudo aparece em **Registros**.
+
 ## Registros da associação
 
 - O sistema avisa o prazo e prepara a lista. Quem envia é você, no site da associação.

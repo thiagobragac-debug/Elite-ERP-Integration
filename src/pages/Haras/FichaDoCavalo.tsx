@@ -21,6 +21,7 @@ import { FichaReprodutiva } from '../Bovinocultura/components/FichaReprodutiva';
 import { ArquivosDoCavalo, BotaoDeFotos } from './ArquivosDoCavalo';
 import { ArvoreGenealogica } from './ArvoreGenealogica';
 import { ControlesDaEgua } from './ControlesDaEgua';
+import { OrigemDoPotro } from './OrigemDoPotro';
 import { TOM_DO_PAPEL } from './colunasDoPlantel';
 import { useArquivosDoCavalo, useCrias, type Cria } from './useFichaDoCavalo';
 
@@ -240,24 +241,27 @@ export const FichaDoCavalo: React.FC<Props> = ({
       </div>
 
       {aba === 'genealogia' && (
-        <div className="haras-duas-colunas">
-          <ArvoreGenealogica
-            animalId={animal.id}
-            nome={nome}
-            apoio={nascimento}
-            podeEditar={podeEditar}
-          />
-          {crias.isError ? (
-            <FalhaAoCarregar oQue="as crias" aoTentar={crias.refetch} />
-          ) : (
-            <TabelaResumo
-              titulo="Últimas crias"
-              linhas={(crias.data ?? []).slice(0, 5)}
-              chave={(c) => c.id}
-              colunas={colunasDaCria}
-              vazio={crias.isLoading ? 'Carregando...' : 'Nenhuma cria registrada.'}
+        <div className="haras-pilha">
+          <div className="haras-duas-colunas">
+            <ArvoreGenealogica
+              animalId={animal.id}
+              nome={nome}
+              apoio={nascimento}
+              podeEditar={podeEditar}
             />
-          )}
+            {crias.isError ? (
+              <FalhaAoCarregar oQue="as crias" aoTentar={crias.refetch} />
+            ) : (
+              <TabelaResumo
+                titulo="Últimas crias"
+                linhas={(crias.data ?? []).slice(0, 5)}
+                chave={(c) => c.id}
+                colunas={colunasDaCria}
+                vazio={crias.isLoading ? 'Carregando...' : 'Nenhuma cria registrada.'}
+              />
+            )}
+          </div>
+          {animal.parto_evento_id && <OrigemDoPotro animalId={animal.id} />}
         </div>
       )}
       {aba === 'reproducao' && (

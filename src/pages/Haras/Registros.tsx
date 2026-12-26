@@ -44,6 +44,7 @@ import { PainelDoDocumento } from './ArquivosDoCavalo';
 import { exportarLista } from './exportarLista';
 import { abrirArquivo } from './gravarArquivos';
 import { PainelDoEnvio, PainelDosPrazos } from './PaineisDosRegistros';
+import { PainelDoPapelDaCompra } from './PainelDoPapelDaCompra';
 import { Celula, Selo } from './PecasDaReproducao';
 import { NOME_DO_ARQUIVO } from './useFichaDoCavalo';
 import {
@@ -153,6 +154,9 @@ const Indicadores: React.FC<{ linhas: LinhaPendente[] }> = ({ linhas }) => {
   );
 };
 
+/** Falta um papel de quem vendeu o embrião: aqui se anexa, não se envia. */
+const pedePapel = (l: LinhaPendente) => l.tipo === 'laudo_compra' || l.tipo === 'nota_compra';
+
 /** Raça sem prazo não gera aviso: a tela diz isso em vez de deixar parecer que está tudo em dia. */
 const racasSemPrazo = (regras: RegraDaRaca[]) =>
   regras.filter((r) => r.no_plantel && !r.associacao);
@@ -178,7 +182,12 @@ export const Registros: React.FC = () => {
   const contem = (...textos: (string | null | undefined)[]) =>
     textos.some((t) => t?.toLowerCase().includes(termo));
   const pendentes = linhas.filter((l) =>
-    contem(l.titulo, l.associacao, l.raca, ...l.itens.flatMap((i) => [i.nome, i.embrioes]))
+    contem(
+      l.titulo,
+      l.associacao,
+      l.raca,
+      ...l.itens.flatMap((i) => [i.nome, i.embrioes, i.fornecedor])
+    )
   );
   const enviados = (data?.enviados ?? []).filter((e) =>
     contem(NOME_DO_ENVIO[e.tipo], e.nome, e.associacao, e.protocolo, e.embrioes)
@@ -345,16 +354,18 @@ export const Registros: React.FC = () => {
               loading={isLoading}
               emptyState={vazio(
                 'Nada a enviar',
-                'Quando nasce um potro ou uma égua é coberta, o que falta enviar aparece aqui.'
+                'Quando nasce um potro, uma égua é coberta ou um embrião é comprado, o que falta aparece aqui.'
               )}
               columns={[
                 {
                   header: 'O que enviar',
                   align: ESQUERDA,
-                  accessor: (l) => <strong>{l.titulo}</strong>,
+                  accessor: (l) => (
+                    <Celula principal={<strong>{l.titulo}</strong>} apoio={l.apoio} />
+                  ),
                 },
                 {
-                  header: 'Animal',
+                  header: 'Animal ou embrião',
                   align: ESQUERDA,
                   accessor: (l) => <Celula {...quemEnvia(l, hoje)} />,
                 },
@@ -389,8 +400,14 @@ export const Registros: React.FC = () => {
                         className="glass-btn secondary haras-acao"
                         onClick={() => setEnvio(l)}
                       >
-                        <Send size={16} />
-                        {l.itens.length > 1 ? 'Ver lista' : 'Marcar envio'}
+                        {pedePapel(l) ? <Upload size={16} /> : <Send size={16} />}
+                        {pedePapel(l)
+                          ? 'Anexar'
+                          : l.tipo === 'cobertura_compra'
+                            ? 'Já foi enviada'
+                            : l.itens.length > 1
+                              ? 'Ver lista'
+                              : 'Marcar envio'}
                       </button>
                     )
                   : undefined
@@ -421,11 +438,17 @@ export const Registros: React.FC = () => {
                 ),
               },
               {
-                header: 'Animal',
+                header: 'Animal ou embrião',
                 align: ESQUERDA,
                 accessor: (e) => (
                   <Celula
-                    principal={<Link to={fichaDoAnimal(true, e.animal_id)}>{e.nome}</Link>}
+                    principal={
+                      e.animal_id ? (
+                        <Link to={fichaDoAnimal(true, e.animal_id)}>{e.nome}</Link>
+                      ) : (
+                        e.nome
+                      )
+                    }
                     apoio={
                       e.embrioes ??
                       (e.dia
@@ -593,7 +616,12 @@ export const Registros: React.FC = () => {
         )}
       </div>
 
-      {envio && <PainelDoEnvio linha={envio} aoFechar={() => setEnvio(null)} />}
+      {envio &&
+        (pedePapel(envio) ? (
+          <PainelDoPapelDaCompra linha={envio} aoFechar={() => setEnvio(null)} />
+        ) : (
+          <PainelDoEnvio linha={envio} aoFechar={() => setEnvio(null)} />
+        ))}
       {prazos && (
         <PainelDosPrazos
           regra={prazos.regra}

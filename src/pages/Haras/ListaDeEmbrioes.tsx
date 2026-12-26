@@ -1,7 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FileText, FlaskConical, Search, Snowflake, Trash2, Undo2, XCircle } from 'lucide-react';
+import {
+  FileText,
+  FlaskConical,
+  Receipt,
+  Search,
+  Snowflake,
+  Trash2,
+  Undo2,
+  XCircle,
+} from 'lucide-react';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { BotaoExportar, type FormatoExportacao } from '../../components/DataTable/BotaoExportar';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -11,8 +20,10 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { fichaDoAnimal } from '../../lib/criacaoDaRota';
 import { supabase } from '../../lib/supabase';
 import { formatDateBR, getTodayStr } from '../../utils/date';
+import { formatCurrency } from '../../utils/format';
 import {
   diaCurto,
+  embriaoPerdido,
   paraTransferir,
   passoDaEgua,
   seloDoEmbriao,
@@ -20,12 +31,14 @@ import {
 } from '../../utils/haras';
 import { erroDoHaras } from './erroDoHaras';
 import { exportarLista } from './exportarLista';
+import { abrirArquivo } from './gravarArquivos';
 import { baixarLaudoDaTransferencia } from './laudoDaTransferencia';
 import { AbasDaReproducao, Celula, Selo, type AbaDaReproducao } from './PecasDaReproducao';
 import type { PainelDaReproducao } from './PaineisDaReproducao';
 import { useAcompanhamento, useEmbrioes, useRelerReproducao } from './useReproducaoDoHaras';
 
-type Acao = 'congelar' | 'descartar' | 'voltar' | 'desfazer' | 'excluir_coleta';
+type Acao = 'congelar' | 'descartar' | 'voltar' | 'desfazer' | 'excluir_coleta' | 'excluir_compra';
+type Origem = '' | 'casa' | 'compra';
 /** Uma linha é um embrião ou a doadora que está no dia da coleta. */
 type Linha =
   | { tipo: 'embriao'; id: string; embriao: EmbriaoDaEstacao }
@@ -47,6 +60,26 @@ const PERGUNTA: Record<Exclude<Acao, 'congelar' | 'voltar'>, (e: EmbriaoDaEstaca
     `Coleta de ${e.doadora_nome} em ${formatDateBR(e.coletado_em)}. Todos os embriões dela são excluídos juntos.`,
     'Excluir',
   ],
+  excluir_compra: (e) => [
+    'Excluir esta compra?',
+    `Compra de ${e.doadora_nome} × ${e.garanhao_nome} em ${formatDateBR(e.compra?.comprado_em)}. Todos os embriões dela saem juntos${
+      e.compra?.modo === 'receptora' ? `, e ${e.receptora_nome} deixa de estar prenhe` : ''
+    }. Se houver conta a pagar em aberto, ela também é excluída.`,
+    'Excluir',
+  ],
+};
+const linhaDo = (e: EmbriaoDaEstacao) => (e.id ?? e.coleta_id) as string;
+/** O que falta ou o que se perdeu, embaixo da situação. */
+const apoioDaSituacao = (e: EmbriaoDaEstacao): string | undefined => {
+  if (!e.compra) {
+    return undefined;
+  }
+  if (embriaoPerdido(e)) {
+    return e.compra.valor ? `perda de ${formatCurrency(e.compra.valor)}` : undefined;
+  }
+  return e.situacao === 'congelado' && !e.compra.laudo_caminho
+    ? 'falta o laudo da coleta'
+    : undefined;
 };
 
 interface Props {
@@ -71,21 +104,24 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
   const { can } = usePermissions();
   const reler = useRelerReproducao();
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [origem, setOrigem] = useState<Origem>('');
   const podeExcluir = podeLancar && can('bovinocultura_reproducao', 'delete');
   const termo = busca.trim().toLowerCase();
 
   const embrioes = useMemo(
     () =>
-      (data?.embrioes ?? []).filter((e) =>
-        [e.codigo, e.doadora_nome, e.garanhao_nome, e.receptora_nome].some((t) =>
-          t?.toLowerCase().includes(termo)
-        )
+      (data?.embrioes ?? []).filter(
+        (e) =>
+          (!origem || (origem === 'compra') === !!e.compra) &&
+          [e.codigo, e.doadora_nome, e.garanhao_nome, e.receptora_nome, e.compra?.fornecedor].some(
+            (t) => t?.toLowerCase().includes(termo)
+          )
       ),
-    [data, termo]
+    [data, termo, origem]
   );
   // quem está no dia da coleta aparece aqui sem ninguém ter de procurar no acompanhamento
   const linhas: Linha[] = [
-    ...(acompanhamento?.eguas ?? [])
+    ...(origem === 'compra' ? [] : (acompanhamento?.eguas ?? []))
       .filter((e) => passoDaEgua(e, hoje)?.acao === 'coletar' && passoDaEgua(e, hoje)?.paraHoje)
       .filter((e) => [e.nome, e.garanhao_nome].some((t) => t?.toLowerCase().includes(termo)))
       .map((e) => ({
@@ -97,7 +133,7 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
       })),
     ...embrioes.map((embriao) => ({
       tipo: 'embriao' as const,
-      id: embriao.id ?? embriao.coleta_id,
+      id: linhaDo(embriao),
       embriao,
     })),
   ];
@@ -116,9 +152,13 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
         return;
       }
     }
-    setOcupado(e.id ?? e.coleta_id);
+    setOcupado(linhaDo(e));
     const { error } = await supabase.rpc('haras_embriao_acao', {
-      p_id: acao === 'excluir_coleta' ? e.coleta_id : (e.id as string),
+      p_id: (acao === 'excluir_coleta'
+        ? e.coleta_id
+        : acao === 'excluir_compra'
+          ? e.compra?.id
+          : e.id) as string,
       p_acao: acao,
     });
     setOcupado(null);
@@ -126,16 +166,29 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
       toast.error(erroDoHaras(error), { duration: 9000 });
       return;
     }
-    toast.success(acao === 'excluir_coleta' ? 'Coleta excluída.' : `${e.codigo} atualizado.`);
+    toast.success(
+      acao === 'excluir_coleta'
+        ? 'Coleta excluída.'
+        : acao === 'excluir_compra'
+          ? 'Compra excluída.'
+          : `${e.codigo} atualizado.`
+    );
     reler();
   };
+  const abrir = (caminho: string, nome: string | null) =>
+    void abrirArquivo({ caminho, nome: nome ?? 'documento' }).catch((err: Error) =>
+      toast.error(err.message)
+    );
 
   const exportar = (formato: FormatoExportacao) =>
     exportarLista(
       formato,
       embrioes.map((e) => ({
         Embriao: e.codigo || '',
-        Coleta: formatDateBR(e.coletado_em),
+        Origem: e.compra ? 'Comprado' : 'Da casa',
+        Coleta: e.coletado_em ? formatDateBR(e.coletado_em) : '',
+        Compra: e.compra ? formatDateBR(e.compra.comprado_em) : '',
+        De_quem: e.compra?.fornecedor || '',
         Doadora: e.doadora_nome,
         Garanhao: e.garanhao_nome,
         Congelado_em: e.congelado_em ? formatDateBR(e.congelado_em) : '',
@@ -151,10 +204,10 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
   const icone = (e: EmbriaoDaEstacao, acao: Acao, nome: string, desenho: React.ReactNode) => (
     <button
       type="button"
-      className={`action-dot ${acao === 'excluir_coleta' ? 'delete' : ''}`}
+      className={`action-dot ${acao.startsWith('excluir') ? 'delete' : ''}`}
       title={nome}
       aria-label={`${nome}: ${e.codigo ?? e.doadora_nome}`}
-      disabled={ocupado === (e.id ?? e.coleta_id)}
+      disabled={ocupado === linhaDo(e)}
       onClick={() => void fazer(acao, e)}
     >
       {desenho}
@@ -175,6 +228,9 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
     }
     const e = l.embriao;
     const espera = paraTransferir(e);
+    const { compra } = e;
+    // a prenhez que veio pronta tem o laudo de quem vendeu; o sistema não assina por ele
+    const veioPronta = compra?.modo === 'receptora';
     return (
       <>
         {podeLancar && espera && (
@@ -186,14 +242,40 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
             Transferir
           </button>
         )}
-        {e.transferido_em && (
+        {e.transferido_em && (!veioPronta || compra.laudo_caminho) && (
           <button
             type="button"
             className="glass-btn secondary haras-acao"
-            onClick={() => void baixarLaudoDaTransferencia(e)}
+            onClick={() =>
+              veioPronta && compra.laudo_caminho
+                ? abrir(compra.laudo_caminho, compra.laudo_nome)
+                : void baixarLaudoDaTransferencia(e)
+            }
           >
             <FileText size={16} />
             Laudo
+          </button>
+        )}
+        {compra?.laudo_caminho && !veioPronta && (
+          <button
+            type="button"
+            className="action-dot"
+            title="Abrir o laudo da coleta"
+            aria-label={`Abrir o laudo da coleta: ${e.codigo}`}
+            onClick={() => abrir(compra.laudo_caminho as string, compra.laudo_nome)}
+          >
+            <FileText size={18} />
+          </button>
+        )}
+        {compra?.nota_caminho && (
+          <button
+            type="button"
+            className="action-dot"
+            title="Abrir a nota fiscal"
+            aria-label={`Abrir a nota fiscal: ${e.codigo}`}
+            onClick={() => abrir(compra.nota_caminho as string, compra.nota_nome)}
+          >
+            <Receipt size={18} />
           </button>
         )}
         {podeLancar && (
@@ -201,7 +283,8 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
             {e.situacao === 'disponivel' &&
               icone(e, 'congelar', 'Congelar', <Snowflake size={18} />)}
             {espera && icone(e, 'descartar', 'Descartar', <XCircle size={18} />)}
-            {(e.situacao === 'descartado' || e.situacao === 'congelado') &&
+            {(e.situacao === 'descartado' ||
+              (e.situacao === 'congelado' && compra?.modo !== 'congelado')) &&
               icone(
                 e,
                 'voltar',
@@ -214,8 +297,10 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
           e.situacao === 'aguardando' &&
           icone(e, 'desfazer', 'Desfazer a transferência', <Undo2 size={18} />)}
         {podeExcluir &&
-          !e.transferido_em &&
-          icone(e, 'excluir_coleta', 'Excluir a coleta', <Trash2 size={18} />)}
+          (!e.transferido_em || veioPronta) &&
+          (compra
+            ? icone(e, 'excluir_compra', 'Excluir a compra', <Trash2 size={18} />)
+            : icone(e, 'excluir_coleta', 'Excluir a coleta', <Trash2 size={18} />))}
       </>
     );
   };
@@ -235,6 +320,16 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
           />
         </div>
         <div className="tauze-filter-group">
+          <select
+            className="tauze-input"
+            aria-label="Origem do embrião"
+            value={origem}
+            onChange={(e) => setOrigem(e.target.value as Origem)}
+          >
+            <option value="">Todas as origens</option>
+            <option value="casa">Da casa</option>
+            <option value="compra">Comprados</option>
+          </select>
           <BotaoExportar aoExportar={exportar} desabilitado={embrioes.length === 0} />
         </div>
       </div>
@@ -251,10 +346,16 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
                 description="Confira o código ou o nome, ou apague a busca para ver todos."
                 icon={Search}
               />
+            ) : origem ? (
+              <EmptyState
+                title={`Nenhum embrião ${origem === 'compra' ? 'comprado' : 'da casa'}`}
+                description="Escolha “Todas as origens” para ver a estação inteira."
+                icon={FlaskConical}
+              />
             ) : (
               <EmptyState
                 title="Nenhum embrião na estação"
-                description="Lance a primeira coleta. A doadora aparece aqui sozinha no dia de coletar."
+                description="Lance a primeira coleta ou um embrião comprado. A doadora aparece aqui sozinha no dia de coletar."
                 icon={FlaskConical}
               />
             )
@@ -269,25 +370,40 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
                 ) : (
                   <Celula
                     principal={<strong>{l.embriao.codigo ?? 'Sem embrião'}</strong>}
-                    apoio={`coletado em ${diaCurto(l.embriao.coletado_em, hoje)}`}
+                    apoio={
+                      l.embriao.compra
+                        ? `comprado em ${diaCurto(l.embriao.compra.comprado_em, hoje)}`
+                        : `coletado em ${diaCurto(l.embriao.coletado_em as string, hoje)}`
+                    }
                   />
                 ),
             },
             {
               header: 'Doadora e garanhão',
               align: 'left' as const,
-              accessor: (l) => (
-                <Celula
-                  principal={
-                    <Link
-                      to={fichaDoAnimal(true, l.tipo === 'coletar' ? l.id : l.embriao.doadora_id)}
-                    >
-                      {l.tipo === 'coletar' ? l.doadora : l.embriao.doadora_nome}
-                    </Link>
-                  }
-                  apoio={`× ${(l.tipo === 'coletar' ? l.garanhao : l.embriao.garanhao_nome) || 'garanhão não informado'}`}
-                />
-              ),
+              accessor: (l) =>
+                l.tipo === 'embriao' && l.embriao.compra ? (
+                  <Celula
+                    principal={`${l.embriao.doadora_nome} × ${l.embriao.garanhao_nome}`}
+                    apoio={['doadora de fora', l.embriao.compra.fornecedor]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                ) : (
+                  <Celula
+                    principal={
+                      <Link
+                        to={fichaDoAnimal(
+                          true,
+                          l.tipo === 'coletar' ? l.id : (l.embriao.doadora_id as string)
+                        )}
+                      >
+                        {l.tipo === 'coletar' ? l.doadora : l.embriao.doadora_nome}
+                      </Link>
+                    }
+                    apoio={`× ${(l.tipo === 'coletar' ? l.garanhao : l.embriao.garanhao_nome) || 'garanhão não informado'}`}
+                  />
+                ),
             },
             {
               header: 'Receptora',
@@ -300,7 +416,11 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
                       principal={
                         <Link to={fichaDoAnimal(true, e.receptora_id)}>{e.receptora_nome}</Link>
                       }
-                      apoio={`transferido em ${diaCurto(e.transferido_em, hoje)}`}
+                      apoio={
+                        e.compra?.modo === 'receptora'
+                          ? 'já chegou prenhe'
+                          : `transferido em ${diaCurto(e.transferido_em, hoje)}`
+                      }
                     />
                   );
                 }
@@ -311,10 +431,15 @@ export const ListaDeEmbrioes: React.FC<Props> = ({
               header: 'Situação',
               align: 'left' as const,
               accessor: (l) => (
-                <Selo
-                  {...(l.tipo === 'coletar'
-                    ? { texto: 'Hoje', tom: 'warning' }
-                    : seloDoEmbriao(l.embriao, hoje))}
+                <Celula
+                  principal={
+                    <Selo
+                      {...(l.tipo === 'coletar'
+                        ? { texto: 'Hoje', tom: 'warning' }
+                        : seloDoEmbriao(l.embriao, hoje))}
+                    />
+                  }
+                  apoio={l.tipo === 'embriao' ? apoioDaSituacao(l.embriao) : undefined}
                 />
               ),
             },

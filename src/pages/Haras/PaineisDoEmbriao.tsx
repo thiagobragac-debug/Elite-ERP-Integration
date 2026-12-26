@@ -200,7 +200,7 @@ export const PainelDaTransferencia: React.FC<{ embriaoId: string; aoFechar: () =
     const erro =
       !dia || dia > hoje
         ? 'Confira o dia: a data não pode ficar vazia nem ser futura.'
-        : dia < embriao.coletado_em
+        : embriao.coletado_em && dia < embriao.coletado_em
           ? 'A transferência não pode ser antes da coleta.'
           : !escolhida
             ? 'Escolha a receptora.'

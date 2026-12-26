@@ -418,16 +418,45 @@ export type SituacaoDoEmbriao =
   | 'perdida'
   | 'nasceu';
 
+/** Meses do calendário; 31/08 mais 6 meses dá o último dia de fevereiro, como no banco. */
+export const somarMesesData = (dia: string, meses: number): string => {
+  const [a, m, d] = dia.split('-').map(Number);
+  const ultimo = new Date(Date.UTC(a, m + meses, 0));
+  ultimo.setUTCDate(Math.min(d, ultimo.getUTCDate()));
+  return ultimo.toISOString().slice(0, 10);
+};
+
+export type ModoDaCompra = 'congelado' | 'fresco' | 'receptora';
+
+/** De onde veio o embrião comprado. O valor só chega para quem vê o Financeiro. */
+export interface CompraDoEmbriao {
+  id: string;
+  modo: ModoDaCompra;
+  comprado_em: string;
+  fornecedor: string | null;
+  raca: string;
+  guardado_em: string | null;
+  cobertura_em: string | null;
+  nota_nome: string | null;
+  nota_caminho: string | null;
+  laudo_nome: string | null;
+  laudo_caminho: string | null;
+  valor: number | null;
+}
+
 /** Uma linha por embrião; a coleta sem embrião também aparece, com `id` e `codigo` vazios. */
 export interface EmbriaoDaEstacao {
   id: string | null;
-  coleta_id: string;
+  /** Vazio no embrião comprado. */
+  coleta_id: string | null;
   codigo: string | null;
-  coletado_em: string;
+  /** Vazio quando a receptora já chegou prenhe. */
+  coletado_em: string | null;
   coleta_vet: string | null;
-  doadora_id: string;
+  /** Vazio na doadora de fora: ela não é animal do plantel. */
+  doadora_id: string | null;
   doadora_nome: string;
-  doadora_registro: string;
+  doadora_registro: string | null;
   garanhao_nome: string;
   garanhao_registro: string | null;
   congelado_em: string | null;
@@ -440,7 +469,12 @@ export interface EmbriaoDaEstacao {
   ultrassom_em: string | null;
   parto_previsto: string | null;
   situacao: SituacaoDoEmbriao;
+  compra?: CompraDoEmbriao | null;
 }
+
+/** Embrião que não virou potro: o valor pago por ele é perda da reprodução. */
+export const embriaoPerdido = (e: Pick<EmbriaoDaEstacao, 'situacao'>): boolean =>
+  ['descartado', 'vazia', 'perdida'].includes(e.situacao);
 
 export interface Receptora {
   id: string;

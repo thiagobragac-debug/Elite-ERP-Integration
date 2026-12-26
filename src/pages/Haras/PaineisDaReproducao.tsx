@@ -21,12 +21,14 @@ import { erroDoHaras } from './erroDoHaras';
 import { CamposDoControle, controleEmBranco, Opcoes } from './CamposDoControle';
 import { Dia, EscolhaDaEgua, Observacao } from './CamposDosPaineis';
 import { PainelDaColeta, PainelDaTransferencia } from './PaineisDoEmbriao';
+import { PainelDoEmbriaoComprado } from './PainelDoEmbriaoComprado';
 import { PainelDoSemen } from './PainelDoSemen';
 import { useAcompanhamento, usePrenhezes, useRelerReproducao } from './useReproducaoDoHaras';
 
 /** Sem `eguaId` a pessoa escolhe a égua no próprio painel. */
 export type PainelDaReproducao =
   | { tipo: 'controle' | 'ultrassom' | 'coleta'; eguaId?: string }
+  | { tipo: 'compra' }
   | { tipo: 'transferencia'; embriaoId: string }
   | { tipo: 'semen'; semen?: SemenDoHaras };
 
@@ -296,7 +298,9 @@ const PainelDoUltrassom: React.FC<{ eguaId?: string; aoFechar: () => void }> = (
 export const PaineisDaReproducao: React.FC<{
   painel: PainelDaReproducao | null;
   aoFechar: () => void;
-}> = ({ painel, aoFechar }) => {
+  /** Um painel que leva a outro: o embrião fresco abre a transferência ao gravar. */
+  aoAbrir?: (painel: PainelDaReproducao) => void;
+}> = ({ painel, aoFechar, aoAbrir }) => {
   switch (painel?.tipo) {
     case 'controle':
       return <PainelDoControle eguaId={painel.eguaId} aoFechar={aoFechar} />;
@@ -304,6 +308,13 @@ export const PaineisDaReproducao: React.FC<{
       return <PainelDoUltrassom eguaId={painel.eguaId} aoFechar={aoFechar} />;
     case 'coleta':
       return <PainelDaColeta eguaId={painel.eguaId} aoFechar={aoFechar} />;
+    case 'compra':
+      return (
+        <PainelDoEmbriaoComprado
+          aoFechar={aoFechar}
+          aoTransferir={(embriaoId) => aoAbrir?.({ tipo: 'transferencia', embriaoId })}
+        />
+      );
     case 'transferencia':
       return <PainelDaTransferencia embriaoId={painel.embriaoId} aoFechar={aoFechar} />;
     case 'semen':

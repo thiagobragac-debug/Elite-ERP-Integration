@@ -1132,15 +1132,25 @@ export const ReproductionManagement: React.FC = () => {
           {abaHaras === 'EMBRIOES' || abaHaras === 'SEMEN'
             ? podeNoHaras &&
               (abaHaras === 'EMBRIOES' || can('logistica', 'write')) && (
-                <button
-                  className="primary-btn"
-                  onClick={() =>
-                    setPainelDoHaras({ tipo: abaHaras === 'EMBRIOES' ? 'coleta' : 'semen' })
-                  }
-                >
-                  <Plus size={18} />
-                  {abaHaras === 'EMBRIOES' ? 'Nova coleta' : 'Guardar sêmen'}
-                </button>
+                <>
+                  {abaHaras === 'EMBRIOES' && (
+                    <button
+                      className="glass-btn secondary"
+                      onClick={() => setPainelDoHaras({ tipo: 'compra' })}
+                    >
+                      Embrião comprado
+                    </button>
+                  )}
+                  <button
+                    className="primary-btn"
+                    onClick={() =>
+                      setPainelDoHaras({ tipo: abaHaras === 'EMBRIOES' ? 'coleta' : 'semen' })
+                    }
+                  >
+                    <Plus size={18} />
+                    {abaHaras === 'EMBRIOES' ? 'Nova coleta' : 'Guardar sêmen'}
+                  </button>
+                </>
               )
             : area.haras
               ? podeNoHaras && (
@@ -1466,7 +1476,11 @@ export const ReproductionManagement: React.FC = () => {
         </>
       )}
 
-      <PaineisDaReproducao painel={painelDoHaras} aoFechar={() => setPainelDoHaras(null)} />
+      <PaineisDaReproducao
+        painel={painelDoHaras}
+        aoFechar={() => setPainelDoHaras(null)}
+        aoAbrir={setPainelDoHaras}
+      />
 
       <ReproductionForm
         isOpen={isModalOpen}

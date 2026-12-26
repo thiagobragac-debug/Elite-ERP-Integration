@@ -47,7 +47,7 @@ export const abaDaReproducao = (tab: string | null): AbaDaReproducao =>
 
 /** Frase abaixo do título, conforme a parte aberta. */
 export const RESUMO_DA_ABA: Partial<Record<AbaDaReproducao, string>> = {
-  EMBRIOES: 'Da coleta na doadora até a prenhez confirmada na receptora.',
+  EMBRIOES: 'Da coleta ou da compra até a prenhez confirmada na receptora.',
   SEMEN: 'Doses guardadas, onde estão e quanto cada garanhão rendeu na estação.',
 };
 

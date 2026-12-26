@@ -18,6 +18,7 @@ import {
 } from '../../utils/haras';
 import {
   contasDosPrazos,
+  codigosPorExtenso,
   linhasPendentes,
   type RegistrosDoHaras,
 } from '../../utils/harasRegistros';
@@ -247,7 +248,7 @@ export const pendenciasDoHaras: ReportHandler = async (
     .flatMap((l) =>
       l.itens.map((p) => ({
         o_que: l.titulo,
-        animal: p.nome,
+        animal: p.compra_id ? `${codigosPorExtenso(p.embrioes)}, de ${p.nome}` : p.nome,
         registro: p.registro || NADA,
         associacao: l.associacao ?? 'A preencher',
         raca: l.raca,
